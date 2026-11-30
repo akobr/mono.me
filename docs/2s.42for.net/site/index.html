@@ -35,7 +35,7 @@
           <a class="button" href="https://app.2s.42for.net">Start free</a>
           <a class="button quiet" href="https://app.2s.42for.net">Look around the exhibition</a>
         </p>
-        <p class="facts">Open source (MIT). Hosted in the EU or on your own. For .NET, Node.js, Python, Go and Java.</p>
+        <p class="facts">Open source (MIT). Hosted in the EU or on your own. For .NET, Rust, Node.js, Python, Go and Java.</p>
       </section>
 
       <section class="demo" aria-labelledby="demo-title">
@@ -120,6 +120,7 @@
         <div class="tabs">
           <div class="segments" role="tablist" aria-label="Language">
             <button role="tab" id="tab-net" aria-controls="panel-net" aria-selected="true">.NET</button>
+            <button role="tab" id="tab-rs" aria-controls="panel-rs" aria-selected="false" tabindex="-1">Rust</button>
             <button role="tab" id="tab-ts" aria-controls="panel-ts" aria-selected="false" tabindex="-1">Node.js</button>
             <button role="tab" id="tab-py" aria-controls="panel-py" aria-selected="false" tabindex="-1">Python</button>
             <button role="tab" id="tab-go" aria-controls="panel-go" aria-selected="false" tabindex="-1">Go</button>
@@ -139,6 +140,17 @@ builder.Services.AddCurrentSubject(http =&gt; http.User.FindFirstValue(<span cla
 <span class="cm">// the list in the worker is gone</span>
 <span class="kw">await foreach</span> (<span class="kw">var</span> change <span class="kw">in</span> subscriptions.WatchAsync(stoppingToken))
 {
+    <span class="cm">// a customer subscribed, changed or left</span>
+}</code></pre></div>
+          <div role="tabpanel" id="panel-rs" aria-labelledby="tab-rs" tabindex="0"><pre><code><span class="cm">// one application</span>
+<span class="kw">let</span> settings: InvoicingOptions = storyteller.load().<span class="kw">await</span>?;
+
+<span class="cm">// many customers in one application</span>
+<span class="kw">let</span> invoicing: InvoicingOptions = storyteller.subject(&amp;customer_id).get(<span class="st">"invoicing"</span>).<span class="kw">await</span>?;
+
+<span class="cm">// follow the customers of a module</span>
+<span class="kw">let mut</span> changes = storyteller.subscriptions(<span class="st">"invoicing"</span>);
+<span class="kw">while let</span> Some(change) = changes.try_next().<span class="kw">await</span>? {
     <span class="cm">// a customer subscribed, changed or left</span>
 }</code></pre></div>
           <div role="tabpanel" id="panel-ts" aria-labelledby="tab-ts" tabindex="0"><pre><code><span class="cm">// one application</span>
