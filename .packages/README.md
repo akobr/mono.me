@@ -27,8 +27,8 @@ These packages are not covered by the repository's `LICENSE`; they keep the lice
 (`THIRD-PARTY-NOTICES.md` at the root has the full texts):
 
 - Both packages: MIT, Copyright (c) Microsoft Corporation (the license of Azure/azure-functions-openapi-extension, also
-  the `license` expression of their nuspecs). Their `icon.png` is a Microsoft logo.
+  the `license` expression of their nuspecs). Their `icon.png` files are Microsoft trademarks: the Microsoft logo (`OpenApi.Core`) and the Azure Functions logo (`Worker.Extensions.OpenApi`).
 - `Microsoft.Azure.WebJobs.Extensions.OpenApi.Core.dll` embeds Swagger UI 3.44.0 as resources (`swagger-ui-bundle.js`,
   `swagger-ui-standalone-preset.js`, `swagger-ui.css`, `oauth2-redirect.html`): Apache-2.0, Copyright 2020 SmartBear
   Software Inc.; its license as published at `v3.44.0` is in `swagger-ui-LICENSE.txt`. The bundle includes MIT-licensed
-  libraries such as React, core-js and normalize.css. Remove `swagger-ui-LICENSE.txt` with the Core package.
+  libraries such as React, core-js and normalize.css. Remove `swagger-ui-LICENSE.txt` with the Core package, and with a package also its rows in `THIRD-PARTY-NOTICES.md`.

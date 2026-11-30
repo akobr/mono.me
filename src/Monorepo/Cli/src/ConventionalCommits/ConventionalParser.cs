@@ -8,8 +8,8 @@ namespace _42.Monorepo.Cli.ConventionalCommits
         private const string ISSUE_ID_TEMPLATE = @"(?<issue>([A-Z]+-|#)[\da-z]+)";
 
         // A link: http(s)://, a host with at least one dot, an optional port, then a path, query or fragment up to white space,
-        // a bracket or a quote, without the punctuation that may end the sentence around it.
-        private const string URL_TEMPLATE = @"https?://[\w-]+(?:\.[\w-]+)+(?::\d+)?(?:[/?#][^\s<>()\[\]{}""'`]*)?(?<![.,;:!?])";
+        // a bracket, a quote or a pipe, without the punctuation or Markdown emphasis that may end the text around it.
+        private const string URL_TEMPLATE = @"https?://[\w-]+(?:\.[\w-]+)+(?::\d+)?(?:[/?#][^\s<>()\[\]{}""'`|]*)?(?<![.,;:!?*])";
 
         private readonly Regex regex;
         private readonly Regex issueRegex;
