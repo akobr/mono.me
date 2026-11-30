@@ -141,7 +141,7 @@ builder.Services.AddCurrentSubject(http =&gt; http.User.FindFirstValue(<span cla
 {
     <span class="cm">// a customer subscribed, changed or left</span>
 }</code></pre></div>
-          <div role="tabpanel" id="panel-ts" aria-labelledby="tab-ts" tabindex="0" hidden><pre><code><span class="cm">// one application</span>
+          <div role="tabpanel" id="panel-ts" aria-labelledby="tab-ts" tabindex="0"><pre><code><span class="cm">// one application</span>
 <span class="kw">const</span> settings = <span class="kw">await</span> storyteller.load&lt;InvoicingOptions&gt;()
 
 <span class="cm">// many customers in one application</span>
@@ -151,7 +151,7 @@ builder.Services.AddCurrentSubject(http =&gt; http.User.FindFirstValue(<span cla
 <span class="kw">for await</span> (<span class="kw">const</span> change <span class="kw">of</span> storyteller.subscriptions(<span class="st">'invoicing'</span>)) {
   <span class="cm">// a customer subscribed, changed or left</span>
 }</code></pre></div>
-          <div role="tabpanel" id="panel-py" aria-labelledby="tab-py" tabindex="0" hidden><pre><code><span class="cm"># one application</span>
+          <div role="tabpanel" id="panel-py" aria-labelledby="tab-py" tabindex="0"><pre><code><span class="cm"># one application</span>
 settings = storyteller.load(InvoicingOptions)
 
 <span class="cm"># many customers in one application</span>
@@ -160,7 +160,7 @@ invoicing = storyteller.subject(customer_id).get(<span class="st">"invoicing"</s
 <span class="cm"># follow the customers of a module</span>
 <span class="kw">async for</span> change <span class="kw">in</span> storyteller.subscriptions(<span class="st">"invoicing"</span>):
     ...  <span class="cm"># a customer subscribed, changed or left</span></code></pre></div>
-          <div role="tabpanel" id="panel-go" aria-labelledby="tab-go" tabindex="0" hidden><pre><code><span class="cm">// one application</span>
+          <div role="tabpanel" id="panel-go" aria-labelledby="tab-go" tabindex="0"><pre><code><span class="cm">// one application</span>
 settings, err := storyteller.Load[InvoicingOptions](ctx)
 
 <span class="cm">// many customers in one application</span>
@@ -170,7 +170,7 @@ invoicing, err := storyteller.Get[InvoicingOptions](ctx, storyteller.Subject(cus
 <span class="kw">for</span> change := <span class="kw">range</span> storyteller.Subscriptions(ctx, <span class="st">"invoicing"</span>) {
     <span class="cm">// a customer subscribed, changed or left</span>
 }</code></pre></div>
-          <div role="tabpanel" id="panel-java" aria-labelledby="tab-java" tabindex="0" hidden><pre><code><span class="cm"># application.properties: one application</span>
+          <div role="tabpanel" id="panel-java" aria-labelledby="tab-java" tabindex="0"><pre><code><span class="cm"># application.properties: one application</span>
 spring.config.import=storyteller:
 
 <span class="cm">// typed, and refreshed while it runs</span>
@@ -198,7 +198,7 @@ InvoicingOptions options = storyteller.subject(customerId).get(<span class="st">
             <button data-ask="invoicing" aria-pressed="false">Who uses invoicing?</button>
             <button data-ask="production" aria-pressed="false">What runs in Northwind's production?</button>
           </div>
-          <div class="graph-scroll" tabindex="0" role="region" aria-label="Graph"><svg id="graph" viewBox="0 0 880 390" role="img" aria-labelledby="graph-title"><title id="graph-title">A graph of two customers, three modules and how they relate</title></svg></div>
+          <div class="graph-scroll" tabindex="0" role="region" aria-label="Graph"><svg id="graph" viewBox="0 0 880 390" role="img" aria-labelledby="graph-title"><title id="graph-title">A graph of two customers, two modules and how they relate</title></svg></div>
           <p class="why" id="graph-answer" aria-live="polite"></p>
         </div>
       </section>
