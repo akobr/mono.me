@@ -164,7 +164,7 @@ export default defineConfig({
       { icon: 'linkedin', link: 'https://www.linkedin.com/in/kobrales' },
     ],
     footer: {
-      message: 'Released under the MIT License.',
+      message: 'Released under the MIT License.<br>42for Software AB · Org. no. 559540-7346 · Hånger Brobacken 1, 521 94 Falköping, Sweden · <a href="mailto:hello@42for.software">hello@42for.software</a>',
       copyright: 'Copyright © 2024 Ales Kobr'
     }
   }
