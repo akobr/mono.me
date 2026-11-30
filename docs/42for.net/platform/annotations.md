@@ -82,7 +82,7 @@ A unit goes one step below a responsibility. It names a job, a workflow step, a 
 - `unitType` — any text. Common kinds are `time` (a schedule), `message` (a message arrives), and `volume` (a file or another source changes). `file` and `event` are used as well.
 - `unitDefinition` — any text: a Cron expression, a message name rule, template, or source name, or a volume source or path filter
 
-The scheduler actor that fires units is further along the [road map](road-map). The annotation is already part of the model, so a job can be named, documented, and configured per customer today.
+A scheduler that fires units is still an idea on the [road map](road-map). The annotation is already part of the model, so a job can be named, documented, and configured per customer today.
 
 ### Usage
 

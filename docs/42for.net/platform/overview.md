@@ -1,10 +1,8 @@
 # Overview of 2S platform
 
-::: danger
-The platform is under development. See [the road map](road-map).
-:::
+<!--@include: ./parts/early-access.md-->
 
-The main concepts of the **2S** platform are described here. 
+The main concepts of the **2S** platform are described here: Storyteller, which runs today, and the two parts that are still ideas, Supervisor and the scheduler.
 
 ## Storyteller
 
@@ -108,23 +106,23 @@ This platform can be very useful for the microservices approach because it can h
 
 The guide that follows this overview takes each annotation in turn, then the configuration merge, then several products modeled with the same records: [Annotations](annotations), [Configuration](configuration), [How to model](modeling), [Using the platform](using-the-platform), and the [examples](examples/).
 
-## Supervisor
+## Supervisor <Badge type="info" text="idea" />
 
-A service where the entire ecosystem can be reviewed in real-time and notifications based on variable rules can be sent outside the boundaries of the ecosystem. It acts as a watcher for the health of each satellite and shows what is currently running. It supports the self-registration concept and auto-discovery.
+Nothing of the supervisor runs yet: this section describes the idea, and the [road map](road-map) keeps it among the ideas.
 
-You can connect to the supervisor as a stream source to see the real-time events from your ecosystem. There is a secured web UI or CLI client. The events can be overwatched based on variable rules, and variable actions can be triggered, e.g., a notification will be sent or a new support ticket created.
+The supervisor would be a service where the entire ecosystem can be reviewed in real time, and notifications based on your rules can be sent outside the boundaries of the ecosystem. It would watch the health of each satellite and show what is running right now, with self-registration and auto-discovery.
 
-The supervisor comes with a simple SDK library, and it's implemented on top of standardized concepts in .net; it uses [health checks](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/health-checks) or can retrieve messages through *ILogger*.
+You would connect to the supervisor as a stream source to see the real-time events of your ecosystem, in a web UI or a CLI. Rules would watch the events and trigger actions, for example send a notification or open a support ticket.
 
-::: tip
-Try AI to detect anomalies in your ecosystem. <Badge type="warning" text="under the development" />
-:::
+The supervisor would come with a small SDK built on standard .NET concepts: [health checks](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/health-checks) and messages through *ILogger*. On top of the events, AI could spot anomalies in your ecosystem.
 
-## Scheduler & Initiator
+## Scheduler & Initiator <Badge type="info" text="idea" />
 
-The last actor for not only managing time-based and recurrent jobs, but it is the heart of event-driven part of the ecosystem. It can be handy when you have many of background jobs and want to describe smaller units than just responsibilities (satellites) in the ecosystem. Imagine how convenient it is to know: *what and when is running per each customer or user?*
+The scheduler is an idea too. What exists already is its vocabulary: the [unit](annotations#unit) and the unit of execution are part of the annotation model, so a job can be named, documented and configured per customer today. Nothing starts it yet.
 
-The scheduler uses a more granular view of responsibilities, called units. These units represent jobs and events. Each job can be triggered at any desired time controlled by CRON expression, or is described by how the event is triggered. E.g. event in data storage, new file in sFTP, or a received message on a communication channel.
+The scheduler would manage time-based and recurring jobs, and drive the event-driven part of the ecosystem. It would be handy when you have many background jobs and want to describe smaller pieces than responsibilities (satellites). Imagine how convenient it would be to know *what runs when, for each customer or user*.
+
+The scheduler would use the units of a responsibility, which represent its jobs and events. A job would start at the time of its CRON expression, or on its event: a change in a data store, a new file on an SFTP server, or a message on a communication channel.
 
 <div id="tooltip-modal" class="modal">
 

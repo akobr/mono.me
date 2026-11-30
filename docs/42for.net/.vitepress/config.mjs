@@ -18,6 +18,8 @@ function mermaidFences(md) {
 export default defineConfig({
   title: '42for.net',
   description: 'simple and clean .net',
+  // Partials, such as platform/parts/early-access.md, are included into pages (<!--@include: …-->), not pages themselves.
+  srcExclude: ['**/parts/**'],
   head: [
     ['link', { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png'}],
     ['link', { rel: 'icon', type: 'image/png', sizes: '16x16', href: '/favicon-16x16.png'}],

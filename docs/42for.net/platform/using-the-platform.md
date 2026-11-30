@@ -1,6 +1,6 @@
 # Using the platform
 
-Storyteller is the actor you talk to. It stores the annotation catalog and the configuration that hangs from it. Supervisor and the scheduler sit beside it; they are introduced in the [overview](overview) and mature on the [road map](road-map). Everything on this page is the catalog itself: how it is addressed, how you write it, and how a running service reads it.
+Storyteller is the actor you talk to. It stores the annotation catalog and the configuration that hangs from it. A supervisor and a scheduler beside it are still ideas; the [overview](overview) describes them, and the [road map](road-map) says what exists and what comes next. Everything on this page is the catalog itself: how it is addressed, how you write it, and how a running service reads it.
 
 ## Organization, project, view
 

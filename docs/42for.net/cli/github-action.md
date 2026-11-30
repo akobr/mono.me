@@ -1,8 +1,6 @@
 # GitHub Action
 
-::: danger
-The platform is under development, see [the road map](/platform/road-map).
-:::
+<!--@include: ../platform/parts/early-access.md-->
 
 The Storyteller configuration action brings the resolved configuration of an annotation into a GitHub Actions job: into the environment of the job, where every later step finds its values as variables, into a file, or both. It installs [`sform`](/cli/sform) and runs `sform story config export <key>` once, so the names, the masks and the refusals are those of [Export to GitHub Actions](/cli/sform#export-to-github-actions).
 
