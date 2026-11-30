@@ -12,7 +12,7 @@ pageClass: dev-guide
 
 - **Your vault, your rules.** Secrets stay in the Key Vault you already have, under the access policies you already audit.
 - **No secret in transit through the platform.** The resolved document carries the reference; the provider swaps in the value inside your process.
-- **Rotation for free.** References are resolved again every hour (by default), so a rotated secret reaches your app without a deployment.
+- **Rotation for free.** References are resolved again every hour (by default), so a rotated secret reaches your app at the next poll, without a deployment. (With `RefreshInterval = 0` there is no poll: only `TryRefreshAsync` picks it up.)
 - **Never leaks.** Resolved values are never logged, cached on disk or put in an exception.
 
 ## Install

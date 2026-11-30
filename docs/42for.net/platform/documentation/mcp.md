@@ -12,7 +12,7 @@ The **MCP server** lets an AI assistant work with your catalog, **as you**: brow
 
 - **Ask, don't click.** "Why does Northwind have seven retries?" or "where should a new timeout for all EU customers go?" are questions with tools behind them.
 - **It's you, not a bot account.** You sign in; your role decides what succeeds; the audit says "you, via mcp".
-- **Secrets stay out of the chat.** By default the API refuses the assistant every secret read. Values the model never sees can't end up in a transcript.
+- **Stored secrets stay out of the chat.** By default the API refuses the assistant every secret read. Values the model never sees can't end up in a transcript. The exception: `create_machine` and `reset_machine` return the new machine's one-time credentials, and those do enter the conversation.
 - **Careful by design.** Destructive tools are marked as such, so your client asks before it deletes anything.
 
 ## What it can do
@@ -35,7 +35,7 @@ Point your MCP client at the server of your deployment, `https://<the MCP host>/
 - **AuthKit and Keycloak** deployments let clients register themselves: nothing to set up.
 - **Entra ID** deployments need a client id registered in the tenant; ask your administrator for it.
 
-Then just ask: *"List my projects"* is a good first sentence.
+You need a Storyteller account first: the server never creates one, so sign up in the [admin UI](../admin-ui#signing-in-and-the-first-project) or with `sform account register` before your first question. Then just ask: *"List my projects"* is a good first sentence.
 
 ::: tip The calls are plain API calls
 Every tool call is a call of the Storyteller API with a short-lived token that names you, and the server as the one acting for you. Whatever your role can't do, the assistant can't either.

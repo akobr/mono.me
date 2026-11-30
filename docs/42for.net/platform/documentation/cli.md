@@ -65,7 +65,7 @@ A **federated** machine trusts the job's own token (GitHub Actions OIDC, Kuberne
 - run: dotnet run --project src/Invoicing   # reads APP_INVOICING__CURRENCY, …
 ```
 
-- Every value the bindings produced is **masked** in the log before anything else happens.
+- Every value the bindings produced is **masked** in the log before anything else happens. With the default `mask: bound`, values shorter than four characters stay unmasked; `mask: all` masks every string and number (see [masking](/cli/sform#export-to-github-actions)).
 - `env-prefix` is required (or `allow-unprefixed: true`): a configuration must not be able to set `PATH` for your next step.
 - `output-file` writes the configuration to a file too, as `env`, `flat`, `properties`, `yaml` or `json`.
 - Pin a commit: the action has no release tags yet.

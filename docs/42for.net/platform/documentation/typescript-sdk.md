@@ -14,7 +14,7 @@ pageClass: dev-guide
 - **Pick what you need.** Vue Query, Zod and MSW are optional peers, behind their own entry points.
 - **Errors you can reason about.** One `StorytellerError` with `status`, `errorCode` and a `hint`, plus helpers like `isForbidden` and `isTransientError`.
 - **Mocks for free.** Every operation has an MSW handler with Faker data, so your tests run without a platform.
-- **Same rules as .NET.** Flattening, formats and client-side encryption match the .NET packages byte for byte.
+- **Same rules as .NET.** Flattening, formats and client-side encryption match the .NET packages byte for byte (except numbers JavaScript can't hold exactly, such as integers beyond 2^53).
 
 ## Install
 
@@ -52,6 +52,10 @@ try {
 ```
 
 After a `401` the fetcher asks for a fresh token once (`forceRefresh: true`) before it gives up.
+
+::: warning One configuration per process
+`configureStoryteller` sets one module-wide configuration. On a server that serves many users, don't reconfigure it per request: pass a `getAccessToken` that looks up the current request's user instead, or one user's token can leave on another user's request.
+:::
 
 ## Vue, the comfy way
 

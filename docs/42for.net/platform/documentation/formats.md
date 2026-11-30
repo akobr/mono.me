@@ -74,7 +74,7 @@ Every format has its own `ETag`, so polling a format costs a `304` while nothing
 **From `sform`**, for scripts and pipelines:
 
 ```bash
-sform story config exe.northwind.invoicing.production -r -f env --content-only > invoicing.env
+sform story config exe.northwind.invoicing.production -r -f env -e invoicing.env   # written only when the read succeeds
 sform story config exe.northwind.invoicing.production -r -f yaml -e values.yaml
 ```
 
