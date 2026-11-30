@@ -1,30 +1,45 @@
-# Introduction of 2S platform <Badge type="danger" text="40% done" />
+# Introduction to the 2S Platform
 
-::: danger
-The platform is under development. See [the road map](road-map).
+**The 2S Platform keeps the configuration and secrets of all your applications in one catalog that knows your customers, made for small teams that build with AI and for B2B teams whose product is set up a little differently for every customer.**
+
+*Built to tame the configuration mayhem of complex systems and fast-growing application catalogs, AI-made ones included.*
+
+<!--@include: ./parts/early-access.md-->
+
+## The problem it solves
+
+It starts with one `appsettings.json`. Then a customer needs a longer timeout, staging needs its own database, and an agent adds a new service with settings of its own. A year later, the setup of one customer lives in four files, two pipelines and somebody's memory, the secrets sit in variables of a build server, and nobody can say what that customer gets, or why.
+
+2S puts all of it in one place:
+
+- **One catalog of your product.** Customers, applications, environments, and who uses what, described with [annotations](annotations).
+- **Every difference stored once.** A value written on a customer reaches every application of that customer, and 2S merges the layers when a service reads its [configuration](configuration). One read tells you where each value comes from.
+- **Secrets that stay secret.** Key/value pairs from plain public values to secrets encrypted with a key you hold yourself. A person gets only what their role allows, and a service or pipeline only what its scopes allow.
+- **The same answer everywhere.** A .NET service reads it with the configuration provider, a pipeline with `sform` or the GitHub Action, a person in the admin UI, and an AI assistant through the MCP server.
+
+## How you use it
+
+Sign up at [app.2s.42for.net](https://app.2s.42for.net). The onboarding creates your organization and its first project, and your data stays in the EU (Sweden). The platform is free to use while we shape its pricing. Or run 2S yourself: it is open source under the MIT license, [on GitHub](https://github.com/akobr/mono.me).
+
+Then pick your tools: the [admin UI](admin-ui) in the browser, [`sform`](/cli/sform) in a terminal or a pipeline, the [libraries for .NET and TypeScript](documentation/) in your services, and the [MCP server](documentation/mcp) for your AI assistant.
+
+## See it first
+
+The [live demo](live-demo) is the exhibition: a read-only project of Fourth Wall Software, a fictional software house, and its customers Acme Corp and Globex. Anyone with an account can join it.
+
+## Storyteller, and what may come beside it
+
+Storyteller is the part of 2S that runs today. It holds the catalog and its configuration, and every page of this guide is about it.
+
+The first idea of 2S had two more parts: a **supervisor** that watches the running applications and raises an alarm when something looks wrong, and a **scheduler** that starts jobs at their time or on their event. Both are still ideas. The [overview](overview) describes them, and the [road map](road-map) says what exists, what comes next, and what is only an idea.
+
+::: info Modulith
+2S comes from the [modulith](../architecture/modulith) way of building a product: one product, many applications around it. The overview borrows two words from that section: the **ecosystem**, your product with all its applications, and a **satellite**, one application in it.
 :::
-
-The **2S platform**, as I call it, should help you to manage your products and complex monolith application(s). The **2S** represents **S**implicity and **S**ubscription-based platform.
-
-::: info
-I will use many expressions in the text that are described in the section about the [modulith](../architecture/modulith) architecture, for example, **ecosystem** and **satellite**. If you don't know them, I recommend reading that section first.
-:::
-
-The platform is used to describe the relationships and the building blocks in your ecosystem, plus it should help you manage it by intelligent monitoring, centralized configuration, and real-time event-based system logs. Everything is done by three independent actors, which can be used in combination or separately:
-
-- Storyteller
-- Supervisor
-- Scheduler & Initiator
-
-The storyteller describes the entire business structure and dependencies in the ecosystem, and it acts as documentation and the subscription service for the runtime. The second part, the supervisor, is a clever and real-time system watcher. The last and most specific actor is a flexible scheduler & initiator of jobs or work units if a lot of time-based or event-based processing is needed and monitoring of them in a sustainable way is required.
 
 ::: tip
-The platform is designed in a way that should help you understand the modeled ecosystem and act as documentation. That is extremely handy when you bring new faces to your team. Another superior concept is to speed up reverse engineering and debugging in case of an incident. As I mentioned many times **transparency and visibility** are some of the most fundamental properties of a healthy product.
+The catalog doubles as documentation of your product. That is handy when new people join your team, and even more so during an incident, when you need to know fast who runs what, where, and with which setup. **Transparency and visibility** are among the most fundamental properties of a healthy product.
 :::
-
-The actors are open-source, allowing you to deploy them on-premise, under your cloud account, or into any hybrid environment. If you need to bend some parts, please be your guest and create a PR with code changes. The other option is to subscribe and consume it as *Software as Service (SaS)*. In this setup, you don't need to take care of anything, and you will get some extra polish tooling plus reporting.
-
-The deeper dive into the concepts is done in the next section of [overview](overview), or if you would rather see it in action, please jump directly to [live demo](live-demo) page, where is a reference example of the modulith and you can see the platform in motion.
 
 ## The annotation guide
 

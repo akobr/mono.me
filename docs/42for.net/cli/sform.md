@@ -1,10 +1,8 @@
 # sform
 
-::: danger
-The platform is under development, see [the road map](/platform/road-map).
-:::
+<!--@include: ../platform/parts/early-access.md-->
 
-A simple CLI interface for developers, dev ops engineers, and your infrastructure specialists to interact with the **2S** platform, consisting of a storyteller, supervisor, and scheduler, no matter where they are hosted and how.
+A simple CLI interface for developers, dev ops engineers, and your infrastructure specialists to interact with the 2S Platform, no matter where it is hosted and how.
 
 Every command has a help: `sform <command> --help` (or `-h`, `-?`) shows what it does, its options and its commands. When a command or an option needs more than the Reader role to read or the Contributor role to change the data of a view, or when it manages access (access points, machines, trusted issuers, shared certificates, the key/value policy), the first sentence of its description ends with a note, such as "(for contributors)" or "(for administrators)". The note names the lowest role, and a higher role may run it too: an Owner runs what is for administrators. A group has a note only when every command below it needs the same role, so `sform account machine` has none. Where the role depends on the values or the data, such as the scopes of a machine or a secret key, the help gives the rule: in the option, as `--scope` of `sform account machine create` and "(secret rights needed)" of `sform story kv get --reveal` do, or after the options, as for `sform account machine delete` and `sform account points create`. A machine has no role. Where it matters, the help of the command also says after the options what a machine needs or that it cannot, as for `sform story export` and `sform story kv audit`.
 

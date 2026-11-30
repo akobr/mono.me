@@ -1,35 +1,73 @@
 # Road map of 2S platform
 
-A road map to version 1.0 and peak to the future.
+What the 2S Platform can do today, what comes next, and what is only an idea so far. The platform is in early access: it runs, it is free to use while we shape its pricing, and it has no SLA yet.
 
-## Version 0.9
+## What exists
 
-- basic annotations and configuration
-- serverless API for two main actors: storyteller, supervisor
-- simple command-line interface as the primary UI
-- SPA with graph visualization of the ecosystem
-- async message queue for supervisor
+**The catalog**
 
-## Version 1.0
+- Seven kinds of [annotations](annotations): subjects, contexts, responsibilities, units, usages, executions and units of execution, with labels, values, documentation links, validity windows and time zones.
+- The history of every annotation, soft delete, restore and purge.
+- Views: separate versions of a project's catalog and configuration, such as production and a test environment, and comparing them.
+- Project settings: your own names, colors and icons for the annotation types, a default time zone and a date format.
+- Export and import of a view as a zip, also as a git repository with every version as a commit.
 
-- built-in initial support for managing quotas and payments of subscriptions
+**Configuration**
 
-## Version 1.1
+- [Configuration](configuration) inherited along the annotations and merged when it is read, with the composition that shows where every value comes from.
+- Templates per annotation type, also gated with JSON-e; JSON schemas that check every write; bindings to annotation values, key/value pairs and secrets.
+- Versions, differences and restore of configurations, templates and schemas.
+- Formats for every consumer: JSON, flat, properties, env and YAML.
 
-- introduce a unit annotation and scheduled jobs
-- API for the scheduler + new command in CLI
-- message bus for receiving jobs triggers from the scheduler
-- configure an API gateway for all 2S platform APIs
+**Key/value pairs and secrets**
 
-## Version 1.2
+- Pairs on five protection levels: public, and secrets wrapped by a software key in a vault, by a key in a hardware module or by your own key, or encrypted on your side with a key you hold yourself.
+- A policy per project, rotation, an audit trail of every secret operation, and usage meters.
 
-- powerfull SDK for any .NET application
-- handy toolkit for serverless applications
-- core runtime packages for Azure and Durable functions
+**Access**
 
-## Version 1.3
+- Organizations, projects, roles from Reader to Owner, and invitations.
+- Machines with API keys, client credentials, certificates (mTLS, not on the hosted platform yet) and federated tokens from GitHub Actions, Kubernetes, Vercel, Azure, AWS and Google Cloud; each with its own scopes.
+- A recent sign-in for secrets and access changes, and an append-only audit log of every change of access.
+- Sign-in through Microsoft Entra ID, WorkOS AuthKit or Keycloak, one per deployment.
 
-- accessible and searchable supervisor's stream in the SPA
-- AI for detecting anomalies in the ecosystem runtime events
-- detailed SDKs for all actors
+**Tools**
 
+- The [admin UI](admin-ui), with the onboarding, the graph of the catalog, modeling, and the exhibition.
+- [`sform`](/cli/sform), the command line, and the [GitHub Action](/cli/github-action).
+- The [MCP server](documentation/mcp) for AI assistants. On the hosted platform, AI apps read only and reveal no secret.
+
+**For developers**
+
+- The .NET [configuration provider](documentation/configuration) with Key Vault references, [Hosting](documentation/hosting), the [Aspire](documentation/aspire) integration and the [configuration formats](documentation/formats).
+- The [C# SDK](documentation/csharp-sdk) with client-side encryption, and the [TypeScript SDK](documentation/typescript-sdk).
+- A conformance suite that keeps the libraries in step, whatever the language.
+
+**Hosting**
+
+- The hosted platform at [app.2s.42for.net](https://app.2s.42for.net), in the EU (Sweden).
+- The [live demo](live-demo): the exhibition, a read-only project that anyone with an account can join.
+- Everything open source under the MIT license, [on GitHub](https://github.com/akobr/mono.me), including the templates of the Azure deployment.
+
+## What is next
+
+- **Packages on nuget.org and npm.** The first prerelease of the .NET packages, the TypeScript SDK and `sform`.
+- **The documents of the hosted platform.** The license agreement, the data processing agreement and the list of sub-processors online, and pages here on cloud hosting, security, the authentication of machines and self-hosting.
+- **Plans and limits per organization.** Measured first, applied later, and announced well in advance. Pricing will be based on usage, not on seats, with a generous free tier.
+- **A fair share for every organization.** A load test of the hosted platform, and limits that keep one busy organization from slowing down the others.
+- **Secrets for machines on the hosted platform.** Today an Administrator has to change a project's policy before its machines get secrets; a new project will get there without the detour.
+- **AI apps that may write.** A person will be able to allow an AI app to change a project through the MCP server.
+- **`sform` without .NET.** Standalone builds for Windows, Linux and macOS, an npm package, and `sform run`, which starts your app with its configuration in the environment, without writing it to disk.
+- **A configuration loader for Node.js** that refreshes while the app runs.
+- **A playground for the exhibition.** The apps of Fourth Wall Software, running and reading their configuration from the exhibition, with scenarios that change a value and show what happens.
+
+## Only an idea
+
+- **Supervisor:** a watcher of the running applications, with their health, a stream of events, notifications by rules, and AI that spots anomalies.
+- **Scheduler:** starts the units of the catalog at their time or on their event. The units themselves exist already.
+- **Change events, webhooks and pushed refresh,** so an application learns about a change without asking.
+- **Approvals** before a change reaches a protected view.
+- **More places for values:** Azure App Configuration, HashiCorp Vault, Doppler or Infisical as stores, and secret references resolved in AWS and Google Cloud.
+- **OpenTelemetry tags** from the catalog, and bridges to feature flag libraries such as Microsoft.FeatureManagement and OpenFeature.
+- **Configuration loaders for more languages:** Python, Rust, Go and Java.
+- **Prices and payment,** once the plans exist.
