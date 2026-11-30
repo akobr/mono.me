@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Remove with the release: the page describes the platform as it will be (see README.md). -->
+    <meta name="robots" content="noindex" />
+    <title>2S Platform: configuration that knows your business</title>
+    <meta name="description" content="Your data knows who the customer is. Your configuration knows how the software behaves. 2S connects them, so every application reads the right setup while it runs." />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png" />
+    <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="page.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="brand" href="#main"><img src="images/42logo.png" alt="" width="30" height="30" /><span>2S Platform</span></a>
+      <nav aria-label="Main">
+        <a class="wide" href="#how">How it works</a>
+        <a class="wide" href="#code">Code</a>
+        <a class="wide" href="#pricing">Pricing</a>
+        <a href="https://42for.net/platform/introduction">Docs</a>
+        <a class="button small" href="https://app.2s.42for.net">Start free</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <h1>Configuration that knows your business</h1>
+        <p class="lead">Your data knows who the customer is. Your configuration knows how the software behaves. <strong>2S connects them</strong>, so every application reads the right setup while it runs.</p>
+        <p class="actions">
+          <a class="button" href="https://app.2s.42for.net">Start free</a>
+          <a class="button quiet" href="https://app.2s.42for.net">Look around the exhibition</a>
+        </p>
+        <p class="facts">Open source (MIT). Hosted in the EU or on your own. For .NET, Node.js, Python, Go and Java.</p>
+      </section>
+
+      <section class="demo" aria-labelledby="demo-title">
+        <div class="demo-head">
+          <h2 id="demo-title">Invoicing, for <span id="demo-who">Northwind in production</span></h2>
+          <p class="deployments"><strong id="demo-count">0</strong> deployments for <strong id="demo-changes">0 changes</strong></p>
+        </div>
+        <div class="demo-controls">
+          <div class="segments" role="group" aria-label="Customer" id="customers"></div>
+          <div class="segments" role="group" aria-label="Environment" id="environments"></div>
+        </div>
+        <div class="demo-grid">
+          <div>
+            <h3>What is written, where it is true</h3>
+            <ol class="layers" id="layers"></ol>
+          </div>
+          <div class="result">
+            <h3>What the running application reads</h3>
+            <div class="doc" id="doc"></div>
+            <p class="why" id="why" aria-live="polite">Select a line to see where it comes from.</p>
+          </div>
+        </div>
+        <noscript><p class="why">The example needs JavaScript. The text below doesn't.</p></noscript>
+      </section>
+
+      <section class="problem">
+        <div class="prose">
+          <h2>A new customer. Why a deployment?</h2>
+          <p>Somebody buys a module. Not one line of logic changes. And still, somewhere, there is a list:</p>
+        </div>
+        <div class="diff" role="img" aria-label="A code change that adds fabrikam to a list of customers">
+          <pre><code><span class="cm">// InvoicingWorker.cs</span>
+<span class="del">- string[] customers = ["northwind", "contoso"];</span>
+<span class="ins">+ string[] customers = ["northwind", "contoso", "fabrikam"];</span></code></pre>
+          <ol class="wait">
+            <li>Pull request</li>
+            <li>Build</li>
+            <li>Approval</li>
+            <li>Deployment</li>
+            <li>The customer can start</li>
+          </ol>
+        </div>
+        <p class="prose strong">It isn't the code's fault. Configuration is tied to deployments, and the business isn't.</p>
+      </section>
+
+      <section class="moves"><div class="inner">
+        <h2>Configuration has been moving. This is the next step.</h2>
+        <ol>
+          <li><h3>In the code</h3><p>A change takes a new build.</p></li>
+          <li><h3>In the deployment</h3><p>A change takes a new deployment.</p></li>
+          <li><h3>In a configuration store</h3><p>A change takes no deployment. But your code decides whose value it is, and who inherits it.</p></li>
+          <li class="now"><h3>In your business model</h3><p>A change is just a change. The model knows whose it is.</p></li>
+        </ol></div>
+      </section>
+
+      <section id="how" class="how">
+        <h2>Describe it, configure it, connect it</h2>
+        <div class="three">
+          <div><h3>Describe your business</h3><p>Applications, customers, environments, and who uses what. Simple annotations, as many as you need.</p></div>
+          <div><h3>Configure where it is true</h3><p>A default on the application, a plan on the subscription, an exception on one customer. Each is written once, and inherited.</p></div>
+          <div><h3>Connect your data</h3><p>Keep an annotation's key in your data, or give the annotation your own id. Your application asks with the customer it already knows.</p></div>
+        </div>
+      </section>
+
+      <section class="objects">
+        <div class="prose">
+          <h2>You already know how it works</h2>
+          <p>You have used it for years. It is called object-oriented.</p>
+        </div>
+        <dl class="pairs">
+          <div><dt>A class with defaults</dt><dd><code class="k rst">rst.invoicing</code> A responsibility: an application or a module</dd></div>
+          <div><dt>Inheritance</dt><dd><span class="keys"><code class="k sbt">sbt.northwind</code> <code class="k usg">usg.northwind.invoicing</code> <code class="k cnt">cnt.northwind.production</code></span> The customer, the plan and the environment add what is different</dd></div>
+          <div><dt>An instance</dt><dd><code class="k exe">exe.northwind.invoicing.production</code> This module, for this customer, in this environment</dd></div>
+          <div><dt>An override</dt><dd>Only the exception, on the most specific level</dd></div>
+          <div><dt>A type</dt><dd>A schema that every configuration is checked against</dd></div>
+        </dl>
+        <p class="prose">The result is one complete object, ready to bind to a type of yours.</p>
+      </section>
+
+      <section id="code" class="code">
+        <div class="prose"><h2>A few lines in your application</h2><p>One application reads one document. An application for many customers says how to find the current one.</p></div>
+        <div class="tabs">
+          <div class="segments" role="tablist" aria-label="Language">
+            <button role="tab" id="tab-net" aria-controls="panel-net" aria-selected="true">.NET</button>
+            <button role="tab" id="tab-ts" aria-controls="panel-ts" aria-selected="false" tabindex="-1">Node.js</button>
+            <button role="tab" id="tab-py" aria-controls="panel-py" aria-selected="false" tabindex="-1">Python</button>
+            <button role="tab" id="tab-go" aria-controls="panel-go" aria-selected="false" tabindex="-1">Go</button>
+            <button role="tab" id="tab-java" aria-controls="panel-java" aria-selected="false" tabindex="-1">Java Spring</button>
+          </div>
+          <div role="tabpanel" id="panel-net" aria-labelledby="tab-net" tabindex="0"><pre><code><span class="cm">// one application</span>
+builder.AddStoryteller();
+
+<span class="cm">// many customers in one application</span>
+builder.Services.AddCurrentSubject(http =&gt; http.User.FindFirstValue(<span class="st">"customer_id"</span>));
+
+<span class="kw">public sealed class</span> InvoiceService(ISubjectOptions&lt;InvoicingOptions&gt; options)
+{
+    <span class="cm">// options.Value belongs to the customer of this request</span>
+}
+
+<span class="cm">// the list in the worker is gone</span>
+<span class="kw">await foreach</span> (<span class="kw">var</span> change <span class="kw">in</span> subscriptions.WatchAsync(stoppingToken))
+{
+    <span class="cm">// a customer subscribed, changed or left</span>
+}</code></pre></div>
+          <div role="tabpanel" id="panel-ts" aria-labelledby="tab-ts" tabindex="0" hidden><pre><code><span class="cm">// one application</span>
+<span class="kw">const</span> settings = <span class="kw">await</span> storyteller.load&lt;InvoicingOptions&gt;()
+
+<span class="cm">// many customers in one application</span>
+<span class="kw">const</span> invoicing = <span class="kw">await</span> storyteller.for(customerId).get&lt;InvoicingOptions&gt;(<span class="st">'invoicing'</span>)
+
+<span class="cm">// follow the customers of a module</span>
+<span class="kw">for await</span> (<span class="kw">const</span> change <span class="kw">of</span> storyteller.subscriptions(<span class="st">'invoicing'</span>)) {
+  <span class="cm">// a customer subscribed, changed or left</span>
+}</code></pre></div>
+          <div role="tabpanel" id="panel-py" aria-labelledby="tab-py" tabindex="0" hidden><pre><code><span class="cm"># one application</span>
+settings = storyteller.load(InvoicingOptions)
+
+<span class="cm"># many customers in one application</span>
+invoicing = storyteller.subject(customer_id).get(<span class="st">"invoicing"</span>, InvoicingOptions)
+
+<span class="cm"># follow the customers of a module</span>
+<span class="kw">async for</span> change <span class="kw">in</span> storyteller.subscriptions(<span class="st">"invoicing"</span>):
+    ...  <span class="cm"># a customer subscribed, changed or left</span></code></pre></div>
+          <div role="tabpanel" id="panel-go" aria-labelledby="tab-go" tabindex="0" hidden><pre><code><span class="cm">// one application</span>
+settings, err := storyteller.Load[InvoicingOptions](ctx)
+
+<span class="cm">// many customers in one application</span>
+invoicing, err := storyteller.Get[InvoicingOptions](ctx, storyteller.Subject(customerID), <span class="st">"invoicing"</span>)
+
+<span class="cm">// follow the customers of a module</span>
+<span class="kw">for</span> change := <span class="kw">range</span> storyteller.Subscriptions(ctx, <span class="st">"invoicing"</span>) {
+    <span class="cm">// a customer subscribed, changed or left</span>
+}</code></pre></div>
+          <div role="tabpanel" id="panel-java" aria-labelledby="tab-java" tabindex="0" hidden><pre><code><span class="cm"># application.properties: one application</span>
+spring.config.import=storyteller:
+
+<span class="cm">// typed, and refreshed while it runs</span>
+<span class="kw">@ConfigurationProperties</span>(<span class="st">"invoicing"</span>)
+<span class="kw">record</span> InvoicingOptions(String currency, <span class="kw">int</span> retries) {}
+
+<span class="cm">// many customers in one application</span>
+InvoicingOptions options = storyteller.subject(customerId).get(<span class="st">"invoicing"</span>, InvoicingOptions.<span class="kw">class</span>);</code></pre></div>
+        </div>
+        <div class="pipeline">
+          <p><strong>Also in your pipeline.</strong> A GitHub Action, <code>sform</code> and the formats <code>env</code>, <code>yaml</code> and <code>properties</code> bring the same configuration into builds and deployments, for tools that read files.</p>
+          <pre><code>- uses: akobr/mono.me/src/Platform/GitHubAction@v1
+  with:
+    key: exe.northwind.invoicing.production
+    export-env: true</code></pre>
+        </div>
+      
+      </section>
+
+      <section class="answers">
+        <div class="prose"><h2>Every value has an answer</h2><p>Why does Northwind retry five times? Because of one line, in one document, changed by one person, on one day. See it, compare it, take it back. For the rest, ask the model.</p></div>
+        <div class="graph-box">
+          <div class="questions" role="group" aria-label="Questions to the model">
+            <button data-ask="northwind" aria-pressed="true">What does Northwind use?</button>
+            <button data-ask="invoicing" aria-pressed="false">Who uses invoicing?</button>
+            <button data-ask="production" aria-pressed="false">What runs in Northwind's production?</button>
+          </div>
+          <div class="graph-scroll" tabindex="0" role="region" aria-label="Graph"><svg id="graph" viewBox="0 0 880 390" role="img" aria-labelledby="graph-title"><title id="graph-title">A graph of two customers, three modules and how they relate</title></svg></div>
+          <p class="why" id="graph-answer" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="two">
+        <div><h2>Made for teams, and for their agents</h2><p>Your whole team can read the model, and so can an AI agent. It explains a value, suggests where a new one belongs, and proposes the change. By default it never sees your secrets.</p></div>
+        <div><h2>From the setup to what happened</h2><p>Logs and traces carry the customer, the module and the configuration they ran with. From an error to the value behind it in one step.</p>
+          <pre class="log"><code>ERROR Invoice 10482 was not sent
+  2s.key      <span class="k exe">exe.northwind.invoicing.production</span>
+  2s.version  14</code></pre></div>
+      </section>
+
+      <section class="grow">
+        <h2>Start with one application</h2>
+        <ol>
+          <li><h3>Day 0</h3><p>One responsibility is one application. Its configuration lives in 2S, and changes without a deployment.</p></li>
+          <li><h3>Next</h3><p>Add a customer who is different.</p></li>
+          <li><h3>Later</h3><p>Plans, environments, jobs, the whole picture. Nothing has to be modeled before you need it.</p></li>
+        </ol>
+      </section>
+
+      <section class="keep">
+        <div class="prose"><h2>Keep what you have</h2><p>2S replaces the bridge you built by hand, not what stands on either side of it.</p></div>
+        <dl class="pairs">
+          <div><dt>Your database</dt><dd>Your business data stays there. 2S connects to it by a key or by your own id.</dd></div>
+          <div><dt>Your vault</dt><dd>Key Vault, HashiCorp Vault, Doppler or Infisical, as a value store of your project.</dd></div>
+          <div><dt>Your pipeline</dt><dd>It deploys code, when code changes.</dd></div>
+          <div><dt>Your feature flags</dt><dd>For releases and experiments.</dd></div>
+        </dl>
+      </section>
+
+      <section class="fits">
+        <h2>What is your configuration keyed by?</h2>
+        <ul>
+          <li><span>Deployment tools</span><span>by deployment</span></li>
+          <li><span>Configuration stores</span><span>by application</span></li>
+          <li><span>Flag services</span><span>by request</span></li>
+          <li class="now"><span>2S</span><span>by your business</span></li>
+        </ul>
+        <div class="two">
+          <div><h3>It's for you</h3><p>if two or more applications share the same customers, and customers are no longer all alike.</p></div>
+          <div><h3>Not yet</h3><p>if you have one application with a few settings. A table is fine. Come back with the second one.</p></div>
+        </div>
+      </section>
+
+      <section id="pricing" class="price">
+        <div>
+          <h2>Describing is free</h2>
+          <p>You pay for <strong>live configurations</strong>: the ones your applications really use, each counted once a month. Features you turn on, such as hardware keys or single sign-on, have their own price. Everything you need to stay secure is included.</p>
+          <p class="actions"><a class="button" href="https://app.2s.42for.net">Start free</a> <a class="button quiet" href="https://42for.net/platform/introduction">Read the docs</a></p>
+        </div>
+        <div>
+          <h2>Yours, whatever happens</h2>
+          <p>Open source under MIT. Export everything, also as a Git repository. Hosted in the EU, or on your own.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>2S stands for simplicity and subscriptions.</span>
+      <nav aria-label="Footer"><a href="https://42for.net">42for.net</a><a href="https://42for.net/platform/introduction">Docs</a><a href="https://github.com/akobr/mono.me">GitHub</a></nav>
+    </footer>
+  </body>
+</html>
