@@ -82,6 +82,7 @@ export default defineConfig({
         items: [
           { text: 'Introduction', link: '/platform/introduction' },
           { text: 'Overview', link: '/platform/overview' },
+          { text: 'Compared with others', link: '/platform/comparison' },
           { text: 'Annotations', link: '/platform/annotations' },
           { text: 'Configuration', link: '/platform/configuration' },
           { text: 'How to model', link: '/platform/modeling' },
