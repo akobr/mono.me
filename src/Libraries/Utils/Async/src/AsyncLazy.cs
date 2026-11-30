@@ -4,6 +4,11 @@ using System.Threading.Tasks;
 
 namespace _42.Utils.Async;
 
+/// <summary>
+/// A lazy value that is computed asynchronously and can be awaited.
+/// The idiom of Stephen Toub's post "AsyncLazy&lt;T&gt;" (https://devblogs.microsoft.com/pfxteam/asynclazyt/).
+/// </summary>
+/// <typeparam name="T">The type of the value.</typeparam>
 public class AsyncLazy<T> : Lazy<Task<T>>
 {
     public AsyncLazy(Func<T> valueFactory)
