@@ -1,0 +1,43 @@
+{
+  "application": {
+    "name": "LooneyCAD",
+    "version": "@annotation(\"/version\", \"Usage\")",
+    "licenseServer": "@(acme.looneycad.licenseServer, public)",
+    "physicsEngine": "@annotation(\"/physicsEngine\", \"Usage\")"
+  },
+  "features": [
+    "portable-holes",
+    "speed-lines",
+    "anti-gravity"
+  ],
+  "cad": {
+    "units": "imperial-ish",
+    "simulation": {
+      "gravity": -9.81,
+      "friction": false,
+      "structuralIntegrity": "suggested"
+    },
+    "rendering": {
+      "outlines": true,
+      "style": "cel-shaded",
+      "speedLines": true
+    },
+    "export": {
+      "formats": [
+        "acme-blueprint",
+        "holo-blueprint"
+      ]
+    },
+    "catalogParts": [
+      "anvil-1t",
+      "anvil-10t",
+      "grand-piano",
+      "safe",
+      "dehydrated-boulder",
+      "antigravity-boots"
+    ]
+  },
+  "physics": {
+    "gravity": "reversed"
+  }
+}

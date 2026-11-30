@@ -1,0 +1,46 @@
+{
+  "application": {
+    "name": "ScorpioSlack",
+    "version": "@annotation(\"/version\", \"Usage\")",
+    "workspace": "@[https://@globex.slack.workspace]"
+  },
+  "features": [
+    "team-gifs",
+    "countdown-widget"
+  ],
+  "social": {
+    "channels": {
+      "defaults": [
+        "#welcome-to-cypress-creek",
+        "#hammock-reservations",
+        "#world-domination",
+        "#tse-war-room"
+      ]
+    },
+    "gifs": {
+      "rating": "@globex.slack.giphyRating",
+      "favourites": [
+        "evil-laugh-but-friendly",
+        "lab-coat-twirl"
+      ]
+    },
+    "countdown": {
+      "$binding": "jsone",
+      "$context": {
+        "target": "@(globex.takeover.target, public)"
+      },
+      "$definition": {
+        "title": "${target} takeover",
+        "endsAt": {
+          "$fromNow": "3 days"
+        },
+        "message": "Only 3 days to go! (In the lab it is always 3 days to go.)",
+        "pinned": true
+      }
+    },
+    "reactions": {
+      "default": "🧪",
+      "takeoverProgress": "🎉"
+    }
+  }
+}

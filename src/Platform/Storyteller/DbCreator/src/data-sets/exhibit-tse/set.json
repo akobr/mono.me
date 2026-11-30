@@ -1,0 +1,9 @@
+{
+  "Name": "exhibit-tse",
+  "Version": 1,
+  "Description": "The view tse of the demo exhibit: Fourth Wall Software's Top Secret Experimentation of the Solutions CAD and Social with their Applications LooneyCAD and ScorpioSlack, and the Companies above them. It differs from the view default of exhibit in some configurations, annotations and key/value pairs, to show the comparison of views. Seed exhibit first, then this set into the same project.",
+  "Organization": "fourth-wall",
+  "Project": "toons-and-tyrants",
+  "View": "tse",
+  "ViewDescription": "Top Secret Experimentation and testing environments."
+}

@@ -1,0 +1,17 @@
+{
+  "Title": "LooneyCAD",
+  "Description": "A 3D modeling suite that ignores basic laws of physics, gravity, and structural integrity during product design. In TSE it also ignores which way gravity points.",
+  "DocumentationLink": "https://acme.example/looneycad",
+  "Labels": [
+    "cad",
+    "physics-optional",
+    "desktop",
+    "beta"
+  ],
+  "Values": {
+    "version": "12.0.0-beta.3",
+    "codename": "Thinner Air",
+    "goLive": "2020-01-15",
+    "physicsEngine": "Rubber Band 3D"
+  }
+}
