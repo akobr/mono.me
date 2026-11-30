@@ -56,6 +56,13 @@ If you need to implement any custom steps during the build or somehow affect the
 
 > These files are used in the monorepo to force the versioning, centralized package system and code analyzers.
 
+The root `Directory.Build.props` knows two roots:
+
+- `RepoRoot` is the root of the repository that builds the project. The relative project paths, the `.artifacts` output and the docs `package-readme.md` come from it.
+- `MonoMeRoot` is always the folder of the root `Directory.Build.props` itself. The shared build files come from it: `stylecop.json`, `src/.stylecop/GlobalStylecopSuppressions.cs` and the package icon `.asset/42logo-128.png`.
+
+Within this repository both are the same folder. Another repository can keep mono.me as a git submodule and build its own projects with the same rules. Its `Directory.Build.props` sets `RepoRoot` to its own root and then imports `mono.me/Directory.Build.props`, and its `Directory.Packages.props` imports `mono.me/Directory.Packages.props`. Set `RepoRoot` as a normal property before the import, never as a global property (`-p:` or a `.rsp` file). A global property would flow into the referenced mono.me projects and give them the wrong root.
+
 ## Centralized artifacts
 
 It is nice to have one centralized place where all NuGet packages are stored. This folder can be easily used as a source for continuous deployment systems or as a local NuGet feed for a different repository. For these needs, the monorepo has the `.artifacts` folder in the root.

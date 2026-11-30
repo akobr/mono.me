@@ -25,7 +25,7 @@ Personal mono-repository by Ales Kobr. All projects live under `src/`, documenta
 ```
 mono.me.second/
 ├── 42.mono.slnx              # Solution file (all projects listed here)
-├── Directory.Build.props     # Global MSBuild props (repo root, StyleCop, NuGet packaging defaults)
+├── Directory.Build.props     # Global MSBuild props (RepoRoot, MonoMeRoot for the shared StyleCop files and package icon when another repo imports it, StyleCop, NuGet packaging defaults)
 ├── Directory.Packages.props  # Central NuGet version catalog (keep alphabetical, no grouping)
 ├── global.json               # .NET SDK pin (10.0.401 or a newer .NET 10 SDK, no previews), MSBuild SDK versions, test runner (Microsoft.Testing.Platform)
 ├── mrepo.json                # Monorepo tooling config (items, types, release rules)
