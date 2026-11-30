@@ -94,7 +94,7 @@ jobs:
           app_location: docs/2s.42for.net/site
           output_location: ""
           skip_app_build: true
-          skip_api_build: true
+          api_location: ""
 
   preview:
     name: Deploy the preview of the pull request
@@ -120,7 +120,7 @@ jobs:
           app_location: docs/2s.42for.net/site
           output_location: ""
           skip_app_build: true
-          skip_api_build: true
+          api_location: ""
 
   close-preview:
     name: Remove the preview of the pull request
