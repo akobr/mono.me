@@ -41,7 +41,9 @@ namespace _42.Monorepo.Cli.Templates
                     "\r\n\r\n[*.{props,targets,ruleset,config,nuspec,resx,vsixmanifest,vsct}]\r\nindent_siz" +
                     "e = 2\r\n\r\n\r\n[*.json]\r\nindent_size = 2\r\n\r\n\r\n[*.{ps1,psm1}]\r\nindent_size = 4\r\n\r\n\r\n[" +
                     "*.sh]\r\nindent_size = 4\r\nend_of_line = lf\r\n\r\n\r\n[*.{razor,cshtml}]\r\ncharset = utf-" +
-                    "8-bom\r\n\r\n\r\n[*.{cs,vb}]\r\n# CA1018: Mark attributes with AttributeUsageAttribute\r\n" +
+                    "8-bom\r\n\r\n\r\n[*.{cs,vb}]\r\n# The analyzer rules below follow the .editorconfig of dotnet/aspnetcore\r\n" +
+                    "# (MIT License, Copyright (c) .NET Foundation and Contributors).\r\n" +
+                    "# CA1018: Mark attributes with AttributeUsageAttribute\r\n" +
                     "dotnet_diagnostic.CA1018.severity = warning\r\n# CA1047: Do not declare protected " +
                     "member in sealed type\r\ndotnet_diagnostic.CA1047.severity = warning\r\n# CA1305: Sp" +
                     "ecify IFormatProvider\r\ndotnet_diagnostic.CA1305.severity = suggestion\r\n# CA1507:" +
