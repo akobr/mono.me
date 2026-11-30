@@ -20,3 +20,15 @@ each reference `OpenApi.Core` themselves, and `Directory.Packages.props` pins bo
 `SHA256SUMS` holds the same hashes; the API's unit test workflow checks the files against it (`sha256sum -c SHA256SUMS`) before
 anything is restored, and `nuget.config` maps the two ids to this folder only (`packageSourceMapping`). Remove a package, its row, its line of `SHA256SUMS` and, with the last one, the source in `nuget.config` once a public build has the change and
 none of the three projects needs the custom version any more.
+
+## Licenses
+
+These packages are not covered by the repository's `LICENSE`; they keep the licenses of their upstreams
+(`THIRD-PARTY-NOTICES.md` at the root has the full texts):
+
+- Both packages: MIT, Copyright (c) Microsoft Corporation (the license of Azure/azure-functions-openapi-extension, also
+  the `license` expression of their nuspecs). Their `icon.png` is a Microsoft logo.
+- `Microsoft.Azure.WebJobs.Extensions.OpenApi.Core.dll` embeds Swagger UI 3.44.0 as resources (`swagger-ui-bundle.js`,
+  `swagger-ui-standalone-preset.js`, `swagger-ui.css`, `oauth2-redirect.html`): Apache-2.0, Copyright 2020 SmartBear
+  Software Inc.; its license as published at `v3.44.0` is in `swagger-ui-LICENSE.txt`. The bundle includes MIT-licensed
+  libraries such as React, core-js and normalize.css. Remove `swagger-ui-LICENSE.txt` with the Core package.

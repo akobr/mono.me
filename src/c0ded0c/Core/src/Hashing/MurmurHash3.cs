@@ -7,6 +7,13 @@ namespace c0ded0c.Core.Hashing
     /// <para>
     /// MurmurHash3 x64 128-bit variant.
     /// </para>
+    /// <para>
+    /// Adapted from Grassfed.MurmurHash3 (https://github.com/judwhite/Grassfed.MurmurHash3),
+    /// Copyright (c) 2017 Jud White, under the MIT License (the full text is in THIRD-PARTY-NOTICES.md at the root of the repository).
+    /// Grassfed.MurmurHash3 is a C# port of MurmurHash3 by Austin Appleby (https://github.com/aappleby/smhasher), which is in the public domain.
+    /// Changed here: the hash is computed in steps (<c>HashRestart</c>, <c>HashStep</c>, <c>HashFinal</c>).
+    /// </para>
+    /// </summary>
     public class MurmurHash3 : IHashCalculator
     {
         private const ulong C1 = 0x87c37b91114253d5;
