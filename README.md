@@ -12,6 +12,10 @@ Welcome to my mono-repository. The vault of my all small and bigger projects whi
 - Packages
   - [CLI.Toolkit](docs/Libraries/CLI/Toolkit/readme.md): handy toolkit for a fancy CLI application
 
+## License
+
+The code is under the [MIT License](LICENSE). A few parts come from others and keep their own licenses; [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists them.
+
 ## Main motos
 
 > There's no wrong time to rock! 🎸

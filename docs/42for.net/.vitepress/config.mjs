@@ -164,8 +164,8 @@ export default defineConfig({
       { icon: 'linkedin', link: 'https://www.linkedin.com/in/kobrales' },
     ],
     footer: {
-      message: 'Released under the MIT License.',
-      copyright: 'Copyright © 2024 Ales Kobr'
+      message: 'Released under the <a href="https://github.com/akobr/mono.me/blob/main/LICENSE">MIT License</a>.',
+      copyright: 'Copyright © 2021-2026 Ales Kobr'
     }
   }
 })
