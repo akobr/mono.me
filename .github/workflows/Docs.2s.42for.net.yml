@@ -1,8 +1,11 @@
 name: Docs.2s.42for.net
 
 # The home page of the 2S Platform (docs/2s.42for.net/site): static files, no build.
-# A pull request only checks the page; a push to main, or a run by hand, deploys it to Azure Static Web Apps.
-# The deployment token is the secret AZURE_STATIC_WEB_APPS_API_TOKEN of the environment prod.42.Docs.2s.42for.net.
+# A push to main, or a run by hand, deploys it to Azure Static Web Apps (environment prod.42.Docs.2s.42for.net).
+# A pull request from this repository is checked and deployed to a staging environment of the app, whose URL the
+# deploy action comments on the pull request; closing the pull request removes it (environment
+# stage.42.Docs.2s.42for.net). A pull request from a fork gets no secrets, so it is only checked.
+# Both environments hold the app's deployment token as the secret AZURE_STATIC_WEB_APPS_API_TOKEN.
 
 on:
   push:
@@ -12,6 +15,7 @@ on:
       - docs/2s.42for.net/**
       - .github/workflows/Docs.2s.42for.net.yml
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     branches:
       - main
     paths:
@@ -29,6 +33,7 @@ concurrency:
 jobs:
   check:
     name: Check the page
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -90,3 +95,44 @@ jobs:
           output_location: ""
           skip_app_build: true
           skip_api_build: true
+
+  preview:
+    name: Deploy the preview of the pull request
+    needs: check
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    environment:
+      name: stage.42.Docs.2s.42for.net
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Deploy
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }} # comments the preview URL on the pull request
+          action: upload
+          app_location: docs/2s.42for.net/site
+          output_location: ""
+          skip_app_build: true
+          skip_api_build: true
+
+  close-preview:
+    name: Remove the preview of the pull request
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'closed'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment:
+      name: stage.42.Docs.2s.42for.net
+    steps:
+      - name: Close
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: close

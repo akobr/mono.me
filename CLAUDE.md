@@ -355,7 +355,7 @@ StyleCop is enabled by default (opt-out with `<EnableStyleCop>false</EnableStyle
 
 - Overview of every workflow (purpose and triggers): [`docs/github/workflows.md`](docs/github/workflows.md)
 - Naming convention of workflows, their YAML files and GitHub environments (`<Area>.<Project>[-<suffix>]` without `42`, environments `<environment>.42.<Area>.<Project>`, e.g. `prod.42.Platform`): [`docs/github/naming-convention.md`](docs/github/naming-convention.md); follow it for every new workflow and environment, and keep `docs/github/workflows.md` up to date when a workflow changes
-- `.github/workflows/Docs.2s.42for.net.yml` — the static home page of the 2S Platform (`docs/2s.42for.net/site`, no build): checks it on PRs, deploys it to Azure Static Web Apps on a push to `main` with the token of the environment `prod.42.Docs.2s.42for.net`
+- `.github/workflows/Docs.2s.42for.net.yml` — the static home page of the 2S Platform (`docs/2s.42for.net/site`, no build): checks it and deploys a PR from this repository to a staging environment with its URL as a PR comment (removed when the PR closes; environment `stage.42.Docs.2s.42for.net`), deploys it to Azure Static Web Apps on a push to `main` with the token of the environment `prod.42.Docs.2s.42for.net`
 - GitHub Actions workflow: `.github/workflows/Docs.42for.net.yml`
   - Triggers on push/PR to `main` for `docs/42for.net/**`
   - Deploys the VitePress docs site to Azure Static Web Apps
