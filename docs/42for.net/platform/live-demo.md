@@ -50,17 +50,6 @@ The addresses work once you have joined.
 
 ![The graph of the exhibition in the radial layout: Acme Corp on the left, Globex on the right, colored by the project's types](./images/exhibition-graph.png)
 
-::: details With sform
-With [`sform`](/cli/sform) signed in to the hosted platform, point it at the exhibition and read the same things from a terminal:
-
-```sh
-sform account set -p fourth-wall.toons-and-tyrants -v default
-sform story config composition exe.acme.cad.anvil-logistics
-sform story config exe.globex.social.doomsday-ux --resolved
-sform story config exe.acme.hr.rocket-skates --resolved --format env
-```
-:::
-
 ## What a Reader doesn't see
 
 - **Secret values.** A secret stays a binding: Globex's escrow PIN shows as `@secret(globex.lairforce.escrowPin)`, and the public key/value pairs show their values.
