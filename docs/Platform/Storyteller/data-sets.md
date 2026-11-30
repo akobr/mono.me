@@ -456,6 +456,7 @@ Lists the built-in sets and those of the `--path` folders: the name, the version
 | `large` | `acme` / `billing` / `default` | `annotations.jsonl` only: 49 lines, 32 of them generators, for 16,017 annotations |
 | `showcase` | `fabrikam` / `invoicing-suite` / `default` | The scope of the admin UI's showcase mock: about 240 annotations, 150 configurations, two descendant-type schemas, a template, 10 pairs (8 `Public`, 2 `Standard`) and the project settings |
 | `exhibit` | `fourth-wall` / `toons-and-tyrants` / `default` | The demo of Acme Corp and Globex: 30 annotations, 11 schemas, 3 templates gated per company with JSON-e, 30 configurations with every binding form, 20 pairs (19 `Public`, 1 `Standard`) and the project settings (the type names Company, Department, Solution, …); see its `README.md`. Also the content of a deployment's [exhibition](access.md#exhibition) |
+| `exhibit-tse` | `fourth-wall` / `toons-and-tyrants` / `tse` | The view `tse` of the exhibit ("Top Secret Experimentation and testing environments."): 6 of its annotations (the Solutions CAD and Social, LooneyCAD, ScorpioSlack and the two Companies), their 5 schemas, the template `usg`, 6 configurations and 13 `Public` pairs, with differences from `default` to compare; seeded after `exhibit` |
 
 The data of the [playground](playground.md) is a set too, outside the catalog: `src/Platform/Storyteller/Playground/data` with the `set.json` of the set `playground`.
 
@@ -505,8 +506,24 @@ The demo of the platform ([its spec](specs/2026-11-13%20Demo%20Data%20Set%20of%2
 
 - `--organization` and `--project` take the place of the names of the manifest. The view stays `default`, which is the view of the exhibition.
 - `--owner` becomes the Owner of the organization and the project that the seed creates. The API offers the exhibition only while that account is the Owner of the project and no other account is its Administrator or Owner.
+- Seed `exhibit-tse` the same way, for the view `tse` ([exhibit-tse](#exhibit-tse)).
 - Seed before the settings are set, then import the key/value pairs, and set the settings last: [Turning the exhibition on](../Deployment/runbook-azure-production.md#turning-the-exhibition-on) has the steps of production, and [The exhibition](../development.md#the-exhibition) those of a local API.
 - Every visitor reads the versions of the documents with the name of whoever wrote them. The seed writes as `System`; a change by hand, the import of the key/value pairs included, carries the name of its author.
+
+### exhibit-tse
+
+The view `tse` of the exhibit, "Top Secret Experimentation and testing environments.", in `fourth-wall` / `toons-and-tyrants` / `tse`, written by hand. One set seeds one view, so the second view of the demo is a set of its own; it has no `DependsOn`, because a dependency is seeded into the same target and would copy the whole exhibit into `tse`. Seed `exhibit` first, then this set in a run of its own:
+
+```sh
+2sInitDb seed exhibit
+2sInitDb seed exhibit-tse
+```
+
+- **The slice.** The Solutions `rst.cad` and `rst.social`, their Applications `usg.acme.cad` (LooneyCAD) and `usg.globex.social` (ScorpioSlack), and the Companies `sbt.acme` and `sbt.globex` above them, with the 5 schemas that apply to them and the template `usg`, under the file names of the exhibit, so a comparison of the views matches every key.
+- **What differs**, for the admin UI's comparison of views: `sbt.acme` and `rst.social` are identical annotations, the other four differ (labels, values, a title, a description, an expiry); `sbt.acme` and `sbt.globex` are identical configurations, the other four differ (a support tier, Moon gravity, a reversed one, retention, GIF ratings, channels, a 3-day countdown). Its `README.md` lists every difference.
+- **The pairs.** `key-values.json` holds the 13 pairs that its configurations and the template bind, all `Public`, so the set seeds without a vault; 11 of them have other values than in `default` (the hosts of the `-tse` sites, the support, the GIF rating, the takeover target). Every pair they bind is in the view, so a resolved read of the view binds them all.
+- **No project settings.** The project's settings are the exhibit's; the set has no `project-settings.json`. `README.md` is an ignored file.
+- **As the exhibition.** Seed it with the same `--organization`, `--project` and `--owner` as `exhibit`; a Reader of the exhibition reads both views.
 
 ### The playground
 

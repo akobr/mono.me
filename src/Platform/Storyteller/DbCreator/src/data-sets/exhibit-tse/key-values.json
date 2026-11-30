@@ -1,0 +1,83 @@
+{
+  "Format": "2s.key-values.v1",
+  "Items": [
+    {
+      "Key": "acme.delivery.rocketMail",
+      "Protection": "Public",
+      "Value": "https://rocketmail-tse.acme.example/dispatch",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "acme.looneycad.licenseServer",
+      "Protection": "Public",
+      "Value": "licenses-tse.acme.example:27001",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "acme.portal.host",
+      "Protection": "Public",
+      "Value": "portal.acme.example",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "fourthwall.status.url",
+      "Protection": "Public",
+      "Value": "https://status-tse.fourthwall.example",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "fourthwall.support.email",
+      "Protection": "Public",
+      "Value": "lab@fourthwall.example",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "fourthwall.support.hours",
+      "Protection": "Public",
+      "Value": "Whenever the experiment allows",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "fourthwall.telemetry.endpoint",
+      "Protection": "Public",
+      "Value": "https://telemetry-tse.fourthwall.example/ingest",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "globex.hammock.vendorsUrl",
+      "Protection": "Public",
+      "Value": "https://hammocks.cypresscreek.example/vendors",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "globex.lair.host",
+      "Protection": "Public",
+      "Value": "lair-tse.globex.example",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "globex.slack.giphyRating",
+      "Protection": "Public",
+      "Value": "pg-13",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "globex.slack.workspace",
+      "Protection": "Public",
+      "Value": "scorpio-tse.globex.example",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "globex.takeover.target",
+      "Protection": "Public",
+      "Value": "West Coast (pilot)",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "globex.un.demandsUrl",
+      "Protection": "Public",
+      "Value": "https://lair-tse.globex.example/demands-draft",
+      "ContentType": "text/plain"
+    }
+  ]
+}

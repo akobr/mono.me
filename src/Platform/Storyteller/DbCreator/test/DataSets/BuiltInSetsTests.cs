@@ -234,6 +234,52 @@ public class BuiltInSetsTests
         pairs.Items.Select(item => item.Key).ShouldBe(pairs.Items.Select(item => item.Key).Order(StringComparer.Ordinal));
     }
 
+    // The view tse of the exhibit is a set of its own (one set seeds one view): a slice of the exhibit with other
+    // values, and the pairs of its view, every one that its configurations and template bind.
+    [Fact]
+    public void ExhibitTse_IsTheViewTseOfTheExhibit_WithThePairsItBinds()
+    {
+        var sets = new DataSetCatalog(FileSystem).GetSets();
+        var tse = sets.Single(set => set.Name == "exhibit-tse");
+        var target = DataSetTarget.Resolve([tse]);
+
+        target.ShouldBe(new DataSetTarget("fourth-wall", "toons-and-tyrants", "tse"));
+        tse.Manifest.DependsOn.ShouldBeEmpty();
+        tse.Manifest.ViewDescription.ShouldBe("Top Secret Experimentation and testing environments.");
+
+        var content = DataSetContent.Read(FileSystem, tse.Folder, target);
+
+        // README.md is ignored; the project settings stay with the exhibit
+        content.Lines.ShouldBeNull();
+        content.ProjectSettings.ShouldBeNull();
+        content.Documents.IgnoredFiles.ShouldBe(1);
+        content.Documents.Files.ShouldAllBe(file => file.ErrorCode == null);
+        content.Documents.Files
+            .Where(file => file.Kind == ViewDocumentKind.Annotation)
+            .Select(file => file.AnnotationKey!.ToString())
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(["rst.cad", "rst.social", "sbt.acme", "sbt.globex", "usg.acme.cad", "usg.globex.social"]);
+
+        // the same keys as the exhibit's annotations: a comparison of the views matches them
+        var exhibit = sets.Single(set => set.Name == "exhibit");
+        var exhibitContent = DataSetContent.Read(FileSystem, exhibit.Folder, DataSetTarget.Resolve([exhibit]));
+        var exhibitFiles = exhibitContent.Documents.Files.Select(file => FileSystem.Path.GetFileName(file.Path)).ToHashSet(StringComparer.Ordinal);
+        content.Documents.Files.Select(file => FileSystem.Path.GetFileName(file.Path)).ShouldAllBe(name => exhibitFiles.Contains(name));
+
+        // only public pairs, exactly the keys its documents bind, and most of them with another value than in default
+        var pairs = content.KeyValues.ShouldNotBeNull();
+        pairs.Levels.ShouldBe([(KeyValueProtection.Public, 13)]);
+        var bound = content.Documents.Files
+            .Where(file => file.Kind is ViewDocumentKind.Configuration or ViewDocumentKind.Template && file.Content is not null)
+            .SelectMany(file => BoundKeys(file.Content!))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        pairs.Items.Select(item => item.Key).Order(StringComparer.Ordinal).ShouldBe(bound.Order(StringComparer.Ordinal));
+
+        var defaults = exhibitContent.KeyValues.ShouldNotBeNull().Items.ToDictionary(item => item.Key, item => item.Value);
+        pairs.Items.ShouldAllBe(item => defaults.ContainsKey(item.Key));
+        pairs.Items.Count(item => item.Value != defaults[item.Key]).ShouldBe(11);
+    }
+
     [Fact]
     public void EveryBuiltInSet_ReadsWithoutFailures()
     {
@@ -284,6 +330,22 @@ public class BuiltInSetsTests
                 }
             }
         }
+    }
+
+    // The keys of the native store that a document binds: @key, @(key, public|secret), @public(key), @secret(key), also
+    // inside an interpolation and in the $definition of an envelope, whose result is bound again. A function name has
+    // no dot, so @annotation(…) and @config(…) are not keys.
+    private static IEnumerable<string> BoundKeys(JObject content)
+    {
+        const string key = @"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+";
+        var pattern = new System.Text.RegularExpressions.Regex(
+            $@"@\(\s*(?<key>{key})\s*,\s*(?:public|secret)\s*\)|@(?:public|secret)\(\s*(?<key>{key})\s*\)|@(?<key>{key})(?!\()");
+
+        return content.Descendants()
+            .OfType<JValue>()
+            .Where(value => value.Type == JTokenType.String)
+            .SelectMany(value => pattern.Matches(value.Value<string>()!))
+            .Select(match => match.Groups["key"].Value);
     }
 
     // As BindingExecutor reads an '@' string, without evaluating it.
