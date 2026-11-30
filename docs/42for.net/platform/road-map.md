@@ -15,7 +15,7 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 **Configuration**
 
 - [Configuration](configuration) inherited along the annotations and merged when it is read, with the composition that shows where every value comes from.
-- Templates per annotation type, also gated with JSON-e; JSON schemas that check every write; bindings to annotation values, key/value pairs and secrets.
+- Templates per annotation type, also gated with JSON-e; JSON schemas that refuse a write that does not comply, unless it is forced; bindings to annotation values, key/value pairs and secrets.
 - Versions, differences and restore of configurations, templates and schemas.
 - Formats for every consumer: JSON, flat, properties, env and YAML.
 
@@ -27,9 +27,9 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 **Access**
 
 - Organizations, projects, roles from Reader to Owner, and invitations.
-- Machines with API keys, client credentials, certificates (mTLS, not on the hosted platform yet) and federated tokens from GitHub Actions, Kubernetes, Vercel, Azure, AWS and Google Cloud; each with its own scopes.
+- Machines with API keys, client credentials, certificates (mTLS) and federated tokens from GitHub Actions, Kubernetes, Vercel, Azure, AWS and Google Cloud; each with its own scopes. On the hosted platform, machines use API keys and federated tokens so far.
 - A recent sign-in for secrets and access changes, and an append-only audit log of every change of access.
-- Sign-in through Microsoft Entra ID, WorkOS AuthKit or Keycloak, one per deployment.
+- Sign-in through WorkOS AuthKit, as on the hosted platform. A deployment of your own may use Microsoft Entra ID or Keycloak instead, one provider per deployment: the API and the MCP server accept all three, `sform` signs in with AuthKit or Entra ID, and the admin UI with AuthKit.
 
 **Tools**
 
@@ -47,11 +47,11 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 
 - The hosted platform at [app.2s.42for.net](https://app.2s.42for.net), in the EU (Sweden).
 - The [live demo](live-demo): the exhibition, a read-only project that anyone with an account can join.
-- Everything open source under the MIT license, [on GitHub](https://github.com/akobr/mono.me), including the templates of the Azure deployment.
+- The source [on GitHub](https://github.com/akobr/mono.me), including the templates of the Azure deployment.
 
 ## What is next
 
-- **Packages on nuget.org and npm.** The first prerelease of the .NET packages, the TypeScript SDK and `sform`.
+- **Current packages on nuget.org and npm.** The first prerelease of the .NET libraries, and new prereleases of `sform` and the TypeScript SDK, whose versions there date from 2024.
 - **The documents of the hosted platform.** The license agreement, the data processing agreement and the list of sub-processors online, and pages here on cloud hosting, security, the authentication of machines and self-hosting.
 - **Plans and limits per organization.** Measured first, applied later, and announced well in advance. Pricing will be based on usage, not on seats, with a generous free tier.
 - **A fair share for every organization.** A load test of the hosted platform, and limits that keep one busy organization from slowing down the others.

@@ -110,7 +110,7 @@ Everything we serve, at a glance. You usually install **one** of the first four 
 | `@42for.net/2splatform.sdk` | npm | The whole API for TypeScript, with Vue Query, Zod and MSW mocks | [TypeScript SDK](typescript-sdk) |
 | `42.Platform.Cli` (`sform`) | NuGet, a dotnet tool | The platform's command line, for you and for your pipelines | [sform & CI](cli) |
 | The GitHub Action | `uses:` in a workflow | A resolved configuration in the environment of a GitHub Actions job | [sform & CI](cli#the-github-action) |
-| The MCP server | an address of your deployment | Your AI assistant browses and edits the catalog, as you | [AI assistants](mcp) |
+| The MCP server | an address of your deployment | Your AI assistant browses the catalog as you, and edits it where the deployment allows | [AI assistants](mcp) |
 
 Hosting the platform yourself? The `2sInitDb` tool (`42.Platform.Storyteller.DbCreator`) creates and seeds the database. Everybody else can forget it exists.
 

@@ -43,6 +43,7 @@ Every tool call is a call of the Storyteller API with a short-lived token that n
 
 ## Good to know
 
+- **On the hosted platform, your assistant only reads.** Every client app there gets the read tools only and no secret, so make changes in the admin UI or with `sform`. Letting a person allow an app to write is on the [road map](../road-map). A deployment of your own decides which apps may write.
 - **Secret tools are off** unless the deployment turns them on, and then the API still has to allow the server's actor to read secrets. Read secrets with `sform` or the admin UI.
 - **A value you type into the chat is in the chat.** Writing a secret through `set_key_value` puts it into the model's context; `sform` and the admin UI keep it out.
 - **Not everything is a tool.** View exports and imports, key rotation, client-side encryption, members and invitations stay with `sform` and the admin UI.
