@@ -69,10 +69,10 @@ Your service signs in as a **machine**, not as you. Restrict it to its own execu
 :::tabs
 == sform
 ```bash
-sform account machine create -a exe.northwind.invoicing.production
+sform account machine create -a exe.northwind.invoicing.production -k api-key
 ```
 == admin UI
-**Machines** → **New machine**, with `exe.northwind.invoicing.production` as its annotation key.
+**Machines** → **New machine**, with `exe.northwind.invoicing.production` as its annotation key and **API key** as its kind.
 :::
 
 It prints the variables the service needs, among them `STORYTELLER_ENDPOINT` and `STORYTELLER_API_KEY`. The key is shown **once**: keep it somewhere safe, like a password manager, not a sticky note.
@@ -134,7 +134,7 @@ Open the address it prints: `{"currency":"NOK","retries":3}`. 🎉
 
 ## The party trick
 
-Leave the service running and change your mind:
+Leave the service running and, **in another terminal** without the machine's `STORYTELLER_*` variables (with them, `sform` would sign in as the read-only machine), change your mind:
 
 ```bash
 sform story config set sbt.northwind -x "invoicing.retries=7"
