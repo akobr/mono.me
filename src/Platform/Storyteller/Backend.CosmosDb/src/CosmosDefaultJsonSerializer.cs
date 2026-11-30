@@ -7,6 +7,17 @@ using Newtonsoft.Json.Serialization;
 
 namespace _42.Platform.Storyteller;
 
+/// <summary>
+/// <para>
+/// A Cosmos DB serializer on JSON.NET with settings of its own.
+/// </para>
+/// <para>
+/// Adapted from <c>CosmosJsonDotNetSerializer</c> of the Azure Cosmos DB .NET SDK
+/// (https://github.com/Azure/azure-cosmos-dotnet-v3, <c>Microsoft.Azure.Cosmos/src/Serializer/CosmosJsonDotNetSerializer.cs</c>),
+/// Copyright (c) Microsoft Corporation, under the MIT License (the full text is in THIRD-PARTY-NOTICES.md at the root of the repository).
+/// Changed here: the name, a public class, and no binary encoding.
+/// </para>
+/// </summary>
 public class CosmosDefaultJsonSerializer : CosmosSerializer
 {
     private static readonly Encoding DefaultEncoding = new UTF8Encoding(false, true);
