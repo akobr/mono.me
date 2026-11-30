@@ -125,6 +125,8 @@ render()
 // Code tabs (arrow keys move, as tabs do).
 const tabs = [...document.querySelectorAll('[role=tab]')]
 function openTab(tab, focus) { tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; $(t.getAttribute('aria-controls')).hidden = !on }); if (focus) tab.focus() }
+// The panels are all visible without JavaScript; the script shows only the selected one.
+openTab(tabs.find((t) => t.getAttribute('aria-selected') === 'true') ?? tabs[0])
 tabs.forEach((t, i) => { t.onclick = () => openTab(t); t.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); openTab(tabs[(i + d + tabs.length) % tabs.length], true) } } })
 
 // The graph of the example.
