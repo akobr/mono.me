@@ -1,0 +1,92 @@
+name: Docs.2s.42for.net
+
+# The home page of the 2S Platform (docs/2s.42for.net/site): static files, no build.
+# A pull request only checks the page; a push to main, or a run by hand, deploys it to Azure Static Web Apps.
+# The deployment token is the secret AZURE_STATIC_WEB_APPS_API_TOKEN of the environment prod.42.Docs.2s.42for.net.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - docs/2s.42for.net/**
+      - .github/workflows/Docs.2s.42for.net.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - docs/2s.42for.net/**
+      - .github/workflows/Docs.2s.42for.net.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: Docs.2s.42for.net-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check the page
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check the files
+        working-directory: docs/2s.42for.net/site
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in index.html styles.css page.js staticwebapp.config.json favicon-32x32.png images/42logo.png \
+            fonts/inter-latin-wght-normal.woff2 fonts/jetbrains-mono-latin-wght-normal.woff2; do
+            test -f "$file" || { echo "::error file=docs/2s.42for.net/site/$file::Missing file"; exit 1; }
+          done
+
+          # The page is the parent domain of the app and the API: nothing may load from another host.
+          if grep -nE '<(script|link|img|iframe)[^>]+(src|href)="(https?:)?//' index.html; then
+            echo "::error file=docs/2s.42for.net/site/index.html::The page loads a file from another host"
+            exit 1
+          fi
+          if grep -nE 'url\((https?:)?//' styles.css; then
+            echo "::error file=docs/2s.42for.net/site/styles.css::The style sheet loads a file from another host"
+            exit 1
+          fi
+
+          node -e "JSON.parse(require('fs').readFileSync('staticwebapp.config.json', 'utf8'))"
+          node --check page.js
+
+          # Every local file the page names exists.
+          grep -oE '(src|href)="[^"#:]+"' index.html | sed -E 's/^(src|href)="//; s/"$//' | while read -r path; do
+            test -e "$path" || { echo "::error file=docs/2s.42for.net/site/index.html::Missing $path"; exit 1; }
+          done
+
+          # Remove the noindex with the release, when every claim of the page is true (see README.md).
+          if grep -q 'name="robots" content="noindex"' index.html; then
+            echo "::notice file=docs/2s.42for.net/site/index.html::The page still carries noindex"
+          fi
+
+  deploy:
+    name: Deploy to Azure Static Web Apps
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: prod.42.Docs.2s.42for.net
+      url: https://2s.42for.net
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Deploy
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: docs/2s.42for.net/site
+          output_location: ""
+          skip_app_build: true
+          skip_api_build: true
