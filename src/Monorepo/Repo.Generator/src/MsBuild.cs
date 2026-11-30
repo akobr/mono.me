@@ -81,7 +81,7 @@ internal class MsBuild : IDisposable
     {
         var builder = properties.ToBuilder();
 
-        // http://referencesource.microsoft.com/#MSBuildFiles/C/ProgramFiles(x86)/MSBuild/14.0/bin_/amd64/Microsoft.Common.CurrentVersion.targets,296
+        // The global properties MSBuild sets on a project that is built from a solution (see Microsoft.Common.CurrentVersion.targets).
         builder["SolutionName"] = Path.GetFileNameWithoutExtension(solutionFilePath);
         builder["SolutionFileName"] = Path.GetFileName(solutionFilePath);
         builder["SolutionPath"] = solutionFilePath;
@@ -95,8 +95,8 @@ internal class MsBuild : IDisposable
     {
         var builder = properties.ToBuilder();
 
-        // Explicitly add "CheckForSystemRuntimeDependency = true" property to correctly resolve facade references.
-        // See https://github.com/dotnet/roslyn/issues/560
+        // Without CheckForSystemRuntimeDependency the workspace misses the facade assemblies of a project (dotnet/roslyn#560);
+        // the other two are the values of a Visual Studio build.
         builder["CheckForSystemRuntimeDependency"] = "true";
         builder["VisualStudioVersion"] = "16.0";
         builder["AlwaysCompileMarkupFilesInSeparateDomain"] = "false";
