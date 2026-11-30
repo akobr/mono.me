@@ -1,0 +1,18 @@
+{
+  "Title": "ScorpioSlack (Insider Preview)",
+  "Description": "An upbeat internal messaging app where team-building GIFs sit right next to East Coast takeover countdowns.",
+  "DocumentationLink": "https://scorpio.globex.example/help",
+  "Labels": [
+    "chat",
+    "schema-validated",
+    "countdown",
+    "beta"
+  ],
+  "Values": {
+    "version": "8.0.0-rc.1",
+    "codename": "Stinger Ray",
+    "goLive": "2024-02-29"
+  },
+  "ExpiresAt": "2027-03-31T00:00:00-05:00",
+  "TimeZone": "America/Chicago"
+}

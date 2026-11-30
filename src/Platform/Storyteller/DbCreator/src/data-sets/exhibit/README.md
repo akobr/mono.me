@@ -14,6 +14,8 @@ Fourth Wall Software builds CRM, HR, CAD and Social solutions for two customers:
 
 The seed gives the project these settings when its settings were never set, and keeps settings that someone set (`Skipped` with `DocumentExists`); a seed never overwrites. It counts `README.md` and `key-values.json` as ignored files. Every file is part of the set's hash, so changing one makes the next seed read the set again.
 
+The project has a second view, `tse` (Top Secret Experimentation), in the set [`exhibit-tse`](../exhibit-tse/README.md): a slice of this set with other configurations, annotations and pairs, to compare the views. Seed it after this one.
+
 ## Seed
 
 The seed writes the pairs of `key-values.json` too ([data sets](../../../../../../../docs/Platform/Storyteller/data-sets.md#key-valuesjson)). The `Standard` pair needs a Standard vault: without one, the seed refuses the set before it writes anything (exit `2`), unless `--public-pairs-only` skips it (`seed exhibit --public-pairs-only`; a resolved read then leaves the binding of the `Standard` pair as it is stored, until a seed with a vault adds it). Locally, seed into the database and the Lowkey Vault of the Aspire host, with the values the dashboard shows: `ConnectionStrings__cosmos` in the environment of `db-creator`, and `AzureKeyVaults__default` in the environment of `db-seed`. Copy the vault's URI as it is (`https://localhost:<port>/`): Lowkey Vault puts the host of a request into the ids of its keys, and the API, which reaches it as `localhost`, refuses to unwrap with a key of another host such as `127.0.0.1`. See [Running it](../../../../../../../docs/Platform/Storyteller/data-sets.md#running-it).

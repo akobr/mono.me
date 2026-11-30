@@ -9,7 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace _42.Platform.Storyteller.DbCreator.IntegrationTests;
 
-// The sets of the repository seed without failures: core by the build of the database, large, showcase, exhibit and
+// The sets of the repository seed without failures: core by the build of the database, large, showcase, exhibit (with
+// exhibit-tse after it, into the same project) and
 // the playground's folder each into an organization of its own (the given organization wins over their manifests);
 // the sets with Standard pairs with the vault (DbCreatorFixture.GetVaultServicesAsync).
 public class BuiltInSetsTests(DbCreatorFixture fixture) : SeedTestsBase(fixture)
@@ -118,6 +119,52 @@ public class BuiltInSetsTests(DbCreatorFixture fixture) : SeedTestsBase(fixture)
         (settings.DefaultTimeZone, settings.DateFormat).ShouldBe(("America/Phoenix", "yyyy-mm-dd"));
     }
 
+    // The view tse is a set of its own, seeded after the exhibit into the same project: the project and its settings
+    // stay as the exhibit made them, the view is registered, and the two views read different values of the same keys.
+    [Fact]
+    public async Task ExhibitTse_SeedsTheViewTse_NextToTheExhibit()
+    {
+        // one owner for both runs: a seed into an existing project needs an Administrator or Owner of it
+        var organization = NewOrganization();
+        var owner = NewOwner();
+        var services = await Fixture.GetVaultServicesAsync(Cancellation);
+        await SeedAsync(new DataSetSeedRequest { Sets = ["exhibit"], Organization = organization, Owner = owner }, services);
+
+        var result = await SeedAsync(new DataSetSeedRequest { Sets = ["exhibit-tse"], Organization = organization, Owner = owner }, services);
+
+        // README.md is an ignored file; 6 annotations, 5 schemas, 1 template, 6 configurations and 13 public pairs
+        var files = DataSetFolder.GetEntries(new FileSystem(), result.Set.Folder);
+        result.Documents!.Summary.ShouldBe(new ViewImportSummary { Created = files.Count - 1, IgnoredFiles = 1 });
+        result.KeyValues!.Summary.ShouldBe(new ViewImportSummary { Created = 13 });
+        result.ProjectSettings.ShouldBeNull();
+
+        var defaultView = new DataSetTarget(organization, "toons-and-tyrants", "default");
+        var tse = defaultView with { View = "tse" };
+        var configurations = services.GetRequiredService<IConfigurationService>();
+
+        async Task<string> ReadAsync(DataSetTarget target, string key, string path)
+        {
+            var configuration = (await configurations.GetResolvedConfigurationAsync(Key(target, key))).ShouldNotBeNull();
+            return configuration.Content.SelectToken(path)!.ToString();
+        }
+
+        // the pairs of each view
+        (await ReadAsync(defaultView, "usg.acme.cad", "application.licenseServer")).ShouldBe("licenses.acme.example:27000");
+        (await ReadAsync(tse, "usg.acme.cad", "application.licenseServer")).ShouldBe("licenses-tse.acme.example:27001");
+        (await ReadAsync(tse, "usg.globex.social", "application.workspace")).ShouldBe("https://scorpio-tse.globex.example");
+        (await ReadAsync(tse, "usg.globex.social", "lairCompliance.auditTrail")).ShouldBe("https://lair-tse.globex.example/audit/ESN");
+        (await ReadAsync(tse, "rst.social", "solution.statusPage")).ShouldBe("https://status-tse.fourthwall.example/social");
+
+        // the configurations of each view
+        (await ReadAsync(defaultView, "usg.acme.cad", "cad.simulation.gravity")).ShouldBe("0");
+        (await ReadAsync(tse, "usg.acme.cad", "cad.simulation.gravity")).ShouldBe("-9.81");
+        (await ReadAsync(tse, "usg.globex.social", "social.gifs.rating")).ShouldBe("pg-13");
+
+        // the project settings are the exhibit's, unchanged by the second set
+        var settings = await ProjectSettings.GetAsync(organization, "toons-and-tyrants", Cancellation);
+        (settings.Version, settings.Types["usg"].Label).ShouldBe((1L, "Application"));
+    }
+
     [Fact]
     public async Task Playground_SeedsFromItsFolder()
     {
@@ -136,7 +183,7 @@ public class BuiltInSetsTests(DbCreatorFixture fixture) : SeedTestsBase(fixture)
     {
         var started = Stopwatch.GetTimestamp();
         var seeder = (services ?? Services).GetRequiredService<DataSetSeeder>();
-        var run = await seeder.SeedAsync(request with { Owner = NewOwner() }, Cancellation);
+        var run = await seeder.SeedAsync(request with { Owner = request.Owner ?? NewOwner() }, Cancellation);
         var result = run.Sets.ShouldHaveSingleItem();
         Log($"The set {result.Set.Name} seeded in {Stopwatch.GetElapsedTime(started).TotalSeconds:F1} s on the {Fixture.Emulator.Kind} emulator.");
 

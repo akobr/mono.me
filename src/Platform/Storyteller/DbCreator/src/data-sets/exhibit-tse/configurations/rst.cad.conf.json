@@ -1,0 +1,52 @@
+{
+  "solution": {
+    "code": "@annotation(\"/acronym\", \"Responsibility\")",
+    "category": "engineering",
+    "supportTier": "bronze",
+    "sla": {
+      "responseMinutes": 480,
+      "uptimePercent": 95
+    },
+    "support": {
+      "email": "@fourthwall.support.email",
+      "hours": "@fourthwall.support.hours"
+    },
+    "statusPage": "@[@fourthwall.status.url/cad]"
+  },
+  "telemetry": {
+    "endpoint": "@public(fourthwall.telemetry.endpoint)",
+    "service": "cad",
+    "sampleRate": 1
+  },
+  "features": [
+    "3d-modeling",
+    "assemblies",
+    "simulation",
+    "experimental-physics"
+  ],
+  "cad": {
+    "units": "metric",
+    "precisionMm": 0.01,
+    "simulation": {
+      "gravity": 1.62,
+      "friction": true,
+      "structuralIntegrity": "enforced"
+    },
+    "rendering": {
+      "engine": "raytracer",
+      "maxSamples": 64,
+      "outlines": false
+    },
+    "export": {
+      "formats": [
+        "step",
+        "stl",
+        "dwg"
+      ]
+    },
+    "collaboration": {
+      "maxEditors": 3,
+      "lockTimeoutMinutes": 30
+    }
+  }
+}
