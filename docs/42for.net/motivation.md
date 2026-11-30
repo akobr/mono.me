@@ -103,7 +103,7 @@ As the best and most universal solution, I assume the [modulith](/architecture/m
 
 ## The output
 
-The output of all our decisions and steps are summarized on these pages. The tooling and platform are available as open-source code under an MIT license. Please feel free to use them or extend them. If you wish to stay in contact, don't hesitate to send me a message on [LinkedIn](https://www.linkedin.com/in/kobrales/) or contact me on [GitHub](https://github.com/akobr).
+The output of all our decisions and steps are summarized on these pages. The tooling and platform are available as open-source code under an [MIT license](https://github.com/akobr/mono.me/blob/main/LICENSE). Please feel free to use them or extend them. If you wish to stay in contact, don't hesitate to send me a message on [LinkedIn](https://www.linkedin.com/in/kobrales/) or contact me on [GitHub](https://github.com/akobr).
 
 - [Monorepo CLI](/monorepo/introduction)
 - [2S platform as service](/platform/introduction)
