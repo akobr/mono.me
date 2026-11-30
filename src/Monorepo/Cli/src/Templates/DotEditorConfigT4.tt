@@ -64,6 +64,8 @@ charset = utf-8-bom
 
 
 [*.{cs,vb}]
+# The analyzer rules below follow the .editorconfig of dotnet/aspnetcore
+# (MIT License, Copyright (c) .NET Foundation and Contributors).
 # CA1018: Mark attributes with AttributeUsageAttribute
 dotnet_diagnostic.CA1018.severity = warning
 # CA1047: Do not declare protected member in sealed type

@@ -27,6 +27,8 @@ mono.me.second/
 ├── 42.mono.slnx              # Solution file (all projects listed here)
 ├── Directory.Build.props     # Global MSBuild props (repo root, StyleCop, NuGet packaging defaults)
 ├── Directory.Packages.props  # Central NuGet version catalog (keep alphabetical, no grouping)
+├── LICENSE                   # MIT (Copyright (c) 2021-2026 Ales Kobr), GitHub's template text so GitHub detects it
+├── THIRD-PARTY-NOTICES.md    # The parts from others with their licenses (not covered by LICENSE)
 ├── global.json               # .NET SDK pin (10.0.401 or a newer .NET 10 SDK, no previews), MSBuild SDK versions, test runner (Microsoft.Testing.Platform)
 ├── mrepo.json                # Monorepo tooling config (items, types, release rules)
 ├── version.json              # Root versioning (Nerdbank.GitVersioning)
@@ -154,7 +156,7 @@ Reusable NuGet packages (suppressed as top-level mrepo item, referenced internal
 - Packages in `Directory.Packages.props` are kept in **alphabetical order, no grouping**
 - Packable projects set `<IsPackable>true</IsPackable>` and can set `<PackAsTool>true</PackAsTool>`
 - Output goes to `.artifacts/` at repo root
-- `PackageProjectUrl`, `PackageLicenseExpression`, `Authors`, `PackageIcon` are set globally via `Directory.Build.props`
+- `PackageProjectUrl`, `PackageLicenseExpression`, `Authors`, `PackageIcon` are set globally via `Directory.Build.props`, which also packs `LICENSE` and `THIRD-PARTY-NOTICES.md` into every package
 
 ---
 
@@ -398,3 +400,4 @@ Keep documentation in `docs/` up to date, and skip subfolders `docs/<project-are
 - Test projects use `Testcontainers` for integration tests (real CosmosDB, Azurite) — do not mock infrastructure unless absolutely necessary
 - The `mrepo.json` `custom.dotnetVersion` field (10) is the .NET version that `mrepo new` scaffolds projects with
 - Build artifacts go to `.artifacts/` — this is the local NuGet feed source
+- Code, assets or data taken from others get a row in `THIRD-PARTY-NOTICES.md` (with the full MIT text when the license is MIT) and a notice next to them; never copy snippets whose terms MIT cannot pass on, such as Stack Overflow answers (CC BY-SA) or W3Schools examples

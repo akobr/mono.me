@@ -74,7 +74,7 @@ main > .moves { max-width: none; padding-block: clamp(3.5rem, 8vw, 6rem); backgr
 .grow ol { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px; margin-top: 2.4rem; background: var(--line); border-radius: 16px; overflow: hidden; } .grow li { background: var(--panel); padding: 1.6rem; } .grow p { margin-top: .4rem; }
 .fits ul { margin: 2.2rem 0 3.4rem; } .fits ul li { display: grid; grid-template-columns: 1fr 1fr; padding: .7rem 0; border-bottom: 1px solid var(--line); font-size: clamp(1.15rem, 2.6vw, 1.7rem); letter-spacing: -.015em; color: var(--soft); } .fits .now { color: var(--accent); font-weight: 650; } .fits .two p { margin-top: .3rem; }
 main > .price { display: grid; grid-template-columns: 1.35fr 1fr; gap: clamp(2rem, 6vw, 5rem); padding-top: clamp(2rem, 5vw, 3.5rem); border-top: 3px solid var(--accent); } .price p { margin-top: 1rem; } .price p strong { color: var(--ink); } .price .actions { margin-top: 1.8rem; }
-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; padding: 2rem clamp(1.25rem, 5vw, 4rem); border-top: 1px solid var(--line); color: var(--soft); font-size: .93rem; } footer nav { display: flex; gap: 1.4rem; }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; padding: 2rem clamp(1.25rem, 5vw, 4rem); border-top: 1px solid var(--line); color: var(--soft); font-size: .93rem; } footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; }
 
 @media (max-width: 54rem) {
   .demo-grid, .two, main > .price, .three { grid-template-columns: 1fr; }

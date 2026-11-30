@@ -6,3 +6,5 @@ coverage
 .vscode/*
 !.vscode/extensions.json
 .idea
+# A copy of the repository's LICENSE, made by `npm pack` (scripts/copy-license.mjs)
+/LICENSE

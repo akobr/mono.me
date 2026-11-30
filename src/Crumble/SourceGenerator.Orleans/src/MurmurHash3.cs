@@ -2,6 +2,16 @@
 
 namespace _42.Crumble.SourceGenerator;
 
+/// <summary>
+/// <para>
+/// MurmurHash3 x86 32-bit variant; the same as <c>_42.Crumble.MurmurHash3</c> of Runtime.Core, so the generator and the runtime agree.
+/// </para>
+/// <para>
+/// From MurmurHash.Net (https://github.com/odinmillion/MurmurHash.Net), Copyright (c) 2019 Evgeny Yuryev,
+/// under the MIT License (the full text is in THIRD-PARTY-NOTICES.md at the root of the repository).
+/// Changed here: a static class, the default seed, and the block read through an array, so it builds on netstandard2.0.
+/// </para>
+/// </summary>
 public static class MurmurHash3
 {
     public static uint Hash32(ReadOnlySpan<byte> bytes, uint seed = 4242424243U)

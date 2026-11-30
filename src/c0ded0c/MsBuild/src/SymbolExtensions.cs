@@ -1,45 +1,37 @@
-﻿using System.Text;
-using Microsoft.CodeAnalysis;
+﻿using Microsoft.CodeAnalysis;
 
 namespace c0ded0c.MsBuild
 {
     public static class SymbolExtensions
     {
-        public static string GetFullMetadataName(this ISymbol s)
+        /// <summary>
+        /// Gets the name of a symbol as metadata spells it: namespaces and members joined by <c>.</c>,
+        /// a nested type joined to its containing type by <c>+</c>, and every part by its metadata name
+        /// (a generic type keeps its arity, e.g. <c>System.Collections.Generic.Dictionary`2+KeyCollection</c>).
+        /// </summary>
+        /// <param name="symbol">The symbol.</param>
+        /// <returns>The name; empty for <c>null</c> and the global namespace.</returns>
+        public static string GetFullMetadataName(this ISymbol? symbol)
         {
-            if (s == null || IsRootNamespace(s))
+            if (symbol is null || IsGlobalNamespace(symbol))
             {
                 return string.Empty;
             }
 
-            var sb = new StringBuilder(s.MetadataName);
-            var last = s;
+            var container = symbol.ContainingSymbol;
 
-            s = s.ContainingSymbol;
-
-            while (!IsRootNamespace(s))
+            if (container is null || IsGlobalNamespace(container) || container is IModuleSymbol || container is IAssemblySymbol)
             {
-                if (s is ITypeSymbol && last is ITypeSymbol)
-                {
-                    sb.Insert(0, '+');
-                }
-                else
-                {
-                    sb.Insert(0, '.');
-                }
-
-                sb.Insert(0, s.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
-                s = s.ContainingSymbol;
+                return symbol.MetadataName;
             }
 
-            return sb.ToString();
+            var separator = symbol is ITypeSymbol && container is ITypeSymbol ? "+" : ".";
+            return string.Concat(container.GetFullMetadataName(), separator, symbol.MetadataName);
         }
 
-        private static bool IsRootNamespace(ISymbol symbol)
+        private static bool IsGlobalNamespace(ISymbol symbol)
         {
-            INamespaceSymbol? s = null;
-            return ((s = symbol as INamespaceSymbol) != null) && s.IsGlobalNamespace;
+            return symbol is INamespaceSymbol { IsGlobalNamespace: true };
         }
-
     }
 }

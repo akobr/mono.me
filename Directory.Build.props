@@ -37,5 +37,8 @@
   <ItemGroup Condition=" '$(IsPackable)' == 'true' ">
     <None Condition="Exists('$(RepoRoot)\docs\$(ProjectStructurePath)\package-readme.md')" Include="$(RepoRoot)\docs\$(ProjectStructurePath)\package-readme.md" Pack="true" PackagePath="\" Visible="False"/>
     <None Include="$(RepoRoot)\.asset\42logo-128.png" Pack="true" PackagePath="\" Visible="False" />
+    <!-- The license text next to the PackageLicenseExpression above, and the notices of the parts from others -->
+    <None Include="$(RepoRoot)\LICENSE" Pack="true" PackagePath="\" Visible="False" />
+    <None Include="$(RepoRoot)\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" Visible="False" />
   </ItemGroup>
 </Project>
