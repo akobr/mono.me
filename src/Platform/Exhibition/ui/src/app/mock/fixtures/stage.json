@@ -1,0 +1,72 @@
+{
+  "state": "Free",
+  "live": true,
+  "run": null,
+  "recent": [
+    {
+      "id": "run-0001",
+      "scenario": "kaboom",
+      "state": "Restored",
+      "restoring": false,
+      "startedAt": "2026-12-01T10:00:00Z",
+      "appliedAt": "2026-12-01T10:00:00.360Z",
+      "restoresAt": "2026-12-01T10:01:00.360Z",
+      "restoredAt": "2026-12-01T10:01:00.540Z",
+      "error": null,
+      "steps": [
+        {
+          "id": "prefix",
+          "outcome": "Accepted",
+          "state": "Done",
+          "apply": {
+            "request": {
+              "method": "PATCH",
+              "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/usg.acme.crm",
+              "contentType": "application/json-patch+json",
+              "body": [
+                {
+                  "op": "replace",
+                  "path": "/crm/tickets/prefix",
+                  "value": "KABOOM"
+                }
+              ]
+            },
+            "response": {
+              "status": 200,
+              "code": null,
+              "message": null
+            },
+            "durationMs": 180,
+            "attempts": 1,
+            "version": 2,
+            "at": "2026-12-01T10:00:00.180Z"
+          },
+          "restore": {
+            "request": {
+              "method": "PATCH",
+              "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/usg.acme.crm",
+              "contentType": "application/json-patch+json",
+              "body": [
+                {
+                  "op": "replace",
+                  "path": "/crm/tickets/prefix",
+                  "value": "BOOM"
+                }
+              ]
+            },
+            "response": {
+              "status": 200,
+              "code": null,
+              "message": null
+            },
+            "durationMs": 180,
+            "attempts": 1,
+            "version": 3,
+            "at": "2026-12-01T10:01:00.360Z"
+          }
+        }
+      ]
+    }
+  ],
+  "now": "2026-12-01T10:01:00.540Z"
+}

@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Platform.Exhibition.Director.UnitTests</AssemblyName>
+    <RootNamespace>_42.Platform.Exhibition.Director.UnitTests</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- xUnit v3 on Microsoft.Testing.Platform: the tests are an executable, and 'dotnet run' takes the options of 'dotnet test'. -->
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="TestableIO.System.IO.Abstractions.Wrappers" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <!-- The shared framework: the Director runs in memory on it, and the fake API of the platform on Kestrel. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\Director.csproj" />
+  </ItemGroup>
+
+  <!--
+    The stage of the exhibition in memory (Apps.Shared\test\Stage), linked as its notes say: the data set "exhibit"
+    read and written by the platform's own merge, patch and binding code. The fake API of these tests writes to it.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Storyteller\Backend.CosmosDb\src\Backend.CosmosDb.csproj" />
+    <ProjectReference Include="..\..\..\Storyteller\Binding.Core\src\Binding.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Apps.Shared\test\Stage\**\*.cs" Link="Stage\%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The data set of the exhibition: the stage loads it, and the catalog is checked against its files. -->
+    <None Include="..\..\..\Storyteller\DbCreator\src\data-sets\exhibit\**\*.json" Link="exhibit\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!--
+    The two fixtures of the SPA's mock that these tests produce: the Director's real answers. A test compares the copy
+    in the output folder with what the code answers now; EXHIBITION_WRITE_FIXTURES=1 writes the files instead.
+  -->
+  <ItemGroup>
+    <None Include="..\..\ui\src\app\mock\fixtures\scenarios.json" Link="Fixtures\ui\scenarios.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\ui\src\app\mock\fixtures\scenarios.json')" />
+    <None Include="..\..\ui\src\app\mock\fixtures\stage.json" Link="Fixtures\ui\stage.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\ui\src\app\mock\fixtures\stage.json')" />
+  </ItemGroup>
+
+</Project>
