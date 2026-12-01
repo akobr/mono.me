@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.64.50424
  */
 import * as zod from "zod";
 
@@ -132,12 +132,24 @@ export const GetAccountResponse = zod.object({
       ]),
     )
     .optional(),
+  Agreements: zod
+    .array(
+      zod.object({
+        CustomerLicenseVersion: zod.string(),
+        DataProcessingVersion: zod.string(),
+        AcceptedAt: zod.iso.datetime({ offset: true }),
+        Path: zod.string(),
+      }),
+    )
+    .optional(),
 });
 
 export const CreateAccountBody = zod.object({
   Organization: zod.string().optional(),
   Project: zod.string().optional(),
   ProjectDescription: zod.string().optional(),
+  CustomerLicenseVersion: zod.string().optional(),
+  DataProcessingVersion: zod.string().optional(),
 });
 
 export const CreateAccountResponse = zod.object({
@@ -155,6 +167,16 @@ export const CreateAccountResponse = zod.object({
         "Administrator",
         "Owner",
       ]),
+    )
+    .optional(),
+  Agreements: zod
+    .array(
+      zod.object({
+        CustomerLicenseVersion: zod.string(),
+        DataProcessingVersion: zod.string(),
+        AcceptedAt: zod.iso.datetime({ offset: true }),
+        Path: zod.string(),
+      }),
     )
     .optional(),
 });
@@ -1420,6 +1442,59 @@ export const SetMachineAuthenticationResponse = zod.object({
 });
 
 /**
+ * The current agreements of the deployment: the versions of the Customer License Agreement and the Data Processing Agreement, where to read them and from when they apply. Works before the account exists. Cache-Control: no-store.
+ */
+export const GetAgreementsResponse = zod.object({
+  CustomerLicense: zod.object({
+    Version: zod.string(),
+    Url: zod.string(),
+    EffectiveFrom: zod.string().optional(),
+  }),
+  DataProcessing: zod.object({
+    Version: zod.string(),
+    Url: zod.string(),
+    EffectiveFrom: zod.string().optional(),
+  }),
+});
+
+/**
+ * Records that the signed-in person accepted the current agreements, for an account that exists: the versions the client showed must be the current ones. Accepting the same versions again changes nothing.
+ */
+export const AcceptAgreementsBody = zod.object({
+  CustomerLicenseVersion: zod.string().optional(),
+  DataProcessingVersion: zod.string().optional(),
+});
+
+export const AcceptAgreementsResponse = zod.object({
+  Id: zod.string().optional(),
+  UserName: zod.string().optional(),
+  Name: zod.string().optional(),
+  AccessMap: zod
+    .record(
+      zod.string(),
+      zod.enum([
+        "None",
+        "Reader",
+        "Contributor",
+        "ContributorWithSecrets",
+        "Administrator",
+        "Owner",
+      ]),
+    )
+    .optional(),
+  Agreements: zod
+    .array(
+      zod.object({
+        CustomerLicenseVersion: zod.string(),
+        DataProcessingVersion: zod.string(),
+        AcceptedAt: zod.iso.datetime({ offset: true }),
+        Path: zod.string(),
+      }),
+    )
+    .optional(),
+});
+
+/**
  * Anonymous. Tells clients which identity provider signs users in and with which public settings, whether the user token exchange is enabled, and the step-up of users (whether secrets, role changes and machine credentials need a recent sign-in, and its max age in seconds).
  */
 export const GetAuthConfigurationResponse = zod.object({
@@ -1548,8 +1623,13 @@ export const GetExhibitionResponse = zod.object({
 });
 
 /**
- * Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. No request body.
+ * Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. The optional body names the versions of the agreements the client showed; they count only when the join creates the account, which accepts them.
  */
+export const JoinExhibitionBody = zod.object({
+  CustomerLicenseVersion: zod.string().optional(),
+  DataProcessingVersion: zod.string().optional(),
+});
+
 export const JoinExhibitionResponse = zod.object({
   Id: zod.string().optional(),
   UserName: zod.string().optional(),
@@ -1565,6 +1645,16 @@ export const JoinExhibitionResponse = zod.object({
         "Administrator",
         "Owner",
       ]),
+    )
+    .optional(),
+  Agreements: zod
+    .array(
+      zod.object({
+        CustomerLicenseVersion: zod.string(),
+        DataProcessingVersion: zod.string(),
+        AcceptedAt: zod.iso.datetime({ offset: true }),
+        Path: zod.string(),
+      }),
     )
     .optional(),
 });
@@ -2021,6 +2111,16 @@ export const AcceptInvitationResponse = zod.object({
         "Administrator",
         "Owner",
       ]),
+    )
+    .optional(),
+  Agreements: zod
+    .array(
+      zod.object({
+        CustomerLicenseVersion: zod.string(),
+        DataProcessingVersion: zod.string(),
+        AcceptedAt: zod.iso.datetime({ offset: true }),
+        Path: zod.string(),
+      }),
     )
     .optional(),
 });

@@ -3,9 +3,11 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
+  acceptAgreements,
   acceptInvitation,
   configureStoryteller,
   getAccount,
+  getAgreements,
   getAuthConfiguration,
   getConfigurationComposition,
   getConfigurations,
@@ -34,8 +36,10 @@ import {
 import * as mswEntry from '../msw'
 import { getGetMembersMockHandler, getStorytellerMock } from '../msw'
 import {
+  AcceptAgreementsResponse,
   AcceptInvitationResponse,
   GetAccountResponse,
+  GetAgreementsResponse,
   GetAuthConfigurationResponse,
   GetConfigurationCompositionResponse,
   GetConfigurationSchemasResponse,
@@ -79,6 +83,9 @@ describe('generated client against generated mocks', () => {
     ['getProjects', () => getProjects(), GetProjectsResponse],
     ['getExhibition', () => getExhibition(), GetExhibitionResponse],
     ['joinExhibition', () => joinExhibition(), JoinExhibitionResponse],
+    ['joinExhibition with the versions', () => joinExhibition({ CustomerLicenseVersion: '0.1', DataProcessingVersion: '0.1' }), JoinExhibitionResponse],
+    ['getAgreements', () => getAgreements(), GetAgreementsResponse],
+    ['acceptAgreements', () => acceptAgreements({ CustomerLicenseVersion: '0.1', DataProcessingVersion: '0.1' }), AcceptAgreementsResponse],
     ['updateAccessPoint', () => updateAccessPoint('acme.billing', { Description: 'Billing of Acme.' }), UpdateAccessPointResponse],
     ['getProjectSettings', () => getProjectSettings('acme', 'billing'), GetProjectSettingsResponse],
     ['setProjectSettings', () => setProjectSettings('acme', 'billing', { Types: { sbt: { Label: 'Company' } } }), SetProjectSettingsResponse],
