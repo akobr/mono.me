@@ -12,6 +12,11 @@ namespace _42.Platform.Cli.AutomationTests.Tests.SignIn;
 [Area(Area.SignIn)]
 public sealed class LogoutTests : CliTest
 {
+    // The agreements line of account register; as in ExpectAsync, white space may be missing or wrapped on the screen.
+    private static readonly Regex AgreementsLine = new(
+        @"By\s*creating\s*the\s*account,\s*you\s*accept\s*the\s*Customer\s*License\s*Agreement\s*[^\s(]+\s*\(\s*https?://[^)]+\)\s*and\s*the\s*Data\s*Processing\s*Agreement\s*[^\s(]+\s*\(\s*https?://[^)]+\)\.",
+        RegexOptions.CultureInvariant);
+
     // SGN-OUT-01: account logout removes the session, and the next command is refused.
     // After a sign-in as in SGN-DEV-01 in an empty home, sform account logout says "You have been logged out from account:
     // <name>" (the name of the account header) and ends with 0, and the home's token store is empty; sform story -p
@@ -108,7 +113,9 @@ public sealed class LogoutTests : CliTest
     // stderr says "! sform cannot ask for the organization and the project of the new account: the input is redirected." and
     // "Run sform account register in a terminal." In a terminal, sform account register asks for the organization and the
     // project, answered with generated names: "Account <email> (<name>) has been created." and "Default project set to
-    // <org>.<project> with default view.", and sform.settings.json names them.
+    // <org>.<project> with default view.", and sform.settings.json names them. On a target with agreements, the line "By
+    // creating the account, you accept the Customer License Agreement <version> (<url>) and the Data Processing Agreement
+    // <version> (<url>)." comes before the first prompt.
     [Test]
     [TestCase(250)]
     [UserRole(Role.Any)]
@@ -134,7 +141,16 @@ public sealed class LogoutTests : CliTest
         var organization = CliData.Slug("org");
         var project = CliData.ProjectName();
         await using var terminal = await StartSformInTerminal("account", "register");
-        await terminal.ExpectAsync("Name of your organization");
+        var prompt = await terminal.ExpectAsync("Name of your organization");
+
+        // The test can't tell whether the target has agreements; when sform names them, it names both with their versions
+        // and links. A target with agreements refuses a create without their versions, so a missing line fails below.
+        var beforePrompts = terminal.Screen[..prompt.Index];
+        if (beforePrompts.Contains("Agreement", StringComparison.Ordinal))
+        {
+            await Assert.That(AgreementsLine.IsMatch(beforePrompts)).IsTrue();
+        }
+
         await terminal.SendLineAsync(organization);
         await terminal.ExpectAsync("Name of your project");
         await terminal.SendLineAsync(project);
