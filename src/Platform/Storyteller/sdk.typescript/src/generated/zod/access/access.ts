@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.64.50424
+ * OpenAPI spec version: 0.10.65.44797
  */
 import * as zod from "zod";
 
@@ -136,12 +136,15 @@ export const GetAccountResponse = zod.object({
     .array(
       zod.object({
         CustomerLicenseVersion: zod.string(),
-        DataProcessingVersion: zod.string(),
+        DataProcessingVersion: zod.string().optional(),
         AcceptedAt: zod.iso.datetime({ offset: true }),
         Path: zod.string(),
+        SignedUpAs: zod.string(),
+        AgeConfirmed: zod.boolean().nullish(),
       }),
     )
     .optional(),
+  SignedUpAs: zod.string().optional(),
 });
 
 export const CreateAccountBody = zod.object({
@@ -150,6 +153,8 @@ export const CreateAccountBody = zod.object({
   ProjectDescription: zod.string().optional(),
   CustomerLicenseVersion: zod.string().optional(),
   DataProcessingVersion: zod.string().optional(),
+  SignedUpAs: zod.string().optional(),
+  AgeConfirmed: zod.boolean().nullish(),
 });
 
 export const CreateAccountResponse = zod.object({
@@ -173,12 +178,15 @@ export const CreateAccountResponse = zod.object({
     .array(
       zod.object({
         CustomerLicenseVersion: zod.string(),
-        DataProcessingVersion: zod.string(),
+        DataProcessingVersion: zod.string().optional(),
         AcceptedAt: zod.iso.datetime({ offset: true }),
         Path: zod.string(),
+        SignedUpAs: zod.string(),
+        AgeConfirmed: zod.boolean().nullish(),
       }),
     )
     .optional(),
+  SignedUpAs: zod.string().optional(),
 });
 
 export const getAccessPointsResponseSettingsModifiedByKindDefault = `Account`;
@@ -1442,7 +1450,7 @@ export const SetMachineAuthenticationResponse = zod.object({
 });
 
 /**
- * The current agreements of the deployment: the versions of the Customer License Agreement and the Data Processing Agreement, where to read them and from when they apply. Works before the account exists. Cache-Control: no-store.
+ * The current agreements of the deployment: the versions of the Customer License Agreement and the Data Processing Agreement, where to read them and from when they apply, and where to read the privacy policy when the deployment names one (for a private person, who accepts no DPA). Works before the account exists. Cache-Control: no-store.
  */
 export const GetAgreementsResponse = zod.object({
   CustomerLicense: zod.object({
@@ -1455,14 +1463,17 @@ export const GetAgreementsResponse = zod.object({
     Url: zod.string(),
     EffectiveFrom: zod.string().optional(),
   }),
+  PrivacyPolicyUrl: zod.string().optional(),
 });
 
 /**
- * Records that the signed-in person accepted the current agreements, for an account that exists: the versions the client showed must be the current ones. Accepting the same versions again changes nothing.
+ * Records that the signed-in person accepted the current agreements, for an account that exists. SignedUpAs is the capacity: the account's own when it is left out, Business for an account that accepted nothing yet. A business accepts the current CLA and DPA, a private person the current CLA. A private person who accepts as a business switches to business (the path SwitchToBusiness); a business never becomes a private person here. AgeConfirmed is not read. Accepting the same versions in the same capacity again changes nothing.
  */
 export const AcceptAgreementsBody = zod.object({
   CustomerLicenseVersion: zod.string().optional(),
   DataProcessingVersion: zod.string().optional(),
+  SignedUpAs: zod.string().optional(),
+  AgeConfirmed: zod.boolean().nullish(),
 });
 
 export const AcceptAgreementsResponse = zod.object({
@@ -1486,12 +1497,15 @@ export const AcceptAgreementsResponse = zod.object({
     .array(
       zod.object({
         CustomerLicenseVersion: zod.string(),
-        DataProcessingVersion: zod.string(),
+        DataProcessingVersion: zod.string().optional(),
         AcceptedAt: zod.iso.datetime({ offset: true }),
         Path: zod.string(),
+        SignedUpAs: zod.string(),
+        AgeConfirmed: zod.boolean().nullish(),
       }),
     )
     .optional(),
+  SignedUpAs: zod.string().optional(),
 });
 
 /**
@@ -1623,11 +1637,13 @@ export const GetExhibitionResponse = zod.object({
 });
 
 /**
- * Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. The optional body names the versions of the agreements the client showed; they count only when the join creates the account, which accepts them.
+ * Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. The optional body names the versions of the agreements the client showed, whether the account signs up as a business or as a private person, and that the person is at least 18; it counts only when the join creates the account, which accepts them.
  */
 export const JoinExhibitionBody = zod.object({
   CustomerLicenseVersion: zod.string().optional(),
   DataProcessingVersion: zod.string().optional(),
+  SignedUpAs: zod.string().optional(),
+  AgeConfirmed: zod.boolean().nullish(),
 });
 
 export const JoinExhibitionResponse = zod.object({
@@ -1651,12 +1667,15 @@ export const JoinExhibitionResponse = zod.object({
     .array(
       zod.object({
         CustomerLicenseVersion: zod.string(),
-        DataProcessingVersion: zod.string(),
+        DataProcessingVersion: zod.string().optional(),
         AcceptedAt: zod.iso.datetime({ offset: true }),
         Path: zod.string(),
+        SignedUpAs: zod.string(),
+        AgeConfirmed: zod.boolean().nullish(),
       }),
     )
     .optional(),
+  SignedUpAs: zod.string().optional(),
 });
 
 /**
@@ -2117,12 +2136,15 @@ export const AcceptInvitationResponse = zod.object({
     .array(
       zod.object({
         CustomerLicenseVersion: zod.string(),
-        DataProcessingVersion: zod.string(),
+        DataProcessingVersion: zod.string().optional(),
         AcceptedAt: zod.iso.datetime({ offset: true }),
         Path: zod.string(),
+        SignedUpAs: zod.string(),
+        AgeConfirmed: zod.boolean().nullish(),
       }),
     )
     .optional(),
+  SignedUpAs: zod.string().optional(),
 });
 
 /**

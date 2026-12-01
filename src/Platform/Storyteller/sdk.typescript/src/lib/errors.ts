@@ -137,6 +137,29 @@ export const agreementVersionsOutdatedCode = 'AgreementVersionsOutdated'
 export const isAgreementVersionsOutdated = (error: unknown): error is StorytellerError =>
   isConflict(error) && error.errorCode === agreementVersionsOutdatedCode
 
+/** The ErrorCode of the 400 that asks a sign-up for the capacity (SignedUpAs) and the age (AgeConfirmed). */
+export const signUpIncompleteCode = 'SignUpIncomplete'
+
+/**
+ * True for the 400 of a request that creates an account (creating an account, the join of the exhibition that creates
+ * one) in a deployment that asks for the agreements, without SignedUpAs Business or Consumer or without AgeConfirmed
+ * true; and of accepting the agreements with a SignedUpAs that is neither. Ask the person, and send the answer with the
+ * versions. The API checks it before the versions, so an older client that sends only the versions gets this one.
+ */
+export const isSignUpIncomplete = (error: unknown): error is StorytellerError =>
+  hasStatus(400)(error) && error.errorCode === signUpIncompleteCode
+
+/** The ErrorCode of the 409 that refuses to make a business account a private person's. */
+export const businessToConsumerRefusedCode = 'BusinessToConsumerRefused'
+
+/**
+ * True for the 409 of accepting the agreements as a private person (SignedUpAs Consumer) for an account that is a
+ * business customer, or that accepted nothing yet: only the operator of the platform changes a business into a private
+ * person. Trying again gets the same answer; accept as a business instead. A private person may switch to business.
+ */
+export const isBusinessToConsumerRefused = (error: unknown): error is StorytellerError =>
+  isConflict(error) && error.errorCode === businessToConsumerRefusedCode
+
 /**
  * True for a failure worth trying again later, as the .NET configuration provider classifies it: a network failure or
  * a timeout (status 0), 408, 424, 429, a 5xx other than 501 and 505, and a 2xx that was not the answer the SDK

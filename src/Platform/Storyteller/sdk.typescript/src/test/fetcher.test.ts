@@ -3,15 +3,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { configureStoryteller, getStorytellerConfig, runRequest, storytellerFetch, type StorytellerConfig } from '../lib/fetcher'
 import {
   agreementVersionsOutdatedCode,
+  businessToConsumerRefusedCode,
   hasErrorCode,
   isAborted,
   isAgreementVersionsOutdated,
+  isBusinessToConsumerRefused,
   isForbidden,
   isPreconditionFailed,
+  isSignUpIncomplete,
   isStepUpRequired,
   isTimedOut,
   isTransientError,
   isUnauthorized,
+  signUpIncompleteCode,
   stepUpMaxAge,
   stepUpRequiredCode,
   StorytellerError,
@@ -604,6 +608,33 @@ describe('agreement errors', () => {
 
     expect(isAgreementVersionsOutdated(error)).toBe(true)
     expect(error.message).toBe(message)
+  })
+
+  it('tells an incomplete sign-up by the status 400 and the code', () => {
+    expect(isSignUpIncomplete(errorOf(400, { ErrorCode: 'SignUpIncomplete' }))).toBe(true)
+    expect(isSignUpIncomplete(errorOf(409, { ErrorCode: 'SignUpIncomplete' }))).toBe(false)
+    expect(isSignUpIncomplete(errorOf(400, { ErrorCode: 'InvalidInput' }))).toBe(false)
+    expect(isSignUpIncomplete(errorOf(400, undefined))).toBe(false)
+    expect(isSignUpIncomplete(new Error('SignUpIncomplete'))).toBe(false)
+    expect(signUpIncompleteCode).toBe('SignUpIncomplete')
+
+    const message =
+      'Say whether the account signs up as a business or as a private person (SignedUpAs: Business or Consumer), and confirm that the person is at least 18 (AgeConfirmed: true).'
+    const error = errorOf(400, { Message: message, ErrorCode: 'SignUpIncomplete' })
+    expect(isSignUpIncomplete(error)).toBe(true)
+    expect(isAgreementVersionsOutdated(error)).toBe(false)
+    expect(error.message).toBe(message)
+  })
+
+  it('tells the refusal to make a business a private person by the status 409 and the code', () => {
+    expect(isBusinessToConsumerRefused(errorOf(409, { ErrorCode: 'BusinessToConsumerRefused' }))).toBe(true)
+    expect(isBusinessToConsumerRefused(errorOf(400, { ErrorCode: 'BusinessToConsumerRefused' }))).toBe(false)
+    expect(isBusinessToConsumerRefused(errorOf(409, { ErrorCode: 'AgreementVersionsOutdated' }))).toBe(false)
+    expect(isBusinessToConsumerRefused(errorOf(409, { ErrorCode: 'Conflict' }))).toBe(false)
+    expect(isBusinessToConsumerRefused(errorOf(409, undefined))).toBe(false)
+    expect(isBusinessToConsumerRefused(new Error('BusinessToConsumerRefused'))).toBe(false)
+    expect(isAgreementVersionsOutdated(errorOf(409, { ErrorCode: 'BusinessToConsumerRefused' }))).toBe(false)
+    expect(businessToConsumerRefusedCode).toBe('BusinessToConsumerRefused')
   })
 })
 

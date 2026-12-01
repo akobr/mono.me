@@ -112,7 +112,7 @@ npm run build          # tsup → dist/ (ESM + .d.ts per entry point)
 npm run prepare:local  # npm ci and npm run build, each only when its inputs changed (--force: always)
 ```
 
-To generate from a specific document: `SPEC=../open.api.v0.10.64.json npm run generate` (PowerShell: `$env:SPEC='../open.api.v0.10.64.json'; npm run generate`). The package version follows `info.version` of the document (`0.10.64.50424` → `0.10.64`).
+To generate from a specific document: `SPEC=../open.api.v0.10.65.json npm run generate` (PowerShell: `$env:SPEC='../open.api.v0.10.65.json'; npm run generate`). The package version follows `info.version` of the document (`0.10.65.44797` → `0.10.65`).
 
 After Orval, `npm run generate` runs `scripts/generate-catalog.mjs` (also on its own: `node scripts/generate-catalog.mjs`), which writes `src/generated/catalog/project-settings.ts` from the catalog of the conformance suite (`../conformance/project-settings.json`), formatted by Prettier as Orval formats its output. So a change of the catalog needs `npm run generate` too, and the check that `src/generated` matches a fresh generation guards the catalog module as well.
 
@@ -153,12 +153,26 @@ Notes:
 
 ## Agreements
 
-`getAgreements()` reads the current agreements of the deployment (`GET v1/access/agreements`): `CustomerLicense` and `DataProcessing`, each with its `Version`, `Url` and, when set, `EffectiveFrom` (`yyyy-MM-dd`). A deployment that asks for none answers `404` (`isNotFound`). The client shows them and sends their versions: `createAccount` takes `CustomerLicenseVersion` and `DataProcessingVersion`, `joinExhibition(agreementVersions?)` takes them as its optional body (they count only when the join creates the account), and `acceptAgreements(agreementVersions)` records the acceptance of an account that exists (`POST v1/access/account/agreements`; not through an actor). `Account.Agreements` lists what the account accepted, oldest first: both versions, `AcceptedAt` and `Path` (`Organization`, `Exhibition` or `SignIn`).
+`getAgreements()` reads the current agreements of the deployment (`GET v1/access/agreements`): `CustomerLicense` and `DataProcessing`, each with its `Version`, `Url` and, when set, `EffectiveFrom` (`yyyy-MM-dd`), and `PrivacyPolicyUrl` when the deployment names its privacy policy, which a client links for a private person. A deployment that asks for none answers `404` (`isNotFound`).
 
-Versions that are not the current ones, or missing, answer `409` with `errorCode` `AgreementVersionsOutdated`, and nothing is written. `isAgreementVersionsOutdated(error)` is true for it (also `agreementVersionsOutdatedCode`): read the agreements again, show them, and send the new versions. Its message names the current ones. A `409` with `Conflict` on the same routes is a concurrent change, worth trying again; this one is not. The rules are in `docs/Platform/Storyteller/access.md#agreements`.
+A person signs up as a business, who accepts the Customer License Agreement and the Data Processing Agreement, or as a private person, who accepts the CLA only. The client shows the agreements, asks the person, and sends the versions with the answer:
+
+- `createAccount` takes `CustomerLicenseVersion`, `DataProcessingVersion`, `SignedUpAs` (`Business` or `Consumer`) and `AgeConfirmed` (`true`: the person is at least 18).
+- `joinExhibition(agreementAcceptanceRequest?)` takes the same four as its optional body, an `AgreementAcceptanceRequest`. They count only when the join creates the account.
+- `acceptAgreements(agreementAcceptanceRequest)` records the acceptance of an account that exists (`POST v1/access/account/agreements`; not through an actor). `SignedUpAs` is the capacity: the account's own when it is left out, `Business` for an account that accepted nothing yet. A private person who accepts as `Business` switches to business (path `SwitchToBusiness`). `AgeConfirmed` is not read here.
+
+`Account.Agreements` lists what the account accepted, oldest first: the CLA version, the DPA version (none for a private person), `AcceptedAt`, `Path` (`Organization`, `Exhibition`, `SignIn` or `SwitchToBusiness`), `SignedUpAs` and, on the acceptance of a sign-up, `AgeConfirmed`. `Account.SignedUpAs` is the capacity of the latest acceptance, absent without one.
+
+Three errors have their own helpers, and nothing is written for any of them:
+
+- **`400 SignUpIncomplete`:** a request that creates an account doesn't say `SignedUpAs` (`Business` or `Consumer`) or doesn't confirm the age (`AgeConfirmed: true`); or an acceptance names a `SignedUpAs` that is neither. `isSignUpIncomplete(error)` is true for it (also `signUpIncompleteCode`): ask the person, and send the answer. The API checks it before the versions.
+- **`409 AgreementVersionsOutdated`:** the versions the capacity needs (both for a business, the CLA for a private person) are not the current ones, or missing. `isAgreementVersionsOutdated(error)` is true for it (also `agreementVersionsOutdatedCode`): read the agreements again, show them, and send the new versions. Its message names the current ones.
+- **`409 BusinessToConsumerRefused`:** an acceptance as a private person for an account that is a business customer, or that accepted nothing yet. Only the operator of the platform changes a business into a private person. `isBusinessToConsumerRefused(error)` is true for it (also `businessToConsumerRefusedCode`): accept as a business instead.
+
+A `409` with `Conflict` on the same routes is a concurrent change, worth trying again; the two `409`s above are not. The rules are in `docs/Platform/Storyteller/access.md#agreements`.
 
 ```ts
-import { acceptAgreements, getAgreements, isAgreementVersionsOutdated } from '@42for.net/2splatform.sdk'
+import { acceptAgreements, getAgreements, isAgreementVersionsOutdated, isBusinessToConsumerRefused } from '@42for.net/2splatform.sdk'
 
 const current = await getAgreements()
 
@@ -166,10 +180,13 @@ try {
   const account = await acceptAgreements({
     CustomerLicenseVersion: current.CustomerLicense.Version,
     DataProcessingVersion: current.DataProcessing.Version,
+    SignedUpAs: 'Business',
   })
 } catch (error) {
   if (isAgreementVersionsOutdated(error)) {
     // the agreements changed since they were read: read and show them again
+  } else if (isBusinessToConsumerRefused(error)) {
+    // a business account can't become a private person's here
   }
 }
 ```
