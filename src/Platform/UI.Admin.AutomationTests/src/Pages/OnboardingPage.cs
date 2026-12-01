@@ -317,8 +317,23 @@ public sealed partial class OnboardingPage(App app, AppRoutes routes)
         ArgumentException.ThrowIfNullOrWhiteSpace(answer);
 
         await GoToOrganizationStepAsync();
+        await ChooseSignUpAsync(answer);
+        await ConfirmAgeAsync();
+    }
+
+    // Answers only the question of the last step (AsBusiness or AsPrivatePerson), which shows; returns once the answer
+    // is checked.
+    public async Task ChooseSignUpAsync(string answer)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(answer);
+
         await SignUpOption(answer).ClickAsync();
         await Expect(SignUpOption(answer)).ToBeCheckedAsync();
+    }
+
+    // Checks the box of the age of the last step, which shows, unless it is checked; returns once it is.
+    public async Task ConfirmAgeAsync()
+    {
         if (!await AgeCheckbox.IsCheckedAsync())
         {
             await AgeCheckbox.ClickAsync();
