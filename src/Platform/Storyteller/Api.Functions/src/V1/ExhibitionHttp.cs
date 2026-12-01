@@ -91,14 +91,14 @@ public class ExhibitionHttp
     }
 
     [Function(nameof(JoinExhibition))]
-    [OpenApiOperation(Definitions.RouteIds.Access.JoinExhibition, Definitions.Tags.Access, Description = "Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. The optional body names the versions of the agreements the client showed; they count only when the join creates the account, which accepts them.")]
+    [OpenApiOperation(Definitions.RouteIds.Access.JoinExhibition, Definitions.Tags.Access, Description = "Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. The optional body names the versions of the agreements the client showed, whether the account signs up as a business or as a private person, and that the person is at least 18; it counts only when the join creates the account, which accepts them.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
-    [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(Models.AgreementVersions), Description = "The versions of the agreements the client showed (GET v1/access/agreements); needed when the join creates the account in a deployment that asks for the agreements.", Required = false)]
+    [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(Models.AgreementAcceptanceRequest), Description = "The versions of the agreements the client showed (GET v1/access/agreements), SignedUpAs and AgeConfirmed; needed when the join creates the account in a deployment that asks for the agreements.", Required = false)]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(Account), Description = "The account of the signed-in user, with the membership of the exhibition project.")]
-    [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The body is not the versions of the agreements.")]
+    [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The body is not an acceptance of the agreements; or the join would create the account in a deployment that asks for the agreements, and SignedUpAs is not Business or Consumer, or AgeConfirmed is not true (SignUpIncomplete).")]
     [OpenApiResponseWithoutBody(HttpStatusCode.NotFound, Description = "The deployment has no exhibition.")]
-    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The join would create the account, and the versions of the agreements are not the current ones or one is missing (AgreementVersionsOutdated): the message names the current ones; or the members of the exhibition project changed concurrently too many times (Conflict), try again.")]
+    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The join would create the account, and the versions the answer needs are not the current ones or one is missing (AgreementVersionsOutdated): both for a business, the CLA for a private person; the message names the current ones; or the members of the exhibition project changed concurrently too many times (Conflict), try again.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorizedUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
@@ -114,9 +114,9 @@ public class ExhibitionHttp
             return new NotFoundResult();
         }
 
-        // Optional: the versions of the agreements, for a join that creates the account. A body that is there must be
-        // them, also for an account that exists.
-        var (versions, invalidBody) = await request.ReadJsonBodyAsync<Models.AgreementVersions>(_bodyJsonOptions, "the versions of the agreements", RequestBodyLimits.Control);
+        // Optional: the acceptance of the agreements, for a join that creates the account. A body that is there must be
+        // one, also for an account that exists.
+        var (acceptance, invalidBody) = await request.ReadJsonBodyAsync<Models.AgreementAcceptanceRequest>(_bodyJsonOptions, "an acceptance of the agreements", RequestBodyLimits.Control);
 
         if (invalidBody is not null)
         {
@@ -127,7 +127,7 @@ public class ExhibitionHttp
         // are two writes: a join that fails after its account was created leaves an account without memberships, and a
         // second call joins and creates nothing.
         var accountId = request.GetRegistrationAccountId(_authOptions.Provider);
-        await EnsureAccountAsync(request, accountId, versions);
+        await EnsureAccountAsync(request, accountId, acceptance);
         await JoinAsync(accountId, request.GetAccessCaller(), request.FunctionContext.CancellationToken);
 
         // The account with the membership.
@@ -183,18 +183,18 @@ public class ExhibitionHttp
     // A caller without an account gets one without an organization, with the names of the token. A token without the
     // names is 401, as for PostAccount, and nothing is created: an account with empty names would be a blank row of
     // the member list. An account that exists accepts nothing by joining, whatever the body says.
-    private async Task EnsureAccountAsync(HttpRequestData request, string accountId, Models.AgreementVersions? versions)
+    private async Task EnsureAccountAsync(HttpRequestData request, string accountId, Models.AgreementAcceptanceRequest? acceptance)
     {
         if (await _accessService.GetAccountAsync(accountId) is not null)
         {
             return;
         }
 
-        // The creation accepts the agreements: only the current ones. Checked before the create and outside its catch,
-        // so a concurrent create of the caller can't swallow the refusal.
+        // The creation accepts the agreements: the answer and the age, then only the current versions. Checked before the
+        // create and outside its catch, so a concurrent create of the caller can't swallow the refusal.
         var agreements = Agreements;
         var agreement = agreements.IsConfigured
-            ? AgreementVersionsCheck.Accept(agreements, versions?.CustomerLicenseVersion, versions?.DataProcessingVersion, AgreementAcceptancePaths.Exhibition)
+            ? AgreementSignUpCheck.SignUp(agreements, acceptance, AgreementAcceptancePaths.Exhibition)
             : null;
 
         var (userName, name) = await request.GetIdentityProfileAsync(_profileResolver);

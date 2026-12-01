@@ -886,7 +886,9 @@ public class OpenApiExportTests
 
     // The agreements (424-279): the current documents and the acceptance of an existing account, under the Access tag, for
     // users only. The record is on the account, and the creation of an account documents the refusal of outdated
-    // versions. The members a client needs are required, so the generated types have them without "?".
+    // versions. The members a client needs are required, so the generated types have them without "?". The capacity and
+    // the age (424-357): a private person's acceptance has no DPA version, so it is no longer required, SignedUpAs is;
+    // the routes name SignUpIncomplete and BusinessToConsumerRefused.
     [Fact]
     public async Task Document_AgreementOperations_ArePublished()
     {
@@ -921,29 +923,45 @@ public class OpenApiExportTests
         Reference(accept.Operation, "200").ShouldBe("#/components/schemas/Account");
         Reference(accept.Operation, "404").ShouldBe("#/components/schemas/ErrorResponse");
         Reference(accept.Operation, "409").ShouldBe("#/components/schemas/ErrorResponse");
-        accept.Operation.GetProperty("responses").GetProperty("409").GetProperty("description").GetString()!.ShouldContain(ErrorCodes.AgreementVersionsOutdated, Case.Sensitive);
+        var accepted = accept.Operation.GetProperty("responses").GetProperty("409").GetProperty("description").GetString()!;
+        accepted.ShouldContain($"({ErrorCodes.AgreementVersionsOutdated})", Case.Sensitive);
+        accepted.ShouldContain($"({ErrorCodes.BusinessToConsumerRefused})", Case.Sensitive);
+        accepted.ShouldContain($"({ErrorCodes.Conflict})", Case.Sensitive);
+        accept.Operation.GetProperty("responses").GetProperty("400").GetProperty("description").GetString()!.ShouldContain($"({ErrorCodes.SignUpIncomplete})", Case.Sensitive);
         accept.Operation.GetProperty("responses").GetProperty("403").GetProperty("description").GetString()!.ShouldContain(ErrorCodes.ActorRestricted, Case.Sensitive);
 
+        // The 400 of the creation stays without a body: the existing account's 400 has none, and a typed body would
+        // break the NSwag client on it. The description names the code that a body carries.
         var create = Operation(document, Definitions.RouteIds.Access.CreateAccount);
         Reference(create, "409").ShouldBe("#/components/schemas/ErrorResponse");
         var created = create.GetProperty("responses").GetProperty("409").GetProperty("description").GetString()!;
         created.ShouldContain($"({ErrorCodes.AgreementVersionsOutdated})", Case.Sensitive);
         created.ShouldContain($"({ErrorCodes.AccountExists})", Case.Sensitive);
+        create.GetProperty("responses").GetProperty("400").TryGetProperty("content", out _).ShouldBeFalse("the 400 has no body in the document");
+        create.GetProperty("responses").GetProperty("400").GetProperty("description").GetString()!.ShouldContain($"({ErrorCodes.SignUpIncomplete})", Case.Sensitive);
+
+        var join = Operation(document, Definitions.RouteIds.Access.JoinExhibition);
+        join.GetProperty("responses").GetProperty("400").GetProperty("description").GetString()!.ShouldContain($"({ErrorCodes.SignUpIncomplete})", Case.Sensitive);
 
         var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
-        PropertyNames(schemas, "CurrentAgreements").ShouldBe(["CustomerLicense", "DataProcessing"], ignoreOrder: true);
+        PropertyNames(schemas, "CurrentAgreements").ShouldBe(["CustomerLicense", "DataProcessing", "PrivacyPolicyUrl"], ignoreOrder: true);
         RequiredNames(schemas, "CurrentAgreements").ShouldBe(["CustomerLicense", "DataProcessing"], ignoreOrder: true);
         PropertyNames(schemas, "AgreementDocument").ShouldBe(["Version", "Url", "EffectiveFrom"], ignoreOrder: true);
         RequiredNames(schemas, "AgreementDocument").ShouldBe(["Version", "Url"], ignoreOrder: true);
-        PropertyNames(schemas, "AgreementVersions").ShouldBe(["CustomerLicenseVersion", "DataProcessingVersion"], ignoreOrder: true);
-        schemas.GetProperty("AgreementVersions").TryGetProperty("required", out _).ShouldBeFalse();
-        PropertyNames(schemas, "AgreementAcceptance").ShouldBe(["CustomerLicenseVersion", "DataProcessingVersion", "AcceptedAt", "Path"], ignoreOrder: true);
-        RequiredNames(schemas, "AgreementAcceptance").ShouldBe(["CustomerLicenseVersion", "DataProcessingVersion", "AcceptedAt", "Path"], ignoreOrder: true);
+        schemas.TryGetProperty("AgreementVersions", out _).ShouldBeFalse("renamed to AgreementAcceptanceRequest");
+        PropertyNames(schemas, "AgreementAcceptanceRequest").ShouldBe(["CustomerLicenseVersion", "DataProcessingVersion", "SignedUpAs", "AgeConfirmed"], ignoreOrder: true);
+        schemas.GetProperty("AgreementAcceptanceRequest").TryGetProperty("required", out _).ShouldBeFalse();
+        PropertyNames(schemas, "AgreementAcceptance").ShouldBe(["CustomerLicenseVersion", "DataProcessingVersion", "AcceptedAt", "Path", "SignedUpAs", "AgeConfirmed"], ignoreOrder: true);
+        RequiredNames(schemas, "AgreementAcceptance").ShouldBe(["CustomerLicenseVersion", "AcceptedAt", "Path", "SignedUpAs"], ignoreOrder: true);
         PropertyNames(schemas, "Account").ShouldContain("Agreements");
+        PropertyNames(schemas, "Account").ShouldContain("SignedUpAs");
+        var accountRequired = schemas.GetProperty("Account").TryGetProperty("required", out var required)
+            ? required.EnumerateArray().Select(name => name.GetString()).ToList()
+            : [];
+        accountRequired.ShouldNotContain("SignedUpAs", "null for an account that accepted nothing");
         schemas.GetProperty("Account").GetProperty("properties").GetProperty("Agreements").GetProperty("items").GetProperty("$ref").GetString()
             .ShouldBe("#/components/schemas/AgreementAcceptance");
-        PropertyNames(schemas, "AccountCreate").ShouldContain("CustomerLicenseVersion");
-        PropertyNames(schemas, "AccountCreate").ShouldContain("DataProcessingVersion");
+        PropertyNames(schemas, "AccountCreate").ShouldBe(["Organization", "Project", "ProjectDescription", "CustomerLicenseVersion", "DataProcessingVersion", "SignedUpAs", "AgeConfirmed"], ignoreOrder: true);
     }
 
     // The settings of a project (424-266): three operations of one path under the Access tag, so the C# SDK keeps them
@@ -1053,8 +1071,8 @@ public class OpenApiExportTests
         var bodies = new (string OperationId, string Schema, bool Required)[]
         {
             (Definitions.RouteIds.Access.CreateAccount, Reference("AccountCreate"), false),
-            (Definitions.RouteIds.Access.AcceptAgreements, Reference("AgreementVersions"), true),
-            (Definitions.RouteIds.Access.JoinExhibition, Reference("AgreementVersions"), false),
+            (Definitions.RouteIds.Access.AcceptAgreements, Reference("AgreementAcceptanceRequest"), true),
+            (Definitions.RouteIds.Access.JoinExhibition, Reference("AgreementAcceptanceRequest"), false),
             (Definitions.RouteIds.Access.CreateAccessPoint, Reference("AccessPointCreate"), false),
             (Definitions.RouteIds.Access.UpdateAccessPoint, Reference("AccessPointUpdate"), false),
             (Definitions.RouteIds.Access.GrantUserAccess, Reference("Permission"), false),

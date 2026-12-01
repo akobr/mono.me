@@ -360,7 +360,8 @@ public class MembersHttpTests
     }
 
     // Creating the account accepts the agreements of a deployment that asks for them: the current versions go to the
-    // service with the path Organization and the configured dates, with an organization or without one.
+    // service with the path Organization, the capacity, the age and the configured dates, with an organization or
+    // without one.
     [Theory]
     [InlineData("acme", "billing", null)]
     [InlineData(null, null, null)]
@@ -375,6 +376,8 @@ public class MembersHttpTests
             Project = project,
             CustomerLicenseVersion = AgreementsSettings.CustomerLicenseVersion,
             DataProcessingVersion = AgreementsSettings.DataProcessingVersion,
+            SignedUpAs = AgreementSignUps.Business,
+            AgeConfirmed = true,
         });
 
         var result = await http.PostAccount(UserRequest(body));
@@ -387,20 +390,22 @@ public class MembersHttpTests
             CustomerLicenseVersion = AgreementsSettings.CustomerLicenseVersion,
             DataProcessingVersion = AgreementsSettings.DataProcessingVersion,
             Path = AgreementAcceptancePaths.Organization,
+            SignedUpAs = AgreementSignUps.Business,
+            AgeConfirmed = true,
             CustomerLicenseEffectiveFrom = effectiveFrom is null ? null : new DateOnly(2026, 12, 30),
             DataProcessingEffectiveFrom = effectiveFrom is null ? null : new DateOnly(2026, 12, 30),
         });
         access.Calls.ShouldBe(["account:user-1", "create:user-1"]);
     }
 
-    // {} with the current versions is a bare account that accepted them.
+    // {} with the answer and the current versions is a bare account that accepted them.
     [Fact]
     public async Task PostAccount_WithAgreements_EmptyBodyWithTheCurrentVersions_CreatesABareAccount()
     {
         var access = new RecordingAccess();
         var http = AccountHttp(access, agreements: AgreementsSettings.Monitor());
 
-        var result = await http.PostAccount(UserRequest("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2"}"""));
+        var result = await http.PostAccount(UserRequest("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2","SignedUpAs":"Business","AgeConfirmed":true}"""));
 
         result.ShouldBeOfType<OkObjectResult>();
         var created = access.Created.ShouldNotBeNull();
@@ -409,15 +414,41 @@ public class MembersHttpTests
         created.Agreement.ShouldNotBeNull().Path.ShouldBe(AgreementAcceptancePaths.Organization);
     }
 
-    // Missing versions are outdated versions: an older client (sform, a cached admin UI) gets 409 with the current
-    // versions in the message, and nothing is created.
+    // A private person accepts the current CLA only: a DPA version they send, current or not, is not recorded, nor the
+    // date of the DPA.
     [Theory]
-    [InlineData("{}")]
-    [InlineData("""{"Organization":"acme","Project":"billing"}""")]
-    [InlineData("""{"Organization":"acme","Project":"billing","CustomerLicenseVersion":"0.3"}""")]
-    [InlineData("""{"CustomerLicenseVersion":"0.1","DataProcessingVersion":"0.1"}""")]
-    [InlineData("""{"CustomerLicenseVersion":"0.2","DataProcessingVersion":"0.3"}""")]
-    public async Task PostAccount_WithAgreements_MissingOrOutdatedVersions_IsAgreementVersionsOutdatedWithoutACreate(string body)
+    [InlineData("""{"Organization":"acme","Project":"billing","CustomerLicenseVersion":"0.3","SignedUpAs":"Consumer","AgeConfirmed":true}""")]
+    [InlineData("""{"Organization":"acme","Project":"billing","CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2","SignedUpAs":"Consumer","AgeConfirmed":true}""")]
+    [InlineData("""{"Organization":"acme","Project":"billing","CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.1","SignedUpAs":"Consumer","AgeConfirmed":true}""")]
+    public async Task PostAccount_WithAgreements_PrivatePerson_RecordsTheCustomerLicenseOnly(string body)
+    {
+        var access = new RecordingAccess();
+        var http = AccountHttp(access, agreements: AgreementsSettings.Monitor(AgreementsSettings.Options("2026-12-30", "2027-01-15")));
+
+        var result = await http.PostAccount(UserRequest(body));
+
+        result.ShouldBeOfType<OkObjectResult>();
+        access.Created.ShouldNotBeNull().Agreement.ShouldBe(new AgreementAcceptanceCreate
+        {
+            CustomerLicenseVersion = AgreementsSettings.CustomerLicenseVersion,
+            Path = AgreementAcceptancePaths.Organization,
+            SignedUpAs = AgreementSignUps.Consumer,
+            AgeConfirmed = true,
+            CustomerLicenseEffectiveFrom = new DateOnly(2026, 12, 30),
+        });
+    }
+
+    // Missing versions are outdated versions: a client that answered but sends no current versions gets 409 with the
+    // current versions the answer needs in the message, and nothing is created.
+    [Theory]
+    [InlineData("""{"SignedUpAs":"Business","AgeConfirmed":true}""", AgreementsSettings.OutdatedMessage)]
+    [InlineData("""{"Organization":"acme","Project":"billing","SignedUpAs":"Business","AgeConfirmed":true}""", AgreementsSettings.OutdatedMessage)]
+    [InlineData("""{"Organization":"acme","Project":"billing","CustomerLicenseVersion":"0.3","SignedUpAs":"Business","AgeConfirmed":true}""", AgreementsSettings.OutdatedMessage)]
+    [InlineData("""{"CustomerLicenseVersion":"0.1","DataProcessingVersion":"0.1","SignedUpAs":"Business","AgeConfirmed":true}""", AgreementsSettings.OutdatedMessage)]
+    [InlineData("""{"CustomerLicenseVersion":"0.2","DataProcessingVersion":"0.3","SignedUpAs":"Business","AgeConfirmed":true}""", AgreementsSettings.OutdatedMessage)]
+    [InlineData("""{"SignedUpAs":"Consumer","AgeConfirmed":true}""", AgreementsSettings.ConsumerOutdatedMessage)]
+    [InlineData("""{"CustomerLicenseVersion":"0.2","DataProcessingVersion":"0.2","SignedUpAs":"Consumer","AgeConfirmed":true}""", AgreementsSettings.ConsumerOutdatedMessage)]
+    public async Task PostAccount_WithAgreements_MissingOrOutdatedVersions_IsAgreementVersionsOutdatedWithoutACreate(string body, string message)
     {
         var access = new RecordingAccess();
         var http = AccountHttp(access, agreements: AgreementsSettings.Monitor());
@@ -425,7 +456,35 @@ public class MembersHttpTests
         var exception = await Should.ThrowAsync<ConflictException>(() => http.PostAccount(UserRequest(body)));
 
         exception.ErrorCode.ShouldBe(ErrorCodes.AgreementVersionsOutdated);
-        exception.Message.ShouldContain("the Customer License Agreement 0.3 and the Data Processing Agreement 0.2", Case.Sensitive);
+        exception.Message.ShouldBe(message);
+        access.Calls.ShouldBe(["account:user-1"]);
+        access.Created.ShouldBeNull();
+    }
+
+    // The answer and the age come before the versions: an older client that sends only the versions (sform, a cached
+    // admin UI) gets the reason it can act on. A missing or unknown answer, a missing or false age: 400 SignUpIncomplete,
+    // and nothing is created.
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"Organization":"acme","Project":"billing"}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2"}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.1","DataProcessingVersion":"0.1","AgeConfirmed":true}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2","SignedUpAs":"Business"}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2","SignedUpAs":"Business","AgeConfirmed":false}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2","SignedUpAs":"Business","AgeConfirmed":null}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","SignedUpAs":"Consumer","AgeConfirmed":false}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2","SignedUpAs":"business","AgeConfirmed":true}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2","SignedUpAs":"Private","AgeConfirmed":true}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2","SignedUpAs":"","AgeConfirmed":true}""")]
+    public async Task PostAccount_WithAgreements_MissingAnswerOrAge_IsSignUpIncompleteBeforeTheVersions(string body)
+    {
+        var access = new RecordingAccess();
+        var http = AccountHttp(access, agreements: AgreementsSettings.Monitor());
+
+        var exception = await Should.ThrowAsync<InvalidInputException>(() => http.PostAccount(UserRequest(body)));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.SignUpIncomplete);
+        exception.Message.ShouldBe(AgreementsSettings.SignUpIncompleteMessage);
         access.Calls.ShouldBe(["account:user-1"]);
         access.Created.ShouldBeNull();
     }
@@ -446,24 +505,31 @@ public class MembersHttpTests
         existing.Created.ShouldBeNull();
     }
 
-    // The check comes before the names are read: an outdated client learns the current versions, not a 401.
+    // The checks come before the names are read: an outdated client learns what to send, not a 401.
     [Fact]
     public async Task PostAccount_WithAgreements_OutdatedVersionsAndATokenWithoutNames_IsAgreementVersionsOutdated()
     {
         var access = new RecordingAccess();
         var http = AccountHttp(access, agreements: AgreementsSettings.Monitor());
-        var request = UserRequest("{}");
+        var request = UserRequest("""{"SignedUpAs":"Business","AgeConfirmed":true}""");
         request.FunctionContext.Items[FunctionContextItemKeys.CachedClaims] = new List<Claim> { new("sub", "user-1"), new("scp", Scopes.User.Impersonation) };
 
         (await Should.ThrowAsync<ConflictException>(() => http.PostAccount(request))).ErrorCode.ShouldBe(ErrorCodes.AgreementVersionsOutdated);
         access.Created.ShouldBeNull();
+
+        var unanswered = UserRequest("{}");
+        unanswered.FunctionContext.Items[FunctionContextItemKeys.CachedClaims] = new List<Claim> { new("sub", "user-1"), new("scp", Scopes.User.Impersonation) };
+        (await Should.ThrowAsync<InvalidInputException>(() => http.PostAccount(unanswered))).ErrorCode.ShouldBe(ErrorCodes.SignUpIncomplete);
+        access.Created.ShouldBeNull();
     }
 
-    // A deployment that asks for no agreements creates as before and records nothing, whatever versions are sent.
+    // A deployment that asks for no agreements creates as before and records nothing, whatever is sent.
     [Theory]
     [InlineData("{}")]
     [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2"}""")]
     [InlineData("""{"CustomerLicenseVersion":"anything"}""")]
+    [InlineData("""{"SignedUpAs":"Private","AgeConfirmed":false}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","SignedUpAs":"Consumer","AgeConfirmed":true}""")]
     public async Task PostAccount_WithoutAgreements_CreatesWithoutAnAcceptance(string body)
     {
         var withoutMonitor = new RecordingAccess();

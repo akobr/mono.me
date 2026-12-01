@@ -351,7 +351,15 @@ A token that fails any of these gets `401` with no body. Then:
 curl -X POST "$API/v1/access/account" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{}'
 ```
 
-`{}` creates an account without memberships. With `Organization` and `Project`, the call also creates them and makes the person their owner (see [Accounts](access.md#accounts)). A second call answers `400`. A deployment that asks for the [agreements](access.md#agreements) also needs their current versions in the body, `CustomerLicenseVersion` and `DataProcessingVersion` from `GET v1/access/agreements`; without them the call answers `409 AgreementVersionsOutdated`, whose message names them.
+`{}` creates an account without memberships. With `Organization` and `Project`, the call also creates them and makes the person their owner (see [Accounts](access.md#accounts)). A second call answers `400`. A deployment that asks for the [agreements](access.md#agreements) also needs the acceptance in the body:
+
+- `SignedUpAs`: `Business` or `Consumer`, as the person signs up, and `AgeConfirmed`: `true`, that they are at least 18. Without them the call answers `400 SignUpIncomplete`.
+- The current versions from `GET v1/access/agreements`: `CustomerLicenseVersion` and, for a business, `DataProcessingVersion`. Without them the call answers `409 AgreementVersionsOutdated`, whose message names them.
+
+```bash
+curl -X POST "$API/v1/access/account" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "CustomerLicenseVersion": "0.1", "DataProcessingVersion": "0.1", "SignedUpAs": "Business", "AgeConfirmed": true }'
+```
 
 ### AuthKit sign-in
 
@@ -2099,12 +2107,14 @@ Other access-management errors use the same `ErrorResponse` shape, without excep
 | `400` | `InvalidFederation` | A trusted issuer or a federation rule fails [validation](#federation-rules), a `PUT` changes the `Issuer` of a trusted issuer, or the body of a federation `PUT` is not a trusted issuer or a list of federation rules. |
 | `400` | `MachineNotFederated` | Federation rules for a machine of another kind. |
 | `400` | `NotInRenewalWindow` | A certificate renewal before its window opens (see [The `MachineAccess` object](#the-machineaccess-object)); the message names when it opens. |
+| `400` | `SignUpIncomplete` | Creating an account (also by joining the exhibition) in a deployment that asks for the agreements without `SignedUpAs` (`Business` or `Consumer`) or without `AgeConfirmed: true`, or accepting them with a `SignedUpAs` that is neither (see [Agreements](access.md#agreements)). |
 | `401` | `StepUpRequired` | A grant, a revoke, a member's role change or removal, an invitation, a new or reset machine, new federation rules, a replaced trusted issuer or a shared certificate by a user whose sign-in is not [recent](#recent-sign-in-step-up), with `Details.MaxAge` and `WWW-Authenticate`. |
 | `403` | `ActorRestricted` | Through an actor under `NoSecretReveal`, an operation that gives out credentials that read secrets (see [Restrictions of actors](#restrictions-of-actors)); through any actor, accepting the [agreements](access.md#agreements). |
 | `403` | `ActorReadOnly` | Through an actor under `ReadOnly`, every change of access: grants, members, invitations, machines, policies, issuers and certificates (see [Restrictions of actors](#restrictions-of-actors)). |
 | `404` | `NotFound` | The target account, the access point or the machine access does not exist, the machine was deleted during its reset, or it has no API key to reset (it is being deleted, or its creation failed). A certificate renewal with a certificate that is not the machine's current one, or of a machine without the expiry of its certificate. `GET` and `DELETE` of a machine or a trusted issuer that does not exist answer `404` without a body. |
 | `409` | `AccountExists`, `AccessPointExists` | The account or project already exists. |
-| `409` | `AgreementVersionsOutdated` | Creating an account (also by joining the exhibition) or accepting the agreements with versions that are missing or not the current ones (see [Agreements](access.md#agreements)). |
+| `409` | `AgreementVersionsOutdated` | Creating an account (also by joining the exhibition) or accepting the agreements with versions that are missing or not the current ones: both for a business, the CLA for a private person (see [Agreements](access.md#agreements)). |
+| `409` | `BusinessToConsumerRefused` | Accepting the agreements as a private person for an account that is a business customer, or that accepted nothing yet (see [Agreements](access.md#agreements)). |
 | `409` | `FederatedIssuerInUse` | Creating a trusted issuer whose name rules of machines still reference. |
 | `409` | `ElevatedRole` | Revoke names a lower role than the member holds. Revoke the stored role instead. |
 | `409` | `LastOwner` | The revoke would leave the access point without an `Owner`. |

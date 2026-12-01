@@ -131,7 +131,7 @@ var host = new HostBuilder()
 
         // The agreements a user accepts with the account (v1/access/agreements): Legal:CustomerLicenseVersion,
         // Legal:CustomerLicenseUrl, Legal:DataProcessingVersion and Legal:DataProcessingUrl, all four or none, and the
-        // optional effective dates.
+        // optional effective dates and Legal:PrivacyPolicyUrl.
         services.AddAgreements(context.Configuration);
 
         // Key/value secrets: the Standard level wraps its data keys in the vault AzureKeyVaults:{KeyValues:Protection:Standard:VaultName};

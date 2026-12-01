@@ -14,12 +14,12 @@ using CurrentAgreements = _42.Platform.Storyteller.Api.V1.Models.CurrentAgreemen
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
 
 // The agreements routes: GET v1/access/agreements and POST v1/access/account/agreements. The settings are the handler's
-// own (AgreementsSettings): the versions 0.3 and 0.2.
+// own (AgreementsSettings): the versions 0.3 and 0.2, and the privacy policy.
 public class AgreementsHttpTests
 {
     private const string UserId = TestRequests.UserId;
 
-    private const string OutdatedMessage = "The agreements changed, or the request did not name them. The current ones are the Customer License Agreement 0.3 and the Data Processing Agreement 0.2: review them (GET v1/access/agreements) and send their versions.";
+    private const string OutdatedMessage = AgreementsSettings.OutdatedMessage;
 
     private static bool DevAuth => HttpRequestDataExtensions.IsDevelopmentAuthentication;
 
@@ -37,9 +37,26 @@ public class AgreementsHttpTests
         {
             CustomerLicense = new AgreementDocument { Version = AgreementsSettings.CustomerLicenseVersion, Url = AgreementsSettings.CustomerLicenseUrl },
             DataProcessing = new AgreementDocument { Version = AgreementsSettings.DataProcessingVersion, Url = AgreementsSettings.DataProcessingUrl },
+            PrivacyPolicyUrl = AgreementsSettings.PrivacyPolicyUrl,
         });
         ConfigurationConditionalReadTests.Headers(request).CacheControl.ToString().ShouldBe("no-store");
         access.Calls.ShouldBeEmpty();
+    }
+
+    // The privacy policy is optional: without it, the answer names none.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void GetAgreements_WithoutAPrivacyPolicy_NamesNone(string? privacyPolicyUrl)
+    {
+        var options = AgreementsSettings.Options();
+        options.PrivacyPolicyUrl = privacyPolicyUrl;
+        var http = Http(new RecordingAccess(), AgreementsSettings.Monitor(options));
+
+        var result = http.GetAgreements(TestRequests.User());
+
+        result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<CurrentAgreements>().PrivacyPolicyUrl.ShouldBeNull();
     }
 
     [Fact]
@@ -126,7 +143,7 @@ public class AgreementsHttpTests
     }
 
     // The current versions are recorded for the caller's account, with the path SignIn and the configured dates, and the
-    // account comes back with its acceptance.
+    // account comes back with its acceptance. An account that accepted nothing yet (invited, seeded) is a business.
     [Theory]
     [InlineData(null, null)]
     [InlineData("2026-12-30", "2027-01-15")]
@@ -139,12 +156,13 @@ public class AgreementsHttpTests
 
         var account = result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<Account>();
         account.Agreements.ShouldHaveSingleItem().Path.ShouldBe(AgreementAcceptancePaths.SignIn);
-        access.Calls.ShouldBe([$"accept:{UserId}"]);
+        access.Calls.ShouldBe([$"account:{UserId}", $"accept:{UserId}"]);
         access.Accepted.ShouldBe(new AgreementAcceptanceCreate
         {
             CustomerLicenseVersion = AgreementsSettings.CustomerLicenseVersion,
             DataProcessingVersion = AgreementsSettings.DataProcessingVersion,
             Path = AgreementAcceptancePaths.SignIn,
+            SignedUpAs = AgreementSignUps.Business,
             CustomerLicenseEffectiveFrom = customerLicenseEffectiveFrom is null ? null : DateOnly.Parse(customerLicenseEffectiveFrom, System.Globalization.CultureInfo.InvariantCulture),
             DataProcessingEffectiveFrom = dataProcessingEffectiveFrom is null ? null : DateOnly.Parse(dataProcessingEffectiveFrom, System.Globalization.CultureInfo.InvariantCulture),
         });
@@ -161,7 +179,7 @@ public class AgreementsHttpTests
         (await http.AcceptAgreements(TestRequests.User("POST", AgreementsSettings.CurrentVersionsBody()))).ShouldBeOfType<OkObjectResult>();
         (await http.AcceptAgreements(TestRequests.User("POST", AgreementsSettings.CurrentVersionsBody()))).ShouldBeOfType<OkObjectResult>();
 
-        access.Calls.ShouldBe([$"accept:{UserId}", $"accept:{UserId}"]);
+        access.Calls.ShouldBe([$"account:{UserId}", $"accept:{UserId}", $"account:{UserId}", $"accept:{UserId}"]);
     }
 
     // Missing versions are outdated versions; a version is current only as written and in its own place. The message
@@ -184,7 +202,7 @@ public class AgreementsHttpTests
 
         exception.ErrorCode.ShouldBe(ErrorCodes.AgreementVersionsOutdated);
         exception.Message.ShouldBe(OutdatedMessage);
-        access.Calls.ShouldBeEmpty();
+        access.Calls.ShouldBe([$"account:{UserId}"]);
     }
 
     // The property names are read without regard to case, as every body of the API.
@@ -197,13 +215,13 @@ public class AgreementsHttpTests
         var result = await http.AcceptAgreements(TestRequests.User("POST", """{"customerLicenseVersion":"0.3","dataProcessingVersion":"0.2"}"""));
 
         result.ShouldBeOfType<OkObjectResult>();
-        access.Calls.ShouldBe([$"accept:{UserId}"]);
+        access.Calls.ShouldBe([$"account:{UserId}", $"accept:{UserId}"]);
     }
 
     [Theory]
-    [InlineData("", "The versions of the agreements are missing.")]
-    [InlineData("null", "The versions of the agreements are missing.")]
-    [InlineData("[1, 2]", "The request body is not the versions of the agreements (at $).")]
+    [InlineData("", "The acceptance of the agreements is missing.")]
+    [InlineData("null", "The acceptance of the agreements is missing.")]
+    [InlineData("[1, 2]", "The request body is not an acceptance of the agreements (at $).")]
     public async Task AcceptAgreements_MissingOrInvalidBody_IsBadRequestWithoutARecord(string body, string message)
     {
         var access = new RecordingAccess();
@@ -256,16 +274,123 @@ public class AgreementsHttpTests
         access.Calls.ShouldBeEmpty();
     }
 
-    // The service refuses an account that doesn't exist; the middleware answers 404.
+    // The handler reads the account for its capacity: one that doesn't exist is 404 (the middleware answers
+    // NotFoundException), and nothing is recorded.
     [Fact]
-    public async Task AcceptAgreements_AccountThatDoesNotExist_ThrowsTheNotFoundOfTheService()
+    public async Task AcceptAgreements_AccountThatDoesNotExist_IsNotFound()
     {
         var access = new RecordingAccess { AccountExists = false };
         var http = Http(access);
 
-        await Should.ThrowAsync<NotFoundException>(() => http.AcceptAgreements(TestRequests.User("POST", AgreementsSettings.CurrentVersionsBody())));
+        var exception = await Should.ThrowAsync<NotFoundException>(() => http.AcceptAgreements(TestRequests.User("POST", AgreementsSettings.CurrentVersionsBody())));
 
-        access.Calls.ShouldBe([$"accept:{UserId}"]);
+        exception.Message.ShouldBe($"The account '{UserId}' doesn't exist.");
+        access.Calls.ShouldBe([$"account:{UserId}"]);
+    }
+
+    // The capacity: the body's, else the account's own, else Business. A private person accepts the current CLA only, and
+    // a DPA version they send is not recorded; AgeConfirmed is not read here.
+    [Theory]
+    [InlineData(AgreementSignUps.Consumer, false, """{"CustomerLicenseVersion":"0.3"}""")]
+    [InlineData(AgreementSignUps.Consumer, false, """{"CustomerLicenseVersion":"0.3","SignedUpAs":"Consumer"}""")]
+    [InlineData(AgreementSignUps.Consumer, false, """{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.1","AgeConfirmed":false}""")]
+    [InlineData(AgreementSignUps.Business, true, """{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2","SignedUpAs":"Business"}""")]
+    [InlineData(AgreementSignUps.Business, true, """{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2","AgeConfirmed":false}""")]
+    [InlineData(null, true, """{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2","SignedUpAs":"Business","AgeConfirmed":true}""")]
+    public async Task AcceptAgreements_TheCapacity_IsTheBodysOrTheAccountsOrBusiness(string? accountSignedUpAs, bool business, string body)
+    {
+        var access = new RecordingAccess { SignedUpAs = accountSignedUpAs };
+        var http = Http(access, AgreementsSettings.Monitor(AgreementsSettings.Options("2026-12-30", "2027-01-15")));
+
+        var result = await http.AcceptAgreements(TestRequests.User("POST", body));
+
+        result.ShouldBeOfType<OkObjectResult>();
+        access.Accepted.ShouldBe(new AgreementAcceptanceCreate
+        {
+            CustomerLicenseVersion = AgreementsSettings.CustomerLicenseVersion,
+            DataProcessingVersion = business ? AgreementsSettings.DataProcessingVersion : null,
+            Path = AgreementAcceptancePaths.SignIn,
+            SignedUpAs = business ? AgreementSignUps.Business : AgreementSignUps.Consumer,
+            CustomerLicenseEffectiveFrom = new DateOnly(2026, 12, 30),
+            DataProcessingEffectiveFrom = business ? new DateOnly(2027, 1, 15) : null,
+        });
+        access.Calls.ShouldBe([$"account:{UserId}", $"accept:{UserId}"]);
+    }
+
+    // A private person who accepts as a business switches: both current versions, the path SwitchToBusiness.
+    [Fact]
+    public async Task AcceptAgreements_PrivatePersonAsABusiness_SwitchesToBusiness()
+    {
+        var access = new RecordingAccess { SignedUpAs = AgreementSignUps.Consumer };
+        var http = Http(access);
+
+        var result = await http.AcceptAgreements(TestRequests.User("POST", """{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2","SignedUpAs":"Business"}"""));
+
+        var account = result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<Account>();
+        account.Agreements.ShouldHaveSingleItem().Path.ShouldBe(AgreementAcceptancePaths.SwitchToBusiness);
+        account.SignedUpAs.ShouldBe(AgreementSignUps.Business);
+        access.Accepted.ShouldBe(new AgreementAcceptanceCreate
+        {
+            CustomerLicenseVersion = AgreementsSettings.CustomerLicenseVersion,
+            DataProcessingVersion = AgreementsSettings.DataProcessingVersion,
+            Path = AgreementAcceptancePaths.SwitchToBusiness,
+            SignedUpAs = AgreementSignUps.Business,
+        });
+    }
+
+    // The switch needs the DPA too; a private person's acceptance needs the current CLA. The message names what the
+    // capacity needs, and nothing is recorded.
+    [Theory]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","SignedUpAs":"Business"}""", OutdatedMessage)]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.1","SignedUpAs":"Business"}""", OutdatedMessage)]
+    [InlineData("""{"CustomerLicenseVersion":"0.1","DataProcessingVersion":"0.2"}""", AgreementsSettings.ConsumerOutdatedMessage)]
+    [InlineData("{}", AgreementsSettings.ConsumerOutdatedMessage)]
+    public async Task AcceptAgreements_PrivatePersonWithOutdatedVersions_IsAgreementVersionsOutdated(string body, string message)
+    {
+        var access = new RecordingAccess { SignedUpAs = AgreementSignUps.Consumer };
+        var http = Http(access);
+
+        var exception = await Should.ThrowAsync<ConflictException>(() => http.AcceptAgreements(TestRequests.User("POST", body)));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.AgreementVersionsOutdated);
+        exception.Message.ShouldBe(message);
+        access.Calls.ShouldBe([$"account:{UserId}"]);
+    }
+
+    // A business, or an account that accepted nothing yet, never becomes a private person here, whatever the versions:
+    // the refusal comes before them, and the service is not called.
+    [Theory]
+    [InlineData(AgreementSignUps.Business, """{"CustomerLicenseVersion":"0.3","SignedUpAs":"Consumer"}""")]
+    [InlineData(null, """{"CustomerLicenseVersion":"0.3","SignedUpAs":"Consumer"}""")]
+    [InlineData(null, """{"CustomerLicenseVersion":"0.1","SignedUpAs":"Consumer","AgeConfirmed":true}""")]
+    public async Task AcceptAgreements_PrivatePersonForABusiness_IsBusinessToConsumerRefused(string? accountSignedUpAs, string body)
+    {
+        var access = new RecordingAccess { SignedUpAs = accountSignedUpAs };
+        var http = Http(access);
+
+        var exception = await Should.ThrowAsync<ConflictException>(() => http.AcceptAgreements(TestRequests.User("POST", body)));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.BusinessToConsumerRefused);
+        exception.Message.ShouldBe("A business account becomes a private person's only through the operator of the platform.");
+        access.Calls.ShouldBe([$"account:{UserId}"]);
+    }
+
+    // A capacity is Business or Consumer as written; anything else is 400 SignUpIncomplete, before the versions.
+    [Theory]
+    [InlineData("business")]
+    [InlineData("Private")]
+    [InlineData("")]
+    public async Task AcceptAgreements_AnUnknownCapacity_IsSignUpIncomplete(string signedUpAs)
+    {
+        var access = new RecordingAccess { SignedUpAs = AgreementSignUps.Consumer };
+        var http = Http(access);
+        var body = FunctionTestDoubles.ToJsonBody(new V1.Models.AgreementAcceptanceRequest { CustomerLicenseVersion = "0.1", SignedUpAs = signedUpAs });
+
+        var exception = await Should.ThrowAsync<InvalidInputException>(() => http.AcceptAgreements(TestRequests.User("POST", body)));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.SignUpIncomplete);
+        exception.Message.ShouldBe("SignedUpAs is Business or Consumer; leave it out to keep the account's own.");
+        access.Calls.ShouldBe([$"account:{UserId}"]);
     }
 
     private static AgreementsHttp Http(RecordingAccess access, SettableOptionsMonitor<AgreementsOptions>? settings = null)
@@ -288,6 +413,9 @@ public class AgreementsHttpTests
         public AgreementAcceptanceCreate? Accepted { get; private set; }
 
         public bool AccountExists { get; init; } = true;
+
+        // The capacity of the caller's account: null when it accepted nothing yet.
+        public string? SignedUpAs { get; init; }
 
         public Task<Account> AcceptAgreementsAsync(string accountId, AgreementAcceptanceCreate acceptance, AccessCaller caller)
         {
@@ -314,15 +442,19 @@ public class AgreementsHttpTests
                         DataProcessingVersion = acceptance.DataProcessingVersion,
                         AcceptedAt = DateTimeOffset.UnixEpoch,
                         Path = acceptance.Path,
+                        SignedUpAs = acceptance.SignedUpAs,
                     },
                 ],
+                SignedUpAs = acceptance.SignedUpAs,
             });
         }
 
         public Task<Account?> GetAccountAsync(string id)
         {
             Calls.Add($"account:{id}");
-            return Task.FromResult<Account?>(null);
+            return Task.FromResult(AccountExists
+                ? new Account { Id = id, UserName = "ada@example.com", Name = "Ada", AccessMap = new Dictionary<string, AccountRole>(), SignedUpAs = SignedUpAs }
+                : null);
         }
 
         public Task<Account> CreateAccountAsync(AccountCreate model, AccessCaller caller) => throw new NotImplementedException();

@@ -285,9 +285,9 @@ The exhibition is the demo project of a deployment: a project with the data of a
 | Method | Route | Needs | Result |
 | --- | --- | --- | --- |
 | GET | `v1/access/exhibition` | A user, also without an account | `Exhibition`: `Organization`, `Project` and `Description`; `404` when the exhibition is not offered |
-| POST | `v1/access/exhibition/join` | A user, also without an account | The caller's `Account`, with the membership; `404` when the exhibition is not offered, `409 Conflict` or `409 AgreementVersionsOutdated` |
+| POST | `v1/access/exhibition/join` | A user, also without an account | The caller's `Account`, with the membership; `404` when the exhibition is not offered, `400 SignUpIncomplete`, `409 Conflict` or `409 AgreementVersionsOutdated` |
 
-Both routes are for users only: they need the scope `User.Impersonation`, and machine credentials get `403 AccessDenied`. The read takes no request body. The join takes an optional one, the versions of the [agreements](#agreements) that the client showed (`AgreementVersions`: `CustomerLicenseVersion` and `DataProcessingVersion`). They count only when the join creates the account; a body that is not that JSON object is `400`. The code is in `Api.Functions/src/V1/ExhibitionHttp.cs` and `Api.Functions/src/Exhibitions/`.
+Both routes are for users only: they need the scope `User.Impersonation`, and machine credentials get `403 AccessDenied`. The read takes no request body. The join takes an optional one, the acceptance of the [agreements](#agreements) (`AgreementAcceptanceRequest`): the versions that the client showed (`CustomerLicenseVersion` and `DataProcessingVersion`), whether the person signs up as a business or as a private person (`SignedUpAs`), and that they are at least 18 (`AgeConfirmed`). It counts only when the join creates the account; a body that is not that JSON object is `400`. The code is in `Api.Functions/src/V1/ExhibitionHttp.cs` and `Api.Functions/src/Exhibitions/`.
 
 ### Settings
 
@@ -341,7 +341,7 @@ The cases are checked in this order, and a request logs one Warning. A Warning n
 `POST v1/access/exhibition/join` makes the caller a `Reader` of the exhibition project. After the checks above:
 
 1. **The account id** is the id a registration uses, as for [`POST v1/access/account`](#accounts) and the acceptance of an invitation: the lower-case `{tid}:{oid}` under Entra ID, and `sub` under AuthKit and Keycloak.
-2. **The account** is created when the caller has none: without an organization and without memberships, with the user name and the name that a registration takes from the token. In a deployment that asks for the [agreements](#agreements), the creation accepts them: the body must name the current versions, or the join answers `409 AgreementVersionsOutdated` and nothing is created or joined. The account is created with the acceptance, path `Exhibition`. A caller who has an account joins whatever the body says, and accepts nothing. The check comes before the names: a token without the names answers `401`, as for `POST v1/access/account`, and nothing is created: an account with empty names would be a blank row of the member list. A caller who has an account needs no names. When the create fails, the route reads the account again. An account that exists now was created by a concurrent request of the same caller, and the join goes on; otherwise the failure of the create is the answer. The check of the versions is not part of that: its `409` is the answer, whatever a concurrent request did.
+2. **The account** is created when the caller has none: without an organization and without memberships, with the user name and the name that a registration takes from the token. In a deployment that asks for the [agreements](#agreements), the creation accepts them: the body must give the answer and the age, or the join answers `400 SignUpIncomplete`, and the current versions that the answer needs, or it answers `409 AgreementVersionsOutdated` (see [The check](#the-check)). Either way nothing is created or joined. The account is created with the acceptance, path `Exhibition`. A caller who has an account joins whatever the body says, and accepts nothing. The check comes before the names: a token without the names answers `401`, as for `POST v1/access/account`, and nothing is created: an account with empty names would be a blank row of the member list. A caller who has an account needs no names. When the create fails, the route reads the account again. An account that exists now was created by a concurrent request of the same caller, and the join goes on; otherwise the failure of the create is the answer. The check of the agreements is not part of that: its `400` or `409` is the answer, whatever a concurrent request did.
 3. **The membership.** The account joins the project as `Reader`. The join is idempotent, and a higher role stays: a `Contributor` of the project who calls the route stays a `Contributor`. The role and the project never come from the request. The membership is the project's only: the account gets no role in the organization.
 4. **Retries.** Every newcomer writes the same document, the access point of the project, and a membership change gives up after its second attempt with `409 Conflict`. The route tries such a join again up to three more times, each time after a random delay of 50 to 250 ms. Then it answers `409` with `ErrorCode` `Conflict`: repeat the request. Any other failure is answered at once.
 5. **The answer** is `200` with the caller's `Account`, whose `AccessMap` holds the project.
@@ -390,13 +390,13 @@ The steps of production are in the runbook, [Turning the exhibition on](../Deplo
 
 | Method | Route | Needs | Result |
 | --- | --- | --- | --- |
-| GET | `v1/access/account` | A user | The caller's `Account`: `Id`, `UserName`, `Name`, `AccessMap` and `Agreements`; `404` without a body when it doesn't exist |
-| POST | `v1/access/account` | A user without an account | `AccountCreate`: `Organization`, `Project`, `ProjectDescription`, `CustomerLicenseVersion`, `DataProcessingVersion`; the new `Account` |
-| POST | `v1/access/account/agreements` | A user with an account, not through an actor | `AgreementVersions`; the `Account` with its acceptance (see [Agreements](#agreements)) |
+| GET | `v1/access/account` | A user | The caller's `Account`: `Id`, `UserName`, `Name`, `AccessMap`, `Agreements` and `SignedUpAs`; `404` without a body when it doesn't exist |
+| POST | `v1/access/account` | A user without an account | `AccountCreate`: `Organization`, `Project`, `ProjectDescription`, `CustomerLicenseVersion`, `DataProcessingVersion`, `SignedUpAs`, `AgeConfirmed`; the new `Account` |
+| POST | `v1/access/account/agreements` | A user with an account, not through an actor | `AgreementAcceptanceRequest`; the `Account` with its acceptance (see [Agreements](#agreements)) |
 
-`AccessMap` holds the caller's roles by the key of the organization or project. `Agreements` is the record of the [agreements](#agreements) the account accepted, oldest first, and empty when it accepted none.
+`AccessMap` holds the caller's roles by the key of the organization or project. `Agreements` is the record of the [agreements](#agreements) the account accepted, oldest first, and empty when it accepted none. `SignedUpAs` is `Business` or `Consumer`, the capacity of the latest acceptance, and `null` without one.
 
-`POST v1/access/account` creates the caller's account. With `Organization` and `Project` it also creates them and makes the caller their owner. Without both (`{}`, or both `null`), it creates an account with no memberships, for a user who joins through invitations. Giving only one of them is rejected with `400`. `ProjectDescription` is the [description](#projects) of the new project; the account and the organization get none, and a description that is not blank without `Organization` and `Project` is rejected with `400` (`A project description needs an organization and a project.`). The body is required: an empty body or `null` is rejected with `400` too (`The account is missing.`). In a deployment that asks for the [agreements](#agreements), the creation accepts them: `CustomerLicenseVersion` and `DataProcessingVersion` must be the current versions, or the route answers `409 AgreementVersionsOutdated` and creates nothing. The account is created with the acceptance, path `Organization`, with or without an organization. A deployment that asks for none ignores both. Two concurrent creates of the same caller answer `409 AccountExists` to the later one.
+`POST v1/access/account` creates the caller's account. With `Organization` and `Project` it also creates them and makes the caller their owner. Without both (`{}`, or both `null`), it creates an account with no memberships, for a user who joins through invitations. Giving only one of them is rejected with `400`. `ProjectDescription` is the [description](#projects) of the new project; the account and the organization get none, and a description that is not blank without `Organization` and `Project` is rejected with `400` (`A project description needs an organization and a project.`). The body is required: an empty body or `null` is rejected with `400` too (`The account is missing.`). In a deployment that asks for the [agreements](#agreements), the creation accepts them. `SignedUpAs` must be `Business` or `Consumer` and `AgeConfirmed` must be `true`, or the route answers `400 SignUpIncomplete`. Then the versions must be the current ones that the answer needs, or the route answers `409 AgreementVersionsOutdated` (see [The check](#the-check)). Either way it creates nothing. The account is created with the acceptance, path `Organization`, with or without an organization. A deployment that asks for none ignores the four members. Two concurrent creates of the same caller answer `409 AccountExists` to the later one.
 
 An account also comes from two other calls, which create it without memberships when the caller has none: the acceptance of an [invitation](#invitations), and the join of the [exhibition](#exhibition), which then makes it a `Reader` of the exhibition project. `POST v1/access/account` answers `400` without a body to a caller who has an account. So a user whose account comes from an invitation or from the exhibition creates an organization with [`POST v1/access/points`](#projects).
 
@@ -404,12 +404,14 @@ The account id comes from the caller's token under the deployment's provider: th
 
 ## Agreements
 
-A deployment may ask its users to accept two agreements: the Customer License Agreement and the Data Processing Agreement. The settings name their current versions and where they are published. Creating an organization or joining the exhibition creates the account, and accepts them. An account that exists accepts them once, through a question of the admin UI. The account keeps a record of every acceptance: the versions, when, and how.
+A deployment may ask its users to accept two agreements: the Customer License Agreement and the Data Processing Agreement. The settings name their current versions and where they are published. Creating an organization or joining the exhibition creates the account, and accepts them. An account that exists accepts them once, through a question of the admin UI. The account keeps a record of every acceptance: the versions, when, how, and in which capacity.
+
+A person who signs up says whether they sign up as a business or as a private person, and confirms that they are at least 18 (CLA 1 and 2). A business customer accepts both agreements. A private person uses the platform mainly outside their trade, business or profession, and accepts only the Customer License Agreement: the privacy policy covers their personal data. Sole traders are business customers.
 
 | Method | Route | Needs | Result |
 | --- | --- | --- | --- |
-| GET | `v1/access/agreements` | A user, also without an account | `CurrentAgreements`: `CustomerLicense` and `DataProcessing`, each with `Version`, `Url` and `EffectiveFrom`; `404` without a body when the deployment asks for none |
-| POST | `v1/access/account/agreements` | A user with an account, not through an actor | `{ "CustomerLicenseVersion": "0.1", "DataProcessingVersion": "0.1" }`; the `Account` with its acceptance |
+| GET | `v1/access/agreements` | A user, also without an account | `CurrentAgreements`: `CustomerLicense` and `DataProcessing`, each with `Version`, `Url` and `EffectiveFrom`, and `PrivacyPolicyUrl` when the deployment sets it; `404` without a body when the deployment asks for none |
+| POST | `v1/access/account/agreements` | A user with an account, not through an actor | `AgreementAcceptanceRequest`, e.g. `{ "CustomerLicenseVersion": "0.1", "DataProcessingVersion": "0.1", "SignedUpAs": "Business" }`; the `Account` with its acceptance |
 
 Both routes are for users only: they need the scope `User.Impersonation`, and machine credentials get `403 AccessDenied`. The read answers with `Cache-Control: no-store`, also its `404`, so a new version shows at the next request. The code is in `Api.Functions/src/V1/AgreementsHttp.cs` and `Api.Functions/src/Agreements/`; the record is written by `IAccessService` (`CreateAccountAsync` and `AcceptAgreementsAsync`).
 
@@ -423,54 +425,74 @@ Both routes are for users only: they need the scope `User.Impersonation`, and ma
 | `Legal:DataProcessingVersion` | `Legal__DataProcessingVersion` | empty | The current version of the Data Processing Agreement |
 | `Legal:DataProcessingUrl` | `Legal__DataProcessingUrl` | empty | Where the clients link it |
 | `Legal:DataProcessingEffectiveFrom` | `Legal__DataProcessingEffectiveFrom` | empty | Optional, `yyyy-MM-dd`: from when this version applies |
+| `Legal:PrivacyPolicyUrl` | `Legal__PrivacyPolicyUrl` | empty | Optional: where the clients link the privacy policy for a private person. Linked, not accepted, so it has no version |
 
-- **All four or none.** The two versions and the two URLs are set together. With none, the deployment asks for no agreements: nothing is checked, recorded or asked, `GET v1/access/agreements` answers `404`, and the routes that create an account ignore any versions. A self-hosted deployment has terms of its own. A blank value counts as not set.
-- **The start validation.** The API does not start with one to three of the four, with an effective date without them, with a version outside `[0-9A-Za-z][0-9A-Za-z._-]{0,31}`, with a URL that is not an absolute `https` URL (`http` only on `localhost`), or with a date that is not `yyyy-MM-dd`. No value may have white space around it. The message names the six settings, never their values.
+- **All four or none.** The two versions and the two URLs are set together. With none, the deployment asks for no agreements: nothing is checked, recorded or asked, `GET v1/access/agreements` answers `404`, and the routes that create an account ignore the versions, the answer and the age. A self-hosted deployment has terms of its own. A blank value counts as not set.
+- **The start validation.** The API does not start with one to three of the four, with an effective date or a privacy policy without them, with a version outside `[0-9A-Za-z][0-9A-Za-z._-]{0,31}`, with a URL that is not an absolute `https` URL (`http` only on `localhost`), or with a date that is not `yyyy-MM-dd`. No value may have white space around it. The message names the seven settings, never their values.
 - **Compared as written.** A version is current when it is exactly the setting. There is no order of versions: `0.10` is not newer than `0.9`, only another version, and anything but the current version is outdated.
 - **Read per request.** The routes read the settings at every request; in Azure a change of the app settings restarts the Function App anyway.
-- **Where they are set.** In production, `main.bicep` writes the four from its parameters `legalCustomerLicenseVersion`, `legalCustomerLicenseUrl`, `legalDataProcessingVersion` and `legalDataProcessingUrl`, and the two dates from `legalCustomerLicenseEffectiveFrom` and `legalDataProcessingEffectiveFrom`, only with the four; a part of the four, or a date without them, fails the deployment ([Deployment README](../../../src/Platform/Deployment/README.md#parameters)). `local.settings.json` sets version `0.1` of both and their URLs on 42for.software (see [local development](../development.md#the-agreements)). DbCreator and the tests need none.
+- **Where they are set.** In production, `main.bicep` writes the four from its parameters `legalCustomerLicenseVersion`, `legalCustomerLicenseUrl`, `legalDataProcessingVersion` and `legalDataProcessingUrl`, and the two dates and the privacy policy from `legalCustomerLicenseEffectiveFrom`, `legalDataProcessingEffectiveFrom` and `legalPrivacyPolicyUrl`, only with the four; a part of the four, or one of the three without them, fails the deployment ([Deployment README](../../../src/Platform/Deployment/README.md#parameters)). `local.settings.json` sets version `0.1` of both, their URLs and the privacy policy on 42for.software (see [local development](../development.md#the-agreements)). DbCreator and the tests need none.
 
 ### The record
 
-`Agreements` of an `Account` lists the acceptances, oldest first. `GET v1/access/account` answers it, and so does every route that answers an account. An entry has four members:
+`Agreements` of an `Account` lists the acceptances, oldest first. `GET v1/access/account` answers it, and so does every route that answers an account. An entry has these members:
 
 | Member | Value |
 | --- | --- |
-| `CustomerLicenseVersion`, `DataProcessingVersion` | The versions the account accepted |
+| `CustomerLicenseVersion` | The version of the Customer License Agreement the account accepted |
+| `DataProcessingVersion` | The version of the Data Processing Agreement; `null` for a private person, who doesn't accept it |
 | `AcceptedAt` | The server time of the acceptance |
-| `Path` | How: `Organization`, `Exhibition` or `SignIn` |
+| `Path` | How: `Organization`, `Exhibition`, `SignIn` or `SwitchToBusiness` |
+| `SignedUpAs` | The capacity: `Business` or `Consumer` |
+| `AgeConfirmed` | `true` on the acceptance of a sign-up, which asks the age; `null` where it wasn't asked |
 
 | `Path` | The acceptance came from |
 | --- | --- |
 | `Organization` | `POST v1/access/account`, with or without an organization: the value names the route |
 | `Exhibition` | The join of the [exhibition](#exhibition) that created the account |
 | `SignIn` | `POST v1/access/account/agreements`: the one-time question of the admin UI |
+| `SwitchToBusiness` | `POST v1/access/account/agreements`: a private person who becomes a business customer |
 
-- **Append-only.** A new version adds an entry, and nothing is removed. Accepting versions that an entry already holds changes nothing.
-- **Empty without an acceptance.** An account stored before the record, or created by an [invitation](#invitations) or by DbCreator, has an empty list, and is asked once (see [The one-time question](#the-one-time-question)).
-- **A string path.** `Path` is a string, not an enum: an older API that meets a value it doesn't know still reads the account, which every role check reads.
+- **Append-only.** A new version adds an entry, and nothing is removed. Accepting the versions that an entry already holds, in the same capacity, changes nothing.
+- **The account's capacity.** `Account.SignedUpAs` is the `SignedUpAs` of the latest entry, and `null` for an account without one. It is computed when the account is read, never stored: the list stays the only source.
+- **Older entries.** An entry stored before the question has no `SignedUpAs`. It accepted the Data Processing Agreement, so it reads as `Business`.
+- **Complete entries only.** An entry needs the CLA version, `AcceptedAt` and `Path`, and either a DPA version or `SignedUpAs` `Consumer`. An entry that misses one of them is left out of the account.
+- **Empty without an acceptance.** An account stored before the record, or created by an [invitation](#invitations) or by DbCreator, has an empty list, and is asked once (see [The one-time question](#the-one-time-question)). It accepts as a business customer: it acts for one.
+- **String values.** `Path` and `SignedUpAs` are strings, not enums: an older API that meets a value it doesn't know still reads the account, which every role check reads.
 
 The record is part of the account document in `core`, written with the account in the same write or batch. Every later change of the account (a membership, a role) keeps it.
 
 ### The check
 
-`POST v1/access/account`, and the join of the exhibition when it creates the account, take the versions that the client showed: `CustomerLicenseVersion` and `DataProcessingVersion`. In a deployment that asks for the agreements, both must be the current versions. Missing versions are outdated versions: an older client (an older `sform`, a cached admin UI) is refused with a message that names the current versions, not let through without a record. The answer is `409` with `ErrorCode` `AgreementVersionsOutdated`, and nothing is created:
+`POST v1/access/account`, and the join of the exhibition when it creates the account, check the acceptance in two steps.
 
-> The agreements changed, or the request did not name them. The current ones are the Customer License Agreement 0.1 and the Data Processing Agreement 0.1: review them (GET v1/access/agreements) and send their versions.
+1. **The answer and the age.** `SignedUpAs` must be `Business` or `Consumer`, as written, and `AgeConfirmed` must be `true`. Otherwise the answer is `400` with `ErrorCode` `SignUpIncomplete`, and nothing is created:
 
-The code differs from `Conflict`, so the join never tries it again, and the clients tell it from an existing organization. `POST v1/access/account` checks the versions after its own checks (an existing account still gets its `400` without a body first) and before it reads the names of the token. The join checks them only when it creates the account, before the create.
+   > Say whether the account signs up as a business or as a private person (SignedUpAs: Business or Consumer), and confirm that the person is at least 18 (AgeConfirmed: true).
+
+   This step comes first. An older client that sends only the versions gets the reason it can act on.
+2. **The versions.** A business needs both current versions. A private person needs the current version of the Customer License Agreement; a DPA version it sends is not recorded. Missing versions are outdated versions: an older client (an older `sform`, a cached admin UI) is refused with a message that names the current versions, not let through without a record. The answer is `409` with `ErrorCode` `AgreementVersionsOutdated`, and nothing is created:
+
+   > The agreements changed, or the request did not name them. The current ones are the Customer License Agreement 0.1 and the Data Processing Agreement 0.1: review them (GET v1/access/agreements) and send their versions.
+
+   For a private person the message names the CLA only: *"… The current one for a private person is the Customer License Agreement 0.1: review it (GET v1/access/agreements) and send its version."*
+
+The code `AgreementVersionsOutdated` differs from `Conflict`, so the join never tries it again, and the clients tell it from an existing organization. A missing answer is input that the client must collect (`400`); outdated versions are a state that changed under the client (`409`). `POST v1/access/account` checks the agreements after its own checks (an existing account still gets its `400` without a body first) and before it reads the names of the token. The join checks them only when it creates the account, before the create. The acceptance of a sign-up records `AgeConfirmed` `true`.
 
 ### Accepting
 
-`POST v1/access/account/agreements` records the acceptance of an account that exists. In this order:
+`POST v1/access/account/agreements` records the acceptance of an account that exists. Its body is an `AgreementAcceptanceRequest`: the versions, and `SignedUpAs` when the capacity is not the account's own. In this order:
 
 1. **A user.** A machine gets `403 AccessDenied`.
 2. **The person.** Through an [actor](#actors), such as the MCP server, the route answers `403` with `ErrorCode` `ActorRestricted` (*"Only the person accepts the agreements, not a client that acts for them."*), whatever the actor's restrictions. Under `ReadOnly`, the middleware answers `403 ActorReadOnly` before.
 3. **Agreements.** A deployment that asks for none answers `404` with `ErrorCode` `NotFound`.
 4. **The body.** Without one, or with `null`, the route answers `400`.
-5. **The check** above: `409 AgreementVersionsOutdated`.
-6. **The record.** The acceptance of the caller's account (`sub`, as `GET v1/access/account`) gets the path `SignIn`. An account that doesn't exist answers `404 NotFound`. An account that holds an entry with both versions is answered as it is, without a write. A concurrent change of the account, such as a membership, is tried again once, then answered `409 Conflict`.
-7. **The answer** is `200` with the `Account`.
+5. **The account.** The route reads the caller's account (`sub`, as `GET v1/access/account`). One that doesn't exist answers `404 NotFound`.
+6. **The capacity.** It is the body's `SignedUpAs`, else the account's own, else `Business`. A `SignedUpAs` that is neither `Business` nor `Consumer` answers `400 SignUpIncomplete`.
+7. **Never back to a private person.** `Consumer` for an account that is `Business`, or that has no acceptance, answers `409` with `ErrorCode` `BusinessToConsumerRefused`: *"A business account becomes a private person's only through the operator of the platform."* So invited and seeded accounts are business customers.
+8. **The versions** of the capacity, as in [The check](#the-check): `409 AgreementVersionsOutdated`. `AgeConfirmed` is not read here: the age was asked at the sign-up.
+9. **The record.** The path is `SwitchToBusiness` when a `Consumer` account accepts as `Business`, and `SignIn` otherwise. An account that holds an entry with the same versions and capacity is answered as it is, without a write. The service decides the refusal of step 7 again on the account it replaces, with its ETag, so a concurrent switch can't slip past it. A concurrent change of the account, such as a membership, is tried again once, then answered `409 Conflict`.
+10. **The answer** is `200` with the `Account`.
 
 ### The one-time question
 
@@ -484,19 +506,22 @@ The question is also the notice of a new version to the Owners: there is no emai
 
 | Member | Value |
 | --- | --- |
-| `id` | `agn.{organization}.{hash}`, the hash a SHA-256 (hex) of the account id and both versions |
+| `id` | `agn.{organization}.{hash}`, the hash a SHA-256 (hex) of the account id and both versions; an empty DPA version for a private person |
 | `Organization`, `AccountId` | The organization and the Owner who was told |
-| `CustomerLicenseVersion`, `DataProcessingVersion` | The versions |
+| `CustomerLicenseVersion`, `DataProcessingVersion` | The versions; no DPA version for a private person |
+| `SignedUpAs` | The capacity of the acceptance: `Business` or `Consumer` |
 | `NotifiedAt` | The server time |
 | `CustomerLicenseEffectiveFrom`, `DataProcessingEffectiveFrom` | The configured dates (`yyyy-MM-dd`), when set |
 
-A notice is a document in the partition `access` of the container `core`, one per organization, Owner and pair of versions. A notice that exists stays, so it keeps when an Owner was first told. The notices come before the record: they are idempotent, so a failed record leaves notices that the next attempt finds. Nothing computes from when a version applies: the notice keeps the time and the configured dates, and the agreement decides. An account that creates an organization accepted the current versions with it, which its own record shows, so its creation writes no notice. No route reads the notices; support reads the documents.
+A notice is a document in the partition `access` of the container `core`, one per organization, Owner and pair of versions. A private person's notice hashes an empty DPA version, so their switch to business writes a notice of its own. A notice that exists stays, so it keeps when an Owner was first told. The notices come before the record: they are idempotent, so a failed record leaves notices that the next attempt finds. Nothing computes from when a version applies: the notice keeps the time and the configured dates, and the agreement decides. An account that creates an organization accepted the current versions with it, which its own record shows, so its creation writes no notice. No route reads the notices; support reads the documents.
 
 ### Limits of the agreements
 
-- One entry per pair of versions an account accepted, so the record stays small. Going back to a pair that the account accepted before asks nothing.
-- The record holds the versions, not the URLs or the dates: the published documents keep every version available.
-- No email to the Owners, and no record of whether the account signed up as a business or as a private person.
+- One entry per pair of versions and capacity an account accepted, so the record stays small. Going back to a pair that the account accepted before, in the same capacity, asks nothing.
+- The record holds the versions, not the URLs or the dates: the published documents keep every version available. The privacy policy is linked, not accepted, so the record holds nothing of it.
+- No email to the Owners.
+- The capacity changes one way only through the API: from a private person to a business. No route changes a business into a private person; the operator of the platform does that.
+- The age is recorded where it was asked, at the sign-up. The question of the admin UI and the switch don't ask it again.
 - Invitations and DbCreator create accounts without an acceptance; they are asked once.
 
 ## Error codes
@@ -513,6 +538,7 @@ The `404` of the two [exhibition](#exhibition) routes has no body, and so no `Er
 | `400` | `InvalidSettings` | [Project settings](#project-settings) that break a rule of the catalog, or a settings body that is empty or not JSON. `Details` list every problem with its `Path`, `Rule` and `Message`. |
 | `400` | `InvalidPrecondition` | A settings write with a malformed `If-Match`, or with an `If-None-Match`. |
 | `400` | `PatchInvalid` | A merge patch of the project settings that is empty, not JSON, or not a JSON object. |
+| `400` | `SignUpIncomplete` | A request that creates an account in a deployment that asks for the [agreements](#agreements) doesn't say `SignedUpAs` (`Business` or `Consumer`), or doesn't confirm the age (`AgeConfirmed: true`); or an acceptance names a `SignedUpAs` that is neither. Nothing is created or recorded. |
 | `401` | `StepUpRequired` | The operation needs a [recent sign-in](authentication.md#recent-sign-in-step-up) and the user's is older than `Auth:StepUp:MaxAge`: a grant, a revoke, a role change, the removal of another member, a new invitation, machine credentials, secret values. `Details.MaxAge` and the `WWW-Authenticate` header name the window in seconds; sign in again and repeat the request. |
 | `403` | `AccessDenied` | The caller's role on the access point is too low, a machine lacks a scope of the operation, or a machine calls an operation for users only (such as registering, describing or discovering views, a permanent delete, setting the description of a project, changing its settings, listing projects, reading or joining the exhibition, or reading or accepting the agreements). |
 | `403` | `ActorRestricted` | The token acts for the person through an [actor](#actors) whose restrictions forbid the operation (under `NoSecretReveal`: reading secret values, or giving out what reads them), or that accepts the [agreements](#agreements), which only the person does. |
@@ -525,9 +551,10 @@ The `404` of the two [exhibition](#exhibition) routes has no body, and so no `Er
 | `409` | `ViewExists` | The view is already registered, or is `default`. |
 | `409` | `AccessPointExists` | The project already exists. |
 | `409` | `AccountExists` | A concurrent request of the same caller created the account. |
-| `409` | `AgreementVersionsOutdated` | The versions of the [agreements](#agreements) that a request creating an account (or accepting them) names are not the current ones, or it names none; the message names the current versions. Nothing is created or recorded. |
+| `409` | `AgreementVersionsOutdated` | The versions of the [agreements](#agreements) that a request creating an account (or accepting them) names are not the current ones that its capacity needs, or it names none; the message names the current versions. Nothing is created or recorded. |
+| `409` | `BusinessToConsumerRefused` | An acceptance of the [agreements](#agreements) as a private person for an account that is a business customer, or that accepted nothing yet. Only the operator of the platform changes a business into a private person. |
 | `409` | `Conflict` | The membership, the invitation, or the project whose description or settings are set changed concurrently twice; repeat the request. The join of the [exhibition](#exhibition) answers it only after it tried again three times. |
 | `412` | `SettingsPreconditionFailed` | The `If-Match` of a settings write names another version; `Details.Version` is the current one. |
 | `503` | `AccessAuditUnavailable` | The identity provider replaced the client secret of a machine, but the [access audit](access-audit.md) record of the reset could not be stored; the new secret is withheld, reset the machine again. |
-| `413` | `BodyTooLarge` | The body is larger than its route reads: 64 KiB for a view, 16 KiB for the project settings, 8 KiB for an account, the versions of the agreements, a new project, a project update, a member role or an invitation. |
+| `413` | `BodyTooLarge` | The body is larger than its route reads: 64 KiB for a view, 16 KiB for the project settings, 8 KiB for an account, an acceptance of the agreements, a new project, a project update, a member role or an invitation. |
 | `415` | `InvalidContentType` | A `PATCH` of the project settings with a media type other than `application/merge-patch+json` or `application/json` (a `PATCH` without a `Content-Type` is read as a merge patch); `Accept-Patch` names the patch format. A `PUT` of the project settings with `application/merge-patch+json` or `application/json-patch+json`. |
