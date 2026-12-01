@@ -9,4 +9,11 @@ public record class AccountCreate
 
     // The description of the new project; only with an organization and a project.
     public string? ProjectDescription { get; init; }
+
+    // The versions of the agreements the client showed (GET v1/access/agreements). A deployment that asks for the
+    // agreements creates the account only with the current ones, and records them as its acceptance; one that asks for
+    // none ignores them.
+    public string? CustomerLicenseVersion { get; init; }
+
+    public string? DataProcessingVersion { get; init; }
 }

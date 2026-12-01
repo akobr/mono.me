@@ -13,6 +13,7 @@ import {
   type Account,
   type AccountRole,
 } from '@42for.net/2splatform.sdk'
+import { mockAgreements } from '@/mock/agreements'
 import { mockHandlers } from '@/mock/all-handlers'
 import {
   createSeed,
@@ -25,6 +26,7 @@ import {
   type MockDb,
   type MockScenario,
 } from '@/mock/db'
+import { versionsOf } from '@/utils/agreements'
 import { groupMemberships } from '@/utils/memberships'
 
 // The exhibition of the mock API (424-267, spec section 4): the demo project of the legacy datasets, GET
@@ -40,6 +42,8 @@ const projectKey = 'exhibition.exhibition'
 const grace = 'user_01MOCKGRACE'
 const seeded = createSeed('default').accessPoints
 const stored = () => sessionStorage.getItem(storageKey)
+/** A join that creates the account accepts the current agreements of the mock (424-279). */
+const agreed = versionsOf(mockAgreements())
 
 /** Starts the scenario with changed data. */
 function start(scenario: MockScenario, change: (db: MockDb) => void) {
@@ -153,8 +157,16 @@ describe('POST /access/exhibition/join', () => {
       Name: mockUser.name,
       // No role in the organization of the exhibition.
       AccessMap: { [projectKey]: 'Reader' },
+      Agreements: [
+        {
+          CustomerLicenseVersion: '0.1',
+          DataProcessingVersion: '0.1',
+          AcceptedAt: expect.any(String),
+          Path: 'Exhibition',
+        },
+      ],
     }
-    expect(await joinExhibition()).toEqual(account)
+    expect(await joinExhibition(agreed)).toEqual(account)
 
     const db = loadDb()
     expect(db.account).toEqual(account)
@@ -162,23 +174,28 @@ describe('POST /access/exhibition/join', () => {
     expect(db.accessPoints.exhibition?.AccessMap).toEqual({ [grace]: 'Owner' })
     expect(await getAccount()).toEqual(account)
     expect(await getProjects()).toEqual([
-      { Key: projectKey, Role: 'Reader', Description: seeded[projectKey]?.Description, Settings: { Types: {}, Version: 0 } },
+      {
+        Key: projectKey,
+        Role: 'Reader',
+        Description: seeded[projectKey]?.Description,
+        Settings: { Types: {}, Version: 0 },
+      },
     ])
     expect(await getAccessPoints()).toEqual([])
   })
 
   it('lets the new Reader read the small catalog of the exhibition', async () => {
     resetDb('new-user')
-    await joinExhibition()
+    await joinExhibition(agreed)
 
     const { Annotations: annotations } = await getAnnotations('exhibition', 'exhibition', 'default')
     expect(annotations?.filter((annotation) => annotation.AnnotationType === 'Subject')).toHaveLength(3)
     expect(annotations?.every((annotation) => annotation.ProjectName === 'exhibition')).toBe(true)
   })
 
-  it('changes nothing with a second join', async () => {
+  it('changes nothing with a second join, which needs no versions', async () => {
     resetDb('new-user')
-    const first = await joinExhibition()
+    const first = await joinExhibition(agreed)
     const before = stored()
 
     expect(await joinExhibition()).toEqual(first)
@@ -233,7 +250,7 @@ describe('POST /access/exhibition/join', () => {
       db.exhibition = { Organization: 'northwind', Project: 'portal' }
     })
 
-    expect((await joinExhibition()).AccessMap).toEqual({ 'northwind.portal': 'Reader' })
+    expect((await joinExhibition(agreed)).AccessMap).toEqual({ 'northwind.portal': 'Reader' })
     expect(loadDb().accessPoints[projectKey]?.AccessMap).toEqual({ [grace]: 'Owner' })
   })
 
@@ -265,7 +282,7 @@ describe('POST /access/exhibition/join', () => {
     const memberships = { 'acme.billing': 'Contributor', [projectKey]: 'Reader' }
 
     resetDb('invited')
-    await joinExhibition()
+    await joinExhibition(agreed)
     expect((await acceptInvitation('inv_01MOCKBILLING')).AccessMap).toEqual(memberships)
 
     resetDb('invited')
@@ -285,7 +302,7 @@ describe('POST /access/account', () => {
     resetDb('new-user')
     const before = stored()
 
-    await expect(createAccount({ Organization: 'exhibition', Project: project })).rejects.toMatchObject({
+    await expect(createAccount({ Organization: 'exhibition', Project: project, ...agreed })).rejects.toMatchObject({
       status: 409,
       errorCode: 'AccessPointExists',
     })

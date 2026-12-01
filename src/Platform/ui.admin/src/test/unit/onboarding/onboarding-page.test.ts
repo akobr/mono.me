@@ -636,10 +636,11 @@ describe('the organization form of the wizard', () => {
         text(anchor),
         anchor.getAttribute('href'),
         anchor.getAttribute('target'),
+        anchor.getAttribute('rel'),
       ]),
     ).toEqual([
-      ['Customer License Agreement', 'https://42for.software/legal/customer-license-agreement', '_blank'],
-      ['Data Processing Agreement', 'https://42for.software/legal/data-processing-agreement', '_blank'],
+      ['Customer License Agreement', 'https://42for.software/legal/customer-license-agreement', '_blank', 'noopener'],
+      ['Data Processing Agreement', 'https://42for.software/legal/data-processing-agreement', '_blank', 'noopener'],
     ])
   })
 
@@ -1001,9 +1002,10 @@ describe('the failures of the end of the wizard', () => {
         'Joining the exhibition failed Your account is ready. The access point changed meanwhile.',
       ]),
     )
-    // The guard asked for the account once; the page asks again after the failure.
+    // The guard asked for the account (and the agreements) once; the page asks again after the failure.
     expect(requests).toEqual([
       'GET /access/account',
+      'GET /access/agreements',
       'GET /access/exhibition',
       'POST /access/exhibition/join',
       'GET /access/account',
@@ -1055,7 +1057,7 @@ describe('the failures of the end of the wizard', () => {
     await click(button('Continue with the exhibition only'))
 
     await eventually(() => expect(alerts()).toEqual(['The access point changed meanwhile.']))
-    expect(requests.slice(2)).toEqual(['POST /access/exhibition/join', 'GET /access/account'])
+    expect(requests.slice(3)).toEqual(['POST /access/exhibition/join', 'GET /access/account'])
     // idle: the wizard as it was, with the form and its values.
     expect(body()).not.toContain('Joining the exhibition failed')
     expect(body()).not.toContain('This organization already exists')
@@ -1162,5 +1164,174 @@ describe('the failures of the end of the wizard', () => {
 
     await eventually(() => expect(body()).toContain('This organization already exists, or you are not its owner.'))
     expect(alerts()).toEqual([])
+  })
+})
+
+// The agreements of the last step come from the API (424-279): the guard loads them with the account, the line links
+// the current versions, and both ways to end send them. Agreements that changed since the page loaded them are shown
+// again, with the form as it was.
+describe('the agreements of the wizard', () => {
+  const agreementsUrl = '*/api/v1/access/agreements'
+  const changed = 'The agreements changed since you opened this page. Review them, then try again.'
+  const line = () => all('section[data-step="organization"] p').find((p) => text(p).startsWith('By creating'))
+  const links = () => all<HTMLAnchorElement>('section[data-step="organization"] a').map((anchor) => anchor.href)
+
+  /** The deployment publishes new versions, with new links, after the page loaded the agreements. */
+  function publish(version: string) {
+    const db = loadDb()
+    db.agreements = {
+      CustomerLicense: { Version: version, Url: `https://example.com/cla/${version}` },
+      DataProcessing: { Version: version, Url: `https://example.com/dpa/${version}` },
+    }
+    saveDb(db)
+  }
+
+  /** The bodies of the POSTs to the URL (null without one); the mock answers them as before. */
+  function bodiesOf(url: string) {
+    const bodies: unknown[] = []
+    server.use(
+      http.post(url, async ({ request }) => {
+        const content = await request.clone().text()
+        bodies.push(content ? JSON.parse(content) : null)
+      }),
+    )
+    return bodies
+  }
+
+  it('links the versions the API names, which the guard loaded once with the account', async () => {
+    start((db) => {
+      db.agreements = {
+        CustomerLicense: { Version: '0.3', Url: 'https://example.com/cla' },
+        DataProcessing: { Version: '0.3', Url: 'https://example.com/dpa' },
+      }
+    })
+    await mountWizard('/onboarding?step=organization')
+
+    // The line keeps its text: only its links come from the API.
+    expect(text(line()!)).toBe(
+      'By creating an organization or joining the exhibition, you agree to the Customer License Agreement and the Data Processing Agreement.',
+    )
+    expect(links()).toEqual(['https://example.com/cla', 'https://example.com/dpa'])
+    expect(requests.slice(0, 3)).toEqual(['GET /access/account', 'GET /access/agreements', 'GET /access/exhibition'])
+    expect(count('GET /access/agreements')).toBe(1)
+  })
+
+  it('sends the versions it shows with both ways to end', async () => {
+    const accounts = bodiesOf(accountUrl)
+    const joins = bodiesOf(joinUrl)
+    const view = await mountWizard('/onboarding?step=organization&join=1')
+
+    await fill('globex', 'portal')
+    await submit()
+
+    await eventually(() => expect(view.route().fullPath).toBe(ownPath))
+    const agreed = { CustomerLicenseVersion: '0.1', DataProcessingVersion: '0.1' }
+    expect(accounts).toEqual([{ Organization: 'globex', Project: 'portal', ...agreed }])
+    expect(joins).toEqual([agreed])
+    expect(useSessionStore().account?.Agreements).toEqual([
+      { ...agreed, AcceptedAt: expect.any(String), Path: 'Organization' },
+    ])
+  })
+
+  it('has no line for a deployment that asks for none, and sends no versions', async () => {
+    start((db) => {
+      db.agreements = null
+    })
+    const accounts = bodiesOf(accountUrl)
+    const view = await mountWizard('/onboarding?step=organization')
+
+    expect(line()).toBeUndefined()
+    expect(links()).toEqual([])
+    expect(alerts()).toEqual([])
+    expect(button('Create and continue')?.disabled).toBe(false)
+
+    await fill('globex', 'portal')
+    await submit()
+    await eventually(() => expect(view.route().fullPath).toBe(ownPath))
+    expect(accounts).toEqual([{ Organization: 'globex', Project: 'portal' }])
+  })
+
+  it('holds both ways to end while the agreements did not load, and goes on after a Retry', async () => {
+    server.use(http.get(agreementsUrl, () => HttpResponse.json({ Message: 'The database is down.' }, { status: 500 })))
+    const view = await mountWizard('/onboarding?step=organization&join=1')
+    await fill('globex', 'portal')
+
+    expect(line()).toBeUndefined()
+    expect(alerts()).toEqual(['The agreements did not load. The database is down. Retry'])
+    expect(button('Create and continue')?.disabled).toBe(true)
+    expect(button('Continue with the exhibition only')?.disabled).toBe(true)
+    await submit()
+    await click(button('Continue with the exhibition only'))
+    expect(posts()).toEqual([])
+
+    server.resetHandlers()
+    await click(button('Retry'))
+
+    await eventually(() => expect(line()).toBeTruthy())
+    expect(alerts()).toEqual([])
+    expect(button('Create and continue')?.disabled).toBe(false)
+    expect(button('Continue with the exhibition only')?.disabled).toBe(false)
+    expect(fields().map((field) => field.value)).toEqual(['globex', 'portal', ''])
+    await submit()
+    await eventually(() => expect(view.route().fullPath).toBe(ownPath))
+  })
+
+  it('shows agreements that changed since the page loaded, keeps the form, and creates with the new versions', async () => {
+    const view = await mountWizard('/onboarding?step=organization&join=1')
+    const { session, setAccount } = watchSession(view)
+    await fill('globex', 'portal', 'The customer portal.')
+    publish('0.2')
+
+    await submit()
+
+    await eventually(() => expect(alerts()).toEqual([changed]))
+    // Not the form's "organization exists" for a 409: the form, its values and the wizard stay as they were.
+    expect(body()).not.toContain('This organization already exists')
+    expect(stepHeadings()).toEqual(['Create your organization'])
+    expect(fields().map((field) => field.value)).toEqual(['globex', 'portal', 'The customer portal.'])
+    expect(button('Create and continue')?.disabled).toBe(false)
+    expect(posts()).toEqual(['POST /access/account'])
+    expect(count('GET /access/agreements')).toBe(2)
+    expect(links()).toEqual(['https://example.com/cla/0.2', 'https://example.com/dpa/0.2'])
+    expect(setAccount).not.toHaveBeenCalled()
+    expect(session.accountStatus).toBe('missing')
+    expect(view.route().path).toBe('/onboarding')
+
+    await submit()
+
+    await eventually(() => expect(view.route().fullPath).toBe(ownPath))
+    expect(posts()).toEqual(['POST /access/account', 'POST /access/account', 'POST /access/exhibition/join'])
+    expect(session.account?.Agreements).toEqual([
+      {
+        CustomerLicenseVersion: '0.2',
+        DataProcessingVersion: '0.2',
+        AcceptedAt: expect.any(String),
+        Path: 'Organization',
+      },
+    ])
+  })
+
+  it('shows agreements that changed before the join of the exhibition only, without reading the account', async () => {
+    const view = await mountWizard('/onboarding?step=organization&join=1')
+    publish('0.2')
+
+    await click(button('Continue with the exhibition only'))
+
+    await eventually(() => expect(alerts()).toEqual([changed]))
+    expect(requests.slice(3)).toEqual(['POST /access/exhibition/join', 'GET /access/agreements'])
+    expect(body()).not.toContain('Joining the exhibition failed')
+    expect(button('Continue with the exhibition only')?.disabled).toBe(false)
+
+    await click(button('Continue with the exhibition only'))
+
+    await eventually(() => expect(view.route().fullPath).toBe(exhibitionPath))
+    expect(useSessionStore().account?.Agreements).toEqual([
+      {
+        CustomerLicenseVersion: '0.2',
+        DataProcessingVersion: '0.2',
+        AcceptedAt: expect.any(String),
+        Path: 'Exhibition',
+      },
+    ])
   })
 })

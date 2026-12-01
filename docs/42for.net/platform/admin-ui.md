@@ -12,7 +12,7 @@ You sign in through AuthKit. When you sign in for the first time, the UI checks 
   2. **Residency** says where your platform's data lives: all customer data, configuration, secrets and machine access are stored and processed only in the EU (Sweden), and so is all AI data processing within the platform. It lists the sub-processors with their purpose and region; the entry of WorkOS says what it receives, and that 2S makes and records every authorization decision in the EU. Its links open the pages of cloud hosting and of the sub-processors.
   3. **Security** covers secrets (keys in an EU vault, your own key, or encrypted for one recipient), machines and pipelines (an mTLS certificate or a federated token instead of a stored password), people (WorkOS AuthKit signs you in and 2S alone decides what you may do; impersonation is blocked, secrets ask for a recent sign-in, and every change of access lands in an append-only audit log; bring your own SSO provider or host the platform yourself for an EU-only identity provider) and security testing. Its links open the security details, the authentication of machines and the self-hosting option.
   4. **Exhibition** is optional. Check **Show me the exhibition** to become a **Reader** of the platform's demo project, Fourth Wall Software, a fictional software house: you explore its annotations, configurations that resolve live, the graph that ties them together, and the schemas and templates behind them. You cannot change anything. A platform without an exhibition has no such step, and **Organization** is step 4.
-  5. **Organization** asks for an organization and a first project, with an optional description of the project. You become their Owner. The line under the form says that creating an organization or joining the exhibition accepts the Customer License Agreement and the Data Processing Agreement, with a link to each.
+  5. **Organization** asks for an organization and a first project, with an optional description of the project. You become their Owner. The line under the form says that creating an organization or joining the exhibition accepts the Customer License Agreement and the Data Processing Agreement, with a link to each. The links open the versions the platform asks for now, and your account records that you accepted them (see [The agreements](#the-agreements)). If the agreements change while the page is open, nothing is created: the page says so, its links open the new versions, your entries stay, and you try again. A platform that asks for no agreements has no such line. When they can't be loaded, a warning offers **Retry**, and you continue once they load.
 
   With the exhibition checked, **Create and continue** also joins it, and a message offers **Open the exhibition**. **Continue with the exhibition only** joins it without an organization of your own; create one later with **New organization** on the organizations page. Skipped it? The organizations page offers it later too (see below).
 
@@ -55,6 +55,17 @@ Some actions need a recent sign-in, not only an open session: revealing, setting
 - When the new sign-in still does not count, the dialog says **Your sign-in could not be confirmed** and asks you to sign out and sign in again, instead of sending you to the sign-in page once more.
 
 **Resolved** of a configuration says **Secret values are hidden** when your role gives them but your sign-in is too old: they stay as their bindings until you confirm it's you, from the same alert. The age of your sign-in is an estimate by your browser's clock: close to the end of the window the alert says **Secret values may be hidden**, and a clock that is far off can be wrong either way.
+
+### The agreements
+
+The platform records which versions of the Customer License Agreement and the Data Processing Agreement your account accepted, when, and how. Creating an organization or joining the exhibition in onboarding accepts the current versions. An account that hasn't accepted them is asked once, the next time you open the UI: an account created before the record or through an invitation sees **Accept the agreements**, and one that accepted earlier versions sees **Our agreements changed**.
+
+- The question lists both documents with their links and versions, and the date from which a new version applies while that date is still ahead.
+- It can't be closed. **Accept and continue** records your acceptance and leaves you on the page you opened; **Sign out** leaves without it.
+- If the versions change again while it is open, it shows the new ones and asks again.
+- When the agreements can't be loaded, the UI asks nothing until you open it again.
+
+The account page lists every acceptance under **Agreements**, newest first: both versions, the time, and how you accepted them (when you created your organization, joined the exhibition, or signed in). It says **You haven't accepted the agreements yet.** while the platform asks for agreements and your account has accepted none. A platform that asks for no agreements shows neither the question nor the card, unless your account accepted some before.
 
 ## The catalog
 

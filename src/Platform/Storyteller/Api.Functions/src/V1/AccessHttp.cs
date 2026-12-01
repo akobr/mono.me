@@ -4,6 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Api.Agreements;
 using _42.Platform.Storyteller.Api.ErrorHandling;
 using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.OpenApi;
@@ -29,6 +30,7 @@ public class AccessHttp
     private readonly MachineAuthenticationOptions _machineOptions;
     private readonly FederationOptions _federationOptions;
     private readonly UserAuthenticationOptions _authOptions;
+    private readonly IOptionsMonitor<AgreementsOptions>? _agreementsOptions;
     private readonly JsonSerializerOptions _bodyJsonOptions;
     private readonly ILogger<AccessHttp> _logger;
 
@@ -41,7 +43,8 @@ public class AccessHttp
         IUserProfileResolver? profileResolver = null,
         IOptions<MachineAuthenticationOptions>? machineOptions = null,
         IOptions<FederationOptions>? federationOptions = null,
-        IOptions<UserAuthenticationOptions>? authOptions = null)
+        IOptions<UserAuthenticationOptions>? authOptions = null,
+        IOptionsMonitor<AgreementsOptions>? agreementsOptions = null)
     {
         _accessService = accessService;
         _bodyJsonOptions = jsonOptions.Value.JsonSerializerOptions;
@@ -52,7 +55,11 @@ public class AccessHttp
         _machineOptions = machineOptions?.Value ?? new MachineAuthenticationOptions();
         _federationOptions = federationOptions?.Value ?? new FederationOptions();
         _authOptions = authOptions?.Value ?? new UserAuthenticationOptions();
+        _agreementsOptions = agreementsOptions;
     }
+
+    // The agreements of the deployment (section Legal), read per request.
+    private AgreementsOptions Agreements => _agreementsOptions?.CurrentValue ?? new AgreementsOptions();
 
     [Function(nameof(GetAccount))]
     [OpenApiOperation(Definitions.RouteIds.Access.GetAccount, Definitions.Tags.Access)]
@@ -88,9 +95,10 @@ public class AccessHttp
     [OpenApiOperation(Definitions.RouteIds.Access.CreateAccount, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
-    [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(Models.AccountCreate), Description = "Organization and project for the new account, and the description of the project.")]
+    [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(Models.AccountCreate), Description = "Organization and project for the new account, the description of the project, and the versions of the agreements the client showed (GET v1/access/agreements).")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(Account), Description = "Newly created account.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.BadRequest, Description = "The account already exists, only one of the organization and the project is given, or a project description is given without them.")]
+    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The deployment asks for the agreements, and the versions are not the current ones or one is missing (AgreementVersionsOutdated): the message names the current ones; or a concurrent request created the account (AccountExists).")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorizedUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
@@ -132,6 +140,13 @@ public class AccessHttp
             return new BadRequestObjectResult(new ErrorResponse("A project description needs an organization and a project."));
         }
 
+        // Creating the account accepts the agreements: only the current ones, and they are recorded with it. A deployment
+        // that asks for none ignores the versions.
+        var agreements = Agreements;
+        var agreement = agreements.IsConfigured
+            ? AgreementVersionsCheck.Accept(agreements, accountModel.CustomerLicenseVersion, accountModel.DataProcessingVersion, AgreementAcceptancePaths.Organization)
+            : null;
+
         var (userName, name) = await request.GetIdentityProfileAsync(_profileResolver);
         var internalAccountModel = new AccountCreate
         {
@@ -141,6 +156,7 @@ public class AccessHttp
             Organization = accountModel.Organization,
             Project = accountModel.Project,
             ProjectDescription = accountModel.ProjectDescription,
+            Agreement = agreement,
         };
         account = await _accessService.CreateAccountAsync(internalAccountModel, request.GetAccessCaller());
 

@@ -11,9 +11,11 @@ import {
   type AccessPointUpdate,
   type AccountRole,
 } from '@42for.net/2splatform.sdk'
+import { mockAgreements } from '@/mock/agreements'
 import { mockHandlers } from '@/mock/all-handlers'
 import { createSeed, loadDb, resetDb, saveDb } from '@/mock/db'
 import { showcaseProjects } from '@/mock/showcase'
+import { versionsOf } from '@/utils/agreements'
 
 // The description of a project in the mock API (424-78, spec section 6): on creation, PUT /access/points/{key} and
 // GET /access/projects, with the rules of the API (trimmed, a blank one is none, only a project has one).
@@ -26,6 +28,8 @@ afterAll(() => server.close())
 const seeded = createSeed('default').accessPoints
 /** The settings of a project that has none (424-266), which every project summary carries. */
 const noSettings = { Types: {}, Version: 0 }
+/** Creating an account accepts the current agreements of the mock (424-279). */
+const agreed = versionsOf(mockAgreements())
 
 /** A PUT with a body the SDK does not send. */
 const putBody = (key: string, body: string) =>
@@ -59,7 +63,12 @@ describe('creating a project with a description', () => {
 
   it('stores the description of the first project on onboarding, not on the organization', async () => {
     resetDb('new-user')
-    await createAccount({ Organization: 'globex', Project: 'portal', ProjectDescription: ' The customer portal. ' })
+    await createAccount({
+      Organization: 'globex',
+      Project: 'portal',
+      ProjectDescription: ' The customer portal. ',
+      ...agreed,
+    })
 
     const db = loadDb()
     expect(db.accessPoints['globex.portal']?.Description).toBe('The customer portal.')
@@ -68,7 +77,7 @@ describe('creating a project with a description', () => {
 
   it('stores no blank description on onboarding', async () => {
     resetDb('new-user')
-    await createAccount({ Organization: 'globex', Project: 'portal', ProjectDescription: '  ' })
+    await createAccount({ Organization: 'globex', Project: 'portal', ProjectDescription: '  ', ...agreed })
 
     expect(loadDb().accessPoints['globex.portal']).not.toHaveProperty('Description')
   })
@@ -207,7 +216,12 @@ describe('GET /access/projects', () => {
     resetDb('new-user')
     await expect(getProjects()).rejects.toMatchObject({ status: 404, errorCode: 'NotFound' })
 
-    await createAccount({ Organization: 'globex', Project: 'portal', ProjectDescription: 'The customer portal.' })
+    await createAccount({
+      Organization: 'globex',
+      Project: 'portal',
+      ProjectDescription: 'The customer portal.',
+      ...agreed,
+    })
     expect(await getProjects()).toEqual([
       { Key: 'globex.portal', Role: 'Owner', Description: 'The customer portal.', Settings: noSettings },
     ])

@@ -5,6 +5,8 @@ import { goto, isMobile, openApp, signedOut } from './support'
 // Organization. The step and the choice of the exhibition are in the address, so a test opens a step by it.
 
 const exhibitionPath = '/exhibition/exhibition/default/annotations'
+/** Both ways to end accept the agreements the wizard shows, the mock's version 0.1 of both (424-279). */
+const agreed = { CustomerLicenseVersion: '0.1', DataProcessingVersion: '0.1' }
 
 /** The step list of the wizard; a step is named "Step <n>: <name>" in every layout. */
 const stepList = (page: Page) => page.getByRole('navigation', { name: 'Onboarding steps' })
@@ -98,7 +100,12 @@ test('the description of the first project shows on the organization overview', 
     (request) => request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/access/account'),
   )
   await page.getByRole('button', { name: 'Create and continue' }).click()
-  expect((await created).postDataJSON()).toMatchObject({ ProjectDescription: 'The customer portal of Globex.' })
+  expect((await created).postDataJSON()).toEqual({
+    Organization: 'globex',
+    Project: 'portal',
+    ProjectDescription: 'The customer portal of Globex.',
+    ...agreed,
+  })
   await expect(page).toHaveURL(/\/globex\/portal\/default\/annotations/)
 
   await goto(page, '/globex')
@@ -280,10 +287,12 @@ test('a new user joins the exhibition with an own organization and opens it as a
   await fillOrganization(page, 'globex', 'portal')
   // The account first: the join would create a bare one, which createAccount refuses.
   const posts: string[] = []
+  const bodies: unknown[] = []
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname
     if (request.method() === 'POST' && path.includes('/access/')) {
       posts.push(path.replace(/^.*\/v1/, ''))
+      bodies.push(request.postDataJSON())
     }
   })
   await page.getByRole('button', { name: 'Create and continue' }).click()
@@ -292,6 +301,8 @@ test('a new user joins the exhibition with an own organization and opens it as a
   await expect(page).toHaveURL(/\/globex\/portal\/default\/annotations$/)
   await expect(page.getByText('You joined the exhibition', { exact: true })).toBeVisible()
   expect(posts).toEqual(['/access/account', '/access/exhibition/join'])
+  // Both carry the versions of the agreements the wizard showed; only the first records them.
+  expect(bodies).toEqual([{ Organization: 'globex', Project: 'portal', ...agreed }, agreed])
   const open = page.getByRole('link', { name: 'Open the exhibition' })
   await expect(open).toHaveAttribute('href', exhibitionPath)
   await open.click()
@@ -330,7 +341,12 @@ test('a new user joins only the exhibition and creates an organization later', a
   await expect(page.getByRole('textbox', { name: 'Organization' })).toBeFocused()
   await exhibitionOnly(page).focus()
   await expect(page.getByText('Enter a organization name.')).toBeHidden()
+  const joined = page.waitForRequest(
+    (request) => request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/access/exhibition/join'),
+  )
   await exhibitionOnly(page).click()
+  // The join that creates the account accepts the agreements the wizard showed.
+  expect((await joined).postDataJSON()).toEqual(agreed)
 
   // The join created the account. The user lands in the exhibition, so the toast needs no link to it.
   await expect(page).toHaveURL(exhibitionPath)

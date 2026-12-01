@@ -11,4 +11,8 @@ public record class Account : IAccount
     public required string Name { get; init; }
 
     public required IReadOnlyDictionary<string, AccountRole> AccessMap { get; init; }
+
+    // The agreements the account accepted, oldest first; empty when it accepted none. A change of the documents adds an
+    // entry, nothing is removed.
+    public IReadOnlyList<AgreementAcceptance> Agreements { get; init; } = [];
 }

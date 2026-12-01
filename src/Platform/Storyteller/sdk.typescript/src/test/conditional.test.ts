@@ -361,6 +361,8 @@ describe('conditional reads', () => {
     expect(sdk.isStepUpRequired).toBeTypeOf('function')
     expect(sdk.stepUpMaxAge).toBeTypeOf('function')
     expect(sdk.stepUpRequiredCode).toBe('StepUpRequired')
+    expect(sdk.isAgreementVersionsOutdated).toBeTypeOf('function')
+    expect(sdk.agreementVersionsOutdatedCode).toBe('AgreementVersionsOutdated')
     expect(sdk).not.toHaveProperty('runRequest')
     expect(sdk).not.toHaveProperty('storytellerRequest')
     expect(sdk).not.toHaveProperty('readBody')

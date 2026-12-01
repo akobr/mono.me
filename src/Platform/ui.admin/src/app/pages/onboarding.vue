@@ -5,14 +5,9 @@ import { getExhibition, isNotFound, type Exhibition } from '@42for.net/2splatfor
 import { useOnboardingEnd } from '@/composables/useOnboardingEnd'
 import type { OrganizationForm } from '@/forms/names.schema'
 import { useSessionStore } from '@/stores/session'
+import { agreementLabels } from '@/utils/agreements'
 import { errorMessage } from '@/utils/errors'
-import {
-  agreementLinks,
-  onboardingSteps,
-  onboardingTexts as texts,
-  welcomeLine,
-  type OnboardingStep,
-} from '@/utils/onboarding'
+import { onboardingSteps, onboardingTexts as texts, welcomeLine, type OnboardingStep } from '@/utils/onboarding'
 
 definePage({ meta: { layout: 'bare', allowWithoutAccount: true, wide: true } })
 
@@ -89,6 +84,20 @@ const joining = computed(() => join.value && exhibition.value !== undefined)
 // The choice stands while the exhibition failed to load: the form waits until it loads, or until the user goes on
 // without it, so a failed lookup never skips the join silently.
 const joinPending = computed(() => join.value && hasExhibition.value === true && exhibition.value === undefined)
+
+// The agreements of the last step and their links (424-279). The guard loaded them with the account; this only loads
+// them when it did not. Both ways to end wait until they are known: loaded, or none for the deployment.
+void session.loadAgreements()
+const agreementsPending = computed(() => session.agreementsStatus !== 'ready' && session.agreementsStatus !== 'none')
+const retryingAgreements = ref(false)
+async function retryAgreements() {
+  retryingAgreements.value = true
+  try {
+    await session.loadAgreements(true)
+  } finally {
+    retryingAgreements.value = false
+  }
+}
 
 const end = useOnboardingEnd(() => exhibition.value)
 const working = computed(() => end.state.value === 'working')
@@ -219,7 +228,7 @@ watch(
               :submit-label="texts.organization.submit"
               :autofocus="false"
               :validate-on-blur="false"
-              :disabled="end.state.value !== 'idle' || joinPending || end.accountUnknown.value"
+              :disabled="end.state.value !== 'idle' || joinPending || end.accountUnknown.value || agreementsPending"
             >
               <template #actions>
                 <UButton
@@ -264,21 +273,51 @@ watch(
               :description="texts.end.accountUnknown"
             />
 
-            <!-- Both ways to end create the account, so the agreements stand above the second one too. -->
-            <p class="text-xs text-muted">
+            <!-- Both ways to end create the account, so the agreements stand above the second one too. The links are
+                 the current versions of the deployment; a deployment that asks for none has no line. -->
+            <p v-if="session.agreements" class="text-xs text-muted">
               By creating an organization or joining the exhibition, you agree to the
-              <a :href="agreementLinks.license.to" target="_blank" rel="noopener" class="text-primary underline">{{
-                agreementLinks.license.label
-              }}</a>
-              and the
               <a
-                :href="agreementLinks.dataProcessing.to"
+                :href="session.agreements.CustomerLicense.Url"
                 target="_blank"
                 rel="noopener"
                 class="text-primary underline"
-                >{{ agreementLinks.dataProcessing.label }}</a
+                >{{ agreementLabels.customerLicense }}</a
+              >
+              and the
+              <a
+                :href="session.agreements.DataProcessing.Url"
+                target="_blank"
+                rel="noopener"
+                class="text-primary underline"
+                >{{ agreementLabels.dataProcessing }}</a
               >.
             </p>
+            <UAlert
+              v-else-if="session.agreementsStatus === 'error'"
+              role="alert"
+              color="warning"
+              variant="subtle"
+              icon="i-lucide-circle-alert"
+              :title="texts.organization.agreementsNotLoaded"
+              :description="errorMessage(session.agreementsError)"
+              :actions="[
+                {
+                  label: texts.organization.retryAgreements,
+                  icon: 'i-lucide-rotate-cw',
+                  loading: retryingAgreements,
+                  onClick: () => retryAgreements(),
+                },
+              ]"
+            />
+            <UAlert
+              v-if="end.agreementsChanged.value"
+              role="alert"
+              color="warning"
+              variant="subtle"
+              icon="i-lucide-circle-alert"
+              :description="texts.organization.agreementsChanged"
+            />
 
             <div v-if="joining" class="space-y-3 border-t border-default pt-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -289,7 +328,7 @@ watch(
                   color="neutral"
                   variant="outline"
                   :loading="joiningOnly"
-                  :disabled="working"
+                  :disabled="working || agreementsPending"
                   @click="joinOnly"
                 />
               </div>

@@ -112,7 +112,7 @@ npm run build          # tsup → dist/ (ESM + .d.ts per entry point)
 npm run prepare:local  # npm ci and npm run build, each only when its inputs changed (--force: always)
 ```
 
-To generate from a specific document: `SPEC=../open.api.v0.10.58.json npm run generate` (PowerShell: `$env:SPEC='../open.api.v0.10.58.json'; npm run generate`). The package version follows `info.version` of the document (`0.10.58.22722` → `0.10.58`).
+To generate from a specific document: `SPEC=../open.api.v0.10.64.json npm run generate` (PowerShell: `$env:SPEC='../open.api.v0.10.64.json'; npm run generate`). The package version follows `info.version` of the document (`0.10.64.50424` → `0.10.64`).
 
 After Orval, `npm run generate` runs `scripts/generate-catalog.mjs` (also on its own: `node scripts/generate-catalog.mjs`), which writes `src/generated/catalog/project-settings.ts` from the catalog of the conformance suite (`../conformance/project-settings.json`), formatted by Prettier as Orval formats its output. So a change of the catalog needs `npm run generate` too, and the check that `src/generated` matches a fresh generation guards the catalog module as well.
 
@@ -150,6 +150,29 @@ Notes:
 ## Access audit
 
 `getAccessAudit(key, params)` of the `access` tag reads the access audit trail of an organization (`key` = `acme`) or a project (`acme.billing`): every change of members, access points, machines, the project's policies, trusted issuers and shared certificates, newest first, 100 per page, filtered by `project`, `action`, `target`, `from` and `to`. `useGetAccessAudit` is its composable under `./vue-query`. Each page but the last carries `ContinuationToken`, so `paginate` and `collectAll` of `lib/paging.ts` read the trail page by page. What is recorded is in `docs/Platform/Storyteller/access-audit.md`.
+
+## Agreements
+
+`getAgreements()` reads the current agreements of the deployment (`GET v1/access/agreements`): `CustomerLicense` and `DataProcessing`, each with its `Version`, `Url` and, when set, `EffectiveFrom` (`yyyy-MM-dd`). A deployment that asks for none answers `404` (`isNotFound`). The client shows them and sends their versions: `createAccount` takes `CustomerLicenseVersion` and `DataProcessingVersion`, `joinExhibition(agreementVersions?)` takes them as its optional body (they count only when the join creates the account), and `acceptAgreements(agreementVersions)` records the acceptance of an account that exists (`POST v1/access/account/agreements`; not through an actor). `Account.Agreements` lists what the account accepted, oldest first: both versions, `AcceptedAt` and `Path` (`Organization`, `Exhibition` or `SignIn`).
+
+Versions that are not the current ones, or missing, answer `409` with `errorCode` `AgreementVersionsOutdated`, and nothing is written. `isAgreementVersionsOutdated(error)` is true for it (also `agreementVersionsOutdatedCode`): read the agreements again, show them, and send the new versions. Its message names the current ones. A `409` with `Conflict` on the same routes is a concurrent change, worth trying again; this one is not. The rules are in `docs/Platform/Storyteller/access.md#agreements`.
+
+```ts
+import { acceptAgreements, getAgreements, isAgreementVersionsOutdated } from '@42for.net/2splatform.sdk'
+
+const current = await getAgreements()
+
+try {
+  const account = await acceptAgreements({
+    CustomerLicenseVersion: current.CustomerLicense.Version,
+    DataProcessingVersion: current.DataProcessing.Version,
+  })
+} catch (error) {
+  if (isAgreementVersionsOutdated(error)) {
+    // the agreements changed since they were read: read and show them again
+  }
+}
+```
 
 ## Key/value pairs
 

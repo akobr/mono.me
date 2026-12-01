@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.64.50424
  */
 import { faker } from "@faker-js/faker";
 
@@ -19,6 +19,7 @@ import type {
   AuthConfiguration,
   AuthorizationServerMetadata,
   CertificateRenewalResult,
+  CurrentAgreements,
   Exhibition,
   FederatedIssuer,
   Invitation,
@@ -167,6 +168,22 @@ export const getGetAccountResponseMock = (
     },
     undefined,
   ]),
+  Agreements: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      CustomerLicenseVersion: faker.string.alpha({
+        length: { min: 10, max: 20 },
+      }),
+      DataProcessingVersion: faker.string.alpha({
+        length: { min: 10, max: 20 },
+      }),
+      AcceptedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+      Path: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    })),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -191,6 +208,22 @@ export const getCreateAccountResponseMock = (
         Object.values(AccountRole),
       ),
     },
+    undefined,
+  ]),
+  Agreements: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      CustomerLicenseVersion: faker.string.alpha({
+        length: { min: 10, max: 20 },
+      }),
+      DataProcessingVersion: faker.string.alpha({
+        length: { min: 10, max: 20 },
+      }),
+      AcceptedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+      Path: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    })),
     undefined,
   ]),
   ...overrideResponse,
@@ -1438,6 +1471,70 @@ export const getSetMachineAuthenticationResponseMock = (
   ...overrideResponse,
 });
 
+export const getGetAgreementsResponseMock = (
+  overrideResponse: Partial<Extract<CurrentAgreements, object>> = {},
+): CurrentAgreements => ({
+  CustomerLicense: {
+    Version: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    Url: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    EffectiveFrom: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+  },
+  DataProcessing: {
+    Version: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    Url: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    EffectiveFrom: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+  },
+  ...overrideResponse,
+});
+
+export const getAcceptAgreementsResponseMock = (
+  overrideResponse: Partial<Extract<Account, object>> = {},
+): Account => ({
+  Id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  UserName: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  AccessMap: faker.helpers.arrayElement([
+    {
+      [faker.string.alphanumeric(5)]: faker.helpers.arrayElement(
+        Object.values(AccountRole),
+      ),
+    },
+    undefined,
+  ]),
+  Agreements: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      CustomerLicenseVersion: faker.string.alpha({
+        length: { min: 10, max: 20 },
+      }),
+      DataProcessingVersion: faker.string.alpha({
+        length: { min: 10, max: 20 },
+      }),
+      AcceptedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+      Path: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    })),
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
 export const getGetAuthConfigurationResponseMock = (
   overrideResponse: Partial<Extract<AuthConfiguration, object>> = {},
 ): AuthConfiguration => ({
@@ -1663,6 +1760,22 @@ export const getJoinExhibitionResponseMock = (
         Object.values(AccountRole),
       ),
     },
+    undefined,
+  ]),
+  Agreements: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      CustomerLicenseVersion: faker.string.alpha({
+        length: { min: 10, max: 20 },
+      }),
+      DataProcessingVersion: faker.string.alpha({
+        length: { min: 10, max: 20 },
+      }),
+      AcceptedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+      Path: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    })),
     undefined,
   ]),
   ...overrideResponse,
@@ -2258,6 +2371,22 @@ export const getAcceptInvitationResponseMock = (
         Object.values(AccountRole),
       ),
     },
+    undefined,
+  ]),
+  Agreements: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      CustomerLicenseVersion: faker.string.alpha({
+        length: { min: 10, max: 20 },
+      }),
+      DataProcessingVersion: faker.string.alpha({
+        length: { min: 10, max: 20 },
+      }),
+      AcceptedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+      Path: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    })),
     undefined,
   ]),
   ...overrideResponse,
@@ -3044,6 +3173,54 @@ export const getSetMachineAuthenticationMockHandler = (
   );
 };
 
+export const getGetAgreementsMockHandler = (
+  overrideResponse?:
+    | CurrentAgreements
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<CurrentAgreements> | CurrentAgreements),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/api/v1/access/agreements",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAgreementsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getAcceptAgreementsMockHandler = (
+  overrideResponse?:
+    | Account
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Account> | Account),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/api/v1/access/account/agreements",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getAcceptAgreementsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetAuthConfigurationMockHandler = (
   overrideResponse?:
     | AuthConfiguration
@@ -3749,6 +3926,8 @@ export const getAccessMock = () => [
   getGetCertificateAuthorityMockHandler(),
   getGetMachineAuthenticationMockHandler(),
   getSetMachineAuthenticationMockHandler(),
+  getGetAgreementsMockHandler(),
+  getAcceptAgreementsMockHandler(),
   getGetAuthConfigurationMockHandler(),
   getGetAuthorizationServerMetadataMockHandler(),
   getGetJsonWebKeySetMockHandler(),

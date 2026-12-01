@@ -7,6 +7,8 @@ import { useSessionStore } from '@/stores/session'
  * - without a working auth configuration every route shows /unsupported;
  * - public routes pass; a signed-out user is sent to AuthKit with the target as returnTo;
  * - the account is loaded once; a user without one goes to their pending invitations, or to onboarding.
+ * The agreements load with the account, once per session (424-279), so the first page renders with the question of an
+ * account that has to accept them, and onboarding with their links.
  */
 export async function authGuard(to: RouteLocationNormalized): Promise<boolean | RouteLocationRaw> {
   const boot = useBootState().value
@@ -27,7 +29,9 @@ export async function authGuard(to: RouteLocationNormalized): Promise<boolean | 
     return false
   }
 
-  await session.loadAccount()
+  // Started together, the account first, so the requests go out in the same order every time. A failed load of the
+  // agreements asks nothing this session: the store keeps the failure until the next session.
+  await Promise.all([session.loadAccount(), session.loadAgreements()])
 
   if (session.accountStatus === 'missing') {
     if (to.meta.allowWithoutAccount) {
