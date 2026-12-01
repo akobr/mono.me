@@ -13,8 +13,9 @@ public interface IAccessService
     Task<Account> CreateAccountAsync(AccountCreate model, AccessCaller caller);
 
     // Records the acceptance of an existing account and tells the Owners: a notice per organization the account owns.
-    // Idempotent: an account that already accepted these versions is returned as it is. NotFoundException when the
-    // account doesn't exist.
+    // Idempotent: an account that already accepted these versions in this capacity is returned as it is.
+    // NotFoundException when the account doesn't exist; ConflictException (BusinessToConsumerRefused) for an acceptance
+    // as a private person when the account's latest acceptance is a business one, or it has none.
     Task<Account> AcceptAgreementsAsync(string accountId, AgreementAcceptanceCreate acceptance, AccessCaller caller)
         => throw new NotSupportedException("This access service does not support agreements.");
 

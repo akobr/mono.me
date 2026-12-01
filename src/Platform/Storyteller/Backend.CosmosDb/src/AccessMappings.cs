@@ -8,16 +8,25 @@ namespace _42.Platform.Storyteller;
 // its agreements.
 internal static class AccessMappings
 {
-    public static Account ToAccount(this AccountEntity e) => new()
+    // The capacity of the account is the one of its latest acceptance: computed here, never stored.
+    public static Account ToAccount(this AccountEntity e)
     {
-        Id = e.Id,
-        UserName = e.UserName,
-        Name = e.Name,
-        AccessMap = e.AccessMap,
-        Agreements = e.Agreements.ToAgreements(),
-    };
+        var agreements = e.Agreements.ToAgreements();
 
-    // An entry that misses a member is left out: the account shows only complete acceptances.
+        return new Account
+        {
+            Id = e.Id,
+            UserName = e.UserName,
+            Name = e.Name,
+            AccessMap = e.AccessMap,
+            Agreements = agreements,
+            SignedUpAs = agreements.Count > 0 ? agreements[^1].SignedUpAs : null,
+        };
+    }
+
+    // An entry that misses a member is left out: the account shows only complete acceptances. An entry is complete with
+    // the CLA version, the time and the path, and either a DPA version or the capacity Consumer. An entry without the
+    // capacity was written before the question; it accepted the DPA, so it reads as Business.
     public static IReadOnlyList<AgreementAcceptance> ToAgreements(this IEnumerable<AgreementAcceptanceEntity?>? entries)
     {
         if (entries is null)
@@ -26,15 +35,23 @@ internal static class AccessMappings
         }
 
         return entries
-            .Where(entry => entry is { CustomerLicenseVersion: not null, DataProcessingVersion: not null, AcceptedAt: not null, Path: not null })
+            .Where(IsComplete)
             .Select(entry => new AgreementAcceptance
             {
                 CustomerLicenseVersion = entry!.CustomerLicenseVersion!,
-                DataProcessingVersion = entry.DataProcessingVersion!,
+                DataProcessingVersion = entry.DataProcessingVersion,
                 AcceptedAt = entry.AcceptedAt!.Value,
                 Path = entry.Path!,
+                SignedUpAs = entry.SignedUpAs ?? AgreementSignUps.Business,
+                AgeConfirmed = entry.AgeConfirmed,
             })
             .ToArray();
+
+        static bool IsComplete(AgreementAcceptanceEntity? entry)
+        {
+            return entry is { CustomerLicenseVersion: not null, AcceptedAt: not null, Path: not null }
+                && (entry.DataProcessingVersion is not null || entry.SignedUpAs == AgreementSignUps.Consumer);
+        }
     }
 
     public static AccessPoint ToAccessPoint(this AccessPointEntity e) => new()

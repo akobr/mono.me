@@ -95,10 +95,10 @@ public class AccessHttp
     [OpenApiOperation(Definitions.RouteIds.Access.CreateAccount, Definitions.Tags.Access)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
-    [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(Models.AccountCreate), Description = "Organization and project for the new account, the description of the project, and the versions of the agreements the client showed (GET v1/access/agreements).")]
+    [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(Models.AccountCreate), Description = "Organization and project for the new account, the description of the project, the versions of the agreements the client showed (GET v1/access/agreements), whether the account signs up as a business or as a private person, and that the person is at least 18.")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(Account), Description = "Newly created account.")]
-    [OpenApiResponseWithoutBody(HttpStatusCode.BadRequest, Description = "The account already exists, only one of the organization and the project is given, or a project description is given without them.")]
-    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The deployment asks for the agreements, and the versions are not the current ones or one is missing (AgreementVersionsOutdated): the message names the current ones; or a concurrent request created the account (AccountExists).")]
+    [OpenApiResponseWithoutBody(HttpStatusCode.BadRequest, Description = "The account already exists (no body), only one of the organization and the project is given, or a project description is given without them; or the deployment asks for the agreements, and SignedUpAs is not Business or Consumer, or AgeConfirmed is not true (SignUpIncomplete). The ErrorResponse of a body carries the code.")]
+    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The deployment asks for the agreements, and the versions the answer needs are not the current ones or one is missing (AgreementVersionsOutdated): both for a business, the CLA for a private person; the message names the current ones; or a concurrent request created the account (AccountExists).")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorizedUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
@@ -140,11 +140,11 @@ public class AccessHttp
             return new BadRequestObjectResult(new ErrorResponse("A project description needs an organization and a project."));
         }
 
-        // Creating the account accepts the agreements: only the current ones, and they are recorded with it. A deployment
-        // that asks for none ignores the versions.
+        // Creating the account accepts the agreements: the answer and the age, then only the current versions, recorded
+        // with it. A deployment that asks for none ignores all of them.
         var agreements = Agreements;
         var agreement = agreements.IsConfigured
-            ? AgreementVersionsCheck.Accept(agreements, accountModel.CustomerLicenseVersion, accountModel.DataProcessingVersion, AgreementAcceptancePaths.Organization)
+            ? AgreementSignUpCheck.SignUp(agreements, SignUpOf(accountModel), AgreementAcceptancePaths.Organization)
             : null;
 
         var (userName, name) = await request.GetIdentityProfileAsync(_profileResolver);
@@ -755,6 +755,18 @@ public class AccessHttp
         {
             await request.CheckUserAccessToProjectAsync(accessService, organization, project, role);
         }
+    }
+
+    // The members of a new account that its acceptance of the agreements reads.
+    private static Models.AgreementAcceptanceRequest SignUpOf(Models.AccountCreate model)
+    {
+        return new Models.AgreementAcceptanceRequest
+        {
+            CustomerLicenseVersion = model.CustomerLicenseVersion,
+            DataProcessingVersion = model.DataProcessingVersion,
+            SignedUpAs = model.SignedUpAs,
+            AgeConfirmed = model.AgeConfirmed,
+        };
     }
 
     private static AccountRole GetRoleForMachineScopes(IReadOnlyList<MachineScope> scopes)

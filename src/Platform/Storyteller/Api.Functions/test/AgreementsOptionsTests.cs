@@ -15,6 +15,7 @@ public class AgreementsOptionsTests
     private const string CustomerLicenseUrl = "https://legal.example.test/customer-license-agreement";
     private const string DataProcessingUrl = "https://legal.example.test/data-processing-agreement";
     private const string Date = "2026-12-30";
+    private const string PrivacyPolicyUrl = "https://legal.example.test/privacy-policy";
 
     // Without the settings the deployment asks for no agreements; a blank setting is not set.
     [Theory]
@@ -131,6 +132,52 @@ public class AgreementsOptionsTests
         Options(dataProcessingUrl: url).IsValid.ShouldBeFalse();
     }
 
+    // The privacy policy is optional, a URL as the others, and only with the four: alone it asks for nothing.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("https://42for.software/legal/privacy-policy")]
+    [InlineData("http://localhost:5173/legal/privacy-policy")]
+    public void ThePrivacyPolicy_WithTheFour_IsValid(string? url)
+    {
+        var options = Options(privacyPolicyUrl: url);
+
+        options.IsValid.ShouldBeTrue();
+        options.IsConfigured.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("http://42for.software/legal/privacy-policy")]
+    [InlineData("/legal/privacy-policy")]
+    [InlineData(" https://42for.software/legal/privacy-policy")]
+    [InlineData("https://42for.software/legal/privacy-policy ")]
+    public void ThePrivacyPolicy_OutOfItsFormat_IsNotValid(string url)
+    {
+        Options(privacyPolicyUrl: url).IsValid.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ThePrivacyPolicyWithoutTheFour_IsNotValid()
+    {
+        var options = new AgreementsOptions { PrivacyPolicyUrl = "https://42for.software/legal/privacy-policy" };
+
+        options.IsValid.ShouldBeFalse();
+        options.IsConfigured.ShouldBeFalse();
+    }
+
+    // A private person accepts the CLA only: its version as written, whatever the DPA.
+    [Theory]
+    [InlineData("0.1", true)]
+    [InlineData("0.2", false)]
+    [InlineData("0.1 ", false)]
+    [InlineData(null, false)]
+    public void MatchesCustomerLicense_ComparesTheCustomerLicenseAsWritten(string? customerLicenseVersion, bool expected)
+    {
+        Options(customerLicenseVersion: "0.1", dataProcessingVersion: "0.2").MatchesCustomerLicense(customerLicenseVersion).ShouldBe(expected);
+        new AgreementsOptions().MatchesCustomerLicense(customerLicenseVersion).ShouldBeFalse();
+    }
+
     [Theory]
     [InlineData("2026-1-5")]
     [InlineData("2026-02-30")]
@@ -186,7 +233,7 @@ public class AgreementsOptionsTests
     [Fact]
     public void AddAgreements_BindsTheSection()
     {
-        var configuration = Configuration(Version, CustomerLicenseUrl, Date, "0.1", DataProcessingUrl, "2027-01-15");
+        var configuration = Configuration(Version, CustomerLicenseUrl, Date, "0.1", DataProcessingUrl, "2027-01-15", PrivacyPolicyUrl);
         using var services = new ServiceCollection().AddAgreements(configuration).BuildServiceProvider();
 
         var options = services.GetRequiredService<IOptions<AgreementsOptions>>().Value;
@@ -197,6 +244,7 @@ public class AgreementsOptionsTests
         options.DataProcessingVersion.ShouldBe("0.1");
         options.DataProcessingUrl.ShouldBe(DataProcessingUrl);
         options.DataProcessingEffectiveFrom.ShouldBe("2027-01-15");
+        options.PrivacyPolicyUrl.ShouldBe(PrivacyPolicyUrl);
         options.IsConfigured.ShouldBeTrue();
         services.GetRequiredService<IOptionsMonitor<AgreementsOptions>>().CurrentValue.Matches(Version, "0.1").ShouldBeTrue();
     }
@@ -222,32 +270,35 @@ public class AgreementsOptionsTests
         host.Services.GetRequiredService<IOptions<AgreementsOptions>>().Value.IsConfigured.ShouldBe(customerLicenseVersion is not null);
     }
 
-    // The message names the six settings and never a value.
+    // The message names the seven settings and never a value.
     [Theory]
-    [InlineData(Version, null, null, null, null, null)]
-    [InlineData(Version, CustomerLicenseUrl, null, Version, null, null)]
-    [InlineData(null, null, Date, null, null, null)]
-    [InlineData(null, null, null, null, null, Date)]
-    [InlineData("2026.11 ", CustomerLicenseUrl, null, Version, DataProcessingUrl, null)]
-    [InlineData(Version, CustomerLicenseUrl, null, "2026/11", DataProcessingUrl, null)]
-    [InlineData(Version, "http://legal.example.test/customer-license-agreement", null, Version, DataProcessingUrl, null)]
-    [InlineData(Version, CustomerLicenseUrl, null, Version, "legal.example.test/data-processing-agreement", null)]
-    [InlineData(Version, CustomerLicenseUrl, "2026-12-32", Version, DataProcessingUrl, null)]
-    [InlineData(Version, CustomerLicenseUrl, null, Version, DataProcessingUrl, "30.12.2026")]
+    [InlineData(Version, null, null, null, null, null, null)]
+    [InlineData(Version, CustomerLicenseUrl, null, Version, null, null, null)]
+    [InlineData(null, null, Date, null, null, null, null)]
+    [InlineData(null, null, null, null, null, Date, null)]
+    [InlineData(null, null, null, null, null, null, PrivacyPolicyUrl)]
+    [InlineData("2026.11 ", CustomerLicenseUrl, null, Version, DataProcessingUrl, null, null)]
+    [InlineData(Version, CustomerLicenseUrl, null, "2026/11", DataProcessingUrl, null, null)]
+    [InlineData(Version, "http://legal.example.test/customer-license-agreement", null, Version, DataProcessingUrl, null, null)]
+    [InlineData(Version, CustomerLicenseUrl, null, Version, "legal.example.test/data-processing-agreement", null, null)]
+    [InlineData(Version, CustomerLicenseUrl, "2026-12-32", Version, DataProcessingUrl, null, null)]
+    [InlineData(Version, CustomerLicenseUrl, null, Version, DataProcessingUrl, "30.12.2026", null)]
+    [InlineData(Version, CustomerLicenseUrl, null, Version, DataProcessingUrl, null, "http://legal.example.test/privacy-policy")]
     public async Task AddAgreements_OneToThreeOrAValueOutOfItsFormat_StopsTheStart(
         string? customerLicenseVersion,
         string? customerLicenseUrl,
         string? customerLicenseEffectiveFrom,
         string? dataProcessingVersion,
         string? dataProcessingUrl,
-        string? dataProcessingEffectiveFrom)
+        string? dataProcessingEffectiveFrom,
+        string? privacyPolicyUrl)
     {
-        var configuration = Configuration(customerLicenseVersion, customerLicenseUrl, customerLicenseEffectiveFrom, dataProcessingVersion, dataProcessingUrl, dataProcessingEffectiveFrom);
+        var configuration = Configuration(customerLicenseVersion, customerLicenseUrl, customerLicenseEffectiveFrom, dataProcessingVersion, dataProcessingUrl, dataProcessingEffectiveFrom, privacyPolicyUrl);
         using var host = new HostBuilder().ConfigureServices(services => services.AddAgreements(configuration)).Build();
 
         var exception = await Should.ThrowAsync<OptionsValidationException>(() => host.StartAsync());
 
-        foreach (var setting in new[] { "CustomerLicenseVersion", "CustomerLicenseUrl", "CustomerLicenseEffectiveFrom", "DataProcessingVersion", "DataProcessingUrl", "DataProcessingEffectiveFrom" })
+        foreach (var setting in new[] { "CustomerLicenseVersion", "CustomerLicenseUrl", "CustomerLicenseEffectiveFrom", "DataProcessingVersion", "DataProcessingUrl", "DataProcessingEffectiveFrom", "PrivacyPolicyUrl" })
         {
             exception.Message.ShouldContain($"Legal:{setting}", Case.Sensitive);
         }
@@ -255,7 +306,7 @@ public class AgreementsOptionsTests
         exception.Message.ShouldContain("yyyy-MM-dd", Case.Sensitive);
         exception.Message.ShouldContain("white space", Case.Sensitive);
 
-        foreach (var value in new[] { customerLicenseVersion, customerLicenseUrl, customerLicenseEffectiveFrom, dataProcessingVersion, dataProcessingUrl, dataProcessingEffectiveFrom }.OfType<string>())
+        foreach (var value in new[] { customerLicenseVersion, customerLicenseUrl, customerLicenseEffectiveFrom, dataProcessingVersion, dataProcessingUrl, dataProcessingEffectiveFrom, privacyPolicyUrl }.OfType<string>())
         {
             exception.Message.ShouldNotContain(value.Trim(), Case.Insensitive);
         }
@@ -267,7 +318,8 @@ public class AgreementsOptionsTests
         string? dataProcessingVersion = Version,
         string? dataProcessingUrl = DataProcessingUrl,
         string? customerLicenseEffectiveFrom = null,
-        string? dataProcessingEffectiveFrom = null)
+        string? dataProcessingEffectiveFrom = null,
+        string? privacyPolicyUrl = null)
     {
         return new AgreementsOptions
         {
@@ -277,6 +329,7 @@ public class AgreementsOptionsTests
             DataProcessingVersion = dataProcessingVersion,
             DataProcessingUrl = dataProcessingUrl,
             DataProcessingEffectiveFrom = dataProcessingEffectiveFrom,
+            PrivacyPolicyUrl = privacyPolicyUrl,
         };
     }
 
@@ -286,7 +339,8 @@ public class AgreementsOptionsTests
         string? customerLicenseEffectiveFrom,
         string? dataProcessingVersion,
         string? dataProcessingUrl,
-        string? dataProcessingEffectiveFrom)
+        string? dataProcessingEffectiveFrom,
+        string? privacyPolicyUrl = null)
     {
         return new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -297,6 +351,7 @@ public class AgreementsOptionsTests
                 ["Legal:DataProcessingVersion"] = dataProcessingVersion,
                 ["Legal:DataProcessingUrl"] = dataProcessingUrl,
                 ["Legal:DataProcessingEffectiveFrom"] = dataProcessingEffectiveFrom,
+                ["Legal:PrivacyPolicyUrl"] = privacyPolicyUrl,
             })
             .Build();
     }

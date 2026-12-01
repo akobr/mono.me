@@ -82,6 +82,9 @@ param legalDataProcessingUrl string
 @description('Optional, yyyy-MM-dd: from when this version of the Data Processing Agreement applies; written only with the four.')
 param legalDataProcessingEffectiveFrom string
 
+@description('Optional: where the clients link the privacy policy for a private person, an absolute https URL; written only with the four.')
+param legalPrivacyPolicyUrl string
+
 @description('Auth__StepUp__Enabled, \'true\' or \'false\'; the setting is left out while it is empty, and the API decides (on under AuthKit).')
 @allowed([
   ''
@@ -291,8 +294,8 @@ var exhibitionSettings = empty(exhibitionOrganization) || empty(exhibitionProjec
       Exhibition__Owner: exhibitionOwner
     }
 
-// The agreements (Legal): the two versions and the two URLs, all four or none, and the dates with the four only, as the
-// API stops at its start otherwise. main.bicep fails the deployment on a part of them, so leaving them out here only
+// The agreements (Legal): the two versions and the two URLs, all four or none, and the dates and the privacy policy with
+// the four only, as the API stops at its start otherwise. main.bicep fails the deployment on a part of them, so leaving them out here only
 // ever means a deployment that asks for no agreements.
 var legalConfigured = !empty(legalCustomerLicenseVersion) && !empty(legalCustomerLicenseUrl) && !empty(legalDataProcessingVersion) && !empty(legalDataProcessingUrl)
 
@@ -311,6 +314,10 @@ var legalCustomerLicenseEffectiveFromSetting = legalConfigured && !empty(legalCu
 
 var legalDataProcessingEffectiveFromSetting = legalConfigured && !empty(legalDataProcessingEffectiveFrom)
   ? { Legal__DataProcessingEffectiveFrom: legalDataProcessingEffectiveFrom }
+  : {}
+
+var legalPrivacyPolicyUrlSetting = legalConfigured && !empty(legalPrivacyPolicyUrl)
+  ? { Legal__PrivacyPolicyUrl: legalPrivacyPolicyUrl }
   : {}
 
 // The step-up of users (Auth:StepUp): only what is set, so the API's defaults apply otherwise.
@@ -407,7 +414,7 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
 resource appSettings 'Microsoft.Web/sites/config@2025-03-01' = {
   parent: site
   name: 'appsettings'
-  properties: union(baseSettings, disabledKindSettings, authKitAudienceSettings, authKitClientIdSetting, authKitDomainSetting, authKitApiKeySetting, tokenExchangeSettings, tokenExchangeIssuerSettings, allowedClientSettings, trustedClientSettings, untrustedClientRestrictionSettings, deniedClientSettings, byokSetting, sentryDsnSetting, exhibitionSettings, legalSettings, legalCustomerLicenseEffectiveFromSetting, legalDataProcessingEffectiveFromSetting, stepUpEnabledSetting, stepUpMaxAgeSetting)
+  properties: union(baseSettings, disabledKindSettings, authKitAudienceSettings, authKitClientIdSetting, authKitDomainSetting, authKitApiKeySetting, tokenExchangeSettings, tokenExchangeIssuerSettings, allowedClientSettings, trustedClientSettings, untrustedClientRestrictionSettings, deniedClientSettings, byokSetting, sentryDsnSetting, exhibitionSettings, legalSettings, legalCustomerLicenseEffectiveFromSetting, legalDataProcessingEffectiveFromSetting, legalPrivacyPolicyUrlSetting, stepUpEnabledSetting, stepUpMaxAgeSetting)
 }
 
 resource scmCredentials 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2025-03-01' = {

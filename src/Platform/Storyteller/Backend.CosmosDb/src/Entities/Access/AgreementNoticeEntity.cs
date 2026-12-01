@@ -28,7 +28,11 @@ public record class AgreementNoticeEntity
 
     public required string CustomerLicenseVersion { get; init; }
 
-    public required string DataProcessingVersion { get; init; }
+    // None for a private person, who doesn't accept the Data Processing Agreement.
+    public string? DataProcessingVersion { get; init; }
+
+    // Business or Consumer (AgreementSignUps): the capacity of the acceptance the Owner was told about.
+    public string? SignedUpAs { get; init; }
 
     public required DateTimeOffset NotifiedAt { get; init; }
 
@@ -38,10 +42,11 @@ public record class AgreementNoticeEntity
 
     public string? DataProcessingEffectiveFrom { get; init; }
 
-    // A SHA-256 (hex) of the account id and both versions, joined by line breaks, which none of them holds.
-    public static string IdOf(string organization, string accountId, string customerLicenseVersion, string dataProcessingVersion)
+    // A SHA-256 (hex) of the account id and both versions, joined by line breaks, which none of them holds. A private
+    // person has no DPA version and hashes an empty one, so their later switch to business writes a notice of its own.
+    public static string IdOf(string organization, string accountId, string customerLicenseVersion, string? dataProcessingVersion)
     {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{accountId}\n{customerLicenseVersion}\n{dataProcessingVersion}"));
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{accountId}\n{customerLicenseVersion}\n{dataProcessingVersion ?? string.Empty}"));
         return $"{IdPrefix}{organization}.{Convert.ToHexStringLower(hash)}";
     }
 }
