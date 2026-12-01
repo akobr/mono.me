@@ -19,6 +19,10 @@ public class AccountRegisterCommand : BaseCommand
     // The create named no versions of the agreements, or ones that are no longer current.
     private const string AgreementVersionsOutdated = "AgreementVersionsOutdated";
 
+    // The answers to "How do you sign up?" (CLA 1 and 2): sole traders and people who act for their employer are businesses.
+    private const string BusinessChoice = "As a business (a company, a sole trader, or for my employer)";
+    private const string ConsumerChoice = "As a private person (for myself, outside any business)";
+
     private static readonly Regex InvalidCharacterRegex = new(@"[^a-z0-9\-_]", RegexOptions.Compiled);
 
     private readonly IAccessApiClient _accessApi;
@@ -75,12 +79,28 @@ public class AccountRegisterCommand : BaseCommand
             "the organization and the project of the new account",
             "Run sform account register in a terminal.");
 
-        // Creating the account accepts the agreements, so the person reads them before answering.
+        // Creating the account accepts the agreements: the person says how they sign up, which decides the agreements they
+        // accept, confirms the age, and reads them before naming the organization and the project.
         var agreements = await GetAgreementsAsync();
+        string? signedUpAs = null;
 
         if (agreements is not null)
         {
-            Console.WriteLine(["By creating the account, you accept ", .. Describe(agreements), "."]);
+            signedUpAs = AskHowToSignUp();
+
+            if (!Console.Confirm(new ConfirmOptions { Message = "Are you at least 18 years old?" }))
+            {
+                Console.WriteImportant("You must be at least 18 to sign up.");
+                return ExitCodes.WARNING_ABORTED;
+            }
+
+            Console.WriteLine(["By creating the account, you accept ", .. Describe(agreements, signedUpAs), "."]);
+
+            // A private person accepts no Data Processing Agreement; the Privacy Policy covers their personal data.
+            if (!IsBusiness(signedUpAs) && !string.IsNullOrEmpty(agreements.PrivacyPolicyUrl))
+            {
+                Console.WriteLine($"The Privacy Policy says how we handle your personal data: {agreements.PrivacyPolicyUrl}.");
+            }
         }
 
         var organizationName = Console.Input(new InputOptions<string>
@@ -100,17 +120,20 @@ public class AccountRegisterCommand : BaseCommand
 
         try
         {
+            // Without agreements, neither the answer nor the age is asked or sent. A private person sends no DPA version.
             newAccount = await _accessApi.CreateAccountAsync(new AccountCreate
             {
                 Organization = organizationName,
                 Project = projectName,
                 CustomerLicenseVersion = agreements?.CustomerLicense.Version,
-                DataProcessingVersion = agreements?.DataProcessing.Version,
+                DataProcessingVersion = IsBusiness(signedUpAs) ? agreements?.DataProcessing.Version : null,
+                SignedUpAs = signedUpAs,
+                AgeConfirmed = agreements is null ? null : true,
             });
         }
         catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.Conflict && e.GetErrorCode() == AgreementVersionsOutdated)
         {
-            return await ReportChangedAgreementsAsync();
+            return await ReportChangedAgreementsAsync(signedUpAs);
         }
 
         Console.WriteImportant($"Account {newAccount.UserName} ({newAccount.Name}) has been created.");
@@ -138,8 +161,19 @@ public class AccountRegisterCommand : BaseCommand
         }
     }
 
-    // Nothing was created: the person reads the new versions and runs the command again.
-    private async Task<int> ReportChangedAgreementsAsync()
+    // Business or Consumer (AgreementSignUps); the items are the values the API takes, shown as the person's answers.
+    private string AskHowToSignUp()
+    {
+        return Console.Select(new SelectOptions<string>
+        {
+            Message = "How do you sign up?",
+            Items = [Platform.Storyteller.AgreementSignUps.Business, Platform.Storyteller.AgreementSignUps.Consumer],
+            TextSelector = signedUpAs => IsBusiness(signedUpAs) ? BusinessChoice : ConsumerChoice,
+        });
+    }
+
+    // Nothing was created: the person reads the new versions of what their answer accepts and runs the command again.
+    private async Task<int> ReportChangedAgreementsAsync(string? signedUpAs)
     {
         Console.WriteImportant("The agreements changed while you were registering, so no account was created.");
         var agreements = await GetAgreementsAsync();
@@ -151,21 +185,48 @@ public class AccountRegisterCommand : BaseCommand
             return ExitCodes.ERROR_WRONG_INPUT;
         }
 
-        Console.WriteLine(["The current ones are ", .. Describe(agreements), "."]);
-        Console.WriteLine("Review them, then run the command again.");
+        if (IsBusiness(signedUpAs))
+        {
+            Console.WriteLine(["The current ones are ", .. Describe(agreements, signedUpAs), "."]);
+            Console.WriteLine("Review them, then run the command again.");
+        }
+        else
+        {
+            Console.WriteLine(["The current one is ", .. Describe(agreements, signedUpAs), "."]);
+            Console.WriteLine("Review it, then run the command again.");
+        }
+
         return ExitCodes.ERROR_WRONG_INPUT;
     }
 
-    private object[] Describe(CurrentAgreements agreements)
+    // The agreements the answer accepts: both for a business, the Customer License Agreement alone for a private person.
+    private object[] Describe(CurrentAgreements agreements, string? signedUpAs)
     {
-        return
+        object[] customerLicense =
         [
             "the Customer License Agreement ",
             agreements.CustomerLicense.Version.ThemedHighlight(Console.Theme),
-            $" ({agreements.CustomerLicense.Url}) and the Data Processing Agreement ",
+            $" ({agreements.CustomerLicense.Url})",
+        ];
+
+        if (!IsBusiness(signedUpAs))
+        {
+            return customerLicense;
+        }
+
+        return
+        [
+            .. customerLicense,
+            " and the Data Processing Agreement ",
             agreements.DataProcessing.Version.ThemedHighlight(Console.Theme),
             $" ({agreements.DataProcessing.Url})",
         ];
+    }
+
+    // Only a private person's answer leaves out the Data Processing Agreement; no answer (no agreements) sends none anyway.
+    private static bool IsBusiness(string? signedUpAs)
+    {
+        return signedUpAs != Platform.Storyteller.AgreementSignUps.Consumer;
     }
 
     private static string GetPossibleOrganizationName(string text)

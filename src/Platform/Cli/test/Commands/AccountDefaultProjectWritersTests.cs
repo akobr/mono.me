@@ -94,11 +94,23 @@ public class AccountDefaultProjectWritersTests
         _console.Lines.ShouldBe(["! The default project could not be saved: The settings file x cannot be written: Access denied."]);
     }
 
-    [Fact]
-    public async Task Register_SavesTheNewProject_AsTheDefault()
+    // Without agreements (no question), and after either answer of a deployment with agreements.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Business")]
+    [InlineData("Consumer")]
+    public async Task Register_SavesTheNewProject_AsTheDefault(string? signedUpAs)
     {
         NotRegistered();
-        NoAgreements();
+        if (signedUpAs is null)
+        {
+            NoAgreements();
+        }
+        else
+        {
+            WithAgreements(signedUpAs);
+        }
+
         _authentication.Setup(authentication => authentication.GetSignedInUserAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new SignedInUser("user_01", "ada@example.com", "Ada"));
         _console.Mock.SetupSequence(console => console.Input(It.IsAny<InputOptions<string>>())).Returns("contoso").Returns("payments");
@@ -109,6 +121,8 @@ public class AccountDefaultProjectWritersTests
 
         exitCode.ShouldBe(ExitCodes.SUCCESS);
         Stored().ShouldBeJson("""{"access":{"organizationName":"contoso","projectName":"payments","viewName":"default"}}""");
+        _console.Mock.Verify(console => console.Select(It.IsAny<SelectOptions<string>>()), signedUpAs is null ? Times.Never() : Times.Once());
+        _console.Mock.Verify(console => console.Confirm(It.IsAny<ConfirmOptions>()), signedUpAs is null ? Times.Never() : Times.Once());
     }
 
     // The account exists by then: a default project that cannot be saved is a warning, not a failure.
@@ -186,6 +200,18 @@ public class AccountDefaultProjectWritersTests
     {
         _accessApi.Setup(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ApiException("HTTP 404", 404, string.Empty, new Dictionary<string, IEnumerable<string>>(), null));
+    }
+
+    // The deployment asks for agreements: the person answers how they sign up and confirms the age.
+    private void WithAgreements(string signedUpAs)
+    {
+        _accessApi.Setup(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new CurrentAgreements
+        {
+            CustomerLicense = new AgreementDocument { Version = "0.1", Url = "https://42for.software/legal/customer-license-agreement" },
+            DataProcessing = new AgreementDocument { Version = "0.1", Url = "https://42for.software/legal/data-processing-agreement" },
+        });
+        _console.Mock.Setup(console => console.Select(It.IsAny<SelectOptions<string>>())).Returns(signedUpAs);
+        _console.Mock.Setup(console => console.Confirm(It.IsAny<ConfirmOptions>())).Returns(true);
     }
 
     private Task<int> Set(AccessDefaultOptions stored, string? projectKey, string? viewName)
