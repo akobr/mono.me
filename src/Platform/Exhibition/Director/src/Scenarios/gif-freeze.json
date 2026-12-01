@@ -1,0 +1,37 @@
+{
+  "id": "gif-freeze",
+  "title": "Freeze the GIFs",
+  "teaser": "No GIFs until the doomsday device ships.",
+  "story": "ScorpioSlack lets every channel set its own GIF quota, on the AppUsage, the lowest level a tenant has. Set the quota of #doomsday-device-ux to zero and only that channel loses its GIFs. Talent Acquisition keeps its 50 a day, because nothing that it inherits has changed.",
+  "level": "AppUsage",
+  "summary": "One value on one AppUsage; no other tenant inherits it.",
+  "holdSeconds": 60,
+  "steps": [
+    {
+      "id": "quota",
+      "title": "Set the GIF quota to zero",
+      "explain": "One JSON Patch on the configuration of exe.globex.social.doomsday-ux: it replaces /appUsage/teamBuilding/gifQuotaPerDay. The schema for the AppUsages of ScorpioSlack allows 0 to 100, so the platform accepts zero. No other tenant inherits from this AppUsage, so the change stays in its channel.",
+      "outcome": "Accepted",
+      "write": {
+        "kind": "ConfigurationPatch",
+        "key": "exe.globex.social.doomsday-ux",
+        "apply": [{ "op": "replace", "path": "/appUsage/teamBuilding/gifQuotaPerDay", "value": 0 }],
+        "restore": [{ "op": "replace", "path": "/appUsage/teamBuilding/gifQuotaPerDay", "value": 10 }]
+      },
+      "effects": [
+        {
+          "app": "social",
+          "tenants": ["exe.globex.social.doomsday-ux"],
+          "baseline": { "gifs.quotaPerDay": 10 },
+          "expect": { "gifs.quotaPerDay": 0 },
+          "unchanged": ["exe.globex.social.talent-acquisition"],
+          "note": "Post a GIF in #doomsday-device-ux: ScorpioSlack refuses, because the quota is zero. #welcome-to-cypress-creek still has 50 a day."
+        }
+      ]
+    }
+  ],
+  "admin": [
+    { "label": "Compare the stage with default", "path": "modeling/compare?key=exe.globex.social.doomsday-ux&to=default" },
+    { "label": "How the configuration of the channel is composed", "path": "configurations/exe.globex.social.doomsday-ux/effective?show=composition" }
+  ]
+}

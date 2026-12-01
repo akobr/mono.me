@@ -1,0 +1,38 @@
+{
+  "id": "hang-time",
+  "title": "Let the anvil hang",
+  "teaser": "Three seconds is a pause. Eight is suspense.",
+  "story": "At Acme Corp, gravity waits before it acts, and Anvil Logistics says for how long. The GravitySuspensionWorker there stores no hang time of its own: its JobInstance binds to the delay in the configuration that it inherits. Change the delay on the Department and the JobInstance, two levels below, follows.",
+  "level": "Department",
+  "summary": "One value on the Department; its AppUsage inherits it, and the JobInstance below reads it with @config.",
+  "holdSeconds": 90,
+  "steps": [
+    {
+      "id": "delay",
+      "title": "Raise the gravity delay on the Department",
+      "explain": "One JSON Patch on the configuration of cnt.acme.anvil-logistics: it replaces /physics/gravityDelayMs. The AppUsage of LooneyCAD inherits the value, and the JobInstance of the GravitySuspensionWorker binds its hang time to it with @config, read from its own effective configuration.",
+      "outcome": "Accepted",
+      "write": {
+        "kind": "ConfigurationPatch",
+        "key": "cnt.acme.anvil-logistics",
+        "apply": [{ "op": "replace", "path": "/physics/gravityDelayMs", "value": 8000 }],
+        "restore": [{ "op": "replace", "path": "/physics/gravityDelayMs", "value": 3000 }]
+      },
+      "effects": [
+        {
+          "app": "cad",
+          "tenants": ["exe.acme.cad.anvil-logistics"],
+          "baseline": { "physics.gravityDelayMs": 3000, "job.suspend.hangTimeMs": 3000 },
+          "expect": { "physics.gravityDelayMs": 8000, "job.suspend.hangTimeMs": 8000 },
+          "unchanged": [],
+          "note": "Drop an anvil off the ledge: it hangs for eight seconds before the worker lets go. Then it drifts off, because gravity is still zero."
+        }
+      ]
+    }
+  ],
+  "admin": [
+    { "label": "Compare the stage with default", "path": "modeling/compare?key=cnt.acme.anvil-logistics&to=default" },
+    { "label": "How the configuration of Anvil Logistics is composed", "path": "configurations/cnt.acme.anvil-logistics/effective?show=composition" },
+    { "label": "The JobInstance, resolved", "path": "configurations/uxe.acme.cad.anvil-logistics.gravity-suspension-worker/resolved" }
+  ]
+}

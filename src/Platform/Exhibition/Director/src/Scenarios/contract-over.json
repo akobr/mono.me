@@ -1,0 +1,37 @@
+{
+  "id": "contract-over",
+  "title": "End the contract",
+  "teaser": "Rocket Skates stops paying. BoomDesk stops answering.",
+  "story": "An AppUsage is an annotation with a lifecycle: it is active, disabled, scheduled or expired, and an application can ask which. Disable BoomDesk for Rocket Skates and the application refuses to work for that Department, while its configuration stays as it is. Tunnel Painting keeps filing tickets.",
+  "level": "AppUsage",
+  "summary": "One flag on the annotation of one AppUsage; only that tenant stops.",
+  "holdSeconds": 45,
+  "steps": [
+    {
+      "id": "disable",
+      "title": "Disable the AppUsage",
+      "explain": "One merge patch on the annotation exe.acme.crm.rocket-skates: it sets IsDisabled to true. The status of the AppUsage turns from Active to Disabled. Its configuration is not written and still resolves.",
+      "outcome": "Accepted",
+      "write": {
+        "kind": "AnnotationPatch",
+        "key": "exe.acme.crm.rocket-skates",
+        "apply": { "IsDisabled": true },
+        "restore": { "IsDisabled": false }
+      },
+      "effects": [
+        {
+          "app": "crm",
+          "tenants": ["exe.acme.crm.rocket-skates"],
+          "baseline": { "status": "Active" },
+          "expect": { "status": "Disabled" },
+          "unchanged": ["exe.acme.crm.tunnel-painting", "exe.globex.crm.talent-acquisition"],
+          "note": "Rocket Skates shows Disabled in place of its actions, and BoomDesk takes no ticket for it. The other two tenants work as before."
+        }
+      ]
+    }
+  ],
+  "admin": [
+    { "label": "The annotation of BoomDesk for Rocket Skates in the stage", "path": "annotations/exe.acme.crm.rocket-skates" },
+    { "label": "Compare the annotation with default", "path": "modeling/compare/selection?kind=annotations&to=default&key=exe.acme.crm.rocket-skates" }
+  ]
+}

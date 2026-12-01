@@ -1,0 +1,37 @@
+{
+  "id": "gravity-on",
+  "title": "Turn gravity on",
+  "teaser": "Gravity is a setting. LooneyCAD had it at zero.",
+  "story": "CAD, the Solution, simulates with a gravity of 9.81. LooneyCAD, the Application of Acme Corp, replaces that with 0, which is why a part dropped off a ledge drifts away. Put 9.81 on the Application and its AppUsage inherits the laws of physics.",
+  "level": "Application",
+  "summary": "One value on the Application, where it overrides the Solution; the AppUsage inherits it.",
+  "holdSeconds": 60,
+  "steps": [
+    {
+      "id": "gravity",
+      "title": "Set the gravity on the Application",
+      "explain": "One JSON Patch on the configuration of usg.acme.cad: it replaces /cad/simulation/gravity. The Application had replaced the 9.81 of the Solution with 0. Now it says 9.81 itself, and the AppUsage in Anvil Logistics inherits it.",
+      "outcome": "Accepted",
+      "write": {
+        "kind": "ConfigurationPatch",
+        "key": "usg.acme.cad",
+        "apply": [{ "op": "replace", "path": "/cad/simulation/gravity", "value": 9.81 }],
+        "restore": [{ "op": "replace", "path": "/cad/simulation/gravity", "value": 0 }]
+      },
+      "effects": [
+        {
+          "app": "cad",
+          "tenants": ["exe.acme.cad.anvil-logistics"],
+          "baseline": { "simulation.gravity": 0 },
+          "expect": { "simulation.gravity": 9.81 },
+          "unchanged": [],
+          "note": "Drop a part off the ledge: it falls. Before, it drifted off."
+        }
+      ]
+    }
+  ],
+  "admin": [
+    { "label": "Compare the stage with default", "path": "modeling/compare?key=usg.acme.cad&to=default" },
+    { "label": "How the configuration of LooneyCAD is composed", "path": "configurations/usg.acme.cad/effective?show=composition" }
+  ]
+}

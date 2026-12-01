@@ -1,0 +1,37 @@
+{
+  "id": "west-coast",
+  "title": "Move the takeover",
+  "teaser": "The East Coast can relax. The West Coast, less so.",
+  "story": "The countdown in ScorpioSlack is a JSON-e template on the Application, and the name of its target is not in the template. It is a key/value pair of the view, read through a binding whenever a configuration is resolved. Change the pair and both channels count down to another coast, with no configuration written at all.",
+  "level": "KeyValue",
+  "summary": "One public key/value pair; every configuration that binds it follows on its next resolved read.",
+  "holdSeconds": 45,
+  "steps": [
+    {
+      "id": "target",
+      "title": "Set the pair to West Coast",
+      "explain": "One PUT of the public pair globex.takeover.target with a new value. The template of the countdown in usg.globex.social takes the pair into its context, so the title is built from it on every resolved read of both AppUsages.",
+      "outcome": "Accepted",
+      "write": {
+        "kind": "KeyValueSet",
+        "key": "globex.takeover.target",
+        "apply": { "Value": "West Coast", "ContentType": "text/plain" },
+        "restore": { "Value": "East Coast", "ContentType": "text/plain" }
+      },
+      "effects": [
+        {
+          "app": "social",
+          "tenants": ["exe.globex.social.doomsday-ux", "exe.globex.social.talent-acquisition"],
+          "baseline": { "countdown.title": "East Coast takeover" },
+          "expect": { "countdown.title": "West Coast takeover" },
+          "unchanged": [],
+          "note": "The countdown of both channels reads West Coast takeover. It is still seven days away, as always."
+        }
+      ]
+    }
+  ],
+  "admin": [
+    { "label": "The pair in the key/value store of the stage", "path": "key-values/globex.takeover.target" },
+    { "label": "The template that reads the pair", "path": "configurations/usg.globex.social" }
+  ]
+}

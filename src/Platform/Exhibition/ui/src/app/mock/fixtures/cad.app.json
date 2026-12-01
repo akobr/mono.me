@@ -1,0 +1,24 @@
+{
+  "app": "cad",
+  "solution": {
+    "key": "rst.cad",
+    "title": "CAD",
+    "description": "**Computer-Aided Design.** Software for creating, changing and analysing precise 2D drawings and 3D models of physical things, and for simulating how they behave before anybody builds them.",
+    "values": {
+      "acronym": "CAD",
+      "fullName": "Computer-Aided Design",
+      "productOwner": "Polly Gon"
+    }
+  },
+  "stage": {
+    "organization": "fourth-wall",
+    "project": "toons-and-tyrants",
+    "view": "stage"
+  },
+  "refresh": {
+    "live": false,
+    "liveConfigurationSeconds": 3,
+    "idleConfigurationSeconds": 30
+  },
+  "now": "2026-12-01T10:00:00Z"
+}

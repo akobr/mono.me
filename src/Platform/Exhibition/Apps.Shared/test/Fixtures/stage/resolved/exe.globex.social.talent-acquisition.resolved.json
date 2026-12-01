@@ -1,0 +1,183 @@
+{
+  "solution": {
+    "code": "ESN",
+    "category": "collaboration",
+    "supportTier": "silver",
+    "sla": {
+      "responseMinutes": 240,
+      "uptimePercent": 99.0
+    },
+    "support": {
+      "email": "help@fourthwall.example",
+      "hours": "24/7, except during plot twists"
+    },
+    "statusPage": "https://status.fourthwall.example/social"
+  },
+  "telemetry": {
+    "endpoint": "https://telemetry.fourthwall.example/ingest",
+    "service": "social",
+    "sampleRate": 0.05
+  },
+  "features": [
+    "channels",
+    "direct-messages",
+    "presence",
+    "sso",
+    "hammock-mode",
+    "world-domination",
+    "team-gifs",
+    "countdown-widget",
+    "candidate-radar",
+    "new-hire-onboarding"
+  ],
+  "social": {
+    "channels": {
+      "defaults": [
+        "#general",
+        "#random",
+        "#welcome-to-cypress-creek",
+        "#hammock-reservations",
+        "#world-domination"
+      ],
+      "maxPerUser": 50
+    },
+    "messages": {
+      "retentionDays": 365,
+      "editWindowMinutes": 15,
+      "maxLength": 4000
+    },
+    "gifs": {
+      "enabled": true,
+      "provider": "giphy",
+      "rating": "pg",
+      "favourites": [
+        "thumbs-up",
+        "volcano-high-five",
+        "evil-laugh-but-friendly"
+      ]
+    },
+    "presence": {
+      "idleAfterMinutes": 10,
+      "statuses": [
+        "available",
+        "busy",
+        "away"
+      ]
+    },
+    "moderation": {
+      "profanityFilter": true
+    },
+    "countdown": {
+      "title": "East Coast takeover",
+      "endsAt": "2026-12-08T10:00:00Z",
+      "message": "Only 7 days to go! (It is always 7 days to go.)",
+      "pinned": true
+    },
+    "reactions": {
+      "default": "🦂",
+      "takeoverProgress": "🎉"
+    },
+    "pinned": [
+      "Welcome! The exits are decorative.",
+      "The hammock sign-up sheet is in #hammock-reservations."
+    ]
+  },
+  "company": {
+    "code": "GLOBEX",
+    "name": "Globex Corporation",
+    "ceo": "Hank Scorpio",
+    "accountManager": "Sunny Ultimatum",
+    "currency": "USD",
+    "locale": "en-US",
+    "timeZone": "America/Chicago",
+    "portal": "https://lair.globex.example",
+    "motto": "Changing the world, one friendly ultimatum at a time."
+  },
+  "branding": {
+    "primaryColor": "#7A2BD1",
+    "logo": "https://lair.globex.example/assets/globe-with-a-tiny-volcano.svg",
+    "tagline": "We're a family. A very well-funded family."
+  },
+  "perks": {
+    "benefits": [
+      "hammock",
+      "monorail pass",
+      "free cookies",
+      "henchman dental plan"
+    ],
+    "hammockVendors": "https://hammocks.cypresscreek.example/vendors",
+    "snackBudgetPerDayUsd": 25
+  },
+  "ultimatums": {
+    "demandsUrl": "https://lair.globex.example/demands",
+    "responseWindowHours": 72,
+    "target": "East Coast",
+    "tone": "warm and encouraging"
+  },
+  "lairCompliance": {
+    "sso": {
+      "provider": "ScorpioID",
+      "mfa": "retina scan and a firm handshake"
+    },
+    "dataResidency": "cypress-creek-volcano-b7",
+    "dressCode": "casual",
+    "friendlinessLevel": 11,
+    "auditTrail": "https://lair.globex.example/audit/ESN",
+    "approvals": {
+      "worldDomination": "auto-approved",
+      "anythingOverOneBillion": "ask Hank Scorpio"
+    },
+    "welcomeMessage": "Hi there! Your Enterprise Social Network is now fully Globex-compliant. Help yourself to a cookie."
+  },
+  "application": {
+    "name": "ScorpioSlack",
+    "version": "7.0.1",
+    "workspace": "https://scorpio.globex.example"
+  },
+  "cypressCreek": {
+    "office": "Lair Tower A, floor 3 (the one with the ball pit)",
+    "monorailStop": "Talent Terminal",
+    "hammocksPerEngineer": 2,
+    "relocation": {
+      "homeType": "split-level",
+      "includes": [
+        "moving truck",
+        "welcome basket",
+        "friendly neighbour (henchman)"
+      ],
+      "vendorPortal": "https://hammocks.cypresscreek.example/vendors"
+    },
+    "casualFriday": {
+      "enforcedBy": "CasualFridayEnforcer",
+      "neckties": "discouraged"
+    },
+    "escalation": "Abby Duction → Hank Scorpio"
+  },
+  "department": {
+    "name": "Aggressive Talent Acquisition & Relocation",
+    "costCenter": "GX-TAL-001",
+    "head": "Abby Duction",
+    "headcount": 64
+  },
+  "recruiting": {
+    "approach": "aggressively friendly",
+    "offerExpiresInMinutes": 15,
+    "relocationRequired": true,
+    "interviewRounds": 1,
+    "acceptedAnswers": [
+      "yes",
+      "of course",
+      "do I have a choice?"
+    ]
+  },
+  "toonSafety": {},
+  "appUsage": {
+    "channel": "#welcome-to-cypress-creek",
+    "costCenter": "GX-TAL-001",
+    "members": 64,
+    "teamBuilding": {
+      "gifQuotaPerDay": 50,
+      "icebreaker": "Two truths and a doomsday device."
+    }
+  }
+}

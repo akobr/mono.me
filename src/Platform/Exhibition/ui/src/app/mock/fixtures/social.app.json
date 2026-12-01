@@ -1,0 +1,53 @@
+{
+  "app": "social",
+  "solution": {
+    "key": "rst.social",
+    "title": "Social",
+    "description": "**Enterprise Social Network (ESN).** Internal messaging and collaboration software (channels, direct messages, presence and announcements) that keeps the people of a company talking to each other instead of to their inboxes.",
+    "values": {
+      "acronym": "ESN",
+      "fullName": "Enterprise Social Network",
+      "productOwner": "Kat Channels"
+    }
+  },
+  "stage": {
+    "organization": "fourth-wall",
+    "project": "toons-and-tyrants",
+    "view": "stage"
+  },
+  "refresh": {
+    "live": false,
+    "liveConfigurationSeconds": 3,
+    "idleConfigurationSeconds": 30
+  },
+  "choices": {
+    "messages": [
+      {
+        "id": "cookies",
+        "text": "Good morning, Cypress Creek! There are fresh cookies in the kitchen. Take two.",
+        "rude": false
+      },
+      {
+        "id": "hammock",
+        "text": "Has anyone seen my hammock? It was next to the reactor before the test launch.",
+        "rude": false
+      },
+      {
+        "id": "cupholders",
+        "text": "Friendly reminder: the doomsday device has three cupholders. The spec says four.",
+        "rude": false
+      },
+      {
+        "id": "submarine",
+        "text": "Which nincompoop parked a submarine in my spot again?",
+        "rude": true
+      },
+      {
+        "id": "monologue",
+        "text": "Before the stand-up, a few words. People said you cannot run a global empire from a volcano. They said the monorail was a toy and the hammocks were a phase. Look around. The monorail is on time, the hammocks are full, and the United Nations has 72 hours to answer. So thank you, all of you. Now, who wants to see the new launch button? It is a very friendly red.",
+        "rude": false
+      }
+    ]
+  },
+  "now": "2026-12-01T10:00:00Z"
+}
