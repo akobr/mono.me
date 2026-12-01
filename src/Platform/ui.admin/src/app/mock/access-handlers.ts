@@ -17,7 +17,7 @@ import type {
   SharedCertificate,
   SharedCertificateCreate,
 } from '@42for.net/2splatform.sdk'
-import { MachineScope, roleRank } from '@42for.net/2splatform.sdk'
+import { agreementVersionsOutdatedCode, MachineScope, roleRank } from '@42for.net/2splatform.sdk'
 import {
   accessAuditActions,
   accessAuditPageSize,
@@ -34,6 +34,7 @@ import {
   recordAccessAudit,
   recordAccessChange,
 } from './access-audit'
+import { acceptanceOf, invalidVersionsMessage, isCurrent, outdatedMessage, readAgreementVersions } from './agreements'
 import { mockDirectory, type MockDb, type MockExhibition } from './db'
 import {
   certificateResetNotSupportedMessage,
@@ -87,7 +88,8 @@ function syncAccount(db: MockDb) {
 
 /**
  * Makes the user a member of the access point with at least the role, never with a lower one, and gives them an account
- * when they have none: what accepting an invitation and joining the exhibition do.
+ * when they have none: what accepting an invitation and joining the exhibition do. An account it creates has accepted
+ * no agreements (424-279): the exhibition creates its own first, with them.
  */
 function joinAccessPoint(db: MockDb, point: AccessPoint, role: AccountRole, detail?: string): Account {
   const current = point.AccessMap?.[db.user.id]
@@ -102,7 +104,7 @@ function joinAccessPoint(db: MockDb, point: AccessPoint, role: AccountRole, deta
       Detail: detail,
     })
   }
-  db.account ??= { Id: db.user.id, UserName: db.user.email, Name: db.user.name, AccessMap: {} }
+  db.account ??= { Id: db.user.id, UserName: db.user.email, Name: db.user.name, AccessMap: {}, Agreements: [] }
   syncAccount(db)
   return db.account
 }
@@ -381,7 +383,9 @@ export const accessManagementHandlers: HttpHandler[] = [
         Items: page,
         Count: page.length,
         ContinuationToken:
-          older.length > accessAuditPageSize && last ? btoa(JSON.stringify([last.Time ?? '', last.Id ?? ''])) : undefined,
+          older.length > accessAuditPageSize && last
+            ? btoa(JSON.stringify([last.Time ?? '', last.Id ?? '']))
+            : undefined,
       })
     }),
   ),
@@ -608,14 +612,33 @@ export const accessManagementHandlers: HttpHandler[] = [
   ),
 
   // The role and the project never come from the request: the user becomes a Reader of the exhibition project, with no
-  // role in its organization.
+  // role in its organization. The optional body is the versions of the agreements (424-279), which count only when the
+  // join creates the account: an account that exists accepts nothing by joining.
   http.post(
     `${api}/access/exhibition/join`,
-    withDb((db) => {
+    withDb(async (db, { request }) => {
       const found = exhibitionOf(db)
-      return found
-        ? HttpResponse.json(joinAccessPoint(db, found.point, 'Reader'))
-        : new HttpResponse(null, { status: 404 })
+      if (!found) {
+        return new HttpResponse(null, { status: 404 })
+      }
+      const versions = await readAgreementVersions(request)
+      if (versions === undefined) {
+        return errorResponse(400, invalidVersionsMessage)
+      }
+      if (!db.account) {
+        const agreements = db.agreements
+        if (agreements && !isCurrent(agreements, versions)) {
+          return errorResponse(409, outdatedMessage(agreements), agreementVersionsOutdatedCode)
+        }
+        db.account = {
+          Id: db.user.id,
+          UserName: db.user.email,
+          Name: db.user.name,
+          AccessMap: {},
+          Agreements: agreements ? [acceptanceOf(agreements, 'Exhibition')] : [],
+        }
+      }
+      return HttpResponse.json(joinAccessPoint(db, found.point, 'Reader'))
     }),
   ),
 

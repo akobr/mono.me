@@ -5,6 +5,7 @@ import type {
   AccountRole,
   Annotation,
   AnnotationAuditEntry,
+  CurrentAgreements,
   FederatedIssuer,
   Invitation,
   KeyValueAuditEvent,
@@ -15,6 +16,7 @@ import type {
   View,
 } from '@42for.net/2splatform.sdk'
 import type { KeyValueScopeStore } from './key-values'
+import { mockAgreements, seededAgreements } from './agreements'
 import { generateAnnotations, type ScopeSeed } from './annotations'
 import { showcaseScope } from './showcase'
 import { peopleDirectory } from './showcase/people'
@@ -55,6 +57,8 @@ export interface MockDb {
   accessPoints: Record<string, AccessPoint>
   /** The exhibition of the deployment; the showcase has none, and null turns it off. */
   exhibition?: MockExhibition | null
+  /** The agreements the deployment asks every account to accept (424-279); null asks for none. */
+  agreements?: CurrentAgreements | null
   /** Registered views per project key ("org.project"). */
   views: Record<string, View[]>
   /** Changed annotations per scope ("org/project/view"). */
@@ -86,8 +90,9 @@ export type MockScenario = 'default' | 'new-user' | 'invited' | 'large' | 'showc
 /** The datasets; build/mock-dataset.ts repeats the list for `npm run dev:mock` (a unit test keeps them equal). */
 export const scenarios: MockScenario[] = ['default', 'new-user', 'invited', 'large', 'showcase']
 // Versioned with the shape of the data, so a tab opened before a change starts from the new seed (2: the Scopes of
-// machines, 424-79; 3: the exhibition, 424-267).
-export const storageKey = '2s-admin:mock-db:3'
+// machines, 424-79; 3: the exhibition, 424-267; 4: the agreements and the account's acceptance of them, 424-279, without
+// which the stored account would be asked to accept them).
+export const storageKey = '2s-admin:mock-db:4'
 const scenarioKey = '2s-admin:mock-scenario'
 /** The dataset the build was started with when the session last started (VITE_MOCK_DATASET). */
 const launchKey = '2s-admin:mock-launch'
@@ -195,7 +200,14 @@ export function createSeed(scenario: MockScenario): MockDb {
   return {
     scenario,
     user: mockUser,
-    account: { Id: id, UserName: mockUser.email, Name: mockUser.name, AccessMap: accessMap },
+    account: {
+      Id: id,
+      UserName: mockUser.email,
+      Name: mockUser.name,
+      AccessMap: accessMap,
+      Agreements: seededAgreements(new Date(Date.now() - 40 * 86_400_000).toISOString()),
+    },
+    agreements: mockAgreements(),
     accessPoints: {
       acme: accessPoint('acme', { [id]: 'Owner', user_01MOCKGRACE: 'Administrator' }),
       // Both acme projects let machines federate with GitHub Actions (424-46); the user administers billing and

@@ -1,5 +1,6 @@
 import type { HttpHandler } from 'msw'
 import { accessManagementHandlers } from './access-handlers'
+import { agreementHandlers } from './agreement-handlers'
 import { annotationHandlers } from './annotation-handlers'
 import { configurationHandlers } from './configuration-handlers'
 import { keyValueHandlers } from './key-value-handlers'
@@ -11,6 +12,7 @@ import { templateSchemaHandlers } from './template-schema-handlers'
 /** Every hand-written mock handler, in matching order (before the generated Faker handlers). */
 export const mockHandlers: HttpHandler[] = [
   ...accessHandlers,
+  ...agreementHandlers,
   ...accessManagementHandlers,
   ...projectSettingsHandlers,
   ...viewHandlers,

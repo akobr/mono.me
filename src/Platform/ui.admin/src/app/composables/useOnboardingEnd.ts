@@ -3,6 +3,7 @@ import { useRouter } from 'vue-router'
 import {
   createAccount,
   getAccount,
+  isAgreementVersionsOutdated,
   isNotFound,
   joinExhibition,
   type Account,
@@ -10,6 +11,7 @@ import {
 } from '@42for.net/2splatform.sdk'
 import type { OrganizationForm } from '@/forms/names.schema'
 import { useSessionStore } from '@/stores/session'
+import { versionsOf } from '@/utils/agreements'
 import { projectPath } from '@/utils/memberships'
 import { onboardingTexts as texts } from '@/utils/onboarding'
 
@@ -19,7 +21,8 @@ export type OnboardingEndState = 'idle' | 'working' | 'joinFailed'
 /**
  * The end of the onboarding wizard (424-267, spec 3.6): an own organization, an own organization with the exhibition,
  * or the exhibition only. The account that the API answers stays here until the wizard leaves: an account in the
- * session makes the auth guard send every further navigation of /onboarding to "/".
+ * session makes the auth guard send every further navigation of /onboarding to "/". Both ways to end accept the
+ * agreements the page shows (424-279): they send their versions, and wait until the session has loaded them.
  */
 export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
   const router = useRouter()
@@ -38,10 +41,28 @@ export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
    * may exist, and createAccount would refuse it. Until the button settles it, the form creates nothing.
    */
   const accountUnknown = ref(false)
+  /** The API refused the versions of the agreements the page showed: they changed since it loaded them (424-279). */
+  const agreementsChanged = ref(false)
 
   let account: Account | undefined
   /** The project the user created, when they did. */
   let ownPath: string | undefined
+
+  /** The agreements are known: loaded, or the deployment asks for none. */
+  const agreementsKnown = () => session.agreementsStatus === 'ready' || session.agreementsStatus === 'none'
+  /** The versions of the agreements the page shows; none for a deployment that asks for none. */
+  const versions = () => versionsOf(session.agreements)
+
+  /**
+   * The versions the page showed are no longer the current ones, so no account was created: the page shows the new
+   * ones, the form keeps its values, and the user tries again. Never thrown: the form shows every 409 as an existing
+   * organization.
+   */
+  async function agreementsOutdated(): Promise<void> {
+    await session.loadAgreements(true)
+    agreementsChanged.value = true
+    state.value = 'idle'
+  }
 
   /** The session gets the account immediately before the navigation that leaves the wizard, and only here. */
   async function leave(path: string, joined?: Exhibition): Promise<void> {
@@ -78,7 +99,8 @@ export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
   /** The join of a user who has an account by now. Its failure is never thrown: it belongs to the page, not the form. */
   async function join(target: Exhibition): Promise<void> {
     try {
-      account = await joinExhibition()
+      // The account exists by now, so the API records nothing for the versions.
+      account = await joinExhibition(versions())
     } catch (error) {
       if (isNotFound(error)) {
         // The deployment stopped offering the exhibition since the wizard loaded it: Try again could never work, so the
@@ -98,24 +120,30 @@ export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
 
   /**
    * The submit of the organization form. createAccount comes first: the join would create a bare account, and
-   * createAccount refuses an existing one. Its failure is thrown for the form to show.
+   * createAccount refuses an existing one. Its failure is thrown for the form to show, but for agreements that changed.
    */
   async function createOrganization(values: OrganizationForm, withExhibition: boolean): Promise<void> {
-    if (state.value !== 'idle' || accountUnknown.value) {
+    if (state.value !== 'idle' || accountUnknown.value || !agreementsKnown()) {
       return
     }
 
     const target = withExhibition ? exhibition() : undefined
     state.value = 'working'
     exhibitionOnlyError.value = undefined
+    agreementsChanged.value = false
 
     try {
       account = await createAccount({
         Organization: values.organization,
         Project: values.project,
         ProjectDescription: values.description?.trim() || undefined,
+        ...versions(),
       })
     } catch (error) {
+      if (isAgreementVersionsOutdated(error)) {
+        await agreementsOutdated()
+        return
+      }
       state.value = 'idle'
       throw error
     }
@@ -127,16 +155,22 @@ export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
   /** "Continue with the exhibition only": the join creates the account. */
   async function joinOnly(): Promise<void> {
     const target = exhibition()
-    if (state.value !== 'idle' || !target) {
+    if (state.value !== 'idle' || !target || !agreementsKnown()) {
       return
     }
 
     state.value = 'working'
     exhibitionOnlyError.value = undefined
+    agreementsChanged.value = false
 
     try {
-      account = await joinExhibition()
+      account = await joinExhibition(versions())
     } catch (error) {
+      // Refused before the account was created: there is no account to look for.
+      if (isAgreementVersionsOutdated(error)) {
+        await agreementsOutdated()
+        return
+      }
       // The API creates the account before it joins. With an account the form could create nothing any more
       // (createAccount refuses it), so the wizard goes on from joinFailed; without one the button tries again. Only a
       // 404 says there is none: after any other failure of the read the account is unknown, and the form waits.
@@ -188,6 +222,7 @@ export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
     exhibitionOnlyError,
     retrying,
     accountUnknown,
+    agreementsChanged,
     createOrganization,
     joinOnly,
     retryJoin,

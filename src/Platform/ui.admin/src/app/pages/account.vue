@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useColorMode } from '@vueuse/core'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useSessionStore } from '@/stores/session'
+import { acceptanceLines, agreementsCardTexts } from '@/utils/agreements'
 import { dateFormatItems, isDateFormat } from '@/utils/dates'
 import { groupMemberships } from '@/utils/memberships'
 import { resolveTypeAppearances, type TypeAppearances } from '@/utils/type-appearance'
@@ -24,6 +25,11 @@ const memberships = computed(() =>
     })),
   ]),
 )
+
+// Every acceptance of the agreements, newest first (424-279). The card shows when there is one, or when the deployment
+// asks for agreements and the account has none yet.
+const acceptances = computed(() => (session.account?.Agreements ?? []).toReversed().map(acceptanceLines))
+const showAgreements = computed(() => acceptances.value.length > 0 || session.agreementsStatus === 'ready')
 
 // Personal names, colors and icons of the annotation types (424-13), in every project. The account page has no
 // project, so the editor shows the built-in values under the empty fields.
@@ -114,6 +120,21 @@ const densities = [
               </RouterLink>
             </li>
             <li v-if="memberships.length === 0" class="px-4 py-3 text-sm text-muted">No memberships.</li>
+          </ul>
+        </UCard>
+
+        <UCard v-if="showAgreements" :ui="{ body: 'p-0 sm:p-0' }">
+          <template #header>
+            <h2 class="font-semibold">{{ agreementsCardTexts.heading }}</h2>
+          </template>
+          <ul class="divide-y divide-default">
+            <li v-for="(acceptance, index) in acceptances" :key="index" class="space-y-0.5 px-4 py-2.5 text-sm">
+              <p>{{ acceptance.documents }}</p>
+              <p class="text-xs text-muted">{{ acceptance.when }}</p>
+            </li>
+            <li v-if="acceptances.length === 0" class="px-4 py-3 text-sm text-muted">
+              {{ agreementsCardTexts.none }}
+            </li>
           </ul>
         </UCard>
 

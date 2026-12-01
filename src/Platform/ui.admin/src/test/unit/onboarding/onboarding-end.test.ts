@@ -6,12 +6,13 @@ import { useToast } from '@nuxt/ui/composables'
 import type { Exhibition } from '@42for.net/2splatform.sdk'
 import { useOnboardingEnd } from '@/composables/useOnboardingEnd'
 import { mockHandlers } from '@/mock/all-handlers'
-import { resetDb } from '@/mock/db'
+import { loadDb, resetDb, saveDb } from '@/mock/db'
 import { useSessionStore } from '@/stores/session'
 import { mountScreen } from '../../helpers'
 
 // The end of the onboarding wizard as the organization form sees it (424-267, spec 3.6). The form maps every 409 of its
-// submit to "This organization already exists…", so only a failed createAccount may reach it: a failed join must not.
+// submit to "This organization already exists…", so only a failed createAccount may reach it: a failed join must not,
+// and neither may the refusal of agreements that changed since the page loaded them (424-279).
 
 const server = setupServer(...mockHandlers)
 const requests: string[] = []
@@ -39,8 +40,34 @@ const exhibition: Exhibition = { Organization: 'exhibition', Project: 'exhibitio
 const values = { organization: 'globex', project: 'portal', description: '' }
 const conflict = () =>
   HttpResponse.json({ Message: 'The access point changed meanwhile.', ErrorCode: 'Conflict' }, { status: 409 })
+const accountUrl = '*/api/v1/access/account'
+const joinUrl = '*/api/v1/access/exhibition/join'
+const agreed = { CustomerLicenseVersion: '0.1', DataProcessingVersion: '0.1' }
 
-async function mountEnd() {
+/** The bodies of the POSTs to the URL (null without one); the mock answers them as before. */
+function bodiesOf(url: string) {
+  const bodies: unknown[] = []
+  server.use(
+    http.post(url, async ({ request }) => {
+      const text = await request.clone().text()
+      bodies.push(text ? JSON.parse(text) : null)
+    }),
+  )
+  return bodies
+}
+
+/** The deployment publishes new versions after the page loaded the agreements. */
+function publish(customerLicense: string, dataProcessing: string) {
+  const db = loadDb()
+  db.agreements = {
+    CustomerLicense: { ...db.agreements!.CustomerLicense, Version: customerLicense },
+    DataProcessing: { ...db.agreements!.DataProcessing, Version: dataProcessing },
+  }
+  saveDb(db)
+}
+
+/** The composable as the page has it: the guard loaded the agreements (`load: false` leaves them unknown). */
+async function mountEnd(load = true) {
   let end!: ReturnType<typeof useOnboardingEnd>
   const Host = {
     setup() {
@@ -50,7 +77,12 @@ async function mountEnd() {
   }
   const view = await mountScreen(Host, {}, { path: '/onboarding', account: null })
   mounted.push(view)
-  return { end, router: view.router, session: useSessionStore() }
+  const session = useSessionStore()
+  if (load) {
+    await session.loadAgreements()
+    requests.length = 0
+  }
+  return { end, router: view.router, session }
 }
 
 describe('useOnboardingEnd', () => {
@@ -121,5 +153,92 @@ describe('useOnboardingEnd', () => {
     await end.joinOnly()
     expect(requests).toEqual([])
     expect(end.state.value).toBe('joinFailed')
+  })
+
+  it('sends the versions of the agreements the page shows with createAccount and with the join', async () => {
+    const accounts = bodiesOf(accountUrl)
+    const joins = bodiesOf(joinUrl)
+    const { end } = await mountEnd()
+
+    await end.createOrganization(values, true)
+
+    expect(accounts).toEqual([{ Organization: 'globex', Project: 'portal', ...agreed }])
+    // The account exists by then, and the API records nothing for them; they go along anyway.
+    expect(joins).toEqual([agreed])
+    expect(loadDb().account?.Agreements).toEqual([{ ...agreed, AcceptedAt: expect.any(String), Path: 'Organization' }])
+  })
+
+  it('sends the versions with the join of the exhibition only, which records them', async () => {
+    const joins = bodiesOf(joinUrl)
+    const { end } = await mountEnd()
+
+    await end.joinOnly()
+
+    expect(joins).toEqual([agreed])
+    expect(loadDb().account?.Agreements).toEqual([{ ...agreed, AcceptedAt: expect.any(String), Path: 'Exhibition' }])
+  })
+
+  it('sends no versions, and no body with the join, for a deployment that asks for none', async () => {
+    const db = loadDb()
+    db.agreements = null
+    saveDb(db)
+    const accounts = bodiesOf(accountUrl)
+    const joins = bodiesOf(joinUrl)
+    const { end, session } = await mountEnd()
+    expect(session.agreementsStatus).toBe('none')
+
+    await end.createOrganization(values, true)
+
+    expect(accounts).toEqual([{ Organization: 'globex', Project: 'portal' }])
+    expect(joins).toEqual([null])
+    expect(loadDb().account?.Agreements).toEqual([])
+  })
+
+  it('reloads changed agreements, keeps the form idle and throws nothing for it to show as its own', async () => {
+    const { end, router, session } = await mountEnd()
+    publish('0.2', '0.1')
+
+    await expect(end.createOrganization(values, true)).resolves.toBeUndefined()
+
+    expect(end.agreementsChanged.value).toBe(true)
+    expect(end.state.value).toBe('idle')
+    // The refusal created nothing, so nothing is joined or read.
+    expect(requests).toEqual(['POST /access/account', 'GET /access/agreements'])
+    expect(session.agreements?.CustomerLicense.Version).toBe('0.2')
+    expect(loadDb().account).toBeNull()
+    expect(router.currentRoute.value.path).toBe('/onboarding')
+
+    // The next try sends the new versions, and the message goes.
+    const accounts = bodiesOf(accountUrl)
+    await end.createOrganization(values, false)
+    expect(end.agreementsChanged.value).toBe(false)
+    expect(accounts).toEqual([
+      { Organization: 'globex', Project: 'portal', CustomerLicenseVersion: '0.2', DataProcessingVersion: '0.1' },
+    ])
+    expect(router.currentRoute.value.path).toBe('/globex/portal/default/annotations')
+  })
+
+  it('reloads changed agreements after the join of the exhibition only, without asking for the account', async () => {
+    const { end, session } = await mountEnd()
+    publish('0.1', '0.2')
+
+    await end.joinOnly()
+
+    expect(end.agreementsChanged.value).toBe(true)
+    expect(end.state.value).toBe('idle')
+    expect(end.exhibitionOnlyError.value).toBeUndefined()
+    expect(end.accountUnknown.value).toBe(false)
+    expect(requests).toEqual(['POST /access/exhibition/join', 'GET /access/agreements'])
+    expect(session.agreements?.DataProcessing.Version).toBe('0.2')
+  })
+
+  it('creates nothing until the agreements are known', async () => {
+    const { end } = await mountEnd(false)
+
+    await end.createOrganization(values, true)
+    await end.joinOnly()
+
+    expect(requests).toEqual([])
+    expect(end.state.value).toBe('idle')
   })
 })
