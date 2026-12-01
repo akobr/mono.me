@@ -1,0 +1,819 @@
+{
+  "stage": {
+    "organization": "fourth-wall",
+    "project": "toons-and-tyrants",
+    "view": "stage"
+  },
+  "scenarios": [
+    {
+      "id": "kaboom",
+      "title": "Rename the tickets",
+      "teaser": "BOOM is fine. KABOOM is better.",
+      "story": "BoomDesk numbers its tickets with the prefix that its Application sets. Both Departments of Acme Corp that use BoomDesk inherit the configuration of that Application. Change the prefix there and every new ticket of both follows, with nothing deployed. LairForce CRM is another Application, so it keeps its own prefix.",
+      "level": "Application",
+      "summary": "One value on the Application; both Departments inherit it.",
+      "holdSeconds": 60,
+      "available": true,
+      "unavailable": null,
+      "steps": [
+        {
+          "id": "prefix",
+          "title": "Change the prefix on the Application",
+          "explain": "One JSON Patch on the configuration of usg.acme.crm: it replaces /crm/tickets/prefix. Both Departments of Acme Corp inherit the value, and the number format that the Solution defines is built from it on every resolved read.",
+          "outcome": "Accepted",
+          "apply": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/usg.acme.crm",
+            "contentType": "application/json-patch+json",
+            "body": [
+              {
+                "op": "replace",
+                "path": "/crm/tickets/prefix",
+                "value": "KABOOM"
+              }
+            ]
+          },
+          "restore": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/usg.acme.crm",
+            "contentType": "application/json-patch+json",
+            "body": [
+              {
+                "op": "replace",
+                "path": "/crm/tickets/prefix",
+                "value": "BOOM"
+              }
+            ]
+          },
+          "effects": [
+            {
+              "app": "crm",
+              "tenants": [
+                "exe.acme.crm.rocket-skates",
+                "exe.acme.crm.tunnel-painting"
+              ],
+              "baseline": {
+                "tickets.prefix": "BOOM",
+                "tickets.numberFormat": "BOOM-000000"
+              },
+              "expect": {
+                "tickets.prefix": "KABOOM",
+                "tickets.numberFormat": "KABOOM-000000"
+              },
+              "unchanged": [
+                "exe.globex.crm.talent-acquisition"
+              ],
+              "note": "Create a ticket in either Department: its number starts with KABOOM. LairForce CRM keeps its own prefix."
+            }
+          ]
+        }
+      ],
+      "admin": [
+        {
+          "label": "Compare the stage with default",
+          "path": "modeling/compare?key=usg.acme.crm&to=default"
+        },
+        {
+          "label": "How the configuration of BoomDesk is composed",
+          "path": "configurations/usg.acme.crm/effective?show=composition"
+        }
+      ]
+    },
+    {
+      "id": "slow-skates",
+      "title": "Slow down the skates",
+      "teaser": "900 km/h. Practically parked.",
+      "story": "BoomDesk for Rocket Skates stores no ticket priority. It stores a JSON Logic rule that reads the top speed from the annotation of the Department: above 1000 km/h, every ticket is critical. Lower the speed on the annotation and the rule answers high, although no configuration was written.",
+      "level": "Department",
+      "summary": "One value on the annotation of a Department; a rule in one AppUsage reads it through a binding.",
+      "holdSeconds": 60,
+      "available": true,
+      "unavailable": null,
+      "steps": [
+        {
+          "id": "top-speed",
+          "title": "Lower the top speed on the Department",
+          "explain": "One merge patch on the annotation cnt.acme.rocket-skates: it sets the value topSpeedKmh to 900. The rule in the configuration of exe.acme.crm.rocket-skates reads that value with @annotation on every resolved read, and 900 is not above 1000.",
+          "outcome": "Accepted",
+          "apply": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/annotations/cnt.acme.rocket-skates",
+            "contentType": "application/merge-patch+json",
+            "body": {
+              "Values": {
+                "topSpeedKmh": 900
+              }
+            }
+          },
+          "restore": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/annotations/cnt.acme.rocket-skates",
+            "contentType": "application/merge-patch+json",
+            "body": {
+              "Values": {
+                "topSpeedKmh": 1200
+              }
+            }
+          },
+          "effects": [
+            {
+              "app": "crm",
+              "tenants": [
+                "exe.acme.crm.rocket-skates"
+              ],
+              "baseline": {
+                "tickets.priority": "critical"
+              },
+              "expect": {
+                "tickets.priority": "high"
+              },
+              "unchanged": [
+                "exe.acme.crm.tunnel-painting",
+                "exe.globex.crm.talent-acquisition"
+              ],
+              "note": "Create a ticket for Rocket Skates: its priority is high, not critical. The other two tenants have no such rule and keep the default."
+            }
+          ]
+        }
+      ],
+      "admin": [
+        {
+          "label": "The annotation of Rocket Skates in the stage",
+          "path": "annotations/cnt.acme.rocket-skates"
+        },
+        {
+          "label": "Compare the annotation with default",
+          "path": "modeling/compare/selection?kind=annotations&to=default&key=cnt.acme.rocket-skates"
+        },
+        {
+          "label": "The rule that reads the speed",
+          "path": "configurations/exe.acme.crm.rocket-skates"
+        }
+      ]
+    },
+    {
+      "id": "contract-over",
+      "title": "End the contract",
+      "teaser": "Rocket Skates stops paying. BoomDesk stops answering.",
+      "story": "An AppUsage is an annotation with a lifecycle: it is active, disabled, scheduled or expired, and an application can ask which. Disable BoomDesk for Rocket Skates and the application refuses to work for that Department, while its configuration stays as it is. Tunnel Painting keeps filing tickets.",
+      "level": "AppUsage",
+      "summary": "One flag on the annotation of one AppUsage; only that tenant stops.",
+      "holdSeconds": 45,
+      "available": true,
+      "unavailable": null,
+      "steps": [
+        {
+          "id": "disable",
+          "title": "Disable the AppUsage",
+          "explain": "One merge patch on the annotation exe.acme.crm.rocket-skates: it sets IsDisabled to true. The status of the AppUsage turns from Active to Disabled. Its configuration is not written and still resolves.",
+          "outcome": "Accepted",
+          "apply": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/annotations/exe.acme.crm.rocket-skates",
+            "contentType": "application/merge-patch+json",
+            "body": {
+              "IsDisabled": true
+            }
+          },
+          "restore": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/annotations/exe.acme.crm.rocket-skates",
+            "contentType": "application/merge-patch+json",
+            "body": {
+              "IsDisabled": false
+            }
+          },
+          "effects": [
+            {
+              "app": "crm",
+              "tenants": [
+                "exe.acme.crm.rocket-skates"
+              ],
+              "baseline": {
+                "status": "Active"
+              },
+              "expect": {
+                "status": "Disabled"
+              },
+              "unchanged": [
+                "exe.acme.crm.tunnel-painting",
+                "exe.globex.crm.talent-acquisition"
+              ],
+              "note": "Rocket Skates shows Disabled in place of its actions, and BoomDesk takes no ticket for it. The other two tenants work as before."
+            }
+          ]
+        }
+      ],
+      "admin": [
+        {
+          "label": "The annotation of BoomDesk for Rocket Skates in the stage",
+          "path": "annotations/exe.acme.crm.rocket-skates"
+        },
+        {
+          "label": "Compare the annotation with default",
+          "path": "modeling/compare/selection?kind=annotations&to=default&key=exe.acme.crm.rocket-skates"
+        }
+      ]
+    },
+    {
+      "id": "hang-time",
+      "title": "Let the anvil hang",
+      "teaser": "Three seconds is a pause. Eight is suspense.",
+      "story": "At Acme Corp, gravity waits before it acts, and Anvil Logistics says for how long. The GravitySuspensionWorker there stores no hang time of its own: its JobInstance binds to the delay in the configuration that it inherits. Change the delay on the Department and the JobInstance, two levels below, follows.",
+      "level": "Department",
+      "summary": "One value on the Department; its AppUsage inherits it, and the JobInstance below reads it with @config.",
+      "holdSeconds": 90,
+      "available": true,
+      "unavailable": null,
+      "steps": [
+        {
+          "id": "delay",
+          "title": "Raise the gravity delay on the Department",
+          "explain": "One JSON Patch on the configuration of cnt.acme.anvil-logistics: it replaces /physics/gravityDelayMs. The AppUsage of LooneyCAD inherits the value, and the JobInstance of the GravitySuspensionWorker binds its hang time to it with @config, read from its own effective configuration.",
+          "outcome": "Accepted",
+          "apply": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/cnt.acme.anvil-logistics",
+            "contentType": "application/json-patch+json",
+            "body": [
+              {
+                "op": "replace",
+                "path": "/physics/gravityDelayMs",
+                "value": 8000
+              }
+            ]
+          },
+          "restore": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/cnt.acme.anvil-logistics",
+            "contentType": "application/json-patch+json",
+            "body": [
+              {
+                "op": "replace",
+                "path": "/physics/gravityDelayMs",
+                "value": 3000
+              }
+            ]
+          },
+          "effects": [
+            {
+              "app": "cad",
+              "tenants": [
+                "exe.acme.cad.anvil-logistics"
+              ],
+              "baseline": {
+                "physics.gravityDelayMs": 3000,
+                "job.suspend.hangTimeMs": 3000
+              },
+              "expect": {
+                "physics.gravityDelayMs": 8000,
+                "job.suspend.hangTimeMs": 8000
+              },
+              "unchanged": [],
+              "note": "Drop an anvil off the ledge: it hangs for eight seconds before the worker lets go. Then it drifts off, because gravity is still zero."
+            }
+          ]
+        }
+      ],
+      "admin": [
+        {
+          "label": "Compare the stage with default",
+          "path": "modeling/compare?key=cnt.acme.anvil-logistics&to=default"
+        },
+        {
+          "label": "How the configuration of Anvil Logistics is composed",
+          "path": "configurations/cnt.acme.anvil-logistics/effective?show=composition"
+        },
+        {
+          "label": "The JobInstance, resolved",
+          "path": "configurations/uxe.acme.cad.anvil-logistics.gravity-suspension-worker/resolved"
+        }
+      ]
+    },
+    {
+      "id": "gravity-on",
+      "title": "Turn gravity on",
+      "teaser": "Gravity is a setting. LooneyCAD had it at zero.",
+      "story": "CAD, the Solution, simulates with a gravity of 9.81. LooneyCAD, the Application of Acme Corp, replaces that with 0, which is why a part dropped off a ledge drifts away. Put 9.81 on the Application and its AppUsage inherits the laws of physics.",
+      "level": "Application",
+      "summary": "One value on the Application, where it overrides the Solution; the AppUsage inherits it.",
+      "holdSeconds": 60,
+      "available": true,
+      "unavailable": null,
+      "steps": [
+        {
+          "id": "gravity",
+          "title": "Set the gravity on the Application",
+          "explain": "One JSON Patch on the configuration of usg.acme.cad: it replaces /cad/simulation/gravity. The Application had replaced the 9.81 of the Solution with 0. Now it says 9.81 itself, and the AppUsage in Anvil Logistics inherits it.",
+          "outcome": "Accepted",
+          "apply": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/usg.acme.cad",
+            "contentType": "application/json-patch+json",
+            "body": [
+              {
+                "op": "replace",
+                "path": "/cad/simulation/gravity",
+                "value": 9.81
+              }
+            ]
+          },
+          "restore": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/usg.acme.cad",
+            "contentType": "application/json-patch+json",
+            "body": [
+              {
+                "op": "replace",
+                "path": "/cad/simulation/gravity",
+                "value": 0
+              }
+            ]
+          },
+          "effects": [
+            {
+              "app": "cad",
+              "tenants": [
+                "exe.acme.cad.anvil-logistics"
+              ],
+              "baseline": {
+                "simulation.gravity": 0
+              },
+              "expect": {
+                "simulation.gravity": 9.81
+              },
+              "unchanged": [],
+              "note": "Drop a part off the ledge: it falls. Before, it drifted off."
+            }
+          ]
+        }
+      ],
+      "admin": [
+        {
+          "label": "Compare the stage with default",
+          "path": "modeling/compare?key=usg.acme.cad&to=default"
+        },
+        {
+          "label": "How the configuration of LooneyCAD is composed",
+          "path": "configurations/usg.acme.cad/effective?show=composition"
+        }
+      ]
+    },
+    {
+      "id": "nine-lives",
+      "title": "Cut the nine lives",
+      "teaser": "Ten lives are refused. Three are a budget cut.",
+      "story": "ToonDayHR gives every employee nine lives, and the schema of its Application allows no more. First the scenario asks for ten, and the platform refuses the write before anything is stored. Then it asks for three, which the schema allows, and every Department that uses ToonDayHR inherits the cut.",
+      "level": "Application",
+      "summary": "Two writes to the Application: its schema refuses the first, and three Departments inherit the second.",
+      "holdSeconds": 60,
+      "available": true,
+      "unavailable": null,
+      "steps": [
+        {
+          "id": "ten-lives",
+          "title": "Ask for ten lives",
+          "explain": "One JSON Patch on the configuration of usg.acme.hr: it replaces /hr/survivalTracking/livesPerEmployee with 10. The schema of the Application allows at most 9, so the platform answers 409 and stores nothing.",
+          "outcome": "Refused",
+          "apply": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/usg.acme.hr",
+            "contentType": "application/json-patch+json",
+            "body": [
+              {
+                "op": "replace",
+                "path": "/hr/survivalTracking/livesPerEmployee",
+                "value": 10
+              }
+            ]
+          },
+          "restore": null,
+          "effects": []
+        },
+        {
+          "id": "three-lives",
+          "title": "Settle for three",
+          "explain": "The same JSON Patch on the configuration of usg.acme.hr, now with 3: it replaces /hr/survivalTracking/livesPerEmployee with a value that the schema allows. The platform stores a new version, and the three Departments of Acme Corp that use ToonDayHR inherit the value.",
+          "outcome": "Accepted",
+          "apply": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/usg.acme.hr",
+            "contentType": "application/json-patch+json",
+            "body": [
+              {
+                "op": "replace",
+                "path": "/hr/survivalTracking/livesPerEmployee",
+                "value": 3
+              }
+            ]
+          },
+          "restore": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/usg.acme.hr",
+            "contentType": "application/json-patch+json",
+            "body": [
+              {
+                "op": "replace",
+                "path": "/hr/survivalTracking/livesPerEmployee",
+                "value": 9
+              }
+            ]
+          },
+          "effects": [
+            {
+              "app": "hr",
+              "tenants": [
+                "exe.acme.hr.anvil-logistics",
+                "exe.acme.hr.rocket-skates",
+                "exe.acme.hr.tunnel-painting"
+              ],
+              "baseline": {
+                "survival.livesPerEmployee": 9
+              },
+              "expect": {
+                "survival.livesPerEmployee": 3
+              },
+              "unchanged": [
+                "exe.globex.hr.talent-acquisition"
+              ],
+              "note": "Every employee of the three ToonDayHR Departments has three hearts, not nine. HammockHR counts no lives."
+            }
+          ]
+        }
+      ],
+      "admin": [
+        {
+          "label": "Compare the stage with default",
+          "path": "modeling/compare?key=usg.acme.hr&to=default"
+        },
+        {
+          "label": "How the configuration of ToonDayHR is composed",
+          "path": "configurations/usg.acme.hr/effective?show=composition"
+        },
+        {
+          "label": "The schema that refuses ten",
+          "path": "modeling/schemas/annotation/usg.acme.hr"
+        }
+      ]
+    },
+    {
+      "id": "more-leave",
+      "title": "Give everyone more leave",
+      "teaser": "Five more days off. Both Companies, one number.",
+      "story": "The base leave is one number on HR, the Solution, and no Application or AppUsage repeats it. They only set their own bonus days, and the total is a binding that the platform computes for the configuration being read. Raise the base on the Solution and the total grows by five in four tenants of two Applications and two Companies.",
+      "level": "Solution",
+      "summary": "One value on the Solution; every Application and AppUsage of HR inherits it, in both Companies.",
+      "holdSeconds": 45,
+      "available": true,
+      "unavailable": null,
+      "steps": [
+        {
+          "id": "base-days",
+          "title": "Raise the base leave on the Solution",
+          "explain": "One JSON Patch on the configuration of rst.hr: it replaces /hr/leave/baseDays. The total is stored once, on the Solution, as a binding of base plus bonus, and @config reads both from the configuration being resolved. So each tenant adds its own bonus days to the new base.",
+          "outcome": "Accepted",
+          "apply": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/rst.hr",
+            "contentType": "application/json-patch+json",
+            "body": [
+              {
+                "op": "replace",
+                "path": "/hr/leave/baseDays",
+                "value": 25
+              }
+            ]
+          },
+          "restore": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/rst.hr",
+            "contentType": "application/json-patch+json",
+            "body": [
+              {
+                "op": "replace",
+                "path": "/hr/leave/baseDays",
+                "value": 20
+              }
+            ]
+          },
+          "effects": [
+            {
+              "app": "hr",
+              "tenants": [
+                "exe.acme.hr.anvil-logistics"
+              ],
+              "baseline": {
+                "leave.baseDays": 20,
+                "leave.totalDays": 27
+              },
+              "expect": {
+                "leave.baseDays": 25,
+                "leave.totalDays": 32
+              },
+              "unchanged": [],
+              "note": "Anvil Logistics has 7 bonus days: its total leave goes from 27 to 32."
+            },
+            {
+              "app": "hr",
+              "tenants": [
+                "exe.acme.hr.rocket-skates"
+              ],
+              "baseline": {
+                "leave.baseDays": 20,
+                "leave.totalDays": 30
+              },
+              "expect": {
+                "leave.baseDays": 25,
+                "leave.totalDays": 35
+              },
+              "unchanged": [],
+              "note": "Rocket Skates has 10 bonus days: its total leave goes from 30 to 35."
+            },
+            {
+              "app": "hr",
+              "tenants": [
+                "exe.acme.hr.tunnel-painting"
+              ],
+              "baseline": {
+                "leave.baseDays": 20,
+                "leave.totalDays": 22
+              },
+              "expect": {
+                "leave.baseDays": 25,
+                "leave.totalDays": 27
+              },
+              "unchanged": [],
+              "note": "Tunnel Painting has 2 bonus days: its total leave goes from 22 to 27."
+            },
+            {
+              "app": "hr",
+              "tenants": [
+                "exe.globex.hr.talent-acquisition"
+              ],
+              "baseline": {
+                "leave.baseDays": 20,
+                "leave.totalDays": 35
+              },
+              "expect": {
+                "leave.baseDays": 25,
+                "leave.totalDays": 40
+              },
+              "unchanged": [],
+              "note": "HammockHR has 15 bonus days: its total leave goes from 35 to 40. Another Company and another Application, the same Solution."
+            }
+          ]
+        }
+      ],
+      "admin": [
+        {
+          "label": "Compare the stage with default",
+          "path": "modeling/compare?key=rst.hr&to=default"
+        },
+        {
+          "label": "The configuration of HR, with the binding of the total",
+          "path": "configurations/rst.hr/effective?show=composition"
+        }
+      ]
+    },
+    {
+      "id": "west-coast",
+      "title": "Move the takeover",
+      "teaser": "The East Coast can relax. The West Coast, less so.",
+      "story": "The countdown in ScorpioSlack is a JSON-e template on the Application, and the name of its target is not in the template. It is a key/value pair of the view, read through a binding whenever a configuration is resolved. Change the pair and both channels count down to another coast, with no configuration written at all.",
+      "level": "KeyValue",
+      "summary": "One public key/value pair; every configuration that binds it follows on its next resolved read.",
+      "holdSeconds": 45,
+      "available": true,
+      "unavailable": null,
+      "steps": [
+        {
+          "id": "target",
+          "title": "Set the pair to West Coast",
+          "explain": "One PUT of the public pair globex.takeover.target with a new value. The template of the countdown in usg.globex.social takes the pair into its context, so the title is built from it on every resolved read of both AppUsages.",
+          "outcome": "Accepted",
+          "apply": {
+            "method": "PUT",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/key-values/globex.takeover.target",
+            "contentType": "application/json",
+            "body": {
+              "Value": "West Coast",
+              "ContentType": "text/plain"
+            }
+          },
+          "restore": {
+            "method": "PUT",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/key-values/globex.takeover.target",
+            "contentType": "application/json",
+            "body": {
+              "Value": "East Coast",
+              "ContentType": "text/plain"
+            }
+          },
+          "effects": [
+            {
+              "app": "social",
+              "tenants": [
+                "exe.globex.social.doomsday-ux",
+                "exe.globex.social.talent-acquisition"
+              ],
+              "baseline": {
+                "countdown.title": "East Coast takeover"
+              },
+              "expect": {
+                "countdown.title": "West Coast takeover"
+              },
+              "unchanged": [],
+              "note": "The countdown of both channels reads West Coast takeover. It is still seven days away, as always."
+            }
+          ]
+        }
+      ],
+      "admin": [
+        {
+          "label": "The pair in the key/value store of the stage",
+          "path": "key-values/globex.takeover.target"
+        },
+        {
+          "label": "The template that reads the pair",
+          "path": "configurations/usg.globex.social"
+        }
+      ]
+    },
+    {
+      "id": "gif-freeze",
+      "title": "Freeze the GIFs",
+      "teaser": "No GIFs until the doomsday device ships.",
+      "story": "ScorpioSlack lets every channel set its own GIF quota, on the AppUsage, the lowest level a tenant has. Set the quota of #doomsday-device-ux to zero and only that channel loses its GIFs. Talent Acquisition keeps its 50 a day, because nothing that it inherits has changed.",
+      "level": "AppUsage",
+      "summary": "One value on one AppUsage; no other tenant inherits it.",
+      "holdSeconds": 60,
+      "available": true,
+      "unavailable": null,
+      "steps": [
+        {
+          "id": "quota",
+          "title": "Set the GIF quota to zero",
+          "explain": "One JSON Patch on the configuration of exe.globex.social.doomsday-ux: it replaces /appUsage/teamBuilding/gifQuotaPerDay. The schema for the AppUsages of ScorpioSlack allows 0 to 100, so the platform accepts zero. No other tenant inherits from this AppUsage, so the change stays in its channel.",
+          "outcome": "Accepted",
+          "apply": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/exe.globex.social.doomsday-ux",
+            "contentType": "application/json-patch+json",
+            "body": [
+              {
+                "op": "replace",
+                "path": "/appUsage/teamBuilding/gifQuotaPerDay",
+                "value": 0
+              }
+            ]
+          },
+          "restore": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/configuration/exe.globex.social.doomsday-ux",
+            "contentType": "application/json-patch+json",
+            "body": [
+              {
+                "op": "replace",
+                "path": "/appUsage/teamBuilding/gifQuotaPerDay",
+                "value": 10
+              }
+            ]
+          },
+          "effects": [
+            {
+              "app": "social",
+              "tenants": [
+                "exe.globex.social.doomsday-ux"
+              ],
+              "baseline": {
+                "gifs.quotaPerDay": 10
+              },
+              "expect": {
+                "gifs.quotaPerDay": 0
+              },
+              "unchanged": [
+                "exe.globex.social.talent-acquisition"
+              ],
+              "note": "Post a GIF in #doomsday-device-ux: ScorpioSlack refuses, because the quota is zero. #welcome-to-cypress-creek still has 50 a day."
+            }
+          ]
+        }
+      ],
+      "admin": [
+        {
+          "label": "Compare the stage with default",
+          "path": "modeling/compare?key=exe.globex.social.doomsday-ux&to=default"
+        },
+        {
+          "label": "How the configuration of the channel is composed",
+          "path": "configurations/exe.globex.social.doomsday-ux/effective?show=composition"
+        }
+      ]
+    },
+    {
+      "id": "rebrand-acme",
+      "title": "Rebrand Acme Corp",
+      "teaser": "Scorch-mark red is out. Teal is in.",
+      "story": "The brand color of Acme Corp is a value on the annotation of the Company, and the configuration of the Company binds to it. Every Application and AppUsage of Acme Corp inherits that binding, in three Solutions. Change the value once and six tenants of CAD, CRM and HR turn teal, while Globex stays purple.",
+      "level": "Company",
+      "summary": "One value on the annotation of the Company; six AppUsages in three Solutions read it through an inherited binding.",
+      "holdSeconds": 60,
+      "available": true,
+      "unavailable": null,
+      "steps": [
+        {
+          "id": "brand-color",
+          "title": "Change the brand color on the Company",
+          "explain": "One merge patch on the annotation sbt.acme: it sets the value brandColor to #0E8A7D. The configuration of the Company holds an @annotation binding to that value, and every descendant inherits the binding, not the color. So each tenant gets the new color on its next resolved read.",
+          "outcome": "Accepted",
+          "apply": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/annotations/sbt.acme",
+            "contentType": "application/merge-patch+json",
+            "body": {
+              "Values": {
+                "brandColor": "#0E8A7D"
+              }
+            }
+          },
+          "restore": {
+            "method": "PATCH",
+            "path": "/v1/fourth-wall/toons-and-tyrants/stage/annotations/sbt.acme",
+            "contentType": "application/merge-patch+json",
+            "body": {
+              "Values": {
+                "brandColor": "#E8412C"
+              }
+            }
+          },
+          "effects": [
+            {
+              "app": "cad",
+              "tenants": [
+                "exe.acme.cad.anvil-logistics"
+              ],
+              "baseline": {
+                "branding.primaryColor": "#E8412C"
+              },
+              "expect": {
+                "branding.primaryColor": "#0E8A7D"
+              },
+              "unchanged": [],
+              "note": "The band and the badge of LooneyCAD turn teal."
+            },
+            {
+              "app": "crm",
+              "tenants": [
+                "exe.acme.crm.rocket-skates",
+                "exe.acme.crm.tunnel-painting"
+              ],
+              "baseline": {
+                "branding.primaryColor": "#E8412C"
+              },
+              "expect": {
+                "branding.primaryColor": "#0E8A7D"
+              },
+              "unchanged": [
+                "exe.globex.crm.talent-acquisition"
+              ],
+              "note": "Both BoomDesk Departments turn teal. LairForce CRM stays Globex purple."
+            },
+            {
+              "app": "hr",
+              "tenants": [
+                "exe.acme.hr.anvil-logistics",
+                "exe.acme.hr.rocket-skates",
+                "exe.acme.hr.tunnel-painting"
+              ],
+              "baseline": {
+                "branding.primaryColor": "#E8412C"
+              },
+              "expect": {
+                "branding.primaryColor": "#0E8A7D"
+              },
+              "unchanged": [
+                "exe.globex.hr.talent-acquisition"
+              ],
+              "note": "All three ToonDayHR Departments turn teal. HammockHR stays Globex purple."
+            }
+          ]
+        }
+      ],
+      "admin": [
+        {
+          "label": "The annotation of Acme Corp in the stage",
+          "path": "annotations/sbt.acme"
+        },
+        {
+          "label": "Compare the annotation with default",
+          "path": "modeling/compare/selection?kind=annotations&to=default&key=sbt.acme"
+        },
+        {
+          "label": "The binding that reads the color",
+          "path": "configurations/sbt.acme"
+        }
+      ]
+    }
+  ],
+  "now": "2026-12-01T10:00:00Z"
+}
