@@ -1,0 +1,657 @@
+name: Platform.Exhibition
+
+# The exhibition playground (src/Platform/Exhibition): the Director, the four application backends and the SPA.
+#
+# The checks, on every pull request and push to main that touches the playground or what it builds on: the unit tests of
+# the seven .NET test projects, and for the SPA lint, type check, unit tests, build and the Playwright suite on its mock.
+#
+# The images, on main only: a run by hand always builds the five container images, by the .NET SDK without a Dockerfile,
+# and pushes them to ghcr.io/akobr/2s-exhibition-{director,cad,crm,hr,social} with the commit as their tag.
+#
+# The deployment, on main only, by hand and on a push, and only while the repository variable
+# PLATFORM_EXHIBITION_DEPLOY is 'true': after the approval of the environment prod.42.Platform.Exhibition, the five
+# images by their digests on their Container Apps (az containerapp update --image, as the deployment identity
+# "2S Exhibition Deployment", which has Container Apps Contributor on these five apps and nothing else), the Director
+# last, then the SPA with its app-config.json on its Static Web App. A push builds images only with the variable too.
+# So a push before the operator made the environment runs the checks, builds nothing, deploys nothing and fails
+# nothing. The images hold no setting and no secret: exhibition.bicep gives them.
+# docs/Platform/Deployment/runbook-exhibition.md, steps 3, 9 and 10.
+#
+# The version files (version.json, src/Platform/version.json) are left out of the paths on purpose: a version bump alone
+# would ask for a production deployment of the same code. The Storyteller backend is left out too: only the tests build
+# on it (their stage in memory runs its merge and its bindings), so a change there shows at the next run here.
+on:
+  pull_request:
+    paths:
+      - 'src/Platform/Exhibition/**'
+      # the data set of the exhibition: the tests load it as their stage and check the catalog of scenarios against it
+      - 'src/Platform/Storyteller/DbCreator/src/data-sets/exhibit/**'
+      # the spec of that data set: the tests check their stage against the two resolved documents it prints
+      - 'docs/Platform/Storyteller/specs/2026-11-13 Demo Data Set of Acme Corp and Globex.md'
+      - 'src/Libraries/Platform/Storyteller/**'
+      - 'src/Platform/Storyteller/Sdk.NSwag/**'
+      - 'src/Platform/Storyteller/Abstractions.Annotations/**'
+      - 'src/Platform/Storyteller/KeyValues.ClientEncryption/**'
+      - 'src/Platform/Storyteller/sdk.typescript/**'
+      - 'src/Platform/Storyteller/conformance/project-settings.json'
+      - 'src/Platform/Aspire.ServiceDefaults/**'
+      # the admin UI's onboarding, whose wording about hosting and sign-in the wizard repeats (admin-wording.test.ts)
+      - 'src/Platform/ui.admin/src/app/utils/onboarding.ts'
+      - 'src/.stylecop/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - 'nuget.config'
+      - 'stylecop.json'
+      - '.github/workflows/Platform.Exhibition.yml'
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/Platform/Exhibition/**'
+      # the data set of the exhibition: the tests load it as their stage and check the catalog of scenarios against it
+      - 'src/Platform/Storyteller/DbCreator/src/data-sets/exhibit/**'
+      # the spec of that data set: the tests check their stage against the two resolved documents it prints
+      - 'docs/Platform/Storyteller/specs/2026-11-13 Demo Data Set of Acme Corp and Globex.md'
+      - 'src/Libraries/Platform/Storyteller/**'
+      - 'src/Platform/Storyteller/Sdk.NSwag/**'
+      - 'src/Platform/Storyteller/Abstractions.Annotations/**'
+      - 'src/Platform/Storyteller/KeyValues.ClientEncryption/**'
+      - 'src/Platform/Storyteller/sdk.typescript/**'
+      - 'src/Platform/Storyteller/conformance/project-settings.json'
+      - 'src/Platform/Aspire.ServiceDefaults/**'
+      # the admin UI's onboarding, whose wording about hosting and sign-in the wizard repeats (admin-wording.test.ts)
+      - 'src/Platform/ui.admin/src/app/utils/onboarding.ts'
+      - 'src/.stylecop/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - 'nuget.config'
+      - 'stylecop.json'
+      - '.github/workflows/Platform.Exhibition.yml'
+  # On main: the first images (runbook, step 3), and a redeployment, where an existing image of the commit is reused, not
+  # built again. On another branch: the checks only.
+  workflow_dispatch:
+
+# A newer pull request run replaces an older one. Runs of main don't wait for each other here, so a deployment that waits
+# for its approval doesn't hold back the checks and images of later merges; the deploy job queues on its own group.
+concurrency:
+  group: platform-exhibition-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  SDK_DIR: src/Platform/Storyteller/sdk.typescript/src
+  UI_DIR: src/Platform/Exhibition/ui/src
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  services:
+    name: Unit tests of the services
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The whole repository: the tests link the data set exhibit, its spec, the Director's scenarios and the SPA's mock
+      # fixtures by path. The whole history: the versioning of the build fails on a shallow clone.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # One project after the other, on one build of what they share, and each of them also after a failure of another:
+      # a red run names every project that failed. No Docker, network service or secret is needed: the fake Storyteller
+      # API of the tests listens on loopback ports.
+      - name: Unit tests
+        run: |
+          failed=()
+          for project in Shared Apps.Shared Apps.Cad Apps.Crm Apps.Hr Apps.Social Director; do
+            echo "::group::$project"
+            dotnet test --project "src/Platform/Exhibition/$project/test" --report-trx --results-directory "TestResults/$project" \
+              || failed+=("$project")
+            echo "::endgroup::"
+          done
+
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "::error::The tests failed in: ${failed[*]}"
+            echo "The tests failed in: ${failed[*]}" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exhibition-services-test-results
+          path: TestResults
+          if-no-files-found: ignore
+          retention-days: 7
+
+  ui:
+    name: SPA lint, type check, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The whole repository here too: a unit test reads the admin UI's onboarding.ts.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: src/Platform/Exhibition/ui/src/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            src/Platform/Storyteller/sdk.typescript/src/package-lock.json
+            src/Platform/Exhibition/ui/src/package-lock.json
+
+      - name: npm 11
+        run: npm install --global npm@11
+
+      # The SDK's dist/ is not committed and the SPA installs the SDK as a packed copy (install-links=true, files: dist),
+      # so the SDK has to be built before the SPA's npm ci. The SDK's own checks run in Platform.UI.Admin.yml.
+      - name: SDK – install and build
+        working-directory: ${{ env.SDK_DIR }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: SPA – install
+        working-directory: ${{ env.UI_DIR }}
+        run: npm ci
+
+      - name: SPA – lint
+        working-directory: ${{ env.UI_DIR }}
+        run: npm run lint
+
+      - name: SPA – type check
+        working-directory: ${{ env.UI_DIR }}
+        run: npm run typecheck
+
+      - name: SPA – unit tests
+        working-directory: ${{ env.UI_DIR }}
+        run: npm test
+
+      - name: SPA – build
+        working-directory: ${{ env.UI_DIR }}
+        run: npm run build
+
+      # The build that was checked is the build that is uploaded: one build serves every environment, and the deploy job
+      # only writes app-config.json and the origins of the CSP into it. So the job that signs in to Azure runs no
+      # npm install. Kept as long as an approval can wait (30 days).
+      - name: Keep the build for the deployment
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PLATFORM_EXHIBITION_DEPLOY == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: exhibition-ui-dist
+          path: ${{ env.UI_DIR }}/dist
+          if-no-files-found: error
+          retention-days: 30
+
+  ui-e2e:
+    name: SPA Playwright (mock)
+    needs: ui
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The Playwright image of the @playwright/test version in the SPA's package-lock.json (1.64.0): the image holds the
+    # browsers of exactly that version, so the two move together.
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.0-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install
+        run: |
+          npm install --global npm@11
+          (cd "$SDK_DIR" && npm ci && npm run build)
+          (cd "$UI_DIR" && npm ci)
+
+      # The e2e build with MSW in the browser: no backend, no sign-in, no secret.
+      - name: Flows and accessibility (desktop and mobile)
+        working-directory: ${{ env.UI_DIR }}
+        run: npm run test:e2e
+
+      - name: Report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exhibition-ui-playwright-report
+          path: |
+            ${{ env.UI_DIR }}/playwright-report
+            ${{ env.UI_DIR }}/test-results
+          retention-days: 7
+
+  images:
+    name: Container image (${{ matrix.service }})
+    needs: [ services, ui, ui-e2e ]
+    # Only main is ever built into images; a manual run of another branch checks it and stops here. By hand always (the
+    # first images exist before anything is deployed); on a push only when a deployment follows.
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      && (github.event_name == 'workflow_dispatch' || vars.PLATFORM_EXHIBITION_DEPLOY == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # Every image is built: a failure of one says nothing about the others, and a rerun reuses those that exist.
+      fail-fast: false
+      matrix:
+        # repository is the ContainerRepository of the project.
+        include:
+          - service: director
+            project: src/Platform/Exhibition/Director/src/Director.csproj
+            repository: akobr/2s-exhibition-director
+          - service: cad
+            project: src/Platform/Exhibition/Apps.Cad/src/Apps.Cad.csproj
+            repository: akobr/2s-exhibition-cad
+          - service: crm
+            project: src/Platform/Exhibition/Apps.Crm/src/Apps.Crm.csproj
+            repository: akobr/2s-exhibition-crm
+          - service: hr
+            project: src/Platform/Exhibition/Apps.Hr/src/Apps.Hr.csproj
+            repository: akobr/2s-exhibition-hr
+          - service: social
+            project: src/Platform/Exhibition/Apps.Social/src/Apps.Social.csproj
+            repository: akobr/2s-exhibition-social
+    # Two runs of one commit (a push and a manual run) look for, build and read an image one after the other, so the
+    # commit's tag is pushed once; the other services and runs of other commits go on in parallel.
+    concurrency:
+      group: platform-exhibition-image-${{ matrix.service }}-${{ github.sha }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    # The five jobs of the matrix give one output each, under the name of their service: the outputs of a matrix job are
+    # combined, and an output that a job leaves empty doesn't replace another job's. So the deploy job gets the five
+    # digests without an artifact and without asking the registry again after the approval.
+    outputs:
+      director: ${{ steps.digest.outputs.director }}
+      cad: ${{ steps.digest.outputs.cad }}
+      crm: ${{ steps.digest.outputs.crm }}
+      hr: ${{ steps.digest.outputs.hr }}
+      social: ${{ steps.digest.outputs.social }}
+    env:
+      SERVICE: ${{ matrix.service }}
+      PROJECT: ${{ matrix.project }}
+      # ContainerRegistry (here) and ContainerRepository (the project).
+      IMAGE_NAME: ghcr.io/${{ matrix.repository }}
+    steps:
+      # The SDK pushes with the credentials docker login stores. The first push links the package to this repository;
+      # if it comes out private, make it public once in its settings (runbook, step 3), so the Container App pulls it
+      # without a credential.
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # A commit is built once: its tag never moves after a rerun or a redeployment, so a rollback to it gets the same
+      # image, and the deployment pins the digest anyway. Only a registry answer that the tag (or the package, before its
+      # first push) doesn't exist counts as absent; any other failure is retried, then stops the job without a build.
+      - name: Look for the commit's image
+        id: existing
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3 4; do
+            if output=$(docker buildx imagetools inspect "${IMAGE_NAME}:${GITHUB_SHA}" 2>&1); then
+              echo "exists=true" >> "$GITHUB_OUTPUT"
+              echo "Reusing \`${IMAGE_NAME}:${GITHUB_SHA}\`." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+
+            if grep -qiE 'not found|manifest unknown|name unknown|denied' <<< "$output"; then
+              echo "exists=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            echo "The registry didn't answer (attempt $attempt): $output"
+            sleep $((attempt * 10))
+          done
+
+          echo "::error::Could not tell whether ${IMAGE_NAME}:${GITHUB_SHA} exists; nothing was built."
+          exit 1
+
+      - uses: actions/checkout@v4
+        if: steps.existing.outputs.exists != 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.existing.outputs.exists != 'true'
+        with:
+          global-json-file: global.json
+
+      # One tag, the commit: nothing uses a moving tag, and runs of main may finish out of order.
+      - name: Build and push the image
+        if: steps.existing.outputs.exists != 'true'
+        run: |
+          set -euo pipefail
+          dotnet publish "$PROJECT" -c Release --os linux --arch x64 \
+            -t:PublishContainer -p:ContainerRegistry=ghcr.io "-p:ContainerImageTag=${GITHUB_SHA}"
+          echo "Pushed \`${IMAGE_NAME}:${GITHUB_SHA}\`." >> "$GITHUB_STEP_SUMMARY"
+
+      # The deployment runs the image by its digest: what the reviewer approves is what every replica pulls. A project
+      # whose ContainerRepository is not the matrix's fails here: its image is not under this name.
+      - name: Read the digest
+        id: digest
+        run: |
+          set -euo pipefail
+          digest=$(docker buildx imagetools inspect "${IMAGE_NAME}:${GITHUB_SHA}" --format '{{json .Manifest}}' | jq -r '.digest')
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::No digest for ${IMAGE_NAME}:${GITHUB_SHA} (got '$digest')."
+            exit 1
+          fi
+
+          echo "${SERVICE}=${IMAGE_NAME}@${digest}" >> "$GITHUB_OUTPUT"
+          echo "\`${IMAGE_NAME}:${GITHUB_SHA}\` is \`${IMAGE_NAME}@${digest}\`." >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy the services and the SPA
+    needs: [ ui, images ]
+    # Skipped without the variable. A skipped job never touches its environment, while a job that starts would create a
+    # missing one, without a reviewer: so the operator sets the variable after the environment (runbook, steps 9 and
+    # 10). Skipped as well when the job images was skipped or failed.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PLATFORM_EXHIBITION_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # A required reviewer and the branch main only; its federated credential is the exhibition's own deployment
+    # identity, not the platform's.
+    environment: prod.42.Platform.Exhibition
+    # One deployment at a time, and a running one is never cancelled. A newer one that waits replaces an older waiting
+    # one; approve only the newest.
+    concurrency:
+      group: platform-exhibition-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_DIRECTOR_APP_NAME: ${{ vars.AZURE_DIRECTOR_APP_NAME }}
+      AZURE_CAD_APP_NAME: ${{ vars.AZURE_CAD_APP_NAME }}
+      AZURE_CRM_APP_NAME: ${{ vars.AZURE_CRM_APP_NAME }}
+      AZURE_HR_APP_NAME: ${{ vars.AZURE_HR_APP_NAME }}
+      AZURE_SOCIAL_APP_NAME: ${{ vars.AZURE_SOCIAL_APP_NAME }}
+      # The public addresses of the services: the checks of the new revisions ask them, and the SPA's app-config.json
+      # names them.
+      DIRECTOR_URL: ${{ vars.DIRECTOR_URL }}
+      APP_CAD_URL: ${{ vars.APP_CAD_URL }}
+      APP_CRM_URL: ${{ vars.APP_CRM_URL }}
+      APP_HR_URL: ${{ vars.APP_HR_URL }}
+      APP_SOCIAL_URL: ${{ vars.APP_SOCIAL_URL }}
+      DIRECTOR_IMAGE: ${{ needs.images.outputs.director }}
+      CAD_IMAGE: ${{ needs.images.outputs.cad }}
+      CRM_IMAGE: ${{ needs.images.outputs.crm }}
+      HR_IMAGE: ${{ needs.images.outputs.hr }}
+      SOCIAL_IMAGE: ${{ needs.images.outputs.social }}
+    steps:
+      # Everything the job needs is there before anything changes: a missing token of the Static Web App would
+      # otherwise show only after the five services run their new images.
+      - name: Check the environment and the images
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_STATIC_WEB_APPS_API_TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_RESOURCE_GROUP \
+            AZURE_DIRECTOR_APP_NAME AZURE_CAD_APP_NAME AZURE_CRM_APP_NAME AZURE_HR_APP_NAME AZURE_SOCIAL_APP_NAME \
+            DIRECTOR_URL APP_CAD_URL APP_CRM_URL APP_HR_URL APP_SOCIAL_URL AZURE_STATIC_WEB_APPS_API_TOKEN; do
+            [ -n "${!name:-}" ] || missing+=("$name")
+          done
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Not set in the environment prod.42.Platform.Exhibition: ${missing[*]} (Set-ExhibitionGitHubEnvironment.ps1; runbook-exhibition.md, step 9)."
+            exit 1
+          fi
+
+          for service in director cad crm hr social; do
+            name="${service^^}_IMAGE"
+            if [[ ! "${!name:-}" =~ ^ghcr\.io/akobr/2s-exhibition-${service}@sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::The job images gave no image of $service by its digest (got '${!name:-}')."
+              exit 1
+            fi
+          done
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # No npm install in this job: Node runs the one script below as it is.
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: src/Platform/Exhibition/ui/src/.nvmrc
+
+      - name: The checked build of the SPA
+        uses: actions/download-artifact@v4
+        with:
+          name: exhibition-ui-dist
+          path: ${{ env.UI_DIR }}/dist
+
+      # One build serves every environment: app-config.json and the CSP origins are written per deployment. Before the
+      # services change, because the script refuses a missing or relative address. The five addresses of the services
+      # come from the job's variables. AUTH_API_HOSTNAME does not exist without a custom AuthKit domain; GitHub then
+      # gives an empty text, and AUTH_LOCAL_STORAGE_SESSION decides. Node 24 (.nvmrc) runs the TypeScript as it is.
+      - name: Environment configuration
+        working-directory: ${{ env.UI_DIR }}
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          AUTH_API_HOSTNAME: ${{ vars.AUTH_API_HOSTNAME }}
+          AUTH_LOCAL_STORAGE_SESSION: ${{ vars.AUTH_LOCAL_STORAGE_SESSION }}
+          ADMIN_URL: ${{ vars.ADMIN_URL }}
+          ENVIRONMENT_NAME: ${{ vars.ENVIRONMENT_NAME }}
+        run: node build/write-environment-config.ts
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # What the two steps of the services share: one service at a time, so a function and not five copies.
+      - name: Deployment functions
+        run: |
+          cat > "$RUNNER_TEMP/exhibition-deploy.sh" <<'EOF'
+          # The image of the revision that serves now (the latest ready one), not the template's, which may be an
+          # earlier update that never became ready. Nothing for an app without a ready revision.
+          serving_image() {
+            local app=$1 ready
+            ready=$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$app" \
+              --query "properties.latestReadyRevisionName" -o tsv) || return 1
+            [ -n "$ready" ] || return 0
+            az containerapp revision show --resource-group "$AZURE_RESOURCE_GROUP" --name "$app" --revision "$ready" \
+              --query "properties.template.containers[0].image" -o tsv
+          }
+
+          # Only the image changes: az containerapp update PATCHes the containers alone (no setting, no identity), which
+          # Container Apps Contributor on the app allows. The settings belong to exhibition.bicep, which keeps this
+          # image on its later runs. The suffix gives a new revision even for an image that runs already (a
+          # redeployment). --no-wait: the CLI's own wait polls an operation at subscription scope, where the identity
+          # has no role; wait_for_revision polls the app instead.
+          submit_image() {
+            local app=$1 image=$2 suffix=$3
+            az containerapp update --resource-group "$AZURE_RESOURCE_GROUP" --name "$app" --image "$image" \
+              --revision-suffix "$suffix" --no-wait --output none
+          }
+
+          # The revision with the suffix serves once it is provisioned and the latest ready one (single revision mode
+          # moves all traffic to it then). An app that gives no answer is asked again until the time is over. A failed
+          # state of the app counts only once the revision exists: before, it may be what an earlier update left.
+          wait_for_revision() {
+            local app=$1 suffix=$2 image=$3 seconds=$4
+            local deadline=$((SECONDS + seconds)) answer state latest ready current revision provisioning running
+            while true; do
+              if answer=$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$app" \
+                --query "{state: properties.provisioningState, latest: properties.latestRevisionName, ready: properties.latestReadyRevisionName, image: properties.template.containers[0].image}" -o json); then
+                state=$(jq -r '.state // ""' <<< "$answer")
+                latest=$(jq -r '.latest // ""' <<< "$answer")
+                ready=$(jq -r '.ready // ""' <<< "$answer")
+                current=$(jq -r '.image // ""' <<< "$answer")
+
+                if [[ "$latest" != *"--${suffix}" ]]; then
+                  echo "$app is $state, waiting for the revision *--${suffix} (the latest is ${latest:-none})"
+                elif [ "$state" = "Failed" ]; then
+                  echo "::error::The update of $app failed; see az containerapp logs show --type system."
+                  return 1
+                elif revision=$(az containerapp revision show --resource-group "$AZURE_RESOURCE_GROUP" --name "$app" --revision "$latest" \
+                  --query "{provisioning: properties.provisioningState, running: properties.runningState}" -o json); then
+                  provisioning=$(jq -r '.provisioning // ""' <<< "$revision")
+                  running=$(jq -r '.running // ""' <<< "$revision")
+                  echo "$app is $state, revision $latest $provisioning/$running, the latest ready one ${ready:-none}"
+
+                  if [ "$provisioning" = "Failed" ] || [ "$running" = "Failed" ] || [ "$running" = "Degraded" ] || [ "$running" = "ActivationFailed" ]; then
+                    echo "::error::The revision $latest is $provisioning/$running; see az containerapp logs show --type system."
+                    return 1
+                  fi
+
+                  if [ "$state" = "Succeeded" ] && [ "$provisioning" = "Provisioned" ] && [ "$ready" = "$latest" ]; then
+                    if [ "$current" != "$image" ]; then
+                      echo "::error::$app runs $current, not $image."
+                      return 1
+                    fi
+
+                    return 0
+                  fi
+                fi
+              else
+                echo "$app gave no answer; asking again"
+              fi
+
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::The revision *--${suffix} of $app is not ready after $seconds seconds."
+                return 1
+              fi
+
+              sleep 10
+            done
+          }
+
+          # GET / answers the name of the service and reads nothing of the platform. It wakes the app from zero
+          # replicas and so proves that the new image starts and that its public address reaches it.
+          answers_as() {
+            local service=$1 url=$2
+            curl --fail --silent --show-error --retry 12 --retry-delay 10 --retry-all-errors --max-time 30 "$url/" \
+              | jq -e --arg app "$service" '.app == $app' > /dev/null
+          }
+
+          # One service: its image as a new revision, the wait for it, and the answer of the service. A failed check
+          # leaves the image that ran before, not the new one: exhibition.bicep would otherwise keep the new image on
+          # its later runs too. Nothing is rolled back when the previous image is the new one (a redeployment). The
+          # job fails either way; the rollback only says whether the previous image serves again.
+          deploy_service() {
+            local service=$1 app=$2 image=$3 url=$4
+            local suffix="gh${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" previous
+
+            if ! previous=$(serving_image "$app"); then
+              echo "::error::Could not read what $app runs; it was not changed."
+              return 1
+            fi
+
+            if ! submit_image "$app" "$image" "$suffix"; then
+              echo "::error::The update of $app to $image was not accepted; it runs what it ran."
+              return 1
+            fi
+
+            if wait_for_revision "$app" "$suffix" "$image" 600; then
+              if answers_as "$service" "$url"; then
+                echo "$service runs $image as revision $app--$suffix at $url."
+                echo "\`$service\` runs \`$image\` (the commit \`${GITHUB_SHA}\`) as revision \`$app--$suffix\` at $url." >> "$GITHUB_STEP_SUMMARY"
+                return 0
+              fi
+
+              echo "::error::The revision $app--$suffix is ready, but $url/ does not answer as $service."
+            fi
+
+            if [ -z "$previous" ] || [ "$previous" = "$image" ]; then
+              echo "::error::$app has no other image to go back to; it keeps $image."
+              return 1
+            fi
+
+            if submit_image "$app" "$previous" "$suffix-rb" && wait_for_revision "$app" "$suffix-rb" "$previous" 300; then
+              echo "::warning::The check of $service failed; $app runs $previous again (revision $app--$suffix-rb)."
+              echo "Rolled \`$service\` back to \`$previous\` (revision \`$app--$suffix-rb\`) after the failed check of \`$image\`." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::The rollback of $app to $previous was submitted but its revision is not ready; check az containerapp revision list."
+              echo "The rollback of \`$service\` to \`$previous\` was submitted but is not ready; check the revisions by hand." >> "$GITHUB_STEP_SUMMARY"
+            fi
+
+            return 1
+          }
+          EOF
+
+      # Each part goes after what it builds on: the applications, then the Director, whose scenarios name their
+      # settings, then the SPA, which reads both. One application at a time: the first that fails stops the deployment,
+      # so a mistake that all share reaches one app. Those before it keep their new image, which their check passed.
+      - name: Run the new images of the applications
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/exhibition-deploy.sh"
+          deploy_service cad "$AZURE_CAD_APP_NAME" "$CAD_IMAGE" "$APP_CAD_URL"
+          deploy_service crm "$AZURE_CRM_APP_NAME" "$CRM_IMAGE" "$APP_CRM_URL"
+          deploy_service hr "$AZURE_HR_APP_NAME" "$HR_IMAGE" "$APP_HR_URL"
+          deploy_service social "$AZURE_SOCIAL_APP_NAME" "$SOCIAL_IMAGE" "$APP_SOCIAL_URL"
+
+      # A new revision stops the Director that runs, and with it a visitor's run before its time. So the job waits, at
+      # most five minutes (a run holds its changes for two at most), for a stage without a run. Then it goes on anyway: a
+      # Director that stops puts its run back, a new one restores the whole catalog at its start, and a Director that
+      # does not answer must still be replaceable. A run that starts after this check is put back the same way.
+      - name: Wait for a stage without a run
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 300))
+          while true; do
+            if ! stage=$(curl --fail --silent --show-error --retry 3 --retry-delay 5 --retry-all-errors --max-time 30 "$DIRECTOR_URL/api/stage"); then
+              echo "::warning::The Director does not answer at $DIRECTOR_URL/api/stage; going on without the check."
+              exit 0
+            fi
+
+            if ! run=$(jq -r 'if (has("state") and has("run")) | not then error("not a stage") elif .run == null then "" else "\(.run.scenario) (\(.run.state))" end' <<< "$stage"); then
+              echo "::warning::$DIRECTOR_URL/api/stage did not answer a stage; going on without the check."
+              exit 0
+            fi
+
+            if [ -z "$run" ]; then
+              echo "No run is on stage (the stage is $(jq -r '.state' <<< "$stage"))."
+              exit 0
+            fi
+
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::warning::A run is still on stage after five minutes: $run. The Director puts it back when it stops."
+              exit 0
+            fi
+
+            echo "On stage: $run; waiting"
+            sleep 5
+          done
+
+      - name: Run the new image of the Director
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/exhibition-deploy.sh"
+          deploy_service director "$AZURE_DIRECTOR_APP_NAME" "$DIRECTOR_IMAGE" "$DIRECTOR_URL"
+
+      # Last, when the five services it talks to run their new images. The token of the Static Web App is given to this
+      # step and to the check at the top only.
+      - name: Upload the SPA
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          skip_app_build: true
+          app_location: ${{ env.UI_DIR }}/dist
+          api_location: ""
+          output_location: ""
