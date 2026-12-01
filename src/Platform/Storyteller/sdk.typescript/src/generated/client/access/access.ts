@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.64.50424
+ * OpenAPI spec version: 0.10.65.44797
  */
 import type {
   AccessAuditResponse,
@@ -13,7 +13,7 @@ import type {
   AccessPointUpdate,
   Account,
   AccountCreate,
-  AgreementVersions,
+  AgreementAcceptanceRequest,
   AuthConfiguration,
   AuthorizationServerMetadata,
   CertificateRenewalResult,
@@ -568,7 +568,7 @@ export const getGetAgreementsUrl = () => {
 };
 
 /**
- * The current agreements of the deployment: the versions of the Customer License Agreement and the Data Processing Agreement, where to read them and from when they apply. Works before the account exists. Cache-Control: no-store.
+ * The current agreements of the deployment: the versions of the Customer License Agreement and the Data Processing Agreement, where to read them and from when they apply, and where to read the privacy policy when the deployment names one (for a private person, who accepts no DPA). Works before the account exists. Cache-Control: no-store.
  */
 export const getAgreements = async (
   options?: Parameters<typeof storytellerFetch>[1],
@@ -584,10 +584,10 @@ export const getAcceptAgreementsUrl = () => {
 };
 
 /**
- * Records that the signed-in person accepted the current agreements, for an account that exists: the versions the client showed must be the current ones. Accepting the same versions again changes nothing.
+ * Records that the signed-in person accepted the current agreements, for an account that exists. SignedUpAs is the capacity: the account's own when it is left out, Business for an account that accepted nothing yet. A business accepts the current CLA and DPA, a private person the current CLA. A private person who accepts as a business switches to business (the path SwitchToBusiness); a business never becomes a private person here. AgeConfirmed is not read. Accepting the same versions in the same capacity again changes nothing.
  */
 export const acceptAgreements = async (
-  agreementVersions: AgreementVersions,
+  agreementAcceptanceRequest: AgreementAcceptanceRequest,
   options?: Parameters<typeof storytellerFetch>[1],
 ): Promise<Account> => {
   const getHeaders = (
@@ -618,7 +618,7 @@ export const acceptAgreements = async (
       "Content-Type": "application/json",
       ...getHeaders(options?.headers),
     },
-    body: JSON.stringify(agreementVersions),
+    body: JSON.stringify(agreementAcceptanceRequest),
   });
 };
 
@@ -809,10 +809,10 @@ export const getJoinExhibitionUrl = () => {
 };
 
 /**
- * Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. The optional body names the versions of the agreements the client showed; they count only when the join creates the account, which accepts them.
+ * Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. The optional body names the versions of the agreements the client showed, whether the account signs up as a business or as a private person, and that the person is at least 18; it counts only when the join creates the account, which accepts them.
  */
 export const joinExhibition = async (
-  agreementVersions?: AgreementVersions,
+  agreementAcceptanceRequest?: AgreementAcceptanceRequest,
   options?: Parameters<typeof storytellerFetch>[1],
 ): Promise<Account> => {
   const getHeaders = (
@@ -843,7 +843,7 @@ export const joinExhibition = async (
       "Content-Type": "application/json",
       ...getHeaders(options?.headers),
     },
-    body: JSON.stringify(agreementVersions),
+    body: JSON.stringify(agreementAcceptanceRequest),
   });
 };
 

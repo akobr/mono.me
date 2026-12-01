@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.64.50424
+ * OpenAPI spec version: 0.10.65.44797
  */
 import type { AccountAccessMap } from "./accountAccessMap";
 import type { AgreementAcceptance } from "./agreementAcceptance";
@@ -14,4 +14,5 @@ export interface Account {
   Name?: string;
   AccessMap?: AccountAccessMap;
   Agreements?: AgreementAcceptance[];
+  SignedUpAs?: string;
 }

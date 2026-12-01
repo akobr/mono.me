@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.64.50424
+ * OpenAPI spec version: 0.10.65.44797
  */
 import { faker } from "@faker-js/faker";
 
@@ -176,12 +176,22 @@ export const getGetAccountResponseMock = (
       CustomerLicenseVersion: faker.string.alpha({
         length: { min: 10, max: 20 },
       }),
-      DataProcessingVersion: faker.string.alpha({
-        length: { min: 10, max: 20 },
-      }),
+      DataProcessingVersion: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
       AcceptedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       Path: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      SignedUpAs: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      AgeConfirmed: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        null,
+      ]),
     })),
+    undefined,
+  ]),
+  SignedUpAs: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
   ...overrideResponse,
@@ -218,12 +228,22 @@ export const getCreateAccountResponseMock = (
       CustomerLicenseVersion: faker.string.alpha({
         length: { min: 10, max: 20 },
       }),
-      DataProcessingVersion: faker.string.alpha({
-        length: { min: 10, max: 20 },
-      }),
+      DataProcessingVersion: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
       AcceptedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       Path: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      SignedUpAs: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      AgeConfirmed: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        null,
+      ]),
     })),
+    undefined,
+  ]),
+  SignedUpAs: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
   ...overrideResponse,
@@ -1490,6 +1510,10 @@ export const getGetAgreementsResponseMock = (
       undefined,
     ]),
   },
+  PrivacyPolicyUrl: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -1524,12 +1548,22 @@ export const getAcceptAgreementsResponseMock = (
       CustomerLicenseVersion: faker.string.alpha({
         length: { min: 10, max: 20 },
       }),
-      DataProcessingVersion: faker.string.alpha({
-        length: { min: 10, max: 20 },
-      }),
+      DataProcessingVersion: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
       AcceptedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       Path: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      SignedUpAs: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      AgeConfirmed: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        null,
+      ]),
     })),
+    undefined,
+  ]),
+  SignedUpAs: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
   ...overrideResponse,
@@ -1770,12 +1804,22 @@ export const getJoinExhibitionResponseMock = (
       CustomerLicenseVersion: faker.string.alpha({
         length: { min: 10, max: 20 },
       }),
-      DataProcessingVersion: faker.string.alpha({
-        length: { min: 10, max: 20 },
-      }),
+      DataProcessingVersion: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
       AcceptedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       Path: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      SignedUpAs: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      AgeConfirmed: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        null,
+      ]),
     })),
+    undefined,
+  ]),
+  SignedUpAs: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
   ...overrideResponse,
@@ -2381,12 +2425,22 @@ export const getAcceptInvitationResponseMock = (
       CustomerLicenseVersion: faker.string.alpha({
         length: { min: 10, max: 20 },
       }),
-      DataProcessingVersion: faker.string.alpha({
-        length: { min: 10, max: 20 },
-      }),
+      DataProcessingVersion: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
       AcceptedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       Path: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      SignedUpAs: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      AgeConfirmed: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        null,
+      ]),
     })),
+    undefined,
+  ]),
+  SignedUpAs: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
   ...overrideResponse,
