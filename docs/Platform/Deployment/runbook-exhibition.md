@@ -2,7 +2,7 @@
 
 The first deployment of the exhibition playground, in order: what you run, what you do by hand in between, every `what-if` with what it must show, and the checks. The playground is the front door of the exhibition (`exhibition.2s.42for.net`) and the applications of Fourth Wall Software that run on it: a Static Web App with the SPA, the Director, which plays the scenarios, and the applications `cad`, `crm`, `hr` and `social`, all in the resource group `prod-2sx-eusec-rg`.
 
-It follows the spec [Exhibition Playground with Demo Applications and Scenarios](../Exhibition/specs/2026-12-01%20Exhibition%20Playground%20with%20Demo%20Applications%20and%20Scenarios.md) (sections in brackets, e.g. **[S7.1]**) and continues the [production runbook](runbook-azure-production.md) and the [MCP runbook](runbook-mcp-server.md), which are done. The templates and scripts are in [`src/Platform/Deployment`](../../../src/Platform/Deployment/README.md#the-exhibition-playground).
+It follows the spec [Exhibition Playground with Demo Applications and Scenarios](../Exhibition/specs/2026-12-01%20Exhibition%20Playground%20with%20Demo%20Applications%20and%20Scenarios.md) (sections in brackets, e.g. **[S7.1]**) and continues the [production runbook](runbook-azure-production.md) and the [MCP runbook](runbook-mcp-server.md), which are done. The templates and scripts are in [`src/Platform/Deployment`](../../../src/Platform/Deployment/README.md#the-exhibition-playground). The parts, their settings and their answers are in [The Exhibition Playground](../Exhibition/exhibition.md), and the scenarios in [Scenarios](../Exhibition/scenarios.md).
 
 Everything is PowerShell 7.4+ on Windows, run from `src/Platform/Deployment` of an up-to-date checkout of `main`, unless a step says otherwise. Lines starting with `#` are comments; replace `<…>` with your values.
 
@@ -32,9 +32,16 @@ The templates and scripts were built and linted, and the scripts ran against sta
 
 - **The what-if lists.** They say what the templates declare. What-if shows a value that exists only after the deployment (a host name, an identity's client id) as an expression, and it may not expand a module that depends on one.
 - **The budget of a resource group** (`Microsoft.Consumption/budgets` at group scope) and **the workspace's cap of 0.05 GB a day**: both build; Azure has not accepted them yet.
-- **The workflow `Platform.Exhibition.yml`** was written after this runbook. Its job names, its image tags and its step summary are described here as the spec says them [S7.2].
-- **The services' answers** are the contract of the spec [S3, S4.3]. A text or a property that differs is a finding: fix the runbook or the service.
-- **The sign-out URI** of step 8 must equal what the SPA sends. The spec says only that the sign-out returns to `/`.
+- **The workflow `Platform.Exhibition.yml` has never run on GitHub.** Its scripts ran only against stand-ins for `az`, `curl` and `dotnet`. Its first runs are its tests:
+  - **The first run on a pull request** must prove that the seven .NET test projects pass on Linux (they ran on Windows only: files linked by path, case-sensitive file names, loopback ports), that the SPA's lint, type check, unit tests and build pass on Node 24 on Linux, and that its Playwright suite passes in the container `mcr.microsoft.com/playwright:v1.64.0-noble`.
+  - **The first run by hand on `main`** (step 3) must prove that the skipped job `deploy` leaves no environment `prod.42.Platform.Exhibition` behind, that `dotnet publish -t:PublishContainer` works for the five projects, that the first push of five new packages to `ghcr.io` works with the token of the run, that the look for an image reads the registry's answer for a missing package as "no image yet", and that the job `images` gives all five digests.
+  - **The first deployment** (step 10) must prove the sign-in of the new identity, that `az containerapp update` and the reads of a revision work with Container Apps Contributor on the app only, that a new revision of an app with no minimum replica becomes the latest ready one within the 7 minutes that the job waits, the running states that Azure really reports, the answer of `GET /` at each public address, the build of the SPA handed over as an artifact, `node build/write-environment-config.ts` on Node 24, and the upload with `skip_app_build`.
+- **The services' answers** in this runbook are those of the code and its tests ([The Exhibition Playground](../Exhibition/exhibition.md)). The services ran against a real platform once, on one machine: a Debug build of the API on the Cosmos DB emulator, with API keys and the Director in its open mode ([what was tried](../Exhibition/exhibition.md#known-limits)). There every application listed its tenants, every scenario of the catalog was played and put back, the schema refused the ten lives of `nine-lives` with `409`, and the view `default` stayed as seeded. They never ran against production, in Azure, on Linux or as containers. A text or a property that differs is a finding: fix the runbook or the service.
+- **The machines.** No service ever got a token from a managed identity; only API keys were used. With API keys, on one machine, a reader restricted to `rst.<solution>` listed its AppUsages and read their resolved configurations, and `cad` also the one of its JobInstance (`uxe.acme.cad.anvil-logistics.gravity-suspension-worker`). The federated machines of step 6 are the first of their kind.
+- **The visitors' tokens.** The Director's validation ran against a test key set, never against a token of AuthKit or the key set of WorkOS; every run so far was started in the open mode. Acceptance check 4 is its first real token.
+- **The images.** No image of the five ever ran. The image of `crm` was built once into a local archive; the others were not built.
+- **The sign-in of the SPA.** The redirect URI and the sign-out URI of step 8 are what the SPA sends: `<origin>/callback`, and `<origin>/` as the `returnTo` of the sign-out (`app/boot/auth.ts`, `app/stores/session.ts`). No real sign-in, sign-up, callback, sign-out or join of the SPA ran: they are covered only with AuthKit and the API mocked. The SPA never ran against the real services with data, and CORS and the rate limit were never tried from a browser.
+- **The cost of a read.** The request units of a resolved read are not measured: the emulator of the local run charges a flat unit. The first week's look at the database is the first measure.
 - **Stopping one application** with `az containerapp revision deactivate` ([The levers](#the-levers)) is the MCP runbook's way; it was not tried on an app with at most one replica.
 
 ## 0. Prerequisites
@@ -136,8 +143,8 @@ param storytellerAudienceAppId = '<$federation.ClientId>'
 
 ## 3. The first images [S7.2]
 
-1. Run the workflow **Platform.Exhibition** by hand on `main` (**Actions → Platform.Exhibition → Run workflow**). A run by hand always builds the five images. It deploys nothing: the repository variable `PLATFORM_EXHIBITION_DEPLOY` is not set until step 10. The merge of the implementation built no image for the same reason.
-2. Note the five images of the run: `ghcr.io/akobr/2s-exhibition-director`, `-cad`, `-crm`, `-hr` and `-social`, each with the tag of the run (its commit).
+1. Run the workflow **Platform.Exhibition** by hand on `main` (**Actions → Platform.Exhibition → Run workflow**). Its job `images` builds the five images, one job per service, once the three check jobs pass (`services`, `ui`, `ui-e2e`): a red check builds nothing. A commit that has an image already reuses it. The run deploys nothing: the job `deploy` is skipped while the repository variable `PLATFORM_EXHIBITION_DEPLOY` is not set, which is until step 10. The merge of the implementation built no image for the same reason. This is the first run of the workflow on `main`: [what it must prove](#what-is-not-verified-yet).
+2. Note the five images of the run: `ghcr.io/akobr/2s-exhibition-director`, `-cad`, `-crm`, `-hr` and `-social`, each with the full commit SHA of the run as its only tag. The summary of each job **Container image (…)** names the image and its digest.
 3. Make the five packages public: **github.com/akobr → Packages → 2s-exhibition-… → Package settings → Danger Zone → Change visibility → Public**. It can't be made private again; the images hold no setting and no secret. Check each:
 
 ```powershell
@@ -156,7 +163,7 @@ docker run --rm -p 8080:8080 -e STORYTELLER_ENDPOINT=https://api.2s.42for.net/ap
 curl.exe -s http://localhost:8080/    # in a second terminal
 ```
 
-Expect the application's name, Solution and version: `GET /` reads nothing of the platform. Stop the container with Ctrl+C.
+Expect the application's name, Solution and version, `{"app":"crm","solution":"rst.crm","version":"…"}`: `GET /` reads nothing of the platform. Stop the container with Ctrl+C.
 
 In `parameters/prod.exhibition.bicepparam`:
 
@@ -256,10 +263,14 @@ az containerapp list -g prod-2sx-eusec-rg --query "[].{name:name, state:properti
 az containerapp show -g prod-2sx-eusec-rg -n prod-2sx-crm-ca --query "properties.template.containers[0].env[].name" -o tsv | Sort-Object
 az rest --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/prod-2sx-eusec-rg/providers/Microsoft.Consumption/budgets/prod-2sx-budget?api-version=2026-06-01" --query "properties.{amount:amount, start:timePeriod.startDate}" -o json
 
-curl.exe -s "$($services.crm.url)/"                      # the application's name, Solution and version
+curl.exe -s "$($services.crm.url)/"                      # {"app":"crm","solution":"rst.crm","version":"…"}
 curl.exe -s "$($services.crm.url)/api/tenants"           # 503, "code": "PlatformUnavailable": it has no machine yet
-curl.exe -s "$($services.director.url)/api/scenarios"    # the catalog: ten scenarios
+curl.exe -s "$($services.director.url)/api/scenarios"    # the catalog: ten scenarios, each "available": false
+curl.exe -s "$($services.director.url)/api/stage"        # "state": "Free", "run": null
 ```
+
+- **An application without a machine** asks the platform without a credential and gets `401`. So the `detail` of its `503` is "The platform did not let the application read. Its machine is missing or may not read here."
+- **The Director without a machine** serves its catalog, with "The Director has no key to the platform, so nothing can be played." as the `unavailable` of every scenario. Its stage is `Free`, and a start would answer `503`.
 
 The first call of an app waits 10 to 30 seconds for a replica. A configuration error stops a container and names the setting: `az containerapp logs show -g prod-2sx-eusec-rg -n prod-2sx-director-ca --type console --tail 50`, and `--type system` for the restarts.
 
@@ -365,7 +376,15 @@ foreach ($app in 'cad', 'crm', 'hr', 'social') {
 
 Every tenant is `Active` and has no read error. The Director's start also clears the two expiry dates of the set in the stage, once.
 
-**If an application answers `503` `PlatformUnavailable`**, or the Director stays `Preparing`, its machine is not accepted. The API logs why, with the machine id and never the token: Application Insights `prod-2s-api-appi`, **Logs**:
+**If a machine is not accepted**, its service says so in one of these ways:
+
+| Service | Shows |
+| --- | --- |
+| An application | `503` `PlatformUnavailable`. The `detail` tells the two cases apart: "The platform did not let the application read. Its machine is missing or may not read here." (the platform answered `401` or `403`), or "The platform did not answer. The application keeps asking." |
+| The Director, refused by the platform | The stage is `Free`, and every scenario is `"available": false` with "The platform no longer lets the Director write, so nothing can be played." |
+| The Director, without an answer | The stage stays `Preparing`; the Director tries again every 15 seconds |
+
+The console log of the service has the status and the code (`az containerapp logs show`, as in step 5). The API logs why, with the machine id and never the token: Application Insights `prod-2s-api-appi`, **Logs**:
 
 ```kusto
 traces | where timestamp > ago(30m) and message has "<machine id>" | project timestamp, message
@@ -479,7 +498,18 @@ Until now a push to `main` built and deployed nothing. Turn the deployment on:
 gh variable set PLATFORM_EXHIBITION_DEPLOY --repo akobr/mono.me --body true
 ```
 
-Run the workflow **Platform.Exhibition** by hand on `main` and **approve** its deployment to `prod.42.Platform.Exhibition`. It runs `az containerapp update --image` for the five apps, the Director last, waits for each new revision, and uploads the SPA with its `app-config.json`.
+Run the workflow **Platform.Exhibition** by hand on `main` and **approve** its deployment to `prod.42.Platform.Exhibition`. The job `deploy` does this, in order:
+
+1. **It checks** that the environment has every variable and the secret, and that the job `images` gave each of the five images by its digest. A missing one is named, and nothing changes.
+2. **It writes the SPA's configuration** into the build that the job `ui` of the same run checked and kept as the artifact `exhibition-ui-dist`: `app-config.json`, and the origins of the CSP. A missing or relative address stops the job here, before any service changes. The job itself runs no `npm install`.
+3. **It updates `cad`, `crm`, `hr` and `social`**, one after the other: `az containerapp update --image <digest> --no-wait` with a revision suffix of the run (`gh<run id>-<attempt>`), a wait of at most 7 minutes for the new revision to be the latest ready one, and then `GET /` at the service's address, which must answer the service's name.
+4. **It waits for a stage without a run**, at most five minutes, so that it does not cut a visitor's run off. Then it goes on anyway: a Director that stops puts its run back.
+5. **It updates the Director** the same way.
+6. **It uploads the SPA** to the Static Web App.
+
+- **The first failing service stops the deployment.** That service goes back to the image that served before, when that is another one (a revision `…-rb`, awaited for 5 minutes). The services before it keep their new images, which passed their checks; the services after it, the Director and the SPA are not touched. So a failed run can leave new and old images side by side: fix the cause and run the workflow again.
+- **The artifact lives 30 days.** An approval that comes later fails at the download, before anything changed: run the workflow again.
+- **One deployment at a time.** A running one is never cancelled. A newer one that waits replaces an older waiting one: approve only the newest.
 
 **Check** that the run is green, then:
 
@@ -488,13 +518,13 @@ az containerapp list -g prod-2sx-eusec-rg --query "[].{name:name, image:properti
 curl.exe -s https://exhibition.2s.42for.net/app-config.json
 ```
 
-Expect the images of the run, and an `app-config.json` with `apiBaseUrl`, `adminUrl`, `directorUrl`, the four `apps`, `"authApiHostname": ""`, `"authLocalStorageSession": true` and `"environmentName": "production"`.
+Expect the images of the run by their digests (`…@sha256:…`), and an `app-config.json` with `apiBaseUrl`, `adminUrl`, `directorUrl`, the four `apps`, `"authLocalStorageSession": true` and `"environmentName": "production"`. It has no `authApiHostname` member: the step leaves an empty host name out, and the SPA reads a missing one the same way. The summary of the run has one line per service: what it runs, and as which revision.
 
-From now on every push to `main` that touches the playground builds its images and waits for your approval to run them.
+From now on every push to `main` that touches the playground runs its checks, builds its images and waits for your approval to run them.
 
 - **Don't run `exhibition.bicep` while a deployment of the workflow runs or waits for approval.** The template reads the running images and writes them back, so a run that overlaps an update can put an earlier image back.
 - **`AuthorizationFailed` on `Microsoft.App/containerApps/write`** means that the role assignments of step 5 have not reached the identity yet: wait a few minutes and re-run the job.
-- **A new revision of the Director** runs next to the old one for a short time. The new one repeats the restore of the catalog 90 seconds after its start [S4.2].
+- **A new revision of the Director** runs next to the old one for a short time. The new one repeats the restore of the catalog 90 seconds after its start [S4.2]; its stage is `Preparing` again for that moment, and a start then answers `409` `StageBusy`.
 
 ## 11. Acceptance, and the first week [S8]
 
@@ -532,7 +562,7 @@ $session = [guid]::NewGuid().ToString()
 } | Group-Object | Select-Object Name, Count
 ```
 
-Expect `200` 30 times and `429` 5 times. Only `200` means that the forged header picked the bucket: **stop**, and take the application out of service ([The levers](#the-levers)) until it is fixed. A `429` carries `Retry-After`, `retryAfterSeconds` and the CORS headers.
+Expect `200` 30 times and `429` 5 times. Only `200` means that the forged header picked the bucket: **stop**, and take the application out of service ([The levers](#the-levers)) until it is fixed. A `429` is a problem with the code `RateLimited`; it carries `Retry-After` and `retryAfterSeconds`, both `60`, and for a request of the SPA's origin the CORS headers.
 
 **4. A run with a real visitor token.** Sign in at `https://exhibition.2s.42for.net` and copy the access token from a request to `api.2s.42for.net` (the browser's developer tools, **Network**, the `Authorization` header without `Bearer `). It lives 5 minutes. Never paste it into a website.
 
@@ -568,7 +598,7 @@ Once a day, and after the first visitors:
 requests | where timestamp > ago(7d) | summarize requests = count() by bin(timestamp, 1d) | order by timestamp asc
 ```
 
-The playground's ceiling while idle is about 60,000 requests a day: 11 resolved reads in 30 seconds and four lists in 60, if every application were polled without a pause. A day near that with few visitors means that a script holds the applications awake.
+The playground's ceiling while idle is about 70,000 requests a day, if every application were asked without a pause: an application starts a read once nine tenths of its interval have passed, so 11 resolved reads in 27 seconds and four lists in 54. A list is several requests: the Solution twice, one page and one read per tenant, 22 for the four applications together. With the SPA open on every application it is about 60,000 a day. A day near that with few visitors means that a script holds the applications awake.
 
 **The log volume against its cap.** Log Analytics `prod-2s-log` (0.15 GB a day), and the same query in `prod-2sx-log` (0.05 GB a day):
 
@@ -624,16 +654,28 @@ This runbook does not decide it. What stands against the risk meanwhile: `script
 | `docs/42for.net/platform/live-demo.md` | the playground as the way in: `exhibition.2s.42for.net`, the applications and the scenarios |
 | `docs/42for.net/platform/road-map.md` | the item "A playground for the exhibition" moves from what is planned to what exists |
 | `docs/2s.42for.net/site/index.html` | the home page's link to the exhibition leads to the playground |
-| `docs/Platform/Deployment/decisions.md` | the line "not deployed yet" of the playground's entry goes; the acceptance of the gate, if that is the choice |
+| `docs/Platform/Deployment/decisions.md` | the paragraph "Not deployed yet" of the [playground's entry](decisions.md#the-exhibition-playground) goes; the acceptance of the gate, if that is the choice |
+| `docs/Platform/Exhibition/exhibition.md` | the paragraph "The playground is not deployed yet" goes |
+| `src/Platform/Deployment/README.md` | the sentence "Nothing of it is deployed yet" of the section "The exhibition playground" goes |
 
 ## The levers
 
 From the mildest to the hardest. A change of the parameter file goes through a pull request, then the what-if and the create of step 5.
 
-- **Read less often.** `additionalApplicationSettings` of the parameter file adds environment variables to the four applications, for example the intervals `Exhibition__Refresh__Idle__Configuration`, `Exhibition__Refresh__Idle__Tenants`, `Exhibition__Refresh__Live__Configuration` and `Exhibition__Refresh__Live__Tenants` (30, 60, 3 and 5 seconds by default). Their names and the form of their values are in [the playground's docs](../Exhibition/exhibition.md). The what-if shows the new variables on the four apps. In a hurry, set a variable by hand first (`az containerapp update -g prod-2sx-eusec-rg -n prod-2sx-crm-ca --set-env-vars <name>=<value>`), then commit the same entry: the next run removes what the template does not know.
+- **Read less often.** `additionalApplicationSettings` of the parameter file adds environment variables to the four applications: the intervals `Exhibition__Refresh__Idle__Configuration`, `Exhibition__Refresh__Idle__Tenants`, `Exhibition__Refresh__Live__Configuration` and `Exhibition__Refresh__Live__Tenants` ([the two read speeds](../Exhibition/exhibition.md#the-two-read-speeds)). A value is a `TimeSpan` text between one second and one hour; the defaults are `00:00:30`, `00:01:00`, `00:00:03` and `00:00:05`. A bare number is days to a `TimeSpan`, and stops the application at its start:
+
+  ```bicep
+  param additionalApplicationSettings = {
+    Exhibition__Refresh__Idle__Configuration: '00:02:00'
+    Exhibition__Refresh__Idle__Tenants: '00:05:00'
+  }
+  ```
+
+  The what-if shows the new variables on the four apps. In a hurry, set a variable by hand first (`az containerapp update -g prod-2sx-eusec-rg -n prod-2sx-crm-ca --set-env-vars Exhibition__Refresh__Idle__Configuration=00:02:00`), then commit the same entry: the next run removes what the template does not know.
+- **Fewer runs.** The Director's limits are `Director__Limits__SecondsBetweenStarts`, `Director__Limits__RunsPerVisitorPerHour`, `Director__Limits__RunsPerScenarioPerDay` and `Director__Limits__RunsPerDay` (20, 10, 20 and 100 by default; [limits](../Exhibition/exhibition.md#limits)). The template has no parameter for them: a variable set by hand on `prod-2sx-director-ca` lasts until the next run of `exhibition.bicep`.
 - **Keep the Director up.** `directorMinReplicas = 1`: no cold start and no restore of the catalog before the first **Start** after a pause, for about 6 USD a month at the idle rate. `0` goes back.
 - **Take one application out.** `az containerapp ingress disable -g prod-2sx-eusec-rg -n prod-2sx-<service>-ca` stops every request, and the app scales to zero after its cool-down. The SPA says that the application cannot be reached. A run of `exhibition.bicep` turns the ingress on again. At once: `az containerapp revision deactivate -g prod-2sx-eusec-rg -n prod-2sx-<service>-ca --revision <the active revision>` (`az containerapp revision list` names it), and `az containerapp revision activate` to start it again. A deployment of the workflow makes a new, active revision: set `PLATFORM_EXHIBITION_DEPLOY` to `false` for as long as the application stays out.
-- **Stop the scenarios at once.** Delete the writer machine: `sform account machine delete <directorMachineId> -p fourth-wall.toons-and-tyrants`. The API reads the machine on every call, so the Director's next write is refused and the whole stage is unavailable; the applications keep reading. A run that was on stage is not put back: see the next point. To start again, make a new writer (step 6), put its id into `directorMachineId`, and run the template: the Director's start restores the catalog.
+- **Stop the scenarios at once.** Delete the writer machine: `sform account machine delete <directorMachineId> -p fourth-wall.toons-and-tyrants`. The API reads the machine on every call, so the Director's next write is refused and the whole stage is unavailable: every scenario is `"available": false`, and a start answers `503`. The applications keep reading. A run that was on stage is not put back: see the next point. To start again, make a new writer (step 6), put its id into `directorMachineId`, and run the template: the Director's start restores the catalog.
 - **Stop the reads at once.** Delete a reader machine the same way: its application reads nothing more. It shows its last snapshots as stale until its replica goes, and answers `503` from its next start on.
 - **Stop everything.** [The way back](#the-way-back).
 
@@ -691,8 +733,9 @@ Decided with the spec [S7.4]; list prices of Sweden Central, November 2026.
 
 **The platform's side.** The applications turn anonymous traffic into reads of the platform, bounded per application and not per visitor.
 
-- **Idle**, with every application polled without a pause: 11 resolved reads in 30 seconds and four lists in 60. That is about 0.7 requests a second, 60,000 a day. Each resolved read is a full evaluation of about 40 point reads of Cosmos DB.
-- **While a run is on stage:** at most about 7 requests a second, for the minutes that the Director's limits allow.
+- **Idle**, with the SPA open on every application: 11 resolved reads in 30 seconds and four lists in 60, which are 22 requests (the Solution twice, one page and one read per tenant). That is about 0.7 requests a second, 60,000 a day. A caller that asks without a pause gets a read once nine tenths of an interval have passed: about 0.8 requests a second, 70,000 a day. Each resolved read is a full evaluation of about 40 point reads of Cosmos DB.
+- **While the stage is live:** the same reads at the live intervals of 3 and 5 seconds, about 7 requests a second with the SPA and at most about 9. The stage is live during a run and for a minute after it, for the minutes that the Director's limits allow, and during each preparation of the stage and for a minute after it: about two minutes after every start of the Director.
+- **Measured** once, on a local platform and before the pace of nine tenths: 0.73 requests a second idle and 7.7 while the stage was live, with every application asked without a pause. The ceilings of 0.8 and 9 are a ninth higher by the arithmetic, and not measured.
 - **Against the platform's bounds** (the API's log cap of 0.15 GB a day, the Flex Consumption grant, 1000 RU/s), the idle ceiling is a few percent of each.
 - **A script can hold the idle ceiling.** Nothing but the read intervals bounds it: the rate limit per address protects a service's own CPU only. The first week's checks measure what really happens.
 
@@ -713,6 +756,6 @@ Requests in most hours of the day, with few visitors, are a script or a scanner.
 
 The Director validates a visitor's token by the same issuer, audiences and keys as the API. So every change of the platform's AuthKit parameters is a change of both parameter files, in one pull request, and a run of both templates: `main.bicep` first, `exhibition.bicep` right after it. Between the two runs the Director refuses the tokens that the API accepts, and **Start** answers `401`.
 
-- **The custom AuthKit domain** ([production runbook](runbook-azure-production.md#adding-the-custom-authkit-domain-before-the-first-customer)): `authKitDomain = 'auth.42for.net'` and `authKitCustomDomain = true` in both files. The what-if of `exhibition.bicep` shows `Director__Visitors__Issuer` → `https://auth.42for.net` on `prod-2sx-director-ca`, and nothing on the applications. Then run `Set-ExhibitionGitHubEnvironment.ps1` again (`AUTH_API_HOSTNAME` `auth.42for.net`, `AUTH_LOCAL_STORAGE_SESSION` `false`) and deploy the SPA again. Check that the browser's `localStorage` on `exhibition.2s.42for.net` holds no refresh token. The Director reads its keys from `https://api.workos.com/sso/jwks/<client id>` with either issuer, as the API does; compare the key ids as the [MCP runbook](runbook-mcp-server.md#later-the-custom-authkit-domain) says.
+- **The custom AuthKit domain** ([production runbook](runbook-azure-production.md#adding-the-custom-authkit-domain-before-the-first-customer)): `authKitDomain = 'auth.42for.net'` and `authKitCustomDomain = true` in both files. The what-if of `exhibition.bicep` shows `Director__Visitors__Issuer` → `https://auth.42for.net` on `prod-2sx-director-ca`, and nothing on the applications. Then run `Set-ExhibitionGitHubEnvironment.ps1` again (`AUTH_API_HOSTNAME` `auth.42for.net`, `AUTH_LOCAL_STORAGE_SESSION` `false`) and deploy the SPA again: a run of the workflow by hand, which also gives each of the five services a new revision of the image it runs. Check that the browser's `localStorage` on `exhibition.2s.42for.net` holds no refresh token. The Director reads its keys from `https://api.workos.com/sso/jwks/<client id>` with either issuer, as the API does; compare the key ids as the [MCP runbook](runbook-mcp-server.md#later-the-custom-authkit-domain) says.
 - **Multiple Applications in WorkOS** ([production runbook](runbook-azure-production.md#enabling-multiple-applications-in-workos)): `authKitAudiences` lists the same values in both files at every step of that switch, the old audience next to the new one while WorkOS switches. The what-if of `exhibition.bicep` shows `Director__Visitors__Audiences__<n>`.
 - **Going back to no custom domain** leaves `AUTH_API_HOSTNAME` in the GitHub environment, where it would win over `AUTH_LOCAL_STORAGE_SESSION`: `gh variable delete AUTH_API_HOSTNAME --repo akobr/mono.me --env prod.42.Platform.Exhibition`.
