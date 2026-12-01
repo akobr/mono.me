@@ -38,6 +38,7 @@ The templates and scripts were built and linted, and the scripts ran against sta
   - **The first deployment** (step 10) must prove the sign-in of the new identity, that `az containerapp update` and the reads of a revision work with Container Apps Contributor on the app only, that a new revision of an app with no minimum replica becomes the latest ready one within the 7 minutes that the job waits, the running states that Azure really reports, the answer of `GET /` at each public address, the build of the SPA handed over as an artifact, `node build/write-environment-config.ts` on Node 24, and the upload with `skip_app_build`.
 - **The services' answers** in this runbook are those of the code and its tests ([The Exhibition Playground](../Exhibition/exhibition.md)). The services ran against a real platform once, on one machine: a Debug build of the API on the Cosmos DB emulator, with API keys and the Director in its open mode ([what was tried](../Exhibition/exhibition.md#known-limits)). There every application listed its tenants, every scenario of the catalog was played and put back, the schema refused the ten lives of `nine-lives` with `409`, and the view `default` stayed as seeded. They never ran against production, in Azure, on Linux or as containers. A text or a property that differs is a finding: fix the runbook or the service.
 - **The machines.** No service ever got a token from a managed identity; only API keys were used. With API keys, on one machine, a reader restricted to `rst.<solution>` listed its AppUsages and read their resolved configurations, and `cad` also the one of its JobInstance (`uxe.acme.cad.anvil-logistics.gravity-suspension-worker`). The federated machines of step 6 are the first of their kind.
+- **The lifetime of a managed identity token.** The API refuses a token whose `exp - iat` is larger than the maximum of its trusted issuer, with no skew, and the largest maximum that it takes is 86,400 seconds. No token of a managed identity was ever decoded here. Such a token lives about 24 hours, and Entra dates `iat` five minutes before the issuance: in Microsoft's samples a token that expires in 3,599 seconds has `exp - iat` = 3,900. So 86,700 is expected, 300 more than the API takes. If that holds, the API refuses every exchange of step 7, and no setting helps: the deployment waits there for an API with a higher bound ([step 7](#7-the-machine-ids-and-the-second-run-s71)).
 - **The visitors' tokens.** The Director's validation ran against a test key set, never against a token of AuthKit or the key set of WorkOS; every run so far was started in the open mode. Acceptance check 4 is its first real token.
 - **The images.** No image of the five ever ran. The image of `crm` was built once into a local archive; the others were not built.
 - **The sign-in of the SPA.** The redirect URI and the sign-out URI of step 8 are what the SPA sends: `<origin>/callback`, and `<origin>/` as the `returnTo` of the sign-out (`app/boot/auth.ts`, `app/stores/session.ts`). No real sign-in, sign-up, callback, sign-out or join of the SPA ran: they are covered only with AuthKit and the API mocked. The SPA never ran against the real services with data, and CORS and the rate limit were never tried from a browser.
@@ -47,7 +48,7 @@ The templates and scripts were built and linted, and the scripts ran against sta
 ## 0. Prerequisites
 
 - The implementation of [424-361](https://linear.app/424fun/issue/424-361/create-real-exhibition-playground-for-2s-platform) is merged to `main`: `exhibition.bicep` with its modules and scripts, the five services, the SPA, and the workflow `Platform.Exhibition.yml`.
-- Production runs the platform, and its API is a build of that `main` or a newer one.
+- Production runs the platform, and its API is a build of that `main` or a newer one. Step 7 is expected to need a newer one, which takes a longer token lifetime for a trusted issuer ([what is not verified yet](#what-is-not-verified-yet)).
 - The exhibition is on: `fourth-wall` / `toons-and-tyrants` is seeded in the view `default`, and your production account is its Owner and its only Administrator or Owner ([Turning the exhibition on](runbook-azure-production.md#turning-the-exhibition-on)).
 - The MCP server runs. Its always-on replica uses the whole free grant of Container Apps, which is why every warm second of the playground is billed ([The cost](#the-cost)).
 - You are the subscription's Owner, an Application Administrator of the tenant, an admin of `akobr/mono.me`, and you can change the WorkOS dashboard (**Production**) and the DNS zone `42for.net`.
@@ -297,7 +298,7 @@ sform account machine machine-auth -p $project                                  
 sform account machine machine-auth -k api-key -k federated -d api-key -p $project
 ```
 
-**The trusted issuer.** The tenant's v1 issuer, with its trailing slash, and the lifetime of a managed identity token, which the platform caches for about 24 hours:
+**The trusted issuer.** The tenant's v1 issuer, with its trailing slash, and the longest token lifetime that the API takes for an issuer:
 
 ```powershell
 sform account machine issuer set entra --issuer $federation.Issuer --max-lifetime 86400 `
@@ -305,6 +306,8 @@ sform account machine issuer set entra --issuer $federation.Issuer --max-lifetim
 ```
 
 `$federation` is the answer of step 2; running the script again prints it again.
+
+The API compares `--max-lifetime` with the `exp - iat` of a token, with no skew. The managed identity endpoint caches a token for about 24 hours, and Entra dates `iat` five minutes back. So 86,700 seconds are expected, which is more than this maximum, and the API takes no larger maximum. Step 7 shows whether that holds, and what to do then ([what is not verified yet](#what-is-not-verified-yet)).
 
 **The machines.** The subject of each is the object id of the service's identity, never its client id:
 
@@ -381,7 +384,7 @@ Every tenant is `Active` and has no read error. The Director's start also clears
 | Service | Shows |
 | --- | --- |
 | An application | `503` `PlatformUnavailable`. The `detail` tells the two cases apart: "The platform did not let the application read. Its machine is missing or may not read here." (the platform answered `401` or `403`), or "The platform did not answer. The application keeps asking." |
-| The Director, refused by the platform | The stage is `Free`, and every scenario is `"available": false` with "The platform no longer lets the Director write, so nothing can be played." |
+| The Director, refused by the platform | The stage is `Free`, and every scenario is `"available": false` with "The platform no longer lets the Director write, so nothing can be played." It stays so until the Director starts again: restart it after the fix, as below |
 | The Director, without an answer | The stage stays `Preparing`; the Director tries again every 15 seconds |
 
 The console log of the service has the status and the code (`az containerapp logs show`, as in step 5). The API logs why, with the machine id and never the token: Application Insights `prod-2s-api-appi`, **Logs**:
@@ -391,6 +394,17 @@ traces | where timestamp > ago(30m) and message has "<machine id>" | project tim
 ```
 
 The usual causes: the issuer without its trailing slash, the client id of the identity as the subject, `Federated` not in the policy, or an identity that is not assigned while the application requires an assignment (step 5). Fix the rule with `sform account machine rules <machine id> --issuer entra --audience <audience> --subject <object id> -p $project`.
+
+**The API's reason "the token lives longer than 86400 seconds"** is none of these. The `exp - iat` of the token is larger than the issuer's maximum, as [expected](#what-is-not-verified-yet), and the API takes no larger maximum. **Stop here.** The deployment waits for a build of the API with a higher bound (`FederationValidation.MaxTokenLifetimeSeconds` in `Backend.Core`). Until then the five services answer as the table says, and no public page links to them. With that build in production, run the issuer command of step 6 again with the token's `exp - iat` as `--max-lifetime`, or a little more: 86,700 by the arithmetic. Then go on below.
+
+**After a fix, restart the Director.** The applications take a fix with their next read. The Director does not: a refusal closes its stage until the process starts again. By itself it tries again only once, 90 seconds after its start. It does not start anew while it is awake either, and the check keeps it awake: every application that is asked asks the Director for its stage. So after a fix of the writer's rule, the policy or the issuer:
+
+```powershell
+az containerapp revision list -g prod-2sx-eusec-rg -n prod-2sx-director-ca --query "[?properties.active].name" -o tsv
+az containerapp revision restart -g prod-2sx-eusec-rg -n prod-2sx-director-ca --revision <the active revision>
+```
+
+Then repeat the check: the stage is `Preparing` for a moment, then `Free`, and the ten scenarios are available.
 
 ## 8. WorkOS, the API's CORS origin, DNS and the custom domain [S7.3]
 
@@ -551,7 +565,9 @@ do {
 
 Expect 10 to 30 seconds for the application. The SPA says that an application is waking up from 2 seconds on, and that it cannot be reached after 60. Note the Director's time: a visitor waits that long before the first **Start** after a pause. If it is too long, see `directorMinReplicas` in [The levers](#the-levers).
 
-**3. A forged `X-Forwarded-For` moves no caller to another bucket.** An application allows 30 actions a minute per caller. Send 35 from one address, each with another forged address:
+**3. A forged `X-Forwarded-For` moves no caller to another bucket, and two callers have two buckets.** An application allows 30 actions a minute per caller. The minute is a fixed window that starts with the caller's first action, so the three parts of this check must fit into one minute. Have a second public address ready before you start: Azure Cloud Shell (PowerShell) in a browser, or a machine on another network, with its command typed in.
+
+Send 35 actions from one address, each with another forged address:
 
 ```powershell
 $session = [guid]::NewGuid().ToString()
@@ -563,6 +579,29 @@ $session = [guid]::NewGuid().ToString()
 ```
 
 Expect `200` 30 times and `429` 5 times. Only `200` means that the forged header picked the bucket: **stop**, and take the application out of service ([The levers](#the-levers)) until it is fixed. A `429` is a problem with the code `RateLimited`; it carries `Retry-After` and `retryAfterSeconds`, both `60`, and for a request of the SPA's origin the CORS headers.
+
+That answer would be the same if all callers shared one bucket. So, right after the five `429`, send one action from the second address:
+
+```powershell
+# At the second address. $crm is $services.crm.url of the first one.
+$crm = '<the address of crm>'
+(Invoke-WebRequest -Method Post -Uri "$crm/api/tenants/exe.acme.crm.rocket-skates/tickets" `
+  -ContentType 'application/json' -Body '{"category":"failed-to-stop"}' -SkipHttpErrorCheck `
+  -Headers @{ 'X-Exhibition-Session' = [guid]::NewGuid().ToString() }).StatusCode
+```
+
+Expect `200`. Then send one more from the first address, which shows that its minute was still running:
+
+```powershell
+(Invoke-WebRequest -Method Post -Uri "$($services.crm.url)/api/tenants/exe.acme.crm.rocket-skates/tickets" `
+  -ContentType 'application/json' -Body '{"category":"failed-to-stop"}' -SkipHttpErrorCheck `
+  -Headers @{ 'X-Exhibition-Session' = $session }).StatusCode
+```
+
+Expect `429`.
+
+- **`429` at the second address** means that all callers share one bucket: **stop**, as for 35 times `200`.
+- **`200` at the first address** means that its minute was over, so the `200` of the second address proves nothing: repeat the check.
 
 **4. A run with a real visitor token.** Sign in at `https://exhibition.2s.42for.net` and copy the access token from a request to `api.2s.42for.net` (the browser's developer tools, **Network**, the `Authorization` header without `Bearer `). It lives 5 minutes. Never paste it into a website.
 
