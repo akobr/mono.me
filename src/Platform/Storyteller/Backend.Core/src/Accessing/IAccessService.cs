@@ -9,7 +9,14 @@ public interface IAccessService
     Task<Account?> GetAccountAsync(string id);
 
     // With an organization and a project, the account owns both, and their access points are created with it.
+    // With model.Agreement, the account is stored with its acceptance.
     Task<Account> CreateAccountAsync(AccountCreate model, AccessCaller caller);
+
+    // Records the acceptance of an existing account and tells the Owners: a notice per organization the account owns.
+    // Idempotent: an account that already accepted these versions is returned as it is. NotFoundException when the
+    // account doesn't exist.
+    Task<Account> AcceptAgreementsAsync(string accountId, AgreementAcceptanceCreate acceptance, AccessCaller caller)
+        => throw new NotSupportedException("This access service does not support agreements.");
 
     Task<AccountRole> GetAccountRoleAsync(string accountId, string accessPointKey);
 

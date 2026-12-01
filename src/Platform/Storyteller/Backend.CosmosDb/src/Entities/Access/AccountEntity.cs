@@ -17,4 +17,9 @@ public record class AccountEntity
     public required string Name { get; init; }
 
     public required Dictionary<string, AccountRole> AccessMap { get; init; } = new();
+
+    // The agreements the account accepted, oldest first. Not required: an account stored before they were kept has none,
+    // and reads as null instead of failing every point read. Every writer of an existing account copies the entity it
+    // read, so the record stays.
+    public List<AgreementAcceptanceEntity>? Agreements { get; init; }
 }

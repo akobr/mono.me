@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Text.Json;
@@ -23,21 +24,26 @@ public class CosmosAccessService : IAccessService
     private readonly JsonSerializerOptions _serializerOptions;
     private readonly IMachineAccessService? _machineAccessService;
     private readonly AccessAuditRecords _audit;
+    private readonly TimeProvider _timeProvider;
 
     public CosmosAccessService(
         IContainerRepositoryProvider repositoryProvider,
         IOptions<JsonSerializerOptions> serializerOptions,
         IMachineAccessService? machineAccessService = null,
-        AccessAuditRecords? audit = null)
+        AccessAuditRecords? audit = null,
+        TimeProvider? timeProvider = null)
     {
         _repositoryProvider = repositoryProvider;
         _machineAccessService = machineAccessService;
         _serializerOptions = serializerOptions.Value;
         _audit = audit ?? AccessAuditRecords.Default;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     private IMachineAccessService MachineAccessService =>
         _machineAccessService ?? throw new InvalidOperationException("IMachineAccessService is not registered. Please register it in the DI container.");
+
+    private DateTimeOffset Now => _timeProvider.GetUtcNow();
 
     public async Task<Account?> GetAccountAsync(string id)
     {
@@ -60,7 +66,7 @@ public class CosmosAccessService : IAccessService
 
         if (account is not null)
         {
-            throw new ConflictException($"The account '{userName}#{accountId}' already exists.", ErrorCodes.AccountExists);
+            throw AccountExists(userName, accountId);
         }
 
         var hasOrganization = !string.IsNullOrWhiteSpace(model.Organization);
@@ -71,20 +77,31 @@ public class CosmosAccessService : IAccessService
             throw new ArgumentException("The organization and the project are given together, or not at all.", nameof(model));
         }
 
+        // The acceptance is part of the account from its first write: the same single write or batch as without it.
         var accountEntity = new AccountEntity
         {
             Id = accountId,
             UserName = userName,
             Name = name,
             AccessMap = new Dictionary<string, AccountRole>(),
+            Agreements = model.Agreement is { } agreement ? [ToEntity(agreement, Now)] : null,
         };
 
         // An account without a project has no access, so nothing to record.
         if (!hasOrganization)
         {
             var repository = _repositoryProvider.GetCore();
-            var response = await repository.Container.CreateItemAsync(accountEntity, new PartitionKey(MAIN_PARTITION_KEY));
-            return response.Resource.ToAccount();
+
+            try
+            {
+                var response = await repository.Container.CreateItemAsync(accountEntity, new PartitionKey(MAIN_PARTITION_KEY));
+                return response.Resource.ToAccount();
+            }
+            catch (CosmosException exception) when (exception.StatusCode == HttpStatusCode.Conflict)
+            {
+                // A concurrent request of the caller created the account after the read above.
+                throw AccountExists(userName, accountId);
+            }
         }
 
         // The account is created in the batch of its access points, so neither exists without the other.
@@ -99,6 +116,61 @@ public class CosmosAccessService : IAccessService
             caller,
             accountEntity);
         return created!.ToAccount();
+    }
+
+    // The notices come first: they are idempotent, so a failed replace leaves notices that the next attempt finds, and a
+    // notice never misses an acceptance. A concurrent change of the account (a membership) only moves its ETag, so the
+    // whole step runs once more on fresh data.
+    public async Task<Account> AcceptAgreementsAsync(string accountId, AgreementAcceptanceCreate acceptance, AccessCaller caller)
+    {
+        ArgumentNullException.ThrowIfNull(acceptance);
+
+        const int maxAttempts = 2;
+        var repository = _repositoryProvider.GetCore();
+        var partitionKey = new PartitionKey(MAIN_PARTITION_KEY);
+
+        for (var attempt = 1; ; attempt++)
+        {
+            var (entity, eTag) = await repository.Container.TryReadItemWithETagAsync(
+                accountId,
+                partitionKey,
+                stream => stream.DeserializeSystemTextJson<AccountEntity>(_serializerOptions));
+
+            if (entity is null)
+            {
+                throw new NotFoundException($"The account '{accountId}' doesn't exist.");
+            }
+
+            var account = entity.ToAccount();
+
+            if (account.Agreements.Any(entry => IsSameVersions(entry, acceptance)))
+            {
+                return account;
+            }
+
+            var now = Now;
+            await NotifyOwnersAsync(repository.Container, entity, acceptance, now);
+
+            var updated = entity with { Agreements = [.. entity.Agreements ?? [], ToEntity(acceptance, now)] };
+            using var response = await repository.Container.CreateTransactionalBatch(partitionKey)
+                .ReplaceItem(entity.Id, updated, new TransactionalBatchItemRequestOptions { IfMatchEtag = eTag })
+                .ExecuteAsync();
+
+            if (response.IsSuccessStatusCode)
+            {
+                return updated.ToAccount();
+            }
+
+            if (!response.Failed(HttpStatusCode.PreconditionFailed))
+            {
+                response.ThrowIfFailed($"Recording the agreements of the account '{accountId}'");
+            }
+
+            if (attempt >= maxAttempts)
+            {
+                throw new ConflictException($"The account '{accountId}' was changed concurrently, try again.", ErrorCodes.Conflict);
+            }
+        }
     }
 
     public async Task<AccountRole> GetAccountRoleAsync(string accountId, string accessPointKey)
@@ -1005,6 +1077,13 @@ public class CosmosAccessService : IAccessService
 
             if (await GetAccessPointAsync(accessPointKey) is not null)
             {
+                // A concurrent request of the same caller created the account with this project after the caller's
+                // read: the account is what exists, as when the batch below meets it.
+                if (newAccount is not null && await GetAccountAsync(newAccount.Id) is not null)
+                {
+                    throw AccountExists(newAccount.UserName, newAccount.Id);
+                }
+
                 throw new ConflictException($"The access point '{accessPointKey}' already exists.", ErrorCodes.AccessPointExists);
             }
 
@@ -1089,7 +1168,7 @@ public class CosmosAccessService : IAccessService
 
             if (newAccount is not null && response.Failed(HttpStatusCode.Conflict) && await GetAccountAsync(newAccount.Id) is not null)
             {
-                throw new ConflictException($"The account '{newAccount.UserName}#{newAccount.Id}' already exists.", ErrorCodes.AccountExists);
+                throw AccountExists(newAccount.UserName, newAccount.Id);
             }
 
             if (attempt >= maxAttempts)
@@ -1097,6 +1176,68 @@ public class CosmosAccessService : IAccessService
                 throw new ConflictException($"The access point '{accessPointKey}' was changed concurrently, try again.", ErrorCodes.Conflict);
             }
         }
+    }
+
+    private static ConflictException AccountExists(string userName, string accountId)
+    {
+        return new ConflictException($"The account '{userName}#{accountId}' already exists.", ErrorCodes.AccountExists);
+    }
+
+    private static AgreementAcceptanceEntity ToEntity(AgreementAcceptanceCreate acceptance, DateTimeOffset acceptedAt)
+    {
+        return new AgreementAcceptanceEntity
+        {
+            CustomerLicenseVersion = acceptance.CustomerLicenseVersion,
+            DataProcessingVersion = acceptance.DataProcessingVersion,
+            AcceptedAt = acceptedAt,
+            Path = acceptance.Path,
+        };
+    }
+
+    // Versions are compared as written: there is no order of versions, anything else is another version.
+    private static bool IsSameVersions(AgreementAcceptance entry, AgreementAcceptanceCreate acceptance)
+    {
+        return string.Equals(entry.CustomerLicenseVersion, acceptance.CustomerLicenseVersion, StringComparison.Ordinal)
+               && string.Equals(entry.DataProcessingVersion, acceptance.DataProcessingVersion, StringComparison.Ordinal);
+    }
+
+    // A notice for each organization the account owns: a key without a dot whose role is Owner. A project or a lower
+    // role gets none. A notice that exists stays, so the first time an Owner was told is kept.
+    private static async Task NotifyOwnersAsync(Container container, AccountEntity account, AgreementAcceptanceCreate acceptance, DateTimeOffset now)
+    {
+        var organizations = account.AccessMap
+            .Where(pair => pair.Value == AccountRole.Owner && !pair.Key.Contains('.'))
+            .Select(pair => pair.Key)
+            .Order(StringComparer.Ordinal);
+
+        foreach (var organization in organizations)
+        {
+            var notice = new AgreementNoticeEntity
+            {
+                Id = AgreementNoticeEntity.IdOf(organization, account.Id, acceptance.CustomerLicenseVersion, acceptance.DataProcessingVersion),
+                Organization = organization,
+                AccountId = account.Id,
+                CustomerLicenseVersion = acceptance.CustomerLicenseVersion,
+                DataProcessingVersion = acceptance.DataProcessingVersion,
+                NotifiedAt = now,
+                CustomerLicenseEffectiveFrom = FormatDate(acceptance.CustomerLicenseEffectiveFrom),
+                DataProcessingEffectiveFrom = FormatDate(acceptance.DataProcessingEffectiveFrom),
+            };
+
+            try
+            {
+                await container.CreateItemAsync(
+                    notice,
+                    new PartitionKey(MAIN_PARTITION_KEY),
+                    new ItemRequestOptions { EnableContentResponseOnWrite = false });
+            }
+            catch (CosmosException exception) when (exception.StatusCode == HttpStatusCode.Conflict)
+            {
+                // Told before: the first notice stays.
+            }
+        }
+
+        static string? FormatDate(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
     private static string? AccountName(AccountEntity account)

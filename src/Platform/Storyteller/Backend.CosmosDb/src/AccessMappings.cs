@@ -1,7 +1,11 @@
+using System.Collections.Generic;
+using System.Linq;
 using _42.Platform.Storyteller.Entities.Access;
 
 namespace _42.Platform.Storyteller;
 
+// An account is never rebuilt from its model: every writer copies the entity it read, so nothing can drop the record of
+// its agreements.
 internal static class AccessMappings
 {
     public static Account ToAccount(this AccountEntity e) => new()
@@ -10,15 +14,28 @@ internal static class AccessMappings
         UserName = e.UserName,
         Name = e.Name,
         AccessMap = e.AccessMap,
+        Agreements = e.Agreements.ToAgreements(),
     };
 
-    public static AccountEntity ToEntity(this Account m) => new()
+    // An entry that misses a member is left out: the account shows only complete acceptances.
+    public static IReadOnlyList<AgreementAcceptance> ToAgreements(this IEnumerable<AgreementAcceptanceEntity?>? entries)
     {
-        Id = m.Id,
-        UserName = m.UserName,
-        Name = m.Name,
-        AccessMap = new(m.AccessMap),
-    };
+        if (entries is null)
+        {
+            return [];
+        }
+
+        return entries
+            .Where(entry => entry is { CustomerLicenseVersion: not null, DataProcessingVersion: not null, AcceptedAt: not null, Path: not null })
+            .Select(entry => new AgreementAcceptance
+            {
+                CustomerLicenseVersion = entry!.CustomerLicenseVersion!,
+                DataProcessingVersion = entry.DataProcessingVersion!,
+                AcceptedAt = entry.AcceptedAt!.Value,
+                Path = entry.Path!,
+            })
+            .ToArray();
+    }
 
     public static AccessPoint ToAccessPoint(this AccessPointEntity e) => new()
     {
