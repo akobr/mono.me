@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { latestRelease, releaseNotesUrl } from '@/utils/release-notes'
+import { highlightParts, latestRelease, releaseNotesUrl } from '@/utils/release-notes'
 
 // A release raises the version of package.json, replaces latestRelease and adds its section to the release notes on
 // 42for.net (424-367): this test fails when one of them is forgotten.
@@ -30,10 +30,28 @@ describe('the release notes of this version', () => {
     expect(latestRelease.summary.length).toBeLessThanOrEqual(300)
     expect(latestRelease.highlights.length).toBeGreaterThanOrEqual(1)
     expect(latestRelease.highlights.length).toBeLessThanOrEqual(6)
-    for (const highlight of latestRelease.highlights) {
-      expect(highlight.trim()).not.toBe('')
-      expect(highlight.length).toBeLessThanOrEqual(200)
+    for (const { text } of latestRelease.highlights.map(highlightParts)) {
+      expect(text.trim()).not.toBe('')
+      expect(text.length).toBeLessThanOrEqual(200)
     }
+  })
+
+  it('give every picture an address and a text alternative', () => {
+    for (const { image, alt } of latestRelease.highlights.map(highlightParts)) {
+      if (image !== undefined) {
+        expect(image).not.toBe('')
+        expect(alt?.trim()).toBeTruthy()
+      }
+    }
+  })
+
+  it('read a highlight as its sentence and its optional picture', () => {
+    expect(highlightParts('New graph')).toEqual({ text: 'New graph' })
+    expect(highlightParts({ text: 'New graph', image: '/assets/graph.png', alt: 'The graph' })).toEqual({
+      text: 'New graph',
+      image: '/assets/graph.png',
+      alt: 'The graph',
+    })
   })
 
   it('have their section on the release notes page of 42for.net, which the dialog links to', () => {

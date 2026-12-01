@@ -5,7 +5,7 @@ import ReleaseNotesDialog from '@/components/shell/ReleaseNotesDialog.vue'
 import { useReleaseNotes } from '@/composables/useReleaseNotes'
 import { useAppUpdateStore } from '@/stores/app-update'
 import { applyDateFormat } from '@/utils/dates'
-import { latestRelease } from '@/utils/release-notes'
+import { highlightParts, latestRelease } from '@/utils/release-notes'
 import { mountInApp, settle } from '../../helpers'
 
 // "What's new": the short release notes of the version of this build (424-367).
@@ -51,8 +51,10 @@ describe('the release notes dialog', () => {
     expect(latestRelease.version).toBe(__APP_VERSION__)
     expect(description(dialog)).toBe(`Released on ${latestRelease.date}`)
     expect(dialog?.querySelector('[data-release-notes] p')?.textContent).toBe(latestRelease.summary)
-    const items = [...(dialog?.querySelectorAll('[data-release-notes] li') ?? [])].map((item) => item.textContent)
-    expect(items).toEqual(latestRelease.highlights)
+    const items = [...(dialog?.querySelectorAll('[data-release-notes] li') ?? [])].map((item) =>
+      item.textContent?.trim(),
+    )
+    expect(items).toEqual(latestRelease.highlights.map((highlight) => highlightParts(highlight).text))
     host.unmount()
   })
 

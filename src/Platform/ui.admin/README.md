@@ -238,7 +238,7 @@ The version of the admin UI is the `version` of `package.json`. `build/app-versi
 To release a version:
 
 1. `npm version <version> --no-git-tag-version`, which writes `package.json` and both versions of `package-lock.json`;
-2. replace `latestRelease` in `app/utils/release-notes.ts`: the date, a summary of one or two sentences and one to six highlights, in plain text;
+2. replace `latestRelease` in `app/utils/release-notes.ts`: the date, a summary of one or two sentences and one to six highlights, in plain text. A highlight may show a picture under its sentence, `{ text, image, alt }`: put the file in `app/assets/release-notes/` (`<version>-<name>.png`, about 960 px wide), import it there and describe it in `alt`. Vite bundles it with a hashed name, the dialog loads it lazily and opens it at full size in a new tab;
 3. add the version's section, `## <version> {#v<version with dashes>}` (for example `## 0.2.0 {#v0-2-0}`), at the top of `docs/42for.net/platform/release-notes.md`.
 
 `test/unit/utils/release-notes.test.ts` fails when one of the three is missing, and the workflow also runs on changes of that page. The version of Nerdbank.GitVersioning (`../version.json`), which changes with every commit of the repository, is not shown.
