@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
@@ -291,6 +292,37 @@ public class CosmosAccessServiceTests(Startup startup)
             AccessCaller.System);
 
         (await act.Should().ThrowAsync<ConflictException>()).Which.ErrorCode.Should().Be(ErrorCodes.AccountExists);
+    }
+
+    // Two creates of the same caller (a double submit): the other one writes the account right after this one's read
+    // found none. Whatever this one creates with it, it meets that account and answers AccountExists, as its read would
+    // have, and the account stays as the other one created it.
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("same", "base")]
+    [InlineData("other", "base")]
+    public async Task CreateAccount_ConcurrentCreateOfTheSameCaller_ThrowsAccountExists(string organization, string project)
+    {
+        var id = $"acc-{Guid.NewGuid():N}";
+        var first = NewOrganizationName();
+        var create = new AccountCreate { IdentityId = id, UserName = $"{id}@example.com", Name = id };
+        var (access, storage) = InterceptedAccess();
+        var raced = 0;
+        storage.CoreInterceptor.AfterRead = async readId =>
+        {
+            if (readId == id && Interlocked.Exchange(ref raced, 1) == 0)
+            {
+                await Access.CreateAccountAsync(create with { Organization = first, Project = "base" }, AccessCaller.Account(id));
+            }
+        };
+
+        var act = () => access.CreateAccountAsync(
+            create with { Organization = organization switch { null => null, "same" => first, _ => NewOrganizationName() }, Project = project },
+            AccessCaller.Account(id));
+
+        (await act.Should().ThrowAsync<ConflictException>()).Which.ErrorCode.Should().Be(ErrorCodes.AccountExists);
+        raced.Should().Be(1);
+        (await Access.GetAccountAsync(id))!.AccessMap.Should().HaveCount(2).And.Contain(first, AccountRole.Owner).And.Contain($"{first}.base", AccountRole.Owner);
     }
 
     [Fact]
