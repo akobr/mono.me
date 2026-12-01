@@ -25,6 +25,12 @@ internal sealed class StorytellerSettings
     // A full path; null without a disk cache.
     public string? CacheDirectory { get; init; }
 
+    // Blocking for the document service.
+    public StorytellerStartup Startup { get; init; }
+
+    // A frozen set that ignores case; null takes the whole document, and the document service always does.
+    public IReadOnlySet<string>? Sections { get; init; }
+
     // Bound to the endpoint, the project of the key, the primary handler callback, the clock and the resilience options.
     public StorytellerCredential? Credential { get; init; }
 

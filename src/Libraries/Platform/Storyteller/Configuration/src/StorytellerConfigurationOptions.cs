@@ -29,6 +29,14 @@ public sealed class StorytellerConfigurationOptions
     // STORYTELLER_CACHE_DIR; no disk cache when unset.
     public string? CacheDirectory { get; set; }
 
+    // Blocking when unset: the first Load() waits for the platform. Deferred starts at once, from the cache entry or
+    // empty, and reads when the host has started; it belongs with AddStorytellerConfiguration().
+    public StorytellerStartup? Startup { get; set; }
+
+    // The top-level members of the document that reach IConfiguration, compared ignoring case; the whole document when
+    // unset. The members left out are not flattened, validated or resolved, and their names are logged.
+    public IReadOnlyCollection<string>? Sections { get; set; }
+
     // StorytellerCredential.FromEnvironment() when unset; anonymous requests, which the API answers 401, when that
     // finds none. Bound to the validated endpoint and key.
     public StorytellerCredential? Credential { get; set; }
@@ -63,10 +71,12 @@ public sealed class StorytellerConfigurationOptions
     // certificate and AllowAutoRedirect = false are set again after it.
     public Action<SocketsHttpHandler>? ConfigurePrimaryHandler { get; set; }
 
-    // The seams of tests: the environment, the primary handler of the API requests, and the random source of the jitter
-    // (uniform in [0, 1)).
-    internal Func<string, string?>? GetEnvironmentVariable { get; set; }
+    // The source of every STORYTELLER_* variable, the credential's included; Environment.GetEnvironmentVariable when
+    // unset. A function that answers null turns a variable off.
+    public Func<string, string?>? GetEnvironmentVariable { get; set; }
 
+    // The seams of tests: the primary handler of the API requests, and the random source of the jitter (uniform in
+    // [0, 1)).
     internal HttpMessageHandler? PrimaryHandler { get; set; }
 
     internal Func<double>? NextRandom { get; set; }
