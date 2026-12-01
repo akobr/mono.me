@@ -1,0 +1,168 @@
+{
+  "solution": {
+    "code": "CRM",
+    "category": "sales",
+    "supportTier": "platinum",
+    "sla": {
+      "responseMinutes": 60,
+      "uptimePercent": 99.9
+    },
+    "support": {
+      "email": "help@fourthwall.example",
+      "hours": "24/7, except during plot twists"
+    },
+    "statusPage": "https://status.fourthwall.example/crm"
+  },
+  "telemetry": {
+    "endpoint": "https://telemetry.fourthwall.example/ingest",
+    "service": "crm",
+    "sampleRate": 0.25
+  },
+  "features": [
+    "accounts",
+    "contacts",
+    "pipeline",
+    "sso",
+    "cartoon-physics",
+    "instant-delivery",
+    "incident-reports",
+    "soot-detection",
+    "paint-inventory",
+    "paint-sample-attachments"
+  ],
+  "crm": {
+    "pipeline": {
+      "stages": [
+        "lead",
+        "qualified",
+        "proposal",
+        "won",
+        "lost"
+      ],
+      "staleAfterDays": 30
+    },
+    "leadScoring": {
+      "enabled": true,
+      "model": "rule-based",
+      "hotThreshold": 80
+    },
+    "tickets": {
+      "prefix": "BOOM",
+      "numberFormat": "BOOM-000000",
+      "autoAttachSootSample": true
+    },
+    "deduplication": {
+      "matchOn": [
+        "email",
+        "phone"
+      ],
+      "autoMerge": false
+    },
+    "notifications": {
+      "dealWon": true,
+      "dealLost": false,
+      "digest": "hourly"
+    },
+    "retention": {
+      "closedTicketsDays": 365,
+      "anonymizeAfterDays": 1095
+    },
+    "customers": {
+      "singleCustomerMode": true,
+      "customerOfRecord": "A. Coyote, Super Genius"
+    },
+    "reviews": {
+      "expectedStars": 1,
+      "autoReply": "We're sorry the product did not work as expected. Have you considered ordering a bigger one?"
+    },
+    "ticketCategories": [
+      "ran-into-painted-tunnel",
+      "train-came-out-of-painting",
+      "paint-still-wet"
+    ],
+    "routing": {
+      "defaultQueue": "illusion-incidents",
+      "escalateTo": "Vincent van Gopher"
+    }
+  },
+  "company": {
+    "code": "ACME",
+    "name": "Acme Corporation",
+    "accountManager": "Penelope Plummet",
+    "currency": "USD",
+    "locale": "en-US",
+    "timeZone": "America/Phoenix",
+    "portal": "https://portal.acme.example",
+    "motto": "If it can explode, we already sell it."
+  },
+  "branding": {
+    "primaryColor": "#E8412C",
+    "logo": "https://portal.acme.example/assets/logo-with-scorch-marks.svg",
+    "tagline": "Quality products. Questionable outcomes."
+  },
+  "delivery": {
+    "method": "rocket-mail",
+    "dispatchUrl": "https://rocketmail.acme.example/dispatch",
+    "slaMinutes": 4,
+    "signatureRequired": false
+  },
+  "physics": {
+    "gravity": "optional",
+    "gravityDelayMs": 1500,
+    "momentumConserved": "only when it's funny"
+  },
+  "lairCompliance": {},
+  "application": {
+    "name": "BoomDesk",
+    "version": "3.14.0",
+    "url": "https://boomdesk.acme.example/v2",
+    "apiKeyReference": "kv://acme-vault/boomdesk-api-key"
+  },
+  "cypressCreek": {},
+  "department": {
+    "name": "Tunnel Painting & Trompe-l'œil Illusion",
+    "costCenter": "AC-RND-220",
+    "head": "Vincent van Gopher",
+    "headcount": 17,
+    "channel": "#trompe-loeil"
+  },
+  "illusions": {
+    "solidFor": [
+      "roadrunners",
+      "trains"
+    ],
+    "paintDryingSeconds": 0,
+    "palette": [
+      "sky blue",
+      "canyon orange",
+      "tunnel black"
+    ]
+  },
+  "toonSafety": {
+    "policy": "KABOOM-1949-0001",
+    "insurer": "Mutual of Mesa",
+    "coversGravity": false,
+    "costCenter": "AC-RND-220",
+    "hazardLevel": "medium",
+    "safetyOfficer": "Vincent van Gopher",
+    "mandatoryGear": [
+      "helmet",
+      "umbrella"
+    ],
+    "reconstitution": {
+      "enabled": true,
+      "maxPerShift": 1,
+      "method": "accordion-shake"
+    },
+    "incidentReporting": {
+      "target": "BoomDesk",
+      "url": "https://boomdesk.acme.example/v2/incidents",
+      "hotline": "+1-555-0142"
+    }
+  },
+  "appUsage": {
+    "costCenter": "AC-RND-220",
+    "seats": 17,
+    "appVersion": "3.14.0"
+  }
+}

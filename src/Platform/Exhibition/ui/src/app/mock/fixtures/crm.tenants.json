@@ -1,0 +1,213 @@
+{
+  "tenants": [
+    {
+      "key": "exe.acme.crm.rocket-skates",
+      "company": "acme",
+      "application": "crm",
+      "department": "rocket-skates",
+      "title": "BoomDesk for Rocket Skates",
+      "status": "Active",
+      "labels": [
+        "production",
+        "renewal-due"
+      ],
+      "read": {
+        "version": 1,
+        "etag": "W/\"0593f9ff7a8cb9f74e8e125e73f523fa\"",
+        "readAt": "2026-12-01T10:00:00Z",
+        "stale": false,
+        "error": null
+      },
+      "settings": {
+        "application": {
+          "name": "BoomDesk",
+          "version": "3.14.0",
+          "url": "https://boomdesk.acme.example/v2"
+        },
+        "branding": {
+          "primaryColor": "#E8412C",
+          "tagline": "Quality products. Questionable outcomes."
+        },
+        "support": {
+          "tier": "platinum",
+          "responseMinutes": 60
+        },
+        "features": [
+          "accounts",
+          "contacts",
+          "pipeline",
+          "sso",
+          "cartoon-physics",
+          "instant-delivery",
+          "incident-reports",
+          "soot-detection",
+          "launch-log",
+          "crater-photos"
+        ],
+        "tickets": {
+          "prefix": "BOOM",
+          "numberFormat": "BOOM-000000",
+          "categories": [
+            "failed-to-stop",
+            "ignition-stuck",
+            "reached-orbit"
+          ],
+          "queue": "propulsion-incidents",
+          "escalateTo": "Rhoda Rocket",
+          "priority": "critical",
+          "autoCloseAfterMinutes": 3,
+          "autoReply": "We're sorry the product did not work as expected. Have you considered ordering a bigger one?",
+          "digest": "hourly"
+        },
+        "customers": {
+          "singleCustomerMode": true,
+          "customerOfRecord": "A. Coyote, Super Genius"
+        },
+        "seats": 23
+      },
+      "state": {
+        "startedAt": null,
+        "tickets": []
+      }
+    },
+    {
+      "key": "exe.acme.crm.tunnel-painting",
+      "company": "acme",
+      "application": "crm",
+      "department": "tunnel-painting",
+      "title": "BoomDesk for Tunnel Painting R&D",
+      "status": "Active",
+      "labels": [
+        "production"
+      ],
+      "read": {
+        "version": 1,
+        "etag": "W/\"2bbf4cbb28e36cdf004ec69de0828c26\"",
+        "readAt": "2026-12-01T10:00:00Z",
+        "stale": false,
+        "error": null
+      },
+      "settings": {
+        "application": {
+          "name": "BoomDesk",
+          "version": "3.14.0",
+          "url": "https://boomdesk.acme.example/v2"
+        },
+        "branding": {
+          "primaryColor": "#E8412C",
+          "tagline": "Quality products. Questionable outcomes."
+        },
+        "support": {
+          "tier": "platinum",
+          "responseMinutes": 60
+        },
+        "features": [
+          "accounts",
+          "contacts",
+          "pipeline",
+          "sso",
+          "cartoon-physics",
+          "instant-delivery",
+          "incident-reports",
+          "soot-detection",
+          "paint-inventory",
+          "paint-sample-attachments"
+        ],
+        "tickets": {
+          "prefix": "BOOM",
+          "numberFormat": "BOOM-000000",
+          "categories": [
+            "ran-into-painted-tunnel",
+            "train-came-out-of-painting",
+            "paint-still-wet"
+          ],
+          "queue": "illusion-incidents",
+          "escalateTo": "Vincent van Gopher",
+          "priority": "normal",
+          "autoReply": "We're sorry the product did not work as expected. Have you considered ordering a bigger one?",
+          "digest": "hourly"
+        },
+        "customers": {
+          "singleCustomerMode": true,
+          "customerOfRecord": "A. Coyote, Super Genius"
+        },
+        "seats": 17
+      },
+      "state": {
+        "startedAt": null,
+        "tickets": []
+      }
+    },
+    {
+      "key": "exe.globex.crm.talent-acquisition",
+      "company": "globex",
+      "application": "crm",
+      "department": "talent-acquisition",
+      "title": "LairForce CRM for Talent Acquisition",
+      "status": "Active",
+      "labels": [
+        "production"
+      ],
+      "read": {
+        "version": 1,
+        "etag": "W/\"c5b859231922bcfd5a7b08d8c9b090a0\"",
+        "readAt": "2026-12-01T10:00:00Z",
+        "stale": false,
+        "error": null
+      },
+      "settings": {
+        "application": {
+          "name": "LairForce CRM",
+          "version": "2026.10",
+          "url": "https://lairforce.globex.example"
+        },
+        "branding": {
+          "primaryColor": "#7A2BD1",
+          "tagline": "We're a family. A very well-funded family."
+        },
+        "support": {
+          "tier": "diamond",
+          "responseMinutes": 5
+        },
+        "features": [
+          "accounts",
+          "contacts",
+          "pipeline",
+          "sso",
+          "hammock-mode",
+          "world-domination",
+          "ransom-tracking",
+          "threat-scheduler",
+          "candidate-radar",
+          "candidate-pipeline"
+        ],
+        "tickets": {
+          "prefix": "HIRE",
+          "numberFormat": "HIRE-000000",
+          "categories": [
+            "spotted",
+            "charmed",
+            "relocated",
+            "hammock-assigned"
+          ],
+          "priority": "normal",
+          "digest": "realtime"
+        },
+        "ransom": {
+          "currency": "XAU",
+          "defaultAmount": 100000000000
+        },
+        "threats": {
+          "tectonicDisruption": true
+        },
+        "seats": 128
+      },
+      "state": {
+        "startedAt": null,
+        "tickets": []
+      }
+    }
+  ],
+  "live": false,
+  "now": "2026-12-01T10:00:00Z"
+}

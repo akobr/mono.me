@@ -1,0 +1,184 @@
+{
+  "solution": {
+    "code": "HR",
+    "category": "people",
+    "supportTier": "gold",
+    "sla": {
+      "responseMinutes": 120,
+      "uptimePercent": 99.5
+    },
+    "support": {
+      "email": "help@fourthwall.example",
+      "hours": "24/7, except during plot twists"
+    },
+    "statusPage": "https://status.fourthwall.example/hr"
+  },
+  "telemetry": {
+    "endpoint": "https://telemetry.fourthwall.example/ingest",
+    "service": "hr",
+    "sampleRate": 0.1
+  },
+  "features": [
+    "employee-records",
+    "payroll",
+    "leave",
+    "sso",
+    "hammock-mode",
+    "world-domination",
+    "relocation",
+    "perks-marketplace",
+    "candidate-radar",
+    "express-relocation"
+  ],
+  "hr": {
+    "onboarding": {
+      "checklist": [
+        "contract",
+        "badge",
+        "laptop",
+        "hammock-fitting",
+        "monorail-pass",
+        "lair-orientation",
+        "meet-hank"
+      ],
+      "buddyProgram": true,
+      "durationDays": 0.5
+    },
+    "leave": {
+      "baseDays": 20,
+      "bonusDays": 15,
+      "totalDays": 35.0,
+      "carryOver": true
+    },
+    "payroll": {
+      "cycle": "monthly",
+      "payday": 25,
+      "currency": "XAU",
+      "bonusDelivery": "gold bars, hand-delivered by the CEO"
+    },
+    "reviews": {
+      "frequency": "annual",
+      "scale": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "offboarding": {
+      "exitInterview": true,
+      "badgeReturnDays": 1
+    },
+    "relocation": {
+      "package": "Cypress Creek Deluxe",
+      "includes": [
+        "split-level home",
+        "moving truck",
+        "welcome basket"
+      ],
+      "vendors": "https://hammocks.cypresscreek.example/vendors",
+      "quarterlyTarget": 128,
+      "welcomeBasket": "fruit, cookies and a non-disclosure agreement"
+    },
+    "dressCode": {
+      "default": "casual",
+      "neckties": "strongly discouraged",
+      "shoes": "optional"
+    }
+  },
+  "company": {
+    "code": "GLOBEX",
+    "name": "Globex Corporation",
+    "ceo": "Hank Scorpio",
+    "accountManager": "Sunny Ultimatum",
+    "currency": "USD",
+    "locale": "en-US",
+    "timeZone": "America/Chicago",
+    "portal": "https://lair.globex.example",
+    "motto": "Changing the world, one friendly ultimatum at a time."
+  },
+  "branding": {
+    "primaryColor": "#7A2BD1",
+    "logo": "https://lair.globex.example/assets/globe-with-a-tiny-volcano.svg",
+    "tagline": "We're a family. A very well-funded family."
+  },
+  "perks": {
+    "benefits": [
+      "hammock",
+      "monorail pass",
+      "free cookies",
+      "henchman dental plan"
+    ],
+    "hammockVendors": "https://hammocks.cypresscreek.example/vendors",
+    "snackBudgetPerDayUsd": 25
+  },
+  "ultimatums": {
+    "demandsUrl": "https://lair.globex.example/demands",
+    "responseWindowHours": 72,
+    "target": "East Coast",
+    "tone": "warm and encouraging"
+  },
+  "lairCompliance": {
+    "sso": {
+      "provider": "ScorpioID",
+      "mfa": "retina scan and a firm handshake"
+    },
+    "dataResidency": "cypress-creek-volcano-b7",
+    "dressCode": "casual",
+    "friendlinessLevel": 11,
+    "auditTrail": "https://lair.globex.example/audit/HR",
+    "approvals": {
+      "worldDomination": "auto-approved",
+      "anythingOverOneBillion": "ask Hank Scorpio"
+    },
+    "welcomeMessage": "Hi there! Your Human Resources Management System is now fully Globex-compliant. Help yourself to a cookie."
+  },
+  "application": {
+    "name": "HammockHR",
+    "version": "4.2.0",
+    "url": "https://lair.globex.example/hammock"
+  },
+  "cypressCreek": {
+    "office": "Lair Tower A, floor 3 (the one with the ball pit)",
+    "monorailStop": "Talent Terminal",
+    "hammocksPerEngineer": 2,
+    "relocation": {
+      "homeType": "split-level",
+      "includes": [
+        "moving truck",
+        "welcome basket",
+        "friendly neighbour (henchman)"
+      ],
+      "vendorPortal": "https://hammocks.cypresscreek.example/vendors"
+    },
+    "casualFriday": {
+      "enforcedBy": "CasualFridayEnforcer",
+      "neckties": "discouraged"
+    },
+    "escalation": "Abby Duction → Hank Scorpio"
+  },
+  "department": {
+    "name": "Aggressive Talent Acquisition & Relocation",
+    "costCenter": "GX-TAL-001",
+    "head": "Abby Duction",
+    "headcount": 64
+  },
+  "recruiting": {
+    "approach": "aggressively friendly",
+    "offerExpiresInMinutes": 15,
+    "relocationRequired": true,
+    "interviewRounds": 1,
+    "acceptedAnswers": [
+      "yes",
+      "of course",
+      "do I have a choice?"
+    ]
+  },
+  "toonSafety": {},
+  "appUsage": {
+    "costCenter": "GX-TAL-001",
+    "seats": 64,
+    "appVersion": "4.2.0"
+  }
+}

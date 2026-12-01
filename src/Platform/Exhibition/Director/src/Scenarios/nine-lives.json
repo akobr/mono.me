@@ -1,0 +1,50 @@
+{
+  "id": "nine-lives",
+  "title": "Cut the nine lives",
+  "teaser": "Ten lives are refused. Three are a budget cut.",
+  "story": "ToonDayHR gives every employee nine lives, and the schema of its Application allows no more. First the scenario asks for ten, and the platform refuses the write before anything is stored. Then it asks for three, which the schema allows, and every Department that uses ToonDayHR inherits the cut.",
+  "level": "Application",
+  "summary": "Two writes to the Application: its schema refuses the first, and three Departments inherit the second.",
+  "holdSeconds": 60,
+  "steps": [
+    {
+      "id": "ten-lives",
+      "title": "Ask for ten lives",
+      "explain": "One JSON Patch on the configuration of usg.acme.hr: it replaces /hr/survivalTracking/livesPerEmployee with 10. The schema of the Application allows at most 9, so the platform answers 409 and stores nothing.",
+      "outcome": "Refused",
+      "write": {
+        "kind": "ConfigurationPatch",
+        "key": "usg.acme.hr",
+        "apply": [{ "op": "replace", "path": "/hr/survivalTracking/livesPerEmployee", "value": 10 }]
+      },
+      "effects": []
+    },
+    {
+      "id": "three-lives",
+      "title": "Settle for three",
+      "explain": "The same JSON Patch on the configuration of usg.acme.hr, now with 3: it replaces /hr/survivalTracking/livesPerEmployee with a value that the schema allows. The platform stores a new version, and the three Departments of Acme Corp that use ToonDayHR inherit the value.",
+      "outcome": "Accepted",
+      "write": {
+        "kind": "ConfigurationPatch",
+        "key": "usg.acme.hr",
+        "apply": [{ "op": "replace", "path": "/hr/survivalTracking/livesPerEmployee", "value": 3 }],
+        "restore": [{ "op": "replace", "path": "/hr/survivalTracking/livesPerEmployee", "value": 9 }]
+      },
+      "effects": [
+        {
+          "app": "hr",
+          "tenants": ["exe.acme.hr.anvil-logistics", "exe.acme.hr.rocket-skates", "exe.acme.hr.tunnel-painting"],
+          "baseline": { "survival.livesPerEmployee": 9 },
+          "expect": { "survival.livesPerEmployee": 3 },
+          "unchanged": ["exe.globex.hr.talent-acquisition"],
+          "note": "Every employee of the three ToonDayHR Departments has three hearts, not nine. HammockHR counts no lives."
+        }
+      ]
+    }
+  ],
+  "admin": [
+    { "label": "Compare the stage with default", "path": "modeling/compare?key=usg.acme.hr&to=default" },
+    { "label": "How the configuration of ToonDayHR is composed", "path": "configurations/usg.acme.hr/effective?show=composition" },
+    { "label": "The schema that refuses ten", "path": "modeling/schemas/annotation/usg.acme.hr" }
+  ]
+}

@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Platform.Exhibition.Apps.Crm.UnitTests</AssemblyName>
+    <RootNamespace>_42.Platform.Exhibition.Apps.Crm.UnitTests</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- xUnit v3 on Microsoft.Testing.Platform: the tests are an executable, and 'dotnet run' takes the options of 'dotnet test'. -->
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="TestableIO.System.IO.Abstractions.Wrappers" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <!-- The shared framework, which the application in memory and the fake Storyteller API on Kestrel run on. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\Apps.Crm.csproj" />
+    <!-- The stage runs the platform's own merge and binding code. -->
+    <ProjectReference Include="..\..\..\Storyteller\Backend.CosmosDb\src\Backend.CosmosDb.csproj" />
+    <ProjectReference Include="..\..\..\Storyteller\Binding.Core\src\Binding.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      Shared by the tests of the four applications, from the tests of Apps.Shared: the stage of the data set in memory
+      (Stage\), and over it the fake Storyteller API, the host of the application, the catalog's effects and the mock's
+      fixtures (Support\).
+    -->
+    <Compile Include="..\..\Apps.Shared\test\Stage\**\*.cs" Link="Stage\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\Apps.Shared\test\Support\**\*.cs" Link="Support\%(RecursiveDir)%(Filename)%(Extension)" />
+
+    <!-- The data set of the exhibition, read by the stage from the output folder. -->
+    <None Include="..\..\..\Storyteller\DbCreator\src\data-sets\exhibit\**\*.json" Link="exhibit\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Director's catalog of scenarios and the baseline of the stage. -->
+    <None Include="..\..\Director\src\Scenarios\*.json" Link="Scenarios\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The two fixtures of the SPA's mock that these tests produce and compare (MockFixtures). -->
+    <None Include="..\..\ui\src\app\mock\fixtures\crm.tenants.json" Link="Fixtures\mock\crm.tenants.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\ui\src\app\mock\fixtures\crm.tenants.json')" />
+    <None Include="..\..\ui\src\app\mock\fixtures\crm.app.json" Link="Fixtures\mock\crm.app.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\ui\src\app\mock\fixtures\crm.app.json')" />
+  </ItemGroup>
+
+</Project>

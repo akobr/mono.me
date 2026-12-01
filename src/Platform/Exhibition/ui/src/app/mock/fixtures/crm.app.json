@@ -1,0 +1,24 @@
+{
+  "app": "crm",
+  "solution": {
+    "key": "rst.crm",
+    "title": "CRM",
+    "description": "**Customer Relationship Management.** Software that keeps every account, contact, deal and support ticket of a company in one place, so that the whole company knows who its customers are and what they were promised.",
+    "values": {
+      "acronym": "CRM",
+      "fullName": "Customer Relationship Management",
+      "productOwner": "Dale Closer"
+    }
+  },
+  "stage": {
+    "organization": "fourth-wall",
+    "project": "toons-and-tyrants",
+    "view": "stage"
+  },
+  "refresh": {
+    "live": false,
+    "liveConfigurationSeconds": 3,
+    "idleConfigurationSeconds": 30
+  },
+  "now": "2026-12-01T10:00:00Z"
+}

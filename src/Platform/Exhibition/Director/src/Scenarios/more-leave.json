@@ -1,0 +1,61 @@
+{
+  "id": "more-leave",
+  "title": "Give everyone more leave",
+  "teaser": "Five more days off. Both Companies, one number.",
+  "story": "The base leave is one number on HR, the Solution, and no Application or AppUsage repeats it. They only set their own bonus days, and the total is a binding that the platform computes for the configuration being read. Raise the base on the Solution and the total grows by five in four tenants of two Applications and two Companies.",
+  "level": "Solution",
+  "summary": "One value on the Solution; every Application and AppUsage of HR inherits it, in both Companies.",
+  "holdSeconds": 45,
+  "steps": [
+    {
+      "id": "base-days",
+      "title": "Raise the base leave on the Solution",
+      "explain": "One JSON Patch on the configuration of rst.hr: it replaces /hr/leave/baseDays. The total is stored once, on the Solution, as a binding of base plus bonus, and @config reads both from the configuration being resolved. So each tenant adds its own bonus days to the new base.",
+      "outcome": "Accepted",
+      "write": {
+        "kind": "ConfigurationPatch",
+        "key": "rst.hr",
+        "apply": [{ "op": "replace", "path": "/hr/leave/baseDays", "value": 25 }],
+        "restore": [{ "op": "replace", "path": "/hr/leave/baseDays", "value": 20 }]
+      },
+      "effects": [
+        {
+          "app": "hr",
+          "tenants": ["exe.acme.hr.anvil-logistics"],
+          "baseline": { "leave.baseDays": 20, "leave.totalDays": 27 },
+          "expect": { "leave.baseDays": 25, "leave.totalDays": 32 },
+          "unchanged": [],
+          "note": "Anvil Logistics has 7 bonus days: its total leave goes from 27 to 32."
+        },
+        {
+          "app": "hr",
+          "tenants": ["exe.acme.hr.rocket-skates"],
+          "baseline": { "leave.baseDays": 20, "leave.totalDays": 30 },
+          "expect": { "leave.baseDays": 25, "leave.totalDays": 35 },
+          "unchanged": [],
+          "note": "Rocket Skates has 10 bonus days: its total leave goes from 30 to 35."
+        },
+        {
+          "app": "hr",
+          "tenants": ["exe.acme.hr.tunnel-painting"],
+          "baseline": { "leave.baseDays": 20, "leave.totalDays": 22 },
+          "expect": { "leave.baseDays": 25, "leave.totalDays": 27 },
+          "unchanged": [],
+          "note": "Tunnel Painting has 2 bonus days: its total leave goes from 22 to 27."
+        },
+        {
+          "app": "hr",
+          "tenants": ["exe.globex.hr.talent-acquisition"],
+          "baseline": { "leave.baseDays": 20, "leave.totalDays": 35 },
+          "expect": { "leave.baseDays": 25, "leave.totalDays": 40 },
+          "unchanged": [],
+          "note": "HammockHR has 15 bonus days: its total leave goes from 35 to 40. Another Company and another Application, the same Solution."
+        }
+      ]
+    }
+  ],
+  "admin": [
+    { "label": "Compare the stage with default", "path": "modeling/compare?key=rst.hr&to=default" },
+    { "label": "The configuration of HR, with the binding of the total", "path": "configurations/rst.hr/effective?show=composition" }
+  ]
+}

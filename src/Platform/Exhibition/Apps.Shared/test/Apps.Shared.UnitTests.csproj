@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Platform.Exhibition.Apps.Shared.UnitTests</AssemblyName>
+    <RootNamespace>_42.Platform.Exhibition.Apps.Shared.UnitTests</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- xUnit v3 on Microsoft.Testing.Platform: the tests are an executable, and 'dotnet run' takes the options of 'dotnet test'. -->
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="TestableIO.System.IO.Abstractions.Wrappers" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <!-- The shared framework of the applications, which also holds the container the stage wires the bindings in. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <!--
+    The stage (Stage\) runs the platform's own code: the merge and the JSON Patch of the Cosmos DB backend, and the
+    bindings as the API registers them. A test project that links the folder Stage\ needs these two references too.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Storyteller\Backend.CosmosDb\src\Backend.CosmosDb.csproj" />
+    <ProjectReference Include="..\..\..\Storyteller\Binding.Core\src\Binding.Core.csproj" />
+  </ItemGroup>
+
+  <!--
+    What the applications build on, tested here with a sample application. The folder Support\ holds what the tests of
+    every application need besides the stage (a fake Storyteller API over it, a host of the application, the catalog's
+    effects, the mock's fixtures): a test project of an application links it next to Stage\, and needs the two packages
+    Microsoft.AspNetCore.Mvc.Testing and Microsoft.Extensions.TimeProvider.Testing for it.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\src\Apps.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The data set of the exhibition, read by the stage from the output folder. -->
+    <None Include="..\..\..\Storyteller\DbCreator\src\data-sets\exhibit\**\*.json" Link="exhibit\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The spec of the data set, whose two printed documents the stage is checked against. -->
+    <None Include="..\..\..\..\..\docs\Platform\Storyteller\specs\2026-11-13 Demo Data Set of Acme Corp and Globex.md" Link="exhibit-spec\demo-data-set.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Director's catalog of scenarios and the baseline of the stage, which the host of an application applies. -->
+    <None Include="..\..\Director\src\Scenarios\*.json" Link="Scenarios\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
