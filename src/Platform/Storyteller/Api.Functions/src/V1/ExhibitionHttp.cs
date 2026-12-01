@@ -33,6 +33,7 @@ public class ExhibitionHttp
     // The warnings of a configured exhibition that is not offered: they name the settings, never their values.
     private const string ProjectMissingWarning = $"The exhibition is not offered: the project of {OrganizationSetting} and {ProjectSetting} doesn't exist. Seed the exhibition, or correct the settings.";
     private const string NotOwnedWarning = $"The exhibition is not offered: the account of {OwnerSetting} is not the Owner of the project of {OrganizationSetting} and {ProjectSetting}. Seed the exhibition with that owner, or correct the settings.";
+    private const string InvalidSettingsWarning = $"The exhibition is not offered: {OrganizationSetting}, {ProjectSetting} and {OwnerSetting} are not valid, and the previous ones are being restored.";
     private const string NotAloneWarning = $"The exhibition is not offered: the account of {OwnerSetting} is not the only Administrator or Owner of the project of {OrganizationSetting} and {ProjectSetting}. Remove the other Administrators and Owners or lower their roles, or correct the settings.";
 
     private readonly IAccessService _accessService;
@@ -45,13 +46,13 @@ public class ExhibitionHttp
         IAccessService accessService,
         ILogger<ExhibitionHttp> logger,
         IUserProfileResolver? profileResolver = null,
-        IOptions<ExhibitionOptions>? exhibitionOptions = null,
+        IOptionsMonitor<ExhibitionOptions>? exhibitionOptions = null,
         IOptions<UserAuthenticationOptions>? authOptions = null)
     {
         _accessService = accessService;
         _logger = logger;
         _profileResolver = profileResolver;
-        _options = exhibitionOptions?.Value ?? new ExhibitionOptions();
+        _options = ReadExhibition(exhibitionOptions, logger);
         _authOptions = authOptions?.Value ?? new UserAuthenticationOptions();
     }
 
@@ -215,6 +216,22 @@ public class ExhibitionHttp
             {
                 await Delay(TimeSpan.FromMilliseconds(Random.Shared.Next(MinRetryDelayMilliseconds, MaxRetryDelayMilliseconds + 1)), cancellationToken);
             }
+        }
+    }
+
+    // Read once per invocation, as the worker creates the class for each: a change of the API's own configuration
+    // applies to the next request, and one request checks and joins the same exhibition. A document that failed the
+    // validation throws until the provider has rolled it back; meanwhile the exhibition is not offered.
+    private static ExhibitionOptions ReadExhibition(IOptionsMonitor<ExhibitionOptions>? options, ILogger logger)
+    {
+        try
+        {
+            return options?.CurrentValue ?? new ExhibitionOptions();
+        }
+        catch (OptionsValidationException)
+        {
+            logger.LogWarning(InvalidSettingsWarning);
+            return new ExhibitionOptions();
         }
     }
 }
