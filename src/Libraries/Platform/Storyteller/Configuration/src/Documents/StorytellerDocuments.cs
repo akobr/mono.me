@@ -329,7 +329,7 @@ internal sealed class StorytellerDocuments : IStorytellerDocuments, IDisposable
     // reuse: the substitution of the identity's previous entry.
     private async Task<DocumentEntry> ApplyAsync(DocumentIdentity identity, Configuration document, string? etag, SubstitutionResult? reuse, RunScope scope)
     {
-        var (data, substitution) = await ContentApplication.ApplyAsync(Substitution(identity.Mode), identity, document, scope, _settings.ReadTimeout, reuse).ConfigureAwait(false);
+        var (data, substitution) = await ContentApplication.ApplyAsync(Substitution(identity.Mode), identity, document, scope, _settings.ReadTimeout, null, reuse).ConfigureAwait(false);
         return new DocumentEntry(identity, etag, document, substitution, data);
     }
 
