@@ -365,6 +365,10 @@ jobs:
     # 10). Skipped as well when the job images was skipped or failed.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PLATFORM_EXHIBITION_DEPLOY == 'true'
     runs-on: ubuntu-latest
+    # The bounds of the steps add up to 54 minutes: seven for each of the five revisions, five for the stage, five for
+    # one rollback and nine for one service that does not answer. So a slow deployment ends with its own message and
+    # its rollback, not cut off by this timeout, and within the hour that the token of the Azure sign-in lasts at
+    # least (the job does not renew it).
     timeout-minutes: 60
     # A required reviewer and the branch main only; its federated credential is the exhibition's own deployment
     # identity, not the platform's.
@@ -566,7 +570,7 @@ jobs:
               return 1
             fi
 
-            if wait_for_revision "$app" "$suffix" "$image" 600; then
+            if wait_for_revision "$app" "$suffix" "$image" 420; then
               if answers_as "$service" "$url"; then
                 echo "$service runs $image as revision $app--$suffix at $url."
                 echo "\`$service\` runs \`$image\` (the commit \`${GITHUB_SHA}\`) as revision \`$app--$suffix\` at $url." >> "$GITHUB_STEP_SUMMARY"
