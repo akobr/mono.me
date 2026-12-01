@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { AppConfig } from '@/boot/app-config'
 import type { AuthService } from '@/boot/auth'
@@ -6,6 +6,7 @@ import { setBootState } from '@/boot/state'
 import SidebarRelease from '@/components/shell/SidebarRelease.vue'
 import UserMenu from '@/components/shell/UserMenu.vue'
 import { useReleaseNotes } from '@/composables/useReleaseNotes'
+import { useAppUpdateStore } from '@/stores/app-update'
 import { mountInApp, settle } from '../../helpers'
 
 // The lower left corner of the sidebar (424-367): the name of the environment, or in production the version of the
@@ -14,7 +15,9 @@ const version = __APP_VERSION__
 const releaseNotes = useReleaseNotes()
 
 function configure(environmentName?: string) {
-  const config: AppConfig | undefined = environmentName ? { apiBaseUrl: 'http://api.test/api', environmentName } : undefined
+  const config: AppConfig | undefined = environmentName
+    ? { apiBaseUrl: 'http://api.test/api', environmentName }
+    : undefined
   // The user menu reads the user of the session.
   setBootState({ status: 'ready', auth: { getUser: () => null } as unknown as AuthService, config })
 }
@@ -87,6 +90,53 @@ describe('the sidebar footer in production', () => {
 
     await button.trigger('click')
     expect(releaseNotes.open.value).toBe(true)
+    host.unmount()
+  })
+})
+
+describe('the sidebar footer with a newer build deployed', () => {
+  const reloadButton = (root: ReturnType<Awaited<ReturnType<typeof mountRelease>>['root']>) =>
+    root.find('button[aria-label="Reload to update"]')
+
+  // What comes before Reload: the badge, the version, the version's icon button, or nothing in the rail.
+  it.each([
+    ['mock', false, 'mock'],
+    ['mock', true, undefined],
+    ['production', false, `v${version}`],
+    ['production', true, `Version ${version}, what's new`],
+  ])('adds the icon button Reload in %s (collapsed: %s)', async (environment, collapsed, before) => {
+    configure(environment)
+    useAppUpdateStore().available = { version: '99.0.0' }
+    const { host, root } = await mountRelease(collapsed)
+
+    const children = [...root().element.children]
+    const name = (element: Element) => element.getAttribute('aria-label')?.replace(/, what's new$/, '')
+    expect(children).toHaveLength(before === undefined ? 1 : 2)
+    if (before !== undefined) {
+      expect(collapsed ? `${name(children[0]!)}, what's new` : children[0]!.textContent).toBe(before)
+    }
+    expect(children.at(-1)?.getAttribute('aria-label')).toBe('Reload to update')
+    expect(reloadButton(root()).text()).toBe('')
+    expect(root().classes().includes('flex-col')).toBe(collapsed)
+    host.unmount()
+  })
+
+  it('reloads the page with Reload', async () => {
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
+    configure('production')
+    useAppUpdateStore().available = {}
+    const { host, root } = await mountRelease(false)
+
+    await reloadButton(root()).trigger('click')
+    expect(reload).toHaveBeenCalledTimes(1)
+    host.unmount()
+  })
+
+  it('shows no Reload without a newer build', async () => {
+    configure('production')
+    const { host, root } = await mountRelease(false)
+
+    expect(reloadButton(root()).exists()).toBe(false)
     host.unmount()
   })
 })

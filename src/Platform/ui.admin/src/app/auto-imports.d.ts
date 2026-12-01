@@ -10,6 +10,7 @@ export {}
 declare global {
   const capabilityRoles: typeof import('./composables/useRole').capabilityRoles
   const catalogProgressText: typeof import('./stores/catalog').catalogProgressText
+  const checkTimeout: typeof import('./stores/app-update').checkTimeout
   const chunk: typeof import('./composables/useAnnotationActions').chunk
   const clearCatalogSnapshots: typeof import('./stores/catalog').clearCatalogSnapshots
   const defaultPreferences: typeof import('./stores/preferences').defaultPreferences
@@ -133,6 +134,9 @@ declare global {
   // @ts-ignore
   export type { CompareFile, ViewCompareOptions } from './composables/useViewCompare'
   import('./composables/useViewCompare')
+  // @ts-ignore
+  export type { AvailableUpdate } from './stores/app-update'
+  import('./stores/app-update')
   // @ts-ignore
   export type { CatalogStatus, CatalogProgress } from './stores/catalog'
   import('./stores/catalog')

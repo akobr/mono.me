@@ -24,8 +24,6 @@ export function appVersion(version: string): Plugin {
   return {
     name: '2s-admin:app-version',
     config: () => ({ define: { __APP_VERSION__: JSON.stringify(version) } }),
-    transformIndexHtml: () => [
-      { tag: 'meta', attrs: { name: versionMetaName, content: version }, injectTo: 'head' },
-    ],
+    transformIndexHtml: () => [{ tag: 'meta', attrs: { name: versionMetaName, content: version }, injectTo: 'head' }],
   }
 }

@@ -49,12 +49,14 @@ export function parseBuild(html: string): Partial<BuildInfo> {
   return { version: buildVersion(template.content), fingerprint: buildFingerprint(template.content) }
 }
 
+/** The path of an address of this origin; another origin (an extension, say) is no part of the build. */
 function pathOf(value: string | null): string | undefined {
   if (!value) {
     return undefined
   }
   try {
-    return new URL(value, location.href).pathname
+    const url = new URL(value, location.href)
+    return url.origin === location.origin ? url.pathname : undefined
   } catch {
     return undefined
   }

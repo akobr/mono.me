@@ -1,15 +1,18 @@
 <script setup lang="ts">
 /**
  * "What's new": the short release notes of the version this tab runs, with a link to the notes of every version on
- * 42for.net (424-367). Opened from the version in the sidebar footer, the command palette and the user menu.
+ * 42for.net (424-367). Opened from the version in the sidebar footer, the command palette and the user menu. When a
+ * newer build is deployed, it says so first, with Reload.
  */
 import { computed } from 'vue'
 import { useBootState } from '@/boot/state'
+import { useAppUpdateStore } from '@/stores/app-update'
 import { formatDateParts } from '@/utils/dates'
 import { latestRelease, releaseNotesUrl } from '@/utils/release-notes'
 
 const { open } = useReleaseNotes()
 const boot = useBootState()
+const update = useAppUpdateStore()
 
 const released = computed(() => {
   const [year, month, day] = latestRelease.date.split('-').map(Number)
@@ -19,6 +22,11 @@ const released = computed(() => {
 // The version names the release; the build names the deployment, which also changes between two releases.
 const build = computed(() => boot.value.config?.release?.slice(0, 7))
 const description = computed(() => `Released on ${released.value}${build.value ? ` · build ${build.value}` : ''}`)
+
+const newerVersion = computed(() => {
+  const version = update.available?.version
+  return version && version !== latestRelease.version ? version : undefined
+})
 </script>
 
 <template>
@@ -29,6 +37,17 @@ const description = computed(() => `Released on ${released.value}${build.value ?
     :ui="{ content: 'max-w-lg' }"
   >
     <template #body>
+      <UAlert
+        v-if="update.available"
+        class="mb-4"
+        color="primary"
+        variant="subtle"
+        icon="i-lucide-circle-arrow-up"
+        title="A new version is available"
+        :description="`Reload to get ${newerVersion ?? 'it'} and to see what is new in it.`"
+        :actions="[{ label: 'Reload', icon: 'i-lucide-refresh-cw', color: 'primary', onClick: update.reload }]"
+        data-app-update-alert
+      />
       <div class="space-y-4 text-sm" data-release-notes>
         <p>{{ latestRelease.summary }}</p>
         <ul class="list-disc space-y-1.5 ps-5 text-muted">

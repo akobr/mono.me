@@ -49,7 +49,8 @@ describe('buildFingerprint', () => {
   })
 
   it('takes the assets of the base the app is served from', () => {
-    const html = '<script type="module" src="/admin/assets/index-A.js"></script><link rel="stylesheet" href="/assets/x.css">'
+    const html =
+      '<script type="module" src="/admin/assets/index-A.js"></script><link rel="stylesheet" href="/assets/x.css">'
     expect(buildFingerprint(fragment(html), '/admin/')).toBe('/admin/assets/index-A.js')
     expect(buildFingerprint(fragment(html), '/admin')).toBe('/admin/assets/index-A.js')
   })
@@ -57,6 +58,13 @@ describe('buildFingerprint', () => {
   it('reads absolute and relative addresses as their paths, once each', () => {
     const html = `<script type="module" src="${location.origin}/assets/index-A.js"></script>
       <script type="module" src="assets/index-A.js"></script>`
+    expect(buildFingerprint(fragment(html), '/')).toBe('/assets/index-A.js')
+  })
+
+  it('leaves out the addresses of another origin, such as those of an extension', () => {
+    const html = `<script type="module" src="/assets/index-A.js"></script>
+      <script type="module" src="chrome-extension://abcdef/assets/inpage-B.js"></script>
+      <link rel="stylesheet" href="https://cdn.example.com/assets/x.css">`
     expect(buildFingerprint(fragment(html), '/')).toBe('/assets/index-A.js')
   })
 })
