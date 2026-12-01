@@ -35,7 +35,7 @@ public class SessionStoreTests
     {
         var session = Guid.NewGuid();
 
-        var changed = _store.Change(session, Tenant, Empty, state => $"{state}+ticket");
+        var changed = _store.Change(session, Tenant, Empty, (state, _) => $"{state}+ticket");
 
         changed.ShouldBe(new SessionState<string>("empty+ticket", ExhibitStage.BaselineNow));
         _store.Find(session, Tenant).ShouldBe(changed);
@@ -47,11 +47,11 @@ public class SessionStoreTests
     {
         var session = Guid.NewGuid();
 
-        _store.Change(session, Tenant, Empty, _ => null).ShouldBeNull();
+        _store.Change(session, Tenant, Empty, (_, _) => null).ShouldBeNull();
         _store.Count.ShouldBe(0);
 
-        _store.Change(session, Tenant, Empty, _ => "one");
-        _store.Change(session, Tenant, Empty, _ => null).ShouldBe(new SessionState<string>("one", ExhibitStage.BaselineNow));
+        _store.Change(session, Tenant, Empty, (_, _) => "one");
+        _store.Change(session, Tenant, Empty, (_, _) => null).ShouldBe(new SessionState<string>("one", ExhibitStage.BaselineNow));
         _store.Find(session, Tenant)!.State.ShouldBe("one");
     }
 
@@ -63,7 +63,7 @@ public class SessionStoreTests
 
         for (var index = 1; index <= 3; index++)
         {
-            _store.Change(session, Tenant, Empty, state =>
+            _store.Change(session, Tenant, Empty, (state, _) =>
             {
                 seen.Add(state);
                 return $"{index}";
@@ -73,14 +73,40 @@ public class SessionStoreTests
         seen.ShouldBe([Empty, "1", "2"]);
     }
 
+    // An action takes the moment as its time, so what it writes and the start of its session are of one moment. The
+    // moment is the store's reading of the clock at the change, whatever the clock said before.
+    [Fact]
+    public void AChange_GetsTheMoment_ThatStartsItsEntry()
+    {
+        var session = Guid.NewGuid();
+        var moments = new List<DateTimeOffset>();
+
+        _clock.Advance(TimeSpan.FromSeconds(7));
+        var started = _store.Change(session, Tenant, Empty, (_, moment) =>
+        {
+            moments.Add(moment);
+            return "one";
+        });
+
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        _store.Change(session, Tenant, Empty, (_, moment) =>
+        {
+            moments.Add(moment);
+            return null;
+        });
+
+        started!.StartedAt.ShouldBe(ExhibitStage.BaselineNow + TimeSpan.FromSeconds(7));
+        moments.ShouldBe([started.StartedAt, started.StartedAt + TimeSpan.FromMinutes(5)]);
+    }
+
     [Fact]
     public void TheStart_StaysWhenTheStateChanges()
     {
         var session = Guid.NewGuid();
-        _store.Change(session, Tenant, Empty, _ => "one");
+        _store.Change(session, Tenant, Empty, (_, _) => "one");
 
         _clock.Advance(TimeSpan.FromMinutes(5));
-        var changed = _store.Change(session, Tenant, Empty, _ => "two");
+        var changed = _store.Change(session, Tenant, Empty, (_, _) => "two");
 
         changed.ShouldBe(new SessionState<string>("two", ExhibitStage.BaselineNow));
     }
@@ -91,9 +117,9 @@ public class SessionStoreTests
         var first = Guid.NewGuid();
         var second = Guid.NewGuid();
 
-        _store.Change(first, Tenant, Empty, _ => "first here");
-        _store.Change(first, OtherTenant, Empty, _ => "first there");
-        _store.Change(second, Tenant, Empty, _ => "second here");
+        _store.Change(first, Tenant, Empty, (_, _) => "first here");
+        _store.Change(first, OtherTenant, Empty, (_, _) => "first there");
+        _store.Change(second, Tenant, Empty, (_, _) => "second here");
 
         _store.Find(first, Tenant)!.State.ShouldBe("first here");
         _store.Find(first, OtherTenant)!.State.ShouldBe("first there");
@@ -106,7 +132,7 @@ public class SessionStoreTests
     public void AnEntry_GoesTwentyMinutesAfterItsLastUse()
     {
         var session = Guid.NewGuid();
-        _store.Change(session, Tenant, Empty, _ => "one");
+        _store.Change(session, Tenant, Empty, (_, _) => "one");
 
         _clock.Advance(SessionStore<string>.Expiry - TimeSpan.FromSeconds(1));
         _store.Count.ShouldBe(1);
@@ -121,7 +147,7 @@ public class SessionStoreTests
     public void ARead_AndAChange_CountAsUse()
     {
         var session = Guid.NewGuid();
-        _store.Change(session, Tenant, Empty, _ => "one");
+        _store.Change(session, Tenant, Empty, (_, _) => "one");
 
         for (var round = 0; round < 4; round++)
         {
@@ -129,7 +155,7 @@ public class SessionStoreTests
             _store.Find(session, Tenant).ShouldNotBeNull();
 
             _clock.Advance(TimeSpan.FromMinutes(15));
-            _store.Change(session, Tenant, Empty, _ => null).ShouldNotBeNull();
+            _store.Change(session, Tenant, Empty, (_, _) => null).ShouldNotBeNull();
         }
 
         _store.Find(session, Tenant)!.StartedAt.ShouldBe(ExhibitStage.BaselineNow);
@@ -139,10 +165,10 @@ public class SessionStoreTests
     public void AnExpiredSession_StartsAnew()
     {
         var session = Guid.NewGuid();
-        _store.Change(session, Tenant, Empty, _ => "one");
+        _store.Change(session, Tenant, Empty, (_, _) => "one");
 
         _clock.Advance(SessionStore<string>.Expiry);
-        var again = _store.Change(session, Tenant, Empty, state => $"{state}+again");
+        var again = _store.Change(session, Tenant, Empty, (state, _) => $"{state}+again");
 
         again.ShouldBe(new SessionState<string>("empty+again", ExhibitStage.BaselineNow + SessionStore<string>.Expiry));
     }
@@ -154,7 +180,7 @@ public class SessionStoreTests
 
         foreach (var session in sessions)
         {
-            _store.Change(session, Tenant, Empty, _ => "kept");
+            _store.Change(session, Tenant, Empty, (_, _) => "kept");
             _clock.Advance(TimeSpan.FromMilliseconds(1));
         }
 
@@ -162,7 +188,7 @@ public class SessionStoreTests
 
         // The oldest entry is used, so the second oldest is now the one to go.
         _store.Find(sessions[0], Tenant).ShouldNotBeNull();
-        _store.Change(Guid.NewGuid(), Tenant, Empty, _ => "new");
+        _store.Change(Guid.NewGuid(), Tenant, Empty, (_, _) => "new");
 
         _store.Count.ShouldBe(SessionStore<string>.Capacity);
         _store.Find(sessions[0], Tenant).ShouldNotBeNull();
@@ -178,11 +204,11 @@ public class SessionStoreTests
 
         foreach (var session in sessions)
         {
-            _store.Change(session, Tenant, Empty, _ => "kept");
+            _store.Change(session, Tenant, Empty, (_, _) => "kept");
         }
 
         _store.Find(Guid.NewGuid(), Tenant).ShouldBeNull();
-        _store.Change(Guid.NewGuid(), Tenant, Empty, _ => null).ShouldBeNull();
+        _store.Change(Guid.NewGuid(), Tenant, Empty, (_, _) => null).ShouldBeNull();
 
         _store.Count.ShouldBe(SessionStore<string>.Capacity);
         _store.Find(sessions[0], Tenant).ShouldNotBeNull();
