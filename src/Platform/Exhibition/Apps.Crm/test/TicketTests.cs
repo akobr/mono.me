@@ -26,6 +26,26 @@ public class TicketTests
             $$"""{"outcome":"Done","result":{"number":"BOOM-000001","category":"failed-to-stop","priority":"critical","queue":"propulsion-incidents","escalateTo":"Rhoda Rocket","respondWithinMinutes":60,"autoReply":"{{AutoReply}}"},"state":{"startedAt":"2026-12-01T10:00:00Z","tickets":[{"number":"BOOM-000001","category":"failed-to-stop","priority":"critical","createdAt":"2026-12-01T10:00:00Z"}]},"now":"2026-12-01T10:00:00Z"}""");
     }
 
+    // The ticket waits for the tenant's configuration, and the clock moves meanwhile. The answer is of one moment all
+    // the same: the session starts when its first ticket is made, and that is now.
+    [Fact]
+    public async Task ATicketThatWaitedForTheConfiguration_HasOneMoment()
+    {
+        await using var host = await CrmHost.StartAsync();
+        host.Platform.Hold(FakeStoryteller.ResolvedRoute);
+
+        var caller = host.PostAsync(CrmHost.Tickets(CrmHost.RocketSkates), new { category = "failed-to-stop" }, Guid.NewGuid());
+        await host.Platform.WaitForHeldAsync(1, TestContext.Current.CancellationToken);
+        host.Advance(TimeSpan.FromSeconds(7));
+        host.Platform.Release();
+        var answer = await caller;
+
+        answer.Status.ShouldBe(HttpStatusCode.OK);
+        answer.Json.GetProperty("state").GetRawText().ShouldBe(
+            """{"startedAt":"2026-12-01T10:00:07Z","tickets":[{"number":"BOOM-000001","category":"failed-to-stop","priority":"critical","createdAt":"2026-12-01T10:00:07Z"}]}""");
+        answer.Json.GetProperty("now").GetString().ShouldBe("2026-12-01T10:00:07Z");
+    }
+
     [Fact]
     public async Task TheNumbers_GoOnPerSession_AndPerTenant()
     {

@@ -4,6 +4,8 @@ using System.Text.Json.Nodes;
 
 using _42.Platform.Exhibition.Shared.UnitTests.Support;
 
+using Microsoft.AspNetCore.Http;
+
 namespace _42.Platform.Exhibition.Shared.UnitTests;
 
 // The JSON that the SPA is built against, and that the fixture files of its mock are written with.
@@ -100,6 +102,31 @@ public sealed class ExhibitionJsonTests
             .ShouldBe(new SampleRequest("Wile", 2));
 
         Should.Throw<JsonException>(() => JsonSerializer.Deserialize<SampleRequest>("""{ "employee": "Wile", "days": "2" }""", ExhibitionJson.Options));
+    }
+
+    // A body is read as UTF-8 only. Another charset is no content type of the services, whether the runtime knows it
+    // (utf-16), does not (windows-1252 without its code page, a made-up name) or would stumble over its quotes.
+    [Theory]
+    [InlineData("application/json", true)]
+    [InlineData("application/json; charset=utf-8", true)]
+    [InlineData("application/json; charset=UTF-8", true)]
+    [InlineData("application/json;charset=utf-8; boundary=anvil", true)]
+    [InlineData("application/problem+json", true)]
+    [InlineData("application/json; charset=utf-16", false)]
+    [InlineData("application/json; charset=windows-1252", false)]
+    [InlineData("application/json; charset=the-anvil", false)]
+    [InlineData("application/json; charset=\"utf-8\"", false)]
+    [InlineData("text/plain", false)]
+    [InlineData("text/plain; charset=utf-8", false)]
+    [InlineData("not a content type", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void ContentType_IsJsonInUtf8(string? contentType, bool expected)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.ContentType = contentType;
+
+        ExhibitionJson.IsContentTypeOf(context.Request).ShouldBe(expected);
     }
 
     // Quotes and letters beyond ASCII stay readable: the answers are JSON for a client, never text inside a page.

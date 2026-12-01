@@ -69,6 +69,20 @@ public sealed class ErrorTests
         text.ShouldNotContain(ExhibitionTestHost.ExceptionText);
     }
 
+    // Anyone can send a request that the server refuses, as often as the rate limit allows, and the log has a daily
+    // cap: such a request is no line of it.
+    [Fact]
+    public async Task RequestThatTheServerRefused_IsNotInTheLog()
+    {
+        await using var host = await ExhibitionTestHost.StartAsync();
+
+        (await host.StatusOfAsync(Requests.Get("/api/too-large"))).ShouldBe(HttpStatusCode.RequestEntityTooLarge);
+
+        host.Logs.Records.ShouldNotContain(record => record.Level >= LogLevel.Warning);
+        host.Logs.Records.ShouldNotContain(record => record.Exception != null);
+        host.Logs.Records.ShouldNotContain(record => record.Message.Contains(ExhibitionTestHost.ExceptionText, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task UnknownAddress_IsAProblem()
     {

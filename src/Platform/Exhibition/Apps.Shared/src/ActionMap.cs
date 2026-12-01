@@ -52,10 +52,13 @@ public sealed partial class ActionMap<TSettings, TState>
         Add(name, _ => Task.FromResult<Func<ActionContext<TSettings, TState>, ActionOutcome<TState>>?>(action));
     }
 
+    // Null for a body that is not the input: the caller's mistake, which is 400 and no line of the log. An action takes
+    // no credential, so anyone can send such a body as often as the rate limit allows, and an exception that leaves
+    // the endpoint is written to the log with its text and stack. The log has a daily cap.
     private static async Task<TRequest?> ReadAsync<TRequest>(HttpContext context)
         where TRequest : class
     {
-        if (!context.Request.HasJsonContentType())
+        if (!ExhibitionJson.IsContentTypeOf(context.Request))
         {
             return null;
         }
@@ -69,9 +72,10 @@ public sealed partial class ActionMap<TSettings, TState>
         {
             return await context.Request.ReadFromJsonAsync<TRequest>(ExhibitionJson.Options, context.RequestAborted).ConfigureAwait(false);
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or BadHttpRequestException)
         {
-            // Not JSON, or not the JSON of this action. What was sent is not logged and not answered.
+            // Not JSON, or not the JSON of this action (JsonException); or the server refused to read the body, as
+            // one over the limit (BadHttpRequestException). Nothing of what was sent is logged or answered.
             return null;
         }
     }

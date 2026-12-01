@@ -109,7 +109,16 @@ internal sealed class ExhibitionAppHost : IAsyncDisposable
         var world = await World.CreateAsync(solution, options);
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = options.Environment });
-        builder.WebHost.UseTestServer();
+
+        if (options.RealServer)
+        {
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+        }
+        else
+        {
+            builder.WebHost.UseTestServer();
+        }
+
         builder.Configuration.AddInMemoryCollection(world.Settings);
         add(builder);
         world.ConfigureServices(builder.Services, options);
@@ -120,7 +129,13 @@ internal sealed class ExhibitionAppHost : IAsyncDisposable
         {
             use(application);
             await application.StartAsync();
-            return new ExhibitionAppHost(application, application.Services, application.GetTestClient(), world);
+
+            // On a real port the client goes straight to it, whatever proxy the machine has.
+            var client = options.RealServer
+                ? new HttpClient(new SocketsHttpHandler { UseProxy = false }) { BaseAddress = new Uri(application.Urls.Single()) }
+                : application.GetTestClient();
+
+            return new ExhibitionAppHost(application, application.Services, client, world);
         }
         catch
         {

@@ -19,12 +19,21 @@ internal sealed class VisitorAuthenticator
     // How long one read of the key set may take.
     public static readonly TimeSpan KeysTimeout = TimeSpan.FromSeconds(10);
 
+    // How often the log says that tokens were refused, at most.
+    public static readonly TimeSpan RefusalLogInterval = TimeSpan.FromMinutes(1);
+
     private const string BearerScheme = "Bearer";
 
     private readonly VisitorMode _mode;
     private readonly VisitorTokenValidator? _validator;
     private readonly VisitorIdentity _identity;
+    private readonly TimeProvider _time;
     private readonly ILogger<VisitorAuthenticator> _logger;
+
+    // The refusals that no line of the log has counted yet, and when the last line was written.
+    private readonly Lock _refusalGate = new();
+    private long _refusals;
+    private DateTimeOffset? _refusalLoggedAt;
 
     public VisitorAuthenticator(
         IOptions<DirectorVisitorOptions> options,
@@ -37,6 +46,7 @@ internal sealed class VisitorAuthenticator
 
         _mode = settings.Mode;
         _identity = identity;
+        _time = time;
         _logger = logger;
 
         if (_mode == VisitorMode.Open)
@@ -80,8 +90,7 @@ internal sealed class VisitorAuthenticator
                 return new VisitorResult(null, DirectorProblems.SignInUnavailable());
 
             default:
-                // one word, never the token or a claim of it
-                _logger.LogInformation("A visitor's token was refused: {Reason}", result.Reason);
+                ReportRefusal(result.Reason);
                 return Refuse(context);
         }
     }
@@ -117,5 +126,31 @@ internal sealed class VisitorAuthenticator
         };
 
         return new ConfigurationManager<JsonWebKeySet>(jwksUri, new VisitorKeySetRetriever(), documents);
+    }
+
+    // Why a token was refused is one word, never the token or a claim of it, and the only place that says it is the
+    // log. A refusal needs no valid token, so anyone can cause one as often as the rate limit allows, and the log has a
+    // daily cap: it gets one line a minute at most, with the reason of the latest refusal and how many there were
+    // since the line before. The first refusal after a quiet minute is written at once.
+    private void ReportRefusal(string? reason)
+    {
+        long refusals;
+
+        lock (_refusalGate)
+        {
+            _refusals++;
+            var now = _time.GetUtcNow();
+
+            if (_refusalLoggedAt is { } loggedAt && now - loggedAt < RefusalLogInterval)
+            {
+                return;
+            }
+
+            refusals = _refusals;
+            _refusals = 0;
+            _refusalLoggedAt = now;
+        }
+
+        _logger.LogInformation("A visitor's token was refused: {Reason}. Tokens refused since the last such line: {Refusals}", reason, refusals);
     }
 }

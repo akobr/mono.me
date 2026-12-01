@@ -51,7 +51,12 @@ public sealed class SessionStore<TState>
     // state, or null to leave everything as it is. A new state is stored, and starts the session's entry when there
     // was none. Changes run one at a time, so two actions of one session never lose each other's work. Answers what
     // the session holds afterwards, null for none.
-    public SessionState<TState>? Change(Guid session, string tenant, TState empty, Func<TState, TState?> change)
+    //
+    // The change also gets the moment of the change: the store's own reading of the clock, which is the start of an
+    // entry that the change starts. An action takes it as its time, so everything it answers is of one moment. The
+    // store takes no moment from its caller: a reading from outside the lock could be older than the last use of
+    // another entry, and the expiry relies on the order of the last uses.
+    public SessionState<TState>? Change(Guid session, string tenant, TState empty, Func<TState, DateTimeOffset, TState?> change)
     {
         ArgumentNullException.ThrowIfNull(empty);
         ArgumentNullException.ThrowIfNull(change);
@@ -64,7 +69,7 @@ public sealed class SessionStore<TState>
             var key = (session, tenant);
             _entries.TryGetValue(key, out var node);
 
-            if (change(node?.Value.State ?? empty) is not { } state)
+            if (change(node?.Value.State ?? empty, now) is not { } state)
             {
                 return node is null ? null : Use(node, now);
             }

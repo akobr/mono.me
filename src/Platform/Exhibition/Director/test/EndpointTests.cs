@@ -7,6 +7,8 @@ using System.Text.Json.Nodes;
 using _42.Platform.Exhibition.Director.Staging;
 using _42.Platform.Exhibition.Director.UnitTests.Support;
 
+using Microsoft.Extensions.Logging;
+
 using static _42.Platform.Exhibition.Director.UnitTests.Support.DirectorTestHost;
 
 namespace _42.Platform.Exhibition.Director.UnitTests;
@@ -148,6 +150,32 @@ public class EndpointTests
             """{"type":"about:blank","title":"Bad Request","status":400,"code":"InvalidInput","detail":"Name a scenario: { \"scenario\": \"kaboom\" }."}""");
 
         Text(await host.GetStageAsync(), "state").ShouldBe(nameof(StageState.Free));
+    }
+
+    // A content type that names another charset than UTF-8. The read of the body would throw for it, with the caller's
+    // text in an exception that goes to the log. It is the 400 of every body that is no start, and no line of the log.
+    [Theory]
+    [InlineData("the-anvil-charset")]
+    [InlineData("windows-1252")]
+    [InlineData("utf-16")]
+    [InlineData("\"utf-8\"")]
+    public async Task AStartInAnotherCharset_IsInvalidInput_AndIsNotInTheLog(string charset)
+    {
+        await using var host = await DirectorTestHost.StartAsync();
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/runs") { Content = new StringContent("""{"scenario":"kaboom"}""") };
+        request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse($"application/json; charset={charset}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", host.Token());
+
+        using var response = await host.Client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.MediaType.ShouldBe("application/problem+json");
+        Text(await ReadJsonAsync(response), "code").ShouldBe("InvalidInput");
+
+        Text(await host.GetStageAsync(), "state").ShouldBe(nameof(StageState.Free));
+        host.Logs.Records.ShouldNotContain(record => record.Level >= LogLevel.Error);
+        host.Logs.Text.ShouldNotContain(charset, Case.Insensitive);
     }
 
     // The scenario is the only thing a visitor chooses, and it is an id of the catalog or nothing.
