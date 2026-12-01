@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.ComponentModel.DataAnnotations;
 using System.IO.Abstractions;
 using _42.Platform.Storyteller.Sdk.Credentials;
@@ -24,7 +25,7 @@ internal static class SettingsReader
     }
 
     // The document service: Key is optional, and the options of the provider alone (RefreshInterval, Optional,
-    // CacheDirectory, CacheProtector and Placement) are ignored, from code and from the environment. A federated
+    // CacheDirectory, CacheProtector, Placement, Startup and Sections) are ignored, from code and from the environment. A federated
     // credential exchanges at the token endpoint of the project its own options name, or else of the project of Key, so
     // one that names none fails its reads without Key and names the fix.
     public static StorytellerSettings ReadForDocuments(StorytellerConfigurationOptions options)
@@ -50,6 +51,11 @@ internal static class SettingsReader
             throw Invalid($"{OptionsName}.{nameof(options.Placement)} is not a placement.", keyText);
         }
 
+        if (isProvider && options.Startup is { } startup && !Enum.IsDefined(startup))
+        {
+            throw Invalid($"{OptionsName}.{nameof(options.Startup)} is not a startup.", keyText);
+        }
+
         return new StorytellerSettings
         {
             Endpoint = endpoint,
@@ -58,6 +64,8 @@ internal static class SettingsReader
             RefreshInterval = isProvider ? ReadRefreshInterval(options, variables, keyText) : TimeSpan.Zero,
             Optional = isProvider && ReadOptional(options, variables, keyText),
             CacheDirectory = isProvider ? ReadCacheDirectory(options, variables, fileSystem, keyText) : null,
+            Startup = isProvider ? options.Startup ?? StorytellerStartup.Blocking : StorytellerStartup.Blocking,
+            Sections = isProvider ? ReadSections(options, keyText) : null,
             Credential = credential?.Bind(new StorytellerCredentialBinding(endpoint)
             {
                 Organization = key?.OrganizationName,
@@ -217,6 +225,33 @@ internal static class SettingsReader
         {
             throw Invalid($"{source} is not a valid directory path.", key, exception);
         }
+    }
+
+    // A frozen copy, so a later change of the caller's list changes nothing. A name is compared as IConfiguration compares
+    // keys, so it cannot hold the separator, and a padded one would never match.
+    private static IReadOnlySet<string>? ReadSections(StorytellerConfigurationOptions options, string? key)
+    {
+        if (options.Sections is not { } sections)
+        {
+            return null;
+        }
+
+        var property = $"{OptionsName}.{nameof(options.Sections)}";
+
+        if (sections.Count == 0)
+        {
+            throw Invalid($"{property} must name at least one section, or be null for the whole document.", key);
+        }
+
+        foreach (var section in sections)
+        {
+            if (string.IsNullOrWhiteSpace(section) || section.Trim().Length != section.Length || section.Contains(':', StringComparison.Ordinal))
+            {
+                throw Invalid($"{property} must hold names of top-level members: not blank, without surrounding white space and without ':'.", key);
+            }
+        }
+
+        return sections.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
     }
 
     private static StorytellerCredential? ReadCredential(
