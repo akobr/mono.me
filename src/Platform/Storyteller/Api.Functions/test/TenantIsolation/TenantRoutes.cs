@@ -170,6 +170,8 @@ public static class TenantRoutes
 
         // No tenant in the request.
         Other(nameof(AccessHttp.GetAccount), TenantGate.Caller),
+        Other(nameof(AgreementsHttp.GetAgreements), TenantGate.Caller),
+        Other(nameof(AgreementsHttp.AcceptAgreements), TenantGate.Caller),
         Other(nameof(AccessHttp.GetAccessPoints), TenantGate.Caller),
         Other(nameof(AccessHttp.GetProjects), TenantGate.Caller),
         Other(nameof(InvitationsHttp.GetMyInvitations), TenantGate.Caller),

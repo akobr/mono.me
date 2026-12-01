@@ -28,6 +28,11 @@ public static class ErrorCodes
     public const string StepUpRequired = "StepUpRequired";
 
     public const string AccountExists = "AccountExists";
+
+    // The versions of the agreements a request names are not the current ones of the deployment (Legal), or it names
+    // none (409); the message names the current versions (GET v1/access/agreements).
+    public const string AgreementVersionsOutdated = "AgreementVersionsOutdated";
+
     public const string AccessPointExists = "AccessPointExists";
     public const string LastOwner = "LastOwner";
     public const string ElevatedRole = "ElevatedRole";

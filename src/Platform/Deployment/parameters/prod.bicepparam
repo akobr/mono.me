@@ -82,6 +82,15 @@ param exhibitionOrganization = 'fourth-wall'
 param exhibitionProject = 'toons-and-tyrants'
 param exhibitionOwner = 'user_01M75BRGA307NA3QWSH3JYZ8G3'
 
+// The agreements a user accepts with the account (Legal): the versions the onboarding of the admin UI already shows, and
+// their published documents. Publish a new document first, then change its version here; existing accounts are asked
+// at their next sign-in (runbook, "Publishing a new version of an agreement"). The effective dates stay empty until a
+// version replaces one that applies.
+param legalCustomerLicenseVersion = '0.1'
+param legalCustomerLicenseUrl = 'https://42for.software/legal/customer-license-agreement'
+param legalDataProcessingVersion = '0.1'
+param legalDataProcessingUrl = 'https://42for.software/legal/data-processing-agreement'
+
 // The MCP server on Container Apps (docs/Platform/Deployment/runbook-mcp-server.md), off until its phase 4. Then:
 // mcpEnabled = true, mcpExchangeAppId the application id that New-TokenExchangeApplication.ps1 prints (phase 2) and
 // mcpInitialImage the image of the first build (phase 3). Once the app exists and its DNS records too (phase 6):

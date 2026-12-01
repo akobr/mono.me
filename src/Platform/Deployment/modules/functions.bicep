@@ -64,6 +64,24 @@ param exhibitionProject string
 @description('The id of the account that owns the exhibition project: the --owner of its seed.')
 param exhibitionOwner string
 
+@description('The current version of the Customer License Agreement; the four Legal__ settings are left out unless the two versions and the two URLs are all set, and the API then asks for no agreements. main.bicep refuses a part of them.')
+param legalCustomerLicenseVersion string
+
+@description('Where the clients link the Customer License Agreement: an absolute https URL.')
+param legalCustomerLicenseUrl string
+
+@description('Optional, yyyy-MM-dd: from when this version of the Customer License Agreement applies; written only with the four.')
+param legalCustomerLicenseEffectiveFrom string
+
+@description('The current version of the Data Processing Agreement.')
+param legalDataProcessingVersion string
+
+@description('Where the clients link the Data Processing Agreement: an absolute https URL.')
+param legalDataProcessingUrl string
+
+@description('Optional, yyyy-MM-dd: from when this version of the Data Processing Agreement applies; written only with the four.')
+param legalDataProcessingEffectiveFrom string
+
 @description('Auth__StepUp__Enabled, \'true\' or \'false\'; the setting is left out while it is empty, and the API decides (on under AuthKit).')
 @allowed([
   ''
@@ -273,6 +291,28 @@ var exhibitionSettings = empty(exhibitionOrganization) || empty(exhibitionProjec
       Exhibition__Owner: exhibitionOwner
     }
 
+// The agreements (Legal): the two versions and the two URLs, all four or none, and the dates with the four only, as the
+// API stops at its start otherwise. main.bicep fails the deployment on a part of them, so leaving them out here only
+// ever means a deployment that asks for no agreements.
+var legalConfigured = !empty(legalCustomerLicenseVersion) && !empty(legalCustomerLicenseUrl) && !empty(legalDataProcessingVersion) && !empty(legalDataProcessingUrl)
+
+var legalSettings = legalConfigured
+  ? {
+      Legal__CustomerLicenseVersion: legalCustomerLicenseVersion
+      Legal__CustomerLicenseUrl: legalCustomerLicenseUrl
+      Legal__DataProcessingVersion: legalDataProcessingVersion
+      Legal__DataProcessingUrl: legalDataProcessingUrl
+    }
+  : {}
+
+var legalCustomerLicenseEffectiveFromSetting = legalConfigured && !empty(legalCustomerLicenseEffectiveFrom)
+  ? { Legal__CustomerLicenseEffectiveFrom: legalCustomerLicenseEffectiveFrom }
+  : {}
+
+var legalDataProcessingEffectiveFromSetting = legalConfigured && !empty(legalDataProcessingEffectiveFrom)
+  ? { Legal__DataProcessingEffectiveFrom: legalDataProcessingEffectiveFrom }
+  : {}
+
 // The step-up of users (Auth:StepUp): only what is set, so the API's defaults apply otherwise.
 var stepUpEnabledSetting = empty(stepUpEnabled) ? {} : { Auth__StepUp__Enabled: stepUpEnabled }
 
@@ -367,7 +407,7 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
 resource appSettings 'Microsoft.Web/sites/config@2025-03-01' = {
   parent: site
   name: 'appsettings'
-  properties: union(baseSettings, disabledKindSettings, authKitAudienceSettings, authKitClientIdSetting, authKitDomainSetting, authKitApiKeySetting, tokenExchangeSettings, tokenExchangeIssuerSettings, allowedClientSettings, trustedClientSettings, untrustedClientRestrictionSettings, deniedClientSettings, byokSetting, sentryDsnSetting, exhibitionSettings, stepUpEnabledSetting, stepUpMaxAgeSetting)
+  properties: union(baseSettings, disabledKindSettings, authKitAudienceSettings, authKitClientIdSetting, authKitDomainSetting, authKitApiKeySetting, tokenExchangeSettings, tokenExchangeIssuerSettings, allowedClientSettings, trustedClientSettings, untrustedClientRestrictionSettings, deniedClientSettings, byokSetting, sentryDsnSetting, exhibitionSettings, legalSettings, legalCustomerLicenseEffectiveFromSetting, legalDataProcessingEffectiveFromSetting, stepUpEnabledSetting, stepUpMaxAgeSetting)
 }
 
 resource scmCredentials 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2025-03-01' = {
