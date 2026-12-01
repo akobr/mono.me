@@ -15,18 +15,35 @@ using Xunit;
 
 namespace _42.Platform.Cli.UnitTests.Commands;
 
-// account register shows the agreements before the prompts, as creating the account accepts them, and sends the versions
-// it showed. The SDK mock is strict, so a call the command should not make fails the test.
+// account register of a deployment with agreements asks how the person signs up and whether they are at least 18, then
+// shows the agreements of that answer before the prompts, as creating the account accepts them, and sends the answer, the
+// age and the versions it showed. The SDK mock is strict, so a call the command should not make fails the test.
 public class AccountRegisterCommandTests
 {
     private const string LicenseUrl = "https://42for.software/legal/customer-license-agreement";
     private const string ProcessingUrl = "https://42for.software/legal/data-processing-agreement";
+    private const string PrivacyUrl = "https://42for.software/legal/privacy-policy";
+
+    private const string SignUpQuestion = "How do you sign up?";
+    private const string AgeQuestion = "Are you at least 18 years old?";
+    private const string OrganizationQuestion = "Name of your organization";
+    private const string ProjectQuestion = "Name of your project";
+
+    private const string BusinessLine = $"By creating the account, you accept the Customer License Agreement 0.1 ({LicenseUrl}) and the Data Processing Agreement 0.2 ({ProcessingUrl}).";
+    private const string ConsumerLine = $"By creating the account, you accept the Customer License Agreement 0.1 ({LicenseUrl}).";
+    private const string PrivacyLine = $"The Privacy Policy says how we handle your personal data: {PrivacyUrl}.";
 
     private readonly MockFileSystem _fileSystem = new(new Dictionary<string, MockFileData>(), MockUnixSupport.Path(@"C:\work"));
     private readonly RecordingConsole _console = new();
     private readonly Mock<IAccessApiClient> _accessApi = new(MockBehavior.Strict);
     private readonly Mock<IAuthenticationService> _authentication = new(MockBehavior.Strict);
-    private readonly List<int> _linesAtPrompts = [];
+
+    // Each prompt's message, with the number of lines written before it.
+    private readonly List<(string Message, int Lines)> _prompts = [];
+    private string _signedUpAs = "Business";
+    private bool _isAdult = true;
+    private SelectOptions<string>? _signUpOptions;
+    private ConfirmOptions? _ageOptions;
     private AccountCreate? _sent;
 
     public AccountRegisterCommandTests()
@@ -35,40 +52,124 @@ public class AccountRegisterCommandTests
         _authentication.Setup(authentication => authentication.GetSignedInUserAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new SignedInUser("user_01", "ada@example.com", "Ada"));
 
+        _console.Mock.Setup(console => console.Select(It.IsAny<SelectOptions<string>>()))
+            .Returns<SelectOptions<string>>(options =>
+            {
+                _signUpOptions = options;
+                Prompted(options.Message);
+                return _signedUpAs;
+            });
+        _console.Mock.Setup(console => console.Confirm(It.IsAny<ConfirmOptions>()))
+            .Returns<ConfirmOptions>(options =>
+            {
+                _ageOptions = options;
+                Prompted(options.Message);
+                return _isAdult;
+            });
+
         var answers = new Queue<string>(["contoso", "payments"]);
         _console.Mock.Setup(console => console.Input(It.IsAny<InputOptions<string>>()))
-            .Returns(() =>
+            .Returns<InputOptions<string>>(options =>
             {
-                _linesAtPrompts.Add(_console.Lines.Count);
+                Prompted(options.Message);
                 return answers.Dequeue();
             });
     }
 
     [Fact]
-    public async Task Register_ShowsTheAgreementsBeforeThePrompts_AndSendsTheirVersions()
+    public async Task Register_AsABusiness_ShowsBothAgreementsAfterTheQuestions_AndSendsBothVersions()
     {
-        _accessApi.Setup(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Agreements("0.1", "0.2"));
+        _accessApi.Setup(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Agreements("0.1", "0.2", PrivacyUrl));
         Creates();
 
         var exitCode = await Execute();
 
         exitCode.ShouldBe(ExitCodes.SUCCESS);
         _console.Lines.ShouldBe([
-            $"By creating the account, you accept the Customer License Agreement 0.1 ({LicenseUrl}) and the Data Processing Agreement 0.2 ({ProcessingUrl}).",
+            BusinessLine,
             "! Account ada@example.com (Ada) has been created.",
             "Default project set to contoso.payments with default view.",
         ]);
-        _linesAtPrompts.ShouldBe([1, 1]);
+        _prompts.ShouldBe([(SignUpQuestion, 0), (AgeQuestion, 0), (OrganizationQuestion, 1), (ProjectQuestion, 1)]);
         _sent.ShouldNotBeNull();
         _sent.Organization.ShouldBe("contoso");
         _sent.Project.ShouldBe("payments");
+        _sent.SignedUpAs.ShouldBe("Business");
+        _sent.AgeConfirmed.ShouldBe(true);
         _sent.CustomerLicenseVersion.ShouldBe("0.1");
         _sent.DataProcessingVersion.ShouldBe("0.2");
     }
 
-    // A deployment without agreements (a self-hosted one) answers 404: nothing to show or send.
+    // The items are the values the API takes; the person reads the answers of the wizard (CLA 1 and 2). As in the wizard,
+    // nothing is preselected: the person picks the answer and types the age's answer.
     [Fact]
-    public async Task Register_WithoutAgreements_ShowsNoLine_AndSendsNoVersions()
+    public async Task Register_OffersBothAnswers_AndPreselectsNone()
+    {
+        _accessApi.Setup(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Agreements("0.1", "0.2"));
+        Creates();
+
+        await Execute();
+
+        _signUpOptions.ShouldNotBeNull();
+        _signUpOptions.Items.ShouldBe(["Business", "Consumer"]);
+        _signUpOptions.Items.Select(_signUpOptions.TextSelector).ShouldBe([
+            "As a business (a company, a sole trader, or for my employer)",
+            "As a private person (for myself, outside any business)",
+        ]);
+        _signUpOptions.DefaultValue.ShouldBeNull();
+        _ageOptions.ShouldNotBeNull();
+        _ageOptions.DefaultValue.ShouldBeNull();
+    }
+
+    // A private person accepts the Customer License Agreement alone; the Privacy Policy is linked when the API names one.
+    [Theory]
+    [InlineData(PrivacyUrl)]
+    [InlineData(null)]
+    public async Task Register_AsAPrivatePerson_ShowsTheLicenseAlone_AndSendsNoDataProcessingVersion(string? privacyPolicyUrl)
+    {
+        _signedUpAs = "Consumer";
+        _accessApi.Setup(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Agreements("0.1", "0.2", privacyPolicyUrl));
+        Creates();
+
+        var exitCode = await Execute();
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        string[] agreementLines = privacyPolicyUrl is null ? [ConsumerLine] : [ConsumerLine, PrivacyLine];
+        _console.Lines.ShouldBe([
+            .. agreementLines,
+            "! Account ada@example.com (Ada) has been created.",
+            "Default project set to contoso.payments with default view.",
+        ]);
+        _prompts.ShouldBe([(SignUpQuestion, 0), (AgeQuestion, 0), (OrganizationQuestion, agreementLines.Length), (ProjectQuestion, agreementLines.Length)]);
+        _sent.ShouldNotBeNull();
+        _sent.SignedUpAs.ShouldBe("Consumer");
+        _sent.AgeConfirmed.ShouldBe(true);
+        _sent.CustomerLicenseVersion.ShouldBe("0.1");
+        _sent.DataProcessingVersion.ShouldBeNull();
+    }
+
+    // A no to the age ends the registration before the agreements and the prompts: nothing is created or saved.
+    [Theory]
+    [InlineData("Business")]
+    [InlineData("Consumer")]
+    public async Task Register_UnderTheAge_CreatesNothing_AndEndsAsAborted(string signedUpAs)
+    {
+        _signedUpAs = signedUpAs;
+        _isAdult = false;
+        _accessApi.Setup(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Agreements("0.1", "0.2", PrivacyUrl));
+
+        var exitCode = await Execute();
+
+        exitCode.ShouldBe(ExitCodes.WARNING_ABORTED);
+        _console.Lines.ShouldBe(["! You must be at least 18 to sign up."]);
+        _prompts.ShouldBe([(SignUpQuestion, 0), (AgeQuestion, 0)]);
+        _accessApi.Verify(api => api.CreateAccountAsync(It.IsAny<AccountCreate>(), It.IsAny<CancellationToken>()), Times.Never);
+        _fileSystem.File.Exists(UserSettingsStoreTests.SettingsPath).ShouldBeFalse();
+    }
+
+    // A deployment without agreements (a self-hosted one) answers 404: no question, nothing to show or send.
+    [Fact]
+    public async Task Register_WithoutAgreements_AsksNeitherQuestion_AndSendsNoAnswer()
     {
         _accessApi.Setup(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(Error(404));
         Creates();
@@ -80,7 +181,10 @@ public class AccountRegisterCommandTests
             "! Account ada@example.com (Ada) has been created.",
             "Default project set to contoso.payments with default view.",
         ]);
+        _prompts.ShouldBe([(OrganizationQuestion, 0), (ProjectQuestion, 0)]);
         _sent.ShouldNotBeNull();
+        _sent.SignedUpAs.ShouldBeNull();
+        _sent.AgeConfirmed.ShouldBeNull();
         _sent.CustomerLicenseVersion.ShouldBeNull();
         _sent.DataProcessingVersion.ShouldBeNull();
     }
@@ -108,6 +212,33 @@ public class AccountRegisterCommandTests
         _fileSystem.File.Exists(UserSettingsStoreTests.SettingsPath).ShouldBeFalse();
     }
 
+    // A private person reads only the new Customer License Agreement: the one their answer accepts.
+    [Fact]
+    public async Task Register_AsAPrivatePerson_WithOutdatedVersions_ShowsTheNewLicense_AndAsksToRunAgain()
+    {
+        _signedUpAs = "Consumer";
+        _accessApi.SetupSequence(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Agreements("0.1", "0.1", PrivacyUrl))
+            .ReturnsAsync(Agreements("0.2", "0.3", PrivacyUrl));
+        _accessApi.Setup(api => api.CreateAccountAsync(It.IsAny<AccountCreate>(), It.IsAny<CancellationToken>()))
+            .Callback<AccountCreate, CancellationToken>((body, _) => _sent = body)
+            .ThrowsAsync(Error(409, "AgreementVersionsOutdated"));
+
+        var exitCode = await Execute();
+
+        exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        _console.Lines.Skip(2).ShouldBe([
+            "! The agreements changed while you were registering, so no account was created.",
+            $"The current one is the Customer License Agreement 0.2 ({LicenseUrl}).",
+            "Review it, then run the command again.",
+        ]);
+        _console.Lines.ShouldAllBe(line => !line.Contains("account register"));
+        _sent.ShouldNotBeNull();
+        _sent.SignedUpAs.ShouldBe("Consumer");
+        _sent.DataProcessingVersion.ShouldBeNull();
+        _fileSystem.File.Exists(UserSettingsStoreTests.SettingsPath).ShouldBeFalse();
+    }
+
     [Fact]
     public async Task Register_WithOutdatedVersions_OfADeploymentThatDroppedThem_AsksToRunAgain()
     {
@@ -126,17 +257,20 @@ public class AccountRegisterCommandTests
         ]);
     }
 
-    // Another conflict (an account created meanwhile) and a failed read are Program's: its message, code and exit code.
-    [Fact]
-    public async Task Register_WithAnotherConflict_LeavesItToTheProgram()
+    // Another conflict (an account created meanwhile), a SignUpIncomplete (not expected, as the answer and the age are sent)
+    // and a failed read are Program's: its message, code and exit code.
+    [Theory]
+    [InlineData(409, "AccountExists")]
+    [InlineData(400, "SignUpIncomplete")]
+    public async Task Register_WithAnotherRefusal_LeavesItToTheProgram(int statusCode, string errorCode)
     {
         _accessApi.Setup(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Agreements("0.1", "0.1"));
         _accessApi.Setup(api => api.CreateAccountAsync(It.IsAny<AccountCreate>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(Error(409, "AccountExists"));
+            .ThrowsAsync(Error(statusCode, errorCode));
 
         var exception = await Should.ThrowAsync<ApiException>(() => Execute());
 
-        exception.StatusCode.ShouldBe(409);
+        exception.StatusCode.ShouldBe(statusCode);
         _accessApi.Verify(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -148,22 +282,28 @@ public class AccountRegisterCommandTests
         var exception = await Should.ThrowAsync<ApiException>(() => Execute());
 
         exception.StatusCode.ShouldBe(500);
-        _linesAtPrompts.ShouldBeEmpty();
+        _prompts.ShouldBeEmpty();
         _accessApi.Verify(api => api.CreateAccountAsync(It.IsAny<AccountCreate>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    private static CurrentAgreements Agreements(string customerLicense, string dataProcessing)
+    private static CurrentAgreements Agreements(string customerLicense, string dataProcessing, string? privacyPolicyUrl = null)
     {
         return new CurrentAgreements
         {
             CustomerLicense = new AgreementDocument { Version = customerLicense, Url = LicenseUrl },
             DataProcessing = new AgreementDocument { Version = dataProcessing, Url = ProcessingUrl },
+            PrivacyPolicyUrl = privacyPolicyUrl,
         };
     }
 
     private static ApiException Error(int statusCode, string? errorCode = null)
     {
         return AnnotationCommandFixture.Error(statusCode, errorCode, errorCode is null ? null : "The message of the API.");
+    }
+
+    private void Prompted(string message)
+    {
+        _prompts.Add((message, _console.Lines.Count));
     }
 
     private void Creates()

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using _42.Platform.Cli.AutomationTests.Access;
 using _42.Platform.Cli.AutomationTests.Data;
 using _42.Platform.Cli.AutomationTests.Running;
+using _42.Platform.Cli.AutomationTests.Running.Terminal;
 using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime.TUnit;
 
@@ -12,9 +13,16 @@ namespace _42.Platform.Cli.AutomationTests.Tests.SignIn;
 [Area(Area.SignIn)]
 public sealed class LogoutTests : CliTest
 {
-    // The agreements line of account register; as in ExpectAsync, white space may be missing or wrapped on the screen.
+    // The agreements line of account register after the answer as a business; as in ExpectAsync, white space may be missing
+    // or wrapped on the screen.
     private static readonly Regex AgreementsLine = new(
         @"By\s*creating\s*the\s*account,\s*you\s*accept\s*the\s*Customer\s*License\s*Agreement\s*[^\s(]+\s*\(\s*https?://[^)]+\)\s*and\s*the\s*Data\s*Processing\s*Agreement\s*[^\s(]+\s*\(\s*https?://[^)]+\)\.",
+        RegexOptions.CultureInvariant);
+
+    // The first question of account register: how the person signs up on a target with agreements, the organization
+    // otherwise.
+    private static readonly Regex FirstRegisterQuestion = new(
+        @"How\s*do\s*you\s*sign\s*up\?|Name\s*of\s*your\s*organization",
         RegexOptions.CultureInvariant);
 
     // SGN-OUT-01: account logout removes the session, and the next command is refused.
@@ -113,9 +121,10 @@ public sealed class LogoutTests : CliTest
     // stderr says "! sform cannot ask for the organization and the project of the new account: the input is redirected." and
     // "Run sform account register in a terminal." In a terminal, sform account register asks for the organization and the
     // project, answered with generated names: "Account <email> (<name>) has been created." and "Default project set to
-    // <org>.<project> with default view.", and sform.settings.json names them. On a target with agreements, the line "By
-    // creating the account, you accept the Customer License Agreement <version> (<url>) and the Data Processing Agreement
-    // <version> (<url>)." comes before the first prompt.
+    // <org>.<project> with default view.", and sform.settings.json names them. On a target with agreements, sform first asks
+    // "How do you sign up?", answered "As a business (a company, a sole trader, or for my employer)", and "Are you at least
+    // 18 years old?", answered yes; then the line "By creating the account, you accept the Customer License Agreement
+    // <version> (<url>) and the Data Processing Agreement <version> (<url>)." comes before the organization prompt.
     [Test]
     [TestCase(250)]
     [UserRole(Role.Any)]
@@ -141,14 +150,20 @@ public sealed class LogoutTests : CliTest
         var organization = CliData.Slug("org");
         var project = CliData.ProjectName();
         await using var terminal = await StartSformInTerminal("account", "register");
-        var prompt = await terminal.ExpectAsync("Name of your organization");
 
-        // The test can't tell whether the target has agreements; when sform names them, it names both with their versions
-        // and links. A target with agreements refuses a create without their versions, so a missing line fails below.
-        var beforePrompts = terminal.Screen[..prompt.Index];
-        if (beforePrompts.Contains("Agreement", StringComparison.Ordinal))
+        // The test can't tell whether the target has agreements; one with agreements asks first how the person signs up.
+        // The test answers as a business (no answer is preselected: Down picks the first), confirms the age, and expects
+        // both agreements with their versions and links before the organization.
+        var firstQuestion = await terminal.ExpectAsync(FirstRegisterQuestion);
+        if (firstQuestion.Value.StartsWith("How", StringComparison.Ordinal))
         {
-            await Assert.That(AgreementsLine.IsMatch(beforePrompts)).IsTrue();
+            await terminal.ExpectAsync("As a business (a company, a sole trader, or for my employer)");
+            await terminal.SendKeyAsync(TerminalKey.Down);
+            await terminal.SendKeyAsync(TerminalKey.Enter);
+            await terminal.ExpectAsync("Are you at least 18 years old?");
+            await terminal.SendLineAsync("y");
+            await terminal.ExpectAsync(AgreementsLine);
+            await terminal.ExpectAsync("Name of your organization");
         }
 
         await terminal.SendLineAsync(organization);
