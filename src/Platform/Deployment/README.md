@@ -177,7 +177,7 @@ Run `what-if`, then `create`, from an up-to-date checkout with the two owner var
 
 The front door of the [exhibition](../../../docs/Platform/Storyteller/access.md#exhibition) and the applications of Fourth Wall Software that run on it ([spec](../../../docs/Platform/Exhibition/specs/2026-12-01%20Exhibition%20Playground%20with%20Demo%20Applications%20and%20Scenarios.md), section 7): a Static Web App with the SPA at `exhibition.2s.42for.net`, and five Container Apps that scale to zero between visits. The Director plays the scenarios; `cad`, `crm`, `hr` and `social` are the applications.
 
-It is a third entry point, `exhibition.bicep` with `parameters/prod.exhibition.bicepparam`, deployed as `prod-2sx-main`. Everything is in its own resource group, so it is deployed and removed as one unit, and it never runs `main.bicep`. The platform gives it two things: one CORS origin (`additionalCorsOrigins` of `main.bicep`) and five machines of the exhibition's project, made by hand. The first deployment in order, with every `what-if`, is the [runbook](../../../docs/Platform/Deployment/runbook-exhibition.md); this section is the short version.
+It is a third entry point, `exhibition.bicep` with `parameters/prod.exhibition.bicepparam`, deployed as `prod-2sx-main`. Everything is in its own resource group, so it is deployed and removed as one unit, and it never runs `main.bicep`. The platform gives it two things: one CORS origin (`additionalCorsOrigins` of `main.bicep`) and five machines of the exhibition's project, made by hand. The first deployment in order, with every `what-if`, is the [runbook](../../../docs/Platform/Deployment/runbook-exhibition.md); this section is the short version. The services themselves, their settings and their answers are in [The Exhibition Playground](../../../docs/Platform/Exhibition/exhibition.md). Nothing of it is deployed yet.
 
 ### What it creates
 
@@ -202,7 +202,7 @@ It is a third entry point, `exhibition.bicep` with `parameters/prod.exhibition.b
 | `Exhibition__Cors__AllowedOrigins__0`, `__1` | all | `https://exhibition.2s.42for.net`, and the Static Web App's default host name: the applications and the scenarios answer the SPA there before the custom domain is bound. The sign-in and the join still need the custom domain, which is the only origin that WorkOS and the API know |
 | `Exhibition__Director__Url` | the applications | the Director's default host name, as a URL |
 | `Director__Stage__Organization`, `__Project`, `__View` | the Director | the stage it writes; the template refuses the view `default` |
-| `Director__Visitors__Issuer`, `__Audiences__<n>`, `__ClientId` | the Director | how it validates a visitor's token, computed from the AuthKit parameters as `modules/functions.bicep` computes the API's: the issuer of the custom AuthKit domain or of the WorkOS API, and `authKitAudiences`, or the single `authKitAudience` while that list is empty |
+| `Director__Visitors__Issuer`, `__Audiences__<n>`, `__ClientId` | the Director | how it validates a visitor's token, computed from the AuthKit parameters as `modules/functions.bicep` computes the API's: the issuer of the custom AuthKit domain or of the WorkOS API, and `authKitAudiences`, or the single `authKitAudience` while that list is empty. The Director builds the address of the key set from the client id, and its visitor mode stays the default, `Token` ([the Director's settings](../../../docs/Platform/Exhibition/exhibition.md#settings-of-the-director)) |
 
 `ASPNETCORE_ENVIRONMENT` is not set: a .NET container is `Production` without it.
 
@@ -220,7 +220,7 @@ It is a third entry point, `exhibition.bicep` with `parameters/prod.exhibition.b
 | `appsExist` | `true` once the apps exist: later runs keep the images that the workflow deployed (`modules/mcp-existing.bicep`, one call per app) | 7 |
 | `bindCustomDomain` | binds `exhibitionHostName` to the Static Web App; `true` only once its CNAME resolves. `false` binds nothing, and leaves a bound domain as it is: the domain is a child resource, which a run does not delete | 8 |
 | `directorMinReplicas` | `0` (the default): the Director scales to zero like the applications. `1` keeps it up, about 6 USD a month at the idle rate. Never more: the stage is a lock in its memory | optional, any time |
-| `additionalApplicationSettings` | further environment variables of the four applications, name to value: the runbook's levers, such as the read intervals `Exhibition__Refresh__*`. The template's own settings win over an entry of the same name | optional, any time |
+| `additionalApplicationSettings` | further environment variables of the four applications, name to value: the runbook's levers, such as the read intervals `Exhibition__Refresh__*`, which are `TimeSpan` texts (`'00:01:00'`; [the two read speeds](../../../docs/Platform/Exhibition/exhibition.md#the-two-read-speeds)). The template's own settings win over an entry of the same name | optional, any time |
 | `logDailyCapGb` | the daily cap of `prod-2sx-log` (`'0.05'`) | optional, any time |
 | `authKitDomain`, `authKitCustomDomain`, `authKitClientId`, `authKitAudience`, `authKitAudiences` | the names and meanings of `main.bicep`, and **the values of `prod.bicepparam`**: the Director validates a visitor's token as the API does. Change both files in one pull request, and run both templates. `authKitAudience` has no default here (`main.bicep` derives it from the trust domain), so the file sets `https://2s.42for.net` | with the platform's |
 | `stageOrganization`, `stageProject`, `stageView` | `fourth-wall`, `toons-and-tyrants` and `stage`: the view that the applications read and the Director writes | — |
@@ -236,7 +236,7 @@ az deployment sub create --name prod-2sx-main --location swedencentral `
   --template-file exhibition.bicep --parameters parameters/prod.exhibition.bicepparam
 ```
 
-1. **The first run** creates everything: `appsExist = false`, the five initial images, the budget's first month, and no machine ids. The services start without the platform: the applications list no tenants, and the Director plays nothing. The outputs give the object ids of the five identities, which are the subjects of the machines.
+1. **The first run** creates everything: `appsExist = false`, the five initial images, the budget's first month, and no machine ids. The services start without the platform: the applications answer `503` `PlatformUnavailable` for their tenants, and the Director serves its catalog and plays nothing. The outputs give the object ids of the five identities, which are the subjects of the machines.
 2. **The second run**, once the five machines exist: their ids, and `appsExist = true`. Each service gets its three credential variables and a new revision.
 
 A later run adds the custom domain (`bindCustomDomain`), once the CNAME of the output `dnsRecords` resolves.

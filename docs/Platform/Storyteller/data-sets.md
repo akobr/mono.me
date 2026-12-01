@@ -512,6 +512,18 @@ The demo of the platform ([its spec](specs/2026-11-13%20Demo%20Data%20Set%20of%2
 
 `2sInitDb seed --path src/Platform/Storyteller/Playground/data` seeds the set `playground` into `42dotnet` / `main` / `default`: the 5 annotation files and 5 configurations of the folder. The files name no responsibility, subject, context or execution, so the import creates those with defaults and the warning `AncestorCreated`. `sform story import` of the same folder counts `set.json` as an ignored file. See [playground.md](playground.md#prepare-the-data).
 
+### The stage of the exhibition playground
+
+The [exhibition playground](../Exhibition/exhibition.md#the-stage) runs its applications on a view of their own, the stage: the set `exhibit` seeded once more, into the view `stage` of the exhibition's project. The seed record is per view and set (`seed.{view}.{set}`), so the seed of the view `default` does not count for it.
+
+```sh
+2sInitDb seed exhibit --organization <organization> --project <project> --view stage --owner <account id> --public-pairs-only
+```
+
+- **`--public-pairs-only`** leaves out the one `Standard` pair of the set, `globex.lairforce.escrowPin` (`Skipped` with `PublicPairsOnly`), so the seed needs no vault. No machine of the playground has a secret scope, so the binding `@secret(…)` of LairForce CRM stays as stored for them with or without the pair. A set with a skipped pair is not recorded: a later run reads the set again and finds the rest `Unchanged`.
+- **Register the view first**, with a description of its own. The seed registers a missing view with the set's `ViewDescription`, which is `Production` and wrong for the stage, and a view cannot be deleted.
+- **The steps** of production are in the [runbook of the playground](../Deployment/runbook-exhibition.md#1-the-view-stage-and-its-seed-s1-s73), and those of a local platform in [Running the Exhibition Playground Locally](../Exhibition/local-development.md#set-it-up-once).
+
 ## Adding a set
 
 A built-in set:

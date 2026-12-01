@@ -251,6 +251,8 @@ The onboarding of the admin UI offers a new user the exhibition, a demo project 
 
 Set all three or none: one or two of them, a name that is not a valid name, or an owner with white space around it stop the API at its start. The API offers the exhibition only while the account of `Exhibition:Owner` is the Owner of the project and no other account is its Administrator or Owner; otherwise it answers `404` and logs a warning that says why. So give a second test user a role below Administrator in that project. The onboarding shows to a user without an account, so sign in as another user than the owner.
 
+The [exhibition playground](Exhibition/exhibition.md), a SPA with four demo applications and the scenarios that change them, runs on top of this exhibition and on a view of its own, `stage`. It has its own Aspire host: [Running the Exhibition Playground Locally](Exhibition/local-development.md) has the setup and the commands.
+
 ## UI automation tests
 
 The admin UI's browser tests (`src/Platform/UI.Admin.AutomationTests`) run against this local stack with the `dev` profile (`UITESTS_PROFILE=dev`: `Target:BaseUrl` `http://localhost:5173`), like against a deployed one: `Target:SignIn` `AuthKit` with pool users of AuthKit staging that have accounts and the configured organization, project and view in the local database. Without the stack, the admin UI's mock build (`npm run dev:mock`, the `mock` profile) needs no backend. Everything else, including the CI workflow, is in [Admin UI Automation Tests](UI.Admin.AutomationTests/automation-tests.md).
