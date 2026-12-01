@@ -19,12 +19,26 @@ public sealed partial class AgreementsDialog(App app)
 
     public const string ChangedTitle = "Our agreements changed";
 
+    // The descriptions under the titles.
+    public const string FirstDescriptionText = "Before you continue, read and accept the agreements of the 2S Platform.";
+
+    public const string ChangedDescriptionText = "New versions of the agreements apply to your account. Read them, then accept them to continue.";
+
     // The question by either title.
     public ILocator Root => app.Page.GetByRole(AriaRole.Dialog, new() { NameRegex = TitleName() });
 
     public ILocator AcceptButton => Root.GetByRole(AriaRole.Button, new() { Name = "Accept and continue", Exact = true });
 
     public ILocator SignOutButton => Root.GetByRole(AriaRole.Button, new() { Name = "Sign out", Exact = true });
+
+    // Nuxt UI's close button of a modal (the X), which this one does not have.
+    public ILocator CloseButton => Root.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true });
+
+    // The description under the title (Nuxt UI's description slot).
+    public ILocator Description => Root.Locator("[data-slot=\"description\"]");
+
+    // The entries of the list of documents, in their order: each the document's link and its version line.
+    public ILocator Documents => Root.GetByRole(AriaRole.Listitem);
 
     // The alert of an acceptance that did not pass, above the buttons: "Accepting the agreements failed" with the API's
     // message, or "The agreements changed again while this question was open" with the new versions in the list.
@@ -35,6 +49,15 @@ public sealed partial class AgreementsDialog(App app)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         return Root.GetByRole(AriaRole.Link, new() { Name = name, Exact = true });
+    }
+
+    // The version line of a document by its name: "Version 0.2", or "Version 0.2, applies from <date>" before the date.
+    public ILocator DocumentVersion(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        // The filter's locator is relative to the entry, so it starts from the page, not from the dialog.
+        return Documents.Filter(new() { Has = app.Page.GetByRole(AriaRole.Link, new() { Name = name, Exact = true }) }).Locator("span");
     }
 
     // Accepts the versions it shows and waits until it closed: the API recorded the acceptance on the account, so the
