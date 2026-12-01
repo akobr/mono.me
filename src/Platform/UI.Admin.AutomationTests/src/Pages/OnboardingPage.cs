@@ -80,6 +80,10 @@ public sealed partial class OnboardingPage(App app, AppRoutes routes)
 
     public const string AsPrivatePerson = "As a private person";
 
+    public const string AsBusinessDescriptionText = "A company, a sole trader, or for my employer.";
+
+    public const string AsPrivatePersonDescriptionText = "For myself, outside any business.";
+
     public const string SignUpHelpText = "Sole traders count as a business.";
 
     public const string AgeLabel = "I am at least 18 years old.";

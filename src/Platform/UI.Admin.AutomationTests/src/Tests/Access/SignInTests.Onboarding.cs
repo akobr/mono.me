@@ -58,7 +58,15 @@ public sealed partial class SignInTests
         // Both ways to end create the account, so the agreements stand under the form: the CLA until the question is
         // answered, then those of a business.
         await Expect(onboarding.SignUpGroup).ToBeVisibleAsync();
+        await Expect(onboarding.SignUpOption(OnboardingPage.AsBusiness)).Not.ToBeCheckedAsync();
+        await Expect(onboarding.SignUpOption(OnboardingPage.AsPrivatePerson)).Not.ToBeCheckedAsync();
+        await Expect(onboarding.Text(OnboardingPage.AsBusinessDescriptionText)).ToBeVisibleAsync();
+        await Expect(onboarding.Text(OnboardingPage.AsPrivatePersonDescriptionText)).ToBeVisibleAsync();
+        await Expect(onboarding.Text(OnboardingPage.SignUpHelpText)).ToBeVisibleAsync();
+        await Expect(onboarding.AgeCheckbox).Not.ToBeCheckedAsync();
         await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsNoAnswerText);
+        await onboarding.ExpectLinksAsync(("Customer License Agreement", "https://42for.software/legal/customer-license-agreement"));
+
         await onboarding.AnswerAsync(OnboardingPage.AsBusiness);
         await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsBusinessText);
         await onboarding.ExpectLinksAsync(
