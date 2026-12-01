@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
-import { acceptAgreements, isAgreementVersionsOutdated } from '@42for.net/2splatform.sdk'
+import { acceptAgreements, isAgreementVersionsOutdated, isBusinessToConsumerRefused } from '@42for.net/2splatform.sdk'
 import { useSessionStore } from '@/stores/session'
-import { agreementDocuments, agreementsDialogTexts as texts, versionsOf } from '@/utils/agreements'
+import { acceptanceRequestOf, agreementDocuments, agreementsDialogTexts as texts, capacityOf } from '@/utils/agreements'
 import { errorMessage } from '@/utils/errors'
 
 /**
  * The one-time question of an account that hasn't accepted the current agreements (424-279): one created before them,
  * through an invitation, or before a new version. It can't be dismissed: the account accepts, or signs out. The guard
  * loads the account and the agreements before the first page renders, so the question shows with the shell, and a
- * failed load of the agreements asks nothing until a later navigation loads them.
+ * failed load of the agreements asks nothing until a later navigation loads them. It asks in the account's capacity
+ * (424-357): a business the CLA and the DPA, a private person the CLA, with the Privacy Policy as a link only; an account
+ * that accepted nothing acts for a business. The age is not asked again: the sign-up asked it.
  */
 const session = useSessionStore()
 
@@ -32,11 +34,12 @@ watch(
 )
 const title = computed(() => (first.value ? texts.firstTitle : texts.changedTitle))
 const description = computed(() => (first.value ? texts.firstDescription : texts.changedDescription))
-const documents = computed(() => agreementDocuments(session.agreements))
+const capacity = computed(() => capacityOf(session.account))
+const documents = computed(() => agreementDocuments(session.agreements, capacity.value))
 
 async function accept() {
-  const versions = versionsOf(session.agreements)
-  if (accepting.value || !versions) {
+  const acceptance = acceptanceRequestOf(session.agreements, capacity.value)
+  if (accepting.value || !acceptance) {
     return
   }
 
@@ -45,7 +48,7 @@ async function accept() {
   changedAgain.value = false
   try {
     // The account with its new acceptance closes the question.
-    session.setAccount(await acceptAgreements(versions))
+    session.setAccount(await acceptAgreements(acceptance))
   } catch (error) {
     if (isAgreementVersionsOutdated(error)) {
       // The question shows the new versions; the person reads them and accepts again. A reload that fails keeps the
@@ -56,6 +59,9 @@ async function accept() {
       } else {
         failure.value = session.agreementsError
       }
+    } else if (isBusinessToConsumerRefused(error)) {
+      // The account became a business meanwhile (another tab, the API): the question asks again in its capacity now.
+      await session.loadAccount(true)
     } else {
       failure.value = error
     }
@@ -85,7 +91,7 @@ async function accept() {
             <a :href="document.url" target="_blank" rel="noopener" class="text-primary underline">{{
               document.label
             }}</a>
-            <span class="text-muted">{{ document.line }}</span>
+            <span v-if="document.line" class="text-muted">{{ document.line }}</span>
           </li>
         </ul>
         <UAlert

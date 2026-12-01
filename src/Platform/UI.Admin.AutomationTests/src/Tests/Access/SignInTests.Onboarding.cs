@@ -9,7 +9,8 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Access;
 // The onboarding wizard of Sign In and Account (ACC-SGN-06 to ACC-SGN-13): its steps Welcome, Residency, Security,
 // Exhibition and Organization, the ways between them, its three ends and Sign out. Mock only, in the new-user scenario,
 // where Ada Lovelace is signed in without an account: every pool user of a deployed target has one. Each test builds
-// its own App, because the first navigation of PlatformTest.App would add the default scenario.
+// its own App, because the first navigation of PlatformTest.App would add the default scenario. The ends answer the
+// question of the last step as a business, at least 18 (424-357), the case they had before it was asked.
 public sealed partial class SignInTests
 {
     // The exhibition of the mock: the project exhibition/exhibition of Grace Hopper, with a small catalog, which any
@@ -18,9 +19,9 @@ public sealed partial class SignInTests
 
     // ACC-SGN-06: A new user passes the onboarding steps and creates the first organization and project.
     // In the mock's new-user scenario Ada Lovelace has no account, so the app opens onboarding on its first step; Next
-    // leads through Residency, Security and Exhibition to the organization form, which names the two agreements under
-    // it, refuses empty and reserved names, then creates the organization and the project, whose card shows the trimmed
-    // description.
+    // leads through Residency, Security and Exhibition to the organization form. Answered as a business, it names the
+    // two agreements under it, refuses empty and reserved names, then creates the organization and the project, whose
+    // card shows the trimmed description.
     [Test]
     [TestCase(21)]
     [MockOnly("the new-user scenario, a signed-in user without an account")]
@@ -52,8 +53,12 @@ public sealed partial class SignInTests
 
         await Step(3, "Read the agreements and their links under the form");
 
-        // Both ways to end create the account, so the agreements stand under the form.
-        await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsText);
+        // Both ways to end create the account, so the agreements stand under the form: the CLA until the question is
+        // answered, then those of a business.
+        await Expect(onboarding.SignUpGroup).ToBeVisibleAsync();
+        await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsNoAnswerText);
+        await onboarding.AnswerAsync(OnboardingPage.AsBusiness);
+        await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsBusinessText);
         await onboarding.ExpectLinksAsync(
             ("Customer License Agreement", "https://42for.software/legal/customer-license-agreement"),
             ("Data Processing Agreement", "https://42for.software/legal/data-processing-agreement"));
@@ -280,6 +285,7 @@ public sealed partial class SignInTests
         await Step(3, "Fill the organization and the first project and click \"Create and continue\"");
 
         // The wizard ends in the own project, so the toast is the way to the exhibition; it stays 10 seconds.
+        await onboarding.AnswerAsync(OnboardingPage.AsBusiness);
         await onboarding.CreateAsync(organization, project);
         var joined = app.ToastItem("You joined the exhibition");
         await Expect(joined).ToBeVisibleAsync();
@@ -342,6 +348,7 @@ public sealed partial class SignInTests
         await Step(3, "Click \"Continue with the exhibition only\"");
 
         // The join created the account. The user lands in the exhibition, so the toast has no link to it.
+        await onboarding.AnswerAsync(OnboardingPage.AsBusiness);
         await onboarding.ContinueWithExhibitionOnlyAsync();
         await Expect(app.Toast("You joined the exhibition")).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Open the exhibition", Exact = true })).ToHaveCountAsync(0);

@@ -111,6 +111,7 @@ declare module 'vue' {
     OnboardingExhibition: typeof import('./components/onboarding/OnboardingExhibition.vue')['default']
     OnboardingResidency: typeof import('./components/onboarding/OnboardingResidency.vue')['default']
     OnboardingSecurity: typeof import('./components/onboarding/OnboardingSecurity.vue')['default']
+    OnboardingSignUp: typeof import('./components/onboarding/OnboardingSignUp.vue')['default']
     OnboardingSteps: typeof import('./components/onboarding/OnboardingSteps.vue')['default']
     OnboardingWelcome: typeof import('./components/onboarding/OnboardingWelcome.vue')['default']
     OneTimeSecretDialog: typeof import('./components/access/OneTimeSecretDialog.vue')['default']

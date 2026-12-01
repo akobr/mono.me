@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { agreementLabels } from '@/utils/agreements'
 import {
   exhibitionChoiceDescription,
+  isSignUpComplete,
   onboardingSteps,
   onboardingTexts,
   residencyLinks,
   securityLinks,
+  signUpErrors,
   stepLabel,
   stepNames,
   subProcessors,
@@ -161,5 +163,37 @@ describe('the other texts', () => {
     expect(`${noteStart} ${onboardingTexts.organization.exhibitionOnly} ${noteEnd}`).toBe(
       'This step is optional. To join only the exhibition and create your own organization later, check the box and choose Continue with the exhibition only in the last step.',
     )
+  })
+})
+
+// How a person signs up and their age (424-357), in the words of the issue and of CLA 1, 2 and 16.
+describe('the question of the organization step', () => {
+  it('asks how the person signs up, with what each answer means, and the age', () => {
+    expect(onboardingTexts.organization.signUp).toEqual({
+      legend: 'How do you sign up?',
+      help: 'Sole traders count as a business.',
+      business: { label: 'As a business', description: 'A company, a sole trader, or for my employer.' },
+      consumer: { label: 'As a private person', description: 'For myself, outside any business.' },
+      age: 'I am at least 18 years old.',
+      missingAnswer: 'Choose how you sign up.',
+      missingAge: 'Confirm that you are at least 18.',
+    })
+  })
+
+  it('is complete with an answer and the age, and names what is missing', () => {
+    expect(isSignUpComplete({ signedUpAs: 'Business', ageConfirmed: true })).toBe(true)
+    expect(isSignUpComplete({ signedUpAs: 'Consumer', ageConfirmed: true })).toBe(true)
+    expect(isSignUpComplete({ signedUpAs: 'Consumer', ageConfirmed: false })).toBe(false)
+    expect(isSignUpComplete({ ageConfirmed: true })).toBe(false)
+
+    expect(signUpErrors({ ageConfirmed: false })).toEqual({
+      signedUpAs: 'Choose how you sign up.',
+      age: 'Confirm that you are at least 18.',
+    })
+    expect(signUpErrors({ ageConfirmed: true })).toEqual({ signedUpAs: 'Choose how you sign up.' })
+    expect(signUpErrors({ signedUpAs: 'Business', ageConfirmed: false })).toEqual({
+      age: 'Confirm that you are at least 18.',
+    })
+    expect(signUpErrors({ signedUpAs: 'Business', ageConfirmed: true })).toEqual({})
   })
 })

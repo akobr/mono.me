@@ -5,15 +5,16 @@ import {
   getAccount,
   isAgreementVersionsOutdated,
   isNotFound,
+  isSignUpIncomplete,
   joinExhibition,
   type Account,
   type Exhibition,
 } from '@42for.net/2splatform.sdk'
 import type { OrganizationForm } from '@/forms/names.schema'
 import { useSessionStore } from '@/stores/session'
-import { versionsOf } from '@/utils/agreements'
+import { signUpRequestOf } from '@/utils/agreements'
 import { projectPath } from '@/utils/memberships'
-import { onboardingTexts as texts } from '@/utils/onboarding'
+import { isSignUpComplete, onboardingTexts as texts, type SignUpAnswer } from '@/utils/onboarding'
 
 /** `working`: a request of the end is in flight. `joinFailed`: the account exists, the join did not work. */
 export type OnboardingEndState = 'idle' | 'working' | 'joinFailed'
@@ -22,9 +23,11 @@ export type OnboardingEndState = 'idle' | 'working' | 'joinFailed'
  * The end of the onboarding wizard (424-267, spec 3.6): an own organization, an own organization with the exhibition,
  * or the exhibition only. The account that the API answers stays here until the wizard leaves: an account in the
  * session makes the auth guard send every further navigation of /onboarding to "/". Both ways to end accept the
- * agreements the page shows (424-279): they send their versions, and wait until the session has loaded them.
+ * agreements the page shows (424-279): they send their versions, and wait until the session has loaded them. When the
+ * deployment asks for agreements, they also send how the person signs up and that they are at least 18 (424-357), and
+ * send nothing until both are answered; a private person sends no DPA version.
  */
-export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
+export function useOnboardingEnd(exhibition: () => Exhibition | undefined, signUp: () => SignUpAnswer) {
   const router = useRouter()
   const session = useSessionStore()
   const toast = useToast()
@@ -43,6 +46,8 @@ export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
   const accountUnknown = ref(false)
   /** The API refused the versions of the agreements the page showed: they changed since it loaded them (424-279). */
   const agreementsChanged = ref(false)
+  /** The API refused the sign-up without how the person signs up or their age (SignUpIncomplete, 424-357). */
+  const signUpError = shallowRef<unknown>()
 
   let account: Account | undefined
   /** The project the user created, when they did. */
@@ -52,8 +57,16 @@ export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
   const agreementsKnown = () =>
     (session.agreementsStatus === 'ready' || session.agreementsStatus === 'none') &&
     session.agreementsError === undefined
-  /** The versions of the agreements the page shows; none for a deployment that asks for none. */
-  const versions = () => versionsOf(session.agreements)
+  /** The answers are given, or the deployment asks for no agreements, so neither is asked. */
+  const answered = () => !session.agreements || isSignUpComplete(signUp())
+  /**
+   * The acceptance of the agreements the page shows, for the answer: the versions of its capacity, the capacity and the
+   * age; none for a deployment that asks for none.
+   */
+  const acceptance = () => {
+    const { signedUpAs } = signUp()
+    return signedUpAs ? signUpRequestOf(session.agreements, signedUpAs) : undefined
+  }
 
   /**
    * The versions the page showed are no longer the current ones, so no account was created: the page shows the new
@@ -65,6 +78,26 @@ export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
     // A reload that failed keeps the old versions: the page shows the failure with Retry instead, and holds both ends.
     agreementsChanged.value = session.agreementsError === undefined
     state.value = 'idle'
+  }
+
+  /**
+   * The API wanted the answers, and no account was created: its message shows in the step, and the form keeps its
+   * values. A page that asked nothing (it knew of no agreements) loads them, so the question shows.
+   */
+  async function signUpIncomplete(error: unknown): Promise<void> {
+    if (!session.agreements) {
+      await session.loadAgreements(true)
+    }
+    signUpError.value = error
+    state.value = 'idle'
+  }
+
+  /** The start of a way to end: the messages of the last try go. */
+  function begin(): void {
+    state.value = 'working'
+    exhibitionOnlyError.value = undefined
+    agreementsChanged.value = false
+    signUpError.value = undefined
   }
 
   /** The session gets the account immediately before the navigation that leaves the wizard, and only here. */
@@ -102,8 +135,8 @@ export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
   /** The join of a user who has an account by now. Its failure is never thrown: it belongs to the page, not the form. */
   async function join(target: Exhibition): Promise<void> {
     try {
-      // The account exists by now, so the API records nothing for the versions.
-      account = await joinExhibition(versions())
+      // The account exists by now, so the API records nothing for the acceptance.
+      account = await joinExhibition(acceptance())
     } catch (error) {
       if (isNotFound(error)) {
         // The deployment stopped offering the exhibition since the wizard loaded it: Try again could never work, so the
@@ -123,28 +156,31 @@ export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
 
   /**
    * The submit of the organization form. createAccount comes first: the join would create a bare account, and
-   * createAccount refuses an existing one. Its failure is thrown for the form to show, but for agreements that changed.
+   * createAccount refuses an existing one. Its failure is thrown for the form to show, but for agreements that changed
+   * and for a sign-up that the API found incomplete.
    */
   async function createOrganization(values: OrganizationForm, withExhibition: boolean): Promise<void> {
-    if (state.value !== 'idle' || accountUnknown.value || !agreementsKnown()) {
+    if (state.value !== 'idle' || accountUnknown.value || !agreementsKnown() || !answered()) {
       return
     }
 
     const target = withExhibition ? exhibition() : undefined
-    state.value = 'working'
-    exhibitionOnlyError.value = undefined
-    agreementsChanged.value = false
+    begin()
 
     try {
       account = await createAccount({
         Organization: values.organization,
         Project: values.project,
         ProjectDescription: values.description?.trim() || undefined,
-        ...versions(),
+        ...acceptance(),
       })
     } catch (error) {
       if (isAgreementVersionsOutdated(error)) {
         await agreementsOutdated()
+        return
+      }
+      if (isSignUpIncomplete(error)) {
+        await signUpIncomplete(error)
         return
       }
       state.value = 'idle'
@@ -158,20 +194,22 @@ export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
   /** "Continue with the exhibition only": the join creates the account. */
   async function joinOnly(): Promise<void> {
     const target = exhibition()
-    if (state.value !== 'idle' || !target || !agreementsKnown()) {
+    if (state.value !== 'idle' || !target || !agreementsKnown() || !answered()) {
       return
     }
 
-    state.value = 'working'
-    exhibitionOnlyError.value = undefined
-    agreementsChanged.value = false
+    begin()
 
     try {
-      account = await joinExhibition(versions())
+      account = await joinExhibition(acceptance())
     } catch (error) {
       // Refused before the account was created: there is no account to look for.
       if (isAgreementVersionsOutdated(error)) {
         await agreementsOutdated()
+        return
+      }
+      if (isSignUpIncomplete(error)) {
+        await signUpIncomplete(error)
         return
       }
       // The API creates the account before it joins. With an account the form could create nothing any more
@@ -226,6 +264,7 @@ export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
     retrying,
     accountUnknown,
     agreementsChanged,
+    signUpError,
     createOrganization,
     joinOnly,
     retryJoin,

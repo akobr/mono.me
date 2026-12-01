@@ -15,12 +15,17 @@ namespace _42.Platform.UI.Admin.AutomationTests.Pages;
 // every step.
 // The last step is the organization form (OrganizationForm.vue): "Organization" and "First project" (required, so
 // their accessible names end in '*'), "Project description" (sent trimmed), and "Create and continue", which creates
-// the account with the organization and its first project and opens the project's annotations. Under the form a line
-// names the two agreements the account accepts, each a link. The form shows the first error of each field under it
-// ("Enter a organization name.", sic). With the exhibition chosen the step says so and has "Continue with the
-// exhibition only", which joins without an organization and opens the exhibition. The step stays in the page while
-// another one shows, so it keeps what was typed: its heading, fields and buttons are then hidden, not gone
-// (ToBeHiddenAsync, not a count of 0).
+// the account with the organization and its first project and opens the project's annotations. When the deployment
+// asks for agreements (the mock does), the form asks above its buttons "How do you sign up?" (a radio group, "As a
+// business" or "As a private person", with the help "Sole traders count as a business.") and has the box "I am at least
+// 18 years old."; neither way to end sends anything until both are answered: each missing one shows its error
+// (MissingSignUpError, MissingAgeError) and the first takes the focus. Under the form a line names the agreements the
+// answer accepts, each a link: the CLA alone without an answer, the CLA and the DPA for a business, the CLA and the
+// Privacy Policy for a private person. The form shows the first error of each field under it ("Enter a organization
+// name.", sic). With the exhibition chosen the step says so and has "Continue with the exhibition only", which joins
+// without an organization and opens the exhibition. The step stays in the page while another one shows, so it keeps
+// what was typed and answered: its heading, fields and buttons are then hidden, not gone (ToBeHiddenAsync, not a count
+// of 0).
 public sealed partial class OnboardingPage(App app, AppRoutes routes)
 {
     // The headings of the steps (h2), in their order.
@@ -68,8 +73,28 @@ public sealed partial class OnboardingPage(App app, AppRoutes routes)
 
     public const string ExhibitionChoiceDescriptionText = "Adds the demo project to your account as a Reader. Nothing you do there can break it: you join read-only.";
 
-    // The line under the organization form; its two agreements are links.
-    public const string AgreementsText = "By creating an organization or joining the exhibition, you agree to the Customer License Agreement and the Data Processing Agreement.";
+    // The question of the organization step, its two answers and its help, and the box of the age (424-357).
+    public const string SignUpQuestion = "How do you sign up?";
+
+    public const string AsBusiness = "As a business";
+
+    public const string AsPrivatePerson = "As a private person";
+
+    public const string SignUpHelpText = "Sole traders count as a business.";
+
+    public const string AgeLabel = "I am at least 18 years old.";
+
+    // The field errors of a way to end that was tried without an answer.
+    public const string MissingSignUpError = "Choose how you sign up.";
+
+    public const string MissingAgeError = "Confirm that you are at least 18.";
+
+    // The line under the organization form, by the answer; its documents are links.
+    public const string AgreementsNoAnswerText = "By creating an organization or joining the exhibition, you agree to the Customer License Agreement.";
+
+    public const string AgreementsBusinessText = "By creating an organization or joining the exhibition, you agree to the Customer License Agreement and the Data Processing Agreement.";
+
+    public const string AgreementsPrivatePersonText = "By creating an organization or joining the exhibition, you agree to the Customer License Agreement. The Privacy Policy says how we handle your personal data.";
 
     public const string IntroText = "Create your organization and its first project to start. If a colleague invited you, open the link from the invitation email instead.";
 
@@ -112,9 +137,15 @@ public sealed partial class OnboardingPage(App app, AppRoutes routes)
 
     public ILocator ExhibitionChoiceDescription => Text(ExhibitionChoiceDescriptionText);
 
-    // The line of the agreements under the organization form: a paragraph with two links, so matched by its text, not
-    // by an exact text of one element.
+    // The line of the agreements under the organization form: a paragraph with links, so matched by its text, not by an
+    // exact text of one element.
     public ILocator Agreements => StepSections.Locator("p").Filter(new() { HasText = "By creating an organization or joining the exhibition" });
+
+    // The question of the organization step, a radio group named by its legend.
+    public ILocator SignUpGroup => app.Page.GetByRole(AriaRole.Radiogroup, new() { Name = SignUpQuestion, Exact = true });
+
+    // A Nuxt UI checkbox, a button with the checkbox role.
+    public ILocator AgeCheckbox => app.Page.GetByRole(AriaRole.Checkbox, new() { Name = AgeLabel, Exact = true });
 
     public ILocator Intro => Text(IntroText);
 
@@ -188,6 +219,13 @@ public sealed partial class OnboardingPage(App app, AppRoutes routes)
             await Expect(link).ToHaveAttributeAsync("href", address);
             await Expect(link).ToHaveAttributeAsync("target", "_blank");
         }
+    }
+
+    // An answer of the question: AsBusiness or AsPrivatePerson.
+    public ILocator SignUpOption(string answer)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(answer);
+        return SignUpGroup.GetByRole(AriaRole.Radio, new() { Name = answer, Exact = true });
     }
 
     // A field error of the form by its exact text.
@@ -272,6 +310,23 @@ public sealed partial class OnboardingPage(App app, AppRoutes routes)
         await Expect(StepHeading(OrganizationHeading)).ToBeVisibleAsync();
     }
 
+    // Answers the question of the last step (AsBusiness or AsPrivatePerson) and checks the box of the age, from whatever
+    // step shows; returns once both are checked. The onboarding cases answer as a business.
+    public async Task AnswerAsync(string answer = AsBusiness)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(answer);
+
+        await GoToOrganizationStepAsync();
+        await SignUpOption(answer).ClickAsync();
+        await Expect(SignUpOption(answer)).ToBeCheckedAsync();
+        if (!await AgeCheckbox.IsCheckedAsync())
+        {
+            await AgeCheckbox.ClickAsync();
+        }
+
+        await Expect(AgeCheckbox).ToBeCheckedAsync();
+    }
+
     // Clicks "Create and continue" of the last step with the form as it is; the caller checks the field errors, or
     // where it leads.
     public async Task SubmitAsync()
@@ -287,7 +342,7 @@ public sealed partial class OnboardingPage(App app, AppRoutes routes)
     }
 
     // Fills the form of the last step (the description as given, spaces included) and submits it, from whatever step
-    // shows; the caller checks where it leads.
+    // shows, with the question as it was answered (AnswerAsync); the caller checks where it leads.
     public async Task CreateAsync(string organization, string project, string? description = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(organization);

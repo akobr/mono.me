@@ -170,6 +170,40 @@ async function submit() {
   await settle()
 }
 
+// The question of the organization step (424-357): a radio by its label, and the box of the age, in the form.
+const signUp = () => form().querySelector<HTMLElement>('[data-sign-up]')
+const radio = (label: string) => {
+  const target = [...form().querySelectorAll('label')].find((candidate) => text(candidate) === label)?.htmlFor
+  return target ? ((document.getElementById(target) as HTMLButtonElement | null) ?? undefined) : undefined
+}
+const radios = () => [...(signUp()?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])]
+const ageBox = () => signUp()?.querySelector<HTMLButtonElement>('button[role="checkbox"]') ?? undefined
+/** The field errors of the question and of the age, in their order. */
+const signUpErrors = () =>
+  ['Choose how you sign up.', 'Confirm that you are at least 18.'].filter((error) =>
+    text(signUp() ?? document.body).includes(error),
+  )
+
+/** Answers the question of the last step, as a business unless said otherwise, and confirms the age. */
+async function answer(as: 'As a business' | 'As a private person' = 'As a business', age = true) {
+  await click(radio(as))
+  if (age) {
+    await click(ageBox())
+  }
+}
+
+/** The bodies of the POSTs to the URL (null without one); the mock answers them as before. */
+function bodiesOf(url: string) {
+  const bodies: unknown[] = []
+  server.use(
+    http.post(url, async ({ request }) => {
+      const content = await request.clone().text()
+      bodies.push(content ? JSON.parse(content) : null)
+    }),
+  )
+  return bodies
+}
+
 /** What the session held at every navigation, and how often it got an account. */
 function watchSession(view: Awaited<ReturnType<typeof mountWizard>>) {
   const session = useSessionStore()
@@ -625,23 +659,60 @@ describe('the organization form of the wizard', () => {
     expect(fields().map((field) => field.value)).toEqual(['globex', 'portal', 'The customer portal.'])
   })
 
-  it('names the agreements under the form, with links that open in a new tab', async () => {
+  it('names the agreements under the form by the answer, with links that open in a new tab', async () => {
     await mountWizard('/onboarding?step=organization')
-
-    expect(body()).toContain(
-      'By creating an organization or joining the exhibition, you agree to the Customer License Agreement and the Data Processing Agreement.',
-    )
-    expect(
+    const line = () => text(document.body.querySelector('[data-sign-up-line]')!)
+    const links = () =>
       all<HTMLAnchorElement>('section[data-step="organization"] a').map((anchor) => [
         text(anchor),
         anchor.getAttribute('href'),
         anchor.getAttribute('target'),
         anchor.getAttribute('rel'),
-      ]),
-    ).toEqual([
-      ['Customer License Agreement', 'https://42for.software/legal/customer-license-agreement', '_blank', 'noopener'],
+      ])
+    const customerLicense = [
+      'Customer License Agreement',
+      'https://42for.software/legal/customer-license-agreement',
+      '_blank',
+      'noopener',
+    ]
+
+    // No answer yet: the CLA, which everyone accepts.
+    expect(line()).toBe(
+      'By creating an organization or joining the exhibition, you agree to the Customer License Agreement.',
+    )
+    expect(links()).toEqual([customerLicense])
+
+    await click(radio('As a business'))
+    expect(line()).toBe(
+      'By creating an organization or joining the exhibition, you agree to the Customer License Agreement and the Data Processing Agreement.',
+    )
+    expect(links()).toEqual([
+      customerLicense,
       ['Data Processing Agreement', 'https://42for.software/legal/data-processing-agreement', '_blank', 'noopener'],
     ])
+
+    await click(radio('As a private person'))
+    expect(line()).toBe(
+      'By creating an organization or joining the exhibition, you agree to the Customer License Agreement. The Privacy Policy says how we handle your personal data.',
+    )
+    expect(links()).toEqual([
+      customerLicense,
+      ['Privacy Policy', 'https://42for.software/legal/privacy-policy', '_blank', 'noopener'],
+    ])
+  })
+
+  it('names the Privacy Policy without a link when the deployment names none', async () => {
+    start((db) => {
+      delete db.agreements!.PrivacyPolicyUrl
+    })
+    await mountWizard('/onboarding?step=organization')
+
+    await click(radio('As a private person'))
+
+    expect(text(document.body.querySelector('[data-sign-up-line]')!)).toBe(
+      'By creating an organization or joining the exhibition, you agree to the Customer License Agreement. The Privacy Policy says how we handle your personal data.',
+    )
+    expect(all('section[data-step="organization"] a').map(text)).toEqual(['Customer License Agreement'])
   })
 
   it('validates the names as the form does', async () => {
@@ -716,6 +787,7 @@ describe('the focus of the wizard', () => {
 describe('the end of the wizard', () => {
   it('creates the account alone when the exhibition is not checked, and opens the new project', async () => {
     const view = await mountWizard('/onboarding?step=organization')
+    await answer()
     const { session, setAccount, navigations } = watchSession(view)
     expect(body()).not.toContain('You are joining the exhibition.')
     expect(button('Continue with the exhibition only')).toBeUndefined()
@@ -735,6 +807,7 @@ describe('the end of the wizard', () => {
 
   it('creates the account, then joins the exhibition, and opens the new project with a way to the exhibition', async () => {
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     const { session, setAccount, navigations } = watchSession(view)
     expect(body()).toContain('You are joining the exhibition.')
 
@@ -757,6 +830,7 @@ describe('the end of the wizard', () => {
 
   it('joins only the exhibition, which creates the account, and opens the exhibition', async () => {
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     const { session, setAccount, navigations } = watchSession(view)
 
     await click(button('Continue with the exhibition only'))
@@ -776,6 +850,7 @@ describe('the end of the wizard', () => {
       db.exhibition = { Organization: 'northwind', Project: 'portal' }
     })
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
 
     await click(button('Continue with the exhibition only'))
 
@@ -785,6 +860,7 @@ describe('the end of the wizard', () => {
   it('does not let the two ways to end run at once while the account is created', async () => {
     const release = hold('post', accountUrl)
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     await fill('globex', 'portal')
 
     await submit()
@@ -811,6 +887,7 @@ describe('the end of the wizard', () => {
   it('does not let the two ways to end run at once while the exhibition is joined', async () => {
     const release = hold('post', joinUrl)
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     await fill('globex', 'portal')
 
     await click(button('Continue with the exhibition only'))
@@ -835,6 +912,7 @@ describe('the end of the wizard', () => {
 describe('the failures of the end of the wizard', () => {
   it('shows a failed createAccount in the form, joins nothing and stays a wizard', async () => {
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     const { session, setAccount } = watchSession(view)
 
     // acme is somebody else's organization.
@@ -865,6 +943,7 @@ describe('the failures of the end of the wizard', () => {
   it('shows any other failure of createAccount in the alert of the form', async () => {
     server.use(http.post(accountUrl, () => HttpResponse.json({ Message: 'The database is down.' }, { status: 500 })))
     const view = await mountWizard('/onboarding?step=organization')
+    await answer()
 
     await fill('globex', 'portal')
     await submit()
@@ -878,6 +957,7 @@ describe('the failures of the end of the wizard', () => {
   it('keeps a failed join after the account was created out of the form, and tries it again', async () => {
     server.use(http.post(joinUrl, conflict))
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     const { session, setAccount, navigations } = watchSession(view)
 
     await fill('globex', 'portal')
@@ -943,6 +1023,7 @@ describe('the failures of the end of the wizard', () => {
   it('continues to the new project without the exhibition after a failed join', async () => {
     server.use(http.post(joinUrl, conflict))
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     const { session, setAccount } = watchSession(view)
     await fill('globex', 'portal')
     await submit()
@@ -960,6 +1041,7 @@ describe('the failures of the end of the wizard', () => {
   it('disables the ways out of a failed join while it is tried again', async () => {
     server.use(http.post(joinUrl, conflict))
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     await fill('globex', 'portal')
     await submit()
     await eventually(() => expect(alerts()).toHaveLength(1))
@@ -993,6 +1075,7 @@ describe('the failures of the end of the wizard', () => {
       }),
     )
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     const { session, setAccount } = watchSession(view)
 
     await click(button('Continue with the exhibition only'))
@@ -1035,6 +1118,7 @@ describe('the failures of the end of the wizard', () => {
       }),
     )
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     await click(button('Continue with the exhibition only'))
     await eventually(() => expect(alerts()).toHaveLength(1))
 
@@ -1051,6 +1135,7 @@ describe('the failures of the end of the wizard', () => {
   it('shows a failed join of the exhibition only under its button when it left no account, and tries again', async () => {
     server.use(http.post(joinUrl, conflict))
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     const { session, setAccount } = watchSession(view)
     await fill('globex', 'portal')
 
@@ -1088,6 +1173,7 @@ describe('the failures of the end of the wizard', () => {
   it('holds the form back when the account cannot be read after a failed join, until a join works', async () => {
     server.use(http.post(joinUrl, conflict))
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     server.use(http.get(accountUrl, () => HttpResponse.json({ Message: 'The database is down.' }, { status: 500 })))
     await fill('globex', 'portal')
 
@@ -1114,6 +1200,7 @@ describe('the failures of the end of the wizard', () => {
   it('keeps a chosen join pending while the exhibition failed to load', async () => {
     server.use(http.get(exhibitionUrl, () => HttpResponse.json({ Message: 'The database is down.' }, { status: 500 })))
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     await fill('globex', 'portal')
 
     expect(alerts()[0]).toContain('You chose to join the exhibition, but it did not load.')
@@ -1131,6 +1218,7 @@ describe('the failures of the end of the wizard', () => {
   it('joins after a Retry of the exhibition from the last step', async () => {
     server.use(http.get(exhibitionUrl, () => HttpResponse.json({ Message: 'The database is down.' }, { status: 500 })))
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     await fill('globex', 'portal')
 
     server.resetHandlers()
@@ -1145,6 +1233,7 @@ describe('the failures of the end of the wizard', () => {
   // The deployment stopped offering the exhibition after the wizard loaded it: Try again could never work.
   it('ends without the exhibition when the join answers 404 after the account was created', async () => {
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     server.use(http.post(joinUrl, () => new HttpResponse(null, { status: 404 })))
     await fill('globex', 'portal')
     await submit()
@@ -1156,6 +1245,7 @@ describe('the failures of the end of the wizard', () => {
   it('clears the failure of the exhibition only when the form is submitted', async () => {
     server.use(http.post(joinUrl, conflict))
     await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     await click(button('Continue with the exhibition only'))
     await eventually(() => expect(alerts()).toHaveLength(1))
 
@@ -1186,18 +1276,6 @@ describe('the agreements of the wizard', () => {
     saveDb(db)
   }
 
-  /** The bodies of the POSTs to the URL (null without one); the mock answers them as before. */
-  function bodiesOf(url: string) {
-    const bodies: unknown[] = []
-    server.use(
-      http.post(url, async ({ request }) => {
-        const content = await request.clone().text()
-        bodies.push(content ? JSON.parse(content) : null)
-      }),
-    )
-    return bodies
-  }
-
   it('links the versions the API names, which the guard loaded once with the account', async () => {
     start((db) => {
       db.agreements = {
@@ -1206,6 +1284,7 @@ describe('the agreements of the wizard', () => {
       }
     })
     await mountWizard('/onboarding?step=organization')
+    await answer()
 
     // The line keeps its text: only its links come from the API.
     expect(text(line()!)).toBe(
@@ -1216,21 +1295,28 @@ describe('the agreements of the wizard', () => {
     expect(count('GET /access/agreements')).toBe(1)
   })
 
-  it('sends the versions it shows with both ways to end', async () => {
+  it('sends the versions it shows with both ways to end, with the answer and the age', async () => {
     const accounts = bodiesOf(accountUrl)
     const joins = bodiesOf(joinUrl)
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
 
     await fill('globex', 'portal')
     await submit()
 
     await eventually(() => expect(view.route().fullPath).toBe(ownPath))
-    const agreed = { CustomerLicenseVersion: '0.1', DataProcessingVersion: '0.1' }
+    const agreed = {
+      CustomerLicenseVersion: '0.1',
+      DataProcessingVersion: '0.1',
+      SignedUpAs: 'Business',
+      AgeConfirmed: true,
+    }
     expect(accounts).toEqual([{ Organization: 'globex', Project: 'portal', ...agreed }])
     expect(joins).toEqual([agreed])
     expect(useSessionStore().account?.Agreements).toEqual([
       { ...agreed, AcceptedAt: expect.any(String), Path: 'Organization' },
     ])
+    expect(useSessionStore().account?.SignedUpAs).toBe('Business')
   })
 
   it('has no line for a deployment that asks for none, and sends no versions', async () => {
@@ -1243,6 +1329,8 @@ describe('the agreements of the wizard', () => {
     expect(line()).toBeUndefined()
     expect(links()).toEqual([])
     expect(alerts()).toEqual([])
+    // Neither the question nor the age: nobody accepts anything.
+    expect(signUp()).toBeNull()
     expect(button('Create and continue')?.disabled).toBe(false)
 
     await fill('globex', 'portal')
@@ -1257,6 +1345,8 @@ describe('the agreements of the wizard', () => {
     await fill('globex', 'portal')
 
     expect(line()).toBeUndefined()
+    // Unknown agreements ask nothing yet.
+    expect(signUp()).toBeNull()
     expect(alerts()).toEqual(['The agreements did not load. The database is down. Retry'])
     expect(button('Create and continue')?.disabled).toBe(true)
     expect(button('Continue with the exhibition only')?.disabled).toBe(true)
@@ -1272,12 +1362,14 @@ describe('the agreements of the wizard', () => {
     expect(button('Create and continue')?.disabled).toBe(false)
     expect(button('Continue with the exhibition only')?.disabled).toBe(false)
     expect(fields().map((field) => field.value)).toEqual(['globex', 'portal', ''])
+    await answer()
     await submit()
     await eventually(() => expect(view.route().fullPath).toBe(ownPath))
   })
 
   it('shows agreements that changed since the page loaded, keeps the form, and creates with the new versions', async () => {
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     const { session, setAccount } = watchSession(view)
     await fill('globex', 'portal', 'The customer portal.')
     publish('0.2')
@@ -1307,6 +1399,8 @@ describe('the agreements of the wizard', () => {
         DataProcessingVersion: '0.2',
         AcceptedAt: expect.any(String),
         Path: 'Organization',
+        SignedUpAs: 'Business',
+        AgeConfirmed: true,
       },
     ])
   })
@@ -1340,6 +1434,7 @@ describe('the agreements of the wizard', () => {
 
   it('shows agreements that changed before the join of the exhibition only, without reading the account', async () => {
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     publish('0.2')
 
     await click(button('Continue with the exhibition only'))
@@ -1358,7 +1453,178 @@ describe('the agreements of the wizard', () => {
         DataProcessingVersion: '0.2',
         AcceptedAt: expect.any(String),
         Path: 'Exhibition',
+        SignedUpAs: 'Business',
+        AgeConfirmed: true,
       },
     ])
+  })
+})
+
+// How the person signs up and their age (424-357, CLA 1, 2 and 16): asked in the form of the last step above both ways
+// to end when the deployment asks for agreements. Neither way to end sends anything until both are answered; a private
+// person sends no DPA version, and a SignUpIncomplete of the API shows in the step.
+describe('how the person signs up', () => {
+  const signUpIncomplete =
+    'Say whether the account signs up as a business or as a private person (SignedUpAs: Business or Consumer), and confirm that the person is at least 18 (AgeConfirmed: true).'
+  const isOn = (element: HTMLElement | undefined) => element?.getAttribute('aria-checked') === 'true'
+  const radioLabels = () =>
+    radios().map((candidate) => text(document.querySelector(`label[for="${CSS.escape(candidate.id)}"]`)!))
+  const follows = (first: Element | null | undefined, second: Element | null | undefined) =>
+    !!first && !!second && (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+
+  it('asks in the form, above both ways to end, with nothing chosen and no error yet', async () => {
+    await mountWizard('/onboarding?step=organization&join=1')
+
+    const group = signUp()!.querySelector<HTMLElement>('[role="radiogroup"]')!
+    expect(text(document.getElementById(group.getAttribute('aria-labelledby')!)!)).toBe('How do you sign up?')
+    expect(text(signUp()!.querySelector('legend')!)).toBe('How do you sign up?')
+    expect(group.getAttribute('aria-required')).toBe('true')
+    expect(radioLabels()).toEqual(['As a business', 'As a private person'])
+    expect(radios().some((candidate) => isOn(candidate))).toBe(false)
+    expect(text(signUp()!)).toContain('A company, a sole trader, or for my employer.')
+    expect(text(signUp()!)).toContain('For myself, outside any business.')
+    expect(text(signUp()!)).toContain('Sole traders count as a business.')
+    expect(text(document.querySelector(`label[for="${CSS.escape(ageBox()!.id)}"]`)!)).toBe(
+      'I am at least 18 years old.',
+    )
+    expect(ageBox()?.getAttribute('aria-required')).toBe('true')
+    expect(isOn(ageBox())).toBe(false)
+    expect(signUpErrors()).toEqual([])
+
+    // After the fields of the form, before its buttons and before the second way to end.
+    expect(follows(fields()[2], signUp())).toBe(true)
+    expect(follows(signUp(), button('Create and continue'))).toBe(true)
+    expect(follows(signUp(), button('Continue with the exhibition only'))).toBe(true)
+  })
+
+  it('holds Create and continue until both are answered, with an error each and the focus on the first missing', async () => {
+    const view = await mountWizard('/onboarding?step=organization')
+    await fill('globex', 'portal')
+
+    await submit()
+    expect(signUpErrors()).toEqual(['Choose how you sign up.', 'Confirm that you are at least 18.'])
+    expect(document.activeElement).toBe(radios()[0])
+    expect(posts()).toEqual([])
+
+    // An answer takes its error away at once.
+    await click(radio('As a business'))
+    expect(isOn(radio('As a business'))).toBe(true)
+    expect(signUpErrors()).toEqual(['Confirm that you are at least 18.'])
+    await submit()
+    expect(document.activeElement).toBe(ageBox())
+    expect(posts()).toEqual([])
+
+    await click(ageBox())
+    expect(signUpErrors()).toEqual([])
+    await submit()
+
+    await eventually(() => expect(view.route().fullPath).toBe(ownPath))
+    expect(posts()).toEqual(['POST /access/account'])
+  })
+
+  it('shows the errors of the fields of the form with those of the question', async () => {
+    await mountWizard('/onboarding?step=organization')
+
+    await submit()
+
+    await eventually(() => expect(body()).toContain('Enter a organization name.'))
+    expect(body()).toContain('Enter a project name.')
+    expect(signUpErrors()).toEqual(['Choose how you sign up.', 'Confirm that you are at least 18.'])
+    expect(posts()).toEqual([])
+  })
+
+  it('holds Continue with the exhibition only until both are answered', async () => {
+    const view = await mountWizard('/onboarding?step=organization&join=1')
+
+    await click(button('Continue with the exhibition only'))
+    expect(signUpErrors()).toEqual(['Choose how you sign up.', 'Confirm that you are at least 18.'])
+    expect(document.activeElement).toBe(radios()[0])
+    expect(alerts()).toEqual([])
+
+    await click(radio('As a private person'))
+    await click(button('Continue with the exhibition only'))
+    expect(signUpErrors()).toEqual(['Confirm that you are at least 18.'])
+    expect(document.activeElement).toBe(ageBox())
+    expect(posts()).toEqual([])
+    expect(button('Continue with the exhibition only')?.disabled).toBe(false)
+
+    await click(ageBox())
+    await click(button('Continue with the exhibition only'))
+
+    await eventually(() => expect(view.route().fullPath).toBe(exhibitionPath))
+    expect(posts()).toEqual(['POST /access/exhibition/join'])
+  })
+
+  it('keeps the answers while other steps show', async () => {
+    await mountWizard('/onboarding?step=organization')
+    await answer('As a private person')
+
+    await click(button('Back'))
+    await eventually(() => expect(stepHeadings()).toEqual(['Join the exhibition']))
+    await click(step('Step 5: Organization'))
+    await eventually(() => expect(stepHeadings()).toEqual(['Create your organization']))
+
+    expect(isOn(radio('As a private person'))).toBe(true)
+    expect(isOn(radio('As a business'))).toBe(false)
+    expect(isOn(ageBox())).toBe(true)
+  })
+
+  it('signs up a private person with the CLA only, with the account and with the join', async () => {
+    const accounts = bodiesOf(accountUrl)
+    const joins = bodiesOf(joinUrl)
+    const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer('As a private person')
+    await fill('globex', 'portal')
+
+    await submit()
+
+    await eventually(() => expect(view.route().fullPath).toBe(ownPath))
+    const agreed = { CustomerLicenseVersion: '0.1', SignedUpAs: 'Consumer', AgeConfirmed: true }
+    expect(accounts).toEqual([{ Organization: 'globex', Project: 'portal', ...agreed }])
+    expect(joins).toEqual([agreed])
+    const session = useSessionStore()
+    expect(session.account?.SignedUpAs).toBe('Consumer')
+    expect(session.account?.Agreements).toEqual([{ ...agreed, AcceptedAt: expect.any(String), Path: 'Organization' }])
+    // The CLA is all a private person accepts: nobody asks again.
+    expect(session.agreementsDue).toBe(false)
+  })
+
+  it('signs up a private person who joins only the exhibition with the CLA only', async () => {
+    const joins = bodiesOf(joinUrl)
+    const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer('As a private person')
+
+    await click(button('Continue with the exhibition only'))
+
+    await eventually(() => expect(view.route().fullPath).toBe(exhibitionPath))
+    expect(joins).toEqual([{ CustomerLicenseVersion: '0.1', SignedUpAs: 'Consumer', AgeConfirmed: true }])
+    expect(useSessionStore().account?.SignedUpAs).toBe('Consumer')
+  })
+
+  it('shows a SignUpIncomplete of the API in the step, without touching the form', async () => {
+    server.use(
+      http.post(accountUrl, () =>
+        HttpResponse.json({ Message: signUpIncomplete, ErrorCode: 'SignUpIncomplete' }, { status: 400 }),
+      ),
+    )
+    const view = await mountWizard('/onboarding?step=organization')
+    await answer()
+    await fill('globex', 'portal', 'The customer portal.')
+
+    await submit()
+
+    await eventually(() => expect(alerts()).toEqual([signUpIncomplete]))
+    // Not an error of the form: its fields, their values and the wizard stay as they were.
+    expect(body()).not.toContain('This organization already exists')
+    expect(body()).not.toContain('The organization or project name is not valid.')
+    expect(fields().map((field) => field.value)).toEqual(['globex', 'portal', 'The customer portal.'])
+    expect(button('Create and continue')?.disabled).toBe(false)
+    expect(posts()).toEqual(['POST /access/account'])
+    expect(view.route().path).toBe('/onboarding')
+
+    // The next try clears it.
+    server.resetHandlers()
+    await submit()
+    await eventually(() => expect(view.route().fullPath).toBe(ownPath))
   })
 })
