@@ -48,7 +48,8 @@ export const useSessionStore = defineStore('session', () => {
   const accessMap = computed<AccountAccessMap>(() => account.value?.AccessMap ?? {})
   /**
    * The account has to accept the current agreements before it goes on (424-279): it exists, the deployment asks for
-   * agreements, and no acceptance of the account has both current versions. Unknown agreements ask nothing.
+   * agreements, and no acceptance of the account has the current versions of its capacity (424-357): both for a
+   * business, the CLA for a private person. Unknown agreements ask nothing.
    */
   const agreementsDue = computed(
     () =>

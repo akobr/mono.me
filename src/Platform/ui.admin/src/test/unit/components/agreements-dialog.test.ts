@@ -13,7 +13,8 @@ import { mountScreen, settle } from '../../helpers'
 
 // The one-time question of the agreements (424-279): open while the account has not accepted the current versions, with
 // both documents, their links and versions; it can't be dismissed, accepts the versions it shows, and shows agreements
-// that changed again.
+// that changed again. It asks in the account's capacity (424-357): a private person the CLA, with the Privacy Policy as
+// a link only.
 
 const server = setupServer(...mockHandlers)
 /** Every request of a test, as "METHOD /path" below /api/v1. */
@@ -58,6 +59,21 @@ function change(edit: (db: MockDb) => void) {
   edit(db)
   saveDb(db)
 }
+
+/** The account of the default dataset signed up as a private person, who accepted CLA 0.1. */
+const asConsumer = () =>
+  change((db) => {
+    db.account!.Agreements = [
+      {
+        CustomerLicenseVersion: '0.1',
+        AcceptedAt: '2026-11-01T10:00:00Z',
+        Path: 'Organization',
+        SignedUpAs: 'Consumer',
+        AgeConfirmed: true,
+      },
+    ]
+    db.account!.SignedUpAs = 'Consumer'
+  })
 
 /** New versions of the agreements, with the same links. */
 const publish = (customerLicense: string, dataProcessing: string, extra: Partial<CurrentAgreements> = {}) =>
@@ -178,12 +194,91 @@ describe('the agreements dialog', () => {
 
     await eventually(() => expect(dialogs()).toHaveLength(0))
     expect(requests).toEqual(['POST /access/account/agreements'])
-    expect(bodies).toEqual([{ CustomerLicenseVersion: '0.2', DataProcessingVersion: '0.2' }])
+    // In the account's capacity: a business.
+    expect(bodies).toEqual([{ CustomerLicenseVersion: '0.2', DataProcessingVersion: '0.2', SignedUpAs: 'Business' }])
     expect(session.account?.Agreements).toEqual([
       expect.objectContaining({ CustomerLicenseVersion: '0.1', DataProcessingVersion: '0.1', Path: 'Organization' }),
-      { CustomerLicenseVersion: '0.2', DataProcessingVersion: '0.2', AcceptedAt: expect.any(String), Path: 'SignIn' },
+      {
+        CustomerLicenseVersion: '0.2',
+        DataProcessingVersion: '0.2',
+        AcceptedAt: expect.any(String),
+        Path: 'SignIn',
+        SignedUpAs: 'Business',
+      },
     ])
     expect(session.agreementsDue).toBe(false)
+  })
+
+  it('accepts as a business for an account that accepted nothing, as an invited one', async () => {
+    change((db) => {
+      db.account!.Agreements = []
+      delete db.account!.SignedUpAs
+    })
+    const bodies: unknown[] = []
+    server.use(
+      http.post(acceptUrl, async ({ request }) => {
+        bodies.push(await request.clone().json())
+      }),
+    )
+    const session = await mountDialog()
+    expect(items()).toEqual(['Customer License Agreement Version 0.1', 'Data Processing Agreement Version 0.1'])
+
+    await click(button('Accept and continue'))
+
+    await eventually(() => expect(dialogs()).toHaveLength(0))
+    expect(bodies).toEqual([{ CustomerLicenseVersion: '0.1', DataProcessingVersion: '0.1', SignedUpAs: 'Business' }])
+    expect(session.account?.SignedUpAs).toBe('Business')
+  })
+
+  it('asks a private person for the CLA, with the Privacy Policy as a link only, and accepts it as one', async () => {
+    asConsumer()
+    publish('0.2', '0.1', { PrivacyPolicyUrl: 'https://42for.software/legal/privacy-policy' })
+    const bodies: unknown[] = []
+    server.use(
+      http.post(acceptUrl, async ({ request }) => {
+        bodies.push(await request.clone().json())
+      }),
+    )
+    const session = await mountDialog()
+
+    expect(nameOf(dialog())).toBe('Our agreements changed')
+    expect(links()).toEqual([
+      ['Customer License Agreement', 'https://42for.software/legal/customer-license-agreement', '_blank', 'noopener'],
+      ['Privacy Policy', 'https://42for.software/legal/privacy-policy', '_blank', 'noopener'],
+    ])
+    // The Privacy Policy is read, not accepted: it has no version.
+    expect(items()).toEqual(['Customer License Agreement Version 0.2', 'Privacy Policy'])
+    expect(text(dialog())).not.toContain('Data Processing Agreement')
+
+    await click(button('Accept and continue'))
+
+    await eventually(() => expect(dialogs()).toHaveLength(0))
+    expect(requests).toEqual(['POST /access/account/agreements'])
+    expect(bodies).toEqual([{ CustomerLicenseVersion: '0.2', SignedUpAs: 'Consumer' }])
+    expect(session.account?.Agreements?.at(-1)).toEqual({
+      CustomerLicenseVersion: '0.2',
+      AcceptedAt: expect.any(String),
+      Path: 'SignIn',
+      SignedUpAs: 'Consumer',
+    })
+    expect(session.account?.SignedUpAs).toBe('Consumer')
+    expect(session.agreementsDue).toBe(false)
+  })
+
+  it('lists the CLA alone for a private person when the deployment names no privacy policy', async () => {
+    asConsumer()
+    publish('0.2', '0.1')
+    await mountDialog()
+
+    expect(items()).toEqual(['Customer License Agreement Version 0.2'])
+  })
+
+  it('asks a private person nothing for a new DPA, which they do not accept', async () => {
+    asConsumer()
+    publish('0.1', '0.2')
+    await mountDialog()
+
+    expect(dialogs()).toHaveLength(0)
   })
 
   it('shows agreements that changed again while it was open, and accepts the new versions', async () => {
@@ -226,6 +321,7 @@ describe('the agreements dialog', () => {
           DataProcessingVersion: '0.0',
           AcceptedAt: '2026-12-01T00:00:00Z',
           Path: 'SignIn',
+          SignedUpAs: 'Business',
         },
       ],
     })

@@ -17,7 +17,7 @@ import type {
   SharedCertificate,
   SharedCertificateCreate,
 } from '@42for.net/2splatform.sdk'
-import { agreementVersionsOutdatedCode, MachineScope, roleRank } from '@42for.net/2splatform.sdk'
+import { MachineScope, roleRank } from '@42for.net/2splatform.sdk'
 import {
   accessAuditActions,
   accessAuditPageSize,
@@ -34,7 +34,7 @@ import {
   recordAccessAudit,
   recordAccessChange,
 } from './access-audit'
-import { acceptanceOf, invalidVersionsMessage, isCurrent, outdatedMessage, readAgreementVersions } from './agreements'
+import { checkSignUp, invalidAcceptanceMessage, readAcceptanceRequest } from './agreements'
 import { mockDirectory, type MockDb, type MockExhibition } from './db'
 import {
   certificateResetNotSupportedMessage,
@@ -612,8 +612,9 @@ export const accessManagementHandlers: HttpHandler[] = [
   ),
 
   // The role and the project never come from the request: the user becomes a Reader of the exhibition project, with no
-  // role in its organization. The optional body is the versions of the agreements (424-279), which count only when the
-  // join creates the account: an account that exists accepts nothing by joining.
+  // role in its organization. The optional body is the acceptance of the agreements (424-279), which counts only when
+  // the join creates the account, with how the person signs up and the age (424-357): an account that exists accepts
+  // nothing by joining.
   http.post(
     `${api}/access/exhibition/join`,
     withDb(async (db, { request }) => {
@@ -621,21 +622,22 @@ export const accessManagementHandlers: HttpHandler[] = [
       if (!found) {
         return new HttpResponse(null, { status: 404 })
       }
-      const versions = await readAgreementVersions(request)
-      if (versions === undefined) {
-        return errorResponse(400, invalidVersionsMessage)
+      const acceptance = await readAcceptanceRequest(request)
+      if (acceptance === undefined) {
+        return errorResponse(400, invalidAcceptanceMessage)
       }
       if (!db.account) {
-        const agreements = db.agreements
-        if (agreements && !isCurrent(agreements, versions)) {
-          return errorResponse(409, outdatedMessage(agreements), agreementVersionsOutdatedCode)
+        const checked = db.agreements ? checkSignUp(db.agreements, acceptance, 'Exhibition') : undefined
+        if (checked && 'refusal' in checked) {
+          return errorResponse(checked.refusal.status, checked.refusal.message, checked.refusal.code)
         }
         db.account = {
           Id: db.user.id,
           UserName: db.user.email,
           Name: db.user.name,
           AccessMap: {},
-          Agreements: agreements ? [acceptanceOf(agreements, 'Exhibition')] : [],
+          Agreements: checked ? [checked.acceptance] : [],
+          ...(checked ? { SignedUpAs: checked.acceptance.SignedUpAs } : {}),
         }
       }
       return HttpResponse.json(joinAccessPoint(db, found.point, 'Reader'))

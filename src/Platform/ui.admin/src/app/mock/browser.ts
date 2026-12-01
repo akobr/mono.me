@@ -45,7 +45,10 @@ declare global {
        * session, so a test opens the page again: the account is asked to accept them.
        */
       setAgreements: (customerLicense: string, dataProcessing: string) => void
-      /** Empties the account's record of the agreements, as of an account created before them: it is asked once. */
+      /**
+       * Empties the account's record of the agreements, as of an account created before them: it is asked once, as a
+       * business (424-357).
+       */
       forgetAgreements: () => void
     }
   }
@@ -114,6 +117,7 @@ export async function startMockApi(): Promise<void> {
       const db = loadDb()
       if (db.account) {
         db.account.Agreements = []
+        delete db.account.SignedUpAs
       }
       saveDb(db)
     },

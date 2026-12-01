@@ -1,4 +1,5 @@
 import type { Exhibition } from '@42for.net/2splatform.sdk'
+import type { SignedUpAs } from '@/utils/agreements'
 
 /**
  * The texts, the sub-processors and every link of the onboarding wizard (424-267), so a change of the wording is this
@@ -142,6 +143,17 @@ export const onboardingTexts = {
     agreementsNotLoaded: 'The agreements did not load.',
     retryAgreements: 'Retry',
     agreementsChanged: 'The agreements changed since you opened this page. Review them, then try again.',
+    // How the person signs up (424-357, CLA 1, 2 and 16), asked above both ways to end when the deployment has
+    // agreements: a business accepts the CLA and the DPA, a private person the CLA. Everyone must be at least 18.
+    signUp: {
+      legend: 'How do you sign up?',
+      help: 'Sole traders count as a business.',
+      business: { label: 'As a business', description: 'A company, a sole trader, or for my employer.' },
+      consumer: { label: 'As a private person', description: 'For myself, outside any business.' },
+      age: 'I am at least 18 years old.',
+      missingAnswer: 'Choose how you sign up.',
+      missingAge: 'Confirm that you are at least 18.',
+    },
   },
   end: {
     joined: 'You joined the exhibition',
@@ -155,6 +167,24 @@ export const onboardingTexts = {
     withoutExhibition: 'Continue without the exhibition',
   },
 } as const
+
+/** The answers of the organization step to "How do you sign up?" and to the age (424-357); none at first. */
+export interface SignUpAnswer {
+  signedUpAs?: SignedUpAs
+  ageConfirmed: boolean
+}
+
+/** Both are answered: a capacity, and the age confirmed. */
+export const isSignUpComplete = (answer: SignUpAnswer) => answer.signedUpAs !== undefined && answer.ageConfirmed
+
+/** The field error of each answer that is missing. */
+export function signUpErrors(answer: SignUpAnswer): { signedUpAs?: string; age?: string } {
+  const texts = onboardingTexts.organization.signUp
+  return {
+    ...(answer.signedUpAs === undefined ? { signedUpAs: texts.missingAnswer } : {}),
+    ...(answer.ageConfirmed ? {} : { age: texts.missingAge }),
+  }
+}
 
 /** What checking the box does, under its label. */
 export const exhibitionChoiceDescription = (_exhibition?: Pick<Exhibition, 'Organization' | 'Project'>) =>

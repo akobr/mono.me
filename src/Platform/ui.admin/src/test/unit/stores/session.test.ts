@@ -69,7 +69,7 @@ describe('session store', () => {
 })
 
 // The agreements of the deployment (424-279): loaded once per session, and due while the account has not accepted
-// both current versions.
+// the current versions of its capacity (424-357): both for a business, the CLA for a private person.
 const agreementsUrl = '*/api/v1/access/agreements'
 const current = {
   CustomerLicense: { Version: '0.2', Url: 'https://42for.software/legal/customer-license-agreement' },
@@ -80,6 +80,14 @@ const acceptance = (customerLicense: string, dataProcessing: string) => ({
   DataProcessingVersion: dataProcessing,
   AcceptedAt: '2026-11-30T10:00:00Z',
   Path: 'Organization',
+  SignedUpAs: 'Business',
+})
+/** The acceptance of a private person: the CLA only. */
+const consumerAcceptance = (customerLicense: string) => ({
+  CustomerLicenseVersion: customerLicense,
+  AcceptedAt: '2026-11-30T10:00:00Z',
+  Path: 'Organization',
+  SignedUpAs: 'Consumer',
 })
 
 describe('the agreements of the session', () => {
@@ -235,18 +243,31 @@ describe('the agreements of the session', () => {
   })
 
   it.each([
-    ['an account that accepted nothing', [], true],
-    ['an account that accepted the current versions', [acceptance('0.1', '0.1'), acceptance('0.2', '0.1')], false],
-    ['an account that accepted earlier versions', [acceptance('0.1', '0.1')], true],
+    ['an account that accepted nothing', [], undefined, true],
+    [
+      'an account that accepted the current versions',
+      [acceptance('0.1', '0.1'), acceptance('0.2', '0.1')],
+      'Business',
+      false,
+    ],
+    ['an account that accepted earlier versions', [acceptance('0.1', '0.1')], 'Business', true],
     // Both in one acceptance: two acceptances of one current version each are not an acceptance of both.
-    ['an account that accepted each current version apart', [acceptance('0.2', '0.0'), acceptance('0.1', '0.1')], true],
-  ])('decides whether to ask %s', async (_what, record, due) => {
+    [
+      'an account that accepted each current version apart',
+      [acceptance('0.2', '0.0'), acceptance('0.1', '0.1')],
+      'Business',
+      true,
+    ],
+    // A private person accepts the CLA only (424-357).
+    ['a private person who accepted the current CLA', [consumerAcceptance('0.2')], 'Consumer', false],
+    ['a private person who accepted an earlier CLA', [consumerAcceptance('0.1')], 'Consumer', true],
+  ])('decides whether to ask %s', async (_what, record, signedUpAs, due) => {
     setBootState({ status: 'ready', auth: auth() })
     server.use(http.get(agreementsUrl, () => HttpResponse.json(current)))
 
     const session = useSessionStore()
     await session.loadAgreements()
-    session.setAccount({ Id: 'user_1', AccessMap: {}, Agreements: record })
+    session.setAccount({ Id: 'user_1', AccessMap: {}, Agreements: record, SignedUpAs: signedUpAs })
 
     expect(session.agreementsDue).toBe(due)
   })

@@ -44,7 +44,12 @@ test('new versions of the agreements are asked once, and the Account page lists 
     (request) => request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/access/account/agreements'),
   )
   await dialog.getByRole('button', { name: 'Accept and continue' }).click()
-  expect((await accepted).postDataJSON()).toEqual({ CustomerLicenseVersion: '0.2', DataProcessingVersion: '0.2' })
+  // In the account's capacity: Ada signed up as a business (424-357).
+  expect((await accepted).postDataJSON()).toEqual({
+    CustomerLicenseVersion: '0.2',
+    DataProcessingVersion: '0.2',
+    SignedUpAs: 'Business',
+  })
   await expect(dialog).toBeHidden()
   await expect(userMenu(page)).toBeVisible()
 
@@ -53,9 +58,13 @@ test('new versions of the agreements are asked once, and the Account page lists 
   await expect(page.getByRole('dialog')).toHaveCount(0)
   const items = agreementsCard(page).getByRole('listitem')
   await expect(items).toHaveCount(2)
-  await expect(items.nth(0)).toContainText('Customer License Agreement 0.2 and Data Processing Agreement 0.2')
+  await expect(items.nth(0)).toContainText(
+    'Customer License Agreement 0.2 and Data Processing Agreement 0.2 as a business',
+  )
   await expect(items.nth(0)).toContainText('when you signed in')
-  await expect(items.nth(1)).toContainText('Customer License Agreement 0.1 and Data Processing Agreement 0.1')
+  await expect(items.nth(1)).toContainText(
+    'Customer License Agreement 0.1 and Data Processing Agreement 0.1 as a business',
+  )
   await expect(items.nth(1)).toContainText('when you created your organization')
 })
 

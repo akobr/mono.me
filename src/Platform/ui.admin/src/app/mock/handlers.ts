@@ -18,10 +18,10 @@ import type {
   ViewCreate,
   ViewUpdate,
 } from '@42for.net/2splatform.sdk'
-import { agreementVersionsOutdatedCode, roleRank } from '@42for.net/2splatform.sdk'
+import { roleRank } from '@42for.net/2splatform.sdk'
 import { fallbackFunctions } from '@/utils/binding-language'
 import { accountTarget, recordAccessAudit } from './access-audit'
-import { acceptanceOf, isCurrent, outdatedMessage } from './agreements'
+import { checkSignUp } from './agreements'
 import { stamp } from './audit'
 import { loadDb, saveDb, type MockDb } from './db'
 import { mockStepUpConfiguration } from './step-up'
@@ -131,11 +131,11 @@ export const accessHandlers: HttpHandler[] = [
       if (db.account) {
         return errorResponse(409, 'The account already exists.', 'AccountExists')
       }
-      // Creating the account accepts the agreements, only the current ones (424-279); the API checks them before the
-      // names.
-      const agreements = db.agreements
-      if (agreements && !isCurrent(agreements, body)) {
-        return errorResponse(409, outdatedMessage(agreements), agreementVersionsOutdatedCode)
+      // Creating the account accepts the agreements (424-279): how the person signs up and the age, then only the
+      // current versions of that capacity (424-357); the API checks them before the names.
+      const checked = db.agreements ? checkSignUp(db.agreements, body, 'Organization') : undefined
+      if (checked && 'refusal' in checked) {
+        return errorResponse(checked.refusal.status, checked.refusal.message, checked.refusal.code)
       }
       if (!namePattern.test(body.Organization ?? '') || !namePattern.test(body.Project ?? '')) {
         return errorResponse(400, 'The organization or project name is not valid.', 'InvalidName')
@@ -152,7 +152,8 @@ export const accessHandlers: HttpHandler[] = [
         UserName: db.user.email,
         Name: db.user.name,
         AccessMap: { [body.Organization!]: 'Owner', [projectKey]: 'Owner' },
-        Agreements: agreements ? [acceptanceOf(agreements, 'Organization')] : [],
+        Agreements: checked ? [checked.acceptance] : [],
+        ...(checked ? { SignedUpAs: checked.acceptance.SignedUpAs } : {}),
       }
       db.accessPoints[body.Organization!] = { Key: body.Organization, AccessMap: { [db.user.id]: 'Owner' } }
       // Only the project gets the description.

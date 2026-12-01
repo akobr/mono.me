@@ -5,9 +5,17 @@ import { getExhibition, isNotFound, type Exhibition } from '@42for.net/2splatfor
 import { useOnboardingEnd } from '@/composables/useOnboardingEnd'
 import type { OrganizationForm } from '@/forms/names.schema'
 import { useSessionStore } from '@/stores/session'
-import { agreementLabels } from '@/utils/agreements'
+import { signUpLineSegments } from '@/utils/agreements'
 import { errorMessage } from '@/utils/errors'
-import { onboardingSteps, onboardingTexts as texts, welcomeLine, type OnboardingStep } from '@/utils/onboarding'
+import {
+  isSignUpComplete,
+  onboardingSteps,
+  onboardingTexts as texts,
+  signUpErrors,
+  welcomeLine,
+  type OnboardingStep,
+  type SignUpAnswer,
+} from '@/utils/onboarding'
 
 definePage({ meta: { layout: 'bare', allowWithoutAccount: true, wide: true } })
 
@@ -104,7 +112,28 @@ async function retryAgreements() {
   }
 }
 
-const end = useOnboardingEnd(() => exhibition.value)
+// How the person signs up and their age (424-357), asked when the deployment asks for agreements. Both ways to end
+// check them first: a missing answer shows its error from then on, takes the focus, and nothing is sent.
+const signUp = ref<SignUpAnswer>({ ageConfirmed: false })
+const asksSignUp = computed(() => !!session.agreements)
+const signUpTried = ref(false)
+const signUpFieldErrors = computed(() => (signUpTried.value ? signUpErrors(signUp.value) : {}))
+const signUpFields = useTemplateRef<{ focusFirstMissing: () => void }>('signUpFields')
+/** The line of the agreements for the answer, part by part, the documents as links. */
+const lineSegments = computed(() => signUpLineSegments(signUp.value.signedUpAs, session.agreements))
+function checkSignUp(): boolean {
+  if (!asksSignUp.value || isSignUpComplete(signUp.value)) {
+    return true
+  }
+  signUpTried.value = true
+  signUpFields.value?.focusFirstMissing()
+  return false
+}
+
+const end = useOnboardingEnd(
+  () => exhibition.value,
+  () => signUp.value,
+)
 const working = computed(() => end.state.value === 'working')
 const submit = (values: OrganizationForm) => end.createOrganization(values, joining.value)
 const joinFailure = computed(() => `${texts.end.accountReady} ${errorMessage(end.joinError.value)}`)
@@ -112,6 +141,9 @@ const joinFailure = computed(() => `${texts.end.accountReady} ${errorMessage(end
 // Which of the two ways to end is in flight: the form shows its own, this is the button's.
 const joiningOnly = ref(false)
 async function joinOnly() {
+  if (!checkSignUp()) {
+    return
+  }
   joiningOnly.value = true
   try {
     await end.joinOnly()
@@ -234,7 +266,11 @@ watch(
               :autofocus="false"
               :validate-on-blur="false"
               :disabled="end.state.value !== 'idle' || joinPending || end.accountUnknown.value || agreementsPending"
+              :check="checkSignUp"
             >
+              <template #fields>
+                <OnboardingSignUp v-if="asksSignUp" ref="signUpFields" v-model="signUp" :errors="signUpFieldErrors" />
+              </template>
               <template #actions>
                 <UButton
                   :label="texts.back"
@@ -279,24 +315,20 @@ watch(
             />
 
             <!-- Both ways to end create the account, so the agreements stand above the second one too. The links are
-                 the current versions of the deployment; a deployment that asks for none has no line. -->
-            <p v-if="session.agreements" class="text-xs text-muted">
-              By creating an organization or joining the exhibition, you agree to the
-              <a
-                :href="session.agreements.CustomerLicense.Url"
-                target="_blank"
-                rel="noopener"
-                class="text-primary underline"
-                >{{ agreementLabels.customerLicense }}</a
+                 the current versions of the deployment, and the line follows the answer (424-357): the CLA alone
+                 without one, the CLA and the DPA for a business, the CLA and the Privacy Policy for a private person.
+                 A deployment that asks for none has no line. -->
+            <p v-if="session.agreements" class="text-xs text-muted" data-sign-up-line>
+              <template v-for="(segment, index) in lineSegments" :key="index"
+                ><a
+                  v-if="segment.url"
+                  :href="segment.url"
+                  target="_blank"
+                  rel="noopener"
+                  class="text-primary underline"
+                  >{{ segment.text }}</a
+                ><template v-else>{{ segment.text }}</template></template
               >
-              and the
-              <a
-                :href="session.agreements.DataProcessing.Url"
-                target="_blank"
-                rel="noopener"
-                class="text-primary underline"
-                >{{ agreementLabels.dataProcessing }}</a
-              >.
             </p>
             <UAlert
               v-if="session.agreementsError !== undefined"
@@ -322,6 +354,15 @@ watch(
               variant="subtle"
               icon="i-lucide-circle-alert"
               :description="texts.organization.agreementsChanged"
+            />
+            <!-- The API wanted how the person signs up and their age: its message, the form as it is. -->
+            <UAlert
+              v-if="end.signUpError.value !== undefined"
+              role="alert"
+              color="error"
+              variant="subtle"
+              icon="i-lucide-circle-alert"
+              :description="errorMessage(end.signUpError.value)"
             />
 
             <div v-if="joining" class="space-y-3 border-t border-default pt-4">
