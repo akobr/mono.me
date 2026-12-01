@@ -2,7 +2,7 @@
 
 Steps 1–15 of the [cookbook](../../../docs/Platform/Deployment/cookbook-azure-production.md) as Bicep templates and small PowerShell scripts: the production environment in Sweden Central, as cheap as the free tiers allow. The names, settings and decisions are those of the [spec](../../../docs/Platform/Deployment/specs/2026-11-09%20Azure%20Production%20Environment%20of%20the%202S%20Platform.md) and the [decisions](../../../docs/Platform/Deployment/decisions.md); why the templates look the way they do is in [Bicep Templates for the Production Environment](../../../docs/Platform/Deployment/specs/2026-11-09%20Bicep%20Templates%20for%20the%20Production%20Environment.md).
 
-Steps 16–17 (the code, DbCreator, the checks) stay in the cookbook. The MCP server on Container Apps (cookbook, step 17a) is off by default (`mcpEnabled`) and has its own [runbook](../../../docs/Platform/Deployment/runbook-mcp-server.md).
+Steps 16–17 (the code, DbCreator, the checks) stay in the cookbook. The MCP server on Container Apps (cookbook, step 17a) is off by default (`mcpEnabled`) and has its own [runbook](../../../docs/Platform/Deployment/runbook-mcp-server.md). The exhibition playground is a third entry point, `exhibition.bicep`, with a resource group of its own: [The exhibition playground](#the-exhibition-playground) below, and its [runbook](../../../docs/Platform/Deployment/runbook-exhibition.md).
 
 ## What is where
 
@@ -28,8 +28,12 @@ Steps 16–17 (the code, DbCreator, the checks) stay in the cookbook. The MCP se
 | — (outputs of `main.bicep`) | 12 | the DNS records |
 | — (by hand, cookbook) | 13, 14 | WorkOS production, Sentry (the projects `2s-admin-ui` and `2s-api`), PostHog |
 | `scripts/Set-GitHubEnvironment.ps1` | 15 | the GitHub environment `prod.42.Platform`, its variables and its one secret |
-| `naming.bicep` | — | the naming convention, imported by both entry points |
+| `naming.bicep` | — | the naming convention, imported by every entry point; the exhibition playground has its own names (`exhibitionResourceNames`, the product `2sx`) and tags |
 | `parameters/prod.bicepparam`, `parameters/prod.domains.bicepparam` | — | production |
+| `exhibition.bicep`, `parameters/prod.exhibition.bicepparam` | — ([its runbook](../../../docs/Platform/Deployment/runbook-exhibition.md)) | the exhibition playground at subscription scope: the resource group `prod-2sx-eusec-rg` with its budget, workspace, Container Apps environment, five identities, five Container Apps and the Static Web App of the SPA ([below](#the-exhibition-playground)) |
+| `modules/log-workspace.bicep`, `modules/container-environment.bicep`, `modules/container-app.bicep`, `modules/staticwebapp-domain.bicep`, `modules/budget.bicep` | — | the generic modules of `exhibition.bicep`: a workspace with a daily cap, an environment on the Consumption profile with its diagnostic setting, one Container App (and the deployment identity's role on it), the custom domain of a Static Web App, a budget of a resource group |
+| `scripts/New-MachineFederationApplication.ps1` | — | the Entra app `2S Platform Machine Federation` (`api://<app id>`, no credential): the audience of machines that sign in with an Azure managed identity |
+| `scripts/Set-ExhibitionGitHubEnvironment.ps1` | — | the GitHub environment `prod.42.Platform.Exhibition`, its variables and its one secret |
 
 ## Before you start
 
@@ -59,6 +63,7 @@ Steps 16–17 (the code, DbCreator, the checks) stay in the cookbook. The MCP se
 | `runtimeEnvironment` | `AZURE_FUNCTIONS_ENVIRONMENT` (the API's host environment) and `DOTNET_ENVIRONMENT`: `Production` (the default). Never `Development`, where the API accepts plain HTTP and local-only settings; a Debug build refuses to start on the Function App whatever the value | — |
 | `mcpBudgetStartDate`, `mcpBudgetAmount`, `mcpCooldownSeconds` | the MCP server's cost ([runbook, phase 11](../../../docs/Platform/Deployment/runbook-mcp-server.md#11-the-cost-of-the-mcp-server)): `mcpBudgetStartDate` is the first month of its budget `prod-2s-mcp-budget` (`yyyy-MM-01`, the month of the run that creates it or a later one, never moved while the budget exists), which a run with `mcpEnabled` requires; `mcpBudgetAmount` (1, for scale to zero; production 12, above the always-on replica's 4–6 USD) is that budget's monthly amount, the subscription's Container Apps cost; `mcpCooldownSeconds` (300, the platform's default; 60 to 1800) is how long the last replica stays up after the last request, only with `mcpMinReplicas = 0`: lower means less warm time per request, scanners' too, and more cold starts of 10 to 30 seconds | `mcpBudgetStartDate`: the run that creates the budget; the other two only when phase 11 of the MCP runbook says so |
 | `stepUpMaxAgeSeconds` | `Auth__StepUp__MaxAge` in seconds: `null` (the default, 10 minutes) or `60` to `86400` (24 hours), the range the API accepts at start; the build and the deployment refuse any other number, and the template writes it as the `TimeSpan` the API reads (`900` → `00:15:00`, `86400` → `1.00:00:00`) | optional, any time |
+| `additionalCorsOrigins` | further CORS origins of the API, after the admin UI's (`siteConfig.cors.allowedOrigins`): each a whole origin. `prod.bicepparam` sets `https://exhibition.2s.42for.net`, the SPA of the exhibition playground, which signs visitors in and joins them to the exhibition from its own origin. `[]` (the default) leaves the admin UI as the only origin | the [exhibition runbook](../../../docs/Platform/Deployment/runbook-exhibition.md), step 8 |
 
 Only the owner's personal values come from environment variables, so the repository doesn't hold them:
 
@@ -168,12 +173,104 @@ Run `what-if`, then `create`, from an up-to-date checkout with the two owner var
 - `domains.bicep` is not part of a normal run. A rerun reads the site's current binding first and keeps an existing SNI binding as it is, then puts the certificate again (an existing managed certificate is kept, not reissued) and binds its current thumbprint, so TLS stays on.
 - `MachineAuth__DisabledCredentialKinds__*` is read by the API only once [424-232](https://linear.app/424fun/issue/424-232/turn-off-machine-credential-kinds-per-deployment) is merged. Until then the setting has no effect. That is safe: with `IsCertificateHeaderFromClientAllowed=false` a certificate machine can't sign in anyway, but projects can still enable the kinds.
 
+## The exhibition playground
+
+The front door of the [exhibition](../../../docs/Platform/Storyteller/access.md#exhibition) and the applications of Fourth Wall Software that run on it ([spec](../../../docs/Platform/Exhibition/specs/2026-12-01%20Exhibition%20Playground%20with%20Demo%20Applications%20and%20Scenarios.md), section 7): a Static Web App with the SPA at `exhibition.2s.42for.net`, and five Container Apps that scale to zero between visits. The Director plays the scenarios; `cad`, `crm`, `hr` and `social` are the applications.
+
+It is a third entry point, `exhibition.bicep` with `parameters/prod.exhibition.bicepparam`, deployed as `prod-2sx-main`. Everything is in its own resource group, so it is deployed and removed as one unit, and it never runs `main.bicep`. The platform gives it two things: one CORS origin (`additionalCorsOrigins` of `main.bicep`) and five machines of the exhibition's project, made by hand. The first deployment in order, with every `what-if`, is the [runbook](../../../docs/Platform/Deployment/runbook-exhibition.md); this section is the short version.
+
+### What it creates
+
+| Resource | Name | What |
+| --- | --- | --- |
+| Resource group | `prod-2sx-eusec-rg` | Sweden Central; the product code `2sx` is the 2S exhibition, and the tag `product` is `2s-exhibition` |
+| Budget | `prod-2sx-budget` | `modules/budget.bicep`: every cost of the group, 10 a month, emails at 50 % and 100 % of the actual cost and at 100 % of the forecast. It lives in the group and goes with it |
+| Log Analytics workspace | `prod-2sx-log` | `modules/log-workspace.bicep`: 0.05 GB a day, 30 days. The free 5 GB a month is shared with `prod-2s-log` |
+| Container Apps environment | `prod-2sx-cae` | `modules/container-environment.bicep`: the Consumption profile only, console and system logs into `prod-2sx-log` |
+| Identities | `prod-2sx-director-mi`, `prod-2sx-cad-mi`, `prod-2sx-crm-mi`, `prod-2sx-hr-mi`, `prod-2sx-social-mi` | `modules/identity.bicep`, one per service, with no Azure role: its object id is the subject of the service's machine |
+| Container Apps | `prod-2sx-director-ca`, `prod-2sx-cad-ca`, `prod-2sx-crm-ca`, `prod-2sx-hr-ca`, `prod-2sx-social-ca` | `modules/container-app.bicep`: 0.25 vCPU, 0.5 GiB, 0 to 1 replica, a cool-down of 300 seconds, a public ingress on 8080 with TCP probes, the default host name, no secret |
+| Static Web App | `prod-2sx-app-swa` | `modules/staticwebapp.bicep`: Free; with `bindCustomDomain` also `exhibition.2s.42for.net` (`modules/staticwebapp-domain.bicep`) |
+| Role assignments | — | with `exhibitionDeploymentPrincipalId`: Container Apps Contributor on each of the five apps, and nothing else |
+
+**The settings of a service** are environment variables, and the template owns them:
+
+| Setting | Services | Value |
+| --- | --- | --- |
+| `STORYTELLER_ENDPOINT` | all | `https://api.2s.42for.net/api` |
+| `STORYTELLER_KEY` | the applications | `@fourth-wall.toons-and-tyrants.stage.rst.<solution>`: the organization, project and view of every read (`stageOrganization`, `stageProject`, `stageView`) |
+| `STORYTELLER_CLIENT_ID`, `STORYTELLER_MANAGED_IDENTITY_RESOURCE`, `STORYTELLER_MANAGED_IDENTITY_CLIENT_ID` | all | the service's machine id, `api://<storytellerAudienceAppId>` and its identity's client id. Written together, and only when the machine id and `storytellerAudienceAppId` are both set: a half-set credential stops a service at its start. Without them a service starts without the platform |
+| `Exhibition__Cors__AllowedOrigins__0`, `__1` | all | `https://exhibition.2s.42for.net`, and the Static Web App's default host name: the applications and the scenarios answer the SPA there before the custom domain is bound. The sign-in and the join still need the custom domain, which is the only origin that WorkOS and the API know |
+| `Exhibition__Director__Url` | the applications | the Director's default host name, as a URL |
+| `Director__Stage__Organization`, `__Project`, `__View` | the Director | the stage it writes; the template refuses the view `default` |
+| `Director__Visitors__Issuer`, `__Audiences__<n>`, `__ClientId` | the Director | how it validates a visitor's token, computed from the AuthKit parameters as `modules/functions.bicep` computes the API's: the issuer of the custom AuthKit domain or of the WorkOS API, and `authKitAudiences`, or the single `authKitAudience` while that list is empty |
+
+`ASPNETCORE_ENVIRONMENT` is not set: a .NET container is `Production` without it.
+
+### Its parameters
+
+`prod.exhibition.bicepparam` holds every value as a literal, like `prod.bicepparam`. Commit each id as soon as it is known. Only `ownerEmail` comes from `PLATFORM_OWNER_EMAIL`.
+
+| Parameter | What | Known after (runbook step) |
+| --- | --- | --- |
+| `storytellerAudienceAppId` | the application id of `2S Platform Machine Federation`: the services ask their identities for tokens for `api://<id>`. Anything but a GUID fails the deployment | 2 |
+| `directorInitialImage`, `cadInitialImage`, `crmInitialImage`, `hrInitialImage`, `socialInitialImage` | the images of the run that creates the apps, `ghcr.io/akobr/2s-exhibition-<service>:<commit>`. All five are required while `appsExist` is `false`, and ignored afterwards | 3 |
+| `exhibitionDeploymentPrincipalId` | the object id of the service principal of `2S Exhibition Deployment`: its role on the five apps | 4 |
+| `exhibitionBudgetStartDate`, `exhibitionBudgetAmount` | the first month of `prod-2sx-budget` (`yyyy-MM-01`, never moved while the budget exists) and its monthly amount (10) | 5, the month of the first run |
+| `directorMachineId`, `cadMachineId`, `crmMachineId`, `hrMachineId`, `socialMachineId` | the ids of the five machines of `fourth-wall.toons-and-tyrants` | 6 |
+| `appsExist` | `true` once the apps exist: later runs keep the images that the workflow deployed (`modules/mcp-existing.bicep`, one call per app) | 7 |
+| `bindCustomDomain` | binds `exhibitionHostName` to the Static Web App; `true` only once its CNAME resolves. `false` binds nothing, and leaves a bound domain as it is: the domain is a child resource, which a run does not delete | 8 |
+| `directorMinReplicas` | `0` (the default): the Director scales to zero like the applications. `1` keeps it up, about 6 USD a month at the idle rate. Never more: the stage is a lock in its memory | optional, any time |
+| `additionalApplicationSettings` | further environment variables of the four applications, name to value: the runbook's levers, such as the read intervals `Exhibition__Refresh__*`. The template's own settings win over an entry of the same name | optional, any time |
+| `logDailyCapGb` | the daily cap of `prod-2sx-log` (`'0.05'`) | optional, any time |
+| `authKitDomain`, `authKitCustomDomain`, `authKitClientId`, `authKitAudience`, `authKitAudiences` | the names and meanings of `main.bicep`, and **the values of `prod.bicepparam`**: the Director validates a visitor's token as the API does. Change both files in one pull request, and run both templates. `authKitAudience` has no default here (`main.bicep` derives it from the trust domain), so the file sets `https://2s.42for.net` | with the platform's |
+| `stageOrganization`, `stageProject`, `stageView` | `fourth-wall`, `toons-and-tyrants` and `stage`: the view that the applications read and the Director writes | — |
+
+### The two runs
+
+```powershell
+$env:PLATFORM_OWNER_EMAIL = '<owner email>'
+
+az deployment sub what-if --name prod-2sx-main --location swedencentral `
+  --template-file exhibition.bicep --parameters parameters/prod.exhibition.bicepparam
+az deployment sub create --name prod-2sx-main --location swedencentral `
+  --template-file exhibition.bicep --parameters parameters/prod.exhibition.bicepparam
+```
+
+1. **The first run** creates everything: `appsExist = false`, the five initial images, the budget's first month, and no machine ids. The services start without the platform: the applications list no tenants, and the Director plays nothing. The outputs give the object ids of the five identities, which are the subjects of the machines.
+2. **The second run**, once the five machines exist: their ids, and `appsExist = true`. Each service gets its three credential variables and a new revision.
+
+A later run adds the custom domain (`bindCustomDomain`), once the CNAME of the output `dnsRecords` resolves.
+
+### The scripts
+
+```powershell
+$federation = ./scripts/New-MachineFederationApplication.ps1   # before the first run
+$federation.ClientId                                           # storytellerAudienceAppId
+$deployment = ./scripts/New-DeploymentApplication.ps1 -DisplayName '2S Exhibition Deployment' `
+  -GitHubEnvironment 'prod.42.Platform.Exhibition'
+$deployment.PrincipalId                                        # exhibitionDeploymentPrincipalId
+./scripts/Set-ExhibitionGitHubEnvironment.ps1 -DeploymentClientId $deployment.ClientId   # after the second run
+```
+
+- **`New-MachineFederationApplication.ps1`** finds or creates `2S Platform Machine Federation` with the App ID URI `api://<app id>`, no secret and no redirect URI. Its tokens are v1, so a project's trusted issuer is `https://sts.windows.net/<tenant id>/` (with the trailing slash, a maximum lifetime of 86400 seconds), and a machine's rule has the audience `api://<app id>` and the identity's object id as its subject ([authentication](../../../docs/Platform/Storyteller/authentication.md#azure-managed-identity)). With `-IdentityName`, once the identities exist, only they get tokens for it.
+- **`New-DeploymentApplication.ps1`** is the platform's script with another display name and environment. Its last two lines name the platform's parameter file and script: here the object id goes into `exhibitionDeploymentPrincipalId`. The platform's deployment identity gets no credential for the new environment.
+- **`Set-ExhibitionGitHubEnvironment.ps1`** creates `prod.42.Platform.Exhibition` (a required reviewer, the branch `main` only) and sets, from the outputs of `prod-2sx-main`: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`; `AZURE_DIRECTOR_APP_NAME`, `AZURE_CAD_APP_NAME`, `AZURE_CRM_APP_NAME`, `AZURE_HR_APP_NAME`, `AZURE_SOCIAL_APP_NAME`; the SPA's `API_BASE_URL`, `ADMIN_URL`, `DIRECTOR_URL`, `APP_CAD_URL`, `APP_CRM_URL`, `APP_HR_URL`, `APP_SOCIAL_URL`, `AUTH_API_HOSTNAME` (empty and not written without a custom AuthKit domain), `AUTH_LOCAL_STORAGE_SESSION` and `ENVIRONMENT_NAME`; and the secret `AZURE_STATIC_WEB_APPS_API_TOKEN`, piped from the Static Web App without being printed.
+
+### Later runs of `exhibition.bicep`
+
+- **The images belong to the workflow.** `Platform.Exhibition.yml` changes them; with `appsExist = true` a run reads each running image first and writes it back. Don't run the template while a deployment of the workflow runs or waits for approval: it could write an earlier image back.
+- **The settings belong to the template.** A variable set by hand on a Container App is removed by the next run. For a lever that should stay, use `additionalApplicationSettings`.
+- **A re-created identity** has a new object id: its machine needs a new rule with it, and the application needs `New-MachineFederationApplication.ps1 -IdentityName` again once it requires an assignment.
+- **Removing the playground** is the runbook's last section: delete the resource group, then the five machines, the trusted issuer, the two Entra applications, the DNS record, the GitHub environment, and `additionalCorsOrigins`.
+
 ## Checks
 
 ```powershell
 az bicep build --file main.bicep --stdout > $null
 az bicep build --file domains.bicep --stdout > $null
+az bicep build --file exhibition.bicep --stdout > $null
 az bicep build-params --file parameters/prod.bicepparam --stdout > $null   # needs the two owner variables
+az bicep build-params --file parameters/prod.exhibition.bicepparam --stdout > $null   # needs PLATFORM_OWNER_EMAIL
 
 az cosmosdb show -g prod-2s-eusec-rg -n prod-2s-42fornet-cdb --query "{freeTier:enableFreeTier, backup:backupPolicy.type}" -o table
 az keyvault show -n prod-2s-42fornet-kv --query "{purge:properties.enablePurgeProtection, rbac:properties.enableRbacAuthorization, sku:properties.sku.name}" -o table
@@ -189,6 +286,15 @@ The MCP server, once it runs:
 ```powershell
 az containerapp show -g prod-2s-eusec-rg -n prod-2s-mcp-ca --query "{image:properties.template.containers[0].image, fqdn:properties.configuration.ingress.fqdn, domains:properties.configuration.ingress.customDomains[].{name:name, binding:bindingType}}" -o json
 curl.exe -s -o NUL -w "%{http_code}`n" -X POST https://mcp.2s.42for.net/mcp   # 401
+```
+
+The exhibition playground, once it runs (the first call after a pause waits 10 to 30 seconds for a replica):
+
+```powershell
+$services = az deployment sub show --name prod-2sx-main --query properties.outputs.services.value -o json | ConvertFrom-Json
+az containerapp list -g prod-2sx-eusec-rg --query "[].{name:name, image:properties.template.containers[0].image, min:properties.template.scale.minReplicas, max:properties.template.scale.maxReplicas}" -o table
+curl.exe -s "$($services.crm.url)/"                # the application's name, Solution and version, without a read of the platform
+curl.exe -s "$($services.director.url)/api/stage"  # "state": "Free"
 ```
 
 ## Not here yet

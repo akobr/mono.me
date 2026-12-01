@@ -37,6 +37,9 @@ param apiHostName string
 @description('The host name of the admin UI (decision 13).')
 param appHostName string
 
+@description('Further browser origins that may call the API, next to the admin UI\'s: each a whole origin, e.g. https://exhibition.2s.42for.net, the SPA of the exhibition playground (docs/Platform/Deployment/runbook-exhibition.md).')
+param additionalCorsOrigins string[] = []
+
 @description('The AuthKit domain of WorkOS production: the custom domain (auth.42for.net) or, until it exists, the environment\'s <subdomain>.authkit.app; empty leaves Auth__AuthKit__AuthKitDomain out (decision 4).')
 param authKitDomain string
 
@@ -473,6 +476,7 @@ module functions 'modules/functions.bicep' = {
     cosmosSecretName: keyVault.outputs.cosmosSecretName
     apiHostName: apiHostName
     appHostName: appHostName
+    additionalCorsOrigins: additionalCorsOrigins
     authKitDomain: authKitDomain
     authKitCustomDomain: authKitCustomDomain
     trustDomain: trustDomain

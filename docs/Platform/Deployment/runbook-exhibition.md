@@ -1,0 +1,718 @@
+# Runbook: Deploy the Exhibition Playground to Production
+
+The first deployment of the exhibition playground, in order: what you run, what you do by hand in between, every `what-if` with what it must show, and the checks. The playground is the front door of the exhibition (`exhibition.2s.42for.net`) and the applications of Fourth Wall Software that run on it: a Static Web App with the SPA, the Director, which plays the scenarios, and the applications `cad`, `crm`, `hr` and `social`, all in the resource group `prod-2sx-eusec-rg`.
+
+It follows the spec [Exhibition Playground with Demo Applications and Scenarios](../Exhibition/specs/2026-12-01%20Exhibition%20Playground%20with%20Demo%20Applications%20and%20Scenarios.md) (sections in brackets, e.g. **[S7.1]**) and continues the [production runbook](runbook-azure-production.md) and the [MCP runbook](runbook-mcp-server.md), which are done. The templates and scripts are in [`src/Platform/Deployment`](../../../src/Platform/Deployment/README.md#the-exhibition-playground).
+
+Everything is PowerShell 7.4+ on Windows, run from `src/Platform/Deployment` of an up-to-date checkout of `main`, unless a step says otherwise. Lines starting with `#` are comments; replace `<…>` with your values.
+
+| Step | What | Mostly | Waits |
+| --- | --- | --- | --- |
+| 0 | Prerequisites | checks | — |
+| 1 | The view `stage` and its seed | admin UI + DbCreator | a minute |
+| 2 | The audience of the machines | script | — |
+| 3 | The first images | workflow + GitHub packages | a few minutes |
+| 4 | The deployment application | script | — |
+| 5 | First run of `exhibition.bicep` | template | about 5 minutes |
+| 6 | The machine policy, the trusted issuer and five machines | `sform` | — |
+| 7 | The machine ids and the second run | template | a few minutes |
+| 8 | WorkOS, the API's CORS origin, DNS and the custom domain | dashboard + templates + DNS | propagation, the certificate |
+| 9 | The GitHub environment | script | — |
+| 10 | `PLATFORM_EXHIBITION_DEPLOY` and the first deployment | workflow | a few minutes |
+| 11 | Acceptance, and the first week | checks | a week |
+| 12 | The go-live gate and the public pages | a decision + a pull request | — |
+
+Then: [The levers](#the-levers), [The way back](#the-way-back), [The cost](#the-cost) and [Later](#later-changes-of-the-sign-in).
+
+Stop and fix before going on whenever a check fails. Each change of `parameters/prod.exhibition.bicepparam` goes to `main` through a pull request before its run: `exhibition.bicep` owns the settings of the five services, so a run from an old checkout would set them back.
+
+## What is not verified yet
+
+The templates and scripts were built and linted, and the scripts ran against stand-ins for `az` and `gh`. Nothing was deployed, and no command of this runbook ran against Azure, GitHub or WorkOS. So the first run of each step is also its test. Read these with extra care:
+
+- **The what-if lists.** They say what the templates declare. What-if shows a value that exists only after the deployment (a host name, an identity's client id) as an expression, and it may not expand a module that depends on one.
+- **The budget of a resource group** (`Microsoft.Consumption/budgets` at group scope) and **the workspace's cap of 0.05 GB a day**: both build; Azure has not accepted them yet.
+- **The workflow `Platform.Exhibition.yml`** was written after this runbook. Its job names, its image tags and its step summary are described here as the spec says them [S7.2].
+- **The services' answers** are the contract of the spec [S3, S4.3]. A text or a property that differs is a finding: fix the runbook or the service.
+- **The sign-out URI** of step 8 must equal what the SPA sends. The spec says only that the sign-out returns to `/`.
+- **Stopping one application** with `az containerapp revision deactivate` ([The levers](#the-levers)) is the MCP runbook's way; it was not tried on an app with at most one replica.
+
+## 0. Prerequisites
+
+- The implementation of [424-361](https://linear.app/424fun/issue/424-361/create-real-exhibition-playground-for-2s-platform) is merged to `main`: `exhibition.bicep` with its modules and scripts, the five services, the SPA, and the workflow `Platform.Exhibition.yml`.
+- Production runs the platform, and its API is a build of that `main` or a newer one.
+- The exhibition is on: `fourth-wall` / `toons-and-tyrants` is seeded in the view `default`, and your production account is its Owner and its only Administrator or Owner ([Turning the exhibition on](runbook-azure-production.md#turning-the-exhibition-on)).
+- The MCP server runs. Its always-on replica uses the whole free grant of Container Apps, which is why every warm second of the playground is billed ([The cost](#the-cost)).
+- You are the subscription's Owner, an Application Administrator of the tenant, an admin of `akobr/mono.me`, and you can change the WorkOS dashboard (**Production**) and the DNS zone `42for.net`.
+- `sform` is signed in to the production API (`https://api.2s.42for.net/api`) with that account.
+- Tools: Azure CLI 2.71 or newer with a recent Bicep (`az bicep upgrade`), the GitHub CLI, the .NET SDK of `global.json` (step 1), and Docker for one check of step 3.
+
+```powershell
+az account show --query "{name:name, user:user.name, tenant:tenantId}" -o table   # prod-42fornet-sub
+cd src/Platform/Deployment
+$env:PLATFORM_OWNER_EMAIL = '<your email for the budget alerts>'
+az provider show --namespace Microsoft.App --query registrationState -o tsv        # Registered
+az provider show --namespace Microsoft.Insights --query registrationState -o tsv   # Registered
+az bicep build-params --file parameters/prod.exhibition.bicepparam --stdout > $null; "ok"
+```
+
+The exhibition's parameter file reads only `PLATFORM_OWNER_EMAIL`. Step 8 runs `main.bicep` once, which also needs `PLATFORM_OWNER_OBJECT_ID` (production runbook, phase 0).
+
+**Check the AuthKit values.** `authKitDomain`, `authKitCustomDomain`, `authKitClientId`, `authKitAudience` and `authKitAudiences` of `parameters/prod.exhibition.bicepparam` must say what `parameters/prod.bicepparam` says: the Director validates a visitor's token as the API does. `authKitAudience` has no default here, so the file names the value that `main.bicep` derives from the trust domain, `https://2s.42for.net`.
+
+## 1. The view `stage` and its seed [S1, S7.3]
+
+The applications read, and the Director writes, a view of their own: `stage`. The view `default` stays what its seed holds, as the docs promise every visitor.
+
+**Register the view first, by hand.** A seed registers a missing view with the description of the set, `Production`, which is wrong for the stage. `sform` has no command for views, so use the admin UI: open `https://app.2s.42for.net/fourth-wall/toons-and-tyrants/views`, **New view**, and enter:
+
+| Field | Value |
+| --- | --- |
+| Name | `stage` |
+| Description | `The stage of the exhibition playground. The applications of Fourth Wall Software read it, and the scenarios change it and put it back.` |
+
+**Create view**. A view can't be deleted, so read the name twice.
+
+**Then seed the set into it**, with the owner of the exhibition (`exhibitionOwner` of `parameters/prod.bicepparam`, your production account). From the repository root, on an up-to-date `main`:
+
+```powershell
+& {
+  $ErrorActionPreference = 'Stop'
+  $PSNativeCommandUseErrorActionPreference = $true
+  try {
+    $env:CosmosDb__Connection = az keyvault secret show --vault-name prod-2s-42fornet-kv --name cosmos-connection --query value -o tsv
+    $env:CosmosDb__ShouldAcceptAnyCertificate = 'false'    # app.config.json accepts any certificate (the local emulator's)
+    dotnet run --project src/Platform/Storyteller/DbCreator/src -c Release -- `
+      seed exhibit --organization fourth-wall --project toons-and-tyrants --view stage `
+      --owner '<user_01…>' --public-pairs-only
+  }
+  finally {
+    Remove-Item Env:CosmosDb__Connection, Env:CosmosDb__ShouldAcceptAnyCertificate -ErrorAction SilentlyContinue
+  }
+}
+```
+
+First run it with `--dry-run` added: it writes nothing of the set.
+
+- **`--public-pairs-only`** leaves the one `Standard` pair of the set out, so the seed needs no vault. No machine of the playground has a secret scope, and a secret binding stays as stored for them.
+- **Expect** `The project 'fourth-wall.toons-and-tyrants' exists: its access is used as it is.`, 30 annotations, 11 schemas, 3 templates and 30 configurations created, the line of `key-values.json` with 19 pairs created and 1 skipped, and the exit code `0`. The project settings are unchanged: the project has them from its first seed.
+- **A set with a skipped pair is not recorded.** A later run of the same command reads the set again and finds everything unchanged. It never overwrites a document, so it is safe, also while a scenario plays.
+- **Stop** when the dry run would create the organization or the project: a name is wrong. **Stop** on exit code `2`: the owner is not the project's Owner.
+
+**Check:**
+
+```powershell
+sform story config exe.acme.crm.rocket-skates --resolved -p fourth-wall.toons-and-tyrants -v stage
+```
+
+Expect the resolved configuration, with `crm.tickets.prefix` `BOOM`. The admin UI lists `stage` with your description on **Views**, and shows the same tree in the stage as in `default`.
+
+The seed writes as `System`. From here on, don't change the stage by hand: a change by hand shows your name in its versions to every visitor ([access](../Storyteller/access.md#what-a-visitor-reads)).
+
+## 2. The audience of the machines [S7.3]
+
+The five services sign in to the API as machines federated with their managed identities. Such a machine needs an Entra application that stands for the API as the audience of the identities' tokens ([authentication](../Storyteller/authentication.md#azure-managed-identity)). Production has none yet.
+
+```powershell
+$federation = ./scripts/New-MachineFederationApplication.ps1
+$federation.ClientId    # storytellerAudienceAppId
+$federation.Issuer      # https://sts.windows.net/<tenant id>/ : the trusted issuer of step 6
+$federation.Audience    # api://<the same id> : the audience of the machines' rules
+```
+
+**Check:**
+
+```powershell
+az ad app show --id $federation.ClientId --query "{name:displayName, audience:signInAudience, uris:identifierUris, version:api.requestedAccessTokenVersion, secrets:length(passwordCredentials), certificates:length(keyCredentials)}" -o json
+```
+
+Expect `2S Platform Machine Federation`, `AzureADMyOrg`, `["api://<id>"]`, version `null` (v1 tokens), `0` secrets and `0` certificates.
+
+In `parameters/prod.exhibition.bicepparam`:
+
+```bicep
+param storytellerAudienceAppId = '<$federation.ClientId>'
+```
+
+## 3. The first images [S7.2]
+
+1. Run the workflow **Platform.Exhibition** by hand on `main` (**Actions → Platform.Exhibition → Run workflow**). A run by hand always builds the five images. It deploys nothing: the repository variable `PLATFORM_EXHIBITION_DEPLOY` is not set until step 10. The merge of the implementation built no image for the same reason.
+2. Note the five images of the run: `ghcr.io/akobr/2s-exhibition-director`, `-cad`, `-crm`, `-hr` and `-social`, each with the tag of the run (its commit).
+3. Make the five packages public: **github.com/akobr → Packages → 2s-exhibition-… → Package settings → Danger Zone → Change visibility → Public**. It can't be made private again; the images hold no setting and no secret. Check each:
+
+```powershell
+foreach ($name in 'director', 'cad', 'crm', 'hr', 'social') {
+  "$name $(gh api "/users/akobr/packages/container/2s-exhibition-$name" --jq .visibility)"   # public; needs read:packages
+}
+```
+
+4. Pull one without signing in, and start it:
+
+```powershell
+docker logout ghcr.io
+docker pull ghcr.io/akobr/2s-exhibition-crm:<commit>
+docker run --rm -p 8080:8080 -e STORYTELLER_ENDPOINT=https://api.2s.42for.net/api `
+  -e STORYTELLER_KEY=@fourth-wall.toons-and-tyrants.stage.rst.crm ghcr.io/akobr/2s-exhibition-crm:<commit>
+curl.exe -s http://localhost:8080/    # in a second terminal
+```
+
+Expect the application's name, Solution and version: `GET /` reads nothing of the platform. Stop the container with Ctrl+C.
+
+In `parameters/prod.exhibition.bicepparam`:
+
+```bicep
+param directorInitialImage = 'ghcr.io/akobr/2s-exhibition-director:<commit>'
+param cadInitialImage = 'ghcr.io/akobr/2s-exhibition-cad:<commit>'
+param crmInitialImage = 'ghcr.io/akobr/2s-exhibition-crm:<commit>'
+param hrInitialImage = 'ghcr.io/akobr/2s-exhibition-hr:<commit>'
+param socialInitialImage = 'ghcr.io/akobr/2s-exhibition-social:<commit>'
+```
+
+## 4. The deployment application [S7.3, S10]
+
+The playground has a deployment identity of its own, `2S Exhibition Deployment`. Its only way in is the GitHub environment `prod.42.Platform.Exhibition`, and its only role is Container Apps Contributor on the five apps. No path leads from the playground to the platform's deployment identity.
+
+```powershell
+$deployment = ./scripts/New-DeploymentApplication.ps1 -DisplayName '2S Exhibition Deployment' `
+  -GitHubEnvironment 'prod.42.Platform.Exhibition'
+$deployment.PrincipalId   # exhibitionDeploymentPrincipalId
+$deployment.ClientId      # -DeploymentClientId of step 9
+```
+
+The script's last two lines name the platform's parameter file and script. Ignore them: the object id goes into the exhibition's file.
+
+**Check:**
+
+```powershell
+az ad app federated-credential list --id $deployment.ClientId --query "[].subject" -o tsv
+# repo:akobr/mono.me:environment:prod.42.Platform.Exhibition
+az ad app list --filter "displayName eq '2S Platform Deployment'" --query "[0].appId" -o tsv |
+  ForEach-Object { az ad app federated-credential list --id $_ --query "[].subject" -o tsv }
+# only repo:akobr/mono.me:environment:prod.42.Platform
+```
+
+The second answer must not name the new environment: the platform's identity gets no credential for it.
+
+In `parameters/prod.exhibition.bicepparam`:
+
+```bicep
+param exhibitionDeploymentPrincipalId = '<$deployment.PrincipalId>'
+```
+
+## 5. First run of `exhibition.bicep` [S7.1]
+
+Check `exhibitionBudgetStartDate` in the parameter file: the first day of the current month, or of a later one. Fix it if the month has changed since `2026-12-01`; afterwards never change it. The file keeps `appsExist = false`, `bindCustomDomain = false` and the five machine ids empty.
+
+Commit the values of steps 2 to 4 to `main` through a pull request, pull `main`, then:
+
+```powershell
+az deployment sub what-if --name prod-2sx-main --location swedencentral `
+  --template-file exhibition.bicep --parameters parameters/prod.exhibition.bicepparam `
+  --exclude-change-types NoChange Ignore
+```
+
+**Expect only `Create`**, 21 resources:
+
+- `+ Microsoft.Resources/resourceGroups/prod-2sx-eusec-rg` in `swedencentral`, with the tag `product` `2s-exhibition`
+- `+ Microsoft.Consumption/budgets/prod-2sx-budget` in that group: amount 10, `timeGrain` `Monthly`, your start date, the notifications `actual50`, `actual100` and `forecasted100` to your email, no filter
+- `+ Microsoft.OperationalInsights/workspaces/prod-2sx-log`: `dailyQuotaGb` 0.05, 30 days
+- `+ Microsoft.App/managedEnvironments/prod-2sx-cae`: the workload profile `Consumption`, `appLogsConfiguration.destination` `azure-monitor`, `zoneRedundant` false
+- `+ Microsoft.Insights/diagnosticSettings/log-analytics` on `prod-2sx-cae`: `ContainerAppConsoleLogs` and `ContainerAppSystemLogs` to `prod-2sx-log`, `Dedicated`
+- `+ Microsoft.Web/staticSites/prod-2sx-app-swa`: Free, `eastus2`
+- five times `+ Microsoft.ManagedIdentity/userAssignedIdentities/prod-2sx-<service>-mi`
+- five times `+ Microsoft.App/containerApps/prod-2sx-<service>-ca`: the image of step 3, 0.25 vCPU and 0.5 GiB, `minReplicas` 0, `maxReplicas` 1, `cooldownPeriod` 300, the identity, an external ingress on 8080, the three TCP probes, **no** `secrets` and no `customDomains`
+- five times `+ Microsoft.Authorization/roleAssignments/<guid>`: Container Apps Contributor (`358470bc-…`) for the deployment identity, each scoped to one app
+
+The environment variables of the first run:
+
+| App | Variables |
+| --- | --- |
+| `prod-2sx-director-ca` | `STORYTELLER_ENDPOINT`, `Exhibition__Cors__AllowedOrigins__0` and `__1`, `Director__Stage__Organization`, `__Project` and `__View` (`fourth-wall`, `toons-and-tyrants`, `stage`), `Director__Visitors__Issuer` (`https://api.workos.com/user_management/client_01M3…`), `Director__Visitors__Audiences__0` (`https://2s.42for.net`), `Director__Visitors__ClientId` |
+| the four applications | `STORYTELLER_ENDPOINT`, `STORYTELLER_KEY` (`@fourth-wall.toons-and-tyrants.stage.rst.<solution>`), `Exhibition__Cors__AllowedOrigins__0` and `__1`, `Exhibition__Director__Url` |
+
+- **No `STORYTELLER_CLIENT_ID`, `STORYTELLER_MANAGED_IDENTITY_RESOURCE` or `STORYTELLER_MANAGED_IDENTITY_CLIENT_ID` yet.** The three come together with a service's machine id (step 7). A half-set credential would stop a service at its start.
+- **The second CORS origin** is the Static Web App's default host name. The applications and the scenarios answer the SPA there before the custom domain is bound. The sign-in and the join need the custom domain: WorkOS and the API know only that origin.
+- **`Exhibition__Director__Url` and the second origin** show as expressions: those host names exist only after the deployment.
+
+A missing value stops the what-if itself with its message, for example `The run that creates the Container Apps (appsExist = false) needs every initial image; missing: hrInitialImage.`
+
+```powershell
+az deployment sub create --name prod-2sx-main --location swedencentral `
+  --template-file exhibition.bicep --parameters parameters/prod.exhibition.bicepparam
+```
+
+If it fails part-way, read the error, fix the cause and run the same command again: every part is idempotent. A failure at the budget or the workspace is one of [the points not verified yet](#what-is-not-verified-yet).
+
+**Check:**
+
+```powershell
+$outputs = az deployment sub show --name prod-2sx-main --query properties.outputs -o json | ConvertFrom-Json
+$services = $outputs.services.value
+$services.PSObject.Properties | ForEach-Object {
+  [pscustomobject]@{ Service = $_.Name; App = $_.Value.appName; Host = $_.Value.hostName; Subject = $_.Value.identityPrincipalId }
+} | Format-Table -AutoSize
+
+az containerapp list -g prod-2sx-eusec-rg --query "[].{name:name, state:properties.runningStatus, image:properties.template.containers[0].image, min:properties.template.scale.minReplicas, max:properties.template.scale.maxReplicas}" -o table
+az containerapp show -g prod-2sx-eusec-rg -n prod-2sx-crm-ca --query "properties.template.containers[0].env[].name" -o tsv | Sort-Object
+az rest --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/prod-2sx-eusec-rg/providers/Microsoft.Consumption/budgets/prod-2sx-budget?api-version=2026-06-01" --query "properties.{amount:amount, start:timePeriod.startDate}" -o json
+
+curl.exe -s "$($services.crm.url)/"                      # the application's name, Solution and version
+curl.exe -s "$($services.crm.url)/api/tenants"           # 503, "code": "PlatformUnavailable": it has no machine yet
+curl.exe -s "$($services.director.url)/api/scenarios"    # the catalog: ten scenarios
+```
+
+The first call of an app waits 10 to 30 seconds for a replica. A configuration error stops a container and names the setting: `az containerapp logs show -g prod-2sx-eusec-rg -n prod-2sx-director-ca --type console --tail 50`, and `--type system` for the restarts.
+
+**Restrict the application to the five identities** (recommended): only they then get tokens for `api://<id>` from Entra. The rules of step 6 pin each identity anyway.
+
+```powershell
+./scripts/New-MachineFederationApplication.ps1 -IdentityName prod-2sx-director-mi, prod-2sx-cad-mi, prod-2sx-crm-mi, prod-2sx-hr-mi, prod-2sx-social-mi
+az ad sp show --id $federation.ClientId --query appRoleAssignmentRequired   # true
+```
+
+From then on a new or re-created identity gets no token until the script runs again for it.
+
+## 6. The machine policy, the trusted issuer and five machines [S7.3, S10]
+
+Each service gets its own machine of the exhibition's project: four readers, each restricted to its Solution, and one writer. A machine is no member, so the exhibition stays on.
+
+Creating a machine needs a sign-in of the last 10 minutes. If `sform` ends with `44` and `StepUpRequired`, sign in again ([the clients](../Storyteller/authentication.md#the-clients)) and repeat the command.
+
+**The policy.** The command sets the whole policy, so read it first and keep every kind it lists:
+
+```powershell
+$project = 'fourth-wall.toons-and-tyrants'
+sform account machine machine-auth -p $project                                  # the kinds now: ApiKey, unless you changed it
+sform account machine machine-auth -k api-key -k federated -d api-key -p $project
+```
+
+**The trusted issuer.** The tenant's v1 issuer, with its trailing slash, and the lifetime of a managed identity token, which the platform caches for about 24 hours:
+
+```powershell
+sform account machine issuer set entra --issuer $federation.Issuer --max-lifetime 86400 `
+  --description 'Managed identities of the 42for.net tenant, for 2S Platform Machine Federation' -p $project
+```
+
+`$federation` is the answer of step 2; running the script again prints it again.
+
+**The machines.** The subject of each is the object id of the service's identity, never its client id:
+
+```powershell
+$outputs = az deployment sub show --name prod-2sx-main --query properties.outputs -o json | ConvertFrom-Json
+$services = $outputs.services.value
+$audience = $outputs.machineAudience.value      # api://<storytellerAudienceAppId>
+
+# Four readers: Annotation.Read and Configuration.Read, each restricted to its Solution.
+foreach ($solution in 'cad', 'crm', 'hr', 'social') {
+  $subject = $services.$solution.identityPrincipalId
+  "--- $solution"
+  sform account machine create -r -a "rst.$solution" --issuer entra --audience $audience --subject $subject -p $project
+}
+
+# The writer: Annotation.Write and Configuration.Write with their reads, and no restriction.
+$subject = $services.director.identityPrincipalId
+sform account machine create -w --issuer entra --audience $audience --subject $subject -p $project
+```
+
+- **Note the `Id` of each machine** with its service: the five values of step 7.
+- **The readers** see their Solution and what is below it, in every view. They list their AppUsages and read their resolved configurations; key/value pairs reach them only through those.
+- **The writer has no restriction**, because a restricted machine cannot write key/value pairs, and one scenario changes a pair. It reaches every view of the project. That it never writes `default` holds by the Director's code and by the template, which refuses that view, not by privilege [S10].
+- **No machine has a secret scope.**
+
+**Check:**
+
+```powershell
+sform account machine -p $project          # five Federated machines: four with RestrictionTo rst.<solution>, one without
+sform account machine issuer -p $project   # entra, https://sts.windows.net/<tenant id>/, 86400
+```
+
+## 7. The machine ids and the second run [S7.1]
+
+In `parameters/prod.exhibition.bicepparam`:
+
+```bicep
+param directorMachineId = '<the writer>'
+param cadMachineId = '<the reader of rst.cad>'
+param crmMachineId = '<the reader of rst.crm>'
+param hrMachineId = '<the reader of rst.hr>'
+param socialMachineId = '<the reader of rst.social>'
+param appsExist = true
+```
+
+`appsExist` makes every later run keep the images that the workflow deployed. Commit through a pull request, pull `main`, then the what-if of step 5.
+
+**Expect** five times `~ Microsoft.App/containerApps/prod-2sx-<service>-ca`: `+ STORYTELLER_CLIENT_ID` (the machine id), `+ STORYTELLER_MANAGED_IDENTITY_RESOURCE` (`api://<storytellerAudienceAppId>`) and `+ STORYTELLER_MANAGED_IDENTITY_CLIENT_ID` (the identity's client id) in the container's `env`; the image unchanged; nothing else. Then the `create` command of step 5. Each app gets a new revision.
+
+**Check**, which is also the first acceptance check: each of the five machines gets its federated token.
+
+```powershell
+foreach ($app in 'cad', 'crm', 'hr', 'social') {
+  $answer = Invoke-RestMethod "$($services.$app.url)/api/tenants"
+  "{0}: {1}" -f $app, (($answer.tenants | ForEach-Object { "$($_.key) $($_.status)$(if ($_.read.error) { ' ' + $_.read.error.code })" }) -join ', ')
+}
+
+(Invoke-RestMethod "$($services.director.url)/api/stage").state                                         # Free
+(Invoke-RestMethod "$($services.director.url)/api/scenarios").scenarios | Select-Object id, available   # ten, all True
+```
+
+| Service | Expect |
+| --- | --- |
+| `cad` | `exe.acme.cad.anvil-logistics` |
+| `crm` | `exe.acme.crm.rocket-skates`, `exe.acme.crm.tunnel-painting`, `exe.globex.crm.talent-acquisition` |
+| `hr` | `exe.acme.hr.anvil-logistics`, `exe.acme.hr.rocket-skates`, `exe.acme.hr.tunnel-painting`, `exe.globex.hr.talent-acquisition` |
+| `social` | `exe.globex.social.doomsday-ux`, `exe.globex.social.talent-acquisition` |
+| `director` | `Preparing` while its start restores the catalog, then `Free` |
+
+Every tenant is `Active` and has no read error. The Director's start also clears the two expiry dates of the set in the stage, once.
+
+**If an application answers `503` `PlatformUnavailable`**, or the Director stays `Preparing`, its machine is not accepted. The API logs why, with the machine id and never the token: Application Insights `prod-2s-api-appi`, **Logs**:
+
+```kusto
+traces | where timestamp > ago(30m) and message has "<machine id>" | project timestamp, message
+```
+
+The usual causes: the issuer without its trailing slash, the client id of the identity as the subject, `Federated` not in the policy, or an identity that is not assigned while the application requires an assignment (step 5). Fix the rule with `sform account machine rules <machine id> --issuer entra --audience <audience> --subject <object id> -p $project`.
+
+## 8. WorkOS, the API's CORS origin, DNS and the custom domain [S7.3]
+
+The SPA signs visitors in with the admin UI's WorkOS application: a second application would need Multiple Applications in production and a second audience in the API [S1].
+
+**WorkOS dashboard, environment Production**, under **Redirects** of the application `2S Platform`:
+
+| Setting | Add | Note |
+| --- | --- | --- |
+| Redirect URIs | `https://exhibition.2s.42for.net/callback` | |
+| Sign-out URIs | `https://exhibition.2s.42for.net/` | not the default: the admin UI's `https://app.2s.42for.net/login` stays the default |
+| CORS allowed origins | `https://exhibition.2s.42for.net` | |
+
+Nothing else: no new application, no change of the JWT template, no permission.
+
+**The API's CORS origin.** `parameters/prod.bicepparam` sets `additionalCorsOrigins = ['https://exhibition.2s.42for.net']` since the merge. A run of the platform's template writes it, with both `PLATFORM_OWNER_*` variables, and not while a deployment of the MCP server's workflow runs or waits:
+
+```powershell
+$env:PLATFORM_OWNER_OBJECT_ID = az ad signed-in-user show --query id -o tsv
+az deployment sub what-if --name prod-2s-main --location swedencentral `
+  --template-file main.bicep --parameters parameters/prod.bicepparam `
+  --exclude-change-types NoChange Ignore
+```
+
+**Expect** only `~ Microsoft.Web/sites/prod-2s-api-fa`: `siteConfig.cors.allowedOrigins` gets `https://exhibition.2s.42for.net` after `https://app.2s.42for.net`; nothing else beyond the usual noise of the production runbook. No change at all means that an earlier run of `main.bicep` wrote it already. **Stop** on any change of the app settings. Then:
+
+```powershell
+az deployment sub create --name prod-2s-main --location swedencentral `
+  --template-file main.bicep --parameters parameters/prod.bicepparam
+az functionapp cors show -g prod-2s-eusec-rg -n prod-2s-api-fa --query allowedOrigins -o tsv
+curl.exe -sI -X OPTIONS -H "Origin: https://exhibition.2s.42for.net" -H "Access-Control-Request-Method: GET" `
+  https://api.2s.42for.net/api/v1/auth/configuration   # Access-Control-Allow-Origin: https://exhibition.2s.42for.net
+```
+
+**DNS.**
+
+```powershell
+az deployment sub show --name prod-2sx-main --query properties.outputs.dnsRecords.value -o table
+```
+
+In the zone `42for.net` (TTL 300 s until everything works), straight to the app, with no proxy in between:
+
+| Name | Type | Value |
+| --- | --- | --- |
+| `exhibition.2s` | CNAME | `<…>.azurestaticapps.net` (output) |
+
+```powershell
+Resolve-DnsName exhibition.2s.42for.net -Type CNAME -Server 1.1.1.1
+```
+
+The five backends keep their default host names: only the SPA is user-facing.
+
+**The custom domain.** In `parameters/prod.exhibition.bicepparam`, once the record resolves:
+
+```bicep
+param bindCustomDomain = true
+```
+
+Commit through a pull request, pull `main`, then the what-if of step 5. **Expect** only `+ Microsoft.Web/staticSites/prod-2sx-app-swa/customDomains/exhibition.2s.42for.net` with `validationMethod` `cname-delegation`. Then the `create` command of step 5; the certificate takes a few minutes.
+
+```powershell
+az staticwebapp hostname list -g prod-2sx-eusec-rg -n prod-2sx-app-swa --query "[].{name:name, status:status}" -o table   # Ready
+curl.exe -sI https://exhibition.2s.42for.net   # TLS works; the content comes in step 10
+```
+
+Setting `bindCustomDomain` back to `false` later does not unbind the domain: a run does not delete it.
+
+## 9. The GitHub environment [S7.3]
+
+```powershell
+gh auth login                                             # an admin of akobr/mono.me
+./scripts/Set-ExhibitionGitHubEnvironment.ps1 -DeploymentClientId '<$deployment.ClientId of step 4>'
+gh variable list --repo akobr/mono.me --env prod.42.Platform.Exhibition
+gh secret list --repo akobr/mono.me --env prod.42.Platform.Exhibition
+```
+
+It creates `prod.42.Platform.Exhibition` (required reviewer you, deployment branch `main` only), sets 18 variables from the outputs of `prod-2sx-main`, and pipes the Static Web App's deployment token into the secret `AZURE_STATIC_WEB_APPS_API_TOKEN` without printing it.
+
+| Variables | From |
+| --- | --- |
+| `AZURE_CLIENT_ID` | `-DeploymentClientId` |
+| `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP` | the outputs `tenantId`, `subscriptionId`, `resourceGroupName` |
+| `AZURE_DIRECTOR_APP_NAME`, `AZURE_CAD_APP_NAME`, `AZURE_CRM_APP_NAME`, `AZURE_HR_APP_NAME`, `AZURE_SOCIAL_APP_NAME` | `services.<service>.appName` |
+| `API_BASE_URL`, `ADMIN_URL` | `apiBaseUrl`, `adminUrl` |
+| `DIRECTOR_URL`, `APP_CAD_URL`, `APP_CRM_URL`, `APP_HR_URL`, `APP_SOCIAL_URL` | `services.<service>.url` |
+| `AUTH_LOCAL_STORAGE_SESSION` | `authLocalStorageSession`: `true` without a custom AuthKit domain |
+| `AUTH_API_HOSTNAME` | `authApiHostname`: empty without a custom AuthKit domain, and then **not written** |
+| `ENVIRONMENT_NAME` | `production` |
+
+**Check** in **Settings → Environments → prod.42.Platform.Exhibition**: the reviewer, the branch, the variables and the secret. And the identity's roles:
+
+```powershell
+az role assignment list --assignee '<$deployment.PrincipalId>' --all --query "[].{role:roleDefinitionName, scope:scope}" -o table
+```
+
+Expect five rows, Container Apps Contributor on one app each, and nothing else.
+
+Run the script again whenever a run of `exhibition.bicep` changed an output.
+
+## 10. `PLATFORM_EXHIBITION_DEPLOY` and the first deployment [S7.2]
+
+Until now a push to `main` built and deployed nothing. Turn the deployment on:
+
+```powershell
+gh variable set PLATFORM_EXHIBITION_DEPLOY --repo akobr/mono.me --body true
+```
+
+Run the workflow **Platform.Exhibition** by hand on `main` and **approve** its deployment to `prod.42.Platform.Exhibition`. It runs `az containerapp update --image` for the five apps, the Director last, waits for each new revision, and uploads the SPA with its `app-config.json`.
+
+**Check** that the run is green, then:
+
+```powershell
+az containerapp list -g prod-2sx-eusec-rg --query "[].{name:name, image:properties.template.containers[0].image, ready:properties.latestReadyRevisionName}" -o table
+curl.exe -s https://exhibition.2s.42for.net/app-config.json
+```
+
+Expect the images of the run, and an `app-config.json` with `apiBaseUrl`, `adminUrl`, `directorUrl`, the four `apps`, `"authApiHostname": ""`, `"authLocalStorageSession": true` and `"environmentName": "production"`.
+
+From now on every push to `main` that touches the playground builds its images and waits for your approval to run them.
+
+- **Don't run `exhibition.bicep` while a deployment of the workflow runs or waits for approval.** The template reads the running images and writes them back, so a run that overlaps an update can put an earlier image back.
+- **`AuthorizationFailed` on `Microsoft.App/containerApps/write`** means that the role assignments of step 5 have not reached the identity yet: wait a few minutes and re-run the job.
+- **A new revision of the Director** runs next to the old one for a short time. The new one repeats the restore of the catalog 90 seconds after its start [S4.2].
+
+## 11. Acceptance, and the first week [S8]
+
+`$services` is the output of step 5.
+
+### Acceptance at go-live
+
+**1. The federated token of each of the five machines.** The check of step 7, again after the first deployment: every application lists its tenants without a read error, and the Director is `Free` with ten available scenarios.
+
+**2. A cold start.** Wait until an app has no replica, about 5 minutes after its last request plus the platform's own delay, then time the first answer:
+
+```powershell
+az containerapp replica list -g prod-2sx-eusec-rg -n prod-2sx-hr-ca -o table   # nothing
+Measure-Command { curl.exe -s -o NUL "$($services.hr.url)/" } | Select-Object TotalSeconds
+
+# The Director also restores the whole catalog at its start: the time until the stage is free.
+$watch = [Diagnostics.Stopwatch]::StartNew()
+do {
+  $state = (Invoke-RestMethod "$($services.director.url)/api/stage").state
+  '{0,5:N0} s  {1}' -f $watch.Elapsed.TotalSeconds, $state
+  Start-Sleep -Seconds 2
+} while ($state -ne 'Free')
+```
+
+Expect 10 to 30 seconds for the application. The SPA says that an application is waking up from 2 seconds on, and that it cannot be reached after 60. Note the Director's time: a visitor waits that long before the first **Start** after a pause. If it is too long, see `directorMinReplicas` in [The levers](#the-levers).
+
+**3. A forged `X-Forwarded-For` moves no caller to another bucket.** An application allows 30 actions a minute per caller. Send 35 from one address, each with another forged address:
+
+```powershell
+$session = [guid]::NewGuid().ToString()
+1..35 | ForEach-Object {
+  (Invoke-WebRequest -Method Post -Uri "$($services.crm.url)/api/tenants/exe.acme.crm.rocket-skates/tickets" `
+    -ContentType 'application/json' -Body '{"category":"failed-to-stop"}' -SkipHttpErrorCheck `
+    -Headers @{ 'X-Exhibition-Session' = $session; 'X-Forwarded-For' = "203.0.113.$_" }).StatusCode
+} | Group-Object | Select-Object Name, Count
+```
+
+Expect `200` 30 times and `429` 5 times. Only `200` means that the forged header picked the bucket: **stop**, and take the application out of service ([The levers](#the-levers)) until it is fixed. A `429` carries `Retry-After`, `retryAfterSeconds` and the CORS headers.
+
+**4. A run with a real visitor token.** Sign in at `https://exhibition.2s.42for.net` and copy the access token from a request to `api.2s.42for.net` (the browser's developer tools, **Network**, the `Authorization` header without `Bearer `). It lives 5 minutes. Never paste it into a website.
+
+```powershell
+$director = $services.director.url
+(Invoke-WebRequest -Method Post -Uri "$director/api/runs" -ContentType 'application/json' -Body '{"scenario":"kaboom"}' -SkipHttpErrorCheck).StatusCode   # 401 without a token
+
+$headers = @{ Authorization = "Bearer $(Read-Host -Prompt 'access token' -MaskInput)" }
+$run = Invoke-RestMethod -Method Post -Uri "$director/api/runs" -ContentType 'application/json' -Body '{"scenario":"kaboom"}' -Headers $headers
+$run.state                                                                    # Applying
+Start-Sleep -Seconds 10
+(Invoke-RestMethod "$director/api/stage").run | Select-Object scenario, state   # kaboom, Applied
+(Invoke-RestMethod "$($services.crm.url)/api/tenants").tenants | ForEach-Object { "$($_.key) $($_.settings.tickets.prefix)" }
+Invoke-RestMethod -Method Post -Uri "$director/api/runs/$($run.id)/restore" -Headers $headers   # 202
+Remove-Variable headers
+```
+
+Expect `KABOOM` for the two Acme tenants and LairForce's own prefix for `exe.globex.crm.talent-acquisition`. After the restore the stage is `Free`, the run is the first of `recent` with the state `Restored`, and the prefix is `BOOM` again within a few seconds. The API's Application Insights shows the patches of `usg.acme.crm` by the writer machine, and no log holds the visitor's token.
+
+**5. One scenario from the deployed SPA.** In a private window, open `https://exhibition.2s.42for.net` and walk the wizard: create an account or sign in, join the exhibition, open BoomDesk and file a ticket (`BOOM-000001`), then play the first scenario in the last step, watch the tickets turn `KABOOM-…`, and **Put it back**. Then:
+
+- **Sign out** returns to the SPA's `/`. Landing on the admin UI's login page means that the sign-out URI of step 8 differs from what the SPA sends.
+- The links to the admin UI open the stage, after one more click to sign in.
+- The browser's console shows no CSP violation, and the network shows only the SPA, the API, the six services and WorkOS.
+
+### The first week
+
+Once a day, and after the first visitors:
+
+**The API's requests.** Application Insights `prod-2s-api-appi`, **Logs**:
+
+```kusto
+requests | where timestamp > ago(7d) | summarize requests = count() by bin(timestamp, 1d) | order by timestamp asc
+```
+
+The playground's ceiling while idle is about 60,000 requests a day: 11 resolved reads in 30 seconds and four lists in 60, if every application were polled without a pause. A day near that with few visitors means that a script holds the applications awake.
+
+**The log volume against its cap.** Log Analytics `prod-2s-log` (0.15 GB a day), and the same query in `prod-2sx-log` (0.05 GB a day):
+
+```kusto
+Usage | where TimeGenerated > ago(7d) and IsBillable | summarize GB = sum(Quantity) / 1024 by bin(TimeGenerated, 1d) | order by TimeGenerated asc
+```
+
+A workspace at its cap takes no more data until the next day, so the API's requests of the evening would be missing.
+
+**The database.** All organizations share 1000 RU/s:
+
+```powershell
+$cosmos = az cosmosdb show -g prod-2s-eusec-rg -n prod-2s-42fornet-cdb --query id -o tsv
+az monitor metrics list --resource $cosmos --metric NormalizedRUConsumption --aggregation Maximum --interval PT1H `
+  --start-time (Get-Date).ToUniversalTime().AddDays(-1).ToString('o') --query "value[0].timeseries[0].data[].maximum" -o tsv |
+  Measure-Object -Maximum -Average
+```
+
+A maximum near 100 for hours means throttling. Lengthen the read intervals ([The levers](#the-levers)).
+
+**The budgets.** The playground's own, and the platform's two, which also count it ([The cost](#the-cost)):
+
+```powershell
+az rest --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/prod-2sx-eusec-rg/providers/Microsoft.Consumption/budgets/prod-2sx-budget?api-version=2026-06-01" --query "properties.{amount:amount, spent:currentSpend.amount}" -o json
+foreach ($name in 'prod-2s-budget', 'prod-2s-mcp-budget') {
+  az rest --url "https://management.azure.com/subscriptions/{subscriptionId}/providers/Microsoft.Consumption/budgets/$($name)?api-version=2026-06-01" --query "properties.{amount:amount, spent:currentSpend.amount}" -o json
+}
+```
+
+**The members of the exhibition.** The wizard makes the join its call to action:
+
+```powershell
+sform account points get -p fourth-wall.toons-and-tyrants   # one line per member
+```
+
+Every join rewrites one document, which holds about 50 bytes per member and at most 2 MB. Thousands of visitors fit; a join fails with `500` at the limit ([access](../Storyteller/access.md#limits)).
+
+**The stage.** `GET <director>/api/stage` is `Free` between runs, and its `recent` runs are `Restored`. A `Failed` run names the step and its error.
+
+## 12. The go-live gate and the public pages [S9]
+
+**The gate.** Without the custom AuthKit domain the SPA keeps its refresh token in `localStorage`, as the admin UI does: now on a second origin, and for visitors from the public. The [decisions](decisions.md#without-the-custom-authkit-domain-until-the-first-customer) accept that "only while the owner and testers are the only users". So before a public page links to the playground, one of these holds:
+
+- the custom AuthKit domain is in place ([424-247](https://linear.app/424fun/issue/424-247/add-the-custom-authkit-domain-auth42fornet-before-the-first-customer)), with the steps of [Later](#later-changes-of-the-sign-in); or
+- the owner extends that acceptance in `decisions.md`, in the same pull request as the pages, and says for whom and until when.
+
+This runbook does not decide it. What stands against the risk meanwhile: `script-src 'self'`, no host beyond the six services and AuthKit, every value of a backend rendered as text, no telemetry, and **Sign out** in the header [S10].
+
+**The public pages**, in one pull request, only after the acceptance checks pass and the gate is decided. A merge to `main` publishes them at once.
+
+| File | Change |
+| --- | --- |
+| `docs/42for.net/platform/live-demo.md` | the playground as the way in: `exhibition.2s.42for.net`, the applications and the scenarios |
+| `docs/42for.net/platform/road-map.md` | the item "A playground for the exhibition" moves from what is planned to what exists |
+| `docs/2s.42for.net/site/index.html` | the home page's link to the exhibition leads to the playground |
+| `docs/Platform/Deployment/decisions.md` | the line "not deployed yet" of the playground's entry goes; the acceptance of the gate, if that is the choice |
+
+## The levers
+
+From the mildest to the hardest. A change of the parameter file goes through a pull request, then the what-if and the create of step 5.
+
+- **Read less often.** `additionalApplicationSettings` of the parameter file adds environment variables to the four applications, for example the intervals `Exhibition__Refresh__Idle__Configuration`, `Exhibition__Refresh__Idle__Tenants`, `Exhibition__Refresh__Live__Configuration` and `Exhibition__Refresh__Live__Tenants` (30, 60, 3 and 5 seconds by default). Their names and the form of their values are in [the playground's docs](../Exhibition/exhibition.md). The what-if shows the new variables on the four apps. In a hurry, set a variable by hand first (`az containerapp update -g prod-2sx-eusec-rg -n prod-2sx-crm-ca --set-env-vars <name>=<value>`), then commit the same entry: the next run removes what the template does not know.
+- **Keep the Director up.** `directorMinReplicas = 1`: no cold start and no restore of the catalog before the first **Start** after a pause, for about 6 USD a month at the idle rate. `0` goes back.
+- **Take one application out.** `az containerapp ingress disable -g prod-2sx-eusec-rg -n prod-2sx-<service>-ca` stops every request, and the app scales to zero after its cool-down. The SPA says that the application cannot be reached. A run of `exhibition.bicep` turns the ingress on again. At once: `az containerapp revision deactivate -g prod-2sx-eusec-rg -n prod-2sx-<service>-ca --revision <the active revision>` (`az containerapp revision list` names it), and `az containerapp revision activate` to start it again. A deployment of the workflow makes a new, active revision: set `PLATFORM_EXHIBITION_DEPLOY` to `false` for as long as the application stays out.
+- **Stop the scenarios at once.** Delete the writer machine: `sform account machine delete <directorMachineId> -p fourth-wall.toons-and-tyrants`. The API reads the machine on every call, so the Director's next write is refused and the whole stage is unavailable; the applications keep reading. A run that was on stage is not put back: see the next point. To start again, make a new writer (step 6), put its id into `directorMachineId`, and run the template: the Director's start restores the catalog.
+- **Stop the reads at once.** Delete a reader machine the same way: its application reads nothing more. It shows its last snapshots as stale until its replica goes, and answers `503` from its next start on.
+- **Stop everything.** [The way back](#the-way-back).
+
+**Putting the stage back by hand.** The Director heals the stage itself: every start writes the baseline and restores the whole catalog, and writes that change nothing write nothing. So the first way is a restart:
+
+```powershell
+az containerapp revision list -g prod-2sx-eusec-rg -n prod-2sx-director-ca --query "[?properties.active].name" -o tsv
+az containerapp revision restart -g prod-2sx-eusec-rg -n prod-2sx-director-ca --revision <the active revision>
+```
+
+Only when the Director cannot write, by hand, as the Owner. Your name then stands in the stage's versions for every visitor to read:
+
+```powershell
+$project = 'fourth-wall.toons-and-tyrants'
+sform story config diff usg.acme.crm --view-to-compare default -p $project -v stage    # what differs from default
+sform story config versions usg.acme.crm -p $project -v stage
+sform story config restore usg.acme.crm --version <the version before the run> -p $project -v stage
+sform story kv set globex.takeover.target 'East Coast' -p $project -v stage            # the one pair that a scenario changes
+```
+
+An annotation that a scenario changed (`cnt.acme.rocket-skates`, `exe.acme.crm.rocket-skates`, `sbt.acme`) goes back in the admin UI, in the stage: its history shows the value before. The values to put back are those of the data set `exhibit`, and [the catalog](../Exhibition/scenarios.md) lists each scenario's restore.
+
+## The way back
+
+The playground holds no data of its own. Removing it leaves the exhibition as it was before, except for the view `stage`, which stays: a view can't be deleted.
+
+1. **The public pages** first, if they link to the playground (step 12, reversed).
+2. **The deployments off:** `gh variable set PLATFORM_EXHIBITION_DEPLOY --repo akobr/mono.me --body false`.
+3. **The DNS record** `exhibition.2s` goes before the Static Web App does: a CNAME that points at a deleted app's host name can be taken over by whoever gets that name.
+4. **The resource group:** `az group delete -n prod-2sx-eusec-rg`. It takes the apps, the environment, the identities, the workspace, the Static Web App, the role assignments and the budget. `az deployment sub delete --name prod-2sx-main` removes the deployment's record.
+5. **The machines and the issuer:** `sform account machine delete <id> -p fourth-wall.toons-and-tyrants` for the five, `sform account machine issuer delete entra -p fourth-wall.toons-and-tyrants`, and the policy back to what it was (`sform account machine machine-auth -k api-key -p fourth-wall.toons-and-tyrants`).
+6. **The Entra applications:** `az ad app delete --id <2S Exhibition Deployment>`, and `az ad app delete --id <2S Platform Machine Federation>` only if no other machine uses it.
+7. **WorkOS:** remove the redirect URI, the sign-out URI and the CORS origin of step 8.
+8. **The API's CORS origin:** `additionalCorsOrigins = []` in `parameters/prod.bicepparam`, a pull request, and a run of `main.bicep` (the what-if shows the origin removed).
+9. **GitHub:** `gh api --method DELETE repos/akobr/mono.me/environments/prod.42.Platform.Exhibition`, and `gh variable delete PLATFORM_EXHIBITION_DEPLOY --repo akobr/mono.me`.
+10. **The parameter file** back to a first run: `appsExist = false`, `bindCustomDomain = false`, the five machine ids and `exhibitionDeploymentPrincipalId` empty. A new budget can't start in a past month, so a later first run sets `exhibitionBudgetStartDate` to its own month.
+
+The five packages on GitHub stay; delete them there if wanted.
+
+## The cost
+
+Decided with the spec [S7.4]; list prices of Sweden Central, November 2026.
+
+**The playground's own.**
+
+- **Nothing while nobody visits**, except what `prod-2sx-log` takes in. Its cap is 0.05 GB a day, because the free 5 GB a month is shared with the platform's workspace. Both workspaces at their caps every day would be 6 GB a month, one more than is free.
+- **A visit** that opens two applications and plays scenarios for ten minutes keeps three or four apps warm for about fifteen minutes: about 0.02 to 0.03 USD. A warm app costs about 0.027 USD an hour (0.25 vCPU, 0.5 GiB). The MCP server's always-on replica uses the whole free grant of the subscription, so every warm second here is billed.
+- **The ceiling of the compute** is all five apps warm all month: about 97 USD. Requests past the subscription's shared 2 million a month cost 0.40 USD per million, and no setting caps them.
+- **`directorMinReplicas = 1`** adds about 6 USD a month at the idle rate.
+
+**The budgets.**
+
+- **`prod-2sx-budget`** is the resource group's: 10 a month, with emails at 50 % (the first one at 5) and 100 % of the actual cost and at 100 % of the forecast. Cost data can come up to three days late.
+- **The platform's two budgets also count the playground's Container Apps.** `prod-2s-budget` is the whole subscription, and `prod-2s-mcp-budget` is the Container Apps cost of the whole subscription, not of the MCP server alone. So an email of the MCP server's budget can be the playground: read it next to `prod-2sx-budget`. Their amounts (`budgetAmount`, `mcpBudgetAmount` of `parameters/prod.bicepparam`) are the owner's to set; this runbook leaves them as they are.
+
+**The platform's side.** The applications turn anonymous traffic into reads of the platform, bounded per application and not per visitor.
+
+- **Idle**, with every application polled without a pause: 11 resolved reads in 30 seconds and four lists in 60. That is about 0.7 requests a second, 60,000 a day. Each resolved read is a full evaluation of about 40 point reads of Cosmos DB.
+- **While a run is on stage:** at most about 7 requests a second, for the minutes that the Director's limits allow.
+- **Against the platform's bounds** (the API's log cap of 0.15 GB a day, the Flex Consumption grant, 1000 RU/s), the idle ceiling is a few percent of each.
+- **A script can hold the idle ceiling.** Nothing but the read intervals bounds it: the rate limit per address protects a service's own CPU only. The first week's checks measure what really happens.
+
+When an email comes, look at who is warm and how often:
+
+```powershell
+foreach ($name in 'director', 'cad', 'crm', 'hr', 'social') {
+  $app = az containerapp show -g prod-2sx-eusec-rg -n "prod-2sx-$name-ca" --query id -o tsv
+  $total = az monitor metrics list --resource $app --metric Requests --aggregation Total --interval PT1H `
+    --start-time (Get-Date).ToUniversalTime().AddDays(-1).ToString('o') --query "value[0].timeseries[0].data[].total" -o json | ConvertFrom-Json
+  '{0,-9} {1,8:N0} requests in the last 24 hours, in {2} of its hours' -f $name, ($total | Measure-Object -Sum).Sum, @($total | Where-Object { $_ }).Count
+}
+```
+
+Requests in most hours of the day, with few visitors, are a script or a scanner. Then [the levers](#the-levers).
+
+## Later: changes of the sign-in
+
+The Director validates a visitor's token by the same issuer, audiences and keys as the API. So every change of the platform's AuthKit parameters is a change of both parameter files, in one pull request, and a run of both templates: `main.bicep` first, `exhibition.bicep` right after it. Between the two runs the Director refuses the tokens that the API accepts, and **Start** answers `401`.
+
+- **The custom AuthKit domain** ([production runbook](runbook-azure-production.md#adding-the-custom-authkit-domain-before-the-first-customer)): `authKitDomain = 'auth.42for.net'` and `authKitCustomDomain = true` in both files. The what-if of `exhibition.bicep` shows `Director__Visitors__Issuer` → `https://auth.42for.net` on `prod-2sx-director-ca`, and nothing on the applications. Then run `Set-ExhibitionGitHubEnvironment.ps1` again (`AUTH_API_HOSTNAME` `auth.42for.net`, `AUTH_LOCAL_STORAGE_SESSION` `false`) and deploy the SPA again. Check that the browser's `localStorage` on `exhibition.2s.42for.net` holds no refresh token. The Director reads its keys from `https://api.workos.com/sso/jwks/<client id>` with either issuer, as the API does; compare the key ids as the [MCP runbook](runbook-mcp-server.md#later-the-custom-authkit-domain) says.
+- **Multiple Applications in WorkOS** ([production runbook](runbook-azure-production.md#enabling-multiple-applications-in-workos)): `authKitAudiences` lists the same values in both files at every step of that switch, the old audience next to the new one while WorkOS switches. The what-if of `exhibition.bicep` shows `Director__Visitors__Audiences__<n>`.
+- **Going back to no custom domain** leaves `AUTH_API_HOSTNAME` in the GitHub environment, where it would win over `AUTH_LOCAL_STORAGE_SESSION`: `gh variable delete AUTH_API_HOSTNAME --repo akobr/mono.me --env prod.42.Platform.Exhibition`.
