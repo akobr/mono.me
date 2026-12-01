@@ -734,6 +734,8 @@ Tracked in [424-279](https://linear.app/424fun/issue/424-279/record-which-versio
 
 **The first time** (the release of 424-279), the four settings come with the next run of `main.bicep` (`+ Legal__…`, four of them). Deploy the admin UI that sends the versions before the API that checks them, or with it: an older admin UI or an older `sform` creates no account against an API with the settings (`409 AgreementVersionsOutdated`). The admin UI goes out on its merge to `main` (`Platform.UI.Admin.yml`), so publish the API (phase 11.1) after it. An older build of the API ignores the settings.
 
+**Roll forward, not back.** Once accounts have accepted, an API or a `2sInitDb` older than 424-279 drops the record: it reads an account without `Agreements` and writes it back so whenever a membership of that account changes (a grant, a role change, an accepted invitation, a join of the exhibition, a new project, a seed). Those accounts are asked again later, and the time and the way they first accepted are lost. Fix a broken release with a newer build; if a rollback can't be avoided, keep it short, and seed nothing meanwhile.
+
 To stop asking for agreements, remove the four parameters and the two dates, and run `main.bicep` again: the API checks and records nothing from its restart, and the accounts keep their records.
 
 ## Later

@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using _42.Platform.Storyteller.Entities.Access;
@@ -100,6 +101,30 @@ public class AccountAgreementsSerializationTests
             AcceptedAt = AcceptedAt,
             Path = AgreementAcceptancePaths.SignIn,
         });
+    }
+
+    // DbCreator's merge of a seeded account (Data.SeedAccountAccessAsync) reads the account with the Cosmos client
+    // (Newtonsoft), changes its access map and writes it back: the record must come through whole.
+    [Fact]
+    public void Newtonsoft_ReadThenWrittenBack_KeepsTheRecord()
+    {
+        var stored = JsonConvert.SerializeObject(
+            Account([
+                new AgreementAcceptanceEntity { CustomerLicenseVersion = "0.1", DataProcessingVersion = "0.1", AcceptedAt = AcceptedAt, Path = AgreementAcceptancePaths.Organization },
+                new AgreementAcceptanceEntity { CustomerLicenseVersion = "0.2", DataProcessingVersion = "0.1", AcceptedAt = AcceptedAt.AddDays(40), Path = AgreementAcceptancePaths.SignIn },
+            ]),
+            CosmosClientSettings);
+
+        var read = JsonConvert.DeserializeObject<AccountEntity>(stored, CosmosClientSettings)!;
+        var merged = read with { AccessMap = new Dictionary<string, AccountRole>(read.AccessMap) { ["acme.docs"] = AccountRole.Reader } };
+        var written = JsonConvert.SerializeObject(merged, CosmosClientSettings);
+
+        JToken.DeepEquals(JObject.Parse(written)["Agreements"], JObject.Parse(stored)["Agreements"]).Should().BeTrue();
+        System.Text.Json.JsonSerializer.Deserialize<AccountEntity>(written, _systemOptions)!.ToAccount().Agreements
+            .Select(entry => (entry.CustomerLicenseVersion, entry.DataProcessingVersion, entry.AcceptedAt, entry.Path))
+            .Should().Equal(
+                ("0.1", "0.1", AcceptedAt, AgreementAcceptancePaths.Organization),
+                ("0.2", "0.1", AcceptedAt.AddDays(40), AgreementAcceptancePaths.SignIn));
     }
 
     // A path the API doesn't know, a member it doesn't know, a missing member: the account still reads, with the
