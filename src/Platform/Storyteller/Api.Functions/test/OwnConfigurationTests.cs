@@ -35,6 +35,8 @@ public sealed class OwnConfigurationTests
         }
         """;
 
+    private static readonly IHostEnvironment Development = new TestHostEnvironment(Environments.Development);
+
     [Fact]
     public void TheSections_AreTheExhibitionAlone()
     {
@@ -51,7 +53,7 @@ public sealed class OwnConfigurationTests
         var builder = new ConfigurationBuilder().AddEnvironmentVariables();
         var variables = Variables("http://127.0.0.1:1/api", enabled);
 
-        builder.AddOwnConfiguration(variables.GetValueOrDefault);
+        builder.AddOwnConfiguration(Development, variables.GetValueOrDefault);
 
         builder.Sources.ShouldHaveSingleItem().ShouldBeOfType<EnvironmentVariablesConfigurationSource>();
     }
@@ -59,7 +61,7 @@ public sealed class OwnConfigurationTests
     [Fact]
     public void ASwitchThatIsNoBoolean_StopsTheStart()
     {
-        Should.Throw<InvalidOperationException>(() => new ConfigurationBuilder().AddOwnConfiguration(Variables("http://127.0.0.1:1/api", "yes").GetValueOrDefault))
+        Should.Throw<InvalidOperationException>(() => new ConfigurationBuilder().AddOwnConfiguration(Development, Variables("http://127.0.0.1:1/api", "yes").GetValueOrDefault))
             .Message.ShouldContain(OwnConfigurationEntryPoint.EnabledVariable);
     }
 
@@ -68,7 +70,7 @@ public sealed class OwnConfigurationTests
     {
         var variables = Variables(null);
 
-        Should.Throw<StorytellerConfigurationException>(() => new ConfigurationBuilder().AddOwnConfiguration(variables.GetValueOrDefault))
+        Should.Throw<StorytellerConfigurationException>(() => new ConfigurationBuilder().AddOwnConfiguration(Development, variables.GetValueOrDefault))
             .Message.ShouldContain("STORYTELLER_ENDPOINT");
     }
 
@@ -82,13 +84,48 @@ public sealed class OwnConfigurationTests
 
         if (OwnConfigurationEntryPoint.RequiresCredential)
         {
-            Should.Throw<InvalidOperationException>(() => new ConfigurationBuilder().AddOwnConfiguration(variables.GetValueOrDefault))
+            Should.Throw<InvalidOperationException>(() => new ConfigurationBuilder().AddOwnConfiguration(Development, variables.GetValueOrDefault))
                 .Message.ShouldContain("no credential variable");
         }
         else
         {
-            new ConfigurationBuilder().AddOwnConfiguration(variables.GetValueOrDefault).Sources.ShouldHaveSingleItem();
+            new ConfigurationBuilder().AddOwnConfiguration(Development, variables.GetValueOrDefault).Sources.ShouldHaveSingleItem();
         }
+    }
+
+    // Until phase 2 pins the exhibition's owner and organization in the app settings, any writer of the chain could name any
+    // project as the exhibition: the own configuration runs in Development only.
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void OutsideDevelopment_TheSwitchStopsTheStart(string environment)
+    {
+        var exception = Should.Throw<InvalidOperationException>(() => new ConfigurationBuilder()
+            .AddOwnConfiguration(new TestHostEnvironment(environment), Variables("http://127.0.0.1:1/api").GetValueOrDefault));
+
+        exception.Message.ShouldContain(OwnConfigurationEntryPoint.EnabledVariable);
+        exception.Message.ShouldContain(environment);
+    }
+
+    [Fact]
+    public void OutsideDevelopment_WithoutTheSwitch_NothingHappens()
+    {
+        var variables = Variables("http://127.0.0.1:1/api", enabled: null);
+
+        new ConfigurationBuilder().AddOwnConfiguration(new TestHostEnvironment("Production"), variables.GetValueOrDefault).Sources.ShouldBeEmpty();
+    }
+
+    // The API keeps no disk cache, which would be applied at every start, and Optional means nothing to a deferred source.
+    [Fact]
+    public void TheSource_SeesEveryVariableButTheCacheAndOptional()
+    {
+        var visible = OwnConfigurationEntryPoint.Visible(Variables("http://127.0.0.1:1/api").GetValueOrDefault);
+
+        visible("STORYTELLER_CACHE_DIR").ShouldBeNull();
+        visible("STORYTELLER_OPTIONAL").ShouldBeNull();
+        visible("STORYTELLER_ENDPOINT").ShouldBe("http://127.0.0.1:1/api");
+        visible("STORYTELLER_KEY").ShouldBe(Key);
+        visible("STORYTELLER_API_KEY").ShouldBe(ApiKey);
     }
 
     // The source goes below the environment variables (the app settings), and a platform that does not answer never
@@ -99,7 +136,7 @@ public sealed class OwnConfigurationTests
         var builder = new ConfigurationBuilder().AddInMemoryCollection([]).AddEnvironmentVariables();
         var watch = Stopwatch.StartNew();
 
-        builder.AddOwnConfiguration(Variables("http://127.0.0.1:1/api").GetValueOrDefault);
+        builder.AddOwnConfiguration(Development, Variables("http://127.0.0.1:1/api").GetValueOrDefault);
         using var root = (IDisposable)builder.Build();
 
         watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
@@ -123,7 +160,7 @@ public sealed class OwnConfigurationTests
         using var host = new HostBuilder()
             .ConfigureAppConfiguration(configuration => configuration
                 .AddEnvironmentVariables()
-                .AddOwnConfiguration(variables.GetValueOrDefault))
+                .AddOwnConfiguration(Development, variables.GetValueOrDefault))
             .ConfigureServices((context, services) => services
                 .AddStorytellerConfiguration()
                 .AddExhibition(context.Configuration))
@@ -197,6 +234,22 @@ public sealed class OwnConfigurationTests
         await app.StartAsync(cancellationToken);
         platform.BaseUrl = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
         return platform;
+    }
+
+    private sealed class TestHostEnvironment : IHostEnvironment
+    {
+        public TestHostEnvironment(string environmentName)
+        {
+            EnvironmentName = environmentName;
+        }
+
+        public string EnvironmentName { get; set; }
+
+        public string ApplicationName { get; set; } = "42.Platform.Storyteller.Api.Functions";
+
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
     }
 
     private sealed class FakePlatform : IAsyncDisposable

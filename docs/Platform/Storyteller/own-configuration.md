@@ -4,7 +4,7 @@ The 2S Platform reads its own configuration from the platform, one part at a tim
 
 | Part | Reads its configuration from the platform | How |
 | --- | --- | --- |
-| Storyteller API (`Api.Functions`) | Locally, through the Aspire host | The provider, with a deferred startup and the sections of the API |
+| Storyteller API (`Api.Functions`) | Locally (Development only), through the Aspire host | The provider, with a deferred startup and the sections of the API |
 | `sform` | Not yet | – |
 | MCP server | Not yet | – |
 | Admin UI | Not yet: it needs TypeScript packages first | – |
@@ -37,7 +37,7 @@ The API takes only these top-level sections of the document; the provider leaves
 `OwnConfigurationEntryPoint.Sections` (`Api.Functions/src/OwnConfiguration/`) is the list. A section is added only when:
 
 1. its consumers follow a change: `IOptionsMonitor<T>` (or a read of `IConfiguration` when it is needed), with `ValidateOnStart`, so a document that fails the validation is rolled back instead of applied;
-2. every key in it is safe for any writer of the configuration's chain to set (see [Trust](#trust)).
+2. every key in it is safe for any writer of the configuration's chain to set (see [Trust](#trust)). `Exhibition` is the exception of phase 1, which is why the own configuration runs in Development only until phase 2 pins its owner and organization in the app settings.
 
 These never become sections: `Auth`, `MachineAuth`, `Kestrel`, `AllowedHosts`, `Sentry`, `AzureKeyVaults`, `KeyValues`, `ConditionalReads` and the retentions of the audit trails. Settings that are read while the services are registered (the provider of users, the vaults, Sentry) cannot follow the platform anyway.
 
@@ -45,7 +45,7 @@ These never become sections: `Auth`, `MachineAuth`, `Kestrel`, `AllowedHosts`, `
 
 | Variable | Value |
 | --- | --- |
-| `OwnConfiguration__Enabled` | `true`; unset or `false` turns it off, any other value stops the start |
+| `OwnConfiguration__Enabled` | `true`; unset or `false` turns it off, any other value stops the start. Only in the environment `Development`: in any other, `true` stops the start |
 | `STORYTELLER_ENDPOINT` | The API's own base URL, `/api` included |
 | `STORYTELLER_KEY` | The full key of the configuration |
 | `STORYTELLER_API_KEY` (or another [credential](configuration-provider.md#credentials)) | A machine of `42dotnet.main`; required by a Release build |
@@ -69,7 +69,7 @@ The source starts [deferred](configuration-provider.md#deferred-startup): the AP
 
 ### Credentials
 
-- **A Debug build** (`DEV_AUTH`, every local run through Aspire) serves the read without a credential, as the actor `System`, which has secret rights: a local self-read gets the secret values of the whole chain from the server, into memory only. It does not prove the machine access.
+- **A Debug build** (`DEV_AUTH`, a run of the Aspire host in Debug) serves the read without a credential, as the actor `System`, which has secret rights: a local self-read gets the secret values of the whole chain from the server, into memory only. It does not prove the machine access.
 - **A Release build** needs a machine of `42dotnet.main` with exactly `Configuration.Read`, restricted to the key, without `Secrets.Read` and without a certificate:
 
   ```sh
@@ -81,13 +81,13 @@ The source starts [deferred](configuration-provider.md#deferred-startup): the AP
 
 ### Trust
 
-Writing the effective configuration of the API's key chooses the API's sections, today its exhibition. The writers are:
+Writing the effective configuration of the API's key chooses the API's sections, today its exhibition. That is why the own configuration runs in Development only for now. The writers are:
 
 - the Contributors and above of `42dotnet.main`, through the configurations of `rst.storyteller`, `sbt.42`, `usg.42.storyteller`, `cnt.42.system` and `exe.42.storyteller.system`;
 - the writers of the view's templates of those types, and an Administrator's view import;
 - machines with `Configuration.Write`, `Template.Write` or `Configuration.Transfer` in the project.
 
-The checks of the exhibition (its owner is the project's only Owner or Administrator) do not stop a writer who names their own project and account. So keep the members of `42dotnet.main` to the operators of the deployment, and give the project no writing machine. The platform's history and audit of the configuration name every writer.
+The checks of the exhibition (its owner is the project's only Owner or Administrator) do not stop a writer who names their own project and account, nor one who names any other project whose only Owner they know (an account id shows in member lists and audit stamps), in any organization: every signed-in user is then offered that project with its description, and may join it as a `Reader`. The joined users stay `Readers` after the document is changed back. So keep the members of `42dotnet.main` to the operators of the deployment, and give the project no writing machine. The platform's history and audit of the configuration name every writer, and the access audit records every join ("Joined the exhibition."). Phase 2 pins the owner and the organization in the app settings, so the platform chooses only a project of the operator's organization that the operator owns.
 
 ### Locally, with Aspire
 
@@ -95,7 +95,8 @@ The [Aspire host](../Aspire.Host/local-development.md) wires the API to itself w
 
 - the resource `storyteller`, pointed at `http://127.0.0.1:<port of api-functions>/api` with the view `42dotnet` / `main` / `default`;
 - `api-functions` with `WithReference(storyteller)`, `WithExecution("42", "storyteller", "system")` and `OwnConfiguration__Enabled=true`;
-- a machine only when the AppHost's user secret `Parameters:storyteller-api-key` is set; otherwise the Debug API reads as `System`.
+- a machine only when the AppHost's user secret `Parameters:storyteller-api-key` is set; otherwise the Debug API reads as `System`;
+- in a Release run of the host, which starts a Release API that needs the machine, only with that user secret: without it the own configuration stays off.
 
 Start `db-creator` once: until it has seeded `core`, the API's reads answer `404`, which it logs at every poll. Then set the exhibition in the platform and watch the API take it within a poll:
 
@@ -108,4 +109,4 @@ The project must exist and be owned by that account, as for the app settings: se
 
 ### In a deployment
 
-Not yet: phase 2 adds the app settings, the machine and its key in the vault, and moves the exhibition of production from the app settings into the platform, with its owner and organization pinned in the app settings.
+Not yet: the API refuses `OwnConfiguration__Enabled=true` outside `Development`. Phase 2 adds the app settings, the machine and its key in the vault, and moves the exhibition of production from the app settings into the platform, with its owner and organization pinned in the app settings.
