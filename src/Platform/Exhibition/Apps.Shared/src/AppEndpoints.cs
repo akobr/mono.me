@@ -171,6 +171,9 @@ internal sealed class AppEndpoints<TSettings, TState> : IAppEndpoints
 
         try
         {
+            // The list first, then the configurations of its tenants, all at once. Each of the two waits has its own
+            // budget (Exhibition:Refresh:WaitBudget), so a platform that is away holds this request for two budgets
+            // at most, and only when the list and the configurations are due together.
             var directory = await _directory.GetAsync(cancellationToken);
             var tenants = await Task.WhenAll(directory.Tenants.Select(tenant => ViewAsync(tenant, session, cancellationToken)));
 

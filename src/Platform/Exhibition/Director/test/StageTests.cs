@@ -8,7 +8,8 @@ using static _42.Platform.Exhibition.Director.UnitTests.Support.DirectorTestHost
 namespace _42.Platform.Exhibition.Director.UnitTests;
 
 // The stage as everyone sees it: Preparing, Free or Busy, what a start is told while it is not free, how long it is
-// live, which runs it remembers, and who may put a run back before its time.
+// live (while a run or a preparation holds it, and a minute after), which runs it remembers, and who may put a run
+// back before its time.
 public class StageTests
 {
     private const string Kaboom = "kaboom";
@@ -57,9 +58,10 @@ public class StageTests
             arrange: platform => platform.When(_ => true, FakeReaction.WaitFor(gate.Task), times: 1),
             settled: false);
 
+        // live already: the applications read fast, so they show soon what the preparation puts back
         var stage = await host.GetStageAsync();
         Text(stage, "state").ShouldBe(nameof(StageState.Preparing));
-        stage["live"]!.GetValue<bool>().ShouldBeFalse();
+        stage["live"]!.GetValue<bool>().ShouldBeTrue();
         stage["run"].ShouldBeNull();
 
         var scenarios = (await host.GetScenariosAsync())["scenarios"]!.AsArray();
@@ -87,6 +89,7 @@ public class StageTests
     {
         await using var host = await DirectorTestHost.StartAsync();
 
+        // the preparations of the start and their minute are behind the stage
         (await host.PreparedAsync())["live"]!.GetValue<bool>().ShouldBeFalse();
 
         await host.StartRunAsync(Kaboom);
@@ -105,6 +108,101 @@ public class StageTests
 
         host.Clock.Advance(TimeSpan.FromSeconds(1));
         (await host.GetStageAsync())["live"]!.GetValue<bool>().ShouldBeFalse();
+    }
+
+    // Found against a real platform: with a stage that was live only for a run, the applications showed what a start
+    // of the Director had put back up to half a minute late, at their idle pace.
+    [Fact]
+    public async Task TheStage_IsLive_WhileItIsPrepared_AndUntilAMinuteAfter()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // the first write of the preparation waits, and the clock moves meanwhile
+        await using var host = await DirectorTestHost.StartAsync(
+            arrange: platform => platform.When(_ => true, FakeReaction.WaitFor(gate.Task), times: 1),
+            settled: false);
+
+        (await IsLiveAsync(host, StageState.Preparing)).ShouldBeTrue();
+
+        host.Clock.Advance(TimeSpan.FromSeconds(20));
+        (await IsLiveAsync(host, StageState.Preparing)).ShouldBeTrue();
+
+        // the minute counts from the end of the preparation, not from the start of the service
+        gate.SetResult();
+        (await host.PreparedAsync())["live"]!.GetValue<bool>().ShouldBeTrue();
+
+        host.Clock.Advance(TimeSpan.FromSeconds(59));
+        (await IsLiveAsync(host, StageState.Free)).ShouldBeTrue();
+
+        host.Clock.Advance(TimeSpan.FromSeconds(1));
+        (await IsLiveAsync(host, StageState.Free)).ShouldBeFalse();
+    }
+
+    // The repeat of the preparation writes too: it puts back what an old process wrote late.
+    [Fact]
+    public async Task TheStage_IsLive_WhileThePreparationIsRepeated_AndUntilAMinuteAfter()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var host = await DirectorTestHost.StartAsync(settled: false);
+        await host.PreparedAsync();
+
+        // second 89: the minute after the first preparation is over
+        host.Clock.Advance(TimeSpan.FromSeconds(89));
+        (await IsLiveAsync(host, StageState.Free)).ShouldBeFalse();
+
+        // second 90: the repeat, whose first write waits
+        host.Platform!.When(_ => true, FakeReaction.WaitFor(gate.Task), times: 1);
+        host.Clock.Advance(TimeSpan.FromSeconds(1));
+        (await host.WaitForStageAsync(stage => Text(stage, "state") == nameof(StageState.Preparing), "the repeat of the preparation"))["live"]!.GetValue<bool>().ShouldBeTrue();
+
+        gate.SetResult();
+        (await host.PreparedAsync())["live"]!.GetValue<bool>().ShouldBeTrue();
+
+        host.Clock.Advance(TimeSpan.FromSeconds(59));
+        (await IsLiveAsync(host, StageState.Free)).ShouldBeTrue();
+
+        host.Clock.Advance(TimeSpan.FromSeconds(1));
+        (await IsLiveAsync(host, StageState.Free)).ShouldBeFalse();
+    }
+
+    // A run that ends within the minute of a preparation starts the minute anew.
+    [Fact]
+    public async Task ARunAfterAPreparation_KeepsTheStageLive_UntilAMinuteAfterTheRun()
+    {
+        await using var host = await DirectorTestHost.StartAsync(settled: false);
+        (await host.PreparedAsync())["live"]!.GetValue<bool>().ShouldBeTrue();
+
+        // a run starts at second 30 and is put back at once, so its minute ends at second 90
+        host.Clock.Advance(TimeSpan.FromSeconds(30));
+        var id = await host.StartRunAsync(Kaboom);
+        await host.WaitForRunAsync(RunState.Applied);
+
+        using (var response = await host.PostRestoreAsync(id))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        }
+
+        await host.WaitForEndAsync(id);
+
+        // second 60: the minute of the preparation is over, the minute of the run is not
+        host.Clock.Advance(TimeSpan.FromSeconds(30));
+        (await IsLiveAsync(host, StageState.Free)).ShouldBeTrue();
+
+        host.Clock.Advance(TimeSpan.FromSeconds(29));
+        (await IsLiveAsync(host, StageState.Free)).ShouldBeTrue();
+    }
+
+    // A Director without a machine prepares nothing, so nothing makes its stage live.
+    [Fact]
+    public async Task WithoutAMachine_TheStageIsNeverLive()
+    {
+        using var host = DirectorTestHost.Create();
+
+        (await IsLiveAsync(host, StageState.Free)).ShouldBeFalse();
+
+        host.Clock.Advance(TimeSpan.FromSeconds(90));
+        (await IsLiveAsync(host, StageState.Free)).ShouldBeFalse();
     }
 
     [Fact]
@@ -214,6 +312,15 @@ public class StageTests
 
         // never was
         await ShouldNotBeAppliedAsync(host, "run-9999");
+    }
+
+    // Whether the stage says that it is live, in the state that the test takes it to be in.
+    private static async Task<bool> IsLiveAsync(DirectorTestHost host, StageState state)
+    {
+        var stage = await host.GetStageAsync();
+
+        Text(stage, "state").ShouldBe(state.ToString());
+        return stage["live"]!.GetValue<bool>();
     }
 
     private static async Task ShouldNotBeAppliedAsync(DirectorTestHost host, string runId)

@@ -129,10 +129,11 @@ public class StartAndStopTests
             arrange: platform => platform.When(_ => true, FakeReaction.Fail(status), times: 1),
             settled: false);
 
-        // one write, and no more: nothing is sent again, and the stage does not stay Preparing
+        // one write, and no more: nothing is sent again, and the stage does not stay Preparing. A preparation ended,
+        // so the stage is live for its minute as after any other: the rule has no exception for one that wrote nothing
         var stage = await host.PreparedAsync();
         host.Platform!.Writes.Count.ShouldBe(1);
-        stage["live"]!.GetValue<bool>().ShouldBeFalse();
+        stage["live"]!.GetValue<bool>().ShouldBeTrue();
 
         using (var closed = await host.PostRunAsync(Kaboom))
         {

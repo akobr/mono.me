@@ -41,7 +41,7 @@ public abstract class ExhibitionApp<TSettings, TState>
     }
 
     // The annotation keys of the other documents that the application reads for a tenant, as the JobInstance of cad.
-    // They are read by the rules of the tenants' own: once per interval, and stale after a failure.
+    // They are read by the rules of the tenants' own: at the pace of the interval, and stale after a failure.
     public virtual IReadOnlyList<string> ExtraKeys(Tenant tenant)
     {
         return [];

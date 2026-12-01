@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace _42.Platform.Exhibition.Apps.Shared.UnitTests;
 
-// Whether a run is on stage: the Director's "live", asked in the background at most once in five seconds, with two
+// Whether the stage is live: the Director's "live", asked in the background at most once in five seconds, with two
 // seconds for an answer and one try.
 public class StageWatchTests
 {

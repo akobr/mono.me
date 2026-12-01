@@ -162,6 +162,9 @@ public class StartupTests
     [InlineData("Exhibition:Refresh:Live:Tenants", "00:00:00")]
     [InlineData("Exhibition:Refresh:Idle:Configuration", "-00:00:30")]
     [InlineData("Exhibition:Refresh:Idle:Tenants", "3")]
+    [InlineData("Exhibition:Refresh:WaitBudget", "00:00:00")]
+    [InlineData("Exhibition:Refresh:WaitBudget", "00:00:00.5")]
+    [InlineData("Exhibition:Refresh:WaitBudget", "2")]
     [InlineData("Exhibition:Director:Url", "director")]
     [InlineData("Exhibition:Director:Url", "ftp://director.example")]
     public async Task ASettingOutOfItsRange_StopsTheService_AndIsNamed(string name, string value)
@@ -172,7 +175,7 @@ public class StartupTests
     }
 
     [Fact]
-    public async Task TheSpeeds_AreThreeAndFiveSeconds_AndHalfAMinuteAndAMinute()
+    public async Task TheSpeeds_AreThreeAndFiveSeconds_AndHalfAMinuteAndAMinute_AndARequestWaitsTwoSeconds()
     {
         await using var host = await SampleHost.StartAsync();
 
@@ -180,7 +183,16 @@ public class StartupTests
 
         (refresh.Live.Configuration, refresh.Live.Tenants).ShouldBe((TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(5)));
         (refresh.Idle.Configuration, refresh.Idle.Tenants).ShouldBe((TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60)));
+        refresh.WaitBudget.ShouldBe(TimeSpan.FromSeconds(2));
         refresh.AlwaysLive.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task TheWaitBudget_IsASetting()
+    {
+        await using var host = await SampleHost.StartAsync(configure: options => options.Settings["Exhibition:Refresh:WaitBudget"] = "00:00:05");
+
+        host.Services.GetRequiredService<IOptions<ExhibitionRefreshOptions>>().Value.WaitBudget.ShouldBe(TimeSpan.FromSeconds(5));
     }
 
     [Theory]

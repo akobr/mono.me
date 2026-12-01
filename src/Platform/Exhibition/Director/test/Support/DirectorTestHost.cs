@@ -68,12 +68,13 @@ internal sealed class DirectorTestHost : WebApplicationFactory<Program>
 
     // The Director with a machine, in front of a fake API of its own.
     //
-    // settled (the default): the stage is prepared and free, the repeat of the preparation is behind it, the fake has
-    // forgotten the writes of both, and the clock stands at the time of the stage's fixtures. A test can then move the
-    // clock as far as it likes without the repeat starting in the middle of it.
+    // settled (the default): the stage is prepared and free, the repeat of the preparation is behind it and so is the
+    // minute for which a preparation leaves the stage live, the fake has forgotten the writes of both, and the clock
+    // stands at the time of the stage's fixtures. A test can then move the clock as far as it likes without the repeat
+    // starting in the middle of it.
     //
-    // Not settled: the host has just started, at that same time; the stage may still be Preparing (see PreparedAsync),
-    // and the repeat is due ninety seconds later.
+    // Not settled: the host has just started, at that same time; the stage may still be Preparing (see PreparedAsync)
+    // and is live, and the repeat is due ninety seconds later.
     public static async Task<DirectorTestHost> StartAsync(
         IDictionary<string, string?>? settings = null,
         string environment = "Production",
@@ -81,7 +82,7 @@ internal sealed class DirectorTestHost : WebApplicationFactory<Program>
         IScenarioSource? catalog = null,
         bool settled = true)
     {
-        var clock = new FakeTimeProvider(settled ? ExhibitStage.BaselineNow - StageTiming.RepeatAfterStart : ExhibitStage.BaselineNow);
+        var clock = new FakeTimeProvider(settled ? ExhibitStage.BaselineNow - StageTiming.RepeatAfterStart - StageTiming.LiveAfterWork : ExhibitStage.BaselineNow);
         var platform = await FakePlatform.StartAsync(clock);
         arrange?.Invoke(platform);
 
@@ -99,6 +100,7 @@ internal sealed class DirectorTestHost : WebApplicationFactory<Program>
             await host.WaitForAttemptsAsync(2 * writes);
             await host.PreparedAsync();
 
+            clock.Advance(StageTiming.LiveAfterWork);
             platform.ClearWrites();
         }
 

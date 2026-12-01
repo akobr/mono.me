@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace _42.Platform.Exhibition.Apps.Shared.UnitTests.Support;
 
 // The Director as an application sees it: the answer of GET /api/stage, behind the HttpClient of the stage watch. It
-// says whether a run is on stage, and a test can make it slow, broken or strange.
+// says whether the stage is live, and a test can make it slow, broken or strange.
 internal sealed class FakeDirector : HttpMessageHandler
 {
     // The base address that the host sets as Exhibition:Director:Url.
@@ -17,7 +17,7 @@ internal sealed class FakeDirector : HttpMessageHandler
     private int _calls;
     private volatile TaskCompletionSource? _hold;
 
-    // Whether a run is on stage: the member "live" of the answer.
+    // Whether the stage is live: the member "live" of the answer.
     public bool Live { get; set; }
 
     public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;

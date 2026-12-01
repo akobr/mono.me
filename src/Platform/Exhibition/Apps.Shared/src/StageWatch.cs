@@ -5,7 +5,8 @@ using Microsoft.Extensions.Options;
 
 namespace _42.Platform.Exhibition.Apps.Shared;
 
-// Whether a run is on stage, which decides the speed of the reads. The Director says so in the member "live" of its
+// Whether the stage is live, which decides the speed of the reads: a run is on stage or the Director is putting its
+// catalog back, or either ended less than a minute ago. The Director says so in the member "live" of its
 // GET /api/stage. A request never waits for that answer: it takes what the last answer said and, when that is older
 // than five seconds, starts the next question in the background. So the Director is asked at most once in five
 // seconds, and only while somebody uses the application. Without the address, or while the Director does not answer in
@@ -145,7 +146,7 @@ public sealed class StageWatch
         catch (Exception exception)
         {
             // The Director sleeps when nobody plays a scenario, so no answer is the usual case and no warning.
-            _logger.LogDebug(exception, "The Director did not say whether a run is on stage, so the stage counts as idle.");
+            _logger.LogDebug(exception, "The Director did not say whether the stage is live, so the stage counts as idle.");
         }
 
         lock (_gate)
@@ -156,7 +157,7 @@ public sealed class StageWatch
 
                 if (isLive)
                 {
-                    _logger.LogInformation("A run is on stage: the application reads the platform at its live speed.");
+                    _logger.LogInformation("The stage is live: the application reads the platform at its live speed.");
                 }
                 else
                 {

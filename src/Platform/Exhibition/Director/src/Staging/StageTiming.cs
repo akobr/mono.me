@@ -19,8 +19,9 @@ internal static class StageTiming
     // restores the catalog once more, this long after its start.
     public static readonly TimeSpan RepeatAfterStart = TimeSpan.FromSeconds(90);
 
-    // The applications read at their fast pace until this long after a run ended, so they see the restore soon.
-    public static readonly TimeSpan LiveAfterRun = TimeSpan.FromSeconds(60);
+    // The applications read at their fast pace until this long after a run or a preparation of the stage ended, so
+    // they see what it put back soon.
+    public static readonly TimeSpan LiveAfterWork = TimeSpan.FromSeconds(60);
 
     // What the host gives the Director to put a run back when the service stops.
     public static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(30);

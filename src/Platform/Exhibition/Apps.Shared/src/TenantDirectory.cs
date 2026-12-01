@@ -10,8 +10,11 @@ using Newtonsoft.Json.Linq;
 namespace _42.Platform.Exhibition.Apps.Shared;
 
 // The tenants of the application: the AppUsages of its Solution, active or not, with the Solution itself. Read from
-// the platform's catalog at most once per interval for all callers together: one read in flight, and the others wait
-// for it. A read that fails keeps the last good list, so the tenants stay known while the platform is away.
+// the platform's catalog on demand and at its pace, for all callers together: one read in flight, and the next one
+// starts no sooner than nine tenths of the interval after that one started (ReadPace). The callers wait for the read
+// in flight; with a list of an earlier read at hand they wait only until the read is as old as
+// Exhibition:Refresh:WaitBudget, then answer from that list, and the read goes on for the requests after them. A read
+// that fails keeps the last good list, so the tenants stay known while the platform is away.
 internal sealed class TenantDirectory
 {
     private readonly Lock _gate = new();
@@ -24,7 +27,9 @@ internal sealed class TenantDirectory
 
     private DirectorySnapshot? _snapshot;
     private PlatformFailure? _failure;
-    private DateTimeOffset? _readAt;
+
+    // When the latest read started, however it ended: the interval of the next one counts from here.
+    private DateTimeOffset? _startedAt;
     private Task? _reading;
 
     public TenantDirectory(
@@ -55,27 +60,50 @@ internal sealed class TenantDirectory
         }
     }
 
-    // The directory, read again when its interval has passed. Throws PlatformUnavailableException when it cannot be
-    // read and none is cached.
+    // The read in flight, for a test that waits for its end.
+    internal Task Reading
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _reading ?? Task.CompletedTask;
+            }
+        }
+    }
+
+    // The directory, read again when it is due. Throws PlatformUnavailableException when it cannot be read and none
+    // is cached.
     public async Task<DirectorySnapshot> GetAsync(CancellationToken cancellationToken)
     {
         Task? reading;
+        DateTimeOffset? until = null;
 
         lock (_gate)
         {
-            if (_reading is null && IsDue())
+            var now = _time.GetUtcNow();
+
+            if (_reading is null && ReadPace.IsDue(_startedAt, _refresh.At(_stage.IsLive).Tenants, now))
             {
+                _startedAt = now;
+
                 // On the pool: the read ends by taking this lock.
                 _reading = Task.Run(ReadAsync, CancellationToken.None);
             }
 
             reading = _reading;
+
+            // The list of an earlier read can answer, so the request waits until the read is as old as the budget and
+            // not for its end: a read of a platform that is away takes the library's retries, ten seconds and more.
+            if (reading is not null && _snapshot is not null)
+            {
+                until = _startedAt + _refresh.WaitBudget;
+            }
         }
 
         if (reading is not null)
         {
-            // The read belongs to every caller that waits for it: a caller's token ends its own wait only.
-            await reading.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await ReadPace.WaitAsync(reading, until, _time, cancellationToken).ConfigureAwait(false);
         }
 
         lock (_gate)
@@ -86,7 +114,7 @@ internal sealed class TenantDirectory
 
     // The tenant of a key that a caller gave, or null. A key that the cached directory does not hold is answered from
     // the cache alone, also when the cache is due: so a caller with made-up keys causes no read of the platform. A key
-    // that it holds gets the directory as fresh as its interval, because the status of the tenant decides.
+    // that it holds gets the directory as fresh as its pace gives it, because the status of the tenant decides.
     public async Task<Tenant?> FindAsync(string key, CancellationToken cancellationToken)
     {
         if (Cached is { } cached && cached.Find(key) is null)
@@ -128,12 +156,8 @@ internal sealed class TenantDirectory
         return document.RootElement.Clone();
     }
 
-    private bool IsDue()
-    {
-        return _readAt is not { } readAt || _time.GetUtcNow() - readAt >= _refresh.At(_stage.IsLive).Tenants;
-    }
-
-    // Never throws: what it read, or how it failed, is in the fields.
+    // Never throws: what it read, or how it failed, is in the fields. So the task of a read never fails, also when no
+    // caller waits for it any more.
     private async Task ReadAsync()
     {
         DirectorySnapshot? snapshot = null;
@@ -157,7 +181,6 @@ internal sealed class TenantDirectory
             previous = _failure;
             _snapshot = snapshot ?? _snapshot;
             _failure = failure;
-            _readAt = _time.GetUtcNow();
             _reading = null;
         }
 
