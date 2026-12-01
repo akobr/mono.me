@@ -110,7 +110,8 @@ public sealed partial class MyInvitationTests : PlatformTest
 
     // ACC-MYI-02: An invited user without an account joins through Invitations.
     // In the mock's invited scenario Ada Lovelace has no account and an invitation to acme.billing as Contributor, so
-    // the app opens /invitations; Accept creates the account in the project, and /orgs lists it with that role.
+    // the app opens /invitations; Accept creates the account in the project, and /orgs lists it with that role. An
+    // invitation accepts no agreements (424-279): the new account is asked once, over the project's page.
     [Test]
     [TestCase(106)]
     [MockOnly("the invited scenario, a user without an account who has a pending invitation")]
@@ -134,7 +135,10 @@ public sealed partial class MyInvitationTests : PlatformTest
         await mine.AcceptButton(entry).ClickAsync();
         await Expect(app.Toast("You joined acme.billing")).ToBeVisibleAsync();
         await app.ExpectAtAsync(billing.Annotations);
+        var agreements = new AgreementsDialog(app);
+        await Expect(agreements.Root).ToHaveAccessibleNameAsync(AgreementsDialog.FirstTitle);
         await Step(3, "Click \"Accept and continue\"");
+        await agreements.AcceptAsync();
         await app.WaitForReadyAsync();
         await Expect(app.UserMenu).ToHaveAccessibleNameAsync("User menu for Ada Lovelace");
 

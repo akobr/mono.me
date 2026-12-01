@@ -47,15 +47,18 @@ describe('the dataset of a page load', () => {
   })
 
   it('starts a tab with data under the previous key from the new seed', () => {
-    // A tab opened before the exhibition (424-267): the same dataset and build, its edits under the key of that shape.
+    // A tab opened before the agreements (424-279): the same dataset and build, its edits under the key of that shape,
+    // whose account would be asked to accept them.
     applyStartScenario('default')
-    const { exhibition: _exhibition, ...previous } = createSeed('default')
-    sessionStorage.setItem('2s-admin:mock-db:2', JSON.stringify({ ...previous, invitations: [] }))
+    const { agreements: _agreements, ...previous } = createSeed('default')
+    const { Agreements: _record, ...account } = previous.account!
+    sessionStorage.setItem('2s-admin:mock-db:3', JSON.stringify({ ...previous, account, invitations: [] }))
 
     expect(applyStartScenario('default')).toBe(true)
     expect(currentScenario()).toBe('default')
     expect(stored()).toBeNull()
-    expect(loadDb().exhibition).toEqual({ Organization: 'exhibition', Project: 'exhibition' })
+    expect(loadDb().agreements?.CustomerLicense.Version).toBe('0.1')
+    expect(loadDb().account?.Agreements).toHaveLength(1)
     expect(loadDb().invitations).toHaveLength(1)
   })
 

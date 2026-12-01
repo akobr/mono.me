@@ -63,12 +63,6 @@ export interface OnboardingLink {
   to: string
 }
 
-/** The agreements a new customer accepts with the account (the organization form, or the join of the exhibition). */
-export const agreementLinks = {
-  license: { label: 'Customer License Agreement', to: 'https://42for.software/legal/customer-license-agreement' },
-  dataProcessing: { label: 'Data Processing Agreement', to: 'https://42for.software/legal/data-processing-agreement' },
-} as const
-
 /** The links of the residency step. */
 export const residencyLinks: readonly OnboardingLink[] = [
   { label: 'Cloud hosting', to: 'https://42for.net/platform/cloud' },
@@ -144,6 +138,10 @@ export const onboardingTexts = {
     exhibitionNotLoaded: 'You chose to join the exhibition, but it did not load.',
     retryExhibition: 'Retry',
     withoutExhibition: 'Continue without the exhibition',
+    // The agreements the account accepts come from the API (424-279); both ways to end wait for them.
+    agreementsNotLoaded: 'The agreements did not load.',
+    retryAgreements: 'Retry',
+    agreementsChanged: 'The agreements changed since you opened this page. Review them, then try again.',
   },
   end: {
     joined: 'You joined the exhibition',

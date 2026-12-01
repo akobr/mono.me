@@ -9,7 +9,6 @@ const { access } = storeToRefs(useContextStore())
 const session = useSessionStore()
 
 onMounted(markSidebarStarted)
-
 </script>
 
 <template>
@@ -49,5 +48,7 @@ onMounted(markSidebarStarted)
     <CommandPalette />
     <ReleaseNotesDialog />
     <TransferToaster />
+    <!-- The agreements an account has to accept (424-279): the shell renders under the question. -->
+    <AgreementsDialog />
   </UDashboardGroup>
 </template>

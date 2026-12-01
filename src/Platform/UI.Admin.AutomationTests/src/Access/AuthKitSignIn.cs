@@ -15,6 +15,11 @@ namespace _42.Platform.UI.Admin.AutomationTests.Access;
 // environment needs password authentication, no MFA for the pool users, verified e-mails and the admin host's /callback
 // as a redirect URI (docs/Platform/UI.Admin.AutomationTests/automation-tests.md, "AuthKit checklist").
 //
+// A pool user whose account has not accepted the current agreements of the deployment (424-279: once, and again for
+// every new version) gets the app's one-time question over the shell. The sign-in accepts it, so no test meets the
+// modal; the acceptance is recorded on the account, and the user's later sessions are not asked. An acceptance that does
+// not pass fails the sign-in with the dialog's alert (the API's message, or versions that changed again meanwhile).
+//
 // authkit-js refreshes the session on every page load and AuthKit rotates the refresh token, so the runtime carries
 // the cookies (the session on the auth domain) and the workos:* items (the tokens in local storage on localhost) of a
 // test that ended signed in over to the user's next test; the admin UI's own 2s-admin:* preferences stay as captured
@@ -30,19 +35,32 @@ public sealed class AuthKitSignIn : AuthKitSignInFlow
 
         var password = AuthKitHostedPage.PasswordOf(user);
 
-        // A deployed target has no mock scenario, so a plain App opens the page.
-        var login = new LoginPage(new App(page));
+        // A deployed target has no mock scenario, so the App opens the page without one; it takes the target's timeouts,
+        // with which the acceptance of the agreements waits for its write.
+        var target = UiAutomationSession.LoadedSettings?.Bind<PlatformTarget>(PlatformTarget.Section) ?? new PlatformTarget();
+        var app = new App(page, apiTimeoutMs: target.ApiTimeoutMs, apiWriteTimeoutMs: target.ApiWriteTimeoutMs);
+        var login = new LoginPage(app);
         await login.OpenAsync();
-        var app = new Uri(page.Url);
+        var home = new Uri(page.Url);
         await login.ContinueWithAuthKit.ClickAsync();
 
         // The AuthKit hosted page, on the AuthKit domain: the e-mail first, then the password.
-        await page.WaitForURLAsync(url => !AuthKitHostedPage.IsOnHost(url, app));
+        await page.WaitForURLAsync(url => !AuthKitHostedPage.IsOnHost(url, home));
         await AuthKitHostedPage.EnterCredentialsAsync(page, user.Email, password);
 
         // Back on the app, past /callback, which replaces itself with the return path.
-        await page.WaitForURLAsync(url => AuthKitHostedPage.IsOnHost(url, app) && !IsPage(url, "callback") && !IsPage(url, "login"));
-        await Expect(App.UserMenuOf(page)).ToBeVisibleAsync();
+        await page.WaitForURLAsync(url => AuthKitHostedPage.IsOnHost(url, home) && !IsPage(url, "callback") && !IsPage(url, "login"));
+
+        // The app loads the account and the agreements before its first page renders, so the question of the agreements
+        // comes with the shell. While it is open it hides the user menu from the roles: either one shows first.
+        var agreements = new AgreementsDialog(app);
+        await Expect(app.UserMenu.Or(agreements.Root).First).ToBeVisibleAsync();
+        if (await agreements.Root.IsVisibleAsync())
+        {
+            await agreements.AcceptAsync();
+        }
+
+        await app.WaitForReadyAsync();
     }
 
     // Signed out: on /login, or sent to another host (the AuthKit hosted page) by a protected route.
