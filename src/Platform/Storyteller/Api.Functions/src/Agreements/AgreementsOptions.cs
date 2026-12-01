@@ -4,8 +4,9 @@ using System.Text.RegularExpressions;
 namespace _42.Platform.Storyteller.Api.Agreements;
 
 // The current versions of the Customer License Agreement and the Data Processing Agreement, and where the clients link
-// them (section Legal). The two versions and the two URLs are set together, or none is: without them the deployment asks
-// for no agreements, and nothing is checked, recorded or asked (a self-hosted deployment has terms of its own).
+// them and the privacy policy (section Legal). The two versions and the two URLs are set together, or none is: without
+// them the deployment asks for no agreements, and nothing is checked, recorded or asked (a self-hosted deployment has
+// terms of its own).
 public partial class AgreementsOptions
 {
     public const string SectionName = "Legal";
@@ -29,14 +30,19 @@ public partial class AgreementsOptions
 
     public string? DataProcessingEffectiveFrom { get; set; }
 
+    // Optional, only with the four: where the clients link the privacy policy for a private person, who accepts no DPA.
+    // Linked, not accepted, so it has no version.
+    public string? PrivacyPolicyUrl { get; set; }
+
     // All four are set: the deployment asks for the agreements.
     public bool IsConfigured => !string.IsNullOrWhiteSpace(CustomerLicenseVersion)
         && !string.IsNullOrWhiteSpace(CustomerLicenseUrl)
         && !string.IsNullOrWhiteSpace(DataProcessingVersion)
         && !string.IsNullOrWhiteSpace(DataProcessingUrl);
 
-    // None is set, or all four are, in their formats, with an effective date only in its format. A date alone asks for
-    // nothing, so it is a mistake too. Everything is compared as written, so no value may have white space around it.
+    // None is set, or all four are, in their formats, with an effective date and the privacy policy only in their
+    // formats. A date or a privacy policy alone asks for nothing, so it is a mistake too. Everything is compared as
+    // written, so no value may have white space around it.
     public bool IsValid => IsConfigured
         ? IsValidVersion(CustomerLicenseVersion)
             && IsValidVersion(DataProcessingVersion)
@@ -44,12 +50,14 @@ public partial class AgreementsOptions
             && IsValidUrl(DataProcessingUrl)
             && IsValidOptionalDate(CustomerLicenseEffectiveFrom)
             && IsValidOptionalDate(DataProcessingEffectiveFrom)
+            && IsValidOptionalUrl(PrivacyPolicyUrl)
         : string.IsNullOrWhiteSpace(CustomerLicenseVersion)
             && string.IsNullOrWhiteSpace(CustomerLicenseUrl)
             && string.IsNullOrWhiteSpace(DataProcessingVersion)
             && string.IsNullOrWhiteSpace(DataProcessingUrl)
             && string.IsNullOrWhiteSpace(CustomerLicenseEffectiveFrom)
-            && string.IsNullOrWhiteSpace(DataProcessingEffectiveFrom);
+            && string.IsNullOrWhiteSpace(DataProcessingEffectiveFrom)
+            && string.IsNullOrWhiteSpace(PrivacyPolicyUrl);
 
     // The parsed dates; null when not set (or not valid, which stops the start).
     public DateOnly? CustomerLicenseEffectiveFromDate => ParseDate(CustomerLicenseEffectiveFrom);
@@ -59,9 +67,15 @@ public partial class AgreementsOptions
     // Both versions are the current ones. Compared as written: there is no order of versions, anything else is outdated.
     public bool Matches(string? customerLicenseVersion, string? dataProcessingVersion)
     {
-        return IsConfigured
-            && string.Equals(customerLicenseVersion, CustomerLicenseVersion, StringComparison.Ordinal)
+        return MatchesCustomerLicense(customerLicenseVersion)
             && string.Equals(dataProcessingVersion, DataProcessingVersion, StringComparison.Ordinal);
+    }
+
+    // The version of the CLA is the current one: all a private person accepts.
+    public bool MatchesCustomerLicense(string? customerLicenseVersion)
+    {
+        return IsConfigured
+            && string.Equals(customerLicenseVersion, CustomerLicenseVersion, StringComparison.Ordinal);
     }
 
     // 1 to 32 letters, digits, dots, underscores or hyphens, starting with a letter or a digit. \z, not $, which would
@@ -84,6 +98,11 @@ public partial class AgreementsOptions
 
         return uri.Scheme == Uri.UriSchemeHttps
             || (uri.Scheme == Uri.UriSchemeHttp && string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsValidOptionalUrl(string? url)
+    {
+        return string.IsNullOrWhiteSpace(url) || IsValidUrl(url);
     }
 
     private static bool IsValidOptionalDate(string? date)

@@ -12,8 +12,14 @@ public record class AccountCreate
 
     // The versions of the agreements the client showed (GET v1/access/agreements). A deployment that asks for the
     // agreements creates the account only with the current ones, and records them as its acceptance; one that asks for
-    // none ignores them.
+    // none ignores them. A private person needs only the CLA; a DPA version they send is not recorded.
     public string? CustomerLicenseVersion { get; init; }
 
     public string? DataProcessingVersion { get; init; }
+
+    // Business or Consumer (AgreementSignUps), as written, and that the person is at least 18 (true). A deployment that
+    // asks for the agreements needs both (400 SignUpIncomplete); one that asks for none ignores them.
+    public string? SignedUpAs { get; init; }
+
+    public bool? AgeConfirmed { get; init; }
 }

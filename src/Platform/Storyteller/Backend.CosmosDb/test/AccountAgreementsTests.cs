@@ -23,6 +23,7 @@ namespace _42.Platform.Storyteller.Backend.CosmosDb.UnitTests;
 
 // The record of the agreements on the account (spec 424-279, sections 2 to 5): stored with a new account, kept by every
 // other writer of the account, appended by AcceptAgreementsAsync, which tells the Owners of the account's organizations.
+// The capacity of each acceptance, business or private person, and the age (spec 424-357, sections 1, 2 and 7).
 public class AccountAgreementsTests(Startup startup)
     : BaseTestsClass(startup)
 {
@@ -51,10 +52,13 @@ public class AccountAgreementsTests(Startup startup)
     {
         var id = NewAccountId();
 
-        var account = await Agreements.CreateAccountAsync(NewAccount(id) with { Agreement = Acceptance("0.1", "0.1", AgreementAcceptancePaths.Exhibition) }, AccessCaller.Account(id));
+        var account = await Agreements.CreateAccountAsync(
+            NewAccount(id) with { Agreement = Acceptance("0.1", "0.1", AgreementAcceptancePaths.Exhibition) with { AgeConfirmed = true } },
+            AccessCaller.Account(id));
 
-        var expected = Accepted("0.1", "0.1", Start, AgreementAcceptancePaths.Exhibition);
+        var expected = Accepted("0.1", "0.1", Start, AgreementAcceptancePaths.Exhibition) with { AgeConfirmed = true };
         account.Agreements.Should().Equal(expected);
+        account.SignedUpAs.Should().Be(AgreementSignUps.Business);
         account.AccessMap.Should().BeEmpty();
         (await Access.GetAccountAsync(id))!.Agreements.Should().Equal(expected);
 
@@ -64,6 +68,35 @@ public class AccountAgreementsTests(Startup startup)
         stored[0].GetProperty("DataProcessingVersion").GetString().Should().Be("0.1");
         stored[0].GetProperty("AcceptedAt").GetDateTimeOffset().Should().Be(Start);
         stored[0].GetProperty("Path").GetString().Should().Be("Exhibition");
+        stored[0].GetProperty("SignedUpAs").GetString().Should().Be("Business");
+        stored[0].GetProperty("AgeConfirmed").GetBoolean().Should().BeTrue();
+    }
+
+    // A private person accepts the CLA only: no DPA version is stored, and the account is a private person's. A sign-up
+    // tells nobody, as a business one.
+    [Fact]
+    public async Task CreateAccount_PrivatePerson_StoresTheAcceptanceWithoutADpaVersion()
+    {
+        var id = NewAccountId();
+        var organization = NewOrganizationName();
+
+        var account = await Agreements.CreateAccountAsync(
+            NewAccount(id) with { Organization = organization, Project = "base", Agreement = ConsumerAcceptance("0.1", AgreementAcceptancePaths.Organization) with { AgeConfirmed = true } },
+            AccessCaller.Account(id));
+
+        var expected = Accepted("0.1", null, Start, AgreementAcceptancePaths.Organization, AgreementSignUps.Consumer) with { AgeConfirmed = true };
+        account.Agreements.Should().Equal(expected);
+        account.SignedUpAs.Should().Be(AgreementSignUps.Consumer);
+        var read = await Access.GetAccountAsync(id);
+        read!.Agreements.Should().Equal(expected);
+        read.SignedUpAs.Should().Be(AgreementSignUps.Consumer);
+
+        var stored = (await ReadDocumentAsync(id)).GetProperty("Agreements");
+        stored.GetArrayLength().Should().Be(1);
+        stored[0].TryGetProperty("DataProcessingVersion", out _).Should().BeFalse("null is not written");
+        stored[0].GetProperty("SignedUpAs").GetString().Should().Be("Consumer");
+        stored[0].GetProperty("AgeConfirmed").GetBoolean().Should().BeTrue();
+        (await ReadNoticesAsync(id)).Should().BeEmpty();
     }
 
     // The account is still created in the one batch of its access points and their records, with nothing more.
@@ -96,8 +129,11 @@ public class AccountAgreementsTests(Startup startup)
         var account = await Agreements.CreateAccountAsync(NewAccount(id), AccessCaller.System);
 
         account.Agreements.Should().BeEmpty();
+        account.SignedUpAs.Should().BeNull();
         (await ReadDocumentAsync(id)).TryGetProperty("Agreements", out _).Should().BeFalse("null is not written");
-        (await Access.GetAccountAsync(id))!.Agreements.Should().BeEmpty();
+        var read = await Access.GetAccountAsync(id);
+        read!.Agreements.Should().BeEmpty();
+        read.SignedUpAs.Should().BeNull();
     }
 
     [Fact]
@@ -109,6 +145,7 @@ public class AccountAgreementsTests(Startup startup)
         var account = await Access.GetAccountAsync(id);
 
         account!.Agreements.Should().BeEmpty();
+        account.SignedUpAs.Should().BeNull();
         account.AccessMap.Should().Contain(pointKey, AccountRole.Contributor);
         (await Access.GetAccountRoleAsync(id, pointKey)).Should().Be(AccountRole.Contributor);
     }
@@ -131,6 +168,48 @@ public class AccountAgreementsTests(Startup startup)
         var account = await Access.GetAccountAsync(id);
 
         account!.Agreements.Should().Equal(Accepted("0.1", "0.1", new DateTimeOffset(2026, 11, 30, 11, 0, 0, TimeSpan.Zero), "Elsewhere"));
+    }
+
+    // An entry written before the question accepted the DPA: it reads as a business one. Without a DPA version, only a
+    // private person's entry is complete. The account is what its latest complete entry says.
+    [Fact]
+    public async Task EntriesWithAndWithoutTheCapacity_ReadAsTheirCapacity()
+    {
+        var id = NewAccountId();
+        await CreateRawAccountAsync(
+            id,
+            """
+            "Agreements": [
+              { "CustomerLicenseVersion": "0.1", "DataProcessingVersion": "0.1", "AcceptedAt": "2026-11-30T10:00:00+00:00", "Path": "Organization" },
+              { "CustomerLicenseVersion": "0.2", "AcceptedAt": "2026-11-30T11:00:00+00:00", "Path": "SignIn", "SignedUpAs": "Business" },
+              { "CustomerLicenseVersion": "0.2", "AcceptedAt": "2026-11-30T12:00:00+00:00", "Path": "SignIn" },
+              { "CustomerLicenseVersion": "0.2", "AcceptedAt": "2026-11-30T13:00:00+00:00", "Path": "SignIn", "SignedUpAs": "Consumer", "AgeConfirmed": true }
+            ]
+            """);
+
+        var account = await Access.GetAccountAsync(id);
+
+        account!.Agreements.Should().Equal(
+            Accepted("0.1", "0.1", new DateTimeOffset(2026, 11, 30, 10, 0, 0, TimeSpan.Zero), AgreementAcceptancePaths.Organization),
+            Accepted("0.2", null, new DateTimeOffset(2026, 11, 30, 13, 0, 0, TimeSpan.Zero), AgreementAcceptancePaths.SignIn, AgreementSignUps.Consumer) with { AgeConfirmed = true });
+        account.Agreements[0].AgeConfirmed.Should().BeNull();
+        account.SignedUpAs.Should().Be(AgreementSignUps.Consumer);
+    }
+
+    [Fact]
+    public async Task AnEntryWrittenBeforeTheQuestion_MakesABusinessAccount()
+    {
+        var id = NewAccountId();
+        await CreateRawAccountAsync(
+            id,
+            """
+            "Agreements": [ { "CustomerLicenseVersion": "0.1", "DataProcessingVersion": "0.1", "AcceptedAt": "2026-11-30T10:00:00+00:00", "Path": "SignIn" } ]
+            """);
+
+        var account = await Access.GetAccountAsync(id);
+
+        account!.SignedUpAs.Should().Be(AgreementSignUps.Business);
+        account.Agreements.Should().ContainSingle().Which.SignedUpAs.Should().Be(AgreementSignUps.Business);
     }
 
     [Fact]
@@ -247,6 +326,127 @@ public class AccountAgreementsTests(Startup startup)
         (await ReadETagAsync(id)).Should().Be(eTag);
     }
 
+    // A private person who accepts the same CLA again as a private person writes nothing.
+    [Fact]
+    public async Task AcceptAgreements_ThePrivatePersonsVersionAgain_WritesNothing()
+    {
+        var id = NewAccountId();
+        var created = await Agreements.CreateAccountAsync(NewAccount(id) with { Agreement = ConsumerAcceptance("0.1", AgreementAcceptancePaths.Exhibition) }, AccessCaller.Account(id));
+        var eTag = await ReadETagAsync(id);
+        _clock.Now = Start.AddHours(1);
+
+        var again = await Agreements.AcceptAgreementsAsync(id, ConsumerAcceptance("0.1", AgreementAcceptancePaths.SignIn), AccessCaller.Account(id));
+
+        again.Agreements.Should().Equal(created.Agreements);
+        again.SignedUpAs.Should().Be(AgreementSignUps.Consumer);
+        (await ReadETagAsync(id)).Should().Be(eTag);
+    }
+
+    // The capacity is part of what is the same: a private person who accepts the DPA as a business is a new acceptance.
+    // The account becomes a business, and the Owner of its organization is told anew: the private person's notice has
+    // no DPA version and an id of its own.
+    [Fact]
+    public async Task AcceptAgreements_SwitchToBusiness_AppendsAnEntryAndANewNotice()
+    {
+        var id = NewAccountId();
+        var organization = NewOrganizationName();
+        await Agreements.CreateAccountAsync(
+            NewAccount(id) with { Organization = organization, Project = "base", Agreement = ConsumerAcceptance("0.1", AgreementAcceptancePaths.Organization) with { AgeConfirmed = true } },
+            AccessCaller.Account(id));
+        _clock.Now = Start.AddDays(1);
+        var renewed = await Agreements.AcceptAgreementsAsync(id, ConsumerAcceptance("0.2", AgreementAcceptancePaths.SignIn), AccessCaller.Account(id));
+        renewed.SignedUpAs.Should().Be(AgreementSignUps.Consumer);
+        _clock.Now = Start.AddDays(2);
+
+        var account = await Agreements.AcceptAgreementsAsync(id, Acceptance("0.2", "0.1", AgreementAcceptancePaths.SwitchToBusiness), AccessCaller.Account(id));
+
+        var expected = new[]
+        {
+            Accepted("0.1", null, Start, AgreementAcceptancePaths.Organization, AgreementSignUps.Consumer) with { AgeConfirmed = true },
+            Accepted("0.2", null, Start.AddDays(1), AgreementAcceptancePaths.SignIn, AgreementSignUps.Consumer),
+            Accepted("0.2", "0.1", Start.AddDays(2), AgreementAcceptancePaths.SwitchToBusiness),
+        };
+        account.Agreements.Should().Equal(expected);
+        account.SignedUpAs.Should().Be(AgreementSignUps.Business);
+        (await Access.GetAccountAsync(id))!.Agreements.Should().Equal(expected);
+
+        var notices = await ReadNoticesAsync(id);
+        notices.Select(notice => (notice.Id, notice.CustomerLicenseVersion, notice.DataProcessingVersion, notice.SignedUpAs, notice.NotifiedAt)).Should().BeEquivalentTo(new[]
+        {
+            (AgreementNoticeEntity.IdOf(organization, id, "0.2", null), "0.2", (string?)null, (string?)AgreementSignUps.Consumer, Start.AddDays(1)),
+            (AgreementNoticeEntity.IdOf(organization, id, "0.2", "0.1"), "0.2", (string?)"0.1", (string?)AgreementSignUps.Business, Start.AddDays(2)),
+        });
+        (await ReadDocumentAsync(AgreementNoticeEntity.IdOf(organization, id, "0.2", null))).TryGetProperty("DataProcessingVersion", out _).Should().BeFalse("null is not written");
+
+        // The same versions as a business again write nothing.
+        var eTag = await ReadETagAsync(id);
+        (await Agreements.AcceptAgreementsAsync(id, Acceptance("0.2", "0.1", AgreementAcceptancePaths.SignIn), AccessCaller.Account(id))).Agreements.Should().Equal(expected);
+        (await ReadETagAsync(id)).Should().Be(eTag);
+    }
+
+    // A business, or an account that accepted nothing yet, never becomes a private person here: nothing is written and
+    // nobody is told, also for versions the account once accepted as a private person.
+    [Theory]
+    [InlineData("none")]
+    [InlineData("business")]
+    [InlineData("switched")]
+    public async Task AcceptAgreements_PrivatePersonForABusiness_IsRefused(string history)
+    {
+        var id = NewAccountId();
+        var agreement = history switch
+        {
+            "business" => Acceptance("0.1", "0.1", AgreementAcceptancePaths.Organization),
+            "switched" => ConsumerAcceptance("0.1", AgreementAcceptancePaths.Organization),
+            _ => null,
+        };
+        await Agreements.CreateAccountAsync(NewAccount(id) with { Organization = NewOrganizationName(), Project = "base", Agreement = agreement }, AccessCaller.Account(id));
+
+        if (history == "switched")
+        {
+            await Agreements.AcceptAgreementsAsync(id, Acceptance("0.1", "0.1", AgreementAcceptancePaths.SwitchToBusiness), AccessCaller.Account(id));
+        }
+
+        var before = await Access.GetAccountAsync(id);
+        var notices = await ReadNoticesAsync(id);
+        var eTag = await ReadETagAsync(id);
+
+        var accept = () => Agreements.AcceptAgreementsAsync(id, ConsumerAcceptance("0.1", AgreementAcceptancePaths.SignIn), AccessCaller.Account(id));
+
+        var exception = (await accept.Should().ThrowAsync<ConflictException>()).Which;
+        exception.ErrorCode.Should().Be(ErrorCodes.BusinessToConsumerRefused);
+        exception.Message.Should().Be("A business account becomes a private person's only through the operator of the platform.");
+        (await ReadETagAsync(id)).Should().Be(eTag);
+        (await Access.GetAccountAsync(id)).Should().BeEquivalentTo(before);
+        (await ReadNoticesAsync(id)).Should().BeEquivalentTo(notices);
+    }
+
+    // A switch to business lands between the read of a private person's acceptance and its replace: the retry reads the
+    // business account and refuses, so the private person's acceptance never follows the switch.
+    [Fact]
+    public async Task AcceptAgreements_PrivatePersonWhileASwitchToBusinessLands_IsRefused()
+    {
+        var id = NewAccountId();
+        await Agreements.CreateAccountAsync(NewAccount(id) with { Agreement = ConsumerAcceptance("0.1", AgreementAcceptancePaths.Exhibition) }, AccessCaller.Account(id));
+        var interceptor = new ReplaceInterceptor(id, async replace =>
+        {
+            if (replace == 1)
+            {
+                await Agreements.AcceptAgreementsAsync(id, Acceptance("0.2", "0.1", AgreementAcceptancePaths.SwitchToBusiness), AccessCaller.Account(id));
+            }
+        });
+        using var client = interceptor.CreateClient(CosmosOptions);
+
+        var accept = () => AgreementsOn(client).AcceptAgreementsAsync(id, ConsumerAcceptance("0.2", AgreementAcceptancePaths.SignIn), AccessCaller.Account(id));
+
+        (await accept.Should().ThrowAsync<ConflictException>()).Which.ErrorCode.Should().Be(ErrorCodes.BusinessToConsumerRefused);
+        interceptor.Replaces.Should().Be(1);
+        var stored = await Access.GetAccountAsync(id);
+        stored!.SignedUpAs.Should().Be(AgreementSignUps.Business);
+        stored.Agreements.Select(entry => (entry.CustomerLicenseVersion, entry.DataProcessingVersion, entry.SignedUpAs)).Should().Equal(
+            ("0.1", (string?)null, AgreementSignUps.Consumer),
+            ("0.2", "0.1", AgreementSignUps.Business));
+    }
+
     // An account that created its organization accepted the current versions with it: the question at the sign-in
     // records nothing and tells nobody.
     [Fact]
@@ -292,6 +492,7 @@ public class AccountAgreementsTests(Startup startup)
             notice.AccountId.Should().Be(id);
             notice.CustomerLicenseVersion.Should().Be("0.2");
             notice.DataProcessingVersion.Should().Be("0.3");
+            notice.SignedUpAs.Should().Be(AgreementSignUps.Business);
             notice.NotifiedAt.Should().Be(Start.AddDays(1));
             notice.CustomerLicenseEffectiveFrom.Should().Be("2027-01-15");
             notice.DataProcessingEffectiveFrom.Should().BeNull();
@@ -410,19 +611,30 @@ public class AccountAgreementsTests(Startup startup)
         (await ReadNoticesAsync(id)).Should().BeEmpty();
     }
 
+    // A business customer's acceptance of both agreements.
     private static AgreementAcceptanceCreate Acceptance(string customerLicense, string dataProcessing, string path) => new()
     {
         CustomerLicenseVersion = customerLicense,
         DataProcessingVersion = dataProcessing,
         Path = path,
+        SignedUpAs = AgreementSignUps.Business,
     };
 
-    private static AgreementAcceptance Accepted(string customerLicense, string dataProcessing, DateTimeOffset at, string path) => new()
+    // A private person's acceptance of the CLA.
+    private static AgreementAcceptanceCreate ConsumerAcceptance(string customerLicense, string path) => new()
+    {
+        CustomerLicenseVersion = customerLicense,
+        Path = path,
+        SignedUpAs = AgreementSignUps.Consumer,
+    };
+
+    private static AgreementAcceptance Accepted(string customerLicense, string? dataProcessing, DateTimeOffset at, string path, string signedUpAs = AgreementSignUps.Business) => new()
     {
         CustomerLicenseVersion = customerLicense,
         DataProcessingVersion = dataProcessing,
         AcceptedAt = at,
         Path = path,
+        SignedUpAs = signedUpAs,
     };
 
     private static AccountCreate NewAccount(string id) => new()

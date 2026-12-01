@@ -21,7 +21,8 @@
     "Legal:CustomerLicenseVersion": "0.1",
     "Legal:CustomerLicenseUrl": "https://42for.software/legal/customer-license-agreement",
     "Legal:DataProcessingVersion": "0.1",
-    "Legal:DataProcessingUrl": "https://42for.software/legal/data-processing-agreement"
+    "Legal:DataProcessingUrl": "https://42for.software/legal/data-processing-agreement",
+    "Legal:PrivacyPolicyUrl": "https://42for.software/legal/privacy-policy"
   },
   "Host": {
     "LocalHttpPort": 7071,

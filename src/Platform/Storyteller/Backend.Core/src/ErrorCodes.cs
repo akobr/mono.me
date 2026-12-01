@@ -33,6 +33,14 @@ public static class ErrorCodes
     // none (409); the message names the current versions (GET v1/access/agreements).
     public const string AgreementVersionsOutdated = "AgreementVersionsOutdated";
 
+    // A sign-up of a deployment that asks for the agreements doesn't say whether the account signs up as a business or
+    // as a private person (SignedUpAs: Business or Consumer), or doesn't confirm that the person is at least 18 (400).
+    public const string SignUpIncomplete = "SignUpIncomplete";
+
+    // An acceptance as a private person for an account that is a business customer, or that accepted nothing yet (409):
+    // only the operator of the platform changes a business into a private person.
+    public const string BusinessToConsumerRefused = "BusinessToConsumerRefused";
+
     public const string AccessPointExists = "AccessPointExists";
     public const string LastOwner = "LastOwner";
     public const string ElevatedRole = "ElevatedRole";

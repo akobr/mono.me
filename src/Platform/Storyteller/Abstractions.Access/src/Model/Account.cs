@@ -15,4 +15,8 @@ public record class Account : IAccount
     // The agreements the account accepted, oldest first; empty when it accepted none. A change of the documents adds an
     // entry, nothing is removed.
     public IReadOnlyList<AgreementAcceptance> Agreements { get; init; } = [];
+
+    // Business or Consumer (AgreementSignUps): the capacity of the latest acceptance, null when the account accepted none.
+    // Computed from Agreements when the account is read, never stored: the list stays the only source.
+    public string? SignedUpAs { get; init; }
 }

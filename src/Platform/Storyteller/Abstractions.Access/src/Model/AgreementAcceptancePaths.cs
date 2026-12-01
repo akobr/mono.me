@@ -11,4 +11,7 @@ public static class AgreementAcceptancePaths
 
     // The one-time question of the admin UI, for an account that exists.
     public const string SignIn = "SignIn";
+
+    // A private person who becomes a business customer (POST v1/access/account/agreements with SignedUpAs Business).
+    public const string SwitchToBusiness = "SwitchToBusiness";
 }

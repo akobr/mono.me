@@ -322,6 +322,7 @@ az functionapp config appsettings set -g "$RG" -n "$FUNC" --settings \
   Legal__CustomerLicenseUrl=https://42for.software/legal/customer-license-agreement \
   Legal__DataProcessingVersion=0.1 \
   Legal__DataProcessingUrl=https://42for.software/legal/data-processing-agreement \
+  Legal__PrivacyPolicyUrl=https://42for.software/legal/privacy-policy \
   --output none
 ```
 
@@ -340,6 +341,7 @@ az functionapp config appsettings set -g "$RG" -n "$FUNC" --settings \
 | `Sentry__Dsn` | the API reports its errors to the Sentry project `2s-api` (step 14), next to Application Insights; without it, nothing is sent ([error reporting](../Storyteller/error-reporting.md)) |
 | `Exhibition__Organization`, `__Project`, `__Owner` | not set at first, so the deployment has no exhibition; added together after the seed of the exhibition (below) |
 | `Legal__CustomerLicenseVersion`, `__CustomerLicenseUrl`, `__DataProcessingVersion`, `__DataProcessingUrl` | the [agreements](../Storyteller/access.md#agreements) a new account accepts, and an existing one is asked once: the versions of the published Customer License Agreement and Data Processing Agreement, and their URLs. All four or none: the API stops at its start with one to three of them, and asks for no agreements without them. `Legal__CustomerLicenseEffectiveFrom` and `Legal__DataProcessingEffectiveFrom` (`yyyy-MM-dd`, optional) say from when a version applies; a new version follows the runbook's [Publishing a new version of an agreement](runbook-azure-production.md#publishing-a-new-version-of-an-agreement) |
+| `Legal__PrivacyPolicyUrl` | optional, only with the four: the privacy policy the clients link for a private person, who signs up without the Data Processing Agreement. Linked, not accepted, so it has no version |
 
 The [step-up](../Storyteller/authentication.md#recent-sign-in-step-up) needs no setting: under AuthKit, secrets, role changes and machine credentials need a sign-in of the last 10 minutes. `Auth__StepUp__MaxAge` (a `TimeSpan`, e.g. `00:15:00`) changes the window, and `Auth__StepUp__Enabled=false` turns it off when a client cannot satisfy it; the templates set them through `stepUpMaxAgeSeconds` (60 to 86400, written as the `TimeSpan`) and `stepUpEnabled` ([decisions](decisions.md#can-change-any-time-no-need-to-decide-now)).
 
@@ -361,7 +363,7 @@ az functionapp config appsettings set -g "$RG" -n "$FUNC" --output none --settin
   Exhibition__Owner="<the account id of the seed's --owner>"
 ```
 
-With the Bicep templates they are the parameters `exhibitionOrganization`, `exhibitionProject` and `exhibitionOwner` of `main.bicep`. The `Legal__*` settings are its parameters `legalCustomerLicenseVersion`, `legalCustomerLicenseUrl`, `legalDataProcessingVersion` and `legalDataProcessingUrl`, and the two optional dates `legalCustomerLicenseEffectiveFrom` and `legalDataProcessingEffectiveFrom`; a part of the four, or a date without them, fails the deployment before anything is written.
+With the Bicep templates they are the parameters `exhibitionOrganization`, `exhibitionProject` and `exhibitionOwner` of `main.bicep`. The `Legal__*` settings are its parameters `legalCustomerLicenseVersion`, `legalCustomerLicenseUrl`, `legalDataProcessingVersion` and `legalDataProcessingUrl`, the two optional dates `legalCustomerLicenseEffectiveFrom` and `legalDataProcessingEffectiveFrom`, and the optional `legalPrivacyPolicyUrl`; a part of the four, or a date or the privacy policy without them, fails the deployment before anything is written.
 
 ### 8.4 Storage by identity, then the key off
 
