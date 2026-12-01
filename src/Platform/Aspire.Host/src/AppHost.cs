@@ -98,6 +98,30 @@ var apiFunctions = builder.AddProject<Projects.Api_Functions>("api-functions")
     // The Functions host answers its landing page once it is up, so WaitFor(apiFunctions) means ready, not just started.
     .WithHttpHealthCheck("/", endpointName: "http");
 
+// The API's own configuration (docs/Platform/Storyteller/own-configuration.md): the API reads the execution
+// exe.42.storyteller.system of 42dotnet.main, which db-creator seeds with the set core, from itself, through the Storyteller
+// integration as any application does. Run mode only: a manifest would get a loopback endpoint. The resource is no process
+// and runs at once, and WithReference adds no wait, so the self-reference makes no cycle. 127.0.0.1, not localhost: a .NET
+// client of localhost waits for the IPv6 attempt on every new connection.
+if (builder.ExecutionContext.IsRunMode)
+{
+    var storyteller = builder.AddStoryteller("storyteller", $"http://127.0.0.1:{apiFunctions.GetEndpoint("http").Property(EndpointProperty.Port)}/api")
+        .WithView("42dotnet", "main");
+
+    // A machine is optional: a Debug API serves the read without one, as the actor System. With the user secret
+    // Parameters:storyteller-api-key (sform account machine create -a exe.42.storyteller.system --scope configuration-read
+    // in 42dotnet.main), the API reads as that machine, as a deployment does.
+    if (!string.IsNullOrWhiteSpace(builder.Configuration["Parameters:storyteller-api-key"]))
+    {
+        storyteller.WithApiKey(builder.AddParameter("storyteller-api-key", secret: true));
+    }
+
+    apiFunctions
+        .WithReference(storyteller)
+        .WithExecution("42", "storyteller", "system")
+        .WithEnvironment("OwnConfiguration__Enabled", "true");
+}
+
 // Administration UI (src/Platform/ui.admin): the Vite dev server on the fixed port 5173, which is the redirect URI
 // registered in the WorkOS staging environment. It prepares itself: ui-admin-sdk installs and builds the TypeScript
 // SDK, then ui-admin-installer installs the UI's packages (both `npm run prepare:local`, skipped when up to date). The

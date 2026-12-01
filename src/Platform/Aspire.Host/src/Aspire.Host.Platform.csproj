@@ -30,4 +30,9 @@
     <ProjectReference Include="..\..\UI.Admin.AutomationTests\src\UI.Admin.AutomationTests.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The Storyteller integration of Aspire, through which the API reads its own configuration: a library, not a resource. -->
+    <ProjectReference Include="..\..\..\Libraries\Platform\Storyteller\Aspire.Hosting\src\Aspire.Hosting.csproj" IsAspireProjectResource="false" />
+  </ItemGroup>
+
 </Project>
