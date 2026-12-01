@@ -150,7 +150,7 @@ declare global {
   export type { DocumentFormat, EditorMode, Density, GridPreferences, Preferences } from './stores/preferences'
   import('./stores/preferences')
   // @ts-ignore
-  export type { AccountStatus } from './stores/session'
+  export type { AccountStatus, AgreementsStatus } from './stores/session'
   import('./stores/session')
   // @ts-ignore
   export type { TransferPhase, ExportJob, ImportJob, TransferJob, ExportOptions, ImportOptions } from './stores/transfers'

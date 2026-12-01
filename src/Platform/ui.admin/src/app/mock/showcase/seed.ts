@@ -8,6 +8,7 @@ import type {
   View,
 } from '@42for.net/2splatform.sdk'
 import { toApi } from '@/utils/project-settings'
+import { mockAgreements, seededAgreements } from '../agreements'
 import type { AnnotationOverrides, MockDb, MockUser } from '../db'
 import { personActor } from './history'
 import { people, type PersonaId } from './people'
@@ -167,7 +168,15 @@ export function createShowcaseSeed(user: MockUser): MockDb {
   return {
     scenario: 'showcase',
     user,
-    account: { Id: user.id, UserName: user.email, Name: user.name, AccessMap: accessMap },
+    account: {
+      Id: user.id,
+      UserName: user.email,
+      Name: user.name,
+      AccessMap: accessMap,
+      Agreements: seededAgreements(ago(viewAges.default!, now)),
+    },
+    // The agreements of the deployment (424-279), which the account accepted with its first organization.
+    agreements: mockAgreements(),
     accessPoints,
     views: Object.fromEntries(
       showcaseProjects.map((project) => [`${project.org}.${project.project}`, viewsOf(project, now)]),

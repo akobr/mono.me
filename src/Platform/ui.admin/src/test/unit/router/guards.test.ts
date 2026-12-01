@@ -10,7 +10,12 @@ import { useContextStore } from '@/stores/context'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useSessionStore } from '@/stores/session'
 
-const server = setupServer()
+const agreements = {
+  CustomerLicense: { Version: '0.1', Url: 'https://42for.software/legal/customer-license-agreement' },
+  DataProcessing: { Version: '0.1', Url: 'https://42for.software/legal/data-processing-agreement' },
+}
+// The guard loads the agreements of every signed-in user with the account (424-279).
+const server = setupServer(http.get('*/api/v1/access/agreements', () => HttpResponse.json(agreements)))
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
@@ -94,6 +99,53 @@ describe('auth guard', () => {
     })
     expect(calls).toBe(1)
     expect(useSessionStore().accessMap).toEqual({ acme: 'Owner' })
+  })
+
+  it('loads the account and the agreements together, the account first, once per session', async () => {
+    const requests: string[] = []
+    server.events.on('request:start', function record({ request }) {
+      requests.push(new URL(request.url).pathname)
+    })
+    server.use(account({ acme: 'Owner' }))
+
+    await expect(authGuard(route('/orgs'))).resolves.toBe(true)
+    await expect(authGuard(route('/acme'))).resolves.toBe(true)
+    server.events.removeAllListeners('request:start')
+
+    expect(requests).toEqual(['/api/v1/access/account', '/api/v1/access/agreements'])
+    const session = useSessionStore()
+    expect(session.agreementsStatus).toBe('ready')
+    expect(session.agreements).toEqual(agreements)
+    // The seeded account accepted nothing: the question shows over the first page.
+    expect(session.agreementsDue).toBe(true)
+  })
+
+  it('loads the agreements for a user without an account too, for the links of onboarding', async () => {
+    server.use(
+      http.get('*/api/v1/access/account', () => HttpResponse.json({ Message: 'No account.' }, { status: 404 })),
+      http.get('*/api/v1/access/invitations/mine', () => HttpResponse.json([])),
+    )
+
+    await expect(authGuard(route('/onboarding', { meta: { allowWithoutAccount: true } }))).resolves.toBe(true)
+
+    expect(useSessionStore().agreements).toEqual(agreements)
+    expect(useSessionStore().agreementsDue).toBe(false)
+  })
+
+  it('lets every route pass when the agreements fail to load, and asks for them no more this session', async () => {
+    let calls = 0
+    server.use(
+      account({ acme: 'Owner' }),
+      http.get('*/api/v1/access/agreements', () => (calls++, HttpResponse.json({ Message: 'Down' }, { status: 503 }))),
+    )
+
+    await expect(authGuard(route('/orgs'))).resolves.toBe(true)
+    await expect(authGuard(route('/acme'))).resolves.toBe(true)
+
+    expect(calls).toBe(1)
+    const session = useSessionStore()
+    expect(session.agreementsStatus).toBe('error')
+    expect(session.agreementsDue).toBe(false)
   })
 })
 

@@ -2,6 +2,7 @@ import { setupWorker } from 'msw/browser'
 import type { MachineAccess, ProjectSettingsMergePatch } from '@42for.net/2splatform.sdk'
 import { getStorytellerMock } from '@42for.net/2splatform.sdk/msw'
 import { clearCatalogSnapshots } from '@/stores/catalog'
+import { mockAgreements } from './agreements'
 import { accountActor } from './audit'
 import {
   applyStartScenario,
@@ -39,6 +40,13 @@ declare global {
       staleSignIn: (stale?: boolean) => void
       /** Merges a patch into a project's settings as another user, like a concurrent change (E2E 412 flow, 424-266). */
       changeProjectSettings: (projectKey: string, patch: ProjectSettingsMergePatch) => void
+      /**
+       * Publishes new versions of the agreements, with the same links (424-279). The admin UI loads them once per
+       * session, so a test opens the page again: the account is asked to accept them.
+       */
+      setAgreements: (customerLicense: string, dataProcessing: string) => void
+      /** Empties the account's record of the agreements, as of an account created before them: it is asked once. */
+      forgetAgreements: () => void
     }
   }
 }
@@ -91,6 +99,22 @@ export async function startMockApi(): Promise<void> {
         throw new Error(invalidSettingsMessage(result.problems))
       }
       storeProjectSettings(db, projectKey, result.settings, accountActor('user_01MOCKGRACE'))
+      saveDb(db)
+    },
+    setAgreements: (customerLicense, dataProcessing) => {
+      const db = loadDb()
+      const current = db.agreements ?? mockAgreements()
+      db.agreements = {
+        CustomerLicense: { ...current.CustomerLicense, Version: customerLicense },
+        DataProcessing: { ...current.DataProcessing, Version: dataProcessing },
+      }
+      saveDb(db)
+    },
+    forgetAgreements: () => {
+      const db = loadDb()
+      if (db.account) {
+        db.account.Agreements = []
+      }
       saveDb(db)
     },
   }

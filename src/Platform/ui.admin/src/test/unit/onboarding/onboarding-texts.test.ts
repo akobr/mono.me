@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { agreementLabels } from '@/utils/agreements'
 import {
-  agreementLinks,
   exhibitionChoiceDescription,
   onboardingSteps,
   onboardingTexts,
@@ -14,7 +14,7 @@ import {
 } from '@/utils/onboarding'
 
 // The texts of the onboarding wizard (424-267, spec 3.3 to 3.6 and 8, reworked after the first review): one file
-// holds every text, sub-processor and link of the five steps.
+// holds every text, sub-processor and link of the five steps. The links of the agreements come from the API (424-279).
 
 describe('the welcome step', () => {
   it('meets the user with the platform, its motto and its pricing', () => {
@@ -84,7 +84,7 @@ describe('the security step', () => {
 })
 
 describe('the links of the wizard', () => {
-  it('lead to the hosting, the sub-processors, the security pages and the agreements', () => {
+  it('lead to the hosting, the sub-processors and the security pages', () => {
     expect(residencyLinks).toEqual([
       { label: 'Cloud hosting', to: 'https://42for.net/platform/cloud' },
       { label: 'Sub-processors list', to: 'https://42for.software/legal/sub-processors' },
@@ -94,28 +94,17 @@ describe('the links of the wizard', () => {
       { label: 'Authentication of machines', to: 'https://42for.net/platform/auth-machine' },
       { label: 'Self-hosting option', to: 'https://42for.net/platform/self-hosting' },
     ])
-    expect(agreementLinks).toEqual({
-      license: { label: 'Customer License Agreement', to: 'https://42for.software/legal/customer-license-agreement' },
-      dataProcessing: {
-        label: 'Data Processing Agreement',
-        to: 'https://42for.software/legal/data-processing-agreement',
-      },
-    })
   })
 
   it('are https addresses, each with its own label', () => {
-    const links = [
-      onboardingTexts.welcome.documentation,
-      ...residencyLinks,
-      ...securityLinks,
-      agreementLinks.license,
-      agreementLinks.dataProcessing,
-    ]
+    const links = [onboardingTexts.welcome.documentation, ...residencyLinks, ...securityLinks]
 
     for (const link of links) {
       expect(new URL(link.to).protocol, link.label).toBe('https:')
     }
-    expect(new Set(links.map((link) => link.label)).size).toBe(links.length)
+    // The agreements' names stand next to them on the last step.
+    const labels = [...links.map((link) => link.label), ...Object.values(agreementLabels)]
+    expect(new Set(labels).size).toBe(labels.length)
     expect(new Set(links.map((link) => link.to)).size).toBe(links.length)
   })
 })

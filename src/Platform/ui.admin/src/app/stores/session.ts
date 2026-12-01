@@ -2,15 +2,21 @@ import { computed, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import {
   getAccount,
+  getAgreements,
   getMyInvitations,
   isNotFound,
   type Account,
   type AccountAccessMap,
+  type CurrentAgreements,
 } from '@42for.net/2splatform.sdk'
 import { getAuthService } from '@/boot/state'
 import type { AuthUser, SignInOptions } from '@/boot/auth'
+import { hasAccepted } from '@/utils/agreements'
 
 export type AccountStatus = 'unknown' | 'loading' | 'ready' | 'missing' | 'error'
+
+/** `none`: the deployment asks for no agreements (404). `loading` only before the first answer. */
+export type AgreementsStatus = 'unknown' | 'loading' | 'ready' | 'none' | 'error'
 
 type SignOutHook = () => void | Promise<void>
 
@@ -28,9 +34,24 @@ export const useSessionStore = defineStore('session', () => {
   const accountStatus = ref<AccountStatus>('unknown')
   const accountError = shallowRef<unknown>()
   let pending: Promise<void> | undefined
+  const agreements = shallowRef<CurrentAgreements | null>(null)
+  const agreementsStatus = ref<AgreementsStatus>('unknown')
+  const agreementsError = shallowRef<unknown>()
+  let agreementsPending: Promise<void> | undefined
 
   const status = computed(() => (user.value ? 'signedIn' : 'signedOut'))
   const accessMap = computed<AccountAccessMap>(() => account.value?.AccessMap ?? {})
+  /**
+   * The account has to accept the current agreements before it goes on (424-279): it exists, the deployment asks for
+   * agreements, and no acceptance of the account has both current versions. Unknown agreements ask nothing.
+   */
+  const agreementsDue = computed(
+    () =>
+      accountStatus.value === 'ready' &&
+      agreementsStatus.value === 'ready' &&
+      !!agreements.value &&
+      !hasAccepted(account.value, agreements.value),
+  )
 
   function refreshUser(): void {
     user.value = getAuthService()?.getUser() ?? null
@@ -65,6 +86,41 @@ export const useSessionStore = defineStore('session', () => {
     return pending
   }
 
+  /**
+   * Loads GET v1/access/agreements once per session (424-279); 404 means the deployment asks for none. A failure stays
+   * until a forced load, so the question is not asked this session. A forced load keeps the agreements it has until the
+   * answer comes, and keeps them when it fails (its error in agreementsError), so an open question neither closes and
+   * opens again nor closes on a failed reload.
+   */
+  async function loadAgreements(force = false): Promise<void> {
+    if (!force && agreementsStatus.value !== 'unknown' && agreementsStatus.value !== 'loading') {
+      return
+    }
+
+    agreementsPending ??= (async () => {
+      if (agreementsStatus.value === 'unknown') {
+        agreementsStatus.value = 'loading'
+      }
+
+      try {
+        agreements.value = await getAgreements()
+        agreementsStatus.value = 'ready'
+        agreementsError.value = undefined
+      } catch (error) {
+        agreementsError.value = isNotFound(error) ? undefined : error
+        // A 404 means the deployment asks for none now; any other failure of a reload keeps what was loaded.
+        if (!force || agreementsStatus.value !== 'ready' || isNotFound(error)) {
+          agreements.value = null
+          agreementsStatus.value = isNotFound(error) ? 'none' : 'error'
+        }
+      } finally {
+        agreementsPending = undefined
+      }
+    })()
+
+    return agreementsPending
+  }
+
   let invitationsChecked: Promise<boolean> | undefined
 
   /** Whether the user has pending invitations (asked once per session, for users without an account). */
@@ -86,6 +142,9 @@ export const useSessionStore = defineStore('session', () => {
 
     account.value = null
     accountStatus.value = 'unknown'
+    agreements.value = null
+    agreementsStatus.value = 'unknown'
+    agreementsError.value = undefined
     user.value = null
     await getAuthService()?.signOut(`${location.origin}/login`)
   }
@@ -97,10 +156,15 @@ export const useSessionStore = defineStore('session', () => {
     accountError,
     status,
     accessMap,
+    agreements,
+    agreementsStatus,
+    agreementsError,
+    agreementsDue,
     refreshUser,
     setAccount,
     hasPendingInvitations,
     loadAccount,
+    loadAgreements,
     signIn,
     signOut,
   }

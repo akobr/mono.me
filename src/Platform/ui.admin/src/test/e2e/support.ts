@@ -17,6 +17,10 @@ declare global {
       staleSignIn: (stale?: boolean) => void
       /** Merges a patch into a project's settings as another user, like a concurrent change (424-266). */
       changeProjectSettings: (projectKey: string, patch: ProjectSettingsMergePatch) => void
+      /** Publishes new versions of the agreements (424-279); loaded once per page load, so a test opens the page again. */
+      setAgreements: (customerLicense: string, dataProcessing: string) => void
+      /** Empties the account's record of the agreements: it is asked to accept them at the next page load. */
+      forgetAgreements: () => void
     }
   }
 }
