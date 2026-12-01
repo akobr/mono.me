@@ -63,9 +63,10 @@ var host = new HostBuilder()
             configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
         }
 
-        // The API's own configuration from the platform, with OwnConfiguration__Enabled=true: only its sections (the
-        // exhibition), below every other source, and deferred, so the API never waits for its own answer.
-        configuration.AddOwnConfiguration();
+        // The API's own configuration from the platform, with OwnConfiguration__Enabled=true, in Development only for now:
+        // only its sections (the exhibition), below every other source, and deferred, so the API never waits for its own
+        // answer.
+        configuration.AddOwnConfiguration(context.HostingEnvironment);
     })
     .ConfigureServices((context, services) =>
     {

@@ -2,6 +2,7 @@ using _42.Platform.Storyteller.Api.Exhibitions;
 using _42.Platform.Storyteller.Sdk.Configuring;
 using _42.Platform.Storyteller.Sdk.Credentials;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
 namespace _42.Platform.Storyteller.Api.OwnConfiguration;
 
@@ -19,6 +20,10 @@ public static class OwnConfigurationEntryPoint
     // out. A section is added only when its consumers follow a change (IOptionsMonitor, ValidateOnStart) and when every key
     // in it is safe for any writer of the configuration's chain to set. Never: Auth, MachineAuth, Kestrel, AllowedHosts,
     // Sentry, AzureKeyVaults, KeyValues, ConditionalReads or the retentions of the audit trails.
+    //
+    // Exhibition is the exception of phase 1: a writer of the chain can name any project whose only Owner they know, and
+    // every user may join it as a Reader. So the own configuration runs in Development only, until phase 2 pins the owner
+    // and the organization of the exhibition in the app settings.
     public static readonly IReadOnlyList<string> Sections = [ExhibitionOptions.SectionName];
 
     // The API keeps no disk cache, which would be applied at every start, and Optional means nothing to a deferred source.
@@ -39,17 +44,24 @@ public static class OwnConfigurationEntryPoint
 
     // Adds the source when OwnConfiguration__Enabled is true, below the environment variables (the app settings), which
     // keep winning. The source starts deferred: the API never waits for its own answer, and no answer of the platform
-    // stops it; AddStorytellerConfiguration() starts its first read when the host has started. Turned on without a key,
-    // without an endpoint, or, in a build that checks users (Release), without a credential, it stops the start, as
-    // wrong app settings do. getVariable: the environment when null.
-    public static IConfigurationBuilder AddOwnConfiguration(this IConfigurationBuilder builder, Func<string, string?>? getVariable = null)
+    // stops it; AddStorytellerConfiguration() starts its first read when the host has started. Turned on outside
+    // Development, without a key, without an endpoint, or, in a build that checks users (Release), without a credential,
+    // it stops the start, as wrong app settings do. getVariable: the environment when null.
+    public static IConfigurationBuilder AddOwnConfiguration(this IConfigurationBuilder builder, IHostEnvironment environment, Func<string, string?>? getVariable = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(environment);
         var variables = getVariable ?? Environment.GetEnvironmentVariable;
 
         if (!IsEnabled(variables))
         {
             return builder;
+        }
+
+        if (!environment.IsDevelopment())
+        {
+            throw new InvalidOperationException(
+                $"{EnabledVariable} is true in the environment {environment.EnvironmentName}: the API's own configuration runs in Development only, until the owner and the organization of its exhibition are pinned in the app settings.");
         }
 
         if (RequiresCredential)
@@ -62,7 +74,7 @@ public static class OwnConfigurationEntryPoint
             options.Startup = StorytellerStartup.Deferred;
             options.Sections = Sections;
             options.Mode = StorytellerReadMode.Resolved;
-            options.GetEnvironmentVariable = name => HiddenVariables.Contains(name) ? null : variables(name);
+            options.GetEnvironmentVariable = Visible(variables);
         });
     }
 
@@ -79,6 +91,12 @@ public static class OwnConfigurationEntryPoint
         return bool.TryParse(text.Trim(), out var isEnabled)
             ? isEnabled
             : throw new InvalidOperationException($"{EnabledVariable} must be true or false.");
+    }
+
+    // The variables the source reads: every one but the hidden ones.
+    internal static Func<string, string?> Visible(Func<string, string?> getVariable)
+    {
+        return name => HiddenVariables.Contains(name) ? null : getVariable(name);
     }
 
     // Without a credential a Release API would read anonymously and get 401 at every poll. Variables that describe a
