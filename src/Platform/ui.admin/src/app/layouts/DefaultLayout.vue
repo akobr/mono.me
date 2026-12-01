@@ -47,6 +47,7 @@ onMounted(markSidebarStarted)
     <slot v-else />
 
     <CommandPalette />
+    <ReleaseNotesDialog />
     <TransferToaster />
   </UDashboardGroup>
 </template>

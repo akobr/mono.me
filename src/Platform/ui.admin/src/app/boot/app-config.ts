@@ -66,5 +66,12 @@ export async function loadAppConfig(
   }
 }
 
+/**
+ * The hosted production environment, environmentName "production" in any case: the sidebar footer shows the version
+ * of the app there instead of the name of the environment (424-367).
+ */
+export const isProductionEnvironment = (config: AppConfig | undefined): boolean =>
+  config?.environmentName.trim().toLowerCase() === 'production'
+
 export const isLocalhost = (hostname: string = location.hostname) =>
   hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'
