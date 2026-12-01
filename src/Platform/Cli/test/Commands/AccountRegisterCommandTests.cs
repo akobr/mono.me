@@ -31,7 +31,7 @@ public class AccountRegisterCommandTests
 
     private const string BusinessLine = $"By creating the account, you accept the Customer License Agreement 0.1 ({LicenseUrl}) and the Data Processing Agreement 0.2 ({ProcessingUrl}).";
     private const string ConsumerLine = $"By creating the account, you accept the Customer License Agreement 0.1 ({LicenseUrl}).";
-    private const string PrivacyLine = $"The Privacy Policy says how we handle your personal data: {PrivacyUrl}.";
+    private const string PrivacyLine = $"The Privacy Policy says how we handle your personal data ({PrivacyUrl}).";
 
     private readonly MockFileSystem _fileSystem = new(new Dictionary<string, MockFileData>(), MockUnixSupport.Path(@"C:\work"));
     private readonly RecordingConsole _console = new();

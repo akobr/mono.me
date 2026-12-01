@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
-import { acceptAgreements, isAgreementVersionsOutdated } from '@42for.net/2splatform.sdk'
+import { acceptAgreements, isAgreementVersionsOutdated, isBusinessToConsumerRefused } from '@42for.net/2splatform.sdk'
 import { useSessionStore } from '@/stores/session'
 import { acceptanceRequestOf, agreementDocuments, agreementsDialogTexts as texts, capacityOf } from '@/utils/agreements'
 import { errorMessage } from '@/utils/errors'
@@ -59,6 +59,9 @@ async function accept() {
       } else {
         failure.value = session.agreementsError
       }
+    } else if (isBusinessToConsumerRefused(error)) {
+      // The account became a business meanwhile (another tab, the API): the question asks again in its capacity now.
+      await session.loadAccount(true)
     } else {
       failure.value = error
     }
