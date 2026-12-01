@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using _42.Platform.Cli.AutomationTests.Access;
@@ -13,10 +14,26 @@ namespace _42.Platform.Cli.AutomationTests.Tests.SignIn;
 [Area(Area.SignIn)]
 public sealed class LogoutTests : CliTest
 {
+    // The registration tests share the one unregistered pool user, and only SGN-OUT-04 registers it: the two that create
+    // nothing run before it in a run of all three (keyed, so one at a time, in Order).
+    private const string RegistrationUser = "registration-user";
+
     // The agreements line of account register after the answer as a business; as in ExpectAsync, white space may be missing
     // or wrapped on the screen.
     private static readonly Regex AgreementsLine = new(
         @"By\s*creating\s*the\s*account,\s*you\s*accept\s*the\s*Customer\s*License\s*Agreement\s*[^\s(]+\s*\(\s*https?://[^)]+\)\s*and\s*the\s*Data\s*Processing\s*Agreement\s*[^\s(]+\s*\(\s*https?://[^)]+\)\.",
+        RegexOptions.CultureInvariant);
+
+    // The agreements line of account register after the answer as a private person: the Customer License Agreement alone,
+    // the sentence ending after its link.
+    private static readonly Regex CustomerLicenseOnlyLine = new(
+        @"By\s*creating\s*the\s*account,\s*you\s*accept\s*the\s*Customer\s*License\s*Agreement\s*[^\s(]+\s*\(\s*https?://[^)]+\)\.",
+        RegexOptions.CultureInvariant);
+
+    // The line after it when the target names a privacy policy (Legal:PrivacyPolicyUrl), or the organization prompt that
+    // follows either way.
+    private static readonly Regex PrivacyPolicyOrOrganization = new(
+        @"The\s*Privacy\s*Policy\s*says\s*how\s*we\s*handle\s*your\s*personal\s*data\s*\(\s*https?://[^)]+\)\.|Name\s*of\s*your\s*organization",
         RegexOptions.CultureInvariant);
 
     // The first question of account register: how the person signs up on a target with agreements, the organization
@@ -24,6 +41,12 @@ public sealed class LogoutTests : CliTest
     private static readonly Regex FirstRegisterQuestion = new(
         @"How\s*do\s*you\s*sign\s*up\?|Name\s*of\s*your\s*organization",
         RegexOptions.CultureInvariant);
+
+    // What only the answer as a business brings, what the agreements bring, and what follows them.
+    private static readonly Regex DataProcessingAgreement = new(@"Data\s*Processing\s*Agreement", RegexOptions.CultureInvariant);
+    private static readonly Regex AgreementsSentence = new(@"By\s*creating\s*the\s*account", RegexOptions.CultureInvariant);
+    private static readonly Regex OrganizationPrompt = new(@"Name\s*of\s*your\s*organization", RegexOptions.CultureInvariant);
+    private static readonly Regex AccountCreated = new(@"has\s*been\s*created", RegexOptions.CultureInvariant);
 
     // SGN-OUT-01: account logout removes the session, and the next command is refused.
     // After a sign-in as in SGN-DEV-01 in an empty home, sform account logout says "You have been logged out from account:
@@ -132,6 +155,7 @@ public sealed class LogoutTests : CliTest
     [Terminal]
     [RequiresFeature(CliFeatures.Registration)]
     [Covers("account register")]
+    [NotInParallel(RegistrationUser, Order = 2)]
     public async Task Register_NewUser_CreatesAccountAndProject()
     {
         var signIn = await SignInAsync();
@@ -176,6 +200,118 @@ public sealed class LogoutTests : CliTest
         await Assert.That(Home.AccessSetting("organizationName")).IsEqualTo(organization);
         await Assert.That(Home.AccessSetting("projectName")).IsEqualTo(project);
         await Assert.That(Home.AccessSetting("viewName")).IsEqualTo("default");
+    }
+
+    // SGN-OUT-05: account register as a private person names the Customer License Agreement and the Privacy Policy without
+    // the Data Processing Agreement.
+    // The unregistered pool user signs in in a fresh home, on a target with agreements. In a terminal, sform account register
+    // asks "How do you sign up?" (nothing preselected), answered "As a private person (for myself, outside any business)"
+    // (Down twice, then Enter), and "Are you at least 18 years old?", answered y; then "By creating the account, you accept
+    // the Customer License Agreement <version> (<url>)." and, when the target names one, "The Privacy Policy says how we
+    // handle your personal data (<url>)." come before the prompt "Name of your organization", with no Data Processing
+    // Agreement. Ctrl+C at the organization prompt ends sform (Sharprompt ends the process with 1) without "has been
+    // created", and sform account still says the account is not registered (43). Nothing is created, so it can run again.
+    [Test]
+    [TestCase(519)]
+    [UserRole(Role.Any)]
+    [FreshSignIn]
+    [Terminal]
+    [RequiresFeature(CliFeatures.Registration)]
+    [Covers("account register")]
+    [NotInParallel(RegistrationUser, Order = 1)]
+    public async Task Register_PrivatePerson_NamesLicenseAndPrivacyPolicy()
+    {
+        await using var terminal = await StartRegistrationWithAgreementsAsync();
+
+        await terminal.ExpectAsync("As a private person (for myself, outside any business)");
+        await terminal.SendKeyAsync(TerminalKey.Down, times: 2);
+        await terminal.SendKeyAsync(TerminalKey.Enter);
+        await terminal.ExpectAsync("Are you at least 18 years old?");
+        await terminal.SendLineAsync("y");
+        await terminal.ExpectAsync(CustomerLicenseOnlyLine);
+        var next = await terminal.ExpectAsync(PrivacyPolicyOrOrganization);
+        if (next.Value.StartsWith("The", StringComparison.Ordinal))
+        {
+            await terminal.ExpectAsync(OrganizationPrompt);
+        }
+
+        // Sharprompt reads Ctrl+C as a key and ends the process with Environment.Exit(1) (Prompt.ThrowExceptionOnCancel is
+        // off in sform): no "Total mayhem", but the code is 1.
+        await terminal.SendKeyAsync(TerminalKey.CtrlC);
+        (await terminal.WaitForExitAsync())
+            .ShouldExitWith(1)
+            .ShouldNotMatch(DataProcessingAgreement)
+            .ShouldNotMatch(AccountCreated)
+            .ShouldNotContain("Total mayhem");
+
+        await ShouldStillBeUnregisteredAsync();
+    }
+
+    // SGN-OUT-06: account register ends with exit 40 and creates nothing when the person is not at least 18.
+    // The unregistered pool user signs in in a fresh home, on a target with agreements. In a terminal, sform account register
+    // asks "How do you sign up?", answered "As a business (a company, a sole trader, or for my employer)" (Down, then Enter),
+    // and "Are you at least 18 years old?", answered n: "! You must be at least 18 to sign up." and exit 40, with no
+    // agreements line and no organization prompt. sform account then still says the account is not registered (43).
+    [Test]
+    [TestCase(520)]
+    [UserRole(Role.Any)]
+    [FreshSignIn]
+    [Terminal]
+    [RequiresFeature(CliFeatures.Registration)]
+    [Covers("account register")]
+    [NotInParallel(RegistrationUser, Order = 1)]
+    public async Task Register_UnderEighteen_EndsWithoutAccount()
+    {
+        await using var terminal = await StartRegistrationWithAgreementsAsync();
+
+        await terminal.ExpectAsync("As a business (a company, a sole trader, or for my employer)");
+        await terminal.SendKeyAsync(TerminalKey.Down);
+        await terminal.SendKeyAsync(TerminalKey.Enter);
+        await terminal.ExpectAsync("Are you at least 18 years old?");
+        await terminal.SendLineAsync("n");
+        await terminal.ExpectAsync("! You must be at least 18 to sign up.");
+        (await terminal.WaitForExitAsync())
+            .ShouldExitWith(CliExit.Aborted)
+            .ShouldNotMatch(AgreementsSentence)
+            .ShouldNotMatch(OrganizationPrompt)
+            .ShouldNotMatch(AccountCreated);
+
+        await ShouldStillBeUnregisteredAsync();
+    }
+
+    // Signs the unregistered pool user in (sform account: 43, not registered) and starts sform account register in a
+    // terminal, at the question "How do you sign up?". A target without agreements asks for the organization first: the
+    // test cancels that prompt, so nothing is created, and skips, as the case has nothing to check there.
+    private async Task<SformProcess> StartRegistrationWithAgreementsAsync()
+    {
+        var signIn = await SignInAsync();
+        signIn.Result.ShouldExitWith(CliExit.InteractionNeeded)
+            .ShouldContain("You account is not registered, to create a registration call sform account register command.");
+
+        var terminal = await StartSformInTerminal("account", "register");
+        var firstQuestion = await terminal.ExpectAsync(FirstRegisterQuestion);
+        if (firstQuestion.Value.StartsWith("How", StringComparison.Ordinal))
+        {
+            return terminal;
+        }
+
+        await using (terminal)
+        {
+            await terminal.SendKeyAsync(TerminalKey.CtrlC);
+            await terminal.WaitForExitAsync();
+        }
+
+        Skip.Test("The target asks for no agreements (GET v1/access/agreements answers 404), so account register asks neither how the person signs up nor the age.");
+        throw new UnreachableException();
+    }
+
+    // sform account in the home: the account is still not registered (43), and no default project was set.
+    private async Task ShouldStillBeUnregisteredAsync()
+    {
+        (await Sform("account"))
+            .ShouldExitWith(CliExit.InteractionNeeded)
+            .ShouldContain("You account is not registered, to create a registration call sform account register command.");
+        await Assert.That(Home.HasDefaultProject).IsFalse();
     }
 
     // The stored AuthKit session of the home: its text when the token store holds one, null when the store is empty (the
