@@ -41,6 +41,8 @@ internal sealed class StageDirector : IHostedService, IDisposable
 
     private StageState _state = StageState.Preparing;
     private StageRun? _run;
+
+    // The stage stays live until then: a while after the last run or preparation ended.
     private DateTimeOffset? _liveUntil;
 
     // The platform answered 401 or 403: the machine may not write, so nothing can be played or put back.
@@ -297,10 +299,12 @@ internal sealed class StageDirector : IHostedService, IDisposable
         }
     }
 
-    // Inside the lock.
+    // Inside the lock. The stage is live while a run or a preparation holds it and for a while after either: both
+    // write to the stage, and the applications show a write soon only while they read at their fast pace. A stage
+    // that was live only for a run would leave what a start of the Director puts back to their idle pace.
     private StageView BuildStage(DateTimeOffset now)
     {
-        var live = _run is not null || (_liveUntil is { } until && now < until);
+        var live = _run is not null || _state == StageState.Preparing || (_liveUntil is { } until && now < until);
         return new StageView(_state, live, _run?.ToView(), _recent.ToList(), now);
     }
 
@@ -385,6 +389,7 @@ internal sealed class StageDirector : IHostedService, IDisposable
             {
                 _denied = denied;
                 _state = StageState.Free;
+                _liveUntil = _time.GetUtcNow() + StageTiming.LiveAfterWork;
                 BeginRepeatIfDue();
             }
         }
@@ -664,7 +669,7 @@ internal sealed class StageDirector : IHostedService, IDisposable
 
             _run = null;
             _state = StageState.Free;
-            _liveUntil = _time.GetUtcNow() + StageTiming.LiveAfterRun;
+            _liveUntil = _time.GetUtcNow() + StageTiming.LiveAfterWork;
 
             _logger.LogInformation("Run {Run} of {Scenario} ended as {State} {Error}", run.Id, run.Scenario.Id, run.State, run.Error?.Code);
             BeginRepeatIfDue();
