@@ -167,6 +167,32 @@ public sealed class SectionsTests : IDisposable
         warning.Message.ShouldNotContain("$.Other");
     }
 
+    // The cache keeps the whole document; a start from it takes the sections too.
+    [Theory]
+    [InlineData(StorytellerStartup.Deferred)]
+    [InlineData(StorytellerStartup.Blocking)]
+    public void AStartFromTheCache_TakesTheSectionsOnly(StorytellerStartup startup)
+    {
+        Respond(Whole, EngineFixture.Tag(1));
+        ((IDisposable)new ConfigurationBuilder()
+            .AddStoryteller(_fixture.Configure(options => options.CacheDirectory = EngineFixture.CacheDirectory))
+            .Build()).Dispose();
+
+        _fixture.Http.Respond(HttpStatusCode.ServiceUnavailable);
+        var (root, engine) = _fixture.Build(options =>
+        {
+            options.Startup = startup;
+            options.Optional = true;
+            options.CacheDirectory = EngineFixture.CacheDirectory;
+            options.Sections = ["App"];
+        });
+
+        engine.Status.Origin.ShouldBe(StorytellerConfigurationOrigin.Cache);
+        root["App:Name"].ShouldBe("one");
+        root["Auth:Provider"].ShouldBeNull();
+        root["MachineAuth:Federation:AllowPrivateNetworks"].ShouldBeNull();
+    }
+
     [Fact]
     public async Task TheDocumentService_ReturnsTheWholeDocument()
     {

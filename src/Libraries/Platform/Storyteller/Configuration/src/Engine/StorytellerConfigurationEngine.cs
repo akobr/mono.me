@@ -843,7 +843,12 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
                 break;
         }
 
-        ArmTimer(lifetime);
+        // A deferred source polls only after its first read, which the host starts once it has started: a poll before
+        // that could apply a document that no IOptionsMonitor rolls back yet, and that ValidateOnStart then refuses.
+        if (_settings.Startup != StorytellerStartup.Deferred)
+        {
+            ArmTimer(lifetime);
+        }
     }
 
     // A transient failure at startup: the entry is usable only if it applies, references included. A resolution that
