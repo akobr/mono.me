@@ -1,6 +1,6 @@
 # Test Cases of the Admin UI
 
-The functional test cases of the admin UI in Testiny project `2SP` (id 1) and the automated test of each, in `src/Platform/UI.Admin.AutomationTests/src/Tests/`. Every case has type Functional, status Ready for Test and automation Automated. Each Testiny folder is a folder of `Tests/`, and each sub-folder is a test class. The case's steps are in Testiny and in the plan [2026-11-02 Initial Test Cases of the Admin UI and Their Automation](specs/2026-11-02%20Initial%20Test%20Cases%20of%20the%20Admin%20UI%20and%20Their%20Automation.md), which also lists what is not automated and why; the steps of the cases of the onboarding wizard (ACC-SGN-06 to ACC-SGN-13) are in section 6 of the plan [2026-11-15 Onboarding Wizard with EU Hosting, Security and the Exhibition](../ui.admin/specs/2026-11-15%20Onboarding%20Wizard%20with%20EU%20Hosting,%20Security%20and%20the%20Exhibition.md), and the steps of joining and leaving the exhibition and a project after onboarding (ORG-ORG-03, ORG-ORG-04 and ACC-MEM-05 to ACC-MEM-07) in section 5 of the plan [2026-11-22 Join or Leave the Exhibition After Onboarding](../ui.admin/specs/2026-11-22%20Join%20or%20Leave%20the%20Exhibition%20After%20Onboarding.md); the steps of MOD-TAB-03, NAV-MNU-05 and ORG-VEW-04, rewritten when Readers got Modeling read-only, and the exhibition's promise of ACC-SGN-10 are in section 7 of the plan [2026-11-22 Read-only Modeling for Readers](../ui.admin/specs/2026-11-22%20Read-only%20Modeling%20for%20Readers.md). How to run and write the tests: [automation-tests.md](automation-tests.md).
+The functional test cases of the admin UI in Testiny project `2SP` (id 1) and the automated test of each, in `src/Platform/UI.Admin.AutomationTests/src/Tests/`. Every case has type Functional, status Ready for Test and automation Automated. Each Testiny folder is a folder of `Tests/`, and each sub-folder is a test class. The case's steps are in Testiny and in the plan [2026-11-02 Initial Test Cases of the Admin UI and Their Automation](specs/2026-11-02%20Initial%20Test%20Cases%20of%20the%20Admin%20UI%20and%20Their%20Automation.md), which also lists what is not automated and why; the steps of the cases of the onboarding wizard (ACC-SGN-06 to ACC-SGN-13) are in section 6 of the plan [2026-11-15 Onboarding Wizard with EU Hosting, Security and the Exhibition](../ui.admin/specs/2026-11-15%20Onboarding%20Wizard%20with%20EU%20Hosting,%20Security%20and%20the%20Exhibition.md), and the steps of joining and leaving the exhibition and a project after onboarding (ORG-ORG-03, ORG-ORG-04 and ACC-MEM-05 to ACC-MEM-07) in section 5 of the plan [2026-11-22 Join or Leave the Exhibition After Onboarding](../ui.admin/specs/2026-11-22%20Join%20or%20Leave%20the%20Exhibition%20After%20Onboarding.md); the steps of MOD-TAB-03, NAV-MNU-05 and ORG-VEW-04, rewritten when Readers got Modeling read-only, and the exhibition's promise of ACC-SGN-10 are in section 7 of the plan [2026-11-22 Read-only Modeling for Readers](../ui.admin/specs/2026-11-22%20Read-only%20Modeling%20for%20Readers.md); the cases of the business or private person at sign-up and of the agreements (ACC-SGN-14 to ACC-SGN-17) follow the plan [2026-12-01 Business or Private Person at Sign-up](../Storyteller/specs/2026-12-01%20Business%20or%20Private%20Person%20at%20Sign-up.md), their steps in Testiny only. How to run and write the tests: [automation-tests.md](automation-tests.md).
 
 - **Reference**: `<section>-<sub-folder>-<n>`; it starts the Testiny precondition and the comment above the test.
 - **Priority**: Elementary (the section's PR-gate test, `[Elementary]`), High, Medium or Low.
@@ -18,11 +18,11 @@ The functional test cases of the admin UI in Testiny project `2SP` (id 1) and th
   - M: mock only (`[MockOnly]`).
   - P: in a disposable project (`[DisposableProject]`).
 
-245 cases:
+249 cases:
 
 | Section | Folder | Cases |
 |---|---|---|
-| [Access](#access) | `Tests/Access` | 43 |
+| [Access](#access) | `Tests/Access` | 47 |
 | [Organizations and Projects](#organizations-and-projects) | `Tests/Projects` | 12 |
 | [Navigation](#navigation) | `Tests/Navigation` | 23 |
 | [Annotations](#annotations) | `Tests/Annotations` | 34 |
@@ -52,8 +52,12 @@ The functional test cases of the admin UI in Testiny project `2SP` (id 1) and th
 | ACC-SGN-11 | 496 | A new user joins only the exhibition and creates an organization later | Medium | Any | M | `Onboarding_JoinOnlyExhibition_CreatesOrganizationLater` |
 | ACC-SGN-12 | 497 | Onboarding has no exhibition step when the deployment has none | Medium | Any | M | `Onboarding_NoExhibition_HasFourSteps` |
 | ACC-SGN-13 | 498 | Sign out on onboarding returns to the sign-in page | Low | Any | M | `Onboarding_SignOut_ReturnsToSignIn` |
+| ACC-SGN-14 | 515 | An account is asked once to accept new versions of the agreements, and the Account page lists every acceptance | Medium | Any | M | `Agreements_NewVersions_AskedOnceAndListed` |
+| ACC-SGN-15 | 516 | The wizard ends only with the answer to how the person signs up and the age confirmed | Medium | Any | M | `Onboarding_WithoutSignUpAnswers_EndsNothing` |
+| ACC-SGN-16 | 517 | A new user signs up as a private person, with the Customer License Agreement and the Privacy Policy and without the Data Processing Agreement | Medium | Any | M | `Onboarding_PrivatePerson_AcceptsLicenseWithoutDataProcessing` |
+| ACC-SGN-17 | 518 | A private person switches to business on the Account page, and a business account can't switch back | Medium | Any | M | `Account_PrivatePerson_SwitchesToBusiness` |
 
-The cases of the onboarding wizard (ACC-SGN-06 to ACC-SGN-13) are in the class's second file, `SignInTests.Onboarding.cs`.
+The cases of the onboarding wizard (ACC-SGN-06 to ACC-SGN-13, and ACC-SGN-15 and ACC-SGN-16 of its question how the person signs up) are in the class's second file, `SignInTests.Onboarding.cs`; the cases of the agreements (ACC-SGN-14, the question of new versions, and ACC-SGN-17, the switch of a private person to business on the Account page) in its third, `SignInTests.Agreements.cs`.
 
 ### Members (`MemberTests`)
 
