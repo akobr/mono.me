@@ -1,6 +1,8 @@
 using System.Net;
+using System.Text.Json;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Api.Agreements;
 using _42.Platform.Storyteller.Api.Exhibitions;
 using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.OpenApi;
@@ -39,6 +41,8 @@ public class ExhibitionHttp
     private readonly IUserProfileResolver? _profileResolver;
     private readonly ExhibitionOptions _options;
     private readonly UserAuthenticationOptions _authOptions;
+    private readonly IOptionsMonitor<AgreementsOptions>? _agreementsOptions;
+    private readonly JsonSerializerOptions _bodyJsonOptions;
     private readonly ILogger<ExhibitionHttp> _logger;
 
     public ExhibitionHttp(
@@ -46,17 +50,24 @@ public class ExhibitionHttp
         ILogger<ExhibitionHttp> logger,
         IUserProfileResolver? profileResolver = null,
         IOptions<ExhibitionOptions>? exhibitionOptions = null,
-        IOptions<UserAuthenticationOptions>? authOptions = null)
+        IOptions<UserAuthenticationOptions>? authOptions = null,
+        IOptionsMonitor<AgreementsOptions>? agreementsOptions = null,
+        IOptions<JsonOptions>? jsonOptions = null)
     {
         _accessService = accessService;
         _logger = logger;
         _profileResolver = profileResolver;
         _options = exhibitionOptions?.Value ?? new ExhibitionOptions();
         _authOptions = authOptions?.Value ?? new UserAuthenticationOptions();
+        _agreementsOptions = agreementsOptions;
+        _bodyJsonOptions = jsonOptions?.Value.JsonSerializerOptions ?? new JsonOptions().JsonSerializerOptions;
     }
 
     // The wait before the join is tried again; the tests replace it.
     internal Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
+
+    // The agreements of the deployment (section Legal), read per request.
+    private AgreementsOptions Agreements => _agreementsOptions?.CurrentValue ?? new AgreementsOptions();
 
     [Function(nameof(GetExhibition))]
     [OpenApiOperation(Definitions.RouteIds.Access.GetExhibition, Definitions.Tags.Access, Description = "The exhibition: the demo project of the deployment, which the caller may join as a Reader. Its view is default. Works before the account exists.")]
@@ -80,12 +91,14 @@ public class ExhibitionHttp
     }
 
     [Function(nameof(JoinExhibition))]
-    [OpenApiOperation(Definitions.RouteIds.Access.JoinExhibition, Definitions.Tags.Access, Description = "Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. No request body.")]
+    [OpenApiOperation(Definitions.RouteIds.Access.JoinExhibition, Definitions.Tags.Access, Description = "Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. The optional body names the versions of the agreements the client showed; they count only when the join creates the account, which accepts them.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
+    [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(Models.AgreementVersions), Description = "The versions of the agreements the client showed (GET v1/access/agreements); needed when the join creates the account in a deployment that asks for the agreements.", Required = false)]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(Account), Description = "The account of the signed-in user, with the membership of the exhibition project.")]
+    [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The body is not the versions of the agreements.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.NotFound, Description = "The deployment has no exhibition.")]
-    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The members of the exhibition project changed concurrently too many times (Conflict); try again.")]
+    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The join would create the account, and the versions of the agreements are not the current ones or one is missing (AgreementVersionsOutdated): the message names the current ones; or the members of the exhibition project changed concurrently too many times (Conflict), try again.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorizedUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
@@ -101,11 +114,20 @@ public class ExhibitionHttp
             return new NotFoundResult();
         }
 
+        // Optional: the versions of the agreements, for a join that creates the account. A body that is there must be
+        // them, also for an account that exists.
+        var (versions, invalidBody) = await request.ReadJsonBodyAsync<Models.AgreementVersions>(_bodyJsonOptions, "the versions of the agreements", RequestBodyLimits.Control);
+
+        if (invalidBody is not null)
+        {
+            return invalidBody;
+        }
+
         // The id a registration uses, as PostAccount and the acceptance of an invitation. The account and the membership
         // are two writes: a join that fails after its account was created leaves an account without memberships, and a
         // second call joins and creates nothing.
         var accountId = request.GetRegistrationAccountId(_authOptions.Provider);
-        await EnsureAccountAsync(request, accountId);
+        await EnsureAccountAsync(request, accountId, versions);
         await JoinAsync(accountId, request.GetAccessCaller(), request.FunctionContext.CancellationToken);
 
         // The account with the membership.
@@ -160,19 +182,26 @@ public class ExhibitionHttp
 
     // A caller without an account gets one without an organization, with the names of the token. A token without the
     // names is 401, as for PostAccount, and nothing is created: an account with empty names would be a blank row of
-    // the member list.
-    private async Task EnsureAccountAsync(HttpRequestData request, string accountId)
+    // the member list. An account that exists accepts nothing by joining, whatever the body says.
+    private async Task EnsureAccountAsync(HttpRequestData request, string accountId, Models.AgreementVersions? versions)
     {
         if (await _accessService.GetAccountAsync(accountId) is not null)
         {
             return;
         }
 
+        // The creation accepts the agreements: only the current ones. Checked before the create and outside its catch,
+        // so a concurrent create of the caller can't swallow the refusal.
+        var agreements = Agreements;
+        var agreement = agreements.IsConfigured
+            ? AgreementVersionsCheck.Accept(agreements, versions?.CustomerLicenseVersion, versions?.DataProcessingVersion, AgreementAcceptancePaths.Exhibition)
+            : null;
+
         var (userName, name) = await request.GetIdentityProfileAsync(_profileResolver);
 
         try
         {
-            await _accessService.CreateAccountAsync(new AccountCreate { IdentityId = accountId, UserName = userName, Name = name }, request.GetAccessCaller());
+            await _accessService.CreateAccountAsync(new AccountCreate { IdentityId = accountId, UserName = userName, Name = name, Agreement = agreement }, request.GetAccessCaller());
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

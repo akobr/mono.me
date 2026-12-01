@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using _42.Platform.Storyteller;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Api;
+using _42.Platform.Storyteller.Api.Agreements;
 using _42.Platform.Storyteller.Api.ConditionalReads;
 using _42.Platform.Storyteller.Api.ErrorHandling;
 using _42.Platform.Storyteller.Api.ErrorReporting;
@@ -127,6 +128,11 @@ var host = new HostBuilder()
         // The exhibition, the demo project a newcomer may join as a Reader (v1/access/exhibition): Exhibition:Organization,
         // Exhibition:Project and Exhibition:Owner, all three or none.
         services.AddExhibition(context.Configuration);
+
+        // The agreements a user accepts with the account (v1/access/agreements): Legal:CustomerLicenseVersion,
+        // Legal:CustomerLicenseUrl, Legal:DataProcessingVersion and Legal:DataProcessingUrl, all four or none, and the
+        // optional effective dates.
+        services.AddAgreements(context.Configuration);
 
         // Key/value secrets: the Standard level wraps its data keys in the vault AzureKeyVaults:{KeyValues:Protection:Standard:VaultName};
         // without that vault only public pairs can be written.

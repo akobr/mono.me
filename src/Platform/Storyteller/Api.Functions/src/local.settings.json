@@ -17,7 +17,11 @@
     "MachineAuth:CertificateHeaderName": "X-ARR-ClientCert",
     "MachineAuth:IsCertificateHeaderFromClientAllowed": true,
     "MachineAuth:TrustDomain": "2s.platform",
-    "MachineAuth:Authority:Kind": "Cosmos"
+    "MachineAuth:Authority:Kind": "Cosmos",
+    "Legal:CustomerLicenseVersion": "0.1",
+    "Legal:CustomerLicenseUrl": "https://42for.software/legal/customer-license-agreement",
+    "Legal:DataProcessingVersion": "0.1",
+    "Legal:DataProcessingUrl": "https://42for.software/legal/data-processing-agreement"
   },
   "Host": {
     "LocalHttpPort": 7071,

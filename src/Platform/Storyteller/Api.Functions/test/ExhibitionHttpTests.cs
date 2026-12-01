@@ -2,7 +2,9 @@ using System.Security.Claims;
 
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Api.Agreements;
 using _42.Platform.Storyteller.Api.Exhibitions;
+using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Api.V1;
 
@@ -447,20 +449,176 @@ public class ExhibitionHttpTests
         access.Points[ProjectKey].AccessMap.Keys.ShouldBe([OwnerId]);
     }
 
+    // A join that creates the account accepts the agreements of a deployment that asks for them: the current versions
+    // go to the service with the path Exhibition and the configured dates, in the same order of calls.
+    [Fact]
+    public async Task JoinExhibition_WithAgreements_UserWithoutAnAccount_CreatesItWithTheCurrentVersions()
+    {
+        var access = new RecordingAccess();
+        access.AddProject();
+        var http = Http(access, agreements: AgreementsSettings.Monitor(AgreementsSettings.Options("2026-12-30")));
+
+        var result = await http.JoinExhibition(TestRequests.User("POST", AgreementsSettings.CurrentVersionsBody()));
+
+        result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<Account>().AccessMap[ProjectKey].ShouldBe(AccountRole.Reader);
+        access.Created.ShouldBe(new AccountCreate
+        {
+            IdentityId = UserId,
+            UserName = "ada@example.com",
+            Name = "Ada",
+            Agreement = new AgreementAcceptanceCreate
+            {
+                CustomerLicenseVersion = AgreementsSettings.CustomerLicenseVersion,
+                DataProcessingVersion = AgreementsSettings.DataProcessingVersion,
+                Path = AgreementAcceptancePaths.Exhibition,
+                CustomerLicenseEffectiveFrom = new DateOnly(2026, 12, 30),
+            },
+        });
+        access.Calls.ShouldBe(
+        [
+            $"point:{ProjectKey}",
+            $"account:{UserId}",
+            $"create:{UserId}",
+            $"join:{ProjectKey}:{UserId}:Reader",
+            $"account:{UserId}",
+        ]);
+    }
+
+    // Missing versions are outdated versions: the join that would create the account is refused before the create, with
+    // its own code, so the retry of the join never tries it again; nothing is created or joined.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{}")]
+    [InlineData("null")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3"}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.1","DataProcessingVersion":"0.1"}""")]
+    public async Task JoinExhibition_WithAgreements_UserWithoutAnAccountAndOutdatedVersions_IsRefusedBeforeTheCreate(string? body)
+    {
+        var access = new RecordingAccess();
+        access.AddProject();
+        var delays = new List<TimeSpan>();
+        var http = Http(access, delays: delays, agreements: AgreementsSettings.Monitor());
+
+        var exception = await Should.ThrowAsync<ConflictException>(() => http.JoinExhibition(TestRequests.User("POST", body)));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.AgreementVersionsOutdated);
+        exception.Message.ShouldContain("the Customer License Agreement 0.3 and the Data Processing Agreement 0.2", Case.Sensitive);
+        access.Calls.ShouldBe([$"point:{ProjectKey}", $"account:{UserId}"]);
+        access.Created.ShouldBeNull();
+        access.Accounts.ShouldBeEmpty();
+        access.Points[ProjectKey].AccessMap.Keys.ShouldBe([OwnerId]);
+        delays.ShouldBeEmpty();
+    }
+
+    // The check comes before the names are read: an outdated client learns the current versions, not a 401.
+    [Fact]
+    public async Task JoinExhibition_WithAgreements_TokenWithoutNamesAndNoVersions_IsAgreementVersionsOutdated()
+    {
+        var access = new RecordingAccess();
+        access.AddProject();
+        var http = Http(access, agreements: AgreementsSettings.Monitor());
+
+        (await Should.ThrowAsync<ConflictException>(() => http.JoinExhibition(UserWithoutNames()))).ErrorCode.ShouldBe(ErrorCodes.AgreementVersionsOutdated);
+        access.Calls.ShouldBe([$"point:{ProjectKey}", $"account:{UserId}"]);
+    }
+
+    // An account that exists accepts nothing by joining: it joins as before, whatever the body says.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{}")]
+    [InlineData("""{"CustomerLicenseVersion":"0.1","DataProcessingVersion":"0.1"}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2"}""")]
+    public async Task JoinExhibition_WithAgreements_UserWithAnAccount_JoinsWhateverTheVersions(string? body)
+    {
+        var access = new RecordingAccess();
+        access.AddProject();
+        access.AddAccount(UserId);
+        var http = Http(access, agreements: AgreementsSettings.Monitor());
+
+        var result = await http.JoinExhibition(TestRequests.User("POST", body));
+
+        result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<Account>().AccessMap[ProjectKey].ShouldBe(AccountRole.Reader);
+        access.Created.ShouldBeNull();
+        access.Calls.ShouldBe(
+        [
+            $"point:{ProjectKey}",
+            $"account:{UserId}",
+            $"join:{ProjectKey}:{UserId}:Reader",
+            $"account:{UserId}",
+        ]);
+    }
+
+    // A deployment that asks for no agreements creates as before and records nothing, whatever versions are sent.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("""{"CustomerLicenseVersion":"0.1"}""")]
+    public async Task JoinExhibition_WithoutAgreements_UserWithoutAnAccount_CreatesItWithoutAnAcceptance(string? body)
+    {
+        var access = new RecordingAccess();
+        access.AddProject();
+        var http = Http(access, agreements: AgreementsSettings.Monitor(new AgreementsOptions()));
+
+        var result = await http.JoinExhibition(TestRequests.User("POST", body));
+
+        result.ShouldBeOfType<OkObjectResult>();
+        access.Created.ShouldBe(new AccountCreate { IdentityId = UserId, UserName = "ada@example.com", Name = "Ada" });
+    }
+
+    // A body that is there must be the versions, also for an account that exists; nothing is read but the exhibition.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task JoinExhibition_BodyThatIsNotTheVersions_IsBadRequest(bool withAgreements, bool hasAccount)
+    {
+        var access = new RecordingAccess();
+        access.AddProject();
+
+        if (hasAccount)
+        {
+            access.AddAccount(UserId);
+        }
+
+        var http = Http(access, agreements: withAgreements ? AgreementsSettings.Monitor() : null);
+
+        var result = await http.JoinExhibition(TestRequests.User("POST", "[1, 2]"));
+
+        var error = result.ShouldBeOfType<BadRequestObjectResult>().Value.ShouldBeOfType<ErrorResponse>();
+        error.Message.ShouldBe("The request body is not the versions of the agreements (at $).");
+        access.Calls.ShouldBe([$"point:{ProjectKey}"]);
+        access.Created.ShouldBeNull();
+    }
+
+    // A deployment without an exhibition answers 404 before the body is read.
+    [Fact]
+    public async Task JoinExhibition_WithoutTheSettingsAndABodyThatIsNotTheVersions_IsNotFound()
+    {
+        var access = new RecordingAccess();
+        var http = new ExhibitionHttp(access, new CapturingLogger<ExhibitionHttp>(), agreementsOptions: AgreementsSettings.Monitor());
+
+        (await http.JoinExhibition(TestRequests.User("POST", "[1, 2]"))).ShouldBeOfType<NotFoundResult>();
+
+        access.Calls.ShouldBeEmpty();
+    }
+
     // The handler of a deployment with an exhibition, under the provider; AuthKit keys accounts by the sub as it is.
-    // The wait before another attempt of the join is recorded and skipped, unless the test gives its own.
+    // The wait before another attempt of the join is recorded and skipped, unless the test gives its own. With
+    // agreements, the deployment asks for them (section Legal).
     private static ExhibitionHttp Http(
         RecordingAccess access,
         CapturingLogger<ExhibitionHttp>? logger = null,
         IdentityProviderKind provider = IdentityProviderKind.AuthKit,
         List<TimeSpan>? delays = null,
-        Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<TimeSpan, CancellationToken, Task>? delay = null,
+        IOptionsMonitor<AgreementsOptions>? agreements = null)
     {
         return new ExhibitionHttp(
             access,
             logger ?? new CapturingLogger<ExhibitionHttp>(),
             exhibitionOptions: ExhibitionSettings(),
-            authOptions: Options.Create(new UserAuthenticationOptions { Provider = provider }))
+            authOptions: Options.Create(new UserAuthenticationOptions { Provider = provider }),
+            agreementsOptions: agreements,
+            jsonOptions: FunctionTestDoubles.ApiJsonOptions)
         {
             Delay = delay ?? ((wait, _) =>
             {

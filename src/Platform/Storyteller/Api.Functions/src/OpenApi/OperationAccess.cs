@@ -11,6 +11,8 @@ internal static class OperationAccess
     [
         Definitions.RouteIds.Access.GetAccount,
         Definitions.RouteIds.Access.CreateAccount,
+        Definitions.RouteIds.Access.GetAgreements,
+        Definitions.RouteIds.Access.AcceptAgreements,
         Definitions.RouteIds.Access.GetAccessPoints,
         Definitions.RouteIds.Access.GetAccessPoint,
         Definitions.RouteIds.Access.UpdateAccessPoint,

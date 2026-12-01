@@ -79,6 +79,20 @@ The **hash** goes to the API, the **secret itself** to the MCP server. Giving th
 
 **Sentry**: `local.settings.json` sets `Sentry:Dsn` to the project `2s-api`, so local runs and Aspire report their errors under the environment `development`; a user secret `Sentry:Dsn` set to an empty value turns it off; [error reporting](Storyteller/error-reporting.md) describes what an event carries.
 
+### The agreements
+
+`local.settings.json` sets the [agreements](Storyteller/access.md#agreements) of the deployment: version `0.1` of the Customer License Agreement and of the Data Processing Agreement, with their URLs on 42for.software, the versions the onboarding of the admin UI shows. So local runs and Aspire ask for them as production does: creating an organization or joining the exhibition needs the current versions (`409 AgreementVersionsOutdated` otherwise), and an account that has not accepted them is asked once by the admin UI.
+
+To try a new version, set it as a user secret and restart the API; every account is asked again at its next sign-in:
+
+```sh
+cd src/Platform/Storyteller/Api.Functions/src
+dotnet user-secrets set "Legal:CustomerLicenseVersion" "0.2"
+dotnet user-secrets set "Legal:CustomerLicenseEffectiveFrom" "2027-01-01"
+```
+
+To run without agreements, as a self-hosted deployment does, set `Legal:CustomerLicenseVersion`, `Legal:CustomerLicenseUrl`, `Legal:DataProcessingVersion` and `Legal:DataProcessingUrl` to empty values as user secrets. One to three of the four, a date without them, or a value out of its format stop the API at its start.
+
 ## 5. MCP server settings
 
 `src/Platform/Storyteller/Mcp/src/appsettings.Development.json` (tracked, so keep secrets out of it), or the same keys as user secrets of the MCP server:

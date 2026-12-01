@@ -73,6 +73,24 @@ param exhibitionProject string = ''
 @description('The id of the account that owns the exhibition project: the --owner of its seed.')
 param exhibitionOwner string = ''
 
+@description('The current version of the Customer License Agreement, as the published document names it (runbook, "Publishing a new version of an agreement"). legalCustomerLicenseVersion, legalCustomerLicenseUrl, legalDataProcessingVersion and legalDataProcessingUrl are set together or not at all: a part of them fails the deployment, and without them the four Legal__ settings are left out and the API asks for no agreements.')
+param legalCustomerLicenseVersion string = ''
+
+@description('Where the clients link the Customer License Agreement: an absolute https URL.')
+param legalCustomerLicenseUrl string = ''
+
+@description('Optional, yyyy-MM-dd: from when this version of the Customer License Agreement applies, kept with the notices to the Owners. Only with the four: a date alone fails the deployment.')
+param legalCustomerLicenseEffectiveFrom string = ''
+
+@description('The current version of the Data Processing Agreement.')
+param legalDataProcessingVersion string = ''
+
+@description('Where the clients link the Data Processing Agreement: an absolute https URL.')
+param legalDataProcessingUrl string = ''
+
+@description('Optional, yyyy-MM-dd: from when this version of the Data Processing Agreement applies. Only with the four: a date alone fails the deployment.')
+param legalDataProcessingEffectiveFrom string = ''
+
 @description('Auth__StepUp__Enabled: whether secrets, roles and machine credentials need a recent sign-in of users. Empty leaves the setting out, and the API decides (on under AuthKit); \'false\' is the escape hatch when a client cannot satisfy the step-up.')
 @allowed([
   ''
@@ -238,6 +256,17 @@ var mcpTrustedClientIdsChecked = mcpEnabled && hasBlankEntry(mcpTrustedClientIds
 var mcpDeniedClientIdsChecked = mcpEnabled && hasBlankEntry(mcpDeniedClientIds)
   ? fail('mcpDeniedClientIds entries must not be blank with mcpEnabled: the API would not start.')
   : mcpDeniedClientIds
+
+// The agreements: the two versions and the two URLs together or none, and an effective date only with them, as the API
+// checks at its start. A part of them fails the deployment before anything is written: the module would leave all of
+// them out, and new accounts would be created without a record of what they accepted. The check rides on the version,
+// which the module always takes.
+var legalParameterCount = length(filter([legalCustomerLicenseVersion, legalCustomerLicenseUrl, legalDataProcessingVersion, legalDataProcessingUrl], value => !empty(value)))
+var legalCustomerLicenseVersionChecked = legalParameterCount > 0 && legalParameterCount < 4
+  ? fail('legalCustomerLicenseVersion, legalCustomerLicenseUrl, legalDataProcessingVersion and legalDataProcessingUrl are set together or not at all: the API would not start with a part of them.')
+  : legalParameterCount == 0 && (!empty(legalCustomerLicenseEffectiveFrom) || !empty(legalDataProcessingEffectiveFrom))
+      ? fail('legalCustomerLicenseEffectiveFrom and legalDataProcessingEffectiveFrom need legalCustomerLicenseVersion, legalCustomerLicenseUrl, legalDataProcessingVersion and legalDataProcessingUrl: the API would not start with a date alone.')
+      : legalCustomerLicenseVersion
 
 func hasBlankEntry(values string[]) bool => !empty(filter(values, value => empty(trim(value))))
 
@@ -485,6 +514,12 @@ module functions 'modules/functions.bicep' = {
     exhibitionOrganization: exhibitionOrganization
     exhibitionProject: exhibitionProject
     exhibitionOwner: exhibitionOwner
+    legalCustomerLicenseVersion: legalCustomerLicenseVersionChecked
+    legalCustomerLicenseUrl: legalCustomerLicenseUrl
+    legalCustomerLicenseEffectiveFrom: legalCustomerLicenseEffectiveFrom
+    legalDataProcessingVersion: legalDataProcessingVersion
+    legalDataProcessingUrl: legalDataProcessingUrl
+    legalDataProcessingEffectiveFrom: legalDataProcessingEffectiveFrom
     stepUpEnabled: stepUpEnabled
     stepUpMaxAgeSeconds: stepUpMaxAgeSeconds
     disabledCredentialKinds: disabledCredentialKinds
