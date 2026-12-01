@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <AssemblyName>42.Platform.Exhibition.Director</AssemblyName>
+    <RootNamespace>_42.Platform.Exhibition.Director</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!--
+    The container image, built by the SDK without a Dockerfile (dotnet publish -t:PublishContainer): ASP.NET Core's
+    chiseled Ubuntu image, no shell, the non-root user app, port 8080. No ICU or tzdata, which InvariantGlobalization and
+    the service do without. The registry (ghcr.io) and the tags (the commit) come from Platform.Exhibition.yml.
+  -->
+  <PropertyGroup>
+    <ContainerRepository>akobr/2s-exhibition-director</ContainerRepository>
+    <ContainerFamily>noble-chiseled</ContainerFamily>
+    <ContainerDescription>The Director of the 2S Platform exhibition: it plays one scenario at a time on the stage and puts it back.</ContainerDescription>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The package on ghcr.io belongs to the repository (RepositoryUrl of Directory.Build.props is a folder URL). -->
+    <ContainerLabel Include="org.opencontainers.image.source" Value="https://github.com/akobr/mono.me" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="42.Platform.Exhibition.Director.UnitTests" />
+  </ItemGroup>
+
+  <!--
+    The catalog is part of the assembly: every *.json of Scenarios\ (the scenarios, _baseline.json and _order.json),
+    by its file name. The Web SDK would publish the files as content beside the service instead.
+  -->
+  <ItemGroup>
+    <Content Remove="Scenarios\**" />
+    <EmbeddedResource Include="Scenarios\*.json" LogicalName="Scenarios/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="Microsoft.IdentityModel.Protocols" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Shared\src\Shared.csproj" />
+    <ProjectReference Include="..\..\..\Storyteller\Sdk.NSwag\src\Sdk.NSwag.csproj" />
+  </ItemGroup>
+
+</Project>
