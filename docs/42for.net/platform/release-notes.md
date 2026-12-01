@@ -29,7 +29,7 @@ The app shows its version in the lower left corner, at the bottom of the sidebar
 
 - Configurations with the own and the effective document, the composition that shows where every value comes from, bindings, versions, differences and restore.
 - Modeling: templates per annotation type and JSON schemas, read-only for Readers.
-- Compare and copy annotations and configurations between views, and compare two whole views.
+- Compare the effective configuration of a key in two views, and compare and copy a selection of annotations and configurations to another view.
 - Export and import of a view as a zip, also as a git repository with every version as a commit.
 
 **Values, people and machines**

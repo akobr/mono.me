@@ -478,6 +478,12 @@ Every date in the UI has the same format: `yyyy-mm-dd` (`2026-10-13`) until an A
 
 New credentials (API keys, certificates with their password, client secrets) are shown **once**. The dialog stays open until you confirm that you stored them. Copies to the clipboard are announced, and the UI never keeps the credentials. Federated machines have no credentials, so their setup dialog closes like any other and can be opened again from the machine detail.
 
+## Version and what's new
+
+On the hosted platform, the lower left corner of the sidebar shows the version of the app, such as `v0.1.0`; in the collapsed sidebar it is an icon. Click it to see what is new in that version, the day it was released and its build, with a link to the [release notes](release-notes) of every version. **What's new** in the command palette and in the menu of your account opens the same summary, also on a phone. An environment other than production shows its name there instead, such as `local`.
+
+The app keeps running the version it loaded, so a tab that stays open learns when a newer version is released: a message says so, and **Reload** in the message, at the bottom of the sidebar or in the command palette loads it. If you have unsaved changes, the browser asks first. A page that the open tab had not loaded yet can be gone after a release; the app then opens that page from the newer version instead of failing.
+
 ## Keyboard
 
 | Keys | Action |

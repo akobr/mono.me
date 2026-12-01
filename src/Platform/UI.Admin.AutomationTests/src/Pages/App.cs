@@ -75,7 +75,7 @@ public sealed partial class App
 
     public ILocator CommandInput => CommandPalette.GetByPlaceholder("Search annotations, pages, projects and actions…");
 
-    // The open user menu: Account, Organizations, Keyboard shortcuts and Sign out.
+    // The open user menu: Account, Organizations, Keyboard shortcuts, What's new and Sign out.
     public ILocator UserMenuList => Page.GetByRole(AriaRole.Menu);
 
     // The toaster (bottom right). While a modal is open the rest of the page is aria-hidden, so the region is found

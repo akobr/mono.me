@@ -13,6 +13,8 @@ on:
       - src/Platform/Storyteller/DbCreator/src/data-sets/showcase/**
       # the catalog of project settings, which the UI's colors, icons and date formats must equal (test/unit/utils/project-settings-catalog.test.ts)
       - src/Platform/Storyteller/conformance/project-settings.json
+      # the release notes on 42for.net, which must have a section for the version of the UI (test/unit/utils/release-notes.test.ts)
+      - docs/42for.net/platform/release-notes.md
       - .github/workflows/Platform.UI.Admin.yml
   pull_request:
     branches:
@@ -24,6 +26,8 @@ on:
       - src/Platform/Storyteller/DbCreator/src/data-sets/showcase/**
       # the catalog of project settings, which the UI's colors, icons and date formats must equal (test/unit/utils/project-settings-catalog.test.ts)
       - src/Platform/Storyteller/conformance/project-settings.json
+      # the release notes on 42for.net, which must have a section for the version of the UI (test/unit/utils/release-notes.test.ts)
+      - docs/42for.net/platform/release-notes.md
       - .github/workflows/Platform.UI.Admin.yml
 
 concurrency:
