@@ -5,10 +5,12 @@ using static Microsoft.Playwright.Assertions;
 namespace _42.Platform.UI.Admin.AutomationTests.Pages;
 
 // The one-time question of the agreements (424-279): a modal over the shell of any page, for an account that has not
-// accepted the current versions of the Customer License Agreement and the Data Processing Agreement. "Accept the
-// agreements" asks an account that accepted nothing (created before the record, or through an invitation), "Our
-// agreements changed" one that accepted earlier versions. It lists both documents with their links and versions and
-// can't be dismissed: no Close, and Escape does nothing; "Accept and continue" or "Sign out". The app loads the account
+// accepted the current versions of its capacity (424-357): the Customer License Agreement and the Data Processing
+// Agreement for a business, the CLA alone for a private person. An account that accepted nothing (created before the
+// record, or through an invitation, as the pool users from DbCreator) is a business. "Accept the agreements" asks an
+// account that accepted nothing, "Our agreements changed" one that accepted earlier versions. It lists the documents
+// with their links and versions (for a private person the Privacy Policy as a link without a version) and can't be
+// dismissed: no Close, and Escape does nothing; "Accept and continue" or "Sign out". The app loads the account
 // and the agreements before its first page renders, so the question shows together with the shell. While it is open
 // the rest of the page is aria-hidden: the user menu is not found by its role until it closes.
 public sealed partial class AgreementsDialog(App app)
@@ -28,7 +30,7 @@ public sealed partial class AgreementsDialog(App app)
     // message, or "The agreements changed again while this question was open" with the new versions in the list.
     public ILocator FailureAlert => Root.GetByRole(AriaRole.Alert).First;
 
-    // A document's link by its name: "Customer License Agreement" or "Data Processing Agreement".
+    // A document's link by its name: "Customer License Agreement", "Data Processing Agreement" or "Privacy Policy".
     public ILocator Document(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);

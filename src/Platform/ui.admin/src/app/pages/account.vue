@@ -1,10 +1,19 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { useColorMode } from '@vueuse/core'
+import { acceptAgreements, isAgreementVersionsOutdated } from '@42for.net/2splatform.sdk'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useSessionStore } from '@/stores/session'
-import { acceptanceLines, agreementsCardTexts } from '@/utils/agreements'
+import {
+  acceptanceLines,
+  acceptanceRequestOf,
+  agreementDocuments,
+  agreementsCardTexts,
+  signedUpLine,
+  switchToBusinessTexts as switchTexts,
+} from '@/utils/agreements'
 import { dateFormatItems, isDateFormat } from '@/utils/dates'
+import { errorMessage } from '@/utils/errors'
 import { groupMemberships } from '@/utils/memberships'
 import { resolveTypeAppearances, type TypeAppearances } from '@/utils/type-appearance'
 
@@ -30,6 +39,57 @@ const memberships = computed(() =>
 // asks for agreements and the account has none yet.
 const acceptances = computed(() => (session.account?.Agreements ?? []).toReversed().map(acceptanceLines))
 const showAgreements = computed(() => acceptances.value.length > 0 || session.agreementsStatus === 'ready')
+
+// How the account signed up (424-357). A private person may switch to business while the deployment asks for
+// agreements, by accepting the DPA too; a business account changes back only through the operator of the platform.
+const signedUp = computed(() => signedUpLine(session.account))
+const signedUpAs = computed(() => session.account?.SignedUpAs)
+const canSwitch = computed(() => signedUpAs.value === 'Consumer' && !!session.agreements)
+const switchOpen = ref(false)
+const switching = ref(false)
+const switchFailure = shallowRef<unknown>()
+/** The API refused the versions shown: newer ones came out while the confirmation was open. */
+const switchChanged = ref(false)
+const businessDocuments = computed(() => agreementDocuments(session.agreements, 'Business'))
+const toast = useToast()
+
+function openSwitch() {
+  switchFailure.value = undefined
+  switchChanged.value = false
+  switchOpen.value = true
+}
+
+async function switchToBusiness() {
+  const acceptance = acceptanceRequestOf(session.agreements, 'Business')
+  if (switching.value || !acceptance) {
+    return
+  }
+
+  switching.value = true
+  switchFailure.value = undefined
+  switchChanged.value = false
+  try {
+    // The account that comes back is a business customer's, with the acceptance of the switch.
+    session.setAccount(await acceptAgreements(acceptance))
+    switchOpen.value = false
+    toast.add({ title: switchTexts.done, color: 'success', icon: 'i-lucide-check' })
+  } catch (error) {
+    if (isAgreementVersionsOutdated(error)) {
+      // As the question of the agreements: the confirmation shows the new versions, and the person signs up again. A
+      // reload that fails keeps the versions shown, and says why.
+      await session.loadAgreements(true)
+      if (session.agreementsError === undefined) {
+        switchChanged.value = true
+      } else {
+        switchFailure.value = session.agreementsError
+      }
+    } else {
+      switchFailure.value = error
+    }
+  } finally {
+    switching.value = false
+  }
+}
 
 // Personal names, colors and icons of the annotation types (424-13), in every project. The account page has no
 // project, so the editor shows the built-in values under the empty fields.
@@ -126,6 +186,7 @@ const densities = [
         <UCard v-if="showAgreements" :ui="{ body: 'p-0 sm:p-0' }">
           <template #header>
             <h2 class="font-semibold">{{ agreementsCardTexts.heading }}</h2>
+            <p v-if="signedUp" class="mt-1 text-sm text-muted">{{ signedUp }}</p>
           </template>
           <ul class="divide-y divide-default">
             <li v-for="(acceptance, index) in acceptances" :key="index" class="space-y-0.5 px-4 py-2.5 text-sm">
@@ -136,7 +197,63 @@ const densities = [
               {{ agreementsCardTexts.none }}
             </li>
           </ul>
+          <template v-if="canSwitch || signedUpAs === 'Business'" #footer>
+            <div v-if="canSwitch" class="flex justify-end">
+              <UButton
+                :label="agreementsCardTexts.switchToBusiness"
+                icon="i-lucide-briefcase"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                @click="openSwitch"
+              />
+            </div>
+            <p v-else class="text-sm text-muted">{{ agreementsCardTexts.toPrivatePerson }}</p>
+          </template>
         </UCard>
+
+        <ConfirmDialog
+          v-model:open="switchOpen"
+          :title="switchTexts.title"
+          :description="switchTexts.description"
+          :confirm-label="switchTexts.confirm"
+          color="primary"
+          :loading="switching"
+          @confirm="switchToBusiness"
+        >
+          <div class="space-y-4">
+            <ul class="space-y-2">
+              <li
+                v-for="document in businessDocuments"
+                :key="document.label"
+                class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm"
+              >
+                <a :href="document.url" target="_blank" rel="noopener" class="text-primary underline">{{
+                  document.label
+                }}</a>
+                <span v-if="document.line" class="text-muted">{{ document.line }}</span>
+              </li>
+            </ul>
+            <p class="text-sm text-muted">{{ switchTexts.final }}</p>
+            <UAlert
+              v-if="switchChanged"
+              role="alert"
+              color="warning"
+              variant="subtle"
+              icon="i-lucide-circle-alert"
+              :description="switchTexts.changedAgain"
+            />
+            <UAlert
+              v-if="switchFailure !== undefined"
+              role="alert"
+              color="error"
+              variant="subtle"
+              icon="i-lucide-circle-alert"
+              :title="switchTexts.failed"
+              :description="errorMessage(switchFailure)"
+            />
+          </div>
+        </ConfirmDialog>
 
         <UCard>
           <template #header>

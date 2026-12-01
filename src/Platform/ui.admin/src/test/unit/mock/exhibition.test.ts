@@ -26,7 +26,7 @@ import {
   type MockDb,
   type MockScenario,
 } from '@/mock/db'
-import { versionsOf } from '@/utils/agreements'
+import { signUpRequestOf } from '@/utils/agreements'
 import { groupMemberships } from '@/utils/memberships'
 
 // The exhibition of the mock API (424-267, spec section 4): the demo project of the legacy datasets, GET
@@ -42,8 +42,8 @@ const projectKey = 'exhibition.exhibition'
 const grace = 'user_01MOCKGRACE'
 const seeded = createSeed('default').accessPoints
 const stored = () => sessionStorage.getItem(storageKey)
-/** A join that creates the account accepts the current agreements of the mock (424-279). */
-const agreed = versionsOf(mockAgreements())
+/** A join that creates the account accepts the current agreements of the mock (424-279), here as a business (424-357). */
+const agreed = signUpRequestOf(mockAgreements(), 'Business')
 
 /** Starts the scenario with changed data. */
 function start(scenario: MockScenario, change: (db: MockDb) => void) {
@@ -163,8 +163,11 @@ describe('POST /access/exhibition/join', () => {
           DataProcessingVersion: '0.1',
           AcceptedAt: expect.any(String),
           Path: 'Exhibition',
+          SignedUpAs: 'Business',
+          AgeConfirmed: true,
         },
       ],
+      SignedUpAs: 'Business',
     }
     expect(await joinExhibition(agreed)).toEqual(account)
 
