@@ -43,7 +43,7 @@ Cases per section:
 
 | Section | Folder | Cases |
 |---|---|---|
-| [Sign-in](#sign-in) | `Tests/SignIn` | 14 |
+| [Sign-in](#sign-in) | `Tests/SignIn` | 16 |
 | [Account and Access Points](#account-and-access-points) | `Tests/Account` | 37 |
 | [Machines](#machines) | `Tests/Machines` | 30 |
 | [Shared Certificates](#shared-certificates) | `Tests/SharedCertificates` | 6 |
@@ -53,7 +53,7 @@ Cases per section:
 | [Schemas](#schemas) | `Tests/Schemas` | 24 |
 | [Key-Values](#key-values) | `Tests/KeyValues` | 54 |
 | [Context and Errors](#context-and-errors) | `Tests/General` | 10 |
-| **Total** | | **269** |
+| **Total** | | **271** |
 
 ## Sign-in
 
@@ -97,11 +97,15 @@ Cases per section:
 | SGN-OUT-02 | 248 | `account logout` without a session or with machine credentials changes nothing and exits 0 | Low | Any | F, M | `logout` | `Logout_NoSessionOrMachine_NothingToDo` |
 | SGN-OUT-03 | 249 | `account register` for a registered user says so and exits 0; without a sign-in the API refuses it with exit 44 | Medium | Any | F | `register` | `Register_RegisteredOrSignedOut_Reports` |
 | SGN-OUT-04 | 250 | `account register` creates the account, the first project and the default project of a new user; on redirected input it stops at the prompt | Low | Any | F, T, X:Registration | `register` | `Register_NewUser_CreatesAccountAndProject` |
+| SGN-OUT-05 | 519 | `account register` as a private person names the Customer License Agreement and the Privacy Policy without the Data Processing Agreement | Low | Any | F, T, X:Registration | `register` | `Register_PrivatePerson_NamesLicenseAndPrivacyPolicy` |
+| SGN-OUT-06 | 520 | `account register` ends with exit 40 and creates nothing when the person is not at least 18 | Low | Any | F, T, X:Registration | `register` | `Register_UnderEighteen_EndsWithoutAccount` |
 
 - `SGN-OUT-01`: *Steps:* sign in as in SGN-DEV-01, `account logout`, then `story -p <org>.<project>`. *Expect:* "You have been logged out from account: `<name>`" and exit 0; the token store in `SFORM_HOME` is empty; the read goes without a token and fails with exit 44 and "You are not authorized to execute the command or you don't have access to requested resources."
 - `SGN-OUT-02`: *Steps:* `account logout` in an empty `SFORM_HOME`; then with machine variables. *Expect:* "No account is logged in this CLI instance."; then "sform uses the machine credentials in `STORYTELLER_…`. Nothing is stored, so there is nothing to log out; unset the variables to sign in as a user." Both exit 0.
 - `SGN-OUT-03`: *Steps:* sign in as in SGN-DEV-01, then `account register`; then `account register` in another, empty `SFORM_HOME`. *Expect:* "You are already registered as `<email>` #`<id>`" and exit 0, without a prompt; then the account call goes without a token: exit 44 and "You are not authorized to execute the command or you don't have access to requested resources."
 - `SGN-OUT-04`: *Pre:* an unregistered pool user, signed in. *Steps:* `account register` with input redirected; then `account register` in a terminal: on a target with agreements, answering "How do you sign up?" with "As a business (a company, a sole trader, or for my employer)" and "Are you at least 18 years old?" with yes; then the organization and project prompts with generated names. *Expect:* the first ends with exit 43 at the prompt and creates nothing; stderr has "! sform cannot ask for the organization and the project of the new account: the input is redirected." and "Run sform account register in a terminal." The second prints "Account `<email>` (`<name>`) has been created." and "Default project set to `<org>.<project>` with default view.", and the access section of `sform.settings.json` names the new project with the view `default`. On a target with agreements, the line "By creating the account, you accept the Customer License Agreement `<version>` (`<url>`) and the Data Processing Agreement `<version>` (`<url>`)." comes after the two answers and before the organization prompt.
+- `SGN-OUT-05`: *Pre:* a fresh `SFORM_HOME` of an unregistered pool user, signed in, on a target with agreements; nothing is created, so it can run again. *Steps:* `account register` in a terminal: answer "How do you sign up?" with "As a private person (for myself, outside any business)" (nothing is preselected: Down twice, then Enter) and "Are you at least 18 years old?" with `y`; then cancel the organization prompt with Ctrl+C; then `account`. *Expect:* "By creating the account, you accept the Customer License Agreement `<version>` (`<url>`).", then "The Privacy Policy says how we handle your personal data (`<url>`)." when the target names one, and no "Data Processing Agreement"; then the prompt "Name of your organization". Ctrl+C ends sform with exit 1 (Sharprompt ends the process; no "Total mayhem") without "has been created"; `account` still says "You account is not registered, to create a registration call sform account register command." and exits 43. On a target without agreements, neither question comes and the test skips.
+- `SGN-OUT-06`: *Pre:* a fresh `SFORM_HOME` of an unregistered pool user, signed in, on a target with agreements. *Steps:* `account register` in a terminal: answer "How do you sign up?" with "As a business (a company, a sole trader, or for my employer)" (Down, then Enter) and "Are you at least 18 years old?" with `n`; then `account`. *Expect:* "! You must be at least 18 to sign up." and exit 40, with no agreements line and no organization prompt; `account` still says the account is not registered and exits 43. On a target without agreements, neither question comes and the test skips.
 
 ## Account and Access Points
 
