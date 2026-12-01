@@ -81,7 +81,7 @@ The most useful knobs:
 | `Optional` | `STORYTELLER_OPTIONAL` | `false` | Start without the platform when it is **unreachable** and nothing is cached |
 | `CacheDirectory` | `STORYTELLER_CACHE_DIR` | none | Keeps the last applied document on disk |
 | `Placement` | – | `BeforeEnvironmentVariables` | `appsettings.json` < Storyteller < environment < command line. `Last` makes Storyteller win over everything |
-| `Startup` | – | `Blocking` | `Deferred` starts at once, from the cache or empty, and reads the platform when the host has started; no answer of the platform can stop your app |
+| `Startup` | – | `Blocking` | `Deferred` starts at once, from the cache or empty, reads the platform when the host has started and polls only after that; no answer of the platform can stop your app |
 | `Sections` | – | the whole document | Only these top-level members reach your configuration; the rest is left out, and its names are logged |
 | `GetEnvironmentVariable` | – | the environment | Where the `STORYTELLER_*` variables come from; answer `null` to turn one off |
 
@@ -95,7 +95,7 @@ The most useful knobs:
 | It is down at startup, no cache, not optional | Fails to start. On purpose. |
 | Wrong key, refused credential (`404`, `401`, `403`) | Fails to start, also when optional: that's a mistake to fix, not an outage to wait out |
 | A new document that doesn't bind to your options | Rolled back; the previous document stays |
-| Anything at all, with `Startup = Deferred` | Starts anyway, from the cache or empty, reads once the host has started, and reports failures in the status and the log |
+| Any answer of the platform, with `Startup = Deferred` | Starts anyway, from the cache or empty, reads once the host has started, and reports failures in the status and the log |
 
 ::: details Why doesn't `Optional` hide a wrong key?
 Because "the platform is unreachable" will fix itself, and "you typed the key wrong" will not. `Optional` is about reachability only, so a typo can't hide behind it.
