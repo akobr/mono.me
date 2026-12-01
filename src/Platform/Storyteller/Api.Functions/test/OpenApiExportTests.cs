@@ -33,6 +33,8 @@ public class OpenApiExportTests
     [
         Definitions.RouteIds.Access.GetAccount,
         Definitions.RouteIds.Access.CreateAccount,
+        Definitions.RouteIds.Access.GetAgreements,
+        Definitions.RouteIds.Access.AcceptAgreements,
         Definitions.RouteIds.Access.GetAccessPoints,
         Definitions.RouteIds.Access.GetAccessPoint,
         Definitions.RouteIds.Access.UpdateAccessPoint,
@@ -828,9 +830,11 @@ public class OpenApiExportTests
         PropertyNames(schemas, "AccountCreate").ShouldContain("ProjectDescription");
     }
 
-    // The exhibition (424-267): what it is and the caller's join of it, under the Access tag, for users only and without a
-    // request body. Both answer 404 without a body in a deployment without an exhibition, and the join 409 when the
-    // project kept changing. Organization and Project are required, so the generated types have them without "?".
+    // The exhibition (424-267): what it is and the caller's join of it, under the Access tag, for users only. The join
+    // takes an optional body, the versions of the agreements (424-279), and answers 400 for a body that is not them.
+    // Both answer 404 without a body in a deployment without an exhibition, and the join 409 when the project kept
+    // changing or the versions are outdated. Organization and Project are required, so the generated types have them
+    // without "?".
     [Fact]
     public async Task Document_ExhibitionOperations_ArePublished()
     {
@@ -853,7 +857,6 @@ public class OpenApiExportTests
         {
             operation.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()).ShouldBe([Definitions.Tags.Access]);
             operation.GetProperty("security").GetArrayLength().ShouldBeGreaterThan(0);
-            operation.TryGetProperty("requestBody", out _).ShouldBeFalse();
             operation.TryGetProperty("parameters", out _).ShouldBeFalse();
             operation.GetProperty("responses").GetProperty("401").GetProperty("description").GetString().ShouldBe(Definitions.Descriptions.ResponseUnauthorizedUserOnly);
             operation.GetProperty("responses").GetProperty("403").GetProperty("description").GetString()
@@ -862,17 +865,85 @@ public class OpenApiExportTests
         }
 
         var exhibition = Operation(document, Definitions.RouteIds.Access.GetExhibition);
+        exhibition.TryGetProperty("requestBody", out _).ShouldBeFalse();
         exhibition.GetProperty("responses").EnumerateObject().Select(response => response.Name).ShouldBe(["200", "401", "403", "404", "500"], ignoreOrder: true);
         Reference(exhibition, "200").ShouldBe("#/components/schemas/Exhibition");
 
         var join = Operation(document, Definitions.RouteIds.Access.JoinExhibition);
-        join.GetProperty("responses").EnumerateObject().Select(response => response.Name).ShouldBe(["200", "401", "403", "404", "409", "500"], ignoreOrder: true);
+        join.GetProperty("requestBody").TryGetProperty("required", out _).ShouldBeFalse("the body is optional");
+        join.GetProperty("responses").EnumerateObject().Select(response => response.Name).ShouldBe(["200", "400", "401", "403", "404", "409", "500"], ignoreOrder: true);
         Reference(join, "200").ShouldBe("#/components/schemas/Account");
+        Reference(join, "400").ShouldBe("#/components/schemas/ErrorResponse");
         Reference(join, "409").ShouldBe("#/components/schemas/ErrorResponse");
+        var conflict = join.GetProperty("responses").GetProperty("409").GetProperty("description").GetString()!;
+        conflict.ShouldContain($"({ErrorCodes.Conflict})", Case.Sensitive);
+        conflict.ShouldContain($"({ErrorCodes.AgreementVersionsOutdated})", Case.Sensitive);
 
         var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
         PropertyNames(schemas, "Exhibition").ShouldBe(["Organization", "Project", "Description"], ignoreOrder: true);
         RequiredNames(schemas, "Exhibition").ShouldBe(["Organization", "Project"], ignoreOrder: true);
+    }
+
+    // The agreements (424-279): the current documents and the acceptance of an existing account, under the Access tag, for
+    // users only. The record is on the account, and the creation of an account documents the refusal of outdated
+    // versions. The members a client needs are required, so the generated types have them without "?".
+    [Fact]
+    public async Task Document_AgreementOperations_ArePublished()
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+
+        var get = PathOperation(document, Definitions.RouteIds.Access.GetAgreements);
+        var accept = PathOperation(document, Definitions.RouteIds.Access.AcceptAgreements);
+
+        new[] { get, accept }.Select(operation => $"{operation.Method.ToUpperInvariant()} {operation.Path}").ShouldBe(
+        [
+            "GET /v1/access/agreements",
+            "POST /v1/access/account/agreements",
+        ]);
+
+        foreach (var (_, method, operation) in new[] { get, accept })
+        {
+            operation.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()).ShouldBe([Definitions.Tags.Access]);
+            operation.GetProperty("security").GetArrayLength().ShouldBeGreaterThan(0);
+            operation.TryGetProperty("parameters", out _).ShouldBeFalse();
+            operation.GetProperty("responses").GetProperty("401").GetProperty("description").GetString().ShouldBe(Definitions.Descriptions.ResponseUnauthorizedUserOnly);
+            operation.GetProperty("responses").GetProperty("403").GetProperty("description").GetString()!
+                .ShouldStartWith(Definitions.Descriptions.ResponseForbiddenUserOnly, Case.Sensitive);
+        }
+
+        get.Operation.TryGetProperty("requestBody", out _).ShouldBeFalse();
+        get.Operation.GetProperty("responses").EnumerateObject().Select(response => response.Name).ShouldBe(["200", "401", "403", "404", "500"], ignoreOrder: true);
+        get.Operation.GetProperty("responses").GetProperty("404").TryGetProperty("content", out _).ShouldBeFalse("the 404 has no body");
+        Reference(get.Operation, "200").ShouldBe("#/components/schemas/CurrentAgreements");
+
+        accept.Operation.GetProperty("responses").EnumerateObject().Select(response => response.Name).ShouldBe(["200", "400", "401", "403", "404", "409", "500"], ignoreOrder: true);
+        Reference(accept.Operation, "200").ShouldBe("#/components/schemas/Account");
+        Reference(accept.Operation, "404").ShouldBe("#/components/schemas/ErrorResponse");
+        Reference(accept.Operation, "409").ShouldBe("#/components/schemas/ErrorResponse");
+        accept.Operation.GetProperty("responses").GetProperty("409").GetProperty("description").GetString()!.ShouldContain(ErrorCodes.AgreementVersionsOutdated, Case.Sensitive);
+        accept.Operation.GetProperty("responses").GetProperty("403").GetProperty("description").GetString()!.ShouldContain(ErrorCodes.ActorRestricted, Case.Sensitive);
+
+        var create = Operation(document, Definitions.RouteIds.Access.CreateAccount);
+        Reference(create, "409").ShouldBe("#/components/schemas/ErrorResponse");
+        var created = create.GetProperty("responses").GetProperty("409").GetProperty("description").GetString()!;
+        created.ShouldContain($"({ErrorCodes.AgreementVersionsOutdated})", Case.Sensitive);
+        created.ShouldContain($"({ErrorCodes.AccountExists})", Case.Sensitive);
+
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        PropertyNames(schemas, "CurrentAgreements").ShouldBe(["CustomerLicense", "DataProcessing"], ignoreOrder: true);
+        RequiredNames(schemas, "CurrentAgreements").ShouldBe(["CustomerLicense", "DataProcessing"], ignoreOrder: true);
+        PropertyNames(schemas, "AgreementDocument").ShouldBe(["Version", "Url", "EffectiveFrom"], ignoreOrder: true);
+        RequiredNames(schemas, "AgreementDocument").ShouldBe(["Version", "Url"], ignoreOrder: true);
+        PropertyNames(schemas, "AgreementVersions").ShouldBe(["CustomerLicenseVersion", "DataProcessingVersion"], ignoreOrder: true);
+        schemas.GetProperty("AgreementVersions").TryGetProperty("required", out _).ShouldBeFalse();
+        PropertyNames(schemas, "AgreementAcceptance").ShouldBe(["CustomerLicenseVersion", "DataProcessingVersion", "AcceptedAt", "Path"], ignoreOrder: true);
+        RequiredNames(schemas, "AgreementAcceptance").ShouldBe(["CustomerLicenseVersion", "DataProcessingVersion", "AcceptedAt", "Path"], ignoreOrder: true);
+        PropertyNames(schemas, "Account").ShouldContain("Agreements");
+        schemas.GetProperty("Account").GetProperty("properties").GetProperty("Agreements").GetProperty("items").GetProperty("$ref").GetString()
+            .ShouldBe("#/components/schemas/AgreementAcceptance");
+        PropertyNames(schemas, "AccountCreate").ShouldContain("CustomerLicenseVersion");
+        PropertyNames(schemas, "AccountCreate").ShouldContain("DataProcessingVersion");
     }
 
     // The settings of a project (424-266): three operations of one path under the Access tag, so the C# SDK keeps them
@@ -982,6 +1053,8 @@ public class OpenApiExportTests
         var bodies = new (string OperationId, string Schema, bool Required)[]
         {
             (Definitions.RouteIds.Access.CreateAccount, Reference("AccountCreate"), false),
+            (Definitions.RouteIds.Access.AcceptAgreements, Reference("AgreementVersions"), true),
+            (Definitions.RouteIds.Access.JoinExhibition, Reference("AgreementVersions"), false),
             (Definitions.RouteIds.Access.CreateAccessPoint, Reference("AccessPointCreate"), false),
             (Definitions.RouteIds.Access.UpdateAccessPoint, Reference("AccessPointUpdate"), false),
             (Definitions.RouteIds.Access.GrantUserAccess, Reference("Permission"), false),

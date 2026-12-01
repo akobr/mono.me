@@ -32,6 +32,12 @@ public static class Definitions
             public static class V1
             {
                 public const string Account = "v1/access/account";
+
+                // The current agreements of the deployment (section Legal) and the caller's acceptance of them; "access"
+                // is a reserved organization name, so no organization route meets the literals.
+                public const string Agreements = "v1/access/agreements";
+                public const string AccountAgreements = $"{Account}/agreements";
+
                 public const string AccessPoints = "v1/access/points";
                 public const string AccessPoint = $"v1/access/points/{{{Parameters.Key}}}";
 
@@ -272,6 +278,9 @@ public static class Definitions
         {
             public const string GetAccount = nameof(GetAccount);
             public const string CreateAccount = nameof(CreateAccount);
+
+            public const string GetAgreements = nameof(GetAgreements);
+            public const string AcceptAgreements = nameof(AcceptAgreements);
 
             public const string GetAccessPoints = nameof(GetAccessPoints);
             public const string GetAccessPoint = nameof(GetAccessPoint);
@@ -543,7 +552,7 @@ public static class Definitions
 
     public static class Descriptions
     {
-        public const string ResponseAccount = "Details about the log in account, contains all accessible access points.";
+        public const string ResponseAccount = "Details about the log in account, contains all accessible access points and the agreements it accepted.";
         public const string ResponseBadRequest = "The request is not well formed.";
         public const string ResponseBadRequestDescendantType = "The request is not well formed, or the descendant type cannot descend from the annotation key (ErrorCode InvalidKey).";
         public const string ResponseBadRequestMachineAccessCreate = "The annotation key is not valid (ErrorCode InvalidKey), a scope doesn't exist, the scopes have no runtime scope, or the project does not enable the credential kind or its shared certificate (ErrorCode MachineAccessNotSupported).";

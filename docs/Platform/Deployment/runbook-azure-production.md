@@ -113,7 +113,7 @@ az deployment sub what-if --name prod-2s-main --location swedencentral `
 - `prod-2s-42fornet-cdb` with **`enableFreeTier: true`**, `backupPolicy.type: Continuous`, `capacity.totalThroughputLimit: -1` (no limit until phase 11.2), and the lock `do-not-delete`;
 - `prod2s42fornetsa` with `allowSharedKeyAccess: false`, containers `deployments` and `configuration-transfers`, three role assignments;
 - `prod-2s-42fornet-kv` with `sku.name: premium`, `enablePurgeProtection: true`, `enableRbacAuthorization: true`, the lock, the secret `cosmos-connection`, three role assignments;
-- `prod-2s-api-asp` (`FC1`), `prod-2s-api-fa` with `siteScopedCertificatesEnabled: true` and its `appsettings` (**no** `Auth__AuthKit__ClientId`, **no** `KeyValues__Protection__Byok__ClientId`, **no** `Sentry__Dsn` and **no** `Exhibition__*` yet), two `basicPublishingCredentialsPolicies`;
+- `prod-2s-api-asp` (`FC1`), `prod-2s-api-fa` with `siteScopedCertificatesEnabled: true` and its `appsettings` (**no** `Auth__AuthKit__ClientId`, **no** `KeyValues__Protection__Byok__ClientId`, **no** `Sentry__Dsn` and **no** `Exhibition__*` yet; the four `Legal__*` of the agreements), two `basicPublishingCredentialsPolicies`;
 - `prod-2s-app-swa` (Free, `eastus2`: metadata only, West Europe, the only European one, refuses new tenants);
 - two role assignments for you (Key Vault Administrator, Storage Blob Data Contributor).
 
@@ -718,9 +718,28 @@ Tracked in [424-267](https://linear.app/424fun/issue/424-267/admin-ui-onboarding
 
 To turn the exhibition off, remove the three parameters and run `main.bicep` again. The onboarding then has no exhibition step; the project and its members stay.
 
+## Publishing a new version of an agreement
+
+Tracked in [424-279](https://linear.app/424fun/issue/424-279/record-which-versions-of-the-cla-and-dpa-each-account-accepted-api-and). The API asks for the [agreements](../Storyteller/access.md#agreements) with the four app settings `Legal__CustomerLicenseVersion`, `Legal__CustomerLicenseUrl`, `Legal__DataProcessingVersion` and `Legal__DataProcessingUrl`. A new account accepts the current versions with its creation, and an account whose record lacks them is asked once by the admin UI, at its next sign-in. `prod.bicepparam` sets version `0.1` of both documents.
+
+**Keep the order: the document first, the parameters after it.** The clients link the URL of the settings, and a version that is live before its document is published asks people to accept a text they cannot read.
+
+1. **Publish** the new version of the document at its URL on 42for.software, with its version and date, and keep the earlier versions available (CLA 13). For a change that the Owners must hear of before it applies (CLA 13: at least 30 days), decide the date it applies from.
+2. **The parameters.** In `parameters/prod.bicepparam` set the new `legalCustomerLicenseVersion` (or `legalDataProcessingVersion`), as the document names it: versions are compared as written, and `0.10` is not newer than `0.9`, only another version. Change the URL only if the document moved. Set `legalCustomerLicenseEffectiveFrom` (or `legalDataProcessingEffectiveFrom`) to the date it applies from, `yyyy-MM-dd`, or leave it empty. Commit through a pull request; what-if (expect only a `Modify` of `prod-2s-api-fa/appsettings`: `~ Legal__CustomerLicenseVersion`, and `+ Legal__CustomerLicenseEffectiveFrom` with a date, nothing removed), then create. Changing the app settings restarts the Function App. Never leave one of the four empty: a part of them, or a date without them, fails the deployment before anything is written, so a mistake in the parameters never turns the agreements off.
+3. **What changes** from the restart:
+   - A client that creates an account with the earlier versions gets `409 AgreementVersionsOutdated`, whose message names the new versions. The admin UI loads them again and asks again; `sform account register` prints them and asks to run the command again.
+   - Every account is asked once at its next sign-in in the admin UI, the Owners too. The question is the notice of the change: the acceptance of an Owner stores a notice for each organization it owns, with the time and the configured dates.
+   - Nothing else is refused: `sform`, machines and the MCP server keep working for an account that has not accepted.
+4. **Check:** sign in to `https://app.2s.42for.net`. The admin UI asks; after the acceptance, the account page lists it with the new versions, "when you signed in". `GET https://api.2s.42for.net/api/v1/access/agreements` with a fresh token names the new version.
+
+**The first time** (the release of 424-279), the four settings come with the next run of `main.bicep` (`+ Legal__…`, four of them). Deploy the admin UI that sends the versions before the API that checks them, or with it: an older admin UI or an older `sform` creates no account against an API with the settings (`409 AgreementVersionsOutdated`). The admin UI goes out on its merge to `main` (`Platform.UI.Admin.yml`), so publish the API (phase 11.1) after it. An older build of the API ignores the settings.
+
+To stop asking for agreements, remove the four parameters and the two dates, and run `main.bicep` again: the API checks and records nothing from its restart, and the accounts keep their records.
+
 ## Later
 
 - Every later infrastructure change: what-if, then create, from an up-to-date checkout, with the two `PLATFORM_OWNER_*` variables. The template owns the app settings: add a setting to `modules/functions.bicep`, never in the portal.
 - The step-up window or its escape hatch: `stepUpMaxAgeSeconds` (60 to 86400; the build refuses anything else) and `stepUpEnabled` in `parameters/prod.bicepparam`, through a pull request, what-if (only `Auth__StepUp__*` in `prod-2s-api-fa/appsettings`), then create.
 - Rotating the Cosmos DB key: cookbook, step 7.
+- A new version of an agreement: [Publishing a new version of an agreement](#publishing-a-new-version-of-an-agreement).
 - The workflows `platform-infrastructure.yml` and `platform-deploy.yml` replace phases 2–8 and 11 later (spec, section 10).

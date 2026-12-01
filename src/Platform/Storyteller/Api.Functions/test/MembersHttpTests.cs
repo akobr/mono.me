@@ -2,6 +2,7 @@ using System.Security.Claims;
 
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Api.Agreements;
 using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Api.V1;
@@ -358,6 +359,123 @@ public class MembersHttpTests
         access.Created.ShouldBeNull();
     }
 
+    // Creating the account accepts the agreements of a deployment that asks for them: the current versions go to the
+    // service with the path Organization and the configured dates, with an organization or without one.
+    [Theory]
+    [InlineData("acme", "billing", null)]
+    [InlineData(null, null, null)]
+    [InlineData("acme", "billing", "2026-12-30")]
+    public async Task PostAccount_WithAgreements_PassesTheCurrentVersionsWithThePathOrganization(string? organization, string? project, string? effectiveFrom)
+    {
+        var access = new RecordingAccess();
+        var http = AccountHttp(access, agreements: AgreementsSettings.Monitor(AgreementsSettings.Options(effectiveFrom, effectiveFrom)));
+        var body = FunctionTestDoubles.ToJsonBody(new ApiAccountCreate
+        {
+            Organization = organization,
+            Project = project,
+            CustomerLicenseVersion = AgreementsSettings.CustomerLicenseVersion,
+            DataProcessingVersion = AgreementsSettings.DataProcessingVersion,
+        });
+
+        var result = await http.PostAccount(UserRequest(body));
+
+        result.ShouldBeOfType<OkObjectResult>();
+        var created = access.Created.ShouldNotBeNull();
+        created.Organization.ShouldBe(organization);
+        created.Agreement.ShouldBe(new AgreementAcceptanceCreate
+        {
+            CustomerLicenseVersion = AgreementsSettings.CustomerLicenseVersion,
+            DataProcessingVersion = AgreementsSettings.DataProcessingVersion,
+            Path = AgreementAcceptancePaths.Organization,
+            CustomerLicenseEffectiveFrom = effectiveFrom is null ? null : new DateOnly(2026, 12, 30),
+            DataProcessingEffectiveFrom = effectiveFrom is null ? null : new DateOnly(2026, 12, 30),
+        });
+        access.Calls.ShouldBe(["account:user-1", "create:user-1"]);
+    }
+
+    // {} with the current versions is a bare account that accepted them.
+    [Fact]
+    public async Task PostAccount_WithAgreements_EmptyBodyWithTheCurrentVersions_CreatesABareAccount()
+    {
+        var access = new RecordingAccess();
+        var http = AccountHttp(access, agreements: AgreementsSettings.Monitor());
+
+        var result = await http.PostAccount(UserRequest("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2"}"""));
+
+        result.ShouldBeOfType<OkObjectResult>();
+        var created = access.Created.ShouldNotBeNull();
+        created.Organization.ShouldBeNull();
+        created.Project.ShouldBeNull();
+        created.Agreement.ShouldNotBeNull().Path.ShouldBe(AgreementAcceptancePaths.Organization);
+    }
+
+    // Missing versions are outdated versions: an older client (sform, a cached admin UI) gets 409 with the current
+    // versions in the message, and nothing is created.
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"Organization":"acme","Project":"billing"}""")]
+    [InlineData("""{"Organization":"acme","Project":"billing","CustomerLicenseVersion":"0.3"}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.1","DataProcessingVersion":"0.1"}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.2","DataProcessingVersion":"0.3"}""")]
+    public async Task PostAccount_WithAgreements_MissingOrOutdatedVersions_IsAgreementVersionsOutdatedWithoutACreate(string body)
+    {
+        var access = new RecordingAccess();
+        var http = AccountHttp(access, agreements: AgreementsSettings.Monitor());
+
+        var exception = await Should.ThrowAsync<ConflictException>(() => http.PostAccount(UserRequest(body)));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.AgreementVersionsOutdated);
+        exception.Message.ShouldContain("the Customer License Agreement 0.3 and the Data Processing Agreement 0.2", Case.Sensitive);
+        access.Calls.ShouldBe(["account:user-1"]);
+        access.Created.ShouldBeNull();
+    }
+
+    // The checks of the body come first, and an existing account still gets its 400 without a body before any of them.
+    [Fact]
+    public async Task PostAccount_WithAgreements_KeepsTheOrderOfTheChecks()
+    {
+        var access = new RecordingAccess();
+        var http = AccountHttp(access, agreements: AgreementsSettings.Monitor());
+
+        var invalid = await http.PostAccount(UserRequest("""{"Organization":"acme"}"""));
+        invalid.ShouldBeOfType<BadRequestObjectResult>().Value.ShouldBeOfType<ErrorResponse>().Message.ShouldBe("The organization and the project are given together, or not at all.");
+
+        var existing = new RecordingAccess { Existing = true };
+        var existingResult = await AccountHttp(existing, agreements: AgreementsSettings.Monitor()).PostAccount(UserRequest("{}"));
+        existingResult.ShouldBeOfType<BadRequestResult>();
+        existing.Created.ShouldBeNull();
+    }
+
+    // The check comes before the names are read: an outdated client learns the current versions, not a 401.
+    [Fact]
+    public async Task PostAccount_WithAgreements_OutdatedVersionsAndATokenWithoutNames_IsAgreementVersionsOutdated()
+    {
+        var access = new RecordingAccess();
+        var http = AccountHttp(access, agreements: AgreementsSettings.Monitor());
+        var request = UserRequest("{}");
+        request.FunctionContext.Items[FunctionContextItemKeys.CachedClaims] = new List<Claim> { new("sub", "user-1"), new("scp", Scopes.User.Impersonation) };
+
+        (await Should.ThrowAsync<ConflictException>(() => http.PostAccount(request))).ErrorCode.ShouldBe(ErrorCodes.AgreementVersionsOutdated);
+        access.Created.ShouldBeNull();
+    }
+
+    // A deployment that asks for no agreements creates as before and records nothing, whatever versions are sent.
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2"}""")]
+    [InlineData("""{"CustomerLicenseVersion":"anything"}""")]
+    public async Task PostAccount_WithoutAgreements_CreatesWithoutAnAcceptance(string body)
+    {
+        var withoutMonitor = new RecordingAccess();
+        var withEmptySettings = new RecordingAccess();
+
+        (await AccountHttp(withoutMonitor).PostAccount(UserRequest(body))).ShouldBeOfType<OkObjectResult>();
+        (await AccountHttp(withEmptySettings, agreements: AgreementsSettings.Monitor(new AgreementsOptions())).PostAccount(UserRequest(body))).ShouldBeOfType<OkObjectResult>();
+
+        withoutMonitor.Created.ShouldNotBeNull().Agreement.ShouldBeNull();
+        withEmptySettings.Created.ShouldNotBeNull().Agreement.ShouldBeNull();
+    }
+
     // Members are managed by users (spec 7.4): a machine is refused in every build, also one whose credentials carry
     // every scope and User.Impersonation, before the service is asked.
     [Fact]
@@ -375,13 +493,15 @@ public class MembersHttpTests
     }
 
     // The handler of account registration under the provider; AuthKit keys accounts by the sub as it is.
-    private static AccessHttp AccountHttp(RecordingAccess access, IdentityProviderKind provider = IdentityProviderKind.AuthKit)
+    // With agreements, the deployment asks for them (section Legal).
+    private static AccessHttp AccountHttp(RecordingAccess access, IdentityProviderKind provider = IdentityProviderKind.AuthKit, IOptionsMonitor<AgreementsOptions>? agreements = null)
     {
         return new AccessHttp(
             access,
             FunctionTestDoubles.ApiJsonOptions,
             NullLogger<AccessHttp>.Instance,
-            authOptions: Options.Create(new UserAuthenticationOptions { Provider = provider }));
+            authOptions: Options.Create(new UserAuthenticationOptions { Provider = provider }),
+            agreementsOptions: agreements);
     }
 
     // A user's request; a body goes as JSON, with its content type unless contentType is false. Restricted makes it a
@@ -418,6 +538,9 @@ public class MembersHttpTests
 
         public AccountCreate? Created { get; private set; }
 
+        // The caller has an account already.
+        public bool Existing { get; init; }
+
         public Task<IReadOnlyList<AccessPointMember>> GetMembersAsync(string accessPointKey, string actorId)
         {
             Calls.Add($"members:{accessPointKey}:{actorId}");
@@ -441,11 +564,12 @@ public class MembersHttpTests
         public Task<Account?> GetAccountAsync(string id)
         {
             Calls.Add($"account:{id}");
-            return Task.FromResult<Account?>(null);
+            return Task.FromResult(Existing ? new Account { Id = id, UserName = "ada@example.com", Name = "Ada", AccessMap = new Dictionary<string, AccountRole>() } : null);
         }
 
         public Task<Account> CreateAccountAsync(AccountCreate model, AccessCaller caller)
         {
+            Calls.Add($"create:{model.IdentityId}");
             Created = model;
             Callers.Add(caller);
             return Task.FromResult(new Account
