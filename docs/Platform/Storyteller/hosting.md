@@ -181,8 +181,8 @@ The options are the provider's `StorytellerConfigurationOptions`, so one delegat
 | `Resilience` | The retries and the circuit breaker of each transport |
 | `TimeProvider` | The poll timer, the age of who am I, the status times and the memory cache of the documents |
 | `LoggerFactory` | The logs; the container's `ILoggerFactory` when unset |
-| `FileSystem`, `ConfigurePrimaryHandler` | As for the provider |
-| `RefreshInterval`, `Optional`, `CacheDirectory`, `CacheProtector`, `Placement` | Ignored, from code and from the environment |
+| `FileSystem`, `ConfigurePrimaryHandler`, `GetEnvironmentVariable` | As for the provider |
+| `RefreshInterval`, `Optional`, `CacheDirectory`, `CacheProtector`, `Placement`, `Startup`, `Sections` | Ignored, from code and from the environment |
 
 - **Read at the call.** The options are read and validated when `AddStoryteller` is called. A missing endpoint or an invalid key throws `StorytellerConfigurationException` there, so a misconfigured process fails at its start.
 - **The first registration wins.** A later `services.AddStoryteller(…)` returns a builder over the first one, without reading its options.

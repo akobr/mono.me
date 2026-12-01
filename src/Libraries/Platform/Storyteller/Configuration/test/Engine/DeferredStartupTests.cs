@@ -69,19 +69,87 @@ public sealed class DeferredStartupTests : IDisposable
         engine.Status.LastError.ShouldBeNull();
     }
 
+    // Nothing polls before the first read: a poll before the host has started could apply a document that no
+    // IOptionsMonitor rolls back yet. Without a host, TryRefreshAsync makes the first read, and the polls follow it.
     [Fact]
-    public async Task WithoutAHost_TheFirstReadComesWithTheFirstPoll()
+    public async Task WithoutAHost_NothingIsReadUntilTryRefreshAsync_AndThePollsFollowTheFirstRead()
     {
         var (root, engine) = _fixture.Build(Deferred);
-        _fixture.RespondDocument("one", EngineFixture.Tag(1));
 
-        await _fixture.AdvanceAsync(engine, TimeSpan.FromSeconds(30));
+        await _fixture.AdvanceAsync(engine, TimeSpan.FromMinutes(5));
+
+        _fixture.Http.Requests.ShouldBeEmpty();
+        engine.IsAwaitingFirstRead.ShouldBeTrue();
+
+        _fixture.RespondDocument("one", EngineFixture.Tag(1));
+        (await engine.TryRefreshAsync()).ShouldBeTrue();
 
         root["App:Name"].ShouldBe("one");
         engine.Status.Origin.ShouldBe(StorytellerConfigurationOrigin.Platform);
         engine.Status.IsDegraded.ShouldBeFalse();
         engine.IsAwaitingFirstRead.ShouldBeFalse();
         _fixture.Logs.Entries.ShouldContain(entry => entry.Message.Contains("Applied version 3"));
+
+        _fixture.RespondNotModified(EngineFixture.Tag(1));
+        await _fixture.AdvanceAsync(engine, TimeSpan.FromSeconds(30));
+
+        _fixture.Http.Requests.Count.ShouldBe(2);
+        _fixture.Http.Requests[^1].Headers["If-None-Match"].ShouldBe(EngineFixture.Tag(1));
+    }
+
+    // The time between Build() and the start of the host (migrations, a wait for a dependency) can outlast the refresh
+    // interval: no poll reads then, so a document that fails ValidateOnStart is rolled back at the first read instead of
+    // stopping the start.
+    [Fact]
+    public async Task ADocumentThatWouldFailTheValidationOfTheStart_IsNotReadBeforeTheHostStarts()
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddStoryteller(
+            _fixture.Configure(options =>
+            {
+                Deferred(options);
+                options.RefreshInterval = TimeSpan.FromSeconds(1);
+            }),
+            out var refresher);
+        builder.Services.AddStorytellerConfiguration();
+        builder.Services.AddOptions<ListenOptions>().Bind(builder.Configuration.GetSection("App")).ValidateDataAnnotations().ValidateOnStart();
+        using var host = builder.Build();
+        _fixture.Http.Otherwise = (_, _) => Task.FromResult(EngineFixture.Document("bad", EngineFixture.Tag(1), port: 0));
+
+        // Without resolving any monitor, as a host that does other work before it runs.
+        _fixture.Time.Advance(TimeSpan.FromSeconds(10));
+        _fixture.Http.Requests.ShouldBeEmpty();
+
+        await host.StartAsync();
+        await WaitUntilAsync(() => refresher.Status.LastError is not null && builder.Configuration["App:Name"] is null);
+
+        refresher.Status.LastError!.Message.ShouldContain("did not bind");
+        host.Services.GetRequiredService<IOptionsMonitor<ListenOptions>>().CurrentValue.Port.ShouldBe(80);
+
+        await host.StopAsync();
+    }
+
+    // The first read waits for the other hosted services: a Functions worker connects to its host in one, and the API
+    // answers its own read only after that.
+    [Fact]
+    public async Task TheFirstRead_StartsAfterTheOtherHostedServicesHaveStarted()
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddStoryteller(_fixture.Configure(Deferred, withLogs: false), out var refresher);
+        var probe = new StartProbe(_fixture.Http);
+        builder.Services.AddSingleton<IHostedService>(probe);
+        builder.Services.AddStorytellerConfiguration();
+        using var host = builder.Build();
+        _fixture.RespondDocument("one", EngineFixture.Tag(1));
+
+        await host.StartAsync();
+        await WaitUntilAsync(() => refresher.Status.Origin == StorytellerConfigurationOrigin.Platform);
+
+        probe.RequestsAtStart.ShouldBe(0);
+        probe.RequestsAtStarted.ShouldBe(0);
+        _fixture.Http.Requests.ShouldHaveSingleItem();
+
+        await host.StopAsync();
     }
 
     [Fact]
@@ -286,5 +354,54 @@ public sealed class DeferredStartupTests : IDisposable
 
         [Range(1, 65535)]
         public int Port { get; set; } = 80;
+    }
+
+    // A hosted service registered before the hand-over: what was requested when it started, and when the host had
+    // started up to it.
+    private sealed class StartProbe : IHostedLifecycleService
+    {
+        private readonly StubHttpHandler _http;
+
+        public StartProbe(StubHttpHandler http)
+        {
+            _http = http;
+        }
+
+        public int RequestsAtStart { get; private set; } = -1;
+
+        public int RequestsAtStarted { get; private set; } = -1;
+
+        public Task StartingAsync(CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public async Task StartAsync(CancellationToken cancellationToken)
+        {
+            // A start that takes a while, as a connection does.
+            await Task.Delay(50, cancellationToken);
+            RequestsAtStart = _http.Requests.Count;
+        }
+
+        public Task StartedAsync(CancellationToken cancellationToken)
+        {
+            RequestsAtStarted = _http.Requests.Count;
+            return Task.CompletedTask;
+        }
+
+        public Task StoppingAsync(CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task StoppedAsync(CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
     }
 }
