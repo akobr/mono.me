@@ -108,7 +108,7 @@ Every error of a service has one shape:
 ```
 
 - **`code`** is what a client decides by. `type` is always `about:blank`, and `title` is the phrase of the status.
-- **`detail`** is a fixed text of the service: never the text of an exception or of the platform's answer, which go to the log only.
+- **`detail`** is a fixed text of the service: never the text of an exception or of the platform's answer, which go to the log only. A request that the server refused to read, such as a body over its limit, is not logged at all: it says nothing about the service.
 - **`retryAfterSeconds`** comes with every `429`, next to the header `Retry-After`.
 - **A problem can carry more members**, such as `tenantStatus` or `stage`. They are named with their code below.
 
@@ -119,7 +119,7 @@ The pipeline answers these by itself, on every route of every service:
 | `400` | `InvalidInput` | A body that cannot be read |
 | `404` | `NotFound` | No route has this address |
 | `405` | `MethodNotAllowed` | The route does not take the method |
-| `415` | `UnsupportedMediaType` | A bare `415`. An action or a start with a body that is not JSON answers `400` instead |
+| `415` | `UnsupportedMediaType` | A bare `415`. An action or a start answers `400` `InvalidInput` instead when its body is not JSON, names a charset other than UTF-8, or is over its limit (16 KB for an action, 4 KB for a start) |
 | `429` | `RateLimited` | The rate limit. `retryAfterSeconds` is always `60`: the limiter names the length of its window, not what is left of it |
 | `500` | `InternalError` | An exception that nothing caught: "Something broke on our side. It is not you." |
 | any other | the phrase of the status in one word | A bare status without a body, such as `Conflict` or `ServiceUnavailable` |
@@ -131,7 +131,7 @@ The pipeline answers these by itself, on every route of every service:
 - **A null member is written** (`"error": null`). A member that must be absent is left out instead: the settings that do not apply to a tenant, the members of a result.
 - **A time** is UTC in ISO 8601: `2026-12-01T10:00:03Z`, or with exactly three digits of milliseconds (`…03.250Z`).
 - **A number** is read only from a number: `"days": "2"` is a `400`.
-- **Every answer has `now`**, the time of the service, so the SPA never trusts the visitor's clock.
+- **Every answer has `now`**, the time of the service, so the SPA never trusts the visitor's clock. In the answer of an action, `now`, the `startedAt` of a session that the action starts and the times that the action writes are one reading of the clock, taken when the action runs.
 
 ## What an application has: `Apps.Shared`
 
@@ -305,7 +305,7 @@ An action answers its result and the tenant's new state:
 | --- | --- | --- |
 | `404` | `TenantNotFound` | No tenant of the application has the key |
 | `409` | `TenantInactive` | The tenant is not `Active`. One more member, `tenantStatus`, says what it is: `Disabled`, `Scheduled` or `Expired` |
-| `400` | `InvalidInput` | The session header is missing on a `POST` or is not one GUID; the body is not the JSON of the action; the input is not on the list |
+| `400` | `InvalidInput` | The session header is missing on a `POST` or is not one GUID; the body is not the JSON of the action, names a charset other than UTF-8 or is over 16 KB; the input is not on the list |
 | `503` | `PlatformUnavailable` | The application has nothing to answer from. `detail` is one of the four messages above, or "This application is not connected to the platform yet." without an endpoint or a key |
 | `429` | `RateLimited` | The rate limit of `Shared` |
 | `404` | `NotFound` | An action that the application does not have |
@@ -567,7 +567,7 @@ Problems of the two `POST` routes:
   - no top-level `act` in the payload, whatever its value (a WorkOS impersonation).
 - **The keys** come from the bare key set `Director:Visitors:JwksUri`, by default `https://api.workos.com/sso/jwks/{Director:Visitors:ClientId}`. The set is kept, read again from time to time, and read again when a token names a key that it does not have. One read takes at most 10 seconds and is not retried. When the keys cannot be read, the answer is `503`, not `401`.
 - **Any signed-in person may start a run.** The Director does not check the membership of the exhibition.
-- **The token is never logged, stored or sent on.** The Director calls the platform only as its machine. Of a visitor it keeps a hash of the subject, keyed with a salt that is made at the start and lives in the memory of the process: for the restore and the limits. Of a refused token the log has one word.
+- **The token is never logged, stored or sent on.** The Director calls the platform only as its machine. Of a visitor it keeps a hash of the subject, keyed with a salt that is made at the start and lives in the memory of the process: for the restore and the limits. Of a refused token the log has one word, in at most one line a minute: the reason of the latest refusal and the number of refusals since the line before.
 - **Outside Development** the Director refuses to start without an issuer, a key source and an audience.
 - **Open mode.** `Director:Visitors:Mode` `Open` accepts every caller as one visitor, and looks at no token. So anybody can put any run back, and the limits of one visitor count for all. The Director refuses to start with it outside the Development environment, and when `CONTAINER_APP_NAME`, `KUBERNETES_SERVICE_HOST` or `WEBSITE_SITE_NAME` is set.
 
@@ -794,14 +794,14 @@ The workflow `Platform.Exhibition.yml` runs the same on a pull request and on a 
 
 **Not verified.**
 
-- **The federated credential.** No service ever got a token from a managed identity. Only API keys were used.
+- **The federated credential.** No service ever got a token from a managed identity. Only API keys were used. The `exp - iat` of such a token is not measured: 86,700 seconds are expected, and the API takes a maximum of 86,400 for a trusted issuer. If that holds, the API refuses every exchange in Azure until its bound is raised ([What is not verified yet](../Deployment/runbook-exhibition.md#what-is-not-verified-yet)).
 - **A real visitor token.** The Director's validation ran against a test key set, not against a token of AuthKit or the key set of WorkOS; the local run used the open mode. `403` `NotYours` between two real visitors was never seen.
 - **A real sign-in.** The SPA's sign-in, sign-up, callback, sign-out and join ran only with authkit-js and the API mocked. The SPA never ran against a real platform with data, and CORS and the rate limit were never tried from a browser.
 - **The cost of a read.** The emulator charges a flat request unit, so the request units of a resolved read are not measured.
 - **The restore at a graceful stop** ran only in the tests; the local run killed the Director. A write that fails for a moment while the API is up was not tried against the API either.
 - **Linux and the containers.** The tests ran on Windows. The image of `crm` was built once and not run; the others were not built.
 - **The workflow and the deployment.** `Platform.Exhibition.yml` never ran on GitHub, and nothing was deployed. The runbook lists what its first runs must prove ([What is not verified yet](../Deployment/runbook-exhibition.md#what-is-not-verified-yet)).
-- **The ingress.** That a forged `X-Forwarded-For` moves no caller to another bucket holds only behind the Container Apps ingress. The acceptance checks of the runbook try it.
+- **The ingress.** That a forged `X-Forwarded-For` moves no caller to another bucket, and that two callers have two buckets, holds only behind the Container Apps ingress. The acceptance checks of the runbook try both.
 
 **What an operator must watch.**
 
