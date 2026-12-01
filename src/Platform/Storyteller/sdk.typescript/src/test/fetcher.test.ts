@@ -2,8 +2,10 @@ import { getEventListeners } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { configureStoryteller, getStorytellerConfig, runRequest, storytellerFetch, type StorytellerConfig } from '../lib/fetcher'
 import {
+  agreementVersionsOutdatedCode,
   hasErrorCode,
   isAborted,
+  isAgreementVersionsOutdated,
   isForbidden,
   isPreconditionFailed,
   isStepUpRequired,
@@ -581,6 +583,27 @@ describe('step-up errors', () => {
     expect(stepUpMaxAge(errorOf(401, { ErrorCode: 'StepUpRequired', Details: { MaxAge: -1 } }))).toBeUndefined()
     expect(stepUpMaxAge(errorOf(403, { ErrorCode: 'StepUpRequired', Details: { MaxAge: 600 } }))).toBeUndefined()
     expect(stepUpRequiredCode).toBe('StepUpRequired')
+  })
+})
+
+describe('agreement errors', () => {
+  it('tells outdated versions of the agreements by the status and the code, not by a Conflict of the same route', () => {
+    expect(isAgreementVersionsOutdated(errorOf(409, { ErrorCode: 'AgreementVersionsOutdated' }))).toBe(true)
+    expect(isAgreementVersionsOutdated(errorOf(409, { ErrorCode: 'Conflict' }))).toBe(false)
+    expect(isAgreementVersionsOutdated(errorOf(409, { ErrorCode: 'AccountExists' }))).toBe(false)
+    expect(isAgreementVersionsOutdated(errorOf(400, { ErrorCode: 'AgreementVersionsOutdated' }))).toBe(false)
+    expect(isAgreementVersionsOutdated(errorOf(409, undefined))).toBe(false)
+    expect(isAgreementVersionsOutdated(new Error('AgreementVersionsOutdated'))).toBe(false)
+    expect(agreementVersionsOutdatedCode).toBe('AgreementVersionsOutdated')
+  })
+
+  it('keeps the message that names the current versions', () => {
+    const message =
+      'The agreements changed, or the request did not name them. The current ones are the Customer License Agreement 0.2 and the Data Processing Agreement 0.1: review them (GET v1/access/agreements) and send their versions.'
+    const error = errorOf(409, { Message: message, ErrorCode: 'AgreementVersionsOutdated' })
+
+    expect(isAgreementVersionsOutdated(error)).toBe(true)
+    expect(error.message).toBe(message)
   })
 })
 

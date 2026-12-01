@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.64.50424
  */
 
 export * from "./accessAuditEntry";
@@ -21,6 +21,9 @@ export * from "./account";
 export * from "./accountAccessMap";
 export * from "./accountCreate";
 export * from "./accountRole";
+export * from "./agreementAcceptance";
+export * from "./agreementDocument";
+export * from "./agreementVersions";
 export * from "./annotation";
 export * from "./annotationAnnotationType";
 export * from "./annotationAuditCause";
@@ -104,6 +107,7 @@ export * from "./configurationValues";
 export * from "./configurationVersion";
 export * from "./context";
 export * from "./contextAnnotationType";
+export * from "./currentAgreements";
 export * from "./dateOnly";
 export * from "./deleteKeyValueParams";
 export * from "./diffHunk";

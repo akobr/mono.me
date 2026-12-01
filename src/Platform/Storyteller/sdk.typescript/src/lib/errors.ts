@@ -125,6 +125,18 @@ export function stepUpMaxAge(error: unknown): number | undefined {
   return typeof maxAge === 'number' && Number.isInteger(maxAge) && maxAge >= 0 ? maxAge : undefined
 }
 
+/** The ErrorCode of the 409 that refuses versions of the agreements that are not the current ones, or missing. */
+export const agreementVersionsOutdatedCode = 'AgreementVersionsOutdated'
+
+/**
+ * True for the 409 of a request whose versions of the agreements are not the current ones of the deployment, or that
+ * named none: creating an account, the join of the exhibition that creates one, and accepting the agreements. Read the
+ * current ones again (getAgreements), show them, and send their versions. Its message names them for a client that
+ * can't. A 409 Conflict of the same routes is a concurrent change, worth trying again; this one is not.
+ */
+export const isAgreementVersionsOutdated = (error: unknown): error is StorytellerError =>
+  isConflict(error) && error.errorCode === agreementVersionsOutdatedCode
+
 /**
  * True for a failure worth trying again later, as the .NET configuration provider classifies it: a network failure or
  * a timeout (status 0), 408, 424, 429, a 5xx other than 501 and 505, and a 2xx that was not the answer the SDK

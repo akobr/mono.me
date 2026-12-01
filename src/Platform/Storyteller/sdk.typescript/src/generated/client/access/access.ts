@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.64.50424
  */
 import type {
   AccessAuditResponse,
@@ -13,9 +13,11 @@ import type {
   AccessPointUpdate,
   Account,
   AccountCreate,
+  AgreementVersions,
   AuthConfiguration,
   AuthorizationServerMetadata,
   CertificateRenewalResult,
+  CurrentAgreements,
   Exhibition,
   FederatedIssuer,
   FederationRule,
@@ -561,6 +563,65 @@ export const setMachineAuthentication = async (
   );
 };
 
+export const getGetAgreementsUrl = () => {
+  return `/v1/access/agreements`;
+};
+
+/**
+ * The current agreements of the deployment: the versions of the Customer License Agreement and the Data Processing Agreement, where to read them and from when they apply. Works before the account exists. Cache-Control: no-store.
+ */
+export const getAgreements = async (
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<CurrentAgreements> => {
+  return storytellerFetch<CurrentAgreements>(getGetAgreementsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getAcceptAgreementsUrl = () => {
+  return `/v1/access/account/agreements`;
+};
+
+/**
+ * Records that the signed-in person accepted the current agreements, for an account that exists: the versions the client showed must be the current ones. Accepting the same versions again changes nothing.
+ */
+export const acceptAgreements = async (
+  agreementVersions: AgreementVersions,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<Account> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return storytellerFetch<Account>(getAcceptAgreementsUrl(), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(agreementVersions),
+  });
+};
+
 export const getGetAuthConfigurationUrl = () => {
   return `/v1/auth/configuration`;
 };
@@ -748,14 +809,41 @@ export const getJoinExhibitionUrl = () => {
 };
 
 /**
- * Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. No request body.
+ * Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. The optional body names the versions of the agreements the client showed; they count only when the join creates the account, which accepts them.
  */
 export const joinExhibition = async (
+  agreementVersions?: AgreementVersions,
   options?: Parameters<typeof storytellerFetch>[1],
 ): Promise<Account> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
   return storytellerFetch<Account>(getJoinExhibitionUrl(), {
     ...options,
     method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(agreementVersions),
   });
 };
 
