@@ -1,12 +1,13 @@
 name: Platform.Deployment
 
 # The checks of the Bicep templates and scripts of src/Platform/Deployment, on every pull request and push to main that
-# touches them: the three entry points and their parameter files build with the linter of bicepconfig.json (an error
-# fails, a warning is an annotation), PSScriptAnalyzer finds no error in the scripts (scripts/ and load-tests/scripts/),
-# the Pester tests of the scripts pass (scripts/test: the check, package lookup and rollback of the API's deployment
-# against a fake HTTP endpoint), and the Python scripts of the load test compile and its data set matches its generator.
-# actionlint checks the deployment workflow of the API, which runs those scripts, and the workflows around it. Nothing is
-# deployed and no Azure sign-in or secret is used.
+# touches them: the entry points (the platform, its custom domains, the paid services of the credit period and the
+# exhibition playground) and their parameter files build with the linter of bicepconfig.json (an error fails, a warning
+# is an annotation), PSScriptAnalyzer finds no error in the scripts (scripts/ and load-tests/scripts/), the Pester tests
+# of the scripts pass (scripts/test: the check, package lookup and rollback of the API's deployment against a fake HTTP
+# endpoint), and the Python scripts of the load test compile and its data set matches its generator. actionlint checks
+# the deployment workflow of the API, which runs those scripts, and the workflows around it. Nothing is deployed and no
+# Azure sign-in or secret is used.
 on:
   pull_request:
     paths:
@@ -48,7 +49,8 @@ jobs:
           az bicep install
           az bicep version
 
-      # Dummy owner values: the parameter file reads them from the environment and only needs them to compile.
+      # Dummy owner values: the parameter files read them from the environment and only need them to compile (the
+      # exhibition's reads the email only).
       - name: Build the templates and parameter files
         shell: bash
         env:
@@ -57,11 +59,11 @@ jobs:
         run: |
           set -euo pipefail
           # An error fails the step; a warning (e.g. an API version growing old) is shown as an annotation.
-          for file in main.bicep domains.bicep trial.bicep; do
+          for file in main.bicep domains.bicep trial.bicep exhibition.bicep; do
             az bicep build --file "$file" --stdout > /dev/null 2> "build-$file.txt" || { cat "build-$file.txt"; exit 1; }
             grep -E ' : Warning ' "build-$file.txt" | sed 's/^/::warning::/' || true
           done
-          for file in parameters/prod.bicepparam parameters/prod.domains.bicepparam parameters/prod.trial.bicepparam; do
+          for file in parameters/prod.bicepparam parameters/prod.domains.bicepparam parameters/prod.trial.bicepparam parameters/prod.exhibition.bicepparam; do
             az bicep build-params --file "$file" --stdout > /dev/null
           done
 

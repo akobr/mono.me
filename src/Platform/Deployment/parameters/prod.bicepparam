@@ -16,6 +16,11 @@ param regionCode = 'eusec'
 param dnsZone = '42for.net'
 param apiHostName = 'api.2s.42for.net'
 param appHostName = 'app.2s.42for.net'
+// The SPA of the exhibition playground calls the API from its own origin: it signs visitors in and joins them to the
+// exhibition (runbook-exhibition.md, step 8). The one thing that the playground changes in the platform's template.
+param additionalCorsOrigins = [
+  'https://exhibition.2s.42for.net'
+]
 // No custom AuthKit domain yet (USD 99 a month): the WorkOS API issues the user tokens (per client id) and the admin
 // UI keeps its session in localStorage. authKitDomain is the environment's AuthKit domain (WorkOS dashboard, phase 5), committed once known.
 // With the custom domain later: authKitDomain = 'auth.42for.net', authKitCustomDomain = true (runbook, "Adding the
