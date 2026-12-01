@@ -12,43 +12,51 @@ using Newtonsoft.Json.Linq;
 
 namespace _42.Platform.Exhibition.Apps.Shared.UnitTests;
 
-// The snapshots of the tenants' configurations: one read per interval and key whatever the number of callers, at both
-// speeds, the last good one kept as stale after a failure, and none for a key that the directory does not hold.
+// The snapshots of the tenants' configurations: one read per key at the pace of its interval whatever the number of
+// callers, at both speeds, the last good one kept as stale after a failure, and none for a key that the directory does
+// not hold. The pace with a client that polls is in ReadPaceTests, the wait for a slow read in WaitBudgetTests.
 public class ConfigurationSnapshotsTests
 {
     private static readonly TimeSpan IdleInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan LiveInterval = TimeSpan.FromSeconds(3);
 
+    // Nine tenths of the two intervals: from then on a read is due.
+    private static readonly TimeSpan IdleDue = TimeSpan.FromSeconds(27);
+    private static readonly TimeSpan LiveDue = TimeSpan.FromSeconds(2.7);
+    private static readonly TimeSpan Moment = TimeSpan.FromMilliseconds(1);
+
     private static readonly string[] Tenants = [SampleHost.RocketSkates, SampleHost.TunnelPainting, SampleHost.TalentAcquisition];
 
+    // The interval is thirty seconds, and a read is due once nine tenths of it have passed.
     [Fact]
-    public async Task AConfiguration_IsReadOnceInThirtySeconds_WhileTheStageIsIdle()
+    public async Task AConfiguration_IsReadOnce_UntilTwentySevenSecondsHavePassed_WhileTheStageIsIdle()
     {
         await using var host = await SampleHost.StartAsync();
 
         await ReadManyAsync(host);
         ReadsOf(host).ShouldBe([1, 1, 1]);
 
-        host.Advance(IdleInterval - TimeSpan.FromSeconds(1));
+        host.Advance(IdleDue - Moment);
         await ReadManyAsync(host);
         ReadsOf(host).ShouldBe([1, 1, 1]);
 
-        host.Advance(TimeSpan.FromSeconds(1));
+        host.Advance(Moment);
         await ReadManyAsync(host);
         ReadsOf(host).ShouldBe([2, 2, 2]);
     }
 
+    // Three seconds, so a read is due after 2.7.
     [Fact]
-    public async Task AConfiguration_IsReadOnceInThreeSeconds_WhileTheStageIsLive()
+    public async Task AConfiguration_IsReadOnce_UntilNineTenthsOfThreeSecondsHavePassed_WhileTheStageIsLive()
     {
         await using var host = await SampleHost.StartAsync(configure: options => options.Settings["Exhibition:Refresh:AlwaysLive"] = "true");
 
         await ReadManyAsync(host);
-        host.Advance(LiveInterval - TimeSpan.FromSeconds(1));
+        host.Advance(LiveDue - Moment);
         await ReadManyAsync(host);
         ReadsOf(host).ShouldBe([1, 1, 1]);
 
-        host.Advance(TimeSpan.FromSeconds(1));
+        host.Advance(Moment);
         await ReadManyAsync(host);
         ReadsOf(host).ShouldBe([2, 2, 2]);
     }
@@ -93,12 +101,15 @@ public class ConfigurationSnapshotsTests
     [Fact]
     public async Task TheIntervals_AreSettings()
     {
-        await using var host = await SampleHost.StartAsync(configure: options => options.Settings["Exhibition:Refresh:Idle:Configuration"] = "00:00:07");
+        await using var host = await SampleHost.StartAsync(configure: options => options.Settings["Exhibition:Refresh:Idle:Configuration"] = "00:00:10");
 
         await host.TenantsAsync();
-        host.Advance(TimeSpan.FromSeconds(7));
+        host.Advance(TimeSpan.FromSeconds(9) - Moment);
         await host.TenantsAsync();
+        ReadsOf(host).ShouldBe([1, 1, 1]);
 
+        host.Advance(Moment);
+        await host.TenantsAsync();
         ReadsOf(host).ShouldBe([2, 2, 2]);
     }
 
@@ -116,7 +127,8 @@ public class ConfigurationSnapshotsTests
         await host.Platform.WaitForHeldAsync(1, TestContext.Current.CancellationToken);
         await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
 
-        // One request reached the platform, and nobody was answered from the old snapshot meanwhile.
+        // One request reached the platform. The clock stands still, so the wait budget is not over, and nobody was
+        // answered from the old snapshot meanwhile.
         host.Platform.Held.ShouldBe(1);
         callers.ShouldAllBe(caller => !caller.IsCompleted);
 

@@ -12,12 +12,17 @@ using Newtonsoft.Json.Linq;
 
 namespace _42.Platform.Exhibition.Apps.Shared.UnitTests;
 
-// The directory of the tenants: the AppUsages of the Solution from the platform's catalog, read once per interval for
-// everybody, kept after a failure, and the only source of the keys that the application reads.
+// The directory of the tenants: the AppUsages of the Solution from the platform's catalog, read at the pace of its
+// interval for everybody, kept after a failure, and the only source of the keys that the application reads. The pace
+// with a client that polls is in ReadPaceTests, the wait for a slow read in WaitBudgetTests.
 public class TenantDirectoryTests
 {
     private static readonly TimeSpan IdleInterval = TimeSpan.FromSeconds(60);
-    private static readonly TimeSpan LiveInterval = TimeSpan.FromSeconds(5);
+
+    // Nine tenths of the intervals of a minute and of five seconds: from then on a read is due.
+    private static readonly TimeSpan IdleDue = TimeSpan.FromSeconds(54);
+    private static readonly TimeSpan LiveDue = TimeSpan.FromSeconds(4.5);
+    private static readonly TimeSpan Moment = TimeSpan.FromMilliseconds(1);
 
     [Fact]
     public async Task TheTenants_AreTheAppUsagesOfTheSolution_NamedByTheirKeys()
@@ -85,34 +90,36 @@ public class TenantDirectoryTests
         tenant.GetStatus(expiry).ShouldBe(AnnotationStatus.Expired);
     }
 
+    // The interval is a minute, and a read is due once nine tenths of it have passed.
     [Fact]
-    public async Task TheList_IsReadOncePerMinute_WhileTheStageIsIdle()
+    public async Task TheList_IsReadOnce_UntilFiftyFourSecondsHavePassed_WhileTheStageIsIdle()
     {
         await using var host = await SampleHost.StartAsync();
 
         await ReadManyAsync(host);
         host.Platform.Count(FakeStoryteller.ListRoute).ShouldBe(1);
 
-        host.Advance(IdleInterval - TimeSpan.FromSeconds(1));
+        host.Advance(IdleDue - Moment);
         await ReadManyAsync(host);
         host.Platform.Count(FakeStoryteller.ListRoute).ShouldBe(1);
 
-        host.Advance(TimeSpan.FromSeconds(1));
+        host.Advance(Moment);
         await ReadManyAsync(host);
         host.Platform.Count(FakeStoryteller.ListRoute).ShouldBe(2);
     }
 
+    // Five seconds, so a read is due after 4.5.
     [Fact]
-    public async Task TheList_IsReadEveryFiveSeconds_WhileTheStageIsLive()
+    public async Task TheList_IsReadOnce_UntilNineTenthsOfFiveSecondsHavePassed_WhileTheStageIsLive()
     {
         await using var host = await SampleHost.StartAsync(configure: options => options.Settings["Exhibition:Refresh:AlwaysLive"] = "true");
 
         await ReadManyAsync(host);
-        host.Advance(LiveInterval - TimeSpan.FromSeconds(1));
+        host.Advance(LiveDue - Moment);
         await ReadManyAsync(host);
         host.Platform.Count(FakeStoryteller.ListRoute).ShouldBe(1);
 
-        host.Advance(TimeSpan.FromSeconds(1));
+        host.Advance(Moment);
         await ReadManyAsync(host);
         host.Platform.Count(FakeStoryteller.ListRoute).ShouldBe(2);
     }
@@ -123,9 +130,12 @@ public class TenantDirectoryTests
         await using var host = await SampleHost.StartAsync(configure: options => options.Settings["Exhibition:Refresh:Idle:Tenants"] = "00:00:10");
 
         await ReadManyAsync(host);
-        host.Advance(TimeSpan.FromSeconds(10));
+        host.Advance(TimeSpan.FromSeconds(9) - Moment);
         await ReadManyAsync(host);
+        host.Platform.Count(FakeStoryteller.ListRoute).ShouldBe(1);
 
+        host.Advance(Moment);
+        await ReadManyAsync(host);
         host.Platform.Count(FakeStoryteller.ListRoute).ShouldBe(2);
     }
 
