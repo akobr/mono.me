@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.64.50424
  */
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import type {
@@ -29,9 +29,11 @@ import type {
   AccessPointUpdate,
   Account,
   AccountCreate,
+  AgreementVersions,
   AuthConfiguration,
   AuthorizationServerMetadata,
   CertificateRenewalResult,
+  CurrentAgreements,
   ErrorResponse,
   Exhibition,
   FederatedIssuer,
@@ -1971,6 +1973,200 @@ export const useSetMachineAuthentication = <
     queryClient,
   );
 };
+export const getGetAgreementsUrl = () => {
+  return `/v1/access/agreements`;
+};
+
+/**
+ * The current agreements of the deployment: the versions of the Customer License Agreement and the Data Processing Agreement, where to read them and from when they apply. Works before the account exists. Cache-Control: no-store.
+ */
+export const getAgreements = async (
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<CurrentAgreements> => {
+  return storytellerFetch<CurrentAgreements>(getGetAgreementsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAgreementsQueryKey = () => {
+  return ["v1", "access", "agreements"] as const;
+};
+
+export const getGetAgreementsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAgreements>>,
+  TError = ErrorType<void | ErrorResponse>,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<Awaited<ReturnType<typeof getAgreements>>, TError, TData>
+  >;
+  request?: SecondParameter<typeof storytellerFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = getGetAgreementsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getAgreements>>> = ({
+    signal,
+  }) => getAgreements({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAgreements>>,
+    TError,
+    TData
+  >;
+};
+
+export type GetAgreementsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAgreements>>
+>;
+export type GetAgreementsQueryError = ErrorType<void | ErrorResponse>;
+
+export function useGetAgreements<
+  TData = Awaited<ReturnType<typeof getAgreements>>,
+  TError = ErrorType<void | ErrorResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAgreements>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof storytellerFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryReturnType<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAgreementsQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryReturnType<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  query.queryKey = unref(queryOptions).queryKey as DataTag<
+    QueryKey,
+    TData,
+    TError
+  >;
+
+  return query;
+}
+
+export const getAcceptAgreementsUrl = () => {
+  return `/v1/access/account/agreements`;
+};
+
+/**
+ * Records that the signed-in person accepted the current agreements, for an account that exists: the versions the client showed must be the current ones. Accepting the same versions again changes nothing.
+ */
+export const acceptAgreements = async (
+  agreementVersions: AgreementVersions,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<Account> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return storytellerFetch<Account>(getAcceptAgreementsUrl(), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(agreementVersions),
+  });
+};
+
+export const getAcceptAgreementsMutationKey = () =>
+  ["acceptAgreements"] as const;
+
+export const getAcceptAgreementsMutationOptions = <
+  TError = ErrorType<ErrorResponse | void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof acceptAgreements>>,
+    TError,
+    AcceptAgreementsMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof storytellerFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof acceptAgreements>>,
+  TError,
+  AcceptAgreementsMutationVariables,
+  TContext
+> => {
+  const mutationKey = getAcceptAgreementsMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof acceptAgreements>>,
+    AcceptAgreementsMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return acceptAgreements(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AcceptAgreementsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof acceptAgreements>>
+>;
+export type AcceptAgreementsMutationBody = BodyType<AgreementVersions>;
+export type AcceptAgreementsMutationError = ErrorType<ErrorResponse | void>;
+export type AcceptAgreementsMutationVariables = {
+  data: BodyType<AgreementVersions>;
+};
+
+export const useAcceptAgreements = <
+  TError = ErrorType<ErrorResponse | void>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof acceptAgreements>>,
+      TError,
+      AcceptAgreementsMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof storytellerFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationReturnType<
+  Awaited<ReturnType<typeof acceptAgreements>>,
+  TError,
+  AcceptAgreementsMutationVariables,
+  TContext
+> => {
+  return useMutation(getAcceptAgreementsMutationOptions(options), queryClient);
+};
 export const getGetAuthConfigurationUrl = () => {
   return `/v1/auth/configuration`;
 };
@@ -2768,34 +2964,61 @@ export const getJoinExhibitionUrl = () => {
 };
 
 /**
- * Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. No request body.
+ * Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. The optional body names the versions of the agreements the client showed; they count only when the join creates the account, which accepts them.
  */
 export const joinExhibition = async (
+  agreementVersions?: AgreementVersions,
   options?: Parameters<typeof storytellerFetch>[1],
 ): Promise<Account> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
   return storytellerFetch<Account>(getJoinExhibitionUrl(), {
     ...options,
     method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(agreementVersions),
   });
 };
 
 export const getJoinExhibitionMutationKey = () => ["joinExhibition"] as const;
 
 export const getJoinExhibitionMutationOptions = <
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof joinExhibition>>,
     TError,
-    void,
+    JoinExhibitionMutationVariables,
     TContext
   >;
   request?: SecondParameter<typeof storytellerFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof joinExhibition>>,
   TError,
-  void,
+  JoinExhibitionMutationVariables,
   TContext
 > => {
   const mutationKey = getJoinExhibitionMutationKey();
@@ -2809,9 +3032,11 @@ export const getJoinExhibitionMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof joinExhibition>>,
-    void
-  > = () => {
-    return joinExhibition(requestOptions);
+    JoinExhibitionMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return joinExhibition(data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -2820,18 +3045,22 @@ export const getJoinExhibitionMutationOptions = <
 export type JoinExhibitionMutationResult = NonNullable<
   Awaited<ReturnType<typeof joinExhibition>>
 >;
-
-export type JoinExhibitionMutationError = ErrorType<void | ErrorResponse>;
+export type JoinExhibitionMutationBody =
+  BodyType<AgreementVersions> | undefined;
+export type JoinExhibitionMutationError = ErrorType<ErrorResponse | void>;
+export type JoinExhibitionMutationVariables = {
+  data?: BodyType<AgreementVersions>;
+};
 
 export const useJoinExhibition = <
-  TError = ErrorType<void | ErrorResponse>,
+  TError = ErrorType<ErrorResponse | void>,
   TContext = unknown,
 >(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof joinExhibition>>,
       TError,
-      void,
+      JoinExhibitionMutationVariables,
       TContext
     >;
     request?: SecondParameter<typeof storytellerFetch>;
@@ -2840,7 +3069,7 @@ export const useJoinExhibition = <
 ): UseMutationReturnType<
   Awaited<ReturnType<typeof joinExhibition>>,
   TError,
-  void,
+  JoinExhibitionMutationVariables,
   TContext
 > => {
   return useMutation(getJoinExhibitionMutationOptions(options), queryClient);

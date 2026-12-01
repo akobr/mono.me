@@ -12,7 +12,7 @@
       "name": "MIT License",
       "url": "https://opensource.org/licenses/MIT"
     },
-    "version": "0.10.58.51142"
+    "version": "0.10.64.50424"
   },
   "servers": [
     {
@@ -154,7 +154,7 @@
         "operationId": "GetAccount",
         "responses": {
           "200": {
-            "description": "Details about the log in account, contains all accessible access points.",
+            "description": "Details about the log in account, contains all accessible access points and the agreements it accepted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -208,7 +208,7 @@
         ],
         "operationId": "CreateAccount",
         "requestBody": {
-          "description": "Organization and project for the new account, and the description of the project.",
+          "description": "Organization and project for the new account, the description of the project, and the versions of the agreements the client showed (GET v1/access/agreements).",
           "content": {
             "application/json": {
               "schema": {
@@ -224,6 +224,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The deployment asks for the agreements, and the versions are not the current ones or one is missing (AgreementVersionsOutdated): the message names the current ones; or a concurrent request created the account (AccountExists).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1457,6 +1467,160 @@
           },
           "409": {
             "description": "The project changed concurrently twice in a row (Conflict); try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          }
+        },
+        "security": [
+          {
+            "manual": [ ]
+          },
+          {
+            "integrated": [
+              "api:///User.Impersonation",
+              "api:///.default"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/access/agreements": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "description": "The current agreements of the deployment: the versions of the Customer License Agreement and the Data Processing Agreement, where to read them and from when they apply. Works before the account exists. Cache-Control: no-store.",
+        "operationId": "GetAgreements",
+        "responses": {
+          "200": {
+            "description": "The current agreements.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentAgreements"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The deployment asks for no agreements."
+          },
+          "401": {
+            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          }
+        },
+        "security": [
+          {
+            "manual": [ ]
+          },
+          {
+            "integrated": [
+              "api:///User.Impersonation",
+              "api:///.default"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/access/account/agreements": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "description": "Records that the signed-in person accepted the current agreements, for an account that exists: the versions the client showed must be the current ones. Accepting the same versions again changes nothing.",
+        "operationId": "AcceptAgreements",
+        "requestBody": {
+          "description": "The versions of the agreements the client showed the person (GET v1/access/agreements).",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgreementVersions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The account with its acceptance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing, or it is not the versions of the agreements.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The deployment asks for no agreements, or the account doesn't exist (NotFound).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The versions are not the current ones, or one is missing (AgreementVersionsOutdated): the message names the current ones; or the account kept changing concurrently (Conflict), try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied). Through an actor, the acceptance is refused (ErrorCode ActorRestricted): only the person accepts. Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10298,8 +10462,18 @@
         "tags": [
           "Access"
         ],
-        "description": "Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. No request body.",
+        "description": "Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. The optional body names the versions of the agreements the client showed; they count only when the join creates the account, which accepts them.",
         "operationId": "JoinExhibition",
+        "requestBody": {
+          "description": "The versions of the agreements the client showed (GET v1/access/agreements); needed when the join creates the account in a deployment that asks for the agreements.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgreementVersions"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "The account of the signed-in user, with the membership of the exhibition project.",
@@ -10311,8 +10485,18 @@
               }
             }
           },
+          "400": {
+            "description": "The body is not the versions of the agreements.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409": {
-            "description": "The members of the exhibition project changed concurrently too many times (Conflict); try again.",
+            "description": "The join would create the account, and the versions of the agreements are not the current ones or one is missing (AgreementVersionsOutdated): the message names the current ones; or the members of the exhibition project changed concurrently too many times (Conflict), try again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18123,6 +18307,12 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/AccountRole"
             }
+          },
+          "Agreements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgreementAcceptance"
+            }
           }
         }
       },
@@ -18136,6 +18326,65 @@
             "type": "string"
           },
           "ProjectDescription": {
+            "type": "string"
+          },
+          "CustomerLicenseVersion": {
+            "type": "string"
+          },
+          "DataProcessingVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "AgreementAcceptance": {
+        "required": [
+          "CustomerLicenseVersion",
+          "DataProcessingVersion",
+          "AcceptedAt",
+          "Path"
+        ],
+        "type": "object",
+        "properties": {
+          "CustomerLicenseVersion": {
+            "type": "string"
+          },
+          "DataProcessingVersion": {
+            "type": "string"
+          },
+          "AcceptedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "Path": {
+            "type": "string"
+          }
+        }
+      },
+      "AgreementDocument": {
+        "required": [
+          "Version",
+          "Url"
+        ],
+        "type": "object",
+        "properties": {
+          "Version": {
+            "type": "string"
+          },
+          "Url": {
+            "type": "string"
+          },
+          "EffectiveFrom": {
+            "type": "string"
+          }
+        }
+      },
+      "AgreementVersions": {
+        "type": "object",
+        "properties": {
+          "CustomerLicenseVersion": {
+            "type": "string"
+          },
+          "DataProcessingVersion": {
             "type": "string"
           }
         }
@@ -19484,6 +19733,21 @@
             }
           }
         ]
+      },
+      "CurrentAgreements": {
+        "required": [
+          "CustomerLicense",
+          "DataProcessing"
+        ],
+        "type": "object",
+        "properties": {
+          "CustomerLicense": {
+            "$ref": "#/components/schemas/AgreementDocument"
+          },
+          "DataProcessing": {
+            "$ref": "#/components/schemas/AgreementDocument"
+          }
+        }
       },
       "DateOnly": {
         "type": "string",

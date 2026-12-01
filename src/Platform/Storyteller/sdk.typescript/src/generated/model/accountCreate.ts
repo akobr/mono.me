@@ -3,11 +3,13 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.64.50424
  */
 
 export interface AccountCreate {
   Organization?: string;
   Project?: string;
   ProjectDescription?: string;
+  CustomerLicenseVersion?: string;
+  DataProcessingVersion?: string;
 }
