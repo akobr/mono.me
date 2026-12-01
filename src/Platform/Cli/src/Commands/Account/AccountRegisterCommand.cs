@@ -99,7 +99,7 @@ public class AccountRegisterCommand : BaseCommand
             // A private person accepts no Data Processing Agreement; the Privacy Policy covers their personal data.
             if (!IsBusiness(signedUpAs) && !string.IsNullOrEmpty(agreements.PrivacyPolicyUrl))
             {
-                Console.WriteLine($"The Privacy Policy says how we handle your personal data: {agreements.PrivacyPolicyUrl}.");
+                Console.WriteLine($"The Privacy Policy says how we handle your personal data ({agreements.PrivacyPolicyUrl}).");
             }
         }
 

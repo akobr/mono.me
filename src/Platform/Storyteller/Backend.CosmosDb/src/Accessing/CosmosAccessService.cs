@@ -62,6 +62,11 @@ public class CosmosAccessService : IAccessService
 
     public async Task<Account> CreateAccountAsync(AccountCreate model, AccessCaller caller)
     {
+        if (model.Agreement is { } acceptance)
+        {
+            EnsureConsistent(acceptance);
+        }
+
         var name = model.Name.Trim();
         var userName = model.UserName.Trim();
         var accountId = model.IdentityId.Trim();
@@ -128,6 +133,7 @@ public class CosmosAccessService : IAccessService
     public async Task<Account> AcceptAgreementsAsync(string accountId, AgreementAcceptanceCreate acceptance, AccessCaller caller)
     {
         ArgumentNullException.ThrowIfNull(acceptance);
+        EnsureConsistent(acceptance);
 
         const int maxAttempts = 2;
         var repository = _repositoryProvider.GetCore();
@@ -1216,6 +1222,22 @@ public class CosmosAccessService : IAccessService
             SignedUpAs = acceptance.SignedUpAs,
             AgeConfirmed = acceptance.AgeConfirmed,
         };
+    }
+
+    // A business accepts the DPA and a private person doesn't. The API never builds anything else; an entry that broke
+    // this would be left out of the account (ToAgreements) and written again on every retry.
+    private static void EnsureConsistent(AgreementAcceptanceCreate acceptance)
+    {
+        var isConsumer = string.Equals(acceptance.SignedUpAs, AgreementSignUps.Consumer, StringComparison.Ordinal);
+
+        if (isConsumer != string.IsNullOrEmpty(acceptance.DataProcessingVersion))
+        {
+            throw new ArgumentException(
+                isConsumer
+                    ? "A private person's acceptance has no Data Processing Agreement version."
+                    : "A business's acceptance needs the version of the Data Processing Agreement.",
+                nameof(acceptance));
+        }
     }
 
     // The same versions (both DPA versions null for a private person) in the same capacity. Versions are compared as

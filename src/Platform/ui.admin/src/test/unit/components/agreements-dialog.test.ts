@@ -273,6 +273,32 @@ describe('the agreements dialog', () => {
     expect(items()).toEqual(['Customer License Agreement Version 0.2'])
   })
 
+  it('asks again as a business when the private person switched to business meanwhile', async () => {
+    asConsumer()
+    publish('0.2', '0.1')
+    const session = await mountDialog()
+    // Another tab switched the account to business, with versions that are not the current ones any more.
+    change((db) => {
+      db.account!.Agreements!.push({
+        CustomerLicenseVersion: '0.1',
+        DataProcessingVersion: '0.1',
+        AcceptedAt: '2026-11-15T10:00:00Z',
+        Path: 'SwitchToBusiness',
+        SignedUpAs: 'Business',
+      })
+      db.account!.SignedUpAs = 'Business'
+    })
+
+    await click(button('Accept and continue'))
+
+    await eventually(() => expect(session.account?.SignedUpAs).toBe('Business'))
+    await eventually(() =>
+      expect(items()).toEqual(['Customer License Agreement Version 0.2', 'Data Processing Agreement Version 0.1']),
+    )
+    expect(requests).toEqual(['POST /access/account/agreements', 'GET /access/account'])
+    expect(alerts()).toEqual([])
+  })
+
   it('asks a private person nothing for a new DPA, which they do not accept', async () => {
     asConsumer()
     publish('0.1', '0.2')

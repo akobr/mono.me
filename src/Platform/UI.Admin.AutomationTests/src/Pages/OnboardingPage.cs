@@ -144,8 +144,8 @@ public sealed partial class OnboardingPage(App app, AppRoutes routes)
     // The question of the organization step, a radio group named by its legend.
     public ILocator SignUpGroup => app.Page.GetByRole(AriaRole.Radiogroup, new() { Name = SignUpQuestion, Exact = true });
 
-    // A Nuxt UI checkbox, a button with the checkbox role.
-    public ILocator AgeCheckbox => app.Page.GetByRole(AriaRole.Checkbox, new() { Name = AgeLabel, Exact = true });
+    // A Nuxt UI checkbox, a button with the checkbox role. Required, so its name may end in the label's '*'.
+    public ILocator AgeCheckbox => app.Page.GetByRole(AriaRole.Checkbox, new() { NameRegex = AgeCheckboxLabel() });
 
     public ILocator Intro => Text(IntroText);
 
@@ -364,6 +364,9 @@ public sealed partial class OnboardingPage(App app, AppRoutes routes)
 
     [GeneratedRegex("^Organization")]
     private static partial Regex OrganizationLabel();
+
+    [GeneratedRegex(@"^I am at least 18 years old\.")]
+    private static partial Regex AgeCheckboxLabel();
 
     [GeneratedRegex("^First project")]
     private static partial Regex ProjectLabel();
