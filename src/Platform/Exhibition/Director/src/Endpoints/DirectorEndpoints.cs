@@ -90,10 +90,10 @@ internal static class DirectorEndpoints
     }
 
     // The body is read after the visitor is known, so a caller without a token learns nothing but 401. Null for a
-    // body that is not the JSON of a start.
+    // body that is not the JSON of a start: the caller's mistake, which is 400 and no line of the log.
     private static async Task<StartRunRequest?> ReadStartAsync(HttpContext context)
     {
-        if (!context.Request.HasJsonContentType())
+        if (!ExhibitionJson.IsContentTypeOf(context.Request))
         {
             return null;
         }

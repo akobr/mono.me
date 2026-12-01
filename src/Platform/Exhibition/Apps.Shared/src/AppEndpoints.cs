@@ -217,8 +217,9 @@ internal sealed class AppEndpoints<TSettings, TState> : IAppEndpoints
                 return TenantNotFound();
             }
 
-            var now = _time.GetUtcNow();
-            var status = tenant.GetStatus(now);
+            // The status is checked before the body is read, so it has a reading of the clock of its own. The time
+            // of the action is read later, when the action runs.
+            var status = tenant.GetStatus(_time.GetUtcNow());
 
             if (status != AnnotationStatus.Active)
             {
@@ -244,10 +245,16 @@ internal sealed class AppEndpoints<TSettings, TState> : IAppEndpoints
 
             // Only an action that is done puts a state: a refusal and a wrong input leave the session as it was, and
             // start none.
+            //
+            // The time of the action is the store's reading of the clock: taken after the waits for the body and the
+            // settings, and the start of a session that the action starts. So startedAt, a time that the action
+            // writes (a ticket's createdAt) and now are one moment in an answer.
             ActionOutcome<TState>? outcome = null;
-            var state = _sessions.Change(session!.Value, tenant.Key, _app.EmptyState(tenant), current =>
+            DateTimeOffset now = default;
+            var state = _sessions.Change(session!.Value, tenant.Key, _app.EmptyState(tenant), (current, moment) =>
             {
-                outcome = action(new ActionContext<TSettings, TState>(tenant, settings.Common, settings.Own, current, now));
+                now = moment;
+                outcome = action(new ActionContext<TSettings, TState>(tenant, settings.Common, settings.Own, current, moment));
                 return (outcome as ActionOutcome<TState>.Done)?.State;
             });
 

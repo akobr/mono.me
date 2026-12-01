@@ -16,7 +16,7 @@ internal static class ExhibitionErrors
     public static Task HandleExceptionAsync(HttpContext context)
     {
         // The server refused to read the request (a body over its limit, a broken body): that is the caller's, and the
-        // exception names its status.
+        // exception names its status. It is the one exception that is not logged (UseExhibitionService).
         var statusCode = context.Features.Get<IExceptionHandlerFeature>()?.Error is BadHttpRequestException refused
             ? refused.StatusCode
             : StatusCodes.Status500InternalServerError;

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 
@@ -6,6 +7,7 @@ using _42.Platform.Exhibition.Apps.Shared.UnitTests.Sample;
 using _42.Platform.Exhibition.Apps.Shared.UnitTests.Support;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 using Newtonsoft.Json.Linq;
 
@@ -114,6 +116,53 @@ public class ActionTests
         answer.IsProblem.ShouldBeTrue();
         answer.Code.ShouldBe("InvalidInput");
         Sessions(host).Count.ShouldBe(0);
+    }
+
+    // A content type that names another charset than UTF-8. The read would throw for it, with the caller's text in an
+    // exception that goes to the log. It is 400 as any body that is not the input, and no line of the log.
+    [Theory]
+    [InlineData("the-anvil-charset")]
+    [InlineData("windows-1252")]
+    [InlineData("utf-16")]
+    [InlineData("\"utf-8\"")]
+    public async Task ABodyInAnotherCharset_Is400_AndIsNotInTheLog(string charset)
+    {
+        // The log as an application writes it: its appsettings.json keeps ASP.NET Core's lines of every request out,
+        // which name the content type.
+        await using var host = await SampleHost.StartAsync(configure: options => options.Settings["Logging:LogLevel:Microsoft.AspNetCore"] = "Warning");
+        var request = new HttpRequestMessage(HttpMethod.Post, Things) { Content = new StringContent("""{"thing":"anvil"}""") };
+        request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse($"application/json; charset={charset}");
+
+        var answer = await host.SendAsync(request, Guid.NewGuid().ToString());
+
+        answer.Status.ShouldBe(HttpStatusCode.BadRequest);
+        answer.IsProblem.ShouldBeTrue();
+        answer.Code.ShouldBe("InvalidInput");
+        answer.Text.ShouldNotContain(charset);
+        Sessions(host).Count.ShouldBe(0);
+        host.Logs.Of(LogLevel.Error).ShouldBeEmpty();
+        host.Logs.Lines.ShouldNotContain(line => line.Text.Contains(charset, StringComparison.OrdinalIgnoreCase));
+    }
+
+    // An input is one or two ids, so a body over 16 KB is none. The server refuses to read it, which the test server
+    // never does: this one runs on Kestrel. It is the same 400, and no line of the log.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ABodyOverTheLimit_Is400_AndIsNotInTheLog(bool chunked)
+    {
+        await using var host = await SampleHost.StartAsync(configure: options => options.RealServer = true);
+        var session = Guid.NewGuid();
+
+        var within = await host.SendAsync(Padded(15 * 1024, chunked), session.ToString());
+        var over = await host.SendAsync(Padded(17 * 1024, chunked), session.ToString());
+
+        within.Json.GetProperty("outcome").GetString().ShouldBe("Done");
+        over.Status.ShouldBe(HttpStatusCode.BadRequest);
+        over.IsProblem.ShouldBeTrue();
+        over.Code.ShouldBe("InvalidInput");
+        (await host.TenantAsync(SampleHost.RocketSkates, session)).GetProperty("state").GetProperty("things").GetRawText().ShouldBe("""["anvil"]""");
+        host.Logs.Of(LogLevel.Error).ShouldBeEmpty();
     }
 
     [Fact]
@@ -230,6 +279,25 @@ public class ActionTests
         (await host.TenantAsync(SampleHost.RocketSkates, session)).GetProperty("state").GetProperty("pings").GetInt32().ShouldBe(40);
     }
 
+    // An action waits for its body and for the tenant's settings before it runs. Its answer is of one moment all the
+    // same, the one at which it ran: the start of the session is not later than now.
+    [Fact]
+    public async Task AnActionThatWaitedForItsSettings_AnswersTheMomentAtWhichItRan()
+    {
+        await using var host = await SampleHost.StartAsync();
+        host.Platform.Hold(FakeStoryteller.ResolvedRoute);
+
+        var caller = host.PostAsync(Things, new { thing = SampleApp.Anvil }, Guid.NewGuid());
+        await host.Platform.WaitForHeldAsync(1, TestContext.Current.CancellationToken);
+        host.Advance(TimeSpan.FromSeconds(7));
+        host.Platform.Release();
+        var answer = await caller;
+
+        answer.Status.ShouldBe(HttpStatusCode.OK);
+        answer.Json.GetProperty("state").GetProperty("startedAt").GetString().ShouldBe("2026-12-01T10:00:07Z");
+        answer.Json.GetProperty("now").GetString().ShouldBe("2026-12-01T10:00:07Z");
+    }
+
     [Fact]
     public void TheNameOfAnAction_IsARouteSegment_AndMappedOnce()
     {
@@ -249,6 +317,19 @@ public class ActionTests
     private static SessionStore<SampleState> Sessions(ExhibitionAppHost host)
     {
         return host.Services.GetRequiredService<SessionStore<SampleState>>();
+    }
+
+    // The drop of an anvil with a member that the action ignores, which makes the body a little longer than the
+    // padding. chunked: without a Content-Length, so the server learns the length of the body only by reading it.
+    private static HttpRequestMessage Padded(int padding, bool chunked)
+    {
+        var body = Encoding.UTF8.GetBytes($$"""{"thing":"anvil","padding":"{{new string('a', padding)}}"}""");
+        var request = new HttpRequestMessage(HttpMethod.Post, Things) { Content = chunked ? new StreamContent(new MemoryStream(body)) : new ByteArrayContent(body) };
+
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        request.Headers.TransferEncodingChunked = chunked;
+
+        return request;
     }
 
     private static void MapWith(Action<ActionMap<SampleSettings, SampleState>> map)

@@ -7,6 +7,8 @@ using _42.Platform.Exhibition.Director.Staging;
 using _42.Platform.Exhibition.Director.UnitTests.Support;
 using _42.Platform.Exhibition.Director.Visitors;
 
+using Microsoft.Extensions.Logging;
+
 using static _42.Platform.Exhibition.Director.UnitTests.Support.DirectorTestHost;
 
 namespace _42.Platform.Exhibition.Director.UnitTests;
@@ -169,6 +171,37 @@ public class VisitorTests
         twice.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
+    // A refusal needs no valid token, so anyone can cause one as often as the rate limit allows, and the log has a
+    // daily cap. It gets one line a minute at most: the reason of the latest refusal, and how many there were since the
+    // line before.
+    [Fact]
+    public async Task RefusedTokens_AreOneLineAMinuteInTheLog()
+    {
+        await using var host = await DirectorTestHost.StartAsync();
+
+        for (var call = 0; call < 40; call++)
+        {
+            (await AskAsync(host, Refused["not a token"](host))).ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        // the first refusal is written at once: the reason of a real token that does not pass is there to read
+        RefusalLines(host).ShouldBe(["A visitor's token was refused: AnotherIssuer. Tokens refused since the last such line: 1"]);
+
+        host.Clock.Advance(VisitorAuthenticator.RefusalLogInterval - TimeSpan.FromSeconds(1));
+        (await AskAsync(host, Refused["not a token"](host))).ShouldBe(HttpStatusCode.Unauthorized);
+        RefusalLines(host).Count.ShouldBe(1);
+
+        host.Clock.Advance(TimeSpan.FromSeconds(1));
+        (await AskAsync(host, Refused["the subject of a machine"](host))).ShouldBe(HttpStatusCode.Unauthorized);
+        (await AskAsync(host, Refused["not a token"](host))).ShouldBe(HttpStatusCode.Unauthorized);
+
+        RefusalLines(host).ShouldBe(
+        [
+            "A visitor's token was refused: AnotherIssuer. Tokens refused since the last such line: 1",
+            "A visitor's token was refused: NotAUser. Tokens refused since the last such line: 41",
+        ]);
+    }
+
     // A token of another issuer is not a visitor's: the Director reads no keys for it.
     [Fact]
     public async Task ForATokenOfAnotherIssuer_NoKeysAreRead()
@@ -284,6 +317,15 @@ public class VisitorTests
 
         // another process, another salt: the hash names nobody outside this one
         other.Of(TestTokens.Visitor).ShouldNotBe(identity.Of(TestTokens.Visitor));
+    }
+
+    // What the log has of refused tokens, line by line.
+    private static List<string> RefusalLines(DirectorTestHost host)
+    {
+        return host.Logs.Records
+            .Where(record => record.Category == typeof(VisitorAuthenticator).FullName && record.Level == LogLevel.Information)
+            .Select(record => record.Message)
+            .ToList();
     }
 
     private static async Task<HttpStatusCode> AskAsync(DirectorTestHost host, string token)

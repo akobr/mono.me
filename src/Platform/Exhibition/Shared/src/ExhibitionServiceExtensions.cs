@@ -110,7 +110,15 @@ public static class ExhibitionServiceExtensions
             app.UseForwardedHeaders();
         }
 
-        app.UseExceptionHandler(new ExceptionHandlerOptions { ExceptionHandler = ExhibitionErrors.HandleExceptionAsync });
+        app.UseExceptionHandler(new ExceptionHandlerOptions
+        {
+            ExceptionHandler = ExhibitionErrors.HandleExceptionAsync,
+
+            // A request that the server refused to read is the caller's doing, and anyone can send one as often as
+            // the rate limit allows. It gets its status and no line of the log, which has a daily cap. Every other
+            // exception is logged.
+            SuppressDiagnosticsCallback = context => context.Exception is BadHttpRequestException,
+        });
         app.UseStatusCodePages(ExhibitionErrors.HandleStatusCodeAsync);
 
         app.UseRouting();

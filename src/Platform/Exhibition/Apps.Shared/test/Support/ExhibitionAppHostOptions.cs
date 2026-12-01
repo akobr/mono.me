@@ -23,6 +23,10 @@ internal sealed class ExhibitionAppHostOptions
 
     public string Environment { get; set; } = "Production";
 
+    // Kestrel on a free port of the loopback instead of the test server, which has no limit of a body. Only for a
+    // service that the host builds itself, as the sample application.
+    public bool RealServer { get; set; }
+
     // More settings of the service, as Exhibition:Refresh:AlwaysLive.
     public Dictionary<string, string?> Settings { get; } = new(StringComparer.OrdinalIgnoreCase);
 

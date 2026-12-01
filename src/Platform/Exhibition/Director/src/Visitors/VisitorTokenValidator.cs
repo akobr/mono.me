@@ -12,7 +12,8 @@ namespace _42.Platform.Exhibition.Director.Visitors;
 // the audiences, a subject that starts with user_, and no top-level act in the payload, whatever its value (a WorkOS
 // impersonation). The time is the service's clock.
 //
-// A token is never logged, kept or sent on. Of a refused one, the log has one word.
+// A token is never logged, kept or sent on. Of a refused one, the log has one word, in one line a minute at most
+// (VisitorAuthenticator).
 internal sealed class VisitorTokenValidator
 {
     private const string UserIdPrefix = "user_";
