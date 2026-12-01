@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Platform.Exhibition.Apps.Shared</AssemblyName>
+    <RootNamespace>_42.Platform.Exhibition.Apps.Shared</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="42.Platform.Exhibition.Apps.Shared.UnitTests" />
+  </ItemGroup>
+
+  <!-- A class library on the shared framework of ASP.NET Core, as Shared: the applications bring the Web SDK. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The catalog and the documents of the platform; it brings the configuration provider, the SDK and the keys. -->
+    <ProjectReference Include="..\..\..\..\Libraries\Platform\Storyteller\Hosting\src\Hosting.csproj" />
+    <ProjectReference Include="..\..\Shared\src\Shared.csproj" />
+  </ItemGroup>
+
+</Project>

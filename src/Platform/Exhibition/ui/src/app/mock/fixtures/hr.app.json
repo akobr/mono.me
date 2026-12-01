@@ -1,0 +1,24 @@
+{
+  "app": "hr",
+  "solution": {
+    "key": "rst.hr",
+    "title": "HR",
+    "description": "**Human Resources Management System.** Software that runs the employee lifecycle (hiring, onboarding, payroll, leave, performance reviews and offboarding) and keeps the employee records that go with it.",
+    "values": {
+      "acronym": "HR",
+      "fullName": "Human Resources Management System",
+      "productOwner": "Iris Onboard"
+    }
+  },
+  "stage": {
+    "organization": "fourth-wall",
+    "project": "toons-and-tyrants",
+    "view": "stage"
+  },
+  "refresh": {
+    "live": false,
+    "liveConfigurationSeconds": 3,
+    "idleConfigurationSeconds": 30
+  },
+  "now": "2026-12-01T10:00:00Z"
+}

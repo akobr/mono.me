@@ -1,0 +1,128 @@
+{
+  "tenants": [
+    {
+      "key": "exe.acme.cad.anvil-logistics",
+      "company": "acme",
+      "application": "cad",
+      "department": "anvil-logistics",
+      "title": "LooneyCAD for Anvil Logistics",
+      "status": "Active",
+      "labels": [
+        "production",
+        "physics-optional"
+      ],
+      "read": {
+        "version": 1,
+        "etag": "W/\"85ca17d8e927f0f623b7eb418fe166d4\"",
+        "readAt": "2026-12-01T10:00:00Z",
+        "stale": false,
+        "error": null
+      },
+      "settings": {
+        "application": {
+          "name": "LooneyCAD",
+          "version": "11.2",
+          "licenseServer": "licenses.acme.example:27000"
+        },
+        "branding": {
+          "primaryColor": "#E8412C",
+          "tagline": "Quality products. Questionable outcomes."
+        },
+        "support": {
+          "tier": "platinum",
+          "responseMinutes": 30
+        },
+        "features": [
+          "3d-modeling",
+          "assemblies",
+          "simulation",
+          "sso",
+          "cartoon-physics",
+          "instant-delivery",
+          "portable-holes",
+          "speed-lines",
+          "anvil-tracking",
+          "look-down-detection",
+          "ledge-detection"
+        ],
+        "units": "imperial-ish",
+        "precisionMm": 0.01,
+        "simulation": {
+          "gravity": 0,
+          "friction": false,
+          "structuralIntegrity": "suggested",
+          "looseObjectScan": true,
+          "ledgeDetectionCm": 5
+        },
+        "rendering": {
+          "engine": "raytracer",
+          "maxSamples": 1024,
+          "outlines": true,
+          "style": "cel-shaded",
+          "speedLines": true
+        },
+        "exportFormats": [
+          "step",
+          "stl",
+          "dwg",
+          "acme-blueprint"
+        ],
+        "catalogParts": [
+          "anvil-1t",
+          "anvil-10t",
+          "grand-piano",
+          "safe",
+          "dehydrated-boulder",
+          "anvil-100t"
+        ],
+        "projects": [
+          "Overhead Anvil Rig Mk. IV",
+          "Piano on a Rope (Concert Edition)"
+        ],
+        "collaboration": {
+          "maxEditors": 10
+        },
+        "physics": {
+          "gravity": "optional",
+          "gravityDelayMs": 3000
+        },
+        "inventory": {
+          "anvilStockTons": 980,
+          "reorderAtTons": 100
+        },
+        "safety": {
+          "hazardLevel": "extreme",
+          "mandatoryGear": [
+            "helmet",
+            "umbrella",
+            "parachute",
+            "tiny 'help' sign"
+          ]
+        },
+        "job": {
+          "scan": {
+            "objects": [
+              "anvil",
+              "piano",
+              "safe",
+              "boulder"
+            ],
+            "minWeightKg": 100,
+            "intervalSeconds": 2
+          },
+          "suspend": {
+            "until": "user_looked_down",
+            "hangTimeMs": 3000
+          },
+          "onTimeout": "let-go"
+        }
+      },
+      "state": {
+        "startedAt": null,
+        "simulations": []
+      }
+    }
+  ],
+  "live": false,
+  "now": "2026-12-01T10:00:00Z"
+}

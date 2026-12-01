@@ -1,0 +1,169 @@
+{
+  "solution": {
+    "code": "HR",
+    "category": "people",
+    "supportTier": "gold",
+    "sla": {
+      "responseMinutes": 120,
+      "uptimePercent": 99.5
+    },
+    "support": {
+      "email": "help@fourthwall.example",
+      "hours": "24/7, except during plot twists"
+    },
+    "statusPage": "https://status.fourthwall.example/hr"
+  },
+  "telemetry": {
+    "endpoint": "https://telemetry.fourthwall.example/ingest",
+    "service": "hr",
+    "sampleRate": 0.1
+  },
+  "features": [
+    "employee-records",
+    "payroll",
+    "leave",
+    "sso",
+    "cartoon-physics",
+    "instant-delivery",
+    "survival-tracking",
+    "reconstitution",
+    "launch-log"
+  ],
+  "hr": {
+    "onboarding": {
+      "checklist": [
+        "contract",
+        "badge",
+        "laptop"
+      ],
+      "buddyProgram": true,
+      "durationDays": 14
+    },
+    "leave": {
+      "baseDays": 20,
+      "bonusDays": 10,
+      "totalDays": 30.0,
+      "carryOver": true
+    },
+    "payroll": {
+      "cycle": "monthly",
+      "payday": 25,
+      "currency": "USD"
+    },
+    "reviews": {
+      "frequency": "after-every-incident",
+      "scale": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "offboarding": {
+      "exitInterview": true,
+      "badgeReturnDays": 1
+    },
+    "survivalTracking": {
+      "enabled": true,
+      "livesPerEmployee": 9,
+      "resetCycle": "per-episode",
+      "alertAfterLosses": 2,
+      "alertChannel": "#skates-launch-log"
+    },
+    "reconstitution": {
+      "methods": [
+        "accordion-shake",
+        "inflate-with-bicycle-pump",
+        "peel-off-the-pavement"
+      ],
+      "maxPerDay": 5,
+      "requiresForm": "TD-7 (Flattened)"
+    },
+    "physicsCompliance": {
+      "checks": [
+        "looked-down-before-falling",
+        "held-up-a-help-sign",
+        "opened-an-umbrella"
+      ],
+      "auditEveryDays": 7
+    }
+  },
+  "company": {
+    "code": "ACME",
+    "name": "Acme Corporation",
+    "accountManager": "Penelope Plummet",
+    "currency": "USD",
+    "locale": "en-US",
+    "timeZone": "America/Phoenix",
+    "portal": "https://portal.acme.example",
+    "motto": "If it can explode, we already sell it."
+  },
+  "branding": {
+    "primaryColor": "#E8412C",
+    "logo": "https://portal.acme.example/assets/logo-with-scorch-marks.svg",
+    "tagline": "Quality products. Questionable outcomes."
+  },
+  "delivery": {
+    "method": "rocket-mail",
+    "dispatchUrl": "https://rocketmail.acme.example/dispatch",
+    "slaMinutes": 4,
+    "signatureRequired": false
+  },
+  "physics": {
+    "gravity": "optional",
+    "gravityDelayMs": 1500,
+    "momentumConserved": "only when it's funny"
+  },
+  "lairCompliance": {},
+  "application": {
+    "name": "ToonDayHR",
+    "version": "2.0.0-flattened",
+    "url": "https://toonday.acme.example"
+  },
+  "cypressCreek": {},
+  "department": {
+    "name": "Rocket-Powered Skates & Uncontrolled Propulsion",
+    "costCenter": "AC-PRP-310",
+    "head": "Rhoda Rocket",
+    "headcount": 23,
+    "channel": "#skates-launch-log"
+  },
+  "propulsion": {
+    "ignition": "always-sticks",
+    "steering": false,
+    "brakes": null,
+    "topSpeedKmh": 1200,
+    "fuel": "rocket fuel, unlabeled"
+  },
+  "toonSafety": {
+    "policy": "KABOOM-1949-0001",
+    "insurer": "Mutual of Mesa",
+    "coversGravity": false,
+    "costCenter": "AC-PRP-310",
+    "hazardLevel": "extreme",
+    "safetyOfficer": "Rhoda Rocket",
+    "mandatoryGear": [
+      "helmet",
+      "umbrella",
+      "parachute",
+      "tiny 'help' sign"
+    ],
+    "reconstitution": {
+      "enabled": true,
+      "maxPerShift": 5,
+      "method": "accordion-shake"
+    },
+    "incidentReporting": {
+      "target": "BoomDesk",
+      "url": "https://boomdesk.acme.example/v2/incidents",
+      "hotline": "+1-555-0142"
+    }
+  },
+  "appUsage": {
+    "riskProfile": "extreme",
+    "seats": 26.0,
+    "costCenter": "AC-PRP-310",
+    "goLive": "2024-04-01"
+  }
+}

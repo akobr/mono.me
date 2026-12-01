@@ -1,0 +1,490 @@
+{
+  "tenants": [
+    {
+      "key": "exe.acme.hr.anvil-logistics",
+      "company": "acme",
+      "application": "hr",
+      "department": "anvil-logistics",
+      "title": "ToonDayHR for Anvil Logistics",
+      "status": "Active",
+      "labels": [
+        "production",
+        "high-risk",
+        "schema-validated"
+      ],
+      "read": {
+        "version": 1,
+        "etag": "W/\"a4a515f3deb447593a85d2f43137a126\"",
+        "readAt": "2026-12-01T10:00:00Z",
+        "stale": false,
+        "error": null
+      },
+      "settings": {
+        "application": {
+          "name": "ToonDayHR",
+          "version": "2.0.0-flattened",
+          "url": "https://toonday.acme.example"
+        },
+        "branding": {
+          "primaryColor": "#E8412C",
+          "tagline": "Quality products. Questionable outcomes."
+        },
+        "support": {
+          "tier": "gold",
+          "responseMinutes": 120
+        },
+        "features": [
+          "employee-records",
+          "payroll",
+          "leave",
+          "sso",
+          "cartoon-physics",
+          "instant-delivery",
+          "survival-tracking",
+          "reconstitution",
+          "anvil-tracking",
+          "look-down-detection",
+          "hard-hat-inspections"
+        ],
+        "leave": {
+          "baseDays": 20,
+          "bonusDays": 7,
+          "totalDays": 27,
+          "carryOver": true
+        },
+        "payroll": {
+          "cycle": "monthly",
+          "payday": 25,
+          "currency": "USD"
+        },
+        "reviews": {
+          "frequency": "after-every-incident"
+        },
+        "onboarding": {
+          "checklist": [
+            "contract",
+            "badge",
+            "laptop"
+          ],
+          "durationDays": 14
+        },
+        "survival": {
+          "enabled": true,
+          "livesPerEmployee": 9,
+          "resetCycle": "per-episode",
+          "alertAfterLosses": 3,
+          "alertChannel": "#anvils-overhead"
+        },
+        "reconstitution": {
+          "methods": [
+            "accordion-shake",
+            "inflate-with-bicycle-pump",
+            "peel-off-the-pavement"
+          ],
+          "maxPerDay": 3,
+          "requiresForm": "TD-7 (Flattened)"
+        },
+        "riskProfile": "high",
+        "seats": 43
+      },
+      "state": {
+        "startedAt": null,
+        "employees": [
+          {
+            "id": "ann-vill",
+            "name": "Ann Vill",
+            "role": "Senior Anvil Rigger",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          },
+          {
+            "id": "luke-downe",
+            "name": "Luke Downe",
+            "role": "Ledge Inspector",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          },
+          {
+            "id": "miles-below",
+            "name": "Miles Below",
+            "role": "Canyon Floor Surveyor",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          },
+          {
+            "id": "hugo-first",
+            "name": "Hugo First",
+            "role": "Drop Zone Volunteer",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          }
+        ],
+        "reconstitutionsToday": 0
+      }
+    },
+    {
+      "key": "exe.acme.hr.rocket-skates",
+      "company": "acme",
+      "application": "hr",
+      "department": "rocket-skates",
+      "title": "ToonDayHR for Rocket Skates",
+      "status": "Active",
+      "labels": [
+        "production",
+        "high-risk",
+        "schema-validated"
+      ],
+      "read": {
+        "version": 1,
+        "etag": "W/\"1cfa7592a0e1f3948704403d2f6cafbd\"",
+        "readAt": "2026-12-01T10:00:00Z",
+        "stale": false,
+        "error": null
+      },
+      "settings": {
+        "application": {
+          "name": "ToonDayHR",
+          "version": "2.0.0-flattened",
+          "url": "https://toonday.acme.example"
+        },
+        "branding": {
+          "primaryColor": "#E8412C",
+          "tagline": "Quality products. Questionable outcomes."
+        },
+        "support": {
+          "tier": "gold",
+          "responseMinutes": 120
+        },
+        "features": [
+          "employee-records",
+          "payroll",
+          "leave",
+          "sso",
+          "cartoon-physics",
+          "instant-delivery",
+          "survival-tracking",
+          "reconstitution",
+          "launch-log"
+        ],
+        "leave": {
+          "baseDays": 20,
+          "bonusDays": 10,
+          "totalDays": 30,
+          "carryOver": true
+        },
+        "payroll": {
+          "cycle": "monthly",
+          "payday": 25,
+          "currency": "USD"
+        },
+        "reviews": {
+          "frequency": "after-every-incident"
+        },
+        "onboarding": {
+          "checklist": [
+            "contract",
+            "badge",
+            "laptop"
+          ],
+          "durationDays": 14
+        },
+        "survival": {
+          "enabled": true,
+          "livesPerEmployee": 9,
+          "resetCycle": "per-episode",
+          "alertAfterLosses": 2,
+          "alertChannel": "#skates-launch-log"
+        },
+        "reconstitution": {
+          "methods": [
+            "accordion-shake",
+            "inflate-with-bicycle-pump",
+            "peel-off-the-pavement"
+          ],
+          "maxPerDay": 5,
+          "requiresForm": "TD-7 (Flattened)"
+        },
+        "riskProfile": "extreme",
+        "seats": 26
+      },
+      "state": {
+        "startedAt": null,
+        "employees": [
+          {
+            "id": "axel-rate",
+            "name": "Axel Rate",
+            "role": "Test Pilot",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          },
+          {
+            "id": "otto-brakes",
+            "name": "Otto Brakes",
+            "role": "Brake Researcher",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          },
+          {
+            "id": "crash-landon",
+            "name": "Crash Landon",
+            "role": "Landing Analyst",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          },
+          {
+            "id": "cliff-hanger",
+            "name": "Cliff Hanger",
+            "role": "Test Track Marshal",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          }
+        ],
+        "reconstitutionsToday": 0
+      }
+    },
+    {
+      "key": "exe.acme.hr.tunnel-painting",
+      "company": "acme",
+      "application": "hr",
+      "department": "tunnel-painting",
+      "title": "ToonDayHR for Tunnel Painting R&D",
+      "status": "Active",
+      "labels": [
+        "production",
+        "schema-validated"
+      ],
+      "read": {
+        "version": 1,
+        "etag": "W/\"f1f7ddb1eb99fda0da1329a7cea92f1e\"",
+        "readAt": "2026-12-01T10:00:00Z",
+        "stale": false,
+        "error": null
+      },
+      "settings": {
+        "application": {
+          "name": "ToonDayHR",
+          "version": "2.0.0-flattened",
+          "url": "https://toonday.acme.example"
+        },
+        "branding": {
+          "primaryColor": "#E8412C",
+          "tagline": "Quality products. Questionable outcomes."
+        },
+        "support": {
+          "tier": "gold",
+          "responseMinutes": 120
+        },
+        "features": [
+          "employee-records",
+          "payroll",
+          "leave",
+          "sso",
+          "cartoon-physics",
+          "instant-delivery",
+          "survival-tracking",
+          "reconstitution",
+          "paint-inventory",
+          "wall-impact-claims"
+        ],
+        "leave": {
+          "baseDays": 20,
+          "bonusDays": 2,
+          "totalDays": 22,
+          "carryOver": true
+        },
+        "payroll": {
+          "cycle": "monthly",
+          "payday": 25,
+          "currency": "USD"
+        },
+        "reviews": {
+          "frequency": "after-every-incident"
+        },
+        "onboarding": {
+          "checklist": [
+            "contract",
+            "badge",
+            "laptop"
+          ],
+          "durationDays": 14
+        },
+        "survival": {
+          "enabled": true,
+          "livesPerEmployee": 9,
+          "resetCycle": "per-episode",
+          "alertAfterLosses": 5,
+          "alertChannel": "#trompe-loeil"
+        },
+        "reconstitution": {
+          "methods": [
+            "accordion-shake",
+            "inflate-with-bicycle-pump",
+            "peel-off-the-pavement"
+          ],
+          "maxPerDay": 3,
+          "requiresForm": "TD-7 (Flattened)"
+        },
+        "riskProfile": "medium",
+        "seats": 17
+      },
+      "state": {
+        "startedAt": null,
+        "employees": [
+          {
+            "id": "matt-finish",
+            "name": "Matt Finish",
+            "role": "Tunnel Painter",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          },
+          {
+            "id": "perry-spective",
+            "name": "Perry Spective",
+            "role": "Vanishing Point Specialist",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          },
+          {
+            "id": "dee-tour",
+            "name": "Dee Tour",
+            "role": "Road Sign Painter",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          },
+          {
+            "id": "walter-wall",
+            "name": "Walter Wall",
+            "role": "Impact Tester",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          }
+        ],
+        "reconstitutionsToday": 0
+      }
+    },
+    {
+      "key": "exe.globex.hr.talent-acquisition",
+      "company": "globex",
+      "application": "hr",
+      "department": "talent-acquisition",
+      "title": "HammockHR for Talent Acquisition",
+      "status": "Active",
+      "labels": [
+        "production",
+        "relocation"
+      ],
+      "read": {
+        "version": 1,
+        "etag": "W/\"3c12f4ed4105a65c060cd3e9f3c365d4\"",
+        "readAt": "2026-12-01T10:00:00Z",
+        "stale": false,
+        "error": null
+      },
+      "settings": {
+        "application": {
+          "name": "HammockHR",
+          "version": "4.2.0",
+          "url": "https://lair.globex.example/hammock"
+        },
+        "branding": {
+          "primaryColor": "#7A2BD1",
+          "tagline": "We're a family. A very well-funded family."
+        },
+        "support": {
+          "tier": "gold",
+          "responseMinutes": 120
+        },
+        "features": [
+          "employee-records",
+          "payroll",
+          "leave",
+          "sso",
+          "hammock-mode",
+          "world-domination",
+          "relocation",
+          "perks-marketplace",
+          "candidate-radar",
+          "express-relocation"
+        ],
+        "leave": {
+          "baseDays": 20,
+          "bonusDays": 15,
+          "totalDays": 35,
+          "carryOver": true
+        },
+        "payroll": {
+          "cycle": "monthly",
+          "payday": 25,
+          "currency": "XAU",
+          "bonusDelivery": "gold bars, hand-delivered by the CEO"
+        },
+        "reviews": {
+          "frequency": "annual"
+        },
+        "onboarding": {
+          "checklist": [
+            "contract",
+            "badge",
+            "laptop",
+            "hammock-fitting",
+            "monorail-pass",
+            "lair-orientation",
+            "meet-hank"
+          ],
+          "durationDays": 0.5
+        },
+        "relocation": {
+          "package": "Cypress Creek Deluxe",
+          "includes": [
+            "split-level home",
+            "moving truck",
+            "welcome basket"
+          ],
+          "quarterlyTarget": 128
+        },
+        "dressCode": {
+          "default": "casual",
+          "neckties": "strongly discouraged",
+          "shoes": "optional"
+        },
+        "seats": 64
+      },
+      "state": {
+        "startedAt": null,
+        "employees": [
+          {
+            "id": "rhea-locate",
+            "name": "Rhea Locate",
+            "role": "Relocation Concierge",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          },
+          {
+            "id": "dot-edline",
+            "name": "Dot Edline",
+            "role": "Aggressively Friendly Recruiter",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          },
+          {
+            "id": "van-parker",
+            "name": "Van Parker",
+            "role": "Moving Truck Coordinator",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          },
+          {
+            "id": "sy-esta",
+            "name": "Sy Esta",
+            "role": "Hammock Fitter",
+            "livesLost": 0,
+            "leaveDaysTaken": 0
+          }
+        ],
+        "reconstitutionsToday": 0
+      }
+    }
+  ],
+  "live": false,
+  "now": "2026-12-01T10:00:00Z"
+}

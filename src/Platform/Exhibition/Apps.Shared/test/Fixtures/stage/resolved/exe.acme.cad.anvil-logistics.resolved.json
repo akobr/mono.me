@@ -1,0 +1,153 @@
+{
+  "solution": {
+    "code": "CAD",
+    "category": "engineering",
+    "supportTier": "platinum",
+    "sla": {
+      "responseMinutes": 30,
+      "uptimePercent": 99.95
+    },
+    "support": {
+      "email": "help@fourthwall.example",
+      "hours": "24/7, except during plot twists"
+    },
+    "statusPage": "https://status.fourthwall.example/cad"
+  },
+  "telemetry": {
+    "endpoint": "https://telemetry.fourthwall.example/ingest",
+    "service": "cad",
+    "sampleRate": 0.5
+  },
+  "features": [
+    "3d-modeling",
+    "assemblies",
+    "simulation",
+    "sso",
+    "cartoon-physics",
+    "instant-delivery",
+    "portable-holes",
+    "speed-lines",
+    "anvil-tracking",
+    "look-down-detection",
+    "ledge-detection"
+  ],
+  "cad": {
+    "units": "imperial-ish",
+    "precisionMm": 0.01,
+    "simulation": {
+      "gravity": 0,
+      "friction": false,
+      "structuralIntegrity": "suggested",
+      "looseObjectScan": true,
+      "ledgeDetectionCm": 5
+    },
+    "rendering": {
+      "engine": "raytracer",
+      "maxSamples": 1024,
+      "outlines": true,
+      "style": "cel-shaded",
+      "speedLines": true
+    },
+    "export": {
+      "formats": [
+        "step",
+        "stl",
+        "dwg",
+        "acme-blueprint"
+      ]
+    },
+    "collaboration": {
+      "maxEditors": 10,
+      "lockTimeoutMinutes": 30
+    },
+    "catalogParts": [
+      "anvil-1t",
+      "anvil-10t",
+      "grand-piano",
+      "safe",
+      "dehydrated-boulder",
+      "anvil-100t"
+    ],
+    "projects": [
+      "Overhead Anvil Rig Mk. IV",
+      "Piano on a Rope (Concert Edition)"
+    ]
+  },
+  "company": {
+    "code": "ACME",
+    "name": "Acme Corporation",
+    "accountManager": "Penelope Plummet",
+    "currency": "USD",
+    "locale": "en-US",
+    "timeZone": "America/Phoenix",
+    "portal": "https://portal.acme.example",
+    "motto": "If it can explode, we already sell it."
+  },
+  "branding": {
+    "primaryColor": "#E8412C",
+    "logo": "https://portal.acme.example/assets/logo-with-scorch-marks.svg",
+    "tagline": "Quality products. Questionable outcomes."
+  },
+  "delivery": {
+    "method": "rocket-mail",
+    "dispatchUrl": "https://rocketmail.acme.example/dispatch",
+    "slaMinutes": 4,
+    "signatureRequired": false
+  },
+  "physics": {
+    "gravity": "optional",
+    "gravityDelayMs": 3000,
+    "momentumConserved": "only when it's funny"
+  },
+  "lairCompliance": {},
+  "application": {
+    "name": "LooneyCAD",
+    "version": "11.2",
+    "licenseServer": "licenses.acme.example:27000",
+    "physicsEngine": "Rubber Band 3D"
+  },
+  "cypressCreek": {},
+  "department": {
+    "name": "Anvil Logistics & Gravity Compliance",
+    "costCenter": "AC-ANV-100",
+    "head": "Ivana Dropp",
+    "headcount": 42,
+    "channel": "#anvils-overhead"
+  },
+  "inventory": {
+    "anvilStockTons": 980,
+    "reorderAtTons": 100,
+    "suppliers": [
+      "Acme Anvil Works (also Acme)"
+    ]
+  },
+  "toonSafety": {
+    "policy": "KABOOM-1949-0001",
+    "insurer": "Mutual of Mesa",
+    "coversGravity": false,
+    "costCenter": "AC-ANV-100",
+    "hazardLevel": "extreme",
+    "safetyOfficer": "Ivana Dropp",
+    "mandatoryGear": [
+      "helmet",
+      "umbrella",
+      "parachute",
+      "tiny 'help' sign"
+    ],
+    "reconstitution": {
+      "enabled": true,
+      "maxPerShift": 3,
+      "method": "accordion-shake"
+    },
+    "incidentReporting": {
+      "target": "BoomDesk",
+      "url": "https://boomdesk.acme.example/v2/incidents",
+      "hotline": "+1-555-0142"
+    }
+  },
+  "appUsage": {
+    "costCenter": "AC-ANV-100",
+    "seats": 8,
+    "appVersion": "11.2"
+  }
+}

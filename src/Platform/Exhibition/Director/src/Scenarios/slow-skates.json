@@ -1,0 +1,38 @@
+{
+  "id": "slow-skates",
+  "title": "Slow down the skates",
+  "teaser": "900 km/h. Practically parked.",
+  "story": "BoomDesk for Rocket Skates stores no ticket priority. It stores a JSON Logic rule that reads the top speed from the annotation of the Department: above 1000 km/h, every ticket is critical. Lower the speed on the annotation and the rule answers high, although no configuration was written.",
+  "level": "Department",
+  "summary": "One value on the annotation of a Department; a rule in one AppUsage reads it through a binding.",
+  "holdSeconds": 60,
+  "steps": [
+    {
+      "id": "top-speed",
+      "title": "Lower the top speed on the Department",
+      "explain": "One merge patch on the annotation cnt.acme.rocket-skates: it sets the value topSpeedKmh to 900. The rule in the configuration of exe.acme.crm.rocket-skates reads that value with @annotation on every resolved read, and 900 is not above 1000.",
+      "outcome": "Accepted",
+      "write": {
+        "kind": "AnnotationPatch",
+        "key": "cnt.acme.rocket-skates",
+        "apply": { "Values": { "topSpeedKmh": 900 } },
+        "restore": { "Values": { "topSpeedKmh": 1200 } }
+      },
+      "effects": [
+        {
+          "app": "crm",
+          "tenants": ["exe.acme.crm.rocket-skates"],
+          "baseline": { "tickets.priority": "critical" },
+          "expect": { "tickets.priority": "high" },
+          "unchanged": ["exe.acme.crm.tunnel-painting", "exe.globex.crm.talent-acquisition"],
+          "note": "Create a ticket for Rocket Skates: its priority is high, not critical. The other two tenants have no such rule and keep the default."
+        }
+      ]
+    }
+  ],
+  "admin": [
+    { "label": "The annotation of Rocket Skates in the stage", "path": "annotations/cnt.acme.rocket-skates" },
+    { "label": "Compare the annotation with default", "path": "modeling/compare/selection?kind=annotations&to=default&key=cnt.acme.rocket-skates" },
+    { "label": "The rule that reads the speed", "path": "configurations/exe.acme.crm.rocket-skates" }
+  ]
+}

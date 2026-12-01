@@ -1,0 +1,257 @@
+{
+  "solution": {
+    "code": "@annotation(\"/acronym\", \"Responsibility\")",
+    "category": "collaboration",
+    "supportTier": "silver",
+    "sla": {
+      "responseMinutes": 240,
+      "uptimePercent": 99
+    },
+    "support": {
+      "email": "@fourthwall.support.email",
+      "hours": "@fourthwall.support.hours"
+    },
+    "statusPage": "@[@fourthwall.status.url/social]"
+  },
+  "telemetry": {
+    "endpoint": "@public(fourthwall.telemetry.endpoint)",
+    "service": "social",
+    "sampleRate": 0.05
+  },
+  "features": [
+    "channels",
+    "direct-messages",
+    "presence",
+    "sso",
+    "hammock-mode",
+    "world-domination",
+    "team-gifs",
+    "countdown-widget",
+    "usability-lab",
+    "design-reviews",
+    "cupholder-polls"
+  ],
+  "social": {
+    "channels": {
+      "defaults": [
+        "#general",
+        "#random",
+        "#welcome-to-cypress-creek",
+        "#hammock-reservations",
+        "#world-domination"
+      ],
+      "maxPerUser": 50
+    },
+    "messages": {
+      "retentionDays": 365,
+      "editWindowMinutes": 15,
+      "maxLength": 4000
+    },
+    "gifs": {
+      "enabled": true,
+      "provider": "giphy",
+      "rating": "@globex.slack.giphyRating",
+      "favourites": [
+        "thumbs-up",
+        "volcano-high-five",
+        "evil-laugh-but-friendly"
+      ]
+    },
+    "presence": {
+      "idleAfterMinutes": 10,
+      "statuses": [
+        "available",
+        "busy",
+        "away"
+      ]
+    },
+    "moderation": {
+      "profanityFilter": true
+    },
+    "countdown": {
+      "$binding": "jsone",
+      "$context": {
+        "target": "@(globex.takeover.target, public)"
+      },
+      "$definition": {
+        "title": "${target} takeover",
+        "endsAt": {
+          "$fromNow": "7 days"
+        },
+        "message": "Only 7 days to go! (It is always 7 days to go.)",
+        "pinned": true
+      }
+    },
+    "reactions": {
+      "default": "🦂",
+      "takeoverProgress": "🎉"
+    },
+    "pinned": [
+      "Every doomsday device needs at least 4 cupholders."
+    ],
+    "polls": {
+      "enabled": true,
+      "question": "Big red button or friendly teal toggle?"
+    }
+  },
+  "company": {
+    "code": "@annotation(\"/code\", \"Subject\")",
+    "name": "@annotation(\"/legalName\", \"Subject\")",
+    "ceo": "@annotation(\"/ceo\", \"Subject\")",
+    "accountManager": "@annotation(\"/accountManager\", \"Subject\")",
+    "currency": "@annotation(\"/currency\", \"Subject\")",
+    "locale": "en-US",
+    "timeZone": "America/Chicago",
+    "portal": "@[https://@globex.lair.host]",
+    "motto": "Changing the world, one friendly ultimatum at a time."
+  },
+  "branding": {
+    "primaryColor": "@annotation(\"/brandColor\", \"Subject\")",
+    "logo": "@[https://@globex.lair.host/assets/globe-with-a-tiny-volcano.svg]",
+    "tagline": "We're a family. A very well-funded family."
+  },
+  "perks": {
+    "benefits": "@annotation(\"/employeeBenefits\", \"Subject\")",
+    "hammockVendors": "@globex.hammock.vendorsUrl",
+    "snackBudgetPerDayUsd": 25
+  },
+  "ultimatums": {
+    "demandsUrl": "@public(globex.un.demandsUrl)",
+    "responseWindowHours": 72,
+    "target": "@(globex.takeover.target, public)",
+    "tone": "warm and encouraging"
+  },
+  "lairCompliance": {
+    "$binding": "jsone",
+    "$context": {
+      "company": "@annotation(\"$\", \"Subject\")",
+      "solution": "@annotation(\"$\", \"Responsibility\")"
+    },
+    "$definition": {
+      "$if": "company.code == 'GLOBEX'",
+      "then": {
+        "sso": {
+          "provider": "ScorpioID",
+          "mfa": "retina scan and a firm handshake"
+        },
+        "dataResidency": "cypress-creek-volcano-b7",
+        "dressCode": "casual",
+        "friendlinessLevel": {
+          "$eval": "company.friendlinessIndex"
+        },
+        "auditTrail": "@[https://@globex.lair.host/audit/${solution.acronym}]",
+        "approvals": {
+          "worldDomination": "auto-approved",
+          "anythingOverOneBillion": "ask ${company.ceo}"
+        },
+        "welcomeMessage": "Hi there! Your ${solution.fullName} is now fully Globex-compliant. Help yourself to a cookie."
+      },
+      "else": {}
+    }
+  },
+  "application": {
+    "name": "ScorpioSlack",
+    "version": "@annotation(\"/version\", \"Usage\")",
+    "workspace": "@[https://@globex.slack.workspace]"
+  },
+  "cypressCreek": {
+    "$binding": "jsone",
+    "$context": {
+      "company": "@annotation(\"$\", \"Subject\")",
+      "department": "@annotation(\"$\", \"Context\")"
+    },
+    "$definition": {
+      "$if": "company.code == 'GLOBEX'",
+      "then": {
+        "office": "${department.building}",
+        "monorailStop": "${department.monorailStop}",
+        "hammocksPerEngineer": {
+          "$eval": "department.hammocksPerEngineer"
+        },
+        "relocation": {
+          "homeType": "split-level",
+          "includes": [
+            "moving truck",
+            "welcome basket",
+            "friendly neighbour (henchman)"
+          ],
+          "vendorPortal": "@globex.hammock.vendorsUrl"
+        },
+        "casualFriday": {
+          "enforcedBy": "CasualFridayEnforcer",
+          "neckties": "discouraged"
+        },
+        "escalation": "${department.headOfDepartment} → ${company.ceo}"
+      },
+      "else": {}
+    }
+  },
+  "department": {
+    "name": "Doomsday Device UX & Ergonomics",
+    "costCenter": "@annotation(\"/costCenter\", \"Context\")",
+    "head": "@annotation(\"/headOfDepartment\", \"Context\")",
+    "headcount": "@annotation(\"/headcount\", \"Context\")"
+  },
+  "designSystem": {
+    "launchButtonColor": "friendly-red",
+    "cornerRadiusPx": 12,
+    "cupholders": "@annotation(\"/cupholdersPerDevice\", \"Context\")",
+    "confirmDialog": "Are you sure? (Nobody is ever sure.)",
+    "accessibility": "@annotation(\"/accessibility\", \"Context\")"
+  },
+  "toonSafety": {
+    "$binding": "jsone",
+    "$context": {
+      "company": "@annotation(\"$\", \"Subject\")",
+      "department": "@annotation(\"$\", \"Context\")"
+    },
+    "$definition": {
+      "$if": "company.code == 'ACME'",
+      "then": {
+        "policy": "${company.insurance.policy}",
+        "insurer": "${company.insurance.carrier}",
+        "coversGravity": {
+          "$eval": "company.insurance.coversGravity"
+        },
+        "costCenter": "${department.costCenter}",
+        "hazardLevel": "${department.hazardLevel}",
+        "safetyOfficer": "${department.headOfDepartment}",
+        "mandatoryGear": {
+          "$if": "department.hazardLevel == 'extreme'",
+          "then": [
+            "helmet",
+            "umbrella",
+            "parachute",
+            "tiny 'help' sign"
+          ],
+          "else": [
+            "helmet",
+            "umbrella"
+          ]
+        },
+        "reconstitution": {
+          "enabled": true,
+          "maxPerShift": {
+            "$eval": "department.maxReconstitutionsPerShift"
+          },
+          "method": "accordion-shake"
+        },
+        "incidentReporting": {
+          "target": "BoomDesk",
+          "url": "@[https://@acme.boomdesk.host/@acme.boomdesk.apiVersion/incidents]",
+          "hotline": "@public(acme.safety.hotline)"
+        }
+      },
+      "else": {}
+    }
+  },
+  "appUsage": {
+    "channel": "#doomsday-device-ux",
+    "costCenter": "@annotation(\"/costCenter\", \"Context\")",
+    "members": "@annotation(\"/headcount\", \"Context\")",
+    "teamBuilding": {
+      "gifQuotaPerDay": 10,
+      "icebreaker": "Rate this launch button from 1 to apocalypse."
+    }
+  }
+}

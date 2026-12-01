@@ -1,0 +1,200 @@
+{
+  "solution": {
+    "code": "CRM",
+    "category": "sales",
+    "supportTier": "diamond",
+    "sla": {
+      "responseMinutes": 5,
+      "uptimePercent": 99.9
+    },
+    "support": {
+      "email": "help@fourthwall.example",
+      "hours": "24/7, except during plot twists"
+    },
+    "statusPage": "https://status.fourthwall.example/crm"
+  },
+  "telemetry": {
+    "endpoint": "https://telemetry.fourthwall.example/ingest",
+    "service": "crm",
+    "sampleRate": 0.25
+  },
+  "features": [
+    "accounts",
+    "contacts",
+    "pipeline",
+    "sso",
+    "hammock-mode",
+    "world-domination",
+    "ransom-tracking",
+    "threat-scheduler",
+    "candidate-radar",
+    "candidate-pipeline"
+  ],
+  "crm": {
+    "pipeline": {
+      "stages": [
+        "lead",
+        "qualified",
+        "proposal",
+        "won",
+        "lost"
+      ],
+      "staleAfterDays": 30
+    },
+    "leadScoring": {
+      "enabled": true,
+      "model": "rule-based",
+      "hotThreshold": 80
+    },
+    "tickets": {
+      "prefix": "HIRE",
+      "numberFormat": "HIRE-000000"
+    },
+    "deduplication": {
+      "matchOn": [
+        "email",
+        "phone"
+      ],
+      "autoMerge": false
+    },
+    "notifications": {
+      "dealWon": true,
+      "dealLost": false,
+      "digest": "realtime"
+    },
+    "retention": {
+      "closedTicketsDays": 365,
+      "anonymizeAfterDays": 1095
+    },
+    "accounts": {
+      "types": [
+        "world-leader",
+        "rival-supervillain",
+        "useful-scientist"
+      ],
+      "vipRule": "has a nuclear arsenal or a really nice volcano"
+    },
+    "ransom": {
+      "currency": "XAU",
+      "defaultAmount": 100000000000,
+      "escrowPin": "@secret(globex.lairforce.escrowPin)",
+      "statuses": [
+        "demanded",
+        "negotiating",
+        "paid",
+        "tectonic-plates-adjusted"
+      ]
+    },
+    "threats": {
+      "tectonicDisruption": {
+        "enabled": true,
+        "approvedBy": "Hank Scorpio",
+        "cooldownHours": 72
+      }
+    },
+    "candidates": {
+      "stages": [
+        "spotted",
+        "charmed",
+        "relocated",
+        "hammock-assigned"
+      ],
+      "approach": "aggressively friendly",
+      "offerExpiresInMinutes": 15
+    }
+  },
+  "company": {
+    "code": "GLOBEX",
+    "name": "Globex Corporation",
+    "ceo": "Hank Scorpio",
+    "accountManager": "Sunny Ultimatum",
+    "currency": "USD",
+    "locale": "en-US",
+    "timeZone": "America/Chicago",
+    "portal": "https://lair.globex.example",
+    "motto": "Changing the world, one friendly ultimatum at a time."
+  },
+  "branding": {
+    "primaryColor": "#7A2BD1",
+    "logo": "https://lair.globex.example/assets/globe-with-a-tiny-volcano.svg",
+    "tagline": "We're a family. A very well-funded family."
+  },
+  "perks": {
+    "benefits": [
+      "hammock",
+      "monorail pass",
+      "free cookies",
+      "henchman dental plan"
+    ],
+    "hammockVendors": "https://hammocks.cypresscreek.example/vendors",
+    "snackBudgetPerDayUsd": 25
+  },
+  "ultimatums": {
+    "demandsUrl": "https://lair.globex.example/demands",
+    "responseWindowHours": 72,
+    "target": "East Coast",
+    "tone": "warm and encouraging"
+  },
+  "lairCompliance": {
+    "sso": {
+      "provider": "ScorpioID",
+      "mfa": "retina scan and a firm handshake"
+    },
+    "dataResidency": "cypress-creek-volcano-b7",
+    "dressCode": "casual",
+    "friendlinessLevel": 11,
+    "auditTrail": "https://lair.globex.example/audit/CRM",
+    "approvals": {
+      "worldDomination": "auto-approved",
+      "anythingOverOneBillion": "ask Hank Scorpio"
+    },
+    "welcomeMessage": "Hi there! Your Customer Relationship Management is now fully Globex-compliant. Help yourself to a cookie."
+  },
+  "application": {
+    "name": "LairForce CRM",
+    "version": "2026.10",
+    "url": "https://lairforce.globex.example"
+  },
+  "cypressCreek": {
+    "office": "Lair Tower A, floor 3 (the one with the ball pit)",
+    "monorailStop": "Talent Terminal",
+    "hammocksPerEngineer": 2,
+    "relocation": {
+      "homeType": "split-level",
+      "includes": [
+        "moving truck",
+        "welcome basket",
+        "friendly neighbour (henchman)"
+      ],
+      "vendorPortal": "https://hammocks.cypresscreek.example/vendors"
+    },
+    "casualFriday": {
+      "enforcedBy": "CasualFridayEnforcer",
+      "neckties": "discouraged"
+    },
+    "escalation": "Abby Duction → Hank Scorpio"
+  },
+  "department": {
+    "name": "Aggressive Talent Acquisition & Relocation",
+    "costCenter": "GX-TAL-001",
+    "head": "Abby Duction",
+    "headcount": 64
+  },
+  "recruiting": {
+    "approach": "aggressively friendly",
+    "offerExpiresInMinutes": 15,
+    "relocationRequired": true,
+    "interviewRounds": 1,
+    "acceptedAnswers": [
+      "yes",
+      "of course",
+      "do I have a choice?"
+    ]
+  },
+  "toonSafety": {},
+  "appUsage": {
+    "costCenter": "GX-TAL-001",
+    "seats": 128.0,
+    "appVersion": "2026.10"
+  }
+}
