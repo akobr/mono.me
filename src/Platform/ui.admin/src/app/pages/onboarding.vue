@@ -318,7 +318,7 @@ watch(
                  the current versions of the deployment, and the line follows the answer (424-357): the CLA alone
                  without one, the CLA and the DPA for a business, the CLA and the Privacy Policy for a private person.
                  A deployment that asks for none has no line. -->
-            <p v-if="session.agreements" class="text-xs text-muted" data-sign-up-line>
+            <p v-if="session.agreements" class="text-xs text-muted" aria-live="polite" data-sign-up-line>
               <template v-for="(segment, index) in lineSegments" :key="index"
                 ><a
                   v-if="segment.url"
