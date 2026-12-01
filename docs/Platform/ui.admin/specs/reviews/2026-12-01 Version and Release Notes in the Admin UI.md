@@ -103,6 +103,15 @@ Commit "docs(platform): describe the version and release notes of the admin UI".
 | `docs(platform): describe the version and release notes of the admin UI (424-367)` | section 8 and the correction of the release notes page |
 | `docs(platform): review the version, release notes and update notice of the admin UI (424-367)` | this review |
 
+## Pictures in the release notes (added after the review, 2026-12-01)
+
+The owner asked for pictures in the dialog, and chose to bundle them with the app in this pull request:
+
+- `app/utils/release-notes.ts`: a highlight is a sentence or `{ text, image, alt }` (`ReleaseHighlight`), and `highlightParts` reads both. A picture is a file of `app/assets/release-notes/`, imported there, so Vite bundles it with a hashed name and it belongs to its build.
+- `ReleaseNotesDialog.vue`: the picture under its sentence, `loading="lazy"`, with its text alternative, in a link that opens it at full size in a new tab ("{alt} (full size)").
+- The CSP allows the pictures already (`img-src 'self'`). The notes of 0.1.0 have none, so nothing changes on the screen yet.
+- Tests: `test/unit/components/release-notes-images.test.ts` (new, the dialog with notes that have a picture), and `release-notes.test.ts` checks that every picture has an address and a text alternative. The README's release steps describe it.
+
 ## Decisions for the owner
 
 - **The version is the one of `package.json`, written by hand with each release.** The NBGV version of `src/Platform/ui.admin` would need a full clone, .NET and `nbgv` in the deploy job, and is `0.1.<height>-alpha` today, where the height counts every commit of the repository. If a version per commit is wanted, the deploy job can compute it and write it to `app-config.json`; the dialog already names the build of each deployment.

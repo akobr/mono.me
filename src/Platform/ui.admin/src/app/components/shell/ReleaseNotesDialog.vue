@@ -8,7 +8,7 @@ import { computed } from 'vue'
 import { useBootState } from '@/boot/state'
 import { useAppUpdateStore } from '@/stores/app-update'
 import { formatDateParts } from '@/utils/dates'
-import { latestRelease, releaseNotesUrl } from '@/utils/release-notes'
+import { highlightParts, latestRelease, releaseNotesUrl } from '@/utils/release-notes'
 
 const { open } = useReleaseNotes()
 const boot = useBootState()
@@ -22,6 +22,8 @@ const released = computed(() => {
 // The version names the release; the build names the deployment, which also changes between two releases.
 const build = computed(() => boot.value.config?.release?.slice(0, 7))
 const description = computed(() => `Released on ${released.value}${build.value ? ` · build ${build.value}` : ''}`)
+
+const highlights = latestRelease.highlights.map(highlightParts)
 
 const newerVersion = computed(() => {
   const version = update.available?.version
@@ -51,7 +53,26 @@ const newerVersion = computed(() => {
       <div class="space-y-4 text-sm" data-release-notes>
         <p>{{ latestRelease.summary }}</p>
         <ul class="list-disc space-y-1.5 ps-5 text-muted">
-          <li v-for="highlight in latestRelease.highlights" :key="highlight">{{ highlight }}</li>
+          <li v-for="highlight in highlights" :key="highlight.text">
+            {{ highlight.text }}
+            <!-- The picture opens at full size in a new tab; it loads only when the dialog shows it. -->
+            <a
+              v-if="highlight.image"
+              :href="highlight.image"
+              target="_blank"
+              rel="noopener"
+              class="mt-2 block"
+              :aria-label="`${highlight.alt} (full size)`"
+              data-release-image
+            >
+              <img
+                :src="highlight.image"
+                :alt="highlight.alt"
+                loading="lazy"
+                class="w-full rounded-md border border-default"
+              />
+            </a>
+          </li>
         </ul>
       </div>
     </template>

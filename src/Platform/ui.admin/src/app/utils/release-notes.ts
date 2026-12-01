@@ -2,6 +2,20 @@
 // version in the footer opens (424-367). The notes of every version are on 42for.net. Releasing a version raises the
 // version of package.json, replaces latestRelease and adds its section to docs/42for.net/platform/release-notes.md;
 // test/unit/utils/release-notes.test.ts keeps the three together.
+//
+// A highlight may show a picture: put it in app/assets/release-notes/ (<version>-<name>.png, about 960 px wide), import
+// it here and give it a text alternative. Vite bundles it with a hashed name, so the picture belongs to its build.
+
+/** A highlight with a picture under its sentence. */
+export interface ReleaseHighlightWithImage {
+  text: string
+  /** The address of the picture: an import of app/assets/release-notes/. */
+  image: string
+  /** What the picture shows, for those who cannot see it. */
+  alt: string
+}
+
+export type ReleaseHighlight = string | ReleaseHighlightWithImage
 
 export interface ReleaseNotes {
   /** The version, equal to the version of package.json. */
@@ -10,8 +24,8 @@ export interface ReleaseNotes {
   date: string
   /** One or two sentences. */
   summary: string
-  /** What is new, one sentence each, at most six. */
-  highlights: string[]
+  /** What is new, one sentence each, at most six; a highlight may have a picture. */
+  highlights: ReleaseHighlight[]
 }
 
 /** What is new in the version of this build. */
@@ -29,6 +43,10 @@ export const latestRelease: ReleaseNotes = {
     'Members, invitations, machines, project settings, and the access audit of an organization.',
   ],
 }
+
+/** A highlight as a sentence and an optional picture. */
+export const highlightParts = (highlight: ReleaseHighlight): { text: string; image?: string; alt?: string } =>
+  typeof highlight === 'string' ? { text: highlight } : highlight
 
 /** The release notes of every version, on 42for.net. */
 export const releaseNotesUrl = 'https://42for.net/platform/release-notes'
