@@ -117,6 +117,7 @@ public class RedirectedInputTests
         await ShouldStop(command.OnExecuteAsync(), ExitCodes.WARNING_INTERACTION_NEEDED);
 
         _console.ErrorLines.ShouldContain("  Run sform account register in a terminal.");
+        _accessApi.Verify(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>()), Times.Never);
         _accessApi.Verify(api => api.CreateAccountAsync(It.IsAny<AccountCreate>()), Times.Never);
     }
 

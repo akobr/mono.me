@@ -6,6 +6,7 @@ using _42.CLI.Toolkit.Output;
 using _42.Platform.Cli.Authentication;
 using _42.Platform.Cli.Configuration;
 using _42.Platform.Cli.Output;
+using _42.Platform.Cli.Services;
 using _42.Platform.Storyteller.Sdk;
 using McMaster.Extensions.CommandLineUtils;
 using Sharprompt;
@@ -15,6 +16,9 @@ namespace _42.Platform.Cli.Commands.Account;
 [Command(CommandNames.REGISTER, Description = "Register new account with 2S platform.")]
 public class AccountRegisterCommand : BaseCommand
 {
+    // The create named no versions of the agreements, or ones that are no longer current.
+    private const string AgreementVersionsOutdated = "AgreementVersionsOutdated";
+
     private static readonly Regex InvalidCharacterRegex = new(@"[^a-z0-9\-_]", RegexOptions.Compiled);
 
     private readonly IAccessApiClient _accessApi;
@@ -71,6 +75,14 @@ public class AccountRegisterCommand : BaseCommand
             "the organization and the project of the new account",
             "Run sform account register in a terminal.");
 
+        // Creating the account accepts the agreements, so the person reads them before answering.
+        var agreements = await GetAgreementsAsync();
+
+        if (agreements is not null)
+        {
+            Console.WriteLine(["By creating the account, you accept ", .. Describe(agreements), "."]);
+        }
+
         var organizationName = Console.Input(new InputOptions<string>
         {
             Message = "Name of your organization",
@@ -84,7 +96,23 @@ public class AccountRegisterCommand : BaseCommand
         });
 
         var projectKey = $"{organizationName}.{projectName}";
-        var newAccount = await _accessApi.CreateAccountAsync(new AccountCreate { Organization = organizationName, Project = projectName });
+        _42.Platform.Storyteller.Sdk.Account newAccount;
+
+        try
+        {
+            newAccount = await _accessApi.CreateAccountAsync(new AccountCreate
+            {
+                Organization = organizationName,
+                Project = projectName,
+                CustomerLicenseVersion = agreements?.CustomerLicense.Version,
+                DataProcessingVersion = agreements?.DataProcessing.Version,
+            });
+        }
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.Conflict && e.GetErrorCode() == AgreementVersionsOutdated)
+        {
+            return await ReportChangedAgreementsAsync();
+        }
+
         Console.WriteImportant($"Account {newAccount.UserName} ({newAccount.Name}) has been created.");
         Console.WriteLine(
             "Default project set to ",
@@ -97,6 +125,49 @@ public class AccountRegisterCommand : BaseCommand
         return ExitCodes.SUCCESS;
     }
 
+    // The current agreements of the deployment, or null when it asks for none (404).
+    private async Task<CurrentAgreements?> GetAgreementsAsync()
+    {
+        try
+        {
+            return await _accessApi.GetAgreementsAsync();
+        }
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    // Nothing was created: the person reads the new versions and runs the command again.
+    private async Task<int> ReportChangedAgreementsAsync()
+    {
+        Console.WriteImportant("The agreements changed while you were registering, so no account was created.");
+        var agreements = await GetAgreementsAsync();
+
+        // The deployment may have stopped asking for them meanwhile: then there is nothing to review.
+        if (agreements is null)
+        {
+            Console.WriteLine("Run the command again.");
+            return ExitCodes.ERROR_WRONG_INPUT;
+        }
+
+        Console.WriteLine(["The current ones are ", .. Describe(agreements), "."]);
+        Console.WriteLine("Review them, then run the command again.");
+        return ExitCodes.ERROR_WRONG_INPUT;
+    }
+
+    private object[] Describe(CurrentAgreements agreements)
+    {
+        return
+        [
+            "the Customer License Agreement ",
+            agreements.CustomerLicense.Version.ThemedHighlight(Console.Theme),
+            $" ({agreements.CustomerLicense.Url}) and the Data Processing Agreement ",
+            agreements.DataProcessing.Version.ThemedHighlight(Console.Theme),
+            $" ({agreements.DataProcessing.Url})",
+        ];
+    }
+
     private static string GetPossibleOrganizationName(string text)
     {
         var lowerKey = text.Trim().ToLowerInvariant();
@@ -104,4 +175,3 @@ public class AccountRegisterCommand : BaseCommand
         return normalizedKey;
     }
 }
-

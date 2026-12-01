@@ -98,6 +98,7 @@ public class AccountDefaultProjectWritersTests
     public async Task Register_SavesTheNewProject_AsTheDefault()
     {
         NotRegistered();
+        NoAgreements();
         _authentication.Setup(authentication => authentication.GetSignedInUserAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new SignedInUser("user_01", "ada@example.com", "Ada"));
         _console.Mock.SetupSequence(console => console.Input(It.IsAny<InputOptions<string>>())).Returns("contoso").Returns("payments");
@@ -116,6 +117,7 @@ public class AccountDefaultProjectWritersTests
     {
         _fileSystem.AddFile(SettingsPath, new MockFileData("{"));
         NotRegistered();
+        NoAgreements();
         _authentication.Setup(authentication => authentication.GetSignedInUserAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new SignedInUser("user_01", "ada@example.com", "Ada"));
         _console.Mock.SetupSequence(console => console.Input(It.IsAny<InputOptions<string>>())).Returns("contoso").Returns("payments");
@@ -176,6 +178,13 @@ public class AccountDefaultProjectWritersTests
     private void NotRegistered()
     {
         _accessApi.Setup(api => api.GetAccountAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ApiException("HTTP 404", 404, string.Empty, new Dictionary<string, IEnumerable<string>>(), null));
+    }
+
+    // The deployment asks for no agreements.
+    private void NoAgreements()
+    {
+        _accessApi.Setup(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ApiException("HTTP 404", 404, string.Empty, new Dictionary<string, IEnumerable<string>>(), null));
     }
 
