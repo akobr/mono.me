@@ -122,6 +122,7 @@ export default defineConfig({
           },
           { text: 'Live demo', link: '/platform/live-demo' },
           { text: 'Road map', link: '/platform/road-map' },
+          { text: 'Release notes', link: '/platform/release-notes' },
         ]
       },
       {

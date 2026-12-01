@@ -5,6 +5,7 @@ import { useSessionStore } from '@/stores/session'
 
 const session = useSessionStore()
 const shortcuts = useShortcutsHelp()
+const releaseNotes = useReleaseNotes()
 
 const items = computed<DropdownMenuItem[][]>(() => [
   [
@@ -18,6 +19,7 @@ const items = computed<DropdownMenuItem[][]>(() => [
     { label: 'Account', icon: 'i-lucide-user-round', to: '/account' },
     { label: 'Organizations', icon: 'i-lucide-layout-grid', to: '/orgs' },
     { label: 'Keyboard shortcuts', icon: 'i-lucide-keyboard', kbds: ['?'], onSelect: () => shortcuts.show() },
+    { label: "What's new", icon: 'i-lucide-gift', onSelect: () => releaseNotes.show() },
   ],
   [{ label: 'Sign out', icon: 'i-lucide-log-out', onSelect: () => void session.signOut() }],
 ])

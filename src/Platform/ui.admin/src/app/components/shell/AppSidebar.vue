@@ -3,7 +3,6 @@ import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import type { NavigationMenuItem } from '@nuxt/ui'
 import { usePreferencesStore } from '@/stores/preferences'
-import { useBootState } from '@/boot/state'
 import { buildNavigation } from '@/utils/navigation'
 import { defaultViewBadge } from '@/utils/views'
 
@@ -11,9 +10,6 @@ const route = useRoute()
 const preferences = usePreferencesStore()
 const navigation = useNavigationContext()
 const { open, collapsed: sidebarCollapsed, close } = useSidebar()
-const boot = useBootState()
-
-const environment = computed(() => boot.value.config?.environmentName)
 
 // The sections of the remembered view and project stay on the pages of a less specific context (424-17).
 // The default view is the production one: a "prod" badge follows its name, and the lock badges of the entries keep
@@ -68,8 +64,9 @@ watch(() => route.fullPath, close)
     </template>
 
     <template #footer="{ collapsed }">
-      <div class="flex w-full items-center justify-between gap-2">
-        <UBadge v-if="environment && !collapsed" :label="environment" color="neutral" variant="subtle" size="sm" />
+      <!-- The environment, or the version in production (424-367); in the rail they stack above the collapse button. -->
+      <div class="flex w-full items-center justify-between gap-2" :class="{ 'flex-col': collapsed }">
+        <SidebarRelease :collapsed="collapsed" />
         <UDashboardSidebarCollapse />
       </div>
     </template>
@@ -80,14 +77,7 @@ watch(() => route.fullPath, close)
       <div class="flex h-full flex-col gap-4 p-4">
         <SidebarBrand :collapsed="false" />
         <UNavigationMenu :items="items" orientation="vertical" />
-        <UBadge
-          v-if="environment"
-          class="mt-auto self-start"
-          :label="environment"
-          color="neutral"
-          variant="subtle"
-          size="sm"
-        />
+        <SidebarRelease :collapsed="false" class="mt-auto self-start" />
       </div>
     </template>
   </USlideover>

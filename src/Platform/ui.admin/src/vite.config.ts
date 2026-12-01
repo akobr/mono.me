@@ -5,6 +5,7 @@ import vue from '@vitejs/plugin-vue'
 import VueRouter from 'vue-router/vite'
 import ui from '@nuxt/ui/vite'
 import vueDevTools from 'vite-plugin-vue-devtools'
+import { appVersion, readAppVersion } from './build/app-version.ts'
 import { mockServiceWorker } from './build/mock-service-worker.ts'
 import { sdkFreshness } from './build/sdk-freshness.ts'
 
@@ -27,6 +28,8 @@ export default defineConfig(({ command, mode }) => ({
       icon: { clientBundle: { scan: { globInclude: ['app/**/*.{vue,ts}'] } } },
     }),
     command === 'serve' && mode === 'development' && vueDevTools(),
+    // The version of package.json in the bundle and in index.html (424-367).
+    appVersion(readAppVersion(fileURLToPath(new URL('./package.json', import.meta.url)))),
     mode === 'e2e' && mockServiceWorker(),
     sdkFreshness(),
   ],

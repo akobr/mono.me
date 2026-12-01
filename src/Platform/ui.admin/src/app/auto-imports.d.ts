@@ -41,12 +41,14 @@ declare global {
   const staticBindingAssist: typeof import('./composables/useBindingAssist').staticBindingAssist
   const typeColorsStyleId: typeof import('./stores/type-appearance').typeColorsStyleId
   const undoKeys: typeof import('./composables/useAnnotationActions').undoKeys
+  const updateCheckInterval: typeof import('./stores/app-update').updateCheckInterval
   const useAnnotationActions: typeof import('./composables/useAnnotationActions').useAnnotationActions
   const useAnnotationBulkCreate: typeof import('./composables/useAnnotationBulkCreate').useAnnotationBulkCreate
   const useAnnotationCreate: typeof import('./composables/useAnnotationCreate').useAnnotationCreate
   const useAnnotationFilter: typeof import('./composables/useAnnotationFilter').useAnnotationFilter
   const useAppConfig: typeof import('../node_modules/@nuxt/ui/dist/runtime/vue/composables/useAppConfig.js').useAppConfig
   const useAppContext: typeof import('./composables/useAppContext').useAppContext
+  const useAppUpdateStore: typeof import('./stores/app-update').useAppUpdateStore
   const useAuth: typeof import('./composables/useAuth').useAuth
   const useBindingAssist: typeof import('./composables/useBindingAssist').useBindingAssist
   const useCan: typeof import('./composables/useRole').useCan
@@ -76,6 +78,7 @@ declare global {
   const usePageMemoryStore: typeof import('./stores/page-memory').usePageMemoryStore
   const usePreferencesStore: typeof import('./stores/preferences').usePreferencesStore
   const useProjectSettingsStore: typeof import('./stores/project-settings').useProjectSettingsStore
+  const useReleaseNotes: typeof import('./composables/useReleaseNotes').useReleaseNotes
   const useResizable: typeof import('../node_modules/@nuxt/ui/dist/runtime/composables/useResizable').useResizable
   const useRevealedValue: typeof import('./composables/useRevealedValue').useRevealedValue
   const useRole: typeof import('./composables/useRole').useRole
@@ -96,6 +99,7 @@ declare global {
   const useViewCopy: typeof import('./composables/useViewCopy').useViewCopy
   const useViewTransfer: typeof import('./composables/useViewTransfer').useViewTransfer
   const useViewTransferStore: typeof import('./stores/view-transfer').useViewTransferStore
+  const visibleCheckAfter: typeof import('./stores/app-update').visibleCheckAfter
 }
 // for type re-export
 declare global {

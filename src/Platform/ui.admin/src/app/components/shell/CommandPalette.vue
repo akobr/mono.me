@@ -19,6 +19,7 @@ const session = useSessionStore()
 const preferences = usePreferencesStore()
 const navigation = useNavigationContext()
 const shortcuts = useShortcutsHelp()
+const releaseNotes = useReleaseNotes()
 const sidebar = useSidebar()
 const create = useAnnotationCreate()
 const bulkCreate = useAnnotationBulkCreate()
@@ -122,6 +123,14 @@ const actionItems = computed<CommandPaletteItem[]>(() => [
     onSelect: () => (preferences.sidebarPinned = !preferences.sidebarPinned),
   },
   { label: 'Keyboard shortcuts', icon: 'i-lucide-keyboard', kbds: ['?'], onSelect: () => shortcuts.show() },
+  // The release notes of this version (424-367); "version" and "release" find it too.
+  {
+    label: "What's new",
+    icon: 'i-lucide-gift',
+    suffix: `v${__APP_VERSION__}`,
+    description: 'Release notes',
+    onSelect: () => releaseNotes.show(),
+  },
   { label: 'Sign out', icon: 'i-lucide-log-out', onSelect: () => void session.signOut() },
 ])
 
