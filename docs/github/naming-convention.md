@@ -16,6 +16,7 @@ its assembly name:
 | `src/Platform/Storyteller/Api.Functions` | `Platform.Storyteller.Api.Functions` |
 | `src/Platform/ui.admin` | `Platform.UI.Admin` |
 | `src/Platform/Cli` | `Platform.Cli` |
+| `src/Platform/Exhibition` | `Platform.Exhibition` |
 
 A workflow, file or environment belongs to the narrowest workspace or project it serves: a workflow of a single
 project uses the project's path, a workflow that spans a whole area uses the area's path.
@@ -47,6 +48,7 @@ project uses the project's path, a workflow that spans a whole area uses the are
 | `Platform.Cli.UnitTests.yml` | the CLI unit tests and the automation self checks |
 | `Platform.Cli.AutomationTests.yml` | the CLI automation tests |
 | `Platform.Deployment.yml` | the Azure deployment templates |
+| `Platform.Exhibition.yml` | the exhibition playground: its checks, its container images and its deployment |
 | `Platform.Storyteller-conformance.yml` | the Storyteller conformance suite |
 | `Platform.Storyteller.Api.Functions.yml` | the Storyteller API: its deployment to production (tests, a package per commit, the check and the rollback) |
 | `Platform.Storyteller.Api.Functions.UnitTests.yml` | the unit tests of the Storyteller API, in Release and in Debug |
@@ -59,13 +61,14 @@ project uses the project's path, a workflow that spans a whole area uses the are
 
 | Format | Examples |
 |---|---|
-| `<environment>.42.<dotted-path>` | `prod.42.Platform`, `dev.42.Platform.Storyteller.Api.Functions`, `mock.42.Platform.UI.Admin.AutomationTests` |
+| `<environment>.42.<dotted-path>` | `prod.42.Platform`, `prod.42.Platform.Exhibition`, `dev.42.Platform.Storyteller.Api.Functions`, `mock.42.Platform.UI.Admin.AutomationTests` |
 
 - `<environment>` is the stage in lower case: `dev`, `test`, `stage`, `prod`, or `mock` for runs against a mock build
   served in the job, which deploy nothing but still hold secrets (e.g. the Testiny key of the recordings).
 - The dotted path is the workspace or project whose deployment or secrets the environment holds. An environment shared
   by a whole area uses the area's path (`prod.42.Platform`); one that only a single project needs uses the project's
-  path.
+  path (`prod.42.Platform.Exhibition`: the exhibition playground has a deployment identity of its own, so
+  `Platform.Exhibition.yml` deploys through an environment of its own and never through the platform's).
 - The stage comes first, so the environments of one stage sort together in the repository settings.
 
 ### Current environments
@@ -73,6 +76,7 @@ project uses the project's path, a workflow that spans a whole area uses the are
 | Environment | Used by | Holds |
 |---|---|---|
 | `prod.42.Platform` | `Platform.UI.Admin`, `Platform.Storyteller.Mcp`, `Platform.Storyteller.Api.Functions` (deploy) | the deployment identity and its approval; the API key of the API's smoke machine (`STORYTELLER_SMOKE_API_KEY`) |
+| `prod.42.Platform.Exhibition` | `Platform.Exhibition` (deploy) | the playground's own deployment identity and its approval, the addresses of its services and the Static Web App's token; created by the [exhibition's runbook](../Platform/Deployment/runbook-exhibition.md) (step 9), not before |
 | `prod.42.Docs.2s.42for.net` / `stage.42.Docs.2s.42for.net` | `Docs.2s.42for.net` | the Static Web App's token, production and the PR previews |
 | `prod.42.Platform.Storyteller.Sdk` | `Platform.Storyteller.Sdk-release` (publish jobs) | the variable `NUGET_USER` (nuget.org trusted publishing, no key), the secret `NPM_TOKEN` |
 | `prod.42.Platform.UI.Admin.AutomationTests` | `Platform.UI.Admin.AutomationTests` against a deployed target | the target's variables, the pool's passwords, BrowserStack and Testiny keys |
