@@ -1,0 +1,125 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using _42.Testing.UI.Automation.Reporting.Testiny.Api;
+using _42.Testing.UI.Automation.Reporting.Testiny.UnitTests.Fakes;
+using Microsoft.Extensions.Configuration;
+
+namespace _42.Testing.UI.Automation.Reporting.Testiny.UnitTests;
+
+public sealed class TestinyStepsTests
+{
+    // The shape of content_text of a STEPS case (TC-2 of 2SP): a table, a row per step, cells of paragraphs of leaves.
+    private static readonly string StepsTable = Slate(new JsonObject
+    {
+        ["t"] = "t",
+        ["columns"] = 2,
+        ["children"] = new JsonArray(
+            Row(Cell(Paragraph(Leaf("Open the Annotations page and wait until \"Reload the catalog\" is enabled"))), Cell(Paragraph(Leaf("The grid \"Annotations\" and the box \"Filter annotations\" are shown")))),
+            Row(Cell(Paragraph(Leaf("Type rst."), Leaf("<r>", code: true), Leaf(" into \"Keys\""))), Cell(Paragraph(Leaf("Summary \"1 new\"")), Paragraph(Leaf("The Review row shows \"New\"")))),
+            Row(Cell(Paragraph(Leaf(string.Empty))), Cell(Paragraph(Leaf(string.Empty)))),
+            Row(Cell(Paragraph(Leaf("Click \"Done\""))))),
+    });
+
+    private readonly FakeTestiny testiny = new();
+
+    [Fact]
+    public void Parse_ReadsTheRowsOfAStepsTable_AsNumberedSteps()
+    {
+        var steps = TestinySteps.Parse(new TestinyTestCase { Id = 2, Template = "STEPS", ContentText = StepsTable });
+
+        steps.ShouldBe(
+        [
+            new TestCaseStep(1, "Open the Annotations page and wait until \"Reload the catalog\" is enabled", "The grid \"Annotations\" and the box \"Filter annotations\" are shown"),
+            new TestCaseStep(2, "Type rst.<r> into \"Keys\"", "Summary \"1 new\"\nThe Review row shows \"New\""),
+            new TestCaseStep(3, "Click \"Done\"", null),
+        ]);
+    }
+
+    [Fact]
+    public void Parse_ReadsATextCase_AsOneStep_AndPlainText_AsIs()
+    {
+        var text = TestinySteps.Parse(new TestinyTestCase { Id = 3, Template = "TEXT", StepsText = Slate(Paragraph(Leaf("Sign in"))), ExpectedResultText = "The organizations are listed" });
+        var empty = TestinySteps.Parse(new TestinyTestCase { Id = 4, Template = "TEXT" });
+
+        text.ShouldBe([new TestCaseStep(1, "Sign in", "The organizations are listed")]);
+        empty.ShouldBeEmpty();
+        TestinySteps.PlainText("{ not json").ShouldBe("{ not json");
+    }
+
+    [Fact]
+    public async Task GetStepsAsync_FindsTheCaseWithItsValues_InTheProject()
+    {
+        testiny.Intercept = (request, _) =>
+        {
+            var answer = new JsonObject { ["data"] = new JsonArray(new JsonObject { ["id"] = 2, ["template"] = "STEPS", ["content_text"] = StepsTable }) };
+            return Task.FromResult<HttpResponseMessage?>(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer.ToJsonString(), Encoding.UTF8, "application/json") });
+        };
+        var source = new TestinyStepSource(new TestinyClient(new HttpClient(testiny), new TestinyOptions { BaseUrl = FakeTestiny.BaseUrl, ApiKey = "secret-key", ProjectId = 42 }), 42);
+
+        var steps = await source.GetStepsAsync("2", TestContext.Current.CancellationToken);
+        var none = await source.GetStepsAsync("TC-x", TestContext.Current.CancellationToken);
+
+        steps.Count.ShouldBe(3);
+        none.ShouldBeEmpty();
+        source.System.ShouldBe("Testiny");
+        var request = testiny.Requests.ShouldHaveSingleItem();
+        request.Path.ShouldBe("testcase/find");
+        request.Json.GetProperty("ids")[0].GetInt64().ShouldBe(2);
+        request.Json.GetProperty("filter").GetProperty("project_id").GetInt64().ShouldBe(42);
+        request.Json.GetProperty("omitLargeValues").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public void CreateStepSource_ValidatesTheSection_AsTheReporterDoes()
+    {
+        var section = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Reporting:Testiny:ProjectId"] = "1" }).Build().GetSection("Reporting:Testiny");
+        var configured = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Reporting:Testiny:ProjectId"] = "1", ["Reporting:Testiny:ApiKey"] = "secret-key" }).Build().GetSection("Reporting:Testiny");
+
+        var exception = Should.Throw<InvalidOperationException>(() => TestinyReporterProvider.Instance.CreateStepSource(new ServiceCollectionProvider(), section));
+        var source = TestinyReporterProvider.Instance.CreateStepSource(new ServiceCollectionProvider(), configured);
+
+        exception.Message.ShouldContain("ApiKey is empty");
+        source.ShouldBeOfType<TestinyStepSource>().System.ShouldBe("Testiny");
+    }
+
+    private static string Slate(JsonNode content)
+    {
+        return new JsonObject { ["t"] = "slate", ["v"] = 1, ["c"] = new JsonArray(content) }.ToJsonString();
+    }
+
+    private static JsonObject Row(params JsonNode[] cells)
+    {
+        return new JsonObject { ["t"] = "tr", ["rid"] = "row", ["children"] = new JsonArray(cells) };
+    }
+
+    private static JsonObject Cell(params JsonNode[] paragraphs)
+    {
+        return new JsonObject { ["t"] = "td", ["children"] = new JsonArray(paragraphs) };
+    }
+
+    private static JsonObject Paragraph(params JsonNode[] leaves)
+    {
+        return new JsonObject { ["t"] = "p", ["children"] = new JsonArray(leaves) };
+    }
+
+    private static JsonObject Leaf(string text, bool code = false)
+    {
+        var leaf = new JsonObject { ["text"] = text };
+        if (code)
+        {
+            leaf["code"] = true;
+        }
+
+        return leaf;
+    }
+
+    private sealed class ServiceCollectionProvider : IServiceProvider
+    {
+        public object? GetService(Type serviceType)
+        {
+            return null;
+        }
+    }
+}

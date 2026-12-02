@@ -188,6 +188,23 @@ public sealed class TestinyClient
         return found;
     }
 
+    // POST /testcase/find with the case's values (omitLargeValues false): its template and rich texts, from which
+    // TestinySteps reads its steps; null when the project has no such case (or it was deleted).
+    internal async Task<TestinyTestCase?> GetTestCaseAsync(long projectId, long id, CancellationToken cancellationToken = default)
+    {
+        var request = new TestinyFindRequest
+        {
+            Ids = [id],
+            Filter = new TestinyProjectFilter(projectId),
+            OmitForbidden = true,
+            OmitLargeValues = false,
+            Pagination = new TestinyPagination(0, 1),
+        };
+
+        var result = await SendAsync(HttpMethod.Post, "testcase/find", Json(request, TestinyJsonContext.Default.TestinyFindRequest), TestinyJsonContext.Default.TestinyTestCaseFindResult, cancellationToken);
+        return result.Data.FirstOrDefault(testCase => testCase.Id == id);
+    }
+
     private static string Operation(TestinyMappingOperation operation)
     {
         return operation switch
