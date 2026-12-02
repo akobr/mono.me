@@ -112,6 +112,14 @@ The owner asked for pictures in the dialog, and chose to bundle them with the ap
 - The CSP allows the pictures already (`img-src 'self'`). The notes of 0.1.0 have none, so nothing changes on the screen yet.
 - Tests: `test/unit/components/release-notes-images.test.ts` (new, the dialog with notes that have a picture), and `release-notes.test.ts` checks that every picture has an address and a text alternative. The README's release steps describe it.
 
+## Fixes after the CodeRabbit review (2026-12-02)
+
+- **Edits made during the check** (`router/chunk-errors.ts`): the recovery turns off the browser's prompt only when no page has unsaved changes once the check of the deployed build ends. The page stays editable while the check runs, so an edit made meanwhile now gets the browser's prompt instead of being lost. A page that was dirty before, and whose leave the user confirmed, gets the browser's prompt a second time; losing edits would be worse.
+- **A page the user went on to** (`router/chunk-errors.ts`): the recovery remembers the current route at the chunk error and reloads nothing when another navigation has committed during the check; the notice stays.
+- **Pictures stay files** (`vite.config.ts`): `assetsInlineLimit` never inlines a file of `app/assets/release-notes/`. A picture under 4 KB would otherwise be a `data:` URL, which a browser does not open as a page from a link.
+- Unit tests for the first two (`test/unit/router/chunk-errors.test.ts`, 17 tests; the second one fails without its fix).
+- **Not changed:** the suggestion that the e2e test serve the newer build to the reload itself and assert the new build. The reload is a document navigation, which the mock's service worker passes on and `page.route` does not see, and the e2e build has one bundle; the test checks that Reload reloads the page and that the new page shows no notice, and the comparison of builds is covered by the unit tests of `boot/build.ts` and `stores/app-update.ts`.
+
 ## Decisions for the owner
 
 - **The version is the one of `package.json`, written by hand with each release.** The NBGV version of `src/Platform/ui.admin` would need a full clone, .NET and `nbgv` in the deploy job, and is `0.1.<height>-alpha` today, where the height counts every commit of the repository. If a version per commit is wanted, the deploy job can compute it and write it to `app-config.json`; the dialog already names the build of each deployment.
