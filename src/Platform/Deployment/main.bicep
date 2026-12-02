@@ -91,6 +91,9 @@ param legalDataProcessingUrl string = ''
 @description('Optional, yyyy-MM-dd: from when this version of the Data Processing Agreement applies. Only with the four: a date alone fails the deployment.')
 param legalDataProcessingEffectiveFrom string = ''
 
+@description('Optional: where the clients link the privacy policy for a private person, who accepts no Data Processing Agreement; an absolute https URL. Only with the four: a privacy policy alone fails the deployment.')
+param legalPrivacyPolicyUrl string = ''
+
 @description('Auth__StepUp__Enabled: whether secrets, roles and machine credentials need a recent sign-in of users. Empty leaves the setting out, and the API decides (on under AuthKit); \'false\' is the escape hatch when a client cannot satisfy the step-up.')
 @allowed([
   ''
@@ -257,15 +260,15 @@ var mcpDeniedClientIdsChecked = mcpEnabled && hasBlankEntry(mcpDeniedClientIds)
   ? fail('mcpDeniedClientIds entries must not be blank with mcpEnabled: the API would not start.')
   : mcpDeniedClientIds
 
-// The agreements: the two versions and the two URLs together or none, and an effective date only with them, as the API
-// checks at its start. A part of them fails the deployment before anything is written: the module would leave all of
-// them out, and new accounts would be created without a record of what they accepted. The check rides on the version,
-// which the module always takes.
+// The agreements: the two versions and the two URLs together or none, and an effective date or the privacy policy only
+// with them, as the API checks at its start. A part of them fails the deployment before anything is written: the module
+// would leave all of them out, and new accounts would be created without a record of what they accepted. The check
+// rides on the version, which the module always takes.
 var legalParameterCount = length(filter([legalCustomerLicenseVersion, legalCustomerLicenseUrl, legalDataProcessingVersion, legalDataProcessingUrl], value => !empty(value)))
 var legalCustomerLicenseVersionChecked = legalParameterCount > 0 && legalParameterCount < 4
   ? fail('legalCustomerLicenseVersion, legalCustomerLicenseUrl, legalDataProcessingVersion and legalDataProcessingUrl are set together or not at all: the API would not start with a part of them.')
-  : legalParameterCount == 0 && (!empty(legalCustomerLicenseEffectiveFrom) || !empty(legalDataProcessingEffectiveFrom))
-      ? fail('legalCustomerLicenseEffectiveFrom and legalDataProcessingEffectiveFrom need legalCustomerLicenseVersion, legalCustomerLicenseUrl, legalDataProcessingVersion and legalDataProcessingUrl: the API would not start with a date alone.')
+  : legalParameterCount == 0 && (!empty(legalCustomerLicenseEffectiveFrom) || !empty(legalDataProcessingEffectiveFrom) || !empty(legalPrivacyPolicyUrl))
+      ? fail('legalCustomerLicenseEffectiveFrom, legalDataProcessingEffectiveFrom and legalPrivacyPolicyUrl need legalCustomerLicenseVersion, legalCustomerLicenseUrl, legalDataProcessingVersion and legalDataProcessingUrl: the API would not start with one of them alone.')
       : legalCustomerLicenseVersion
 
 func hasBlankEntry(values string[]) bool => !empty(filter(values, value => empty(trim(value))))
@@ -520,6 +523,7 @@ module functions 'modules/functions.bicep' = {
     legalDataProcessingVersion: legalDataProcessingVersion
     legalDataProcessingUrl: legalDataProcessingUrl
     legalDataProcessingEffectiveFrom: legalDataProcessingEffectiveFrom
+    legalPrivacyPolicyUrl: legalPrivacyPolicyUrl
     stepUpEnabled: stepUpEnabled
     stepUpMaxAgeSeconds: stepUpMaxAgeSeconds
     disabledCredentialKinds: disabledCredentialKinds

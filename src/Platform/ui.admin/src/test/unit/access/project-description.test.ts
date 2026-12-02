@@ -15,7 +15,7 @@ import { mockAgreements } from '@/mock/agreements'
 import { mockHandlers } from '@/mock/all-handlers'
 import { createSeed, loadDb, resetDb, saveDb } from '@/mock/db'
 import { showcaseProjects } from '@/mock/showcase'
-import { versionsOf } from '@/utils/agreements'
+import { signUpRequestOf } from '@/utils/agreements'
 
 // The description of a project in the mock API (424-78, spec section 6): on creation, PUT /access/points/{key} and
 // GET /access/projects, with the rules of the API (trimmed, a blank one is none, only a project has one).
@@ -28,8 +28,8 @@ afterAll(() => server.close())
 const seeded = createSeed('default').accessPoints
 /** The settings of a project that has none (424-266), which every project summary carries. */
 const noSettings = { Types: {}, Version: 0 }
-/** Creating an account accepts the current agreements of the mock (424-279). */
-const agreed = versionsOf(mockAgreements())
+/** Creating an account accepts the current agreements of the mock (424-279), here as a business (424-357). */
+const agreed = signUpRequestOf(mockAgreements(), 'Business')
 
 /** A PUT with a body the SDK does not send. */
 const putBody = (key: string, body: string) =>

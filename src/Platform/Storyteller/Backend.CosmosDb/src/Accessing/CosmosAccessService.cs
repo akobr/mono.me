@@ -20,6 +20,9 @@ public class CosmosAccessService : IAccessService
 {
     private const string MAIN_PARTITION_KEY = "access";
 
+    // The API's own check says the same before it calls the service (AgreementSignUpCheck).
+    private const string BusinessToConsumerRefusedMessage = "A business account becomes a private person's only through the operator of the platform.";
+
     private readonly IContainerRepositoryProvider _repositoryProvider;
     private readonly JsonSerializerOptions _serializerOptions;
     private readonly IMachineAccessService? _machineAccessService;
@@ -59,6 +62,11 @@ public class CosmosAccessService : IAccessService
 
     public async Task<Account> CreateAccountAsync(AccountCreate model, AccessCaller caller)
     {
+        if (model.Agreement is { } acceptance)
+        {
+            EnsureConsistent(acceptance);
+        }
+
         var name = model.Name.Trim();
         var userName = model.UserName.Trim();
         var accountId = model.IdentityId.Trim();
@@ -119,11 +127,13 @@ public class CosmosAccessService : IAccessService
     }
 
     // The notices come first: they are idempotent, so a failed replace leaves notices that the next attempt finds, and a
-    // notice never misses an acceptance. A concurrent change of the account (a membership) only moves its ETag, so the
-    // whole step runs once more on fresh data.
+    // notice never misses an acceptance. A concurrent change of the account (a membership, a switch to business) only
+    // moves its ETag, so the whole step runs once more on fresh data. A business never becomes a private person here:
+    // that is decided on the account as read for the replace, so a concurrent switch can't slip past it.
     public async Task<Account> AcceptAgreementsAsync(string accountId, AgreementAcceptanceCreate acceptance, AccessCaller caller)
     {
         ArgumentNullException.ThrowIfNull(acceptance);
+        EnsureConsistent(acceptance);
 
         const int maxAttempts = 2;
         var repository = _repositoryProvider.GetCore();
@@ -143,7 +153,12 @@ public class CosmosAccessService : IAccessService
 
             var account = entity.ToAccount();
 
-            if (account.Agreements.Any(entry => IsSameVersions(entry, acceptance)))
+            if (acceptance.SignedUpAs == AgreementSignUps.Consumer && account.SignedUpAs != AgreementSignUps.Consumer)
+            {
+                throw new ConflictException(BusinessToConsumerRefusedMessage, ErrorCodes.BusinessToConsumerRefused);
+            }
+
+            if (account.Agreements.Any(entry => IsSameAcceptance(entry, acceptance)))
             {
                 return account;
             }
@@ -1191,14 +1206,34 @@ public class CosmosAccessService : IAccessService
             DataProcessingVersion = acceptance.DataProcessingVersion,
             AcceptedAt = acceptedAt,
             Path = acceptance.Path,
+            SignedUpAs = acceptance.SignedUpAs,
+            AgeConfirmed = acceptance.AgeConfirmed,
         };
     }
 
-    // Versions are compared as written: there is no order of versions, anything else is another version.
-    private static bool IsSameVersions(AgreementAcceptance entry, AgreementAcceptanceCreate acceptance)
+    // A business accepts the DPA and a private person doesn't. The API never builds anything else; an entry that broke
+    // this would be left out of the account (ToAgreements) and written again on every retry.
+    private static void EnsureConsistent(AgreementAcceptanceCreate acceptance)
+    {
+        var isConsumer = string.Equals(acceptance.SignedUpAs, AgreementSignUps.Consumer, StringComparison.Ordinal);
+
+        if (isConsumer != string.IsNullOrEmpty(acceptance.DataProcessingVersion))
+        {
+            throw new ArgumentException(
+                isConsumer
+                    ? "A private person's acceptance has no Data Processing Agreement version."
+                    : "A business's acceptance needs the version of the Data Processing Agreement.",
+                nameof(acceptance));
+        }
+    }
+
+    // The same versions (both DPA versions null for a private person) in the same capacity. Versions are compared as
+    // written: there is no order of versions, anything else is another version.
+    private static bool IsSameAcceptance(AgreementAcceptance entry, AgreementAcceptanceCreate acceptance)
     {
         return string.Equals(entry.CustomerLicenseVersion, acceptance.CustomerLicenseVersion, StringComparison.Ordinal)
-               && string.Equals(entry.DataProcessingVersion, acceptance.DataProcessingVersion, StringComparison.Ordinal);
+               && string.Equals(entry.DataProcessingVersion, acceptance.DataProcessingVersion, StringComparison.Ordinal)
+               && string.Equals(entry.SignedUpAs, acceptance.SignedUpAs, StringComparison.Ordinal);
     }
 
     // A notice for each organization the account owns: a key without a dot whose role is Owner. A project or a lower
@@ -1219,6 +1254,7 @@ public class CosmosAccessService : IAccessService
                 AccountId = account.Id,
                 CustomerLicenseVersion = acceptance.CustomerLicenseVersion,
                 DataProcessingVersion = acceptance.DataProcessingVersion,
+                SignedUpAs = acceptance.SignedUpAs,
                 NotifiedAt = now,
                 CustomerLicenseEffectiveFrom = FormatDate(acceptance.CustomerLicenseEffectiveFrom),
                 DataProcessingEffectiveFrom = FormatDate(acceptance.DataProcessingEffectiveFrom),

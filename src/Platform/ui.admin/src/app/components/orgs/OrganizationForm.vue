@@ -23,15 +23,21 @@ const props = withDefaults(
      * the form, and the error of an untouched field would move them under the pointer of whoever takes one.
      */
     validateOnBlur?: boolean
+    /**
+     * The check of the page's own fields in the slot `fields` (the onboarding wizard's sign-up, 424-357) at a submit,
+     * which shows their errors: false holds the submit, after the form showed the errors of its own fields too.
+     */
+    check?: () => boolean
   }>(),
   {
     submitLabel: 'Create',
     autofocus: true,
     validateOnBlur: true,
+    check: undefined,
   },
 )
 
-const { defineField, errors, handleSubmit, isSubmitting, setFieldError } = useForm({
+const { defineField, errors, handleSubmit, isSubmitting, setFieldError, validate } = useForm({
   validationSchema: toTypedSchema(organizationSchema),
   initialValues: { organization: '', project: '', description: '' },
 })
@@ -63,6 +69,12 @@ const submitValues = handleSubmit(async (values) => {
 function onSubmit(event: Event) {
   if (props.disabled) {
     event.preventDefault()
+    return
+  }
+  // The page's own fields hold the submit: nothing is sent, and the errors of every field show at once.
+  if (props.check && !props.check()) {
+    event.preventDefault()
+    void validate()
     return
   }
   return submitValues(event)
@@ -98,6 +110,8 @@ function onSubmit(event: Event) {
     <UFormField label="Project description" name="description" :error="errors.description">
       <UTextarea v-model="description" v-bind="descriptionAttrs" class="w-full" autoresize />
     </UFormField>
+    <!-- The page's own fields, above the buttons: the onboarding wizard asks how the person signs up. -->
+    <slot name="fields" />
     <UAlert v-if="formError" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="formError" />
     <div class="flex justify-end gap-2">
       <slot name="actions" />

@@ -12,7 +12,7 @@
       "name": "MIT License",
       "url": "https://opensource.org/licenses/MIT"
     },
-    "version": "0.10.64.50424"
+    "version": "0.10.65.44797"
   },
   "servers": [
     {
@@ -208,7 +208,7 @@
         ],
         "operationId": "CreateAccount",
         "requestBody": {
-          "description": "Organization and project for the new account, the description of the project, and the versions of the agreements the client showed (GET v1/access/agreements).",
+          "description": "Organization and project for the new account, the description of the project, the versions of the agreements the client showed (GET v1/access/agreements), whether the account signs up as a business or as a private person, and that the person is at least 18.",
           "content": {
             "application/json": {
               "schema": {
@@ -229,7 +229,7 @@
             }
           },
           "409": {
-            "description": "The deployment asks for the agreements, and the versions are not the current ones or one is missing (AgreementVersionsOutdated): the message names the current ones; or a concurrent request created the account (AccountExists).",
+            "description": "The deployment asks for the agreements, and the versions the answer needs are not the current ones or one is missing (AgreementVersionsOutdated): both for a business, the CLA for a private person; the message names the current ones; or a concurrent request created the account (AccountExists).",
             "content": {
               "application/json": {
                 "schema": {
@@ -259,7 +259,7 @@
             }
           },
           "400": {
-            "description": "The account already exists, only one of the organization and the project is given, or a project description is given without them."
+            "description": "The account already exists (no body), only one of the organization and the project is given, or a project description is given without them; or the deployment asks for the agreements, and SignedUpAs is not Business or Consumer, or AgeConfirmed is not true (SignUpIncomplete). The ErrorResponse of a body carries the code."
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
@@ -1507,7 +1507,7 @@
         "tags": [
           "Access"
         ],
-        "description": "The current agreements of the deployment: the versions of the Customer License Agreement and the Data Processing Agreement, where to read them and from when they apply. Works before the account exists. Cache-Control: no-store.",
+        "description": "The current agreements of the deployment: the versions of the Customer License Agreement and the Data Processing Agreement, where to read them and from when they apply, and where to read the privacy policy when the deployment names one (for a private person, who accepts no DPA). Works before the account exists. Cache-Control: no-store.",
         "operationId": "GetAgreements",
         "responses": {
           "200": {
@@ -1565,14 +1565,14 @@
         "tags": [
           "Access"
         ],
-        "description": "Records that the signed-in person accepted the current agreements, for an account that exists: the versions the client showed must be the current ones. Accepting the same versions again changes nothing.",
+        "description": "Records that the signed-in person accepted the current agreements, for an account that exists. SignedUpAs is the capacity: the account's own when it is left out, Business for an account that accepted nothing yet. A business accepts the current CLA and DPA, a private person the current CLA. A private person who accepts as a business switches to business (the path SwitchToBusiness); a business never becomes a private person here. AgeConfirmed is not read. Accepting the same versions in the same capacity again changes nothing.",
         "operationId": "AcceptAgreements",
         "requestBody": {
-          "description": "The versions of the agreements the client showed the person (GET v1/access/agreements).",
+          "description": "The versions of the agreements the client showed the person (GET v1/access/agreements), and the capacity when it is not the account's own.",
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AgreementVersions"
+                "$ref": "#/components/schemas/AgreementAcceptanceRequest"
               }
             }
           },
@@ -1590,7 +1590,7 @@
             }
           },
           "400": {
-            "description": "The body is missing, or it is not the versions of the agreements.",
+            "description": "The body is missing, or it is not an acceptance of the agreements; or SignedUpAs is neither Business nor Consumer (SignUpIncomplete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1610,7 +1610,7 @@
             }
           },
           "409": {
-            "description": "The versions are not the current ones, or one is missing (AgreementVersionsOutdated): the message names the current ones; or the account kept changing concurrently (Conflict), try again.",
+            "description": "The versions the capacity needs are not the current ones, or one is missing (AgreementVersionsOutdated): the message names the current ones; or an acceptance as a private person for a business account, or for one that accepted nothing yet (BusinessToConsumerRefused): only the operator of the platform changes a business into a private person; or the account kept changing concurrently (Conflict), try again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10462,14 +10462,14 @@
         "tags": [
           "Access"
         ],
-        "description": "Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. The optional body names the versions of the agreements the client showed; they count only when the join creates the account, which accepts them.",
+        "description": "Makes the caller a Reader of the exhibition project: creates the account, without an organization, when needed, and keeps a higher role. The optional body names the versions of the agreements the client showed, whether the account signs up as a business or as a private person, and that the person is at least 18; it counts only when the join creates the account, which accepts them.",
         "operationId": "JoinExhibition",
         "requestBody": {
-          "description": "The versions of the agreements the client showed (GET v1/access/agreements); needed when the join creates the account in a deployment that asks for the agreements.",
+          "description": "The versions of the agreements the client showed (GET v1/access/agreements), SignedUpAs and AgeConfirmed; needed when the join creates the account in a deployment that asks for the agreements.",
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AgreementVersions"
+                "$ref": "#/components/schemas/AgreementAcceptanceRequest"
               }
             }
           }
@@ -10486,7 +10486,7 @@
             }
           },
           "400": {
-            "description": "The body is not the versions of the agreements.",
+            "description": "The body is not an acceptance of the agreements; or the join would create the account in a deployment that asks for the agreements, and SignedUpAs is not Business or Consumer, or AgeConfirmed is not true (SignUpIncomplete).",
             "content": {
               "application/json": {
                 "schema": {
@@ -10496,7 +10496,7 @@
             }
           },
           "409": {
-            "description": "The join would create the account, and the versions of the agreements are not the current ones or one is missing (AgreementVersionsOutdated): the message names the current ones; or the members of the exhibition project changed concurrently too many times (Conflict), try again.",
+            "description": "The join would create the account, and the versions the answer needs are not the current ones or one is missing (AgreementVersionsOutdated): both for a business, the CLA for a private person; the message names the current ones; or the members of the exhibition project changed concurrently too many times (Conflict), try again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18313,6 +18313,9 @@
             "items": {
               "$ref": "#/components/schemas/AgreementAcceptance"
             }
+          },
+          "SignedUpAs": {
+            "type": "string"
           }
         }
       },
@@ -18333,15 +18336,22 @@
           },
           "DataProcessingVersion": {
             "type": "string"
+          },
+          "SignedUpAs": {
+            "type": "string"
+          },
+          "AgeConfirmed": {
+            "type": "boolean",
+            "nullable": true
           }
         }
       },
       "AgreementAcceptance": {
         "required": [
           "CustomerLicenseVersion",
-          "DataProcessingVersion",
           "AcceptedAt",
-          "Path"
+          "Path",
+          "SignedUpAs"
         ],
         "type": "object",
         "properties": {
@@ -18357,6 +18367,31 @@
           },
           "Path": {
             "type": "string"
+          },
+          "SignedUpAs": {
+            "type": "string"
+          },
+          "AgeConfirmed": {
+            "type": "boolean",
+            "nullable": true
+          }
+        }
+      },
+      "AgreementAcceptanceRequest": {
+        "type": "object",
+        "properties": {
+          "CustomerLicenseVersion": {
+            "type": "string"
+          },
+          "DataProcessingVersion": {
+            "type": "string"
+          },
+          "SignedUpAs": {
+            "type": "string"
+          },
+          "AgeConfirmed": {
+            "type": "boolean",
+            "nullable": true
           }
         }
       },
@@ -18374,17 +18409,6 @@
             "type": "string"
           },
           "EffectiveFrom": {
-            "type": "string"
-          }
-        }
-      },
-      "AgreementVersions": {
-        "type": "object",
-        "properties": {
-          "CustomerLicenseVersion": {
-            "type": "string"
-          },
-          "DataProcessingVersion": {
             "type": "string"
           }
         }
@@ -19746,6 +19770,9 @@
           },
           "DataProcessing": {
             "$ref": "#/components/schemas/AgreementDocument"
+          },
+          "PrivacyPolicyUrl": {
+            "type": "string"
           }
         }
       },

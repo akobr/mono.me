@@ -174,8 +174,10 @@ export function createShowcaseSeed(user: MockUser): MockDb {
       Name: user.name,
       AccessMap: accessMap,
       Agreements: seededAgreements(ago(viewAges.default!, now)),
+      SignedUpAs: 'Business',
     },
-    // The agreements of the deployment (424-279), which the account accepted with its first organization.
+    // The agreements of the deployment (424-279), which the account accepted with its first organization, as a
+    // business (424-357).
     agreements: mockAgreements(),
     accessPoints,
     views: Object.fromEntries(

@@ -1,12 +1,20 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
-import { goto, isMobile, openApp, signedOut } from './support'
+import { expectAccessible, goto, isMobile, openApp, signedOut } from './support'
 
 // The onboarding wizard of a user without an account (424-267): Welcome, Residency, Security, Exhibition and
 // Organization. The step and the choice of the exhibition are in the address, so a test opens a step by it.
 
 const exhibitionPath = '/exhibition/exhibition/default/annotations'
-/** Both ways to end accept the agreements the wizard shows, the mock's version 0.1 of both (424-279). */
-const agreed = { CustomerLicenseVersion: '0.1', DataProcessingVersion: '0.1' }
+/**
+ * Both ways to end accept the agreements the wizard shows, the mock's version 0.1 of both (424-279), as a business at
+ * least 18 years old (424-357): the flows answer as a business, the case they had before.
+ */
+const agreed = {
+  CustomerLicenseVersion: '0.1',
+  DataProcessingVersion: '0.1',
+  SignedUpAs: 'Business',
+  AgeConfirmed: true,
+}
 
 /** The step list of the wizard; a step is named "Step <n>: <name>" in every layout. */
 const stepList = (page: Page) => page.getByRole('navigation', { name: 'Onboarding steps' })
@@ -48,6 +56,19 @@ async function chooseExhibition(page: Page): Promise<void> {
   await expect(joinBox(page)).toBeChecked()
 }
 
+/** The question of the last step (424-357): how the person signs up, and the age. */
+const signUpAs = (page: Page, name: 'As a business' | 'As a private person') =>
+  page.getByRole('radiogroup', { name: 'How do you sign up?' }).getByRole('radio', { name, exact: true })
+const ageBox = (page: Page) => page.getByRole('checkbox', { name: 'I am at least 18 years old.' })
+
+/** Answers the question of the last step and confirms the age. */
+async function answer(page: Page, as: 'As a business' | 'As a private person' = 'As a business'): Promise<void> {
+  await signUpAs(page, as).click()
+  await expect(signUpAs(page, as)).toBeChecked()
+  await ageBox(page).click()
+  await expect(ageBox(page)).toBeChecked()
+}
+
 async function fillOrganization(form: Page | Locator, organization: string, project: string): Promise<void> {
   await form.getByRole('textbox', { name: 'Organization' }).fill(organization)
   await form.getByRole('textbox', { name: 'First project' }).fill(project)
@@ -73,6 +94,7 @@ test('a new user is sent to sign in, creates an organization and lands in the pr
   await walkToOrganization(page)
   // The exhibition was not chosen on the way: the form is the only way to end.
   await expect(exhibitionOnly(page)).toBeHidden()
+  await answer(page)
   await fillOrganization(page, 'globex', 'portal')
   await page.getByRole('button', { name: 'Create and continue' }).click()
 
@@ -94,6 +116,7 @@ test('a new user is sent to sign in, creates an organization and lands in the pr
 test('the description of the first project shows on the organization overview', async ({ page }) => {
   await openApp(page, '/onboarding', 'new-user')
   await walkToOrganization(page)
+  await answer(page)
   await fillOrganization(page, 'globex', 'portal')
   await page.getByRole('textbox', { name: 'Project description' }).fill('  The customer portal of Globex.  ')
   const created = page.waitForRequest(
@@ -230,6 +253,7 @@ test('the browser history moves between the steps, and a reload keeps the step a
 test('the back of the browser after the end never shows the wizard again', async ({ page }) => {
   await openApp(page, '/onboarding', 'new-user')
   await walkToOrganization(page)
+  await answer(page)
   await fillOrganization(page, 'globex', 'portal')
   await page.getByRole('button', { name: 'Create and continue' }).click()
   await expect(page).toHaveURL(/\/globex\/portal\/default\/annotations$/)
@@ -284,6 +308,7 @@ test('a new user joins the exhibition with an own organization and opens it as a
 
   await chooseExhibition(page)
   await nextTo(page, 'Create your organization')
+  await answer(page)
   await fillOrganization(page, 'globex', 'portal')
   // The account first: the join would create a bare one, which createAccount refuses.
   const posts: string[] = []
@@ -339,6 +364,7 @@ test('a new user joins only the exhibition and creates an organization later', a
   // The first field has the focus. Leaving it empty for the button shows no error: the error would move the button
   // under the pointer, and the press would miss it.
   await expect(page.getByRole('textbox', { name: 'Organization' })).toBeFocused()
+  await answer(page)
   await exhibitionOnly(page).focus()
   await expect(page.getByText('Enter a organization name.')).toBeHidden()
   const joined = page.waitForRequest(
@@ -371,6 +397,102 @@ test('a new user joins only the exhibition and creates an organization later', a
   await goto(page, '/orgs')
   await expect(organizationHeader(page, 'globex').getByText('Owner', { exact: true })).toBeVisible()
   await expect(organizationHeader(page, 'exhibition').getByText('Project member', { exact: true })).toBeVisible()
+})
+
+// How the person signs up (424-357): the question and the age hold both ways to end, the line follows the answer, a
+// private person sends no DPA version, and switches to business on the Account page after a confirmation.
+test('a private person signs up with the CLA only, and switches to business on the Account page', async ({ page }) => {
+  await openApp(page, '/onboarding?step=organization', 'new-user')
+  await expect(stepHeading(page, 'Create your organization')).toBeVisible()
+  const line = page.locator('[data-sign-up-line]')
+  await expect(line).toHaveText(
+    'By creating an organization or joining the exhibition, you agree to the Customer License Agreement.',
+  )
+  await fillOrganization(page, 'globex', 'portal')
+
+  // Unanswered, Create and continue sends nothing: an error each, and the focus on the question.
+  const posts: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname.includes('/access/')) {
+      posts.push(new URL(request.url()).pathname.replace(/^.*\/v1/, ''))
+    }
+  })
+  await page.getByRole('button', { name: 'Create and continue' }).click()
+  await expect(page.getByText('Choose how you sign up.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Confirm that you are at least 18.', { exact: true })).toBeVisible()
+  await expect(signUpAs(page, 'As a business')).toBeFocused()
+  await expectAccessible(page)
+  expect(posts).toEqual([])
+
+  await signUpAs(page, 'As a private person').click()
+  await expect(line).toHaveText(
+    'By creating an organization or joining the exhibition, you agree to the Customer License Agreement. The Privacy Policy says how we handle your personal data.',
+  )
+  await expect(line.getByRole('link', { name: 'Privacy Policy', exact: true })).toHaveAttribute(
+    'href',
+    'https://42for.software/legal/privacy-policy',
+  )
+  await expect(line.getByRole('link', { name: 'Data Processing Agreement' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Create and continue' }).click()
+  await expect(page.getByText('Choose how you sign up.', { exact: true })).toBeHidden()
+  await expect(ageBox(page)).toBeFocused()
+  expect(posts).toEqual([])
+
+  await ageBox(page).click()
+  const created = page.waitForRequest(
+    (request) => request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/access/account'),
+  )
+  await page.getByRole('button', { name: 'Create and continue' }).click()
+  // A private person accepts the CLA alone: no DPA version.
+  expect((await created).postDataJSON()).toEqual({
+    Organization: 'globex',
+    Project: 'portal',
+    CustomerLicenseVersion: '0.1',
+    SignedUpAs: 'Consumer',
+    AgeConfirmed: true,
+  })
+  await expect(page).toHaveURL(/\/globex\/portal\/default\/annotations$/)
+  // The CLA is all a private person accepts: nobody asks again.
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await goto(page, '/account')
+  const card = page
+    .getByRole('heading', { name: 'Agreements', exact: true, level: 2 })
+    .locator("xpath=ancestor::*[@data-slot='root'][1]")
+  await expect(card.getByText('You signed up as a private person.', { exact: true })).toBeVisible()
+  await expect(card.getByRole('listitem')).toHaveCount(1)
+  await expect(card.getByRole('listitem').first()).toContainText('Customer License Agreement 0.1 as a private person')
+
+  await card.getByRole('button', { name: 'Switch to business' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Switch to business' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('link', { name: 'Data Processing Agreement', exact: true })).toHaveAttribute(
+    'href',
+    'https://42for.software/legal/data-processing-agreement',
+  )
+  await expect(dialog.getByText('Version 0.1', { exact: true })).toHaveCount(2)
+  await expectAccessible(page)
+  const switched = page.waitForRequest(
+    (request) => request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/access/account/agreements'),
+  )
+  await dialog.getByRole('button', { name: 'Sign up as a business' }).click()
+  expect((await switched).postDataJSON()).toEqual({
+    CustomerLicenseVersion: '0.1',
+    DataProcessingVersion: '0.1',
+    SignedUpAs: 'Business',
+  })
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('You signed up as a business.', { exact: true }).first()).toBeVisible()
+  await expect(card.getByText('To change to a private person, ask the operator of the platform.')).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Switch to business' })).toHaveCount(0)
+  await expect(card.getByRole('listitem').first()).toContainText(
+    'Customer License Agreement 0.1 and Data Processing Agreement 0.1 as a business',
+  )
+  await expect(card.getByRole('listitem').first()).toContainText('when you switched to business')
+
+  // The switch stays: the next page load reads the account as a business.
+  await goto(page, '/account')
+  await expect(card.getByText('You signed up as a business.', { exact: true })).toBeVisible()
 })
 
 test('a deployment without an exhibition has four steps', async ({ page }) => {

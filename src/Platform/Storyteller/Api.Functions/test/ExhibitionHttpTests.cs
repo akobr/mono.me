@@ -450,16 +450,20 @@ public class ExhibitionHttpTests
     }
 
     // A join that creates the account accepts the agreements of a deployment that asks for them: the current versions
-    // go to the service with the path Exhibition and the configured dates, in the same order of calls.
-    [Fact]
-    public async Task JoinExhibition_WithAgreements_UserWithoutAnAccount_CreatesItWithTheCurrentVersions()
+    // go to the service with the path Exhibition, the capacity, the age and the configured dates, in the same order of
+    // calls. A private person accepts the CLA only.
+    [Theory]
+    [InlineData(AgreementSignUps.Business)]
+    [InlineData(AgreementSignUps.Consumer)]
+    public async Task JoinExhibition_WithAgreements_UserWithoutAnAccount_CreatesItWithTheCurrentVersions(string signedUpAs)
     {
         var access = new RecordingAccess();
         access.AddProject();
-        var http = Http(access, agreements: AgreementsSettings.Monitor(AgreementsSettings.Options("2026-12-30")));
+        var http = Http(access, agreements: AgreementsSettings.Monitor(AgreementsSettings.Options("2026-12-30", "2027-01-15")));
 
-        var result = await http.JoinExhibition(TestRequests.User("POST", AgreementsSettings.CurrentVersionsBody()));
+        var result = await http.JoinExhibition(TestRequests.User("POST", AgreementsSettings.SignUpBody(signedUpAs)));
 
+        var isBusiness = signedUpAs == AgreementSignUps.Business;
         result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<Account>().AccessMap[ProjectKey].ShouldBe(AccountRole.Reader);
         access.Created.ShouldBe(new AccountCreate
         {
@@ -469,9 +473,12 @@ public class ExhibitionHttpTests
             Agreement = new AgreementAcceptanceCreate
             {
                 CustomerLicenseVersion = AgreementsSettings.CustomerLicenseVersion,
-                DataProcessingVersion = AgreementsSettings.DataProcessingVersion,
+                DataProcessingVersion = isBusiness ? AgreementsSettings.DataProcessingVersion : null,
                 Path = AgreementAcceptancePaths.Exhibition,
+                SignedUpAs = signedUpAs,
+                AgeConfirmed = true,
                 CustomerLicenseEffectiveFrom = new DateOnly(2026, 12, 30),
+                DataProcessingEffectiveFrom = isBusiness ? new DateOnly(2027, 1, 15) : null,
             },
         });
         access.Calls.ShouldBe(
@@ -487,12 +494,11 @@ public class ExhibitionHttpTests
     // Missing versions are outdated versions: the join that would create the account is refused before the create, with
     // its own code, so the retry of the join never tries it again; nothing is created or joined.
     [Theory]
-    [InlineData(null)]
-    [InlineData("{}")]
-    [InlineData("null")]
-    [InlineData("""{"CustomerLicenseVersion":"0.3"}""")]
-    [InlineData("""{"CustomerLicenseVersion":"0.1","DataProcessingVersion":"0.1"}""")]
-    public async Task JoinExhibition_WithAgreements_UserWithoutAnAccountAndOutdatedVersions_IsRefusedBeforeTheCreate(string? body)
+    [InlineData("""{"SignedUpAs":"Business","AgeConfirmed":true}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","SignedUpAs":"Business","AgeConfirmed":true}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.1","DataProcessingVersion":"0.1","SignedUpAs":"Business","AgeConfirmed":true}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.1","DataProcessingVersion":"0.2","SignedUpAs":"Consumer","AgeConfirmed":true}""")]
+    public async Task JoinExhibition_WithAgreements_UserWithoutAnAccountAndOutdatedVersions_IsRefusedBeforeTheCreate(string body)
     {
         var access = new RecordingAccess();
         access.AddProject();
@@ -502,7 +508,7 @@ public class ExhibitionHttpTests
         var exception = await Should.ThrowAsync<ConflictException>(() => http.JoinExhibition(TestRequests.User("POST", body)));
 
         exception.ErrorCode.ShouldBe(ErrorCodes.AgreementVersionsOutdated);
-        exception.Message.ShouldContain("the Customer License Agreement 0.3 and the Data Processing Agreement 0.2", Case.Sensitive);
+        exception.Message.ShouldContain("the Customer License Agreement 0.3", Case.Sensitive);
         access.Calls.ShouldBe([$"point:{ProjectKey}", $"account:{UserId}"]);
         access.Created.ShouldBeNull();
         access.Accounts.ShouldBeEmpty();
@@ -510,15 +516,43 @@ public class ExhibitionHttpTests
         delays.ShouldBeEmpty();
     }
 
-    // The check comes before the names are read: an outdated client learns the current versions, not a 401.
+    // The answer and the age come before the versions: no body, or one without them, is 400 SignUpIncomplete for a join
+    // that would create the account, and nothing is created or joined.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{}")]
+    [InlineData("null")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2"}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.1","SignedUpAs":"Consumer"}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2","SignedUpAs":"Business","AgeConfirmed":false}""")]
+    [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2","SignedUpAs":"Company","AgeConfirmed":true}""")]
+    public async Task JoinExhibition_WithAgreements_UserWithoutAnAccountAndNoAnswer_IsSignUpIncomplete(string? body)
+    {
+        var access = new RecordingAccess();
+        access.AddProject();
+        var delays = new List<TimeSpan>();
+        var http = Http(access, delays: delays, agreements: AgreementsSettings.Monitor());
+
+        var exception = await Should.ThrowAsync<InvalidInputException>(() => http.JoinExhibition(TestRequests.User("POST", body)));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.SignUpIncomplete);
+        exception.Message.ShouldBe(AgreementsSettings.SignUpIncompleteMessage);
+        access.Calls.ShouldBe([$"point:{ProjectKey}", $"account:{UserId}"]);
+        access.Created.ShouldBeNull();
+        access.Accounts.ShouldBeEmpty();
+        access.Points[ProjectKey].AccessMap.Keys.ShouldBe([OwnerId]);
+        delays.ShouldBeEmpty();
+    }
+
+    // The check comes before the names are read: an outdated client learns what to send, not a 401.
     [Fact]
-    public async Task JoinExhibition_WithAgreements_TokenWithoutNamesAndNoVersions_IsAgreementVersionsOutdated()
+    public async Task JoinExhibition_WithAgreements_TokenWithoutNamesAndNoAnswer_IsSignUpIncomplete()
     {
         var access = new RecordingAccess();
         access.AddProject();
         var http = Http(access, agreements: AgreementsSettings.Monitor());
 
-        (await Should.ThrowAsync<ConflictException>(() => http.JoinExhibition(UserWithoutNames()))).ErrorCode.ShouldBe(ErrorCodes.AgreementVersionsOutdated);
+        (await Should.ThrowAsync<InvalidInputException>(() => http.JoinExhibition(UserWithoutNames()))).ErrorCode.ShouldBe(ErrorCodes.SignUpIncomplete);
         access.Calls.ShouldBe([$"point:{ProjectKey}", $"account:{UserId}"]);
     }
 
@@ -528,6 +562,7 @@ public class ExhibitionHttpTests
     [InlineData("{}")]
     [InlineData("""{"CustomerLicenseVersion":"0.1","DataProcessingVersion":"0.1"}""")]
     [InlineData("""{"CustomerLicenseVersion":"0.3","DataProcessingVersion":"0.2"}""")]
+    [InlineData("""{"SignedUpAs":"Company","AgeConfirmed":false}""")]
     public async Task JoinExhibition_WithAgreements_UserWithAnAccount_JoinsWhateverTheVersions(string? body)
     {
         var access = new RecordingAccess();
@@ -564,7 +599,7 @@ public class ExhibitionHttpTests
         access.Created.ShouldBe(new AccountCreate { IdentityId = UserId, UserName = "ada@example.com", Name = "Ada" });
     }
 
-    // A body that is there must be the versions, also for an account that exists; nothing is read but the exhibition.
+    // A body that is there must be an acceptance, also for an account that exists; nothing is read but the exhibition.
     [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]
@@ -584,7 +619,7 @@ public class ExhibitionHttpTests
         var result = await http.JoinExhibition(TestRequests.User("POST", "[1, 2]"));
 
         var error = result.ShouldBeOfType<BadRequestObjectResult>().Value.ShouldBeOfType<ErrorResponse>();
-        error.Message.ShouldBe("The request body is not the versions of the agreements (at $).");
+        error.Message.ShouldBe("The request body is not an acceptance of the agreements (at $).");
         access.Calls.ShouldBe([$"point:{ProjectKey}"]);
         access.Created.ShouldBeNull();
     }

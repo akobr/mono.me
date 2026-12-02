@@ -1,3 +1,4 @@
+using System.Text.Json;
 using _42.Platform.UI.Admin.AutomationTests.Pages;
 using _42.Platform.UI.Admin.AutomationTests.Support;
 using _42.Testing.UI.Automation;
@@ -6,10 +7,12 @@ using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Tests.Access;
 
-// The onboarding wizard of Sign In and Account (ACC-SGN-06 to ACC-SGN-13): its steps Welcome, Residency, Security,
-// Exhibition and Organization, the ways between them, its three ends and Sign out. Mock only, in the new-user scenario,
-// where Ada Lovelace is signed in without an account: every pool user of a deployed target has one. Each test builds
-// its own App, because the first navigation of PlatformTest.App would add the default scenario.
+// The onboarding wizard of Sign In and Account (ACC-SGN-06 to ACC-SGN-13, ACC-SGN-15 and ACC-SGN-16): its steps
+// Welcome, Residency, Security, Exhibition and Organization, the ways between them, its three ends and Sign out, and the
+// question of its last step, how the person signs up and the age (424-357). Mock only, in the new-user scenario, where
+// Ada Lovelace is signed in without an account: every pool user of a deployed target has one. Each test builds its own
+// App, because the first navigation of PlatformTest.App would add the default scenario. The ends answer the question of
+// the last step as a business, at least 18, the case they had before it was asked, but ACC-SGN-16, a private person.
 public sealed partial class SignInTests
 {
     // The exhibition of the mock: the project exhibition/exhibition of Grace Hopper, with a small catalog, which any
@@ -18,9 +21,9 @@ public sealed partial class SignInTests
 
     // ACC-SGN-06: A new user passes the onboarding steps and creates the first organization and project.
     // In the mock's new-user scenario Ada Lovelace has no account, so the app opens onboarding on its first step; Next
-    // leads through Residency, Security and Exhibition to the organization form, which names the two agreements under
-    // it, refuses empty and reserved names, then creates the organization and the project, whose card shows the trimmed
-    // description.
+    // leads through Residency, Security and Exhibition to the organization form. Answered as a business, it names the
+    // two agreements under it, refuses empty and reserved names, then creates the organization and the project, whose
+    // card shows the trimmed description.
     [Test]
     [TestCase(21)]
     [MockOnly("the new-user scenario, a signed-in user without an account")]
@@ -48,8 +51,19 @@ public sealed partial class SignInTests
         await Expect(onboarding.Intro).ToBeVisibleAsync();
         await Expect(onboarding.CreateAndContinueButton).ToBeVisibleAsync();
 
-        // Both ways to end create the account, so the agreements stand under the form.
-        await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsText);
+        // Both ways to end create the account, so the agreements stand under the form: the CLA until the question is
+        // answered, then those of a business.
+        await Expect(onboarding.SignUpGroup).ToBeVisibleAsync();
+        await Expect(onboarding.SignUpOption(OnboardingPage.AsBusiness)).Not.ToBeCheckedAsync();
+        await Expect(onboarding.SignUpOption(OnboardingPage.AsPrivatePerson)).Not.ToBeCheckedAsync();
+        await Expect(onboarding.Text(OnboardingPage.AsBusinessDescriptionText)).ToBeVisibleAsync();
+        await Expect(onboarding.Text(OnboardingPage.AsPrivatePersonDescriptionText)).ToBeVisibleAsync();
+        await Expect(onboarding.AgeCheckbox).Not.ToBeCheckedAsync();
+        await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsNoAnswerText);
+        await onboarding.ExpectLinksAsync(("Customer License Agreement", "https://42for.software/legal/customer-license-agreement"));
+
+        await onboarding.AnswerAsync(OnboardingPage.AsBusiness);
+        await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsBusinessText);
         await onboarding.ExpectLinksAsync(
             ("Customer License Agreement", "https://42for.software/legal/customer-license-agreement"),
             ("Data Processing Agreement", "https://42for.software/legal/data-processing-agreement"));
@@ -253,6 +267,7 @@ public sealed partial class SignInTests
         await Expect(onboarding.ExhibitionOnlyButton).ToBeVisibleAsync();
 
         // The wizard ends in the own project, so the toast is the way to the exhibition; it stays 10 seconds.
+        await onboarding.AnswerAsync(OnboardingPage.AsBusiness);
         await onboarding.CreateAsync(organization, project);
         var joined = app.ToastItem("You joined the exhibition");
         await Expect(joined).ToBeVisibleAsync();
@@ -307,6 +322,7 @@ public sealed partial class SignInTests
         await Expect(onboarding.ExhibitionOnlyButton).ToBeVisibleAsync();
 
         // The join created the account. The user lands in the exhibition, so the toast has no link to it.
+        await onboarding.AnswerAsync(OnboardingPage.AsBusiness);
         await onboarding.ContinueWithExhibitionOnlyAsync();
         await Expect(app.Toast("You joined the exhibition")).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Open the exhibition", Exact = true })).ToHaveCountAsync(0);
@@ -383,5 +399,115 @@ public sealed partial class SignInTests
         await onboarding.SignOutButton.ClickAsync();
         await app.ExpectAtAsync(Routes.Login());
         await Expect(new LoginPage(app).Heading).ToBeVisibleAsync();
+    }
+
+    // ACC-SGN-15: The wizard ends only with the answer to how the person signs up and the age confirmed.
+    // The organization step asks "How do you sign up?" with no answer chosen and has the box of the age unchecked.
+    // Create and continue with the names alone shows an error for each, moves the focus to the question and creates
+    // no account; answered, only the age's error stays and the focus moves to its box; with both, the wizard ends in
+    // the new project.
+    [Test]
+    [TestCase(516)]
+    [MockOnly("the new-user scenario, a signed-in user without an account")]
+    public async Task Onboarding_WithoutSignUpAnswers_EndsNothing()
+    {
+        var organization = PlatformData.OrganizationKey();
+        var project = PlatformData.ProjectKey();
+        var created = new AppRoutes(organization, project, AppRoutes.DefaultView);
+        await InstallRequestRecorderAsync();
+
+        // Not PlatformTest.App: its first navigation would add the default scenario.
+        var app = new App(Page, "new-user");
+        var onboarding = new OnboardingPage(app, created);
+        await onboarding.OpenAsync("organization");
+        await Expect(onboarding.StepHeading(OnboardingPage.OrganizationHeading)).ToBeVisibleAsync();
+        await Expect(onboarding.SignUpGroup).ToBeVisibleAsync();
+        await Expect(onboarding.SignUpOption(OnboardingPage.AsBusiness)).Not.ToBeCheckedAsync();
+        await Expect(onboarding.SignUpOption(OnboardingPage.AsPrivatePerson)).Not.ToBeCheckedAsync();
+        await Expect(onboarding.AgeCheckbox).Not.ToBeCheckedAsync();
+
+        // The focus goes to the question's first answer.
+        await onboarding.OrganizationField.FillAsync(organization);
+        await onboarding.ProjectField.FillAsync(project);
+        await onboarding.SubmitAsync();
+        await Expect(onboarding.FieldError(OnboardingPage.MissingSignUpError)).ToBeVisibleAsync();
+        await Expect(onboarding.FieldError(OnboardingPage.MissingAgeError)).ToBeVisibleAsync();
+        await Expect(onboarding.SignUpOption(OnboardingPage.AsBusiness)).ToBeFocusedAsync();
+        await app.ExpectAtAsync(created.Onboarding);
+        await ExpectNoRequestAsync(IsAccountCreate, "the creation of the account");
+
+        await onboarding.ChooseSignUpAsync(OnboardingPage.AsBusiness);
+        await onboarding.SubmitAsync();
+        await Expect(onboarding.FieldError(OnboardingPage.MissingSignUpError)).ToBeHiddenAsync();
+        await Expect(onboarding.FieldError(OnboardingPage.MissingAgeError)).ToBeVisibleAsync();
+        await Expect(onboarding.AgeCheckbox).ToBeFocusedAsync();
+        await app.ExpectAtAsync(created.Onboarding);
+        await ExpectNoRequestAsync(IsAccountCreate, "the creation of the account");
+
+        await onboarding.ConfirmAgeAsync();
+        await onboarding.SubmitAsync();
+        await app.ExpectAtAsync(created.Annotations);
+    }
+
+    // ACC-SGN-16: A new user signs up as a private person, with the Customer License Agreement and the Privacy Policy
+    // and without the Data Processing Agreement.
+    // Without an answer the line under the organization form names the CLA alone; answered as a private person, it adds
+    // that the Privacy Policy says how personal data is handled, and links the two, without the DPA. The account is
+    // created with the CLA's version, as a private person, at least 18, and no DPA version; the Account page says so,
+    // with the one acceptance and "Switch to business".
+    [Test]
+    [TestCase(517)]
+    [MockOnly("the new-user scenario, a signed-in user without an account")]
+    public async Task Onboarding_PrivatePerson_AcceptsLicenseWithoutDataProcessing()
+    {
+        var organization = PlatformData.OrganizationKey();
+        var project = PlatformData.ProjectKey();
+        var created = new AppRoutes(organization, project, AppRoutes.DefaultView);
+        await InstallRequestRecorderAsync();
+
+        // Not PlatformTest.App: its first navigation would add the default scenario.
+        var app = new App(Page, "new-user");
+        var onboarding = new OnboardingPage(app, created);
+        await onboarding.OpenAsync("organization");
+        await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsNoAnswerText);
+
+        await onboarding.AnswerAsync(OnboardingPage.AsPrivatePerson);
+        await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsPrivatePersonText);
+        await onboarding.ExpectLinksAsync(
+            ("Customer License Agreement", "https://42for.software/legal/customer-license-agreement"),
+            ("Privacy Policy", "https://42for.software/legal/privacy-policy"));
+
+        await onboarding.CreateAsync(organization, project);
+        await app.ExpectAtAsync(created.Annotations);
+
+        // The router opened the project, so the record of the page load holds the creation.
+        var requests = (await RecordedRequestsAsync()).Where(IsAccountCreate).ToList();
+        await Assert.That(requests.Count).IsEqualTo(1);
+        using (var body = JsonDocument.Parse(requests[0].Body ?? "{}"))
+        {
+            var sent = body.RootElement;
+            await Assert.That(sent.GetProperty("CustomerLicenseVersion").GetString()).IsEqualTo("0.1");
+            await Assert.That(sent.GetProperty("SignedUpAs").GetString()).IsEqualTo("Consumer");
+            await Assert.That(sent.GetProperty("AgeConfirmed").GetBoolean()).IsTrue();
+            var withDataProcessing = sent.TryGetProperty("DataProcessingVersion", out var dataProcessing)
+                && dataProcessing.ValueKind != JsonValueKind.Null;
+            await Assert.That(withDataProcessing).IsFalse();
+        }
+
+        var account = new AccountPage(app, created);
+        await account.OpenAsync();
+        await Expect(account.SignedUpLine).ToHaveTextAsync(AccountPage.SignedUpAsPrivatePersonText);
+        await Expect(account.Acceptances).ToHaveCountAsync(1);
+        await ExpectAcceptanceAsync(
+            account.Acceptances.Nth(0),
+            "Customer License Agreement 0.1 as a private person",
+            "when you created your organization");
+        await Expect(account.SwitchToBusinessButton).ToBeVisibleAsync();
+    }
+
+    // The request that creates the account (POST …/v1/access/account), the end of the wizard with an organization.
+    private static bool IsAccountCreate(RecordedRequest request)
+    {
+        return request.Method == "POST" && request.Path.EndsWith("/access/account", StringComparison.Ordinal);
     }
 }

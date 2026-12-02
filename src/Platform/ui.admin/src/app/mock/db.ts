@@ -91,8 +91,9 @@ export type MockScenario = 'default' | 'new-user' | 'invited' | 'large' | 'showc
 export const scenarios: MockScenario[] = ['default', 'new-user', 'invited', 'large', 'showcase']
 // Versioned with the shape of the data, so a tab opened before a change starts from the new seed (2: the Scopes of
 // machines, 424-79; 3: the exhibition, 424-267; 4: the agreements and the account's acceptance of them, 424-279, without
-// which the stored account would be asked to accept them).
-export const storageKey = '2s-admin:mock-db:4'
+// which the stored account would be asked to accept them; 5: how the account signed up and the privacy policy, 424-357,
+// without which the stored acceptance would have no capacity and the account no SignedUpAs).
+export const storageKey = '2s-admin:mock-db:5'
 const scenarioKey = '2s-admin:mock-scenario'
 /** The dataset the build was started with when the session last started (VITE_MOCK_DATASET). */
 const launchKey = '2s-admin:mock-launch'
@@ -206,6 +207,7 @@ export function createSeed(scenario: MockScenario): MockDb {
       Name: mockUser.name,
       AccessMap: accessMap,
       Agreements: seededAgreements(new Date(Date.now() - 40 * 86_400_000).toISOString()),
+      SignedUpAs: 'Business',
     },
     agreements: mockAgreements(),
     accessPoints: {

@@ -126,6 +126,12 @@ public sealed partial class MyInvitationTests : PlatformTest
         await app.ExpectAtAsync(billing.Annotations);
         var agreements = new AgreementsDialog(app);
         await Expect(agreements.Root).ToHaveAccessibleNameAsync(AgreementsDialog.FirstTitle);
+
+        // It can't be dismissed: no Close, and Escape leaves it open.
+        await Expect(agreements.CloseButton).ToHaveCountAsync(0);
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(agreements.Root).ToBeVisibleAsync();
+
         await agreements.AcceptAsync();
         await app.WaitForReadyAsync();
         await Expect(app.UserMenu).ToHaveAccessibleNameAsync("User menu for Ada Lovelace");
