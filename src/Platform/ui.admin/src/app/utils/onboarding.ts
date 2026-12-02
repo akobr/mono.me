@@ -147,7 +147,6 @@ export const onboardingTexts = {
     // agreements: a business accepts the CLA and the DPA, a private person the CLA. Everyone must be at least 18.
     signUp: {
       legend: 'How do you sign up?',
-      help: 'Sole traders count as a business.',
       business: { label: 'As a business', description: 'A company, a sole trader, or for my employer.' },
       consumer: { label: 'As a private person', description: 'For myself, outside any business.' },
       age: 'I am at least 18 years old.',

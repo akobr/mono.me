@@ -1483,7 +1483,8 @@ describe('how the person signs up', () => {
     expect(radios().some((candidate) => isOn(candidate))).toBe(false)
     expect(text(signUp()!)).toContain('A company, a sole trader, or for my employer.')
     expect(text(signUp()!)).toContain('For myself, outside any business.')
-    expect(text(signUp()!)).toContain('Sole traders count as a business.')
+    // The answers say who is who; no help text under them.
+    expect(text(signUp()!)).not.toContain('Sole traders')
     expect(text(document.querySelector(`label[for="${CSS.escape(ageBox()!.id)}"]`)!)).toBe(
       'I am at least 18 years old.',
     )

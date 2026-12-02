@@ -62,7 +62,6 @@ public sealed partial class SignInTests
         await Expect(onboarding.SignUpOption(OnboardingPage.AsPrivatePerson)).Not.ToBeCheckedAsync();
         await Expect(onboarding.Text(OnboardingPage.AsBusinessDescriptionText)).ToBeVisibleAsync();
         await Expect(onboarding.Text(OnboardingPage.AsPrivatePersonDescriptionText)).ToBeVisibleAsync();
-        await Expect(onboarding.Text(OnboardingPage.SignUpHelpText)).ToBeVisibleAsync();
         await Expect(onboarding.AgeCheckbox).Not.ToBeCheckedAsync();
         await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsNoAnswerText);
         await onboarding.ExpectLinksAsync(("Customer License Agreement", "https://42for.software/legal/customer-license-agreement"));

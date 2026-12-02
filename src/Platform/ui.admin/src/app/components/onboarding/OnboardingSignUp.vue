@@ -47,7 +47,7 @@ defineExpose({ focusFirstMissing })
 
 <template>
   <div ref="root" class="space-y-4" data-sign-up>
-    <UFormField :help="texts.help" :error="errors?.signedUpAs">
+    <UFormField :error="errors?.signedUpAs">
       <URadioGroup v-model="signedUpAs" :items="items" required :aria-labelledby="legendId">
         <template #legend>
           <span :id="legendId">{{ texts.legend }}</span>
