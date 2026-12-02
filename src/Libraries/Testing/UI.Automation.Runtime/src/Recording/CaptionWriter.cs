@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace _42.Testing.UI.Automation.Runtime.Recording;
 
@@ -7,10 +8,16 @@ namespace _42.Testing.UI.Automation.Runtime.Recording;
 // verification at the bottom from the moment it was decided), chapters.vtt (one WebVTT chapter per step) and
 // recording.srt (the captions for desktop players: one cue per interval, with the step and the verifications shown in
 // it, because many players handle overlapping SRT cues badly). A verification's caption stays at least minCaptionMs;
-// at most maxLines of them show at once, and a burst waits for a free line instead of being cut short.
-public static class CaptionWriter
+// at most maxLines of them show at once, and a burst waits for a free line instead of being cut short. What the test
+// does before its first step (the preparation of its data) is the chapter "Preparation". A quoted value longer than
+// MaxQuotedLength (a generated key) is shortened in the middle in the captions; timeline.json keeps it whole.
+public static partial class CaptionWriter
 {
     public const int DefaultMaxLines = 3;
+
+    public const string PreparationLabel = "Preparation";
+
+    public const int MaxQuotedLength = 40;
 
     // Boundaries of the SRT closer than this become one, so no cue lasts a few milliseconds.
     private const double SnapMs = 100;
@@ -21,10 +28,10 @@ public static class CaptionWriter
 
         var builder = new StringBuilder("WEBVTT\n\n");
         builder.Append("NOTE Steps and verifications of ").Append(Clean(timeline.Test.DisplayName)).Append(", from timeline.json (").Append(timeline.Schema).Append(")\n\n");
-        foreach (var step in timeline.Steps)
+        foreach (var chapter in ChapterCues(timeline))
         {
-            builder.Append(Vtt(step.StartMs)).Append(" --> ").Append(Vtt(step.EndMs)).Append(" line:0 align:center\n")
-                .Append(Escape(step.Label)).Append("\n\n");
+            builder.Append(Vtt(chapter.StartMs)).Append(" --> ").Append(Vtt(chapter.EndMs)).Append(" line:0 align:center\n")
+                .Append(Escape(chapter.Text)).Append("\n\n");
         }
 
         foreach (var cue in VerificationCues(timeline, minCaptionMs, maxLines))
@@ -41,10 +48,10 @@ public static class CaptionWriter
         ArgumentNullException.ThrowIfNull(timeline);
 
         var builder = new StringBuilder("WEBVTT\n\n");
-        foreach (var step in timeline.Steps)
+        foreach (var chapter in ChapterCues(timeline))
         {
-            builder.Append(Vtt(step.StartMs)).Append(" --> ").Append(Vtt(step.EndMs)).Append('\n')
-                .Append(Escape(step.Label)).Append("\n\n");
+            builder.Append(Vtt(chapter.StartMs)).Append(" --> ").Append(Vtt(chapter.EndMs)).Append('\n')
+                .Append(Escape(chapter.Text)).Append("\n\n");
         }
 
         return builder.ToString();
@@ -55,7 +62,8 @@ public static class CaptionWriter
         ArgumentNullException.ThrowIfNull(timeline);
 
         var verifications = VerificationCues(timeline, minCaptionMs, maxLines);
-        var bounds = timeline.Steps.SelectMany(step => new[] { step.StartMs, step.EndMs })
+        var chapters = ChapterCues(timeline);
+        var bounds = chapters.SelectMany(chapter => new[] { chapter.StartMs, chapter.EndMs })
             .Concat(verifications.SelectMany(cue => new[] { cue.StartMs, cue.EndMs }))
             .Order()
             .ToList();
@@ -74,7 +82,7 @@ public static class CaptionWriter
         {
             var (from, to) = (snapped[index], snapped[index + 1]);
             var middle = (from + to) / 2;
-            var lines = timeline.Steps.Where(step => step.StartMs <= middle && middle < step.EndMs).Select(step => step.Label)
+            var lines = chapters.Where(chapter => chapter.StartMs <= middle && middle < chapter.EndMs).Select(chapter => chapter.Text)
                 .Concat(verifications.Where(cue => cue.StartMs <= middle && middle < cue.EndMs).Select(cue => cue.Text))
                 .ToList();
             if (lines.Count == 0)
@@ -132,10 +140,33 @@ public static class CaptionWriter
             }
 
             active.Add(end);
-            cues.Add(new Cue(start, end, item.Caption));
+            cues.Add(new Cue(start, end, Shorten(item.Caption)));
         }
 
         return cues;
+    }
+
+    // The steps, and the preparation before the first step when the test did something there.
+    internal static IReadOnlyList<Cue> ChapterCues(RecordingTimeline timeline)
+    {
+        var chapters = timeline.Steps.Select(step => new Cue(step.StartMs, step.EndMs, step.Label)).ToList();
+        if (timeline.Steps.Count > 0 && timeline.Steps[0].StartMs > 0 && timeline.Events.Any(item => item.StartMs < timeline.Steps[0].StartMs))
+        {
+            chapters.Insert(0, new Cue(0, timeline.Steps[0].StartMs, PreparationLabel));
+        }
+
+        return chapters;
+    }
+
+    // A quoted value longer than MaxQuotedLength keeps its start and its end around an ellipsis.
+    internal static string Shorten(string caption)
+    {
+        const int kept = (MaxQuotedLength - 1) / 2;
+        return QuotedValue().Replace(caption, match =>
+        {
+            var value = match.Groups["value"].Value;
+            return value.Length <= MaxQuotedLength ? match.Value : $"\"{value[..kept]}…{value[^kept..]}\"";
+        });
     }
 
     private static string Vtt(double milliseconds)
@@ -161,6 +192,9 @@ public static class CaptionWriter
     {
         return Clean(text).Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
     }
+
+    [GeneratedRegex("\"(?<value>[^\"]*)\"", RegexOptions.CultureInvariant)]
+    private static partial Regex QuotedValue();
 
     internal sealed record Cue(double StartMs, double EndMs, string Text);
 }
