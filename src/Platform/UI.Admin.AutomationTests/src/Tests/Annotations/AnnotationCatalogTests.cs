@@ -36,28 +36,34 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         await annotations.BulkCreateAsync(unitOfExecution);
         await annotations.WaitForCatalogAsync();
 
+        await Step(1, "Click the \"Tree\" tab");
         await annotations.ListModeTab("Tree").ClickAsync();
         await App.ExpectQueryAsync("mode", "tree");
         await Expect(annotations.TreePerspective).ToHaveTextAsync("By subject");
         await Expect(annotations.ExpandAllButton).ToBeVisibleAsync();
         await Expect(annotations.CollapseAllButton).ToBeVisibleAsync();
 
+        await Step(2, "Filter the descendants of the subject");
         await annotations.FilterAsync($"ancestor:{subject}");
         await ExpectTreeAsync(annotations, dimmed: subject, (context, 1), (usage, 1), (execution, 2), (unitOfExecution, 2), (responsibility, 0), (unit, 0));
 
+        await Step(3, "Check the first copy of the unit of execution");
         await annotations.RowCheckbox(unitOfExecution).First.ClickAsync();
         await Expect(annotations.RowCheckbox(unitOfExecution).Nth(0)).ToBeCheckedAsync();
         await Expect(annotations.RowCheckbox(unitOfExecution).Nth(1)).ToBeCheckedAsync();
         await Expect(annotations.BulkBar.SelectedCount).ToHaveTextAsync("1 selected");
 
+        await Step(4, "Choose \"By responsibility\" and filter by the responsibility");
         await annotations.SelectTreePerspectiveAsync("By responsibility");
         await App.ExpectQueryAsync("by", "responsibility");
         await annotations.FilterAsync($"ancestor:{responsibility}");
         await ExpectTreeAsync(annotations, dimmed: responsibility, (unit, 1), (usage, 1), (execution, 1), (unitOfExecution, 2), (subject, 0), (context, 0));
 
+        await Step(5, "Click the \"Grid\" tab");
         await annotations.ListModeTab("Grid").ClickAsync();
         await App.ExpectQueryAsync("mode", null);
         await Expect(annotations.Filter).ToHaveValueAsync($"ancestor:{responsibility}");
+        await Because("the grid lists the four keys of the filter");
         await Expect(annotations.AnnotationRows).ToHaveCountAsync(4);
         foreach (var key in new[] { unit, usage, execution, unitOfExecution })
         {
@@ -83,21 +89,27 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync([.. keys]);
         await annotations.WaitForCatalogAsync();
+
+        await Step(1, "Filter by the key prefix and check the first two rows");
         await annotations.FilterAsync($"key:{prefix}");
         await Expect(annotations.AnnotationRows).ToHaveCountAsync(3);
 
         await CheckRowsAsync(annotations, keys[0], keys[1]);
         await Expect(bar.SelectedCount).ToHaveTextAsync("2 selected");
+
+        await Step(2, "Click \"Disable\"");
         await bar.DisableButton.ClickAsync();
         await Expect(App.Toast("Annotations disabled")).ToBeVisibleAsync();
         await ExpectCellsAsync(annotations, "Status", "Disabled", keys[0], keys[1]);
         await Expect(bar.Root).ToBeHiddenAsync();
 
+        await Step(3, "Check the two rows again and click \"Enable\"");
         await CheckRowsAsync(annotations, keys[0], keys[1]);
         await bar.EnableButton.ClickAsync();
         await Expect(App.Toast("Annotations enabled")).ToBeVisibleAsync();
         await ExpectCellsAsync(annotations, "Status", "Active", keys[0], keys[1]);
 
+        await Step(4, "Select all rows and add a new label");
         await annotations.SelectAllRowsCheckbox.ClickAsync();
         await Expect(bar.SelectedCount).ToHaveTextAsync("3 selected");
         await bar.ChooseLabelAsync(label, existing: false);
@@ -105,6 +117,7 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         await Expect(App.Toast($"Label {label} added")).ToBeVisibleAsync();
         await ExpectCellsAsync(annotations, "Labels", label, [.. keys]);
 
+        await Step(5, "Check the first row and remove the label");
         await CheckRowsAsync(annotations, keys[0]);
         await Expect(bar.SelectedCount).ToHaveTextAsync("1 selected");
         await bar.ChooseLabelAsync(label, existing: true);
@@ -113,6 +126,7 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         await Expect(await annotations.GridCellAsync(keys[0], "Labels")).Not.ToContainTextAsync(label);
         await ExpectCellsAsync(annotations, "Labels", label, keys[1], keys[2]);
 
+        await Step(6, "Check the first two rows and click \"Delete\"");
         await CheckRowsAsync(annotations, keys[0], keys[1]);
         await bar.DeleteButton.ClickAsync();
         var confirm = bar.DeleteDialog(2);
@@ -126,14 +140,18 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         // with one key fewer after each removal before it unmounted, so it counts the rows still selected, not the
         // deleted ones. The outcome is checked strictly: both rows are gone, and Undo restores both ("2 annotations
         // restored").
+        await Step(7, "Click \"Delete 2\"");
         await confirm.ConfirmAsync("Delete 2");
         var deletedToast = App.Toast(BulkDeletedToast());
+        await Because("a toast tells that the annotations were deleted");
         await Expect(deletedToast).ToBeVisibleAsync();
         var deletedTitle = (await deletedToast.InnerTextAsync()).Trim();
         await Expect(App.ToastAction(deletedTitle, "Undo")).ToBeVisibleAsync();
+        await Because("only the third row is still listed");
         await Expect(annotations.AnnotationRows).ToHaveCountAsync(1);
         await Expect(annotations.Item(keys[2])).ToBeVisibleAsync();
 
+        await Step(8, "Click \"Undo\" in the toast");
         await App.ToastAction(deletedTitle, "Undo").ClickAsync();
         await Expect(App.Toast("2 annotations restored")).ToBeVisibleAsync();
         await Expect(annotations.AnnotationRows).ToHaveCountAsync(3);
@@ -155,25 +173,33 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         var view = PlatformData.ViewName();
         var routes = Routes with { View = view };
         var annotations = new AnnotationsPage(App, routes);
+        await Step(1, "Open the Annotations page of a new, empty view");
         await annotations.OpenAsync();
 
         await Expect(annotations.EmptyState).ToBeVisibleAsync();
         await Expect(annotations.EmptyStateBlock.GetByText("Create the first annotations, or import them with the sform CLI.", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(annotations.EmptyStateButton("New annotation")).ToBeVisibleAsync();
         await Expect(annotations.EmptyStateButton("Bulk create")).ToBeVisibleAsync();
+        await Because("the count shows that the view has no annotations");
         await Expect(annotations.FilterCount).ToHaveTextAsync("0");
 
+        await Step(2, "Click \"Bulk create\" in the empty state");
         await annotations.EmptyStateButton("Bulk create").ClickAsync();
         var bulkCreate = new BulkCreateDialog(App);
         await Expect(bulkCreate.Root).ToBeVisibleAsync();
         await Expect(bulkCreate.Root).ToHaveAccessibleDescriptionAsync($"In {routes.Organization}/{routes.Project}, view {view}.");
+
+        await Step(3, "Click \"Cancel\"");
         await bulkCreate.CancelAsync();
         await Expect(annotations.EmptyState).ToBeVisibleAsync();
 
+        await Step(4, "Click \"New annotation\" in the empty state");
         await annotations.EmptyStateButton("New annotation").ClickAsync();
         var dialog = new NewAnnotationDialog(App);
         await Expect(dialog.Root).ToBeVisibleAsync();
         await Expect(dialog.FillInTheNames).ToBeVisibleAsync();
+
+        await Step(5, "Click \"Cancel\"");
         await dialog.CancelAsync();
         await Expect(annotations.EmptyState).ToBeVisibleAsync();
     }
@@ -191,6 +217,7 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
 
+        await Step(1, "Have another writer create a new subject");
         if (Target.IsMock)
         {
             var response = await MockApi.FetchAsync("POST", MockApi.ViewPath("annotations/simple"), new[] { key });
@@ -212,13 +239,17 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
             await other.Page.CloseAsync();
         }
 
+        await Step(2, "On the first page, filter by the new subject's key");
         await annotations.FilterAsync($"key:{key}");
         await Expect(annotations.NoMatchingAnnotations).ToBeVisibleAsync();
+        await Because("the count shows that no annotation matches yet");
         await Expect(annotations.FilterCount).ToHaveTextAsync(AnnotationsPage.FilterCountOf(0));
 
+        await Step(3, "Click \"Reload the catalog\"");
         await annotations.ReloadCatalogButton.ClickAsync();
         await annotations.WaitForCatalogAsync();
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
+        await Because("the count shows the one matching annotation");
         await Expect(annotations.FilterCount).ToHaveTextAsync(AnnotationsPage.FilterCountOf(1));
     }
 
@@ -241,6 +272,8 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync([.. keys]);
         await annotations.WaitForCatalogAsync();
+
+        await Step(1, "Filter the keys, sort by \"Key\" descending, check a row");
         await annotations.FilterAsync(filter);
 
         if (wide)
@@ -252,14 +285,17 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
             await annotations.RowCheckbox(keys[0]).ClickAsync();
             await Expect(annotations.BulkBar.SelectedCount).ToHaveTextAsync("1 selected");
 
+            await Step(2, "Open the second key and its \"History\" tab");
             await annotations.OpenAnnotationFromListAsync(keys[1]);
             await detail.OpenHistoryTabAsync(keys[1]);
             await App.ExpectQueryAsync("q", filter);
         }
 
+        await Step(3, "Open \"Configurations\" from the navigation");
         await App.NavigateAsync("Configurations");
         await App.ExpectAtAsync(Routes.Configurations);
 
+        await Step(4, "Open \"Annotations\" from the navigation");
         await App.NavigateAsync("Annotations");
         await Expect(annotations.Filter).ToHaveValueAsync(filter);
         if (!wide)
@@ -273,9 +309,11 @@ public sealed partial class AnnotationCatalogTests : PlatformTest
         await Expect(annotations.BulkBar.SelectedCount).ToHaveTextAsync("1 selected");
         await ExpectFirstRowAsync(annotations, keys[1]);
 
+        await Step(5, "Click \"Annotations\" in the navigation again");
         await App.NavigateAsync("Annotations");
         await App.ExpectAtAsync(Routes.Annotations);
         await App.ExpectQueryAsync("q", null);
+        await Because("the filter box is empty");
         await Expect(annotations.Filter).ToHaveValueAsync(string.Empty);
     }
 

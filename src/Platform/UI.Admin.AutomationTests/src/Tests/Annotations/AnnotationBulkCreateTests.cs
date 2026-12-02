@@ -28,6 +28,7 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
         var annotations = new AnnotationsPage(App, Routes);
         await Step(1, "Open the Annotations page");
         await annotations.OpenAsync();
+
         // An empty view (a fresh local target) shows its empty state instead of the grid.
         var items = Page.ViewportSize is { Width: < AnnotationsPage.GridWidth } ? annotations.AnnotationList : annotations.AnnotationGrid;
         await Expect(items.Or(annotations.EmptyState)).ToBeVisibleAsync();
@@ -77,11 +78,13 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
         var compact = $"{subject}.{PlatformData.AnnotationPart()}";
         var usage = $"{PlatformData.Usage}.{compact}";
         var annotations = new AnnotationsPage(App, Routes);
+        await Step(1, "Open the Annotations page and click \"Bulk create\"");
         await annotations.OpenAsync();
 
         var bulkCreate = await annotations.OpenBulkCreateAsync();
         await Expect(bulkCreate.Root).ToHaveAccessibleDescriptionAsync($"In {Routes.Organization}/{Routes.Project}, view {Routes.View}.");
 
+        await Step(2, "Type an execution key and a short line into \"Keys\"");
         await bulkCreate.EnterKeysAsync(execution, compact);
         await Expect(bulkCreate.Summary).ToHaveTextAsync("2 new · 5 missing ancestors");
         var line = bulkCreate.ReviewLine(2);
@@ -89,8 +92,11 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
         await Expect(line.GetByText(compact, new() { Exact = true })).ToBeVisibleAsync();
         await Expect(line).ToContainTextAsync("New");
 
+        await Step(3, "Click \"Create 2 annotations\"");
         await bulkCreate.CreateAsync(2);
         await Expect(bulkCreate.Result).ToHaveTextAsync("Created 7 annotations: 2 from the list and 5 missing ancestors.");
+
+        await Step(4, "Look at the list of created annotations");
         await Expect(bulkCreate.CreatedRow(execution)).ToContainTextAsync("From the list");
         await Expect(bulkCreate.CreatedRow(usage)).ToContainTextAsync("From the list");
         string[] ancestors =
@@ -109,20 +115,25 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
         // Seven created keys and the header row.
         await Expect(bulkCreate.CreatedAnnotations.GetByRole(AriaRole.Row)).ToHaveCountAsync(8);
 
+        await Step(5, "Click \"Create more\"");
         await bulkCreate.CreateMoreButton.ClickAsync();
         await Expect(bulkCreate.Result).ToBeHiddenAsync();
         await Expect(bulkCreate.Keys).ToHaveValueAsync(string.Empty);
         await Expect(bulkCreate.Keys).ToBeFocusedAsync();
 
+        await Step(6, "Click \"Cancel\" and filter by the subject");
         await bulkCreate.CancelAsync();
         await annotations.WaitForCatalogAsync();
         await annotations.FilterAsync($"subject:{subject}");
+        await Because("the filter shows the 5 annotations of the subject");
         await Expect(annotations.FilterCount).ToHaveTextAsync(AnnotationsPage.FilterCountOf(5));
 
+        await Step(7, "Open the execution's page");
         var detail = new AnnotationDetail(App, Routes);
         await detail.OpenAsync(execution);
         await Expect(detail.Identity).ToHaveTextAsync(execution);
         await Expect(detail.Title).ToHaveValueAsync(string.Empty);
+        await Because("the time zone is the browser's time zone");
         await Expect(detail.TimeZoneButton).ToHaveTextAsync(BrowserTimeZone());
     }
 
@@ -146,14 +157,18 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
         await annotations.BulkCreateAsync(existing);
         await annotations.WaitForCatalogAsync();
 
+        await Step(1, "Open \"Bulk create\" and enter 1,001 keys");
         var bulkCreate = await annotations.OpenBulkCreateAsync();
         var tooMany = Enumerable.Range(1, 1001).Select(index => string.Create(CultureInfo.InvariantCulture, $"{created}-{index}")).ToArray();
         await bulkCreate.EnterKeysAsync(tooMany);
         await Expect(bulkCreate.KeysError).ToHaveTextAsync("At most 1,000 keys at once; the list has 1,001.");
         await Expect(bulkCreate.CreateButton(1001)).ToBeDisabledAsync();
 
+        await Step(2, "Replace the keys with eight lines");
         await bulkCreate.EnterKeysAsync(existing, created, created, $"exe.{a}.{b}", $"{a}..{b}", $"{a}/{b}", $"{a}\t{b}", $"{a}.{b}.{a}.{b}.{a}");
         await Expect(bulkCreate.Summary).ToHaveTextAsync("1 new · 1 already exists · 1 duplicate · 5 invalid");
+
+        await Step(3, "Look at the review of each line");
         await Expect(bulkCreate.ReviewLine(1)).ToContainTextAsync("Exists");
         await Expect(bulkCreate.ReviewLine(2)).ToContainTextAsync("New");
         await Expect(bulkCreate.ReviewLine(3)).ToContainTextAsync("Duplicate");
@@ -172,14 +187,18 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
             await Expect(invalid).ToContainTextAsync(problems[index]);
         }
 
+        await Step(4, "Look at the dialog's footer");
         await Expect(bulkCreate.CreateButton(1)).ToBeDisabledAsync();
         await Expect(bulkCreate.RemoveInvalidLinesButton).ToBeVisibleAsync();
 
+        await Step(5, "Click \"Remove invalid lines\"");
         await bulkCreate.RemoveInvalidLinesButton.ClickAsync();
+        await Because("only the three valid lines remain in \"Keys\"");
         await Expect(bulkCreate.Keys).ToHaveValueAsync(string.Join('\n', existing, created, created));
         await Expect(bulkCreate.Summary).ToHaveTextAsync("1 new · 1 already exists · 1 duplicate");
         await Expect(bulkCreate.RemoveInvalidLinesButton).ToBeHiddenAsync();
 
+        await Step(6, "Click \"Create 1 annotation\"");
         await bulkCreate.CreateAsync(1);
         await Expect(bulkCreate.Result).ToHaveTextAsync("Created 1 annotation.");
         await Expect(bulkCreate.ResultDescription).ToHaveTextAsync("1 key already existed and was skipped. 1 repeated line was left out.");
@@ -207,36 +226,44 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
         await Expect(detail.Identity).ToHaveTextAsync(key);
         await detail.DeleteAsync(key);
 
+        await Step(1, "Open \"Bulk create\" and enter the deleted key");
         var bulkCreate = await annotations.OpenBulkCreateAsync();
         await bulkCreate.EnterKeysAsync(key);
         await Expect(bulkCreate.Summary).ToHaveTextAsync("1 new");
         await Expect(bulkCreate.ReviewRow(key)).ToContainTextAsync("New");
 
+        await Step(2, "Click \"Create 1 annotation\"");
         await ClearRecordedRequestsAsync();
         var deleted = await bulkCreate.CreateOverDeletedAsync(1);
+        await Because("the key is listed as deleted by the signed-in user");
         await Expect(deleted.Item(key)).ToContainTextAsync(new Regex($@"Deleted .+ by\s+{Regex.Escape(user)}"));
         await Expect(deleted.CancelButton).ToBeVisibleAsync();
         await Expect(deleted.CreateNewButton).ToBeVisibleAsync();
         await Expect(deleted.Button(DeletedKeysDialog.RestoreLabel)).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Cancel\"");
         await deleted.CancelAsync();
         await Expect(bulkCreate.Keys).ToHaveValueAsync(key);
         await Expect(bulkCreate.CreateButton(1)).ToBeVisibleAsync();
         await ExpectRequestAsync(IsDeletedKeyLookup, "the lookup of deleted keys (POST …/annotations/deleted/lookup)");
         await ExpectNoRequestAsync(request => IsBulkCreate(request) || IsDeletedKeyRestore(request), "a bulk create (…/annotations/simple) or a restore (…/annotations/deleted/restore) after Cancel");
 
+        await Step(4, "Click \"Create 1 annotation\" again, then \"Restore\"");
         deleted = await bulkCreate.CreateOverDeletedAsync(1);
         await deleted.RestoreAsync(DeletedKeysDialog.RestoreLabel);
         await Expect(bulkCreate.Result).ToHaveTextAsync("No annotations were created.");
         await Expect(bulkCreate.ResultDescription).ToHaveTextAsync("1 deleted annotation was restored.");
 
+        await Step(5, "Click \"Done\" and filter by the key");
         await bulkCreate.CloseAsync();
         await annotations.FilterAsync($"key:{key}");
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
 
+        await Step(6, "Open the key's history");
         var history = new AnnotationHistory(App);
         await App.GotoAsync(Routes.AnnotationHistory(key));
         await history.WaitForEntryAsync(Routes.AnnotationHistory(key), "Restored");
+        await Because("the history also records the deletion");
         await Expect(AnnotationHistory.ActionBadge(history.Region, "Deleted")).ToBeVisibleAsync();
     }
 

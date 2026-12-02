@@ -35,33 +35,41 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await annotations.OpenAsync();
         var user = await App.SignedInNameAsync();
         await annotations.BulkCreateAsync(key);
+
+        await Step(1, "Open the subject and click \"Preview\" of \"Description\"");
         await detail.OpenFormAsync(key);
 
         await form.DescriptionTab("Preview").ClickAsync();
         await Expect(form.NothingToPreview).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Write\", fill \"Title\" and a Markdown \"Description\"");
         await form.DescriptionTab("Write").ClickAsync();
         await form.Title.FillAsync(title);
         await form.Description.FillAsync(MarkdownDescription);
         await Expect(form.UnsavedChanges).ToBeVisibleAsync();
+        await Because("the browser tab's title marks the unsaved changes");
         await Expect(Page).ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
 
+        await Step(3, "Click \"Preview\"");
         await form.DescriptionTab("Preview").ClickAsync();
         var preview = form.DescriptionPreview;
         await Expect(preview.GetByRole(AriaRole.Heading, new() { Name = "Endpoints", Exact = true })).ToBeVisibleAsync();
         await Expect(preview.GetByRole(AriaRole.Listitem)).ToHaveTextAsync(["api", "web"]);
         await Expect(preview.GetByText("<b>bold</b>")).ToBeVisibleAsync();
         await Expect(preview.Locator("b")).ToHaveCountAsync(0);
+        await Because("the javascript: link \"x\" is not a link");
         await Expect(preview.GetByRole(AriaRole.Link, new() { Name = "x", Exact = true })).ToHaveCountAsync(0);
         var ok = preview.GetByRole(AriaRole.Link, new() { Name = "ok", Exact = true });
         await Expect(ok).ToHaveAttributeAsync("href", "https://example.com");
         await Expect(ok).ToHaveAttributeAsync("target", "_blank");
         await Expect(ok).ToHaveAttributeAsync("rel", "noopener noreferrer");
 
+        await Step(4, "Press Ctrl+S");
         await form.SaveAsync();
         await Expect(form.UnsavedChanges).ToBeHiddenAsync();
         await Expect(Page).Not.ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
 
+        await Step(5, "Reload the annotation's page");
         await detail.OpenFormAsync(key);
         await Expect(form.Title).ToHaveValueAsync(title);
         await Expect(form.Description).ToHaveValueAsync(MarkdownDescription);
@@ -87,35 +95,45 @@ public sealed partial class AnnotationFormTests : PlatformTest
         var form = new AnnotationForm(App);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
+
+        await Step(1, "Open the subject and fill \"Title\" with 201 characters");
         await detail.OpenFormAsync(key);
 
         await form.Title.FillAsync(PlatformData.Text(201));
         await Expect(form.FieldMessage("At most 200 characters.")).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Save\"");
         await ClearRecordedRequestsAsync();
         await form.SaveButton.ClickAsync();
         await Expect(form.FieldMessage("At most 200 characters.")).ToBeVisibleAsync();
+        await Because("no \"Annotation saved\" toast is shown");
         await Expect(App.Notifications.GetByText("Annotation saved", new() { Exact = true })).ToHaveCountAsync(0);
         await ExpectNoRequestAsync(IsWriteOf(key), $"a write of {key}");
 
+        await Step(3, "Shorten \"Title\" and fill a relative \"Documentation link\"");
         await form.Title.FillAsync(title);
         await form.DocumentationLink.FillAsync($"example.com/{name}");
         await Expect(form.FieldMessage("At most 200 characters.")).ToHaveCountAsync(0);
         await Expect(form.FieldMessage("Use an absolute http(s) URL.")).ToBeVisibleAsync();
 
+        await Step(4, "Change \"Documentation link\" to an https URL");
         await form.DocumentationLink.FillAsync(link);
         await Expect(form.FieldMessage("Use an absolute http(s) URL.")).ToHaveCountAsync(0);
         await Expect(form.OpenTheLinkButton).ToBeVisibleAsync();
 
+        await Step(5, "Fill \"Description\" with 10,001 characters");
         await form.Description.FillAsync(PlatformData.Text(10_001));
         await Expect(form.FieldMessage("10,001 / 10,000")).ToBeVisibleAsync();
         await Expect(form.FieldMessage("At most 10,000 characters.")).ToBeVisibleAsync();
 
+        await Step(6, "Shorten \"Description\" to 9,000 characters and save");
         await form.Description.FillAsync(PlatformData.Text(9_000));
         await form.ClickSaveAsync();
+        await Because("the character count hint is gone");
         await Expect(form.Panel.Root.GetByText(DescriptionCount())).ToHaveCountAsync(0);
         await Expect(form.FieldMessage("At most 10,000 characters.")).ToHaveCountAsync(0);
 
+        await Step(7, "Reload the annotation's page");
         await detail.OpenFormAsync(key);
         await Expect(form.Title).ToHaveValueAsync(title);
         await Expect(form.DocumentationLink).ToHaveValueAsync(link);
@@ -138,6 +156,8 @@ public sealed partial class AnnotationFormTests : PlatformTest
         var form = new AnnotationForm(App);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
+
+        await Step(1, "Open the subject, turn on \"Disabled\" and save");
         await detail.OpenFormAsync(key);
 
         await form.DisabledSwitch.ClickAsync();
@@ -145,6 +165,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await form.ClickSaveAsync();
         await Expect(detail.StatusBadge).ToHaveTextAsync("Disabled");
 
+        await Step(2, "In JSON, enable it, start it in 10 days and save");
         await form.SelectModeAsync("JSON");
         await form.EditDocumentAsync(document =>
         {
@@ -154,6 +175,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await form.SaveAsync();
         await Expect(detail.StatusBadge).ToHaveTextAsync("Scheduled");
 
+        await Step(3, "In JSON, drop the start, expire it yesterday and save");
         await form.EditDocumentAsync(document =>
         {
             document["ValidFrom"] = null;
@@ -162,6 +184,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await form.SaveAsync();
         await Expect(detail.StatusBadge).ToHaveTextAsync("Expired");
 
+        await Step(4, "In JSON, start it after it expires and click \"Save\"");
         await form.EditDocumentAsync(document => document["ValidFrom"] = PlatformData.AnnotationInstant(0));
         await ClearRecordedRequestsAsync();
         await form.SaveButton.ClickAsync();
@@ -169,14 +192,17 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Expect(detail.StatusBadge).ToHaveTextAsync("Expired");
         await ExpectNoRequestAsync(IsWriteOf(key), $"a write of {key}");
 
+        await Step(5, "Revert, switch to \"Form\", clear \"Expires\" and save");
         await form.RevertButton.ClickAsync();
         await form.SelectModeAsync("Form");
         await form.ExpiresClearButton.ClickAsync();
         await Expect(form.ExpiresClearButton).ToHaveCountAsync(0);
         await form.ClickSaveAsync();
+        await Because("the \"Expires\" date is empty");
         await Expect(form.ExpiresDate.GetByRole(AriaRole.Spinbutton, new() { NameRegex = YearSegment() })).ToHaveTextAsync("yyyy");
         await Expect(detail.StatusBadge).ToHaveTextAsync("Active");
 
+        await Step(6, "Close the detail and filter by active, then by expired");
         await detail.CloseAsync();
         await annotations.FilterAsync($"key:{key} is:active");
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
@@ -200,25 +226,33 @@ public sealed partial class AnnotationFormTests : PlatformTest
         var form = new AnnotationForm(App);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
+
+        await Step(1, "Open the subject and switch to \"JSON\"");
         await detail.OpenFormAsync(key);
 
         await form.SelectModeAsync("JSON");
         await App.ExpectQueryAsync("format", "json");
         await Expect(form.Document.Content).ToContainTextAsync($"\"AnnotationKey\": \"{key}\"");
 
+        await Step(2, "Set the title in the JSON text and click \"Save\"");
         await form.EditDocumentAsync(document => document["Title"] = title);
         await form.ClickSaveAsync();
 
+        await Step(3, "Change \"AnnotationKey\" in the JSON text");
         await form.EditDocumentAsync(document => document["AnnotationKey"] = $"{key}-changed");
         await Expect(form.DocumentAlerts.Filter(new() { HasText = "is part of the key" })).ToHaveTextAsync("AnnotationKey is part of the key and cannot change.");
         await Expect(form.SaveButton).ToBeDisabledAsync();
 
+        await Step(4, "Switch to \"Form\"");
         await form.Mode("Form").ClickAsync();
         await Expect(App.Toast("Fix the syntax error first")).ToBeVisibleAsync();
+        await Because("the mode stays JSON");
         await Expect(form.Mode("JSON")).ToHaveAttributeAsync("aria-checked", "true");
         await App.ExpectQueryAsync("format", "json");
 
+        await Step(5, "Click \"Revert\", then switch to \"YAML\"");
         await form.RevertButton.ClickAsync();
+        await Because("the key's alert is gone");
         await Expect(form.DocumentAlerts.Filter(new() { HasText = "is part of the key" })).ToHaveCountAsync(0);
         await form.SelectModeAsync("YAML");
         await App.ExpectQueryAsync("format", "yaml");
@@ -228,6 +262,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
             Assert.Fail($"The YAML document should hold 'Title: ' and the title '{title}'; it is:\n{yaml}");
         }
 
+        await Step(6, "Press Ctrl+Shift+F");
         await form.Document.Content.PressAsync("ControlOrMeta+Shift+F");
         await Expect(form.Mode("Form")).ToHaveAttributeAsync("aria-checked", "true");
         await App.ExpectQueryAsync("format", null);
@@ -253,6 +288,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await annotations.BulkCreateAsync(first, second);
         await annotations.WaitForCatalogAsync();
 
+        await Step(1, "Open the first subject, create a label and save");
         await annotations.FilterAsync($"key:{first}");
         await annotations.OpenAnnotationFromListAsync(first);
         await Expect(form.Panel.Root.GetByTestId("annotation-identity")).ToHaveTextAsync(first);
@@ -260,8 +296,10 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await form.ClickSaveAsync();
         await Expect(form.LabelTag(label)).ToBeVisibleAsync();
 
+        await Step(2, "Close the detail and filter by the label");
         await detail.CloseAsync();
         await annotations.FilterAsync($"label:{label}");
+        await Because("the filter finds 1 annotation");
         await Expect(annotations.FilterCount).ToHaveTextAsync(AnnotationsPage.FilterCountOf(1));
         await Expect(annotations.Item(first)).ToBeVisibleAsync();
         if (Page.ViewportSize is not { Width: < AnnotationsPage.GridWidth })
@@ -269,6 +307,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
             await Expect(await annotations.GridCellAsync(first, "Labels")).ToContainTextAsync(label);
         }
 
+        await Step(3, "Open the second subject and type the label");
         await annotations.FilterAsync($"key:{second}");
         await annotations.OpenAnnotationFromListAsync(second);
         await Expect(form.Panel.Root.GetByTestId("annotation-identity")).ToHaveTextAsync(second);
@@ -276,13 +315,16 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Expect(form.LabelOption(label, 1)).ToBeVisibleAsync();
         await Expect(form.CreateLabelOption(label)).ToHaveCountAsync(0);
 
+        await Step(4, "Pick the label and click \"Save\"");
         await form.LabelOption(label, 1).ClickAsync();
         await Expect(form.LabelTag(label)).ToBeVisibleAsync();
         await form.Panel.Root.GetByTestId("annotation-identity").ClickAsync();
         await form.ClickSaveAsync();
 
+        await Step(5, "Close the detail and filter by the label");
         await detail.CloseAsync();
         await annotations.FilterAsync($"label:{label}");
+        await Because("the filter finds 2 annotations");
         await Expect(annotations.FilterCount).ToHaveTextAsync(AnnotationsPage.FilterCountOf(2));
     }
 
@@ -301,9 +343,12 @@ public sealed partial class AnnotationFormTests : PlatformTest
         var form = new AnnotationForm(App);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
+
+        await Step(1, "Open the subject");
         await detail.OpenFormAsync(key);
         await Expect(form.NoValues).ToBeVisibleAsync();
 
+        await Step(2, "Add the value \"region\" with \"eu\"");
         await form.AddValueButton.ClickAsync();
         await form.ValueKey(0).FillAsync("region");
         await form.Value(0).FillAsync("eu");
@@ -311,6 +356,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Expect(form.ValueType(0)).ToHaveTextAsync("string");
         await Expect(form.Value(0)).ToHaveValueAsync("eu");
 
+        await Step(3, "Add the number value \"retries\" with 3");
         await form.AddValueButton.ClickAsync();
         await form.ValueKey(1).FillAsync("retries");
         await form.SetValueTypeAsync(1, "number");
@@ -320,14 +366,18 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Expect(form.ValueType(1)).ToHaveTextAsync("number");
         await Expect(form.Value(1)).ToHaveValueAsync("3");
 
+        await Step(4, "Add another value with the key \"retries\"");
         await form.AddValueButton.ClickAsync();
         await form.ValueKey(2).FillAsync("retries");
         await Expect(form.DuplicateKeys).ToHaveTextAsync("Duplicate keys: retries");
 
+        await Step(5, "Remove the last \"retries\" and click \"Save\"");
         await form.RemoveValueButton("retries").Last.ClickAsync();
+        await Because("the duplicate message is gone");
         await Expect(form.DuplicateKeys).ToHaveCountAsync(0);
         await form.ClickSaveAsync();
 
+        await Step(6, "Reload and turn on \"Edit all as JSON/YAML\"");
         await detail.OpenFormAsync(key);
         await Expect(form.ValuesEditAllLabel).ToBeVisibleAsync();
         await form.ValuesEditAllLabel.ClickAsync();
@@ -341,6 +391,7 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Expect(form.ValuesDocument.Content).ToContainTextAsync("\"region\": \"eu\"");
         await Expect(form.ValuesDocument.Content).ToContainTextAsync("\"retries\": 3");
 
+        await Step(7, "Close the detail and filter the subjects with values");
         await detail.CloseAsync();
         await annotations.FilterAsync($"key:{key} has:values");
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
@@ -362,29 +413,37 @@ public sealed partial class AnnotationFormTests : PlatformTest
         var form = new AnnotationForm(App);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(unit);
+
+        await Step(1, "Open the unit");
         await detail.OpenFormAsync(unit);
 
         await Expect(form.UnitFields).ToBeVisibleAsync();
         await Expect(form.UnitType).ToHaveValueAsync("event");
         await Expect(form.UnitDefinition).ToHaveValueAsync("unknown");
 
+        await Step(2, "Pick \"Time\" in \"Unit type\"");
         await form.UnitType.FillAsync("Time");
         await Page.GetByRole(AriaRole.Option, new() { NameRegex = TimeOption() }).ClickAsync();
         await Expect(form.UnitType).ToHaveValueAsync("Time");
         await Expect(form.UnitFields.GetByText("A job that runs on a schedule.", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(form.UnitFields.GetByText("A Cron expression. The annotation time zone controls when it runs.", new() { Exact = true })).ToBeVisibleAsync();
 
+        await Step(3, "Set \"Unit definition\" to \"*/15 * *\"");
         await form.UnitDefinition.FillAsync("*/15 * *");
         await Expect(form.UnitCronHint).ToHaveTextAsync("A Cron expression usually has 5 or 6 fields, for example */15 * * * *.");
 
+        await Step(4, "Clear \"Unit definition\"");
         await form.UnitDefinition.FillAsync(string.Empty);
         await Expect(form.FieldMessage("Enter a unit definition.")).ToBeVisibleAsync();
 
+        await Step(5, "Set \"Unit definition\" to \"0 2 * * *\" and save");
         await form.UnitDefinition.FillAsync("0 2 * * *");
         await Expect(form.FieldMessage("Enter a unit definition.")).ToHaveCountAsync(0);
         await form.ClickSaveAsync();
+        await Because("no Cron hint is shown");
         await Expect(form.UnitCronHint).ToHaveCountAsync(0);
 
+        await Step(6, "Switch to \"JSON\"");
         await form.SelectModeAsync("JSON");
         var document = await form.ReadDocumentAsync();
         if (document["UnitType"]?.GetValue<string>() != "time" || document["UnitDefinition"]?.GetValue<string>() != "0 2 * * *")
@@ -395,8 +454,10 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await Expect(form.Document.Content).ToContainTextAsync("\"UnitType\": \"time\"");
         await Expect(form.Document.Content).ToContainTextAsync("\"UnitDefinition\": \"0 2 * * *\"");
 
+        await Step(7, "Open the unit's responsibility");
         await detail.OpenFormAsync(responsibility);
         await Expect(form.Title).ToBeVisibleAsync();
+        await Because("a responsibility has no \"Unit\" fields");
         await Expect(form.UnitFields).ToHaveCountAsync(0);
     }
 
@@ -422,25 +483,31 @@ public sealed partial class AnnotationFormTests : PlatformTest
         await annotations.WaitForCatalogAsync();
         await annotations.FilterAsync($"key:{prefix}");
 
+        await Step(1, "Open the first subject and fill \"Title\"");
         await annotations.OpenAnnotationFromListAsync(keys[0]);
         await Expect(detail.Identity).ToHaveTextAsync(keys[0]);
         await form.Title.FillAsync(title);
         await Expect(form.UnsavedChanges).ToBeVisibleAsync();
         await Expect(form.RevertButton).ToBeEnabledAsync();
 
+        await Step(2, "Click \"Revert\"");
         await form.RevertButton.ClickAsync();
         await Expect(form.Title).ToHaveValueAsync(string.Empty);
+        await Because("\"Unsaved changes\" is gone");
         await Expect(form.UnsavedChanges).ToHaveCountAsync(0);
 
+        await Step(3, "Fill \"Title\" again and close the detail");
         await form.Title.FillAsync(title);
         await detail.Panel.LeaveButton.ClickAsync();
         await discard.ExpectOpenAsync();
         await Expect(discard.Root).ToHaveAccessibleDescriptionAsync(DiscardChangesDialog.DescriptionText);
 
+        await Step(4, "Click \"Keep editing\"");
         await discard.KeepEditingAsync();
         await App.ExpectAtAsync(Routes.Annotation(keys[0]));
         await Expect(form.Title).ToHaveValueAsync(title);
 
+        await Step(5, "Click the second subject (phone: \"Back to the list\")");
         if (wide)
         {
             await annotations.AnnotationOpener(keys[1]).ClickAsync();
@@ -451,6 +518,8 @@ public sealed partial class AnnotationFormTests : PlatformTest
         }
 
         await discard.ExpectOpenAsync();
+
+        await Step(6, "Click \"Discard\"");
         await discard.DiscardAsync();
         if (wide)
         {
@@ -463,8 +532,10 @@ public sealed partial class AnnotationFormTests : PlatformTest
             await Expect(detail.Panel.Root).ToHaveCountAsync(0);
         }
 
+        await Step(7, "Open the first subject again");
         await annotations.OpenAnnotationFromListAsync(keys[0]);
         await Expect(detail.Identity).ToHaveTextAsync(keys[0]);
+        await Because("nothing was saved, so \"Title\" is empty");
         await Expect(form.Title).ToHaveValueAsync(string.Empty);
     }
 
