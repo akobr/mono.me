@@ -17,4 +17,7 @@ public static class PlatformCategories
     // [CertificateKinds]: needs the credential kind Certificate or CertificateAndApiKey, which a deployment may turn off
     // (MachineAuth:DisabledCredentialKinds).
     public const string CertificateKinds = "CertificateKinds";
+
+    // The narration checks (Narration/NarrationTests.cs): plain tests that need no target.
+    public const string Narration = "Narration";
 }
