@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <PackageReference Include="Bogus" />
+    <!-- Reads the tests' Step(n, "…") calls for the narration checks (Narration/NarrationTests.cs). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="TUnit" />
   </ItemGroup>
 
