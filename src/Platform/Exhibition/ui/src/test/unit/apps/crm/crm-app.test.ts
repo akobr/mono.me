@@ -10,6 +10,7 @@ import CrmSpeech from '@/components/apps/crm/CrmSpeech.vue'
 import { crmActions, crmSettingsSchema } from '@/components/apps/crm/crm-schemas'
 import { mockActionAt, mockTenantsAt, sessionOf } from '@/mock/apps'
 import { startMockRun } from '@/mock/stage'
+import { useAnnouncerStore } from '@/stores/announcer'
 import { useAppFeedStore } from '@/stores/app-feeds'
 import { tenantOf } from '../../../answers'
 import { byText, mountInApp, settle } from '../../../helpers'
@@ -282,6 +283,8 @@ describe('an action that is refused', () => {
     expect(panel.find('[data-test="tectonics-said"]').text()).toBe(
       'BoomDesk answers: This desk files tickets about things that fall. It does not move tectonic plates.',
     )
+    // Said once: the panel has a region of its own for it, so the region of the layout stays silent.
+    expect(useAnnouncerStore().messages).toEqual([])
     // Not an alert, and no seismograph.
     expect(host.find('[data-test="act-notice"]').exists()).toBe(false)
     expect(host.find('[role="alert"]').exists()).toBe(false)
@@ -370,6 +373,12 @@ describe('an action on its way, and one that fails', () => {
     expect(notice.attributes('data-kind')).toBe('failed')
     expect(notice.text()).toContain('That did not work')
     expect(notice.text()).toContain('BoomDesk and LairForce CRM cannot be reached.')
+    // The notice is no live region, and the desk's own region has nothing to say of a failure: the page says it,
+    // once. The ticket before it was said by the desk.
+    expect(notice.element.closest('[aria-live], [role="status"], [role="log"], [role="alert"]')).toBeNull()
+    expect(useAnnouncerStore().messages.map((message) => message.text)).toEqual([
+      'That did not work. BoomDesk and LairForce CRM cannot be reached.',
+    ])
     // The ticket of before is still in the list; its card made room for the failure.
     expect(rows(host)).toHaveLength(1)
     expect(factValue(host, 'tickets.numberFormat')).toBe('BOOM-000002')
@@ -391,6 +400,9 @@ describe('an action on its way, and one that fails', () => {
     expect(tectonics(host).find('[data-test="act-notice"]').attributes('data-kind')).toBe('failed')
     expect(tectonics(host).find('[data-test="seismograph"]').exists()).toBe(false)
     expect(tectonics(host).find('[data-test="tectonics-said"]').text()).toBe('')
+    expect(useAnnouncerStore().messages.map((message) => message.text)).toEqual([
+      'That did not work. BoomDesk and LairForce CRM cannot be reached.',
+    ])
   })
 })
 

@@ -4,7 +4,7 @@ import { setupServer } from 'msw/node'
 import { configureApi } from '@/boot/api'
 import { onSignOut, useSessionStore } from '@/stores/session'
 import { testConfig } from '../../config'
-import { accountOf, api, bootSession, fakeAuth, handlers } from '../../helpers'
+import { accountOf, api, bootSession, fakeAuth, handlers, settle } from '../../helpers'
 
 // The session of spec 5.3: the states of the sign-in, the three user calls that only a signed-in person makes, and
 // a session that ends without a redirect.
@@ -329,6 +329,37 @@ describe('a session that ends', () => {
     expect(auth.signIn).not.toHaveBeenCalled()
     expect(auth.signUp).not.toHaveBeenCalled()
     expect(auth.signOut).not.toHaveBeenCalled()
+  })
+
+  it('ends the session at AuthKit too, so a reload does not sign the same person in again', async () => {
+    server.use(handlers.account(accountOf()), handlers.exhibition())
+    const auth = fakeAuth()
+    const session = await bootSession(auth)
+
+    // A 401 that survived a refresh: of the 2S API, or of the Director. The AuthKit client still holds the session.
+    session.expire()
+
+    expect(session.notice).toBe('sessionEnded')
+    expect(auth.endSession).toHaveBeenCalledOnce()
+    // The page stays where it is: no redirect to AuthKit's sign-out.
+    expect(auth.signOut).not.toHaveBeenCalled()
+
+    // Once per session that ended.
+    session.expire()
+    expect(auth.endSession).toHaveBeenCalledOnce()
+  })
+
+  it('is signed out all the same when AuthKit cannot be told', async () => {
+    server.use(handlers.account(accountOf()), handlers.exhibition())
+    const auth = fakeAuth()
+    auth.endSession.mockRejectedValueOnce(new Error('AuthKit is away.'))
+    const session = await bootSession(auth)
+
+    session.expire()
+    await settle()
+
+    expect(session.status).toBe('signedOut')
+    expect(session.notice).toBe('sessionEnded')
   })
 
   it('signs out with a notice after a 401 of the join, and the page gets the failure', async () => {

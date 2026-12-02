@@ -129,6 +129,35 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    // The links of the header draw their ring on a pseudo-element (Nuxt UI's navigation menu), at a quarter of the
+    // accent by default: about 1.5:1 against the page. main.css gives it the accent at full strength.
+    test('a link of the header shows the focus of a keyboard at full strength', async ({ page }, testInfo) => {
+      await openApp(page, '/apps')
+      const menu = await headerMenu(page, testInfo)
+      const link = menu.getByRole('link', { name: 'Scenarios' })
+
+      for (let stop = 0; stop < 40 && !(await link.evaluate((element) => element === document.activeElement)); stop++) {
+        await page.keyboard.press('Tab')
+      }
+      await expect(link).toBeFocused()
+
+      // The accent as the browser writes a color, read from an element that has it.
+      const accent = await page.evaluate(() => {
+        const probe = document.createElement('span')
+        probe.style.color = 'var(--ui-primary)'
+        document.body.append(probe)
+        const color = getComputedStyle(probe).color
+        probe.remove()
+        return color
+      })
+      const ring = () =>
+        link.evaluate((element) => {
+          const style = getComputedStyle(element, '::before')
+          return `${style.outlineStyle} ${style.outlineColor}`
+        })
+      await expect.poll(ring).toBe(`solid ${accent}`)
+    })
+
     test('a failed join has no serious accessibility violations', async ({ page }) => {
       await openApp(page, '/?step=exhibition', 'signed-in')
       await page.evaluate(() => window.exhibitionMock!.failNextJoin(409))

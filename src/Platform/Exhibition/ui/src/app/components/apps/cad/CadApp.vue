@@ -48,6 +48,9 @@ async function drop(part: string): Promise<void> {
   // The visitor may have moved on to another tenant while the application answered.
   if (page.tenantKey.value === tenant) {
     last.value = outcome
+    // A drop that was done is told by the verdict under the scene, once the scene is through. Anything else is said
+    // here: its notice is no live region.
+    page.announce(outcome)
   }
 }
 </script>

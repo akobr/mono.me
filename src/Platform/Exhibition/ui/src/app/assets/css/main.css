@@ -54,6 +54,15 @@
 }
 
 /*
+ * The links of the header draw their ring on a pseudo-element (the navigation menu of Nuxt UI), which the rule above
+ * does not reach: they are the first stops of a keyboard on every page. An element whose `::before` has no outline
+ * shows nothing of this.
+ */
+:focus-visible::before {
+  outline-color: var(--ui-primary);
+}
+
+/*
  * Every animation has a still form: it ends at once and does not repeat, so a spinner stands still and a flash is
  * simply its last frame. An application that moves must check this query itself for its own scenes.
  */

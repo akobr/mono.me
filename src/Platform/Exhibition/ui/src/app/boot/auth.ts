@@ -24,6 +24,12 @@ export interface AuthService {
   /** Redirects to the sign-up of AuthKit: a new account, which sets up an authenticator app. */
   signUp(options?: SignInOptions): Promise<void>
   signOut(returnTo: string): Promise<void>
+  /**
+   * Ends the session where the visitor is, without leaving the page: what this browser keeps of it goes, the refresh
+   * stops, and AuthKit is told. For a session that the exhibition ended itself (a 401 that survived a refresh): the
+   * client would otherwise still hold it, and a reload would sign the same person in again.
+   */
+  endSession(): Promise<void>
   /** The returnTo of the completed redirect, read once by the /callback page. */
   consumeReturnTo(): string | undefined
 }
@@ -171,6 +177,16 @@ export async function createAuth(config: AppConfig, hooks: AuthHooks): Promise<A
           throw error
         }
         location.assign(target)
+      }
+    },
+    endSession: async () => {
+      try {
+        await client.signOut({ navigate: false })
+      } catch (error) {
+        // A refresh that failed already took the session away: there is nothing left to end.
+        if (!(error instanceof NoSessionError)) {
+          throw error
+        }
       }
     },
     consumeReturnTo: () => {

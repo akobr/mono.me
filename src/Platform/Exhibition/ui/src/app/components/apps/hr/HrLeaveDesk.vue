@@ -138,12 +138,9 @@ function submit(): void {
           <ValuePath path="leave.totalDays" />
         </div>
 
-        <div
-          v-if="last?.kind === 'done'"
-          role="status"
-          class="rounded-md bg-elevated px-3 py-2.5 text-sm"
-          data-test="leave-result"
-        >
+        <!-- The page says the answer to a screen reader (HrApp): a block that comes with its text is no live
+             region. -->
+        <div v-if="last?.kind === 'done'" class="rounded-md bg-elevated px-3 py-2.5 text-sm" data-test="leave-result">
           <p class="flex items-center gap-1.5 font-medium text-highlighted">
             <UIcon name="i-lucide-calendar-check" class="size-4 shrink-0 text-success" aria-hidden="true" />
             {{ last.result.message }}

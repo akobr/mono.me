@@ -271,4 +271,23 @@ describe('createAuth', () => {
     })
     await expect(auth.signOut('http://localhost:5183/')).rejects.toThrow('The sign-out failed.')
   })
+
+  it('ends a session where the visitor is: AuthKit forgets it, and the page does not leave', async () => {
+    const auth = await createAuth(testConfig, hooks())
+    authkit.client.signOut.mockResolvedValueOnce(undefined as never)
+
+    await auth.endSession()
+
+    expect(authkit.client.signOut).toHaveBeenCalledExactlyOnceWith({ navigate: false })
+  })
+
+  it('has nothing to end after a refresh that failed, and passes any other failure on', async () => {
+    const auth = await createAuth(testConfig, hooks())
+
+    authkit.client.signOut.mockRejectedValueOnce(new authkit.NoSessionError() as never)
+    await expect(auth.endSession()).resolves.toBeUndefined()
+
+    authkit.client.signOut.mockRejectedValueOnce(new Error('The sign-out failed.') as never)
+    await expect(auth.endSession()).rejects.toThrow('The sign-out failed.')
+  })
 })

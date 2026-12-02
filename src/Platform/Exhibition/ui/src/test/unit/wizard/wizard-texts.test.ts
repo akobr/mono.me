@@ -3,6 +3,7 @@ import {
   accountStepFor,
   agreementLinks,
   exhibitionFacts,
+  exhibitionStepFor,
   sessionTexts,
   stepLabel,
   stepNames,
@@ -60,6 +61,11 @@ describe('the addresses of the wizard', () => {
     expect(targetOf(address.searchParams.get('then'))).toBe('/apps/crm?tenant=exe.acme.crm.rocket-skates&x=1')
   })
 
+  it('lead a visitor who is signed in to the join, with the same target', () => {
+    expect(exhibitionStepFor('/scenarios/kaboom')).toBe('/?step=exhibition&then=/scenarios/kaboom')
+    expect(exhibitionStepFor('/?step=scenarios')).toBe('/?step=exhibition&then=/%3Fstep%3Dscenarios')
+  })
+
   it('take only a path of this origin as the target', () => {
     expect(targetOf('/scenarios/kaboom')).toBe('/scenarios/kaboom')
     expect(targetOf(['/apps/crm?tenant=exe.acme.crm.rocket-skates'])).toBe(
@@ -67,6 +73,8 @@ describe('the addresses of the wizard', () => {
     )
     expect(targetOf('https://evil.example/')).toBeUndefined()
     expect(targetOf('//evil.example')).toBeUndefined()
+    // A dot segment that the address parser drops would leave two slashes at the start.
+    expect(targetOf('/.//evil.example')).toBeUndefined()
     expect(targetOf('javascript:alert(1)')).toBeUndefined()
     expect(targetOf(undefined)).toBeUndefined()
   })

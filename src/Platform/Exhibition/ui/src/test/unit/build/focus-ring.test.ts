@@ -23,6 +23,11 @@ describe('main.css', () => {
     expect(css).not.toMatch(/@layer\b/)
   })
 
+  it('gives the ring of the header links the same color: they draw it on a pseudo-element', () => {
+    // The navigation menu of Nuxt UI outlines the `::before` of a link, which the rule of the element does not reach.
+    expect(css).toMatch(/^:focus-visible::before \{\r?\n {2}outline-color: var\(--ui-primary\);\r?\n\}/m)
+  })
+
   it('names every class of the theme overrides of vite.config.ts for Tailwind', async () => {
     const config = await readFile(path.join(root, 'vite.config.ts'), 'utf8')
     const overrides = /button: \{\s*compoundVariants: \[([^]*?)\],\s*\},/.exec(config)?.[1] ?? ''

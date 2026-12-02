@@ -217,6 +217,19 @@ describe('the mock sign-in', () => {
     expect(await auth.getAccessToken()).toBe('mock-access-token')
   })
 
+  it('ends a session for a reload too, as AuthKit does', async () => {
+    setMockState('member')
+    const auth = createMockAuth()
+    expect(auth.getUser()).not.toBeNull()
+
+    await auth.endSession()
+
+    // What a reload of the page would find: nobody is signed in, to the SPA and to the mock 2S API alike.
+    expect(createMockAuth().getUser()).toBeNull()
+    expect(await auth.getAccessToken()).toBeUndefined()
+    expect(loadMockSession().signedIn).toBe(false)
+  })
+
   it('gives the return path of a sign-in once, and only a path of this origin', () => {
     const auth = createMockAuth()
 
