@@ -15,7 +15,7 @@ public sealed partial class AnnotationDetail
 
     // The status of the header, beside the Name: "Active", "Disabled", "Scheduled" or "Expired". Only in the Name's row,
     // not the form's switch "Disabled".
-    public ILocator StatusBadge => HeadingRow.GetByText(StatusName());
+    public ILocator StatusBadge => HeadingRow.GetByText(StatusName()).Describe("the status badge");
 
     // The header's badge of a deleted key, beside the Name (instead of the status). Only in the Name's row, not the
     // badge "Deleted" of an entry of the History below.

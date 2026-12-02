@@ -12,7 +12,7 @@ public sealed partial class AnnotationsPage
 {
     // The count of the filter bar: the total ("367") without a filter term, "<shown> of <total>" ("7 of 367", with
     // thousands separators) with any. The only span that is a live region on the page.
-    public ILocator FilterCount => app.Page.Locator("span[aria-live=\"polite\"]");
+    public ILocator FilterCount => app.Page.Locator("span[aria-live=\"polite\"]").Describe("the filter's count");
 
     public ILocator AnnotationGrid => app.Page.GetByRole(AriaRole.Grid, new() { Name = "Annotations", Exact = true });
 
@@ -21,8 +21,8 @@ public sealed partial class AnnotationsPage
     // The rows of annotations in view: the grid's rows with a "Select <key>" checkbox (not its header, its separators
     // and the virtualizer's spacers), or the list's items on a phone. In the tree an annotation has a row per path.
     public ILocator AnnotationRows => HasGrid
-        ? AnnotationGrid.GetByRole(AriaRole.Row).Filter(new() { Has = app.Page.GetByRole(AriaRole.Checkbox, new() { NameRegex = RowCheckboxName() }) })
-        : AnnotationList.GetByRole(AriaRole.Listitem);
+        ? AnnotationGrid.GetByRole(AriaRole.Row).Filter(new() { Has = app.Page.GetByRole(AriaRole.Checkbox, new() { NameRegex = RowCheckboxName() }) }).Describe("the grid's rows of annotations")
+        : AnnotationList.GetByRole(AriaRole.Listitem).Describe("the list's annotations");
 
     // The grid's or the list's text when no annotation matches the filter.
     public ILocator NoMatchingAnnotations => app.Page.GetByText("No annotations match the filter.", new() { Exact = true });
@@ -61,11 +61,11 @@ public sealed partial class AnnotationsPage
 
     // The screen readers' announcement of the row under the keyboard cursor (J and K on the grid), "<Name>, <key>": the
     // page's polite live paragraph, not the filter count (a span) nor the detail's "Counting descendants…" (a test id).
-    public ILocator ActiveRowAnnouncement => app.Page.Locator("p[aria-live=\"polite\"]:not([data-testid])");
+    public ILocator ActiveRowAnnouncement => app.Page.Locator("p[aria-live=\"polite\"]:not([data-testid])").Describe("the announcement of the active row");
 
     // The empty state of a view without annotations: the heading's block with its text and the buttons "New
     // annotation" and "Bulk create" for Contributors and up (the navbar has buttons of the same names).
-    public ILocator EmptyStateBlock => EmptyState.Locator("xpath=..");
+    public ILocator EmptyStateBlock => EmptyState.Locator("xpath=..").Describe("the empty state");
 
     public ILocator EmptyStateButton(string name)
     {
