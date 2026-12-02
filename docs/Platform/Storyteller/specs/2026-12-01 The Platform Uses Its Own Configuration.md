@@ -62,10 +62,10 @@ The work is delivered in phases, one part of the platform per phase. Phase 1 is 
 |---|---|---|
 | 1 | API (local) | The provider gains a deferred startup, sections and a public variable hook; the API reads its own configuration when it is turned on; the exhibition follows it live; the Aspire host wires the API to itself |
 | 2 | API (production) | The deployment's app settings, a machine and its key in the vault, the exhibition moved from the app settings to the platform with its owner pinned, the runbook |
-| 3 | API (more sections) | More plain runtime settings follow the platform, and a schema checks the API's document |
-| 4 | `sform` | Its client settings from the platform through a public channel |
-| 5 | MCP server | Its settings from the platform through the provider and the Aspire integration |
-| – | Admin UI | After the TypeScript packages of the follow-up work item |
+| 3 | MCP server | Its settings from the platform through the provider and the Aspire integration |
+| 4 | DbCreator | The internal tool of the operators: its settings from the platform, deferred and optional, with its bootstrap settings (Cosmos DB, the vault) kept local |
+| 5 | Scheduler and Supervisor | The backend services, through the provider and their executions `exe.42.scheduler.system` and `exe.42.supervisor.system` of the set `core` |
+| – | `sform` and the admin UI | Open: client applications run on the machines of end customers, where a machine credential is not safe; to be discussed |
 
 ### 1. Deferred startup of the provider
 
@@ -194,9 +194,12 @@ The work is delivered in phases, one part of the platform per phase. Phase 1 is 
    - The exhibition: `Exhibition:Owner` and `Exhibition:Organization` stay app settings (pinned), so the platform chooses the project only inside the operator's organization; `ExhibitionOptions` then reads an owner without a project as "no exhibition yet". All `Exhibition__*` app settings the platform takes over are removed in one step.
    - The runbook creates the machine (`--scope configuration-read`, restricted to the key), stores its key in the vault, keeps `42dotnet.main` to operators with no writing machine, and shows how to find joins of a bad window (the access audit's "Joined the exhibition.").
    - Every instance polls its own URL every 30 s (about 2,880 requests a day each), which the telemetry should sample or filter.
-2. **Phase 3, more sections of the API.** The plain runtime settings that can follow a change (the invitations, the limits of the view transfers) move their consumers to `IOptionsMonitor` and join `Sections`, never the retentions of the audit trails. The tenant-isolation harness (`TripwireServiceProvider`) gets a case for `IOptionsMonitor<>`. The `core` set seeds `rst.storyteller` with their defaults, with a schema of the API's document.
-3. **Phase 4, `sform`.** Its client settings (the sign-in client, the Sentry DSN, the PostHog token and host) from a public answer backed by a configuration of the platform, cached like `auth.discovery.json`; the provider cannot serve a tool whose users belong to other projects.
-4. **Phase 5, the MCP server.** The provider through `builder.AddStoryteller()` of Hosting, a machine of its own, and the Aspire integration in the host.
+2. **More sections of the API**, alongside the phases below. The plain runtime settings that can follow a change (the invitations, the limits of the view transfers) move their consumers to `IOptionsMonitor` and join `Sections`, never the retentions of the audit trails. The tenant-isolation harness (`TripwireServiceProvider`) gets a case for `IOptionsMonitor<>`. The `core` set seeds `rst.storyteller` with their defaults, with a schema of the API's document.
+3. **Phase 3, the MCP server.** The provider through `builder.AddStoryteller()` of Hosting, a machine of its own, and the Aspire integration in the host.
+4. **Phase 4, DbCreator.** An internal tool run by an operator who holds the deployment's secrets, so a machine key is acceptable. It creates the database, so on a fresh deployment there is nothing to read yet: its source is deferred and optional, and its bootstrap settings (the Cosmos DB connection, the vaults) stay local.
+5. **Phase 5, the Scheduler and the Supervisor.** The backend services read their executions `exe.42.scheduler.system` and `exe.42.supervisor.system` of the set `core`, with machines of their own.
+
+`sform` and the admin UI are left open (decided 2026-12-02). They run on the machines of end customers, where a machine credential of the platform's own project could be extracted, so they never read the platform's configuration as a machine. What they need is public (the sign-in client, the Sentry DSN, the PostHog token); whether it comes from an anonymous answer of the API filled from its own configuration, or stays in `app.config.json` and `app-config.json`, is still to be discussed.
 
 ### Alternatives considered
 
