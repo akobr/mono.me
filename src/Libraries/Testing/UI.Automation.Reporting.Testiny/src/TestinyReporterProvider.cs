@@ -9,8 +9,9 @@ namespace _42.Testing.UI.Automation.Reporting.Testiny;
 // setup. Validation fails with every problem at once (ApiKey and ProjectId first of all). From the services it takes,
 // when there: IHttpClientFactory (the named client "Testiny"; else an own HttpClient that the reporter disposes),
 // IFileSystem for the artifacts, ILoggerFactory, and the run's IConfiguration, whose Reporting:UnmappedTests turns the
-// check of the linked ids on when it is not Ignore.
-public sealed class TestinyReporterProvider : ITestRunReporterProvider
+// check of the linked ids on when it is not Ignore. It also reads the steps of the project's cases for recordings
+// (CreateStepSource), from the same section, whether or not the run is reported.
+public sealed class TestinyReporterProvider : ITestRunReporterProvider, ITestCaseStepSourceProvider
 {
     public const string HttpClientName = "Testiny";
 
@@ -56,6 +57,28 @@ public sealed class TestinyReporterProvider : ITestRunReporterProvider
         // The client's own timeout is RequestTimeoutSeconds per request; connections are renewed for DNS changes.
         var owned = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan };
         return new TestinyTestRunReporter(new TestinyClient(owned, options), options, validateCaseIds, fileSystem, logger, owned);
+    }
+
+    // The steps of the cases of Reporting:Testiny:ProjectId; throws InvalidOperationException with every validation error
+    // of the section, as Create does.
+    public ITestCaseStepSource CreateStepSource(IServiceProvider services, IConfiguration section)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        var options = BindOptions(section);
+        HttpClient httpClient;
+        if (services.GetService(typeof(IHttpClientFactory)) is IHttpClientFactory factory)
+        {
+            httpClient = factory.CreateClient(HttpClientName);
+            httpClient.Timeout = Timeout.InfiniteTimeSpan;
+        }
+        else
+        {
+            // Lives as long as the session; a few reads of cases, so it is not shared with the reporter's client.
+            httpClient = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan };
+        }
+
+        return new TestinyStepSource(new TestinyClient(httpClient, options), options.ProjectId);
     }
 
     // Reporting:UnmappedTests (the parent of the section) Warn or Fail; Ignore, the default, saves the request.
