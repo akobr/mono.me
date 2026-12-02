@@ -301,6 +301,7 @@ Both routes are for users only: they need the scope `User.Impersonation`, and ma
 - **The start validation.** The API does not start with one or two of the three, with an organization or a project that is not a valid [name](#names), or with an owner that has white space around it. The message names the three settings, never their values.
 - **Compared as written.** The API neither trims the values nor changes their case. A valid name is lower-case. An account id has no white space around it, because a registration and the seed trim it, so an owner pasted with a space or a line break would never match; it stops the start instead.
 - **Where they are set.** In production, `main.bicep` writes the three from its parameters `exhibitionOrganization`, `exhibitionProject` and `exhibitionOwner`, and leaves them out unless all three are set ([Deployment README](../../../src/Platform/Deployment/README.md#parameters)). `local.settings.json` has none of them (see [local development](../development.md#the-exhibition)).
+- **From the platform.** `Exhibition` is a section of the API's [own configuration](own-configuration.md), which runs in Development only for now (the Aspire host turns it on): the three can be set in the configuration of the API's key, and a change applies within a poll of it (`STORYTELLER_REFRESH_INTERVAL`, 30 s by default), from the next request after it, without a restart. An app setting of the same name wins, one by one, so set the three in one place. A document whose exhibition fails the validation is rolled back, and the previous exhibition stays. Writing that configuration chooses the exhibition: a writer can name any project whose only Owner they know, in any organization, and every user who joins it stays a `Reader` after the document is changed back (see [Trust](own-configuration.md#trust)).
 
 ### The owner
 
@@ -321,11 +322,12 @@ The rule tells who manages the project now, not who created it: the access map d
 
 ### When the exhibition is not offered
 
-Both routes answer `404` without a body, and so without an `ErrorCode`, in four cases. A client cannot tell them apart; the log can:
+Both routes answer `404` without a body, and so without an `ErrorCode`, in five cases. A client cannot tell them apart; the log can:
 
 | Case | Log |
 | --- | --- |
 | The deployment has no `Exhibition` settings | Nothing: every newcomer of such a deployment asks |
+| The settings of the API's [own configuration](own-configuration.md) failed the validation, until the provider has rolled them back | Warning: *"The exhibition is not offered: Exhibition:Organization, Exhibition:Project and Exhibition:Owner are not valid, and the previous ones are being restored."* |
 | The project of the settings does not exist | Warning: *"The exhibition is not offered: the project of Exhibition:Organization and Exhibition:Project doesn't exist. Seed the exhibition, or correct the settings."* |
 | The account of `Exhibition:Owner` is not the `Owner` of the project | Warning: *"The exhibition is not offered: the account of Exhibition:Owner is not the Owner of the project of Exhibition:Organization and Exhibition:Project. Seed the exhibition with that owner, or correct the settings."* |
 | Another account is an `Administrator` or an `Owner` of the project | Warning: *"The exhibition is not offered: the account of Exhibition:Owner is not the only Administrator or Owner of the project of Exhibition:Organization and Exhibition:Project. Remove the other Administrators and Owners or lower their roles, or correct the settings."* |
@@ -380,7 +382,7 @@ A `Reader` reads no member, invitation or machine, no key/value audit or usage a
 Seed first, then set the settings:
 
 1. Seed the project with the account of `Exhibition:Owner` as the owner. The built-in data set [`exhibit`](data-sets.md#exhibit) is made for it: `2sInitDb seed exhibit --organization <organization> --project <project> --owner <account id>`. The seed creates the organization and the project with that account as their `Owner`, and it refuses an organization or a project that exists and that the account does not own or administer (see [The owner and the creation of the target](data-sets.md#the-owner-and-the-creation-of-the-target)).
-2. Set the three settings. The API reads them at its start.
+2. Set the three settings. The API reads them at its start; set in its [own configuration](own-configuration.md), they apply within a poll of it, from the next request after it.
 
 Until the seed has run, the names are free for anyone who signs in. Settings that are set before the seed give nothing: every request answers `404` and logs a Warning. A visitor reads the project from the moment the settings are live, so the content is complete before them.
 

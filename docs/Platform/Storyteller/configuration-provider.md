@@ -84,6 +84,8 @@ The `configure` callback runs first. Every option it left `null` is then read fr
 | `RefreshInterval` | `STORYTELLER_REFRESH_INTERVAL` | 30 s. `0` turns the refresh off; otherwise from 1 s to 45 days. |
 | `Optional` | `STORYTELLER_OPTIONAL` | `true`, `false` (any case), `1` or `0`. `false` when unset. |
 | `CacheDirectory` | `STORYTELLER_CACHE_DIR` | None: no disk cache. Made a full path when the source is added. |
+| `Startup` | – | `Blocking`: the first `Load()` waits for the platform. `Deferred` starts at once, from the cache or empty, and reads when the host has started; see [Deferred startup](#deferred-startup). |
+| `Sections` | – | None: the whole document. The top-level members of the document that reach `IConfiguration`, compared ignoring case; see [Sections](#sections). At least one name, none blank, padded or with `:`. |
 | `Credential` | the [credential variables](#credentials) | `StorytellerCredential.FromEnvironment()`. Without credential variables, requests are anonymous and the API answers `401`. |
 | `ReferenceResolver` | – | None: no substitution. |
 | `SecretRefreshInterval` | – | 1 h. Positive, or `Timeout.InfiniteTimeSpan` to resolve a value once. |
@@ -95,6 +97,7 @@ The `configure` callback runs first. Every option it left `null` is then read fr
 | `TimeProvider` | – | `TimeProvider.System`. It drives the poll timer, the token cache, the secret refresh and the status times. |
 | `FileSystem` | – | A `FileSystem` over `System.IO`. |
 | `ConfigurePrimaryHandler` | – | None. Configures the `SocketsHttpHandler` of the API and token requests, for proxies and TLS settings. |
+| `GetEnvironmentVariable` | – | `Environment.GetEnvironmentVariable`. The source of every `STORYTELLER_*` variable, the credential's included: an application can read them from elsewhere, or answer `null` to turn one off. |
 
 - **Durations** are written `500ms`, `30s`, `5m`, `1h`, as plain seconds (`30`), or as `TimeSpan` text (`00:00:30`).
 - **Values** are trimmed, and an empty variable is unset.
@@ -191,6 +194,17 @@ The first `Load()` of a source runs the startup read. It blocks the caller, runs
 - **Degraded starts poll**, so the provider recovers when the platform answers.
 - **Later loads** publish the current document without a request. `IConfigurationRoot.Reload()` therefore does not read the platform; the refresher does.
 
+### Deferred startup
+
+With `Startup = StorytellerStartup.Deferred` the first `Load()` does not wait for the platform, and no answer of the platform can fail the start. It is meant for an application that must start whatever the platform answers, such as the Storyteller API, which reads its own configuration from itself (see [its own configuration](own-configuration.md)).
+
+1. **The startup reads nothing.** A usable cache entry stands in, as after a transient failure of a blocking start (a plain entry too); otherwise the source starts empty. A cache entry that cannot be read or applied in time starts it empty. No failure is recorded, and `Optional` has no effect.
+2. **The first read runs when the host has started**: `AddStorytellerConfiguration()` starts it in the `StartedAsync` of its hosted service, without waiting for it. By then `Host.StartAsync` has validated the options of `ValidateOnStart`, so their monitors exist, and a first document that does not bind is [rolled back](#a-document-that-does-not-bind) instead of stopping the start. Without `AddStorytellerConfiguration()` the first read comes only when the application calls `TryRefreshAsync`; so a deferred source belongs with it.
+3. **The first read is a refresh.** Its document is applied and notified like any other, and a failure of any class is recorded in the status and logged as a warning, never thrown. The timer polls every `RefreshInterval` after it, and never before it: a poll between `Build()` and the start of the host (migrations, a wait for a dependency) could apply a document that no monitor rolls back yet, and that `ValidateOnStart` would then refuse.
+4. **The status** is degraded until the platform answers (`Origin` is `Cache` or `Empty`). The hand-over logs at Information that the source started without waiting, instead of the degraded warning, until the first read has finished.
+
+A deferred source serves the other sources' values (or the cache entry) until its first read answers. Bind what it sets with `IOptionsMonitor<T>` (or read `IConfiguration` when it is needed), because an `IOptions<T>` resolved before the first read keeps the values it saw.
+
 ### Failure classes
 
 | Class | Failures |
@@ -230,6 +244,15 @@ A document is invalid, and never applied, when:
 The error names the JSON path, for example `$.db['a:b']`, and never a value. A bracketed name in a path has `\` and `'` escaped with a backslash, its C0 control characters (U+0000 to U+001F) and DEL written as `\n`, `\r`, `\t` or `\uXXXX`, and `#` written as `\u0023`; every other character, C1 controls and U+2028 and U+2029 included, is kept. A path therefore never holds a CR, an LF or a `#`, so a crafted name cannot start a new line in a log or an error message, nor a workflow command of GitHub Actions (`##[command]`, which the runner finds anywhere in a line). Every path in the provider's warnings and errors, of unbound bindings and secret references too, is written the same way. `conformance/flattening/flat.json`, a file of the [conformance suite](conformance.md), pins every rule in a shape that a provider in another language can reuse; the library's tests run it.
 
 The SDK reads numbers as `double`, so `1.50` arrives as `1.5`. Binding to `decimal` or `double` is not affected.
+
+### Sections
+
+`Sections` names the top-level members of the document that reach `IConfiguration`; the names compare ignoring case, as `IConfiguration` keys do. An application uses it when the document's writers must not set its other settings: the effective document of a key merges its ancestors and the type templates, so everyone who can write any of them writes into it.
+
+- **Where.** The selection is made before flattening, on every path: the startup, a cache entry, a `200`, and the `304` whose secret references are resolved again. A member left out is not flattened, validated or resolved by the provider: a bad name or a reference there fails nothing.
+- **What stays whole.** The cache keeps the platform's document as it came, and `IStorytellerDocuments` and Hosting read whole documents. In `Resolved` mode the platform evaluates the bindings of the whole document before the provider selects from it, so the sections limit what the application takes, not what its machine may read: give the machine no scope it does not need.
+- **Reloads.** A `200` that changes only members left out applies the same data, so `IOptionsMonitor<T>` is not notified.
+- **Logging.** When a new document has members left out, the provider logs their count and up to 20 of their JSON paths at Information, never a value.
 
 ## Refresh
 
@@ -311,14 +334,14 @@ A rollback never undoes a newer document that another run swapped in meanwhile. 
 | `IsDegraded` | The origin is `Cache` or `Empty`, the last run failed, or the platform's document, or a secret value resolved for it again, is one that did not bind |
 
 - A `304` that answers a rejected `ETag` sets `LastSucceededAt`, because the platform answered, but the status stays degraded.
-- After a start from the cache or an empty start, the first `200`, or a `304` that confirms a protected cache entry, turns the origin to `Platform`.
+- After a start from the cache or an empty start (a deferred one too), the first `200`, or a `304` that confirms a protected cache entry, turns the origin to `Platform`.
 - `ToString()` prints `LastError` by its message only.
 
 ### Logging
 
 - **Category.** `_42.Platform.Storyteller.Sdk.Configuring.StorytellerConfigurationProvider`.
-- **Hand-over.** The provider starts before the container and its logger factory exist. `AddStorytellerConfiguration()` registers an `IHostedLifecycleService` that hands the container's `ILoggerFactory` to every source at `StartingAsync`, unless `options.LoggerFactory` is set. A source that started degraded logs its status then, so a start from the cache is reported although it happened before any logger existed. The warnings of the applied document (unbound bindings, unresolved references) are logged again then too, because a document that does not change is applied only once, at the startup, and so is the notice of a `no-store` answer that is not cached on disk. At `StoppedAsync` the factory is taken back, because the host disposes it before the configuration.
-- **Information:** a loaded or applied version, and once per configuration, a `no-store` answer that is not cached on disk.
+- **Hand-over.** The provider starts before the container and its logger factory exist. `AddStorytellerConfiguration()` registers an `IHostedLifecycleService` that hands the container's `ILoggerFactory` to every source at `StartingAsync`, unless `options.LoggerFactory` is set. A source that started degraded logs its status then, so a start from the cache is reported although it happened before any logger existed; a [deferred](#deferred-startup) source whose first read has not finished logs at Information that it started without waiting. The warnings of the applied document (unbound bindings, unresolved references) and the members left out by its [sections](#sections) are logged again then too, because a document that does not change is applied only once, at the startup, and so is the notice of a `no-store` answer that is not cached on disk. At `StartedAsync` it starts the first read of a deferred source. At `StoppedAsync` the factory is taken back, because the host disposes it before the configuration.
+- **Information:** a loaded or applied version (also a first answer of the platform that applied the same data, such as an empty document), a deferred start, the members a document has outside the sections, and once per configuration, a `no-store` answer that is not cached on disk.
 - **Warning:** a degraded start, a failed run, a document that did not bind, unbound bindings, unresolved references, and cache problems.
 - **Error:** a restored document that does not bind either, and an unexpected exception in a refresh.
 - No message contains a configuration value or a resolved secret.
@@ -621,7 +644,7 @@ public sealed class NightlyExport
 }
 ```
 
-- **Options.** `Endpoint`, `Key`, `Mode`, `Credential`, `ReferenceResolver`, `SecretRefreshInterval`, `ReadTimeout`, `Resilience`, `LoggerFactory` (the container's when unset), `TimeProvider`, `FileSystem` (for credential files) and `ConfigurePrimaryHandler` apply. `RefreshInterval`, `Optional`, `CacheDirectory`, `CacheProtector` and `Placement` are ignored, from code and from the environment, even when their variables hold invalid values.
+- **Options.** `Endpoint`, `Key`, `Mode`, `Credential`, `ReferenceResolver`, `SecretRefreshInterval`, `ReadTimeout`, `Resilience`, `LoggerFactory` (the container's when unset), `TimeProvider`, `FileSystem` (for credential files), `ConfigurePrimaryHandler` and `GetEnvironmentVariable` apply. `RefreshInterval`, `Optional`, `CacheDirectory`, `CacheProtector`, `Placement`, `Startup` and `Sections` are ignored, from code and from the environment, even when their variables hold invalid values: a document is read when it is asked for, and it is always whole.
 - **Registration.** The options are read and validated when `AddStorytellerDocuments` is called, and throw `StorytellerConfigurationException`. The first registration wins. An application that uses the provider too passes the same `configure` delegate to both.
 - **`Key`** is optional. When set, its organization, project and view are the default scope of annotation keys.
 - **Hosting.** `services.AddStoryteller(configure)` of [Hosting](hosting.md#registration) registers `IStorytellerDocuments` too, over its own settings, unless it is registered already. The subscriptions of a worker keep their documents in a document service of their own, not in `IStorytellerDocuments` (see [Which to use](hosting.md#which-to-use)).
