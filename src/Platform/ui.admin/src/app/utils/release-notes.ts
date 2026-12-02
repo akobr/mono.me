@@ -4,7 +4,8 @@
 // test/unit/utils/release-notes.test.ts keeps the three together.
 //
 // A highlight may show a picture: put it in app/assets/release-notes/ (<version>-<name>.png, about 960 px wide), import
-// it here and give it a text alternative. Vite bundles it with a hashed name, so the picture belongs to its build.
+// it here and give it a text alternative. Vite bundles it with a hashed name, so the picture belongs to its build, and
+// never inlines it (vite.config.ts): the dialog opens it at full size, which a data: URL cannot.
 
 /** A highlight with a picture under its sentence. */
 export interface ReleaseHighlightWithImage {

@@ -47,6 +47,10 @@ export default defineConfig(({ command, mode }) => ({
     target: 'es2022',
     sourcemap: true,
     // Fonts stay files: inlined data: fonts would need font-src data: in the CSP (spec section 16).
-    assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
+    // The pictures of the release notes stay files too: the dialog opens them at full size, which a data: URL cannot.
+    assetsInlineLimit: (file) =>
+      /\.(woff2?|ttf|otf)$/.test(file) || file.replaceAll('\\', '/').includes('/assets/release-notes/')
+        ? false
+        : undefined,
   },
 }))
