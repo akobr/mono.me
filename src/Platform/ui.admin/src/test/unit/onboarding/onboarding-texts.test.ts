@@ -171,7 +171,6 @@ describe('the question of the organization step', () => {
   it('asks how the person signs up, with what each answer means, and the age', () => {
     expect(onboardingTexts.organization.signUp).toEqual({
       legend: 'How do you sign up?',
-      help: 'Sole traders count as a business.',
       business: { label: 'As a business', description: 'A company, a sole trader, or for my employer.' },
       consumer: { label: 'As a private person', description: 'For myself, outside any business.' },
       age: 'I am at least 18 years old.',

@@ -17,9 +17,9 @@ namespace _42.Platform.UI.Admin.AutomationTests.Pages;
 // their accessible names end in '*'), "Project description" (sent trimmed), and "Create and continue", which creates
 // the account with the organization and its first project and opens the project's annotations. When the deployment
 // asks for agreements (the mock does), the form asks above its buttons "How do you sign up?" (a radio group, "As a
-// business" or "As a private person", with the help "Sole traders count as a business.") and has the box "I am at least
-// 18 years old."; neither way to end sends anything until both are answered: each missing one shows its error
-// (MissingSignUpError, MissingAgeError) and the first takes the focus. Under the form a line names the agreements the
+// business" or "As a private person", each with what it means) and has the box "I am at least 18 years old.";
+// neither way to end sends anything until both are answered: each missing one shows its error (MissingSignUpError,
+// MissingAgeError) and the first takes the focus. Under the form a line names the agreements the
 // answer accepts, each a link: the CLA alone without an answer, the CLA and the DPA for a business, the CLA and the
 // Privacy Policy for a private person. The form shows the first error of each field under it ("Enter a organization
 // name.", sic). With the exhibition chosen the step says so and has "Continue with the exhibition only", which joins
@@ -83,8 +83,6 @@ public sealed partial class OnboardingPage(App app, AppRoutes routes)
     public const string AsBusinessDescriptionText = "A company, a sole trader, or for my employer.";
 
     public const string AsPrivatePersonDescriptionText = "For myself, outside any business.";
-
-    public const string SignUpHelpText = "Sole traders count as a business.";
 
     public const string AgeLabel = "I am at least 18 years old.";
 
