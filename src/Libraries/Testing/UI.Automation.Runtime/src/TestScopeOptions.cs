@@ -21,6 +21,10 @@ public sealed class TestScopeOptions
     // Ignored for Target:SignIn None and without Browser; needs LeaseUser.
     public bool SignedIn { get; set; } = true;
 
+    // Whether the page is recorded when the session records (Recording:Enabled); false for a scope that is not a test of
+    // its own, such as the target check.
+    public bool Record { get; set; } = true;
+
     // 1-based; the engine adapter passes its retry attempt + 1.
     public int Attempt { get; set; } = 1;
 

@@ -175,6 +175,33 @@ public abstract class AutomationTest
         return Scope.LeaseAnotherUserAsync(requirement, TestContext.Current?.Execution.CancellationToken ?? CancellationToken.None);
     }
 
+    // Starts step caseStep of the case the test links ([TestCase]) and ends the one before (TestScope.StepAsync): a group
+    // in the trace, the step that names a failure in the report, and in recording mode a chapter card with the case
+    // step's expected result. Call it at the start of each step of the case, in order; the title is the step's action.
+    protected Task Step(int caseStep, string title)
+    {
+        return Scope.StepAsync(title, caseStep, TestContext.Current?.Execution.CancellationToken ?? CancellationToken.None);
+    }
+
+    // A step that is not a step of the linked case (e.g. a preparation), numbered by its position.
+    protected Task Step(string title)
+    {
+        return Scope.StepAsync(title, null, TestContext.Current?.Execution.CancellationToken ?? CancellationToken.None);
+    }
+
+    // The sentence a recording shows for the next verification instead of the generated one (TestScope.BecauseAsync).
+    protected Task Because(string text)
+    {
+        return Scope.BecauseAsync(text, TestContext.Current?.Execution.CancellationToken ?? CancellationToken.None);
+    }
+
+    // Hides a recording's action labels until the handle is disposed, around an action that types a secret
+    // (TestScope.HideActionsAsync): await using (await HideActionsAsync()) { … }.
+    protected Task<IAsyncDisposable> HideActionsAsync()
+    {
+        return Scope.HideActionsAsync();
+    }
+
     // A browser context when the test needs one (TestScope.OpenBrowserAsync), signed in as asUser when given: the
     // session's browser, acquired on demand by a test without one, or another context of a UiTest's browser. Closed at
     // the end of the attempt.

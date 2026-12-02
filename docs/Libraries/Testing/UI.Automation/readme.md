@@ -96,6 +96,23 @@ HTTPS errors are ignored for a `localhost` target only.
 | `Trace` / `Screenshot` / `Video` | `OnFailure` / `OnFailure` / `Off` | `Off`, `OnFailure` (kept for a test that did not pass or skip) or `Always` |
 | `ArtifactsPath` | `TestResults/artifacts` | Relative to the test assembly's directory (or absolute); the run writes to `<ArtifactsPath>/<RunId>/` |
 
+### `Recording`
+
+A narrated video of each test with a page; see "Recording mode". Checked only while `Enabled` is `true`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Enabled` | `false` | Record every test with a page (local browsers only: `Browser:Provider` `Local`) |
+| `Width` / `Height` | `1280` / `800` | The largest frame of the video; the page keeps its aspect ratio inside it (a phone's portrait page too) |
+| `Quality` | `80` | The quality of the frames, 0–100 |
+| `ShowActions` | `true` | A cursor, a dot at the action point and the action's label (written as code) on every action; off for a test that signs in itself |
+| `ActionPosition` / `ActionDurationMs` | `Bottom` / `800` | Where the action's label shows (`TopLeft`, `Top`, `TopRight`, `BottomLeft`, `Bottom`, `BottomRight`) and how long |
+| `ChapterCards` | `true` | A title card at the start of each step, with the case step's expected result |
+| `ChapterDurationMs` / `ChapterDurationPerCharacterMs` / `MaxChapterDurationMs` | `1200` / `30` / `4000` | How long a card shows: the base, plus per character of the expected result, at most the maximum; the test waits while it shows |
+| `StepHoldMs` | `700` | The pause before the next step's card, so the captions of a step's last verifications show over the step |
+| `EndHoldMs` | `1500` | The pause on the last frame |
+| `MinCaptionMs` | `1200` | The least time a verification's caption stays; at most three show at once, a burst waits for a free line |
+
 ### `Users`
 
 | Key | Default | Meaning |
@@ -243,9 +260,58 @@ A lease that times out and a browser that is not available make the test **Block
 
 `ISignInFlow` is the project's sign-in on the application's real page: `Name` (what `Target:SignIn` names), `RequiresPassword` (default `true`), `SignInAsync(page, user, ct)` (starts on a blank page of a context whose BaseURL is the target; returns once the app shows the user signed in), `IsSignedOutAsync(page, ct)` (asked at the end of every signed-in test; `true` drops the user's cached state) and `IsSignInStorageItem(origin, name)` (local storage items of the sign-in, e.g. a rotating refresh token, carried over to the user's next test with every cookie; the app's other items stay as captured right after the sign-in). The `StorageStateCache` signs each user in once per session (also when two tests ask at once), in a throw-away untraced context without video or storage state (so no trace holds a password), keeps the state in memory only, and refreshes it from every test that ended signed in (one that ends signed out, or whose refresh fails, drops it, and the user's next test signs in again). A failed sign-in throws a `SignInException` with the type and the message of the flow's exception, the user's e-mail and password as `***`, and no inner exception (Playwright's call log keeps what a fill or a type entered), and keeps `sign-in-failure.png`. A trace still holds the context's cookies and tokens: keep traces where the test results are private.
 
+### Steps
+
+`Step(n, "title")` (`TestScope.StepAsync`) starts step `n` of the case the test links (`[TestCase]`) and ends the step before; `Step("title")` starts a step that is not one of the case's, numbered by its position. Steps are flat: one call at the start of each step, in the case's order, with the step's action as the title. Each is a tracing group named `Step <n> · <title>`, so the trace viewer shows the steps, and the step that was running names a failure in the report (`Step 4 · Click "Create": <message>`, also in the Testiny comment). In recording mode it is also a chapter of the video. `Because("<sentence>")` gives the next verification the sentence a recording shows instead of the generated one (a tracing group `Because: …`; nothing without a trace). `HideActionsAsync()` hides a recording's action labels until its handle is disposed, around an action that types a secret: a label shows what a fill typed.
+
+```csharp
+await Step(4, "Click \"Create 1 annotation\"");
+await bulkCreate.CreateAsync(1);
+await Expect(bulkCreate.Result).ToHaveTextAsync("Created 1 annotation.");
+await Because("no toast is shown");
+await Expect(App.Notifications.Locator("li")).ToHaveCountAsync(0);
+```
+
 ### Artifacts
 
-`<ArtifactsPath>/<RunId>/<class below the assembly's namespace>/<method>[/attempt-n]/`: `failure.png` (or `final.png` with `Screenshot` `Always`), `trace.zip` (open with `playwright.ps1 show-trace`), `video.webm`, `console.log` (console messages, page errors, failed requests; redacted like the reports, and every URL in it without its query and fragment, which may carry a sign-in's code, state or tokens); `sign-in-failure.png` when a sign-in fails (its inputs masked). A data-driven case or a repetition uses its display name and a hash of its id. The run directory also holds `results.jsonl`. The files are attached to TUnit's result, so they appear in its HTML and TRX reports.
+`<ArtifactsPath>/<RunId>/<class below the assembly's namespace>/<method>[/attempt-n]/`: `failure.png` (or `final.png` with `Screenshot` `Always`), `trace.zip` (open with `playwright.ps1 show-trace`), `video.webm`, the files of a recording (`recording.webm`, `timeline.json`, `recording.vtt`, `chapters.vtt`, `recording.srt`; see "Recording mode"), `console.log` (console messages, page errors, failed requests; redacted like the reports, and every URL in it without its query and fragment, which may carry a sign-in's code, state or tokens); `sign-in-failure.png` when a sign-in fails (its inputs masked). A data-driven case or a repetition uses its display name and a hash of its id. The run directory also holds `results.jsonl`. The files are attached to TUnit's result, so they appear in its HTML and TRX reports.
+
+## Recording mode
+
+With `Recording:Enabled` (the consuming project's `recording` profile, e.g. `UITESTS_PROFILE=mock,recording`) every test with a page records a narrated video. Pace it with `Browser:SlowMoMs` (the profile sets 300 ms; it slows the actions, not the verifications).
+
+**What a test's scope does:**
+
+1. **Begin.** The scope traces always, without the trace's screenshots: their screencast would become the video's, and the page would fill only 800×500 of a grey frame. Then it opens the page and starts Playwright's screencast (`Page.Screencast`, Playwright 1.59+) to `recording.webm`, with the cursor and the action labels, unless the test signs in itself.
+2. **Each step.** It holds the previous step for `StepHoldMs`, then shows the card of the step: its label and, when the session reads the case's steps, `Expected: <the case step's expected result>`.
+3. **End.** It holds the last frame, ends the last step, stops the screencast and builds the timeline from the trace. `trace.zip` stays only per `Execution:Trace`.
+
+The target check is not recorded.
+
+**The files** (artifacts of the test, attached to TUnit's result):
+
+| File | Kind | Content |
+|---|---|---|
+| `recording.webm` | `Video` | The video (VP8, 25 fps, at most `Width`×`Height`) |
+| `timeline.json` | `Timeline` | Schema `42.ui-automation.timeline.v1`: the test and its cases, the run, the video, and the steps with their actions and verifications, each with its text, target, value or expected text, `because`, `passed` and error, in milliseconds from the video's first frame |
+| `recording.vtt` | `Subtitles` | WebVTT captions: the step on the top line for its whole time, each verification at the bottom from the moment it was decided (`✔` or `✘` and its text) |
+| `chapters.vtt` | `Subtitles` | WebVTT chapters, one per step |
+| `recording.srt` | `Subtitles` | The captions for desktop players and video editors, one cue per interval |
+
+**How the timeline is built** (`TimelineBuilder`):
+
+- **Times.** The video's first frame is the end of the traced `Page.screencastStart` call, so every call's time is its trace time minus that. The error is about 50 ms over a whole video. `OnFrame`'s `Timestamp` is a `float` in .NET and useless at today's dates.
+- **Steps.** An event belongs to the step whose tracing group it is nested in (`parentId`).
+- **Verifications.** One per `Expect(…)`: the trace's `Frame.expect` with its selector, expression, expected text and `isNot`.
+- **Actions.** Clicks, fills, typing, presses, navigations (without their query), checks, selections and uploads.
+- **Targets.** `SelectorText` writes them as people read them, e.g. `dialog "Bulk create annotations" › button "Create 1 annotation"` or `row with text "rst.x" (first)`. A `Locator.Describe("…")` in a page object replaces everything before it, so describe a locator whose generated text reads badly.
+- **Values and errors** pass through the scope's `Redact`. What is typed into a field whose selector names a password is `***`.
+
+**Expected results.** In recording mode the session reads the steps of the linked cases through every reporter provider that is also an `ITestCaseStepSourceProvider` and whose `Reporting:<System>` section is configured, whether or not the run is reported. `TestinyReporterProvider` reads a case's steps table from `Reporting:Testiny:ProjectId` with `Reporting:Testiny:ApiKey`. A case that cannot be read only loses its expected results (a warning).
+
+**Size.** A narrated test of seven steps on the mock UI makes about 40 s and 4 MB.
+
+**Watching.** A browser shows the captions only in a page that pairs `<video>` with `<track>`, and a desktop player (VLC, mpv) loads `recording.srt` or `recording.vtt` next to `recording.webm` by its name. Browsers show no menu for the chapters track.
 
 ## Tests without a browser: `AutomationTest`
 

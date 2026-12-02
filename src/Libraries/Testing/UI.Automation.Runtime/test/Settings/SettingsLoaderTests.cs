@@ -97,6 +97,54 @@ public sealed class SettingsLoaderTests
     }
 
     [Fact]
+    public void Load_BindsTheRecordingSection_WithItsDefaults()
+    {
+        var files = Files(("testsettings.json", Configured), ("testsettings.recording.json", """{ "Recording": { "Enabled": true, "Width": 1024, "ActionPosition": "Top" }, "Execution": { "Video": "Always" } }"""));
+
+        var settings = Load(files, profile: "recording");
+
+        settings.Recording.Enabled.ShouldBeTrue();
+        settings.Recording.Width.ShouldBe(1024);
+        settings.Recording.Height.ShouldBe(800);
+        settings.Recording.Quality.ShouldBe(80);
+        settings.Recording.ActionPosition.ShouldBe(Microsoft.Playwright.AnnotatePosition.Top);
+        settings.Recording.ChapterDuration(0).ShouldBe(1200);
+        settings.Recording.ChapterDuration(20).ShouldBe(1800);
+        settings.Recording.ChapterDuration(500).ShouldBe(4000);
+        settings.Warnings.ShouldContain("Recording:Enabled records recording.webm with the screencast; Execution:Video Always is not used.");
+        settings.Describe().ShouldContain("Recording:Enabled = true");
+    }
+
+    [Fact]
+    public void Load_RefusesARecordingOnBrowserStack_AndValuesOutOfRange()
+    {
+        var files = Files(("testsettings.json", """
+            {
+              "Target": { "BaseUrl": "https://admin.example.test" },
+              "Browser": { "Provider": "BrowserStack" },
+              "BrowserStack": { "UserName": "user", "AccessKey": "key-123456" },
+              "Users": { "Pool": [ { "Email": "ui-01@example.test" } ] },
+              "Recording": { "Enabled": true, "Width": 10, "Quality": 101, "StepHoldMs": -1 }
+            }
+            """));
+
+        var exception = Should.Throw<UiAutomationSettingsException>(() => Load(files));
+
+        exception.Errors.ShouldContain("Recording:Enabled needs Browser:Provider Local; it is BrowserStack.");
+        exception.Errors.ShouldContain("Recording:Width must be at least 64.");
+        exception.Errors.ShouldContain("Recording:Quality must be between 0 and 100.");
+        exception.Errors.ShouldContain("Recording:StepHoldMs must not be negative.");
+    }
+
+    [Fact]
+    public void Load_DoesNotCheckTheRecordingSection_WhileItIsOff()
+    {
+        var files = Files(("testsettings.json", Configured), ("testsettings.local.json", """{ "Recording": { "Width": 10 } }"""));
+
+        Load(files).Recording.Enabled.ShouldBeFalse();
+    }
+
+    [Fact]
     public void Load_FailsForAMissingProfileFile_EvenWithoutATarget()
     {
         var files = Files(("testsettings.json", "{}"));

@@ -20,4 +20,8 @@ internal sealed record TestinyFindRequest
 
     [JsonPropertyName("pagination")]
     public TestinyPagination? Pagination { get; init; }
+
+    // False to get the rich texts of a case (content_text and the other large values), which find leaves out by default.
+    [JsonPropertyName("omitLargeValues")]
+    public bool? OmitLargeValues { get; init; }
 }

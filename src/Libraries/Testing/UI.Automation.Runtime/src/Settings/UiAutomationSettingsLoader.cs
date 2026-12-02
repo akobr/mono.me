@@ -82,6 +82,7 @@ public static class UiAutomationSettingsLoader
             Users = BindSection<UsersSettings>(configuration, "Users", bindErrors),
             BrowserStack = BindSection<BrowserStackSettings>(configuration, "BrowserStack", bindErrors),
             Reporting = BindSection<ReportingSettings>(configuration, "Reporting", bindErrors),
+            Recording = BindSection<RecordingSettings>(configuration, "Recording", bindErrors),
         };
 
         if (ResolvePool(configuration) is { } pool)

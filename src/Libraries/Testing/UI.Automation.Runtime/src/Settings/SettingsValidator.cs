@@ -18,6 +18,11 @@ internal static class SettingsValidator
         ValidateExecution(settings.Execution, errors);
         ValidateUsers(settings, setup, errors);
 
+        if (settings.Recording.Enabled)
+        {
+            ValidateRecording(settings, errors);
+        }
+
         if (settings.Browser.Provider == BrowserProviderKind.BrowserStack)
         {
             ValidateBrowserStack(settings.BrowserStack, errors);
@@ -84,6 +89,11 @@ internal static class SettingsValidator
         foreach (var key in SettingsRedaction.ShortSecretKeys(settings))
         {
             settings.AddWarning($"{key} has fewer than {SecretRedactor.MinimumLength} characters, too few to be redacted from logs and reports; use a longer secret.");
+        }
+
+        if (settings.Recording.Enabled && settings.Execution.Video != ArtifactPolicy.Off)
+        {
+            settings.AddWarning($"Recording:Enabled records recording.webm with the screencast; Execution:Video {settings.Execution.Video} is not used.");
         }
 
         var poolSize = settings.Users.Pool.Count;
@@ -181,6 +191,30 @@ internal static class SettingsValidator
         }
     }
 
+    private static void ValidateRecording(UiAutomationSettings settings, List<string> errors)
+    {
+        var recording = settings.Recording;
+        if (settings.Browser.Provider != BrowserProviderKind.Local)
+        {
+            errors.Add($"Recording:Enabled needs Browser:Provider Local; it is {settings.Browser.Provider}.");
+        }
+
+        RequireAtLeast(recording.Width, 64, "Recording:Width", errors);
+        RequireAtLeast(recording.Height, 64, "Recording:Height", errors);
+        if (recording.Quality is < 0 or > 100)
+        {
+            errors.Add("Recording:Quality must be between 0 and 100.");
+        }
+
+        RequireAtLeast(recording.ActionDurationMs, 0, "Recording:ActionDurationMs", errors);
+        RequireAtLeast(recording.ChapterDurationMs, 0, "Recording:ChapterDurationMs", errors);
+        RequireAtLeast(recording.ChapterDurationPerCharacterMs, 0, "Recording:ChapterDurationPerCharacterMs", errors);
+        RequireAtLeast(recording.MaxChapterDurationMs, 0, "Recording:MaxChapterDurationMs", errors);
+        RequireAtLeast(recording.StepHoldMs, 0, "Recording:StepHoldMs", errors);
+        RequireAtLeast(recording.EndHoldMs, 0, "Recording:EndHoldMs", errors);
+        RequireAtLeast(recording.MinCaptionMs, 0, "Recording:MinCaptionMs", errors);
+    }
+
     private static void ValidateUsers(UiAutomationSettings settings, IUiAutomationSetup? setup, List<string> errors)
     {
         var users = settings.Users;
@@ -276,7 +310,12 @@ internal static class SettingsValidator
     {
         if (value < minimum)
         {
-            errors.Add(minimum == 1 ? $"{name} must be at least 1." : $"{name} must be at least {minimum}.");
+            errors.Add(minimum switch
+            {
+                0 => $"{name} must not be negative.",
+                1 => $"{name} must be at least 1.",
+                _ => $"{name} must be at least {minimum}.",
+            });
         }
     }
 }
