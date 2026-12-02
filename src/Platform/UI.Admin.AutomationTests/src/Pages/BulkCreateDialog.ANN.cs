@@ -23,7 +23,7 @@ public sealed partial class BulkCreateDialog
 
     // The sentences under the result's title ("1 key already existed and was skipped. 1 repeated line was left out."),
     // in the alert of the result: the description of Nuxt UI's alert, beside its title.
-    public ILocator ResultDescription => Result.Locator("xpath=..").Locator("[data-slot=\"description\"]");
+    public ILocator ResultDescription => Result.Locator("xpath=..").Locator("[data-slot=\"description\"]").Describe("the result's description");
 
     // The table of the lines (Line, Key, Status): at most 200 rows, and the invalid ones beyond them.
     public ILocator Review => Root.GetByRole(AriaRole.Region, new() { Name = "Review", Exact = true });

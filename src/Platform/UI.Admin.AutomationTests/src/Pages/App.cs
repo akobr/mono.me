@@ -97,7 +97,7 @@ public sealed partial class App
     public static ILocator UserMenuOf(IPage page)
     {
         ArgumentNullException.ThrowIfNull(page);
-        return page.GetByRole(AriaRole.Button, new() { NameRegex = UserMenuName() });
+        return page.GetByRole(AriaRole.Button, new() { NameRegex = UserMenuName() }).Describe("the user menu");
     }
 
     // The newest toast of the title: the same title can be stacked (two saves within 5 seconds), and the newest is the
