@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { CommandPaletteGroup, CommandPaletteItem } from '@nuxt/ui'
+import { useAppUpdateStore } from '@/stores/app-update'
 import { useCatalogStore } from '@/stores/catalog'
 import { useContextStore } from '@/stores/context'
 import { usePreferencesStore } from '@/stores/preferences'
@@ -19,6 +20,8 @@ const session = useSessionStore()
 const preferences = usePreferencesStore()
 const navigation = useNavigationContext()
 const shortcuts = useShortcutsHelp()
+const releaseNotes = useReleaseNotes()
+const update = useAppUpdateStore()
 const sidebar = useSidebar()
 const create = useAnnotationCreate()
 const bulkCreate = useAnnotationBulkCreate()
@@ -122,6 +125,24 @@ const actionItems = computed<CommandPaletteItem[]>(() => [
     onSelect: () => (preferences.sidebarPinned = !preferences.sidebarPinned),
   },
   { label: 'Keyboard shortcuts', icon: 'i-lucide-keyboard', kbds: ['?'], onSelect: () => shortcuts.show() },
+  // The release notes of this version (424-367); "version" and "release" find it too (its description).
+  {
+    label: "What's new",
+    icon: 'i-lucide-gift',
+    suffix: `v${__APP_VERSION__}`,
+    description: 'Version and release notes',
+    onSelect: () => releaseNotes.show(),
+  },
+  ...(update.available
+    ? [
+        {
+          label: 'Reload to update',
+          icon: 'i-lucide-refresh-cw',
+          description: 'A new version is available',
+          onSelect: () => update.reload(),
+        },
+      ]
+    : []),
   { label: 'Sign out', icon: 'i-lucide-log-out', onSelect: () => void session.signOut() },
 ])
 

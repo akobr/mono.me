@@ -15,3 +15,7 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** The version of package.json, put into the bundle by build/app-version.ts (424-367). */
+// oxlint-disable-next-line no-underscore-dangle -- Vite's defines are named __LIKE_THIS__
+declare const __APP_VERSION__: string

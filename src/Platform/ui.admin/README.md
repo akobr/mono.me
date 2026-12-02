@@ -130,6 +130,7 @@ To add a showcase project, write `app/mock/showcase/projects/<project>.ts` (a `S
 - the Export & Import tab from the sidebar (**Modeling**, then **Export & Import**) and with `g e`: an export of some kinds, a git export, a check of an edited archive with its result per kind and **Import now**, an import with **Skip** shown again after a reload, and "Administrators only" under the four other tabs for a Contributor and for a Reader;
 - the comparison and the copy between views (`views.spec.ts`, in `acme/billing` with `default` as the source and `staging` as the target): on Configurations the row checkboxes, the header checkbox under a filter, a click on a checkbox that does not open the detail, the selection kept by the page memory, and the bulk bar for the Owner and none for the Reader of `northwind/portal`; a Reader with **Compare with view** but no **Copy to view** in both **More actions** menus, and the comparison of a selection without any copy button; **Compare with view** of the selected annotations (a section per key with its state and changed lines, the diff with `staging` as the old side, **Unified**, the chips as filters, **Collapse all** and **Expand all**, **Swap views**) and of the selected configurations (**Own** with **Effective differs**, **Effective** with its note); a long selection compared by the id of its list, also after a reload of the tab; **Copy to view** of the selected configurations after a **Check** (the plan and the result, with a missing annotation and its missing ancestor created first, the links to what was written, **Compare with staging** showing the keys **Identical**, and the selection as it was left) and of the selected annotations with **Skip**, then with **Overwrite**; a copy from the comparison page of what differs (the compared view as the target, no **Compare with staging**, the section **Identical** afterwards and "Nothing to copy") and of one key from its section; **More actions** of the annotation and of the configuration detail, on desktop and mobile: **Compare with view**, **Copy to view** with what it wrote opened in `staging`, and **Copy link** and **Copy key** of the configuration; a copy to the production view, which needs a check first, and whose check a changed option discards; **Stop** during a slowed copy, and **Try again**, which copies the rest; both actions disabled with their reason in a project with one view (`acme/shipping`); and "Nothing to compare" without keys and for a long selection that is gone;
 - the `prod` badge of the default view in the menu, the switcher and its list of views, and its absence on another view;
+- the version and the release notes (`release.spec.ts`, production through the page's `fetch` of `/app-config.json`): `v<version>` in the sidebar footer instead of the environment, the icon in the rail and the version in the navigation of a phone, the dialog with its link to 42for.net, and axe on it; the `mock` badge outside production, and **What's new** in the command palette (found by "version" and "release notes") and the user menu; a newer build (another `index.html` through the page's `fetch`, Playwright's clock): no notice for the same build, then after five minutes the toast with the new version, **Reload** in the footer and **Reload to update** in the command palette, and the reload from the toast or from the palette, after which no notice shows;
 - the project settings on Settings: an Administrator saves the time zone, the date format and a type name with one Save, sees them after a reload and saves the defaults again; a Contributor and a Reader see them read-only with the Administrator lock; a change by someone else meanwhile (`changeProjectSettings`) keeps the draft and loads the new settings on request; the old settings of this browser saved for the project; and the New annotation dialog starting in the project's time zone;
 - the description of a project on Settings: an Administrator saves it, sees it again after a reload and on the organization overview, and clears it; a description without spaces fills the two lines of its card on the overview; a Reader reads it without the form;
 - the access audit of an organization: opened from the menu by its Owner, the seeded records of `acme` and its projects, a filter by action and by target (with "No matching records" and the retention), a description changed on Settings as the newest record with both values in full from its button, and "Administrators only" without a request and without the menu entry below the organization's Administrator;
@@ -158,11 +159,11 @@ One build serves every environment. At start-up the app reads `/app-config.json`
 | `apiBaseUrl` | `VITE_API_BASE_URL` | API root including `/api`, for example `https://api.2s.42for.net/api`. A relative value means the app's origin. |
 | `authApiHostname` | `VITE_AUTH_API_HOSTNAME` | Custom AuthKit domain, for example `auth.42for.net`. **Required on every host except localhost**: without it AuthKit keeps the refresh token in `localStorage` (devMode), so the app refuses to start, unless `authLocalStorageSession` opts in. |
 | `authLocalStorageSession` | `VITE_AUTH_LOCAL_STORAGE_SESSION` (`true`) | A deployed host without a custom AuthKit domain: AuthKit runs in devMode and keeps the refresh token in `localStorage`, where an injected script could read it. A deliberate stopgap until the custom domain exists (production until its first customer, see `docs/Platform/Deployment/decisions.md`); ignored when `authApiHostname` is set. |
-| `environmentName` | `VITE_ENVIRONMENT_NAME` | Shown in the sidebar footer. |
+| `environmentName` | `VITE_ENVIRONMENT_NAME` | Shown in the sidebar footer; `production` (in any case) shows the version of the app there instead (see [Releases](#releases)). |
 | `sentryDsn` | `VITE_SENTRY_DSN` | Sentry DSN of the admin UI project; no Sentry without it. |
 | `posthogProjectToken` | `VITE_POSTHOG_PROJECT_TOKEN` | PostHog project token (`phc_…`); no PostHog without it. |
 | `posthogHost` | `VITE_POSTHOG_HOST` | PostHog API host; `https://eu.i.posthog.com` when missing. |
-| `release` | — | The commit SHA, written by the deployment; the Sentry release. |
+| `release` | — | The commit SHA, written by the deployment; the Sentry release, and the build that What's new names. |
 
 The sign-in provider and the AuthKit client ID come from the API (`GET v1/auth/configuration`). A deployment that uses another provider shows an "unsupported" page.
 
@@ -230,6 +231,22 @@ The CSP allows no `eval`. Keep these in mind when adding code:
 - **Zod:** it runs `jitless`.
 - **Telemetry:** PostHog comes from `posthog-js/no-external`, which loads no script from PostHog. The default `posthog-js` injects its config, recorder and surveys from a CDN, which `script-src 'self'` blocks.
 
+### Releases
+
+The version of the admin UI is the `version` of `package.json`. `build/app-version.ts` puts it into the bundle as `__APP_VERSION__` and into `index.html` as `<meta name="2s-admin-version">`. In production (`environmentName` `production`, in any case) the sidebar footer shows it instead of the name of the environment, as `v0.1.0` or as an icon in the rail. It opens **What's new** (`components/shell/ReleaseNotesDialog.vue`): the short release notes of this version from `app/utils/release-notes.ts`, the day of the release, the build (the first seven characters of `release`, when the deployment wrote one), and **All release notes**, the notes of every version on [42for.net](https://42for.net/platform/release-notes) (`docs/42for.net/platform/release-notes.md`). The command palette (**What's new**, found by "version" and "release" too) and the user menu open the dialog in every environment. Other environments keep their badge.
+
+To release a version:
+
+1. `npm version <version> --no-git-tag-version`, which writes `package.json` and both versions of `package-lock.json`;
+2. replace `latestRelease` in `app/utils/release-notes.ts`: the date, a summary of one or two sentences and one to six highlights, in plain text. A highlight may show a picture under its sentence, `{ text, image, alt }`: put the file in `app/assets/release-notes/` (`<version>-<name>.png`, about 960 px wide), import it there and describe it in `alt`. Vite bundles it as a file with a hashed name, never inlined as a `data:` URL (`assetsInlineLimit` in `vite.config.ts`), the dialog loads it lazily and opens it at full size in a new tab;
+3. add the version's section, `## <version> {#v<version with dashes>}` (for example `## 0.2.0 {#v0-2-0}`), at the top of `docs/42for.net/platform/release-notes.md`.
+
+`test/unit/utils/release-notes.test.ts` fails when one of the three is missing, and the workflow also runs on changes of that page. The version of Nerdbank.GitVersioning (`../version.json`), which changes with every commit of the repository, is not shown.
+
+**A newer build.** A tab keeps running the build it loaded. `stores/app-update.ts` compares the fingerprint of the deployed `index.html` with its own (`boot/build.ts`: the module scripts and stylesheets it loads from `assets/`, whose names Vite derives from their content): every 5 minutes while the tab is visible, when it becomes visible again after a minute or more, and after a chunk failed to load (`vite:preloadError`). A new bundle brings the toast "A new version of 2S Admin is available" with **Reload**, a **Reload** icon button in the sidebar footer, an alert in What's new, and **Reload to update** in the command palette. A redeployment of the same bundle, after a change of this README or of a test, shows nothing. A failed request or a page without a build (a captive portal) changes nothing either. The checks run only in a built app: the dev server and the unit tests have no fingerprint.
+
+**Pages of an older build.** After a deployment the lazy chunks of the old build answer `404`. When a page fails to load as a chunk, `router/chunk-errors.ts` asks the deployed `index.html` first. A newer build loads the page the user asked for from it, once a minute at most (`sessionStorage` `2s-admin.chunk-reload`; a storage that fails means no automatic reload), and not when the user has gone on to another page meanwhile. The leave guard has asked about unsaved changes already, so the browser does not ask again, unless there are unsaved changes when the check ends. Anything else, such as a lost connection or a blocked request, shows "The page could not be loaded" and reloads nothing.
+
 ### Telemetry
 
 Sentry reports errors and PostHog counts pages and clicks. Each starts only when the deployment sets its key (`sentryDsn`, `posthogProjectToken`). `boot/telemetry.ts`, the only module the app calls, loads the SDKs with dynamic imports, so a deployment without keys downloads neither. A failure to load or start an SDK is logged with `console.warn` and changes nothing else.
@@ -247,7 +264,7 @@ Sentry reports errors and PostHog counts pages and clicks. Each starts only when
 src/
 ├── index.html, vite.config.ts, vitest.config.ts, eslint.config.ts, .oxlintrc.json, tsconfig*.json
 ├── build/                         # mock-service-worker (msw's worker script in the e2e mode only), sdk-freshness,
-│                                  #   environment-config + write-environment-config (the deploy step)
+│                                  #   environment-config + write-environment-config (the deploy step), app-version
 ├── public/                        # app-config.json, theme-init.js (color mode before first paint), 16 and 32 px favicons
 ├── app/
 │   ├── main.ts                    # boot: app-config → SDK fetcher → AuthKit → telemetry → Pinia, Vue Query, router,
@@ -256,9 +273,11 @@ src/
 │   ├── assets/                    # css/main.css (Tailwind, Nuxt UI theme with the purple accent, fonts, type
 │   │                              #   tokens), images/ (the 42 logo)
 │   ├── boot/                      # app-config, auth (AuthKit), api (SDK fetcher), query (QueryClient), api-errors,
-│   │                              #   telemetry, sentry and posthog (the SDKs, loaded only when configured)
+│   │                              #   telemetry, sentry and posthog (the SDKs, loaded only when configured), build
+│   │                              #   (the running build and the deployed one)
 │   ├── router/                    # router + guards (auth: sign-in, account, onboarding; context: org/project/view;
-│   │                              #   page-memory: back to where a section was left)
+│   │                              #   page-memory: back to where a section was left), chunk-errors (pages of an
+│   │                              #   older build)
 │   ├── layouts/                   # DefaultLayout (dashboard shell), BareLayout (centered card)
 │   ├── pages/                     # file-based routes (Vue Router 5)
 │   ├── components/                # auto-imported by the Nuxt UI Vite plugin (shell/, common/, orgs/, …)

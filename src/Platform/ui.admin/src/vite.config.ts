@@ -5,6 +5,7 @@ import vue from '@vitejs/plugin-vue'
 import VueRouter from 'vue-router/vite'
 import ui from '@nuxt/ui/vite'
 import vueDevTools from 'vite-plugin-vue-devtools'
+import { appVersion, readAppVersion } from './build/app-version.ts'
 import { mockServiceWorker } from './build/mock-service-worker.ts'
 import { sdkFreshness } from './build/sdk-freshness.ts'
 
@@ -27,6 +28,8 @@ export default defineConfig(({ command, mode }) => ({
       icon: { clientBundle: { scan: { globInclude: ['app/**/*.{vue,ts}'] } } },
     }),
     command === 'serve' && mode === 'development' && vueDevTools(),
+    // The version of package.json in the bundle and in index.html (424-367).
+    appVersion(readAppVersion(fileURLToPath(new URL('./package.json', import.meta.url)))),
     mode === 'e2e' && mockServiceWorker(),
     sdkFreshness(),
   ],
@@ -44,6 +47,10 @@ export default defineConfig(({ command, mode }) => ({
     target: 'es2022',
     sourcemap: true,
     // Fonts stay files: inlined data: fonts would need font-src data: in the CSP (spec section 16).
-    assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
+    // The pictures of the release notes stay files too: the dialog opens them at full size, which a data: URL cannot.
+    assetsInlineLimit: (file) =>
+      /\.(woff2?|ttf|otf)$/.test(file) || file.replaceAll('\\', '/').includes('/assets/release-notes/')
+        ? false
+        : undefined,
   },
 }))

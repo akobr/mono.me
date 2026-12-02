@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import BareLayout from '@/layouts/BareLayout.vue'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'
 import { useCurrentProjectSettings } from '@/queries/project-settings'
+import { useAppUpdateStore } from '@/stores/app-update'
 import { useDateFormatStore } from '@/stores/date-format'
 import { useTypeAppearanceStore } from '@/stores/type-appearance'
 
@@ -14,6 +15,8 @@ useCurrentProjectSettings()
 useTypeAppearanceStore()
 // Applies the date format of the project settings and Preferences on every page (424-23).
 useDateFormatStore()
+// Tells an open tab that a newer build is deployed, in a built app (424-367).
+useAppUpdateStore().start()
 
 // Nothing renders before the first navigation resolves, so the shell never flashes on the login page.
 const ready = computed(() => route.matched.length > 0)
