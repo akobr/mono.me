@@ -1,0 +1,10 @@
+dist
+coverage
+# what dotnet build leaves beside exhibition.ui.esproj
+obj
+package-lock.json
+app/typed-router.d.ts
+app/auto-imports.d.ts
+app/components.d.ts
+# The answers of the backends, written by the .NET tests in their own layout (EXHIBITION_WRITE_FIXTURES=1).
+app/mock/fixtures
