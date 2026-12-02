@@ -1,5 +1,5 @@
 import type { Router } from 'vue-router'
-import { leaveWithoutPrompt } from '@/composables/useUnsavedChanges'
+import { hasUnsavedChanges, leaveWithoutPrompt } from '@/composables/useUnsavedChanges'
 import { useAppUpdateStore } from '@/stores/app-update'
 
 /** The key of the time of the last automatic reload after a chunk error, in sessionStorage. */
@@ -51,17 +51,23 @@ export function installChunkErrorRecovery(router: Router, options: ChunkErrorRec
       console.error(error)
       return
     }
+    // The page the user was on when the page asked for failed; the check below takes a request.
+    const from = router.currentRoute.value.fullPath
     if (!(await check())) {
       console.error(error)
       failed()
       return
     }
-    // The update notice of the check stays; without a reload the user decides.
-    if (!claimReload(storage, now())) {
+    // The update notice of the check stays; without a reload the user decides. So it does when the user went on to
+    // another page meanwhile: the reload would replace the page they chose.
+    if (router.currentRoute.value.fullPath !== from || !claimReload(storage, now())) {
       return
     }
-    // The leave guards asked about unsaved changes before the router loaded the page; the browser does not ask again.
-    leaveWithoutPrompt()
+    // The leave guards asked about unsaved changes before the router loaded the page. The page stays editable during
+    // the check, so with unsaved changes now the browser asks again rather than losing edits made meanwhile.
+    if (!hasUnsavedChanges()) {
+      leaveWithoutPrompt()
+    }
     navigate(router.resolve(to).href)
   })
 }

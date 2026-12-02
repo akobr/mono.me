@@ -5,11 +5,13 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { chunkReloadKey, chunkReloadPause, installChunkErrorRecovery, isChunkLoadError } from '@/router/chunk-errors'
 import { useAppUpdateStore } from '@/stores/app-update'
 
-// The browser's own prompt about unsaved changes is turned off before the reload.
+// The browser's own prompt about unsaved changes is turned off before the reload, unless there are unsaved changes.
 const leaveWithoutPrompt = vi.hoisted(() => vi.fn())
+const unsaved = vi.hoisted(() => ({ value: false }))
 vi.mock('@/composables/useUnsavedChanges', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/composables/useUnsavedChanges')>()),
   leaveWithoutPrompt,
+  hasUnsavedChanges: () => unsaved.value,
 }))
 
 // After a deployment the lazy pages of the old build are gone (424-367): a confirmed newer build loads the page the
@@ -24,6 +26,7 @@ function routerWith(fail: () => unknown = chunkError) {
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { render: () => null } },
+      { path: '/other', component: { render: () => null } },
       { path: '/settings', component: () => Promise.reject(fail()) },
     ],
   })
@@ -44,14 +47,16 @@ function memoryStorage(): Storage {
   }
 }
 
-async function setUp(options: { newer?: boolean; fail?: () => unknown; storage?: () => Storage } = {}) {
+async function setUp(
+  options: { newer?: boolean; fail?: () => unknown; storage?: () => Storage; check?: () => Promise<boolean> } = {},
+) {
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
   const router = routerWith(options.fail)
   await router.push('/')
   let time = 1_000_000
   const storage = memoryStorage()
   const recovery = {
-    check: vi.fn(async () => options.newer ?? true),
+    check: vi.fn(options.check ?? (async () => options.newer ?? true)),
     failed: vi.fn(),
     navigate: vi.fn<(href: string) => void>(),
     storage: options.storage ?? (() => storage),
@@ -73,6 +78,7 @@ async function setUp(options: { newer?: boolean; fail?: () => unknown; storage?:
 
 afterEach(() => {
   leaveWithoutPrompt.mockClear()
+  unsaved.value = false
 })
 
 describe('isChunkLoadError', () => {
@@ -105,6 +111,34 @@ describe('the recovery from a chunk error', () => {
     expect(recovery.failed).not.toHaveBeenCalled()
     expect(leaveWithoutPrompt).toHaveBeenCalledTimes(1)
     expect(storage.getItem(chunkReloadKey)).toBe('1000000')
+  })
+
+  it('lets the browser ask when the page has unsaved changes after the check, edited while it ran', async () => {
+    const { recovery, open } = await setUp({
+      check: async () => {
+        unsaved.value = true
+        return true
+      },
+    })
+
+    await open()
+
+    expect(recovery.navigate).toHaveBeenCalledWith('/settings')
+    expect(leaveWithoutPrompt).not.toHaveBeenCalled()
+  })
+
+  it('does not reload when the user went on to another page during the check', async () => {
+    let answer!: (newer: boolean) => void
+    const { router, recovery } = await setUp({ check: () => new Promise<boolean>((resolve) => (answer = resolve)) })
+
+    await expect(router.push('/settings')).rejects.toThrow()
+    await vi.waitFor(() => expect(recovery.check).toHaveBeenCalled())
+    await router.push('/other')
+    answer(true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(recovery.navigate).not.toHaveBeenCalled()
+    expect(leaveWithoutPrompt).not.toHaveBeenCalled()
   })
 
   it('reloads nothing and tells the user when no newer build explains it', async () => {
