@@ -26,7 +26,7 @@ public sealed partial class AnnotationHistory(App app, string section = Annotati
     public ILocator NoHistory => Panel.Root.GetByRole(AriaRole.Heading, new() { Name = "No history", Exact = true });
 
     // The entries of the timeline, newest first (Nuxt UI's timeline items have no role, so their data-slot).
-    public ILocator Entries => Region.Locator("[data-slot=\"item\"]");
+    public ILocator Entries => Region.Locator("[data-slot=\"item\"]").Describe("the history's entries");
 
     public ILocator NewestEntry => Entries.First;
 
@@ -52,7 +52,7 @@ public sealed partial class AnnotationHistory(App app, string section = Annotati
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        await Expect(Region.Or(NoHistory).Or(Retry).First).ToBeVisibleAsync(new() { Timeout = app.ApiTimeoutMs });
+        await Expect(Region.Or(NoHistory).Or(Retry).First.Describe("the history or its empty or error state")).ToBeVisibleAsync(new() { Timeout = app.ApiTimeoutMs });
         if (await Retry.IsVisibleAsync())
         {
             throw new PlaywrightException($"The history at {path} did not load: {await ErrorStates.TextAsync(ErrorStates.Around(Retry))}");

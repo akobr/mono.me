@@ -21,7 +21,7 @@ public sealed partial class DeletedAnnotationBanner(App app, string section = An
     public ILocator NotFound => Panel.Root.GetByRole(AriaRole.Heading, new() { Name = "Annotation not found", Exact = true });
 
     // The description (Nuxt UI's alert slot), "Deleted on … by …. Purged automatically on ….".
-    public ILocator Description => Root.Locator("[data-slot=\"description\"]");
+    public ILocator Description => Root.Locator("[data-slot=\"description\"]").Describe("the banner's text");
 
     public ILocator RestoreButton => Root.GetByRole(AriaRole.Button, new() { Name = "Restore", Exact = true });
 
@@ -43,7 +43,7 @@ public sealed partial class DeletedAnnotationBanner(App app, string section = An
     // Target:ApiTimeoutMs; "Annotation not found" or an error state in the detail throws with its text.
     public async Task WaitForAsync()
     {
-        await Expect(Root.Or(NotFound).Or(Retry).First).ToBeVisibleAsync(new() { Timeout = app.ApiTimeoutMs });
+        await Expect(Root.Or(NotFound).Or(Retry).First.Describe("the deleted banner, or the detail's not-found or error state")).ToBeVisibleAsync(new() { Timeout = app.ApiTimeoutMs });
         if (await Root.IsVisibleAsync())
         {
             return;

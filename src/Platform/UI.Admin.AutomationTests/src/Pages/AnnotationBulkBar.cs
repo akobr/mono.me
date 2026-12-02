@@ -22,7 +22,7 @@ public sealed partial class AnnotationBulkBar(App app)
     public ILocator Root => app.Page.GetByRole(AriaRole.Toolbar, new() { Name = "Bulk actions", Exact = true });
 
     // "<n> selected".
-    public ILocator SelectedCount => Root.GetByText(SelectedText());
+    public ILocator SelectedCount => Root.GetByText(SelectedText()).Describe("the count of selected rows");
 
     public ILocator EnableButton => Button("Enable");
 

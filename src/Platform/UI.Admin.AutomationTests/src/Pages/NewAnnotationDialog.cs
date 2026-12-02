@@ -40,7 +40,7 @@ public sealed partial class NewAnnotationDialog(App app)
     public ILocator NewAnnotationButton => app.Page.GetByRole(AriaRole.Button, new() { Name = "New annotation", Exact = true });
 
     // A required field's accessible name ends in '*' ("Type*").
-    public ILocator TypeSelect => Root.GetByRole(AriaRole.Combobox, new() { NameRegex = TypeName() });
+    public ILocator TypeSelect => Root.GetByRole(AriaRole.Combobox, new() { NameRegex = TypeName() }).Describe("field \"Type\"");
 
     public ILocator NameField => Part("Name");
 
@@ -77,9 +77,10 @@ public sealed partial class NewAnnotationDialog(App app)
         ArgumentException.ThrowIfNullOrWhiteSpace(field);
 
         var name = new Regex($@"^{Regex.Escape(field)}\*?$");
-        return string.Equals(field, "Name", StringComparison.Ordinal)
+        var part = string.Equals(field, "Name", StringComparison.Ordinal)
             ? Root.GetByRole(AriaRole.Textbox, new() { NameRegex = name })
             : Root.GetByRole(AriaRole.Combobox, new() { NameRegex = name });
+        return part.Describe($"field \"{field}\"");
     }
 
     // Opens the dialog from the navbar of the annotations or the graph ("New" from 640 px, "New annotation" below; in
