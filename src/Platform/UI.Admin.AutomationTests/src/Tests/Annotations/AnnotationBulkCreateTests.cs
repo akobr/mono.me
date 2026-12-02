@@ -26,25 +26,37 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
     {
         var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
         var annotations = new AnnotationsPage(App, Routes);
+        await Step(1, "Open the Annotations page");
         await annotations.OpenAsync();
         // An empty view (a fresh local target) shows its empty state instead of the grid.
         var items = Page.ViewportSize is { Width: < AnnotationsPage.GridWidth } ? annotations.AnnotationList : annotations.AnnotationGrid;
         await Expect(items.Or(annotations.EmptyState)).ToBeVisibleAsync();
         await Expect(annotations.Filter).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Bulk create\"");
         var bulkCreate = await annotations.OpenBulkCreateAsync();
+
+        await Step(3, "Type the new key into \"Keys\"");
         await bulkCreate.EnterKeysAsync(key);
         await Expect(bulkCreate.Summary).ToHaveTextAsync("1 new");
         await Expect(bulkCreate.ReviewRow(key)).ToContainTextAsync("New");
+
+        await Step(4, "Click \"Create 1 annotation\"");
         await bulkCreate.CreateAsync(1);
         await Expect(bulkCreate.Result).ToHaveTextAsync("Created 1 annotation.");
+        await Because("the result replaces the form");
         await Expect(bulkCreate.Keys).ToHaveCountAsync(0);
+        await Because("no toast is shown");
         await Expect(App.Notifications.Locator("li")).ToHaveCountAsync(0);
+
+        await Step(5, "Click \"Done\"");
         await bulkCreate.CloseAsync();
 
+        await Step(6, "Filter the annotations by the key");
         await annotations.FilterAsync($"key:{key}");
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
 
+        await Step(7, "Open the annotation's page");
         var detail = new AnnotationDetail(App, Routes);
         await detail.OpenAsync(key);
         await Expect(detail.Identity).ToHaveTextAsync(key);

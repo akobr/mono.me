@@ -1,0 +1,29 @@
+{
+  // Recording mode: a narrated video of each test with a page, with the cursor, action labels and a title card per step
+  // (Step(n, "…") in the test, with the Testiny case step's expected result), and the timeline of its verifications:
+  // recording.webm, recording.vtt (captions), chapters.vtt, recording.srt and timeline.json in the test's artifacts.
+  // Combine it with a target profile, e.g. UITESTS_PROFILE=mock,recording. The expected results come from the Testiny
+  // project below, with the API key of the user secrets (Reporting:Testiny:ApiKey); without the key the cards show the
+  // titles only. Reporting stays off unless reporting-testiny is combined too.
+  // docs/Libraries/Testing/UI.Automation/readme.md, "Recording mode".
+  "Browser": {
+    // Paces the clicks, fills and navigations for people; the verifications are not slowed.
+    "SlowMoMs": 300
+  },
+  "Execution": {
+    "Video": "Off",
+    "Trace": "OnFailure"
+  },
+  "Recording": {
+    "Enabled": true,
+    "Width": 1280,
+    "Height": 800,
+    "Quality": 80
+  },
+  "Reporting": {
+    "Testiny": {
+      "BaseUrl": "https://app.testiny.io/api/v1/",
+      "ProjectId": 1
+    }
+  }
+}
