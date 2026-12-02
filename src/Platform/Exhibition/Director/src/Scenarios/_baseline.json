@@ -1,0 +1,16 @@
+{
+  "writes": [
+    {
+      "kind": "AnnotationPatch",
+      "key": "exe.acme.crm.rocket-skates",
+      "apply": { "ExpiresAt": null },
+      "explain": "In the data set, BoomDesk for Rocket Skates expires on 2027-04-01. The stage clears the date, so the AppUsage stays Active and its scenarios do not end with the contract."
+    },
+    {
+      "kind": "AnnotationPatch",
+      "key": "exe.globex.social.doomsday-ux",
+      "apply": { "ExpiresAt": null },
+      "explain": "In the data set, ScorpioSlack for Doomsday Device UX expires on 2027-12-21, the day the team has scheduled for the end of the world. The stage clears the date, so the channel outlives it."
+    }
+  ]
+}

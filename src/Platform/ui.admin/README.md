@@ -182,6 +182,14 @@ Every WorkOS environment has its own settings. The `localhost` entries belong to
 
 The admin origin must also be in the CORS settings of the Function App.
 
+**The exhibition playground** signs its visitors in with this same application, from an origin of its own ([its SPA](../Exhibition/ui/README.md)). So the application gets three more entries under **Redirects**, in the environment of each deployment that runs the playground:
+
+- Redirect URIs: `https://exhibition.2s.42for.net/callback` (Staging: `http://localhost:5183/callback`).
+- Sign-out URIs: `https://exhibition.2s.42for.net/` (Staging: `http://localhost:5183/`), **not** as the default: the admin UI's `/login` stays the default. The SPA signs out with `<origin>/` as `returnTo`; without this entry WorkOS would send a visitor of the playground to the default one, the admin UI's login.
+- CORS allowed origins: `https://exhibition.2s.42for.net` (Staging: `http://localhost:5183`).
+
+Production gets its entries when the playground is deployed ([runbook, step 8](../../../docs/Platform/Deployment/runbook-exhibition.md#8-workos-the-apis-cors-origin-dns-and-the-custom-domain-s73)), which also adds the origin to the CORS settings of the Function App (`additionalCorsOrigins`). Staging needs its entries only for a real sign-in of the local SPA on port 5183 ([local development](../../../docs/Platform/Exhibition/local-development.md#visitors-open-mode-and-a-real-sign-in)).
+
 ### Step-up
 
 Some operations need a recent sign-in, by default one within the last 10 minutes (`Auth:StepUp` of the API; `docs/Platform/Storyteller/authentication.md`, "Recent sign-in (step-up)"): revealing, comparing and exporting secret values, writing, importing, protecting, restoring and purging secrets, changing roles, removing members, inviting, new and reset machine credentials, federation rules, replacing a trusted issuer, shared certificates and recipients. A token refresh keeps the time of the last sign-in (`auth_time`), and a plain AuthKit redirect reuses the session, so the app signs in again with `max_age`.

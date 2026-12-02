@@ -110,6 +110,27 @@
   <Folder Name="/Platform/Examples/">
     <Project Path="src/Platform/Examples/CustomClientApp/src/CustomClientApp.csproj" />
   </Folder>
+  <Folder Name="/Platform/Exhibition/">
+    <Project Path="src/Platform/Exhibition/Apps.Cad/src/Apps.Cad.csproj" />
+    <Project Path="src/Platform/Exhibition/Apps.Cad/test/Apps.Cad.UnitTests.csproj" />
+    <Project Path="src/Platform/Exhibition/Apps.Crm/src/Apps.Crm.csproj" />
+    <Project Path="src/Platform/Exhibition/Apps.Crm/test/Apps.Crm.UnitTests.csproj" />
+    <Project Path="src/Platform/Exhibition/Apps.Hr/src/Apps.Hr.csproj" />
+    <Project Path="src/Platform/Exhibition/Apps.Hr/test/Apps.Hr.UnitTests.csproj" />
+    <Project Path="src/Platform/Exhibition/Apps.Shared/src/Apps.Shared.csproj" />
+    <Project Path="src/Platform/Exhibition/Apps.Shared/test/Apps.Shared.UnitTests.csproj" />
+    <Project Path="src/Platform/Exhibition/Apps.Social/src/Apps.Social.csproj" />
+    <Project Path="src/Platform/Exhibition/Apps.Social/test/Apps.Social.UnitTests.csproj" />
+    <Project Path="src/Platform/Exhibition/Aspire.Host/src/Aspire.Host.Exhibition.csproj" />
+    <Project Path="src/Platform/Exhibition/Director/src/Director.csproj" />
+    <Project Path="src/Platform/Exhibition/Director/test/Director.UnitTests.csproj" />
+    <Project Path="src/Platform/Exhibition/Shared/src/Shared.csproj" />
+    <Project Path="src/Platform/Exhibition/Shared/test/Shared.UnitTests.csproj" />
+    <Project Path="src/Platform/Exhibition/ui/src/exhibition.ui.esproj">
+      <Build />
+      <Deploy />
+    </Project>
+  </Folder>
   <Folder Name="/Platform/Scheduler/">
     <Project Path="src/Platform/Scheduler/Api.Functions/src/Api.Functions.csproj" />
   </Folder>

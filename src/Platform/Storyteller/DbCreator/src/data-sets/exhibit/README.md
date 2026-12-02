@@ -47,6 +47,16 @@ Then store the project settings, which the import does not (an Administrator of 
 sform project settings set -i src/Platform/Storyteller/DbCreator/src/data-sets/exhibit/project-settings.json --replace
 ```
 
+## The stage of the exhibition playground
+
+The [exhibition playground](../../../../../../../docs/Platform/Exhibition/exhibition.md#the-stage) reads and writes a view of its own, the stage: this set seeded once more, into the view `stage` of the same project.
+
+```sh
+dotnet run --project src/Platform/Storyteller/DbCreator/src -- seed exhibit --view stage --owner <account id> --public-pairs-only
+```
+
+`--public-pairs-only` skips the `Standard` pair, so the seed needs no vault: no machine of the playground has a secret scope, and the binding of that pair stays as it is stored for them either way. Register the view first, with a description of its own: the seed would register it with the `ViewDescription` of `set.json`, `Production`. The steps are in the [runbook of the playground](../../../../../../../docs/Platform/Deployment/runbook-exhibition.md#1-the-view-stage-and-its-seed-s1-s73), and for a local platform in [Running the Exhibition Playground Locally](../../../../../../../docs/Platform/Exhibition/local-development.md#set-it-up-once).
+
 ## Things to try
 
 ```sh

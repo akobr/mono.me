@@ -1,0 +1,37 @@
+{
+  "id": "kaboom",
+  "title": "Rename the tickets",
+  "teaser": "BOOM is fine. KABOOM is better.",
+  "story": "BoomDesk numbers its tickets with the prefix that its Application sets. Both Departments of Acme Corp that use BoomDesk inherit the configuration of that Application. Change the prefix there and every new ticket of both follows, with nothing deployed. LairForce CRM is another Application, so it keeps its own prefix.",
+  "level": "Application",
+  "summary": "One value on the Application; both Departments inherit it.",
+  "holdSeconds": 60,
+  "steps": [
+    {
+      "id": "prefix",
+      "title": "Change the prefix on the Application",
+      "explain": "One JSON Patch on the configuration of usg.acme.crm: it replaces /crm/tickets/prefix. Both Departments of Acme Corp inherit the value, and the number format that the Solution defines is built from it on every resolved read.",
+      "outcome": "Accepted",
+      "write": {
+        "kind": "ConfigurationPatch",
+        "key": "usg.acme.crm",
+        "apply": [{ "op": "replace", "path": "/crm/tickets/prefix", "value": "KABOOM" }],
+        "restore": [{ "op": "replace", "path": "/crm/tickets/prefix", "value": "BOOM" }]
+      },
+      "effects": [
+        {
+          "app": "crm",
+          "tenants": ["exe.acme.crm.rocket-skates", "exe.acme.crm.tunnel-painting"],
+          "baseline": { "tickets.prefix": "BOOM", "tickets.numberFormat": "BOOM-000000" },
+          "expect": { "tickets.prefix": "KABOOM", "tickets.numberFormat": "KABOOM-000000" },
+          "unchanged": ["exe.globex.crm.talent-acquisition"],
+          "note": "Create a ticket in either Department: its number starts with KABOOM. LairForce CRM keeps its own prefix."
+        }
+      ]
+    }
+  ],
+  "admin": [
+    { "label": "Compare the stage with default", "path": "modeling/compare?key=usg.acme.crm&to=default" },
+    { "label": "How the configuration of BoomDesk is composed", "path": "configurations/usg.acme.crm/effective?show=composition" }
+  ]
+}

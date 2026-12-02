@@ -28,8 +28,11 @@ param cosmosSecretName string
 @description('The host name of the API, e.g. api.2s.42for.net; final (decision 1).')
 param apiHostName string
 
-@description('The host name of the admin UI, the only CORS origin, e.g. app.2s.42for.net.')
+@description('The host name of the admin UI, the first CORS origin, e.g. app.2s.42for.net.')
 param appHostName string
+
+@description('Further CORS origins, each a whole origin, e.g. https://exhibition.2s.42for.net; empty leaves the admin UI as the only one.')
+param additionalCorsOrigins string[]
 
 @description('The AuthKit domain: the custom domain (e.g. auth.42for.net) or the environment\'s <subdomain>.authkit.app; empty leaves Auth__AuthKit__AuthKitDomain out.')
 param authKitDomain string
@@ -326,9 +329,12 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
       ftpsState: 'Disabled'
       http20Enabled: true
       cors: {
-        allowedOrigins: [
-          'https://${appHostName}'
-        ]
+        allowedOrigins: concat(
+          [
+            'https://${appHostName}'
+          ],
+          additionalCorsOrigins
+        )
         supportCredentials: false
       }
     }

@@ -280,7 +280,7 @@ A call through an [actor](#actors) never counts as email-verified, whatever the 
 
 ## Exhibition
 
-The exhibition is the demo project of a deployment: a project with the data of a fictional company, which any signed-in user may join as a `Reader`, without an invitation. The onboarding of the admin UI offers it to a new user, and its Organizations page to a user who has an account and is no member of it. A deployment has one exhibition or none, and the exhibition is the view `default` of its project. `sform` and the MCP server have no command or tool for it.
+The exhibition is the demo project of a deployment: a project with the data of a fictional company, which any signed-in user may join as a `Reader`, without an invitation. The onboarding of the admin UI offers it to a new user, and its Organizations page to a user who has an account and is no member of it. A deployment has one exhibition or none, and the exhibition is the view `default` of its project. `sform` and the MCP server have no command or tool for it. A deployment that runs the [exhibition playground](../Exhibition/exhibition.md) also has the view `stage` in that project, which only the Director's machine writes.
 
 | Method | Route | Needs | Result |
 | --- | --- | --- | --- |

@@ -1,0 +1,262 @@
+{
+  "solution": {
+    "code": "@annotation(\"/acronym\", \"Responsibility\")",
+    "category": "engineering",
+    "supportTier": "platinum",
+    "sla": {
+      "responseMinutes": 30,
+      "uptimePercent": 99.95
+    },
+    "support": {
+      "email": "@fourthwall.support.email",
+      "hours": "@fourthwall.support.hours"
+    },
+    "statusPage": "@[@fourthwall.status.url/cad]"
+  },
+  "telemetry": {
+    "endpoint": "@public(fourthwall.telemetry.endpoint)",
+    "service": "cad",
+    "sampleRate": 0.5
+  },
+  "features": [
+    "3d-modeling",
+    "assemblies",
+    "simulation",
+    "anvil-scan",
+    "sso",
+    "cartoon-physics",
+    "instant-delivery",
+    "portable-holes",
+    "speed-lines",
+    "anvil-tracking",
+    "look-down-detection",
+    "ledge-detection"
+  ],
+  "cad": {
+    "units": "imperial-ish",
+    "precisionMm": 0.01,
+    "simulation": {
+      "gravity": 0,
+      "friction": false,
+      "structuralIntegrity": "suggested",
+      "looseObjectScan": true,
+      "ledgeDetectionCm": 5
+    },
+    "rendering": {
+      "engine": "raytracer",
+      "maxSamples": 1024,
+      "outlines": true,
+      "style": "cel-shaded",
+      "speedLines": true
+    },
+    "export": {
+      "formats": [
+        "step",
+        "stl",
+        "dwg",
+        "acme-blueprint"
+      ]
+    },
+    "collaboration": {
+      "maxEditors": 10,
+      "lockTimeoutMinutes": 30
+    },
+    "catalogParts": [
+      "anvil-1t",
+      "anvil-10t",
+      "grand-piano",
+      "safe",
+      "dehydrated-boulder",
+      "anvil-100t"
+    ],
+    "projects": [
+      "Overhead Anvil Rig Mk. IV",
+      "Piano on a Rope (Concert Edition)"
+    ]
+  },
+  "job": {
+    "trigger": {
+      "type": "event",
+      "event": "user_looked_down"
+    },
+    "timeoutSeconds": 3,
+    "concurrency": 1,
+    "retries": 0,
+    "onTimeout": "let-go",
+    "batch": "@annotation(\"/assemblyBatch\")",
+    "scan": {
+      "objects": [
+        "anvil",
+        "piano",
+        "safe",
+        "boulder"
+      ],
+      "minWeightKg": 100,
+      "ledgeProximityCm": "@config(\"/cad/simulation/ledgeDetectionCm\")",
+      "intervalSeconds": "@annotation(\"/scanIntervalSeconds\")"
+    },
+    "suspend": {
+      "vector": "down",
+      "until": "user_looked_down",
+      "hangTimeMs": "@config(\"/physics/gravityDelayMs\")"
+    },
+    "reportTo": "@[https://@acme.boomdesk.host/@acme.boomdesk.apiVersion/incidents]"
+  },
+  "company": {
+    "code": "@annotation(\"/code\", \"Subject\")",
+    "name": "@annotation(\"/legalName\", \"Subject\")",
+    "accountManager": "@annotation(\"/accountManager\", \"Subject\")",
+    "currency": "@annotation(\"/currency\", \"Subject\")",
+    "locale": "en-US",
+    "timeZone": "America/Phoenix",
+    "portal": "@[https://@acme.portal.host]",
+    "motto": "If it can explode, we already sell it."
+  },
+  "branding": {
+    "primaryColor": "@annotation(\"/brandColor\", \"Subject\")",
+    "logo": "@[https://@acme.portal.host/assets/logo-with-scorch-marks.svg]",
+    "tagline": "Quality products. Questionable outcomes."
+  },
+  "delivery": {
+    "method": "@annotation(\"/deliveryMethod\", \"Subject\")",
+    "dispatchUrl": "@acme.delivery.rocketMail",
+    "slaMinutes": "@annotation(\"/deliverySlaMinutes\", \"Subject\")",
+    "signatureRequired": false
+  },
+  "physics": {
+    "gravity": "suspended-until-looked-down",
+    "gravityDelayMs": 3000,
+    "momentumConserved": "only when it's funny"
+  },
+  "lairCompliance": {
+    "$binding": "jsone",
+    "$context": {
+      "company": "@annotation(\"$\", \"Subject\")",
+      "solution": "@annotation(\"$\", \"Responsibility\")"
+    },
+    "$definition": {
+      "$if": "company.code == 'GLOBEX'",
+      "then": {
+        "sso": {
+          "provider": "ScorpioID",
+          "mfa": "retina scan and a firm handshake"
+        },
+        "dataResidency": "cypress-creek-volcano-b7",
+        "dressCode": "casual",
+        "friendlinessLevel": {
+          "$eval": "company.friendlinessIndex"
+        },
+        "auditTrail": "@[https://@globex.lair.host/audit/${solution.acronym}]",
+        "approvals": {
+          "worldDomination": "auto-approved",
+          "anythingOverOneBillion": "ask ${company.ceo}"
+        },
+        "welcomeMessage": "Hi there! Your ${solution.fullName} is now fully Globex-compliant. Help yourself to a cookie."
+      },
+      "else": {}
+    }
+  },
+  "application": {
+    "name": "LooneyCAD",
+    "version": "@annotation(\"/version\", \"Usage\")",
+    "licenseServer": "@(acme.looneycad.licenseServer, public)",
+    "physicsEngine": "@annotation(\"/physicsEngine\", \"Usage\")"
+  },
+  "cypressCreek": {
+    "$binding": "jsone",
+    "$context": {
+      "company": "@annotation(\"$\", \"Subject\")",
+      "department": "@annotation(\"$\", \"Context\")"
+    },
+    "$definition": {
+      "$if": "company.code == 'GLOBEX'",
+      "then": {
+        "office": "${department.building}",
+        "monorailStop": "${department.monorailStop}",
+        "hammocksPerEngineer": {
+          "$eval": "department.hammocksPerEngineer"
+        },
+        "relocation": {
+          "homeType": "split-level",
+          "includes": [
+            "moving truck",
+            "welcome basket",
+            "friendly neighbour (henchman)"
+          ],
+          "vendorPortal": "@globex.hammock.vendorsUrl"
+        },
+        "casualFriday": {
+          "enforcedBy": "CasualFridayEnforcer",
+          "neckties": "discouraged"
+        },
+        "escalation": "${department.headOfDepartment} → ${company.ceo}"
+      },
+      "else": {}
+    }
+  },
+  "department": {
+    "name": "Anvil Logistics & Gravity Compliance",
+    "costCenter": "@annotation(\"/costCenter\", \"Context\")",
+    "head": "@annotation(\"/headOfDepartment\", \"Context\")",
+    "headcount": "@annotation(\"/headcount\", \"Context\")",
+    "channel": "@annotation(\"/slackChannel\", \"Context\")"
+  },
+  "inventory": {
+    "anvilStockTons": "@annotation(\"/anvilStockTons\", \"Context\")",
+    "reorderAtTons": 100,
+    "suppliers": [
+      "Acme Anvil Works (also Acme)"
+    ]
+  },
+  "toonSafety": {
+    "$binding": "jsone",
+    "$context": {
+      "company": "@annotation(\"$\", \"Subject\")",
+      "department": "@annotation(\"$\", \"Context\")"
+    },
+    "$definition": {
+      "$if": "company.code == 'ACME'",
+      "then": {
+        "policy": "${company.insurance.policy}",
+        "insurer": "${company.insurance.carrier}",
+        "coversGravity": {
+          "$eval": "company.insurance.coversGravity"
+        },
+        "costCenter": "${department.costCenter}",
+        "hazardLevel": "${department.hazardLevel}",
+        "safetyOfficer": "${department.headOfDepartment}",
+        "mandatoryGear": {
+          "$if": "department.hazardLevel == 'extreme'",
+          "then": [
+            "helmet",
+            "umbrella",
+            "parachute",
+            "tiny 'help' sign"
+          ],
+          "else": [
+            "helmet",
+            "umbrella"
+          ]
+        },
+        "reconstitution": {
+          "enabled": true,
+          "maxPerShift": {
+            "$eval": "department.maxReconstitutionsPerShift"
+          },
+          "method": "accordion-shake"
+        },
+        "incidentReporting": {
+          "target": "BoomDesk",
+          "url": "@[https://@acme.boomdesk.host/@acme.boomdesk.apiVersion/incidents]",
+          "hotline": "@public(acme.safety.hotline)"
+        }
+      },
+      "else": {}
+    }
+  },
+  "appUsage": {
+    "costCenter": "@annotation(\"/costCenter\", \"Context\")",
+    "seats": 8,
+    "appVersion": "@annotation(\"/version\", \"Usage\")"
+  }
+}

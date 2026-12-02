@@ -16,6 +16,7 @@ its assembly name:
 | `src/Platform/Storyteller/Api.Functions` | `Platform.Storyteller.Api.Functions` |
 | `src/Platform/ui.admin` | `Platform.UI.Admin` |
 | `src/Platform/Cli` | `Platform.Cli` |
+| `src/Platform/Exhibition` | `Platform.Exhibition` |
 
 A workflow, file or environment belongs to the narrowest workspace or project it serves: a workflow of a single
 project uses the project's path, a workflow that spans a whole area uses the area's path.
@@ -47,6 +48,7 @@ project uses the project's path, a workflow that spans a whole area uses the are
 | `Platform.Cli.UnitTests.yml` | the CLI unit tests and the automation self checks |
 | `Platform.Cli.AutomationTests.yml` | the CLI automation tests |
 | `Platform.Deployment.yml` | the Azure deployment templates |
+| `Platform.Exhibition.yml` | the exhibition playground: its checks, its container images and its deployment |
 | `Platform.Storyteller-conformance.yml` | the Storyteller conformance suite |
 | `Platform.Storyteller.Api.Functions.UnitTests.yml` | the unit tests of the Storyteller API, in Release and in Debug |
 | `Platform.Storyteller.CosmosDb.yml` | the Cosmos DB suites of the Storyteller backend |
@@ -58,12 +60,13 @@ project uses the project's path, a workflow that spans a whole area uses the are
 
 | Format | Examples |
 |---|---|
-| `<environment>.42.<dotted-path>` | `prod.42.Platform`, `dev.42.Platform.Storyteller.Api.Functions` |
+| `<environment>.42.<dotted-path>` | `prod.42.Platform`, `prod.42.Platform.Exhibition`, `dev.42.Platform.Storyteller.Api.Functions` |
 
 - `<environment>` is the stage in lower case: `dev`, `test`, `stage`, `prod`.
 - The dotted path is the workspace or project whose deployment or secrets the environment holds. An environment shared
   by a whole area uses the area's path (`prod.42.Platform`); one that only a single project needs uses the project's
-  path.
+  path (`prod.42.Platform.Exhibition`: the exhibition playground has a deployment identity of its own, so
+  `Platform.Exhibition.yml` deploys through an environment of its own and never through the platform's).
 - The stage comes first, so the environments of one stage sort together in the repository settings.
 
 ## Applying the convention

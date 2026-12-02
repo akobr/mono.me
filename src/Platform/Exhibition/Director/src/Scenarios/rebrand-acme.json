@@ -1,0 +1,54 @@
+{
+  "id": "rebrand-acme",
+  "title": "Rebrand Acme Corp",
+  "teaser": "Scorch-mark red is out. Teal is in.",
+  "story": "The brand color of Acme Corp is a value on the annotation of the Company, and the configuration of the Company binds to it. Every Application and AppUsage of Acme Corp inherits that binding, in three Solutions. Change the value once and six tenants of CAD, CRM and HR turn teal, while Globex stays purple.",
+  "level": "Company",
+  "summary": "One value on the annotation of the Company; six AppUsages in three Solutions read it through an inherited binding.",
+  "holdSeconds": 60,
+  "steps": [
+    {
+      "id": "brand-color",
+      "title": "Change the brand color on the Company",
+      "explain": "One merge patch on the annotation sbt.acme: it sets the value brandColor to #0E8A7D. The configuration of the Company holds an @annotation binding to that value, and every descendant inherits the binding, not the color. So each tenant gets the new color on its next resolved read.",
+      "outcome": "Accepted",
+      "write": {
+        "kind": "AnnotationPatch",
+        "key": "sbt.acme",
+        "apply": { "Values": { "brandColor": "#0E8A7D" } },
+        "restore": { "Values": { "brandColor": "#E8412C" } }
+      },
+      "effects": [
+        {
+          "app": "cad",
+          "tenants": ["exe.acme.cad.anvil-logistics"],
+          "baseline": { "branding.primaryColor": "#E8412C" },
+          "expect": { "branding.primaryColor": "#0E8A7D" },
+          "unchanged": [],
+          "note": "The band and the badge of LooneyCAD turn teal."
+        },
+        {
+          "app": "crm",
+          "tenants": ["exe.acme.crm.rocket-skates", "exe.acme.crm.tunnel-painting"],
+          "baseline": { "branding.primaryColor": "#E8412C" },
+          "expect": { "branding.primaryColor": "#0E8A7D" },
+          "unchanged": ["exe.globex.crm.talent-acquisition"],
+          "note": "Both BoomDesk Departments turn teal. LairForce CRM stays Globex purple."
+        },
+        {
+          "app": "hr",
+          "tenants": ["exe.acme.hr.anvil-logistics", "exe.acme.hr.rocket-skates", "exe.acme.hr.tunnel-painting"],
+          "baseline": { "branding.primaryColor": "#E8412C" },
+          "expect": { "branding.primaryColor": "#0E8A7D" },
+          "unchanged": ["exe.globex.hr.talent-acquisition"],
+          "note": "All three ToonDayHR Departments turn teal. HammockHR stays Globex purple."
+        }
+      ]
+    }
+  ],
+  "admin": [
+    { "label": "The annotation of Acme Corp in the stage", "path": "annotations/sbt.acme" },
+    { "label": "Compare the annotation with default", "path": "modeling/compare/selection?kind=annotations&to=default&key=sbt.acme" },
+    { "label": "The binding that reads the color", "path": "configurations/sbt.acme" }
+  ]
+}
