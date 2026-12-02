@@ -31,6 +31,8 @@ public sealed partial class AnnotationDetailTests : PlatformTest
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
         await annotations.WaitForCatalogAsync();
+
+        await Step(1, "Filter by the key and open its row");
         await annotations.FilterAsync(filter);
 
         await annotations.OpenAnnotationFromListAsync(key);
@@ -38,6 +40,7 @@ public sealed partial class AnnotationDetailTests : PlatformTest
         await Expect(Page.GetByRole(AriaRole.Region, new() { Name = name, Exact = true })).ToBeVisibleAsync();
         await detail.Panel.ExpectModeAsync(Page.ViewportSize is { Width: < DetailPanel.OverlayWidth } ? DetailPanel.FullMode : DetailPanel.OverlayMode);
 
+        await Step(2, "Look at the header");
         await Expect(detail.Heading).ToHaveTextAsync(name);
         await Expect(detail.StatusBadge).ToHaveTextAsync("Active");
         await Expect(detail.Panel.Root.GetByTitle(key, new() { Exact = true }).First).ToHaveTextAsync(key);
@@ -45,13 +48,17 @@ public sealed partial class AnnotationDetailTests : PlatformTest
         await Expect(detail.AnnotationTabLink).ToHaveAttributeAsync("aria-current", "page");
         await Expect(detail.HistoryTabLink).ToBeVisibleAsync();
         await Expect(detail.HistoryTabLink).Not.ToHaveAttributeAsync("aria-current", "page");
+        await Because("the stamps show only the creation");
         await Expect(detail.StampsLink).ToHaveTextAsync(CreatedOnly());
 
+        await Step(3, "Look at the Annotation tab");
         await Expect(detail.Identity).ToHaveTextAsync(key);
         await Expect(detail.Identity.GetByRole(AriaRole.Img, new() { Name = "Subject", Exact = true })).ToBeVisibleAsync();
+        await Because("there is no \"Name\" field");
         await Expect(detail.Panel.Root.GetByRole(AriaRole.Textbox, new() { Name = "Name", Exact = true })).ToHaveCountAsync(0);
         await Expect(detail.Title).ToHaveValueAsync(string.Empty);
 
+        await Step(4, "Close the detail");
         await detail.CloseAsync();
         await App.ExpectQueryAsync("q", filter);
         await Expect(detail.Panel.Root).ToHaveCountAsync(0);
@@ -77,6 +84,8 @@ public sealed partial class AnnotationDetailTests : PlatformTest
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync([.. keys]);
         await annotations.WaitForCatalogAsync();
+
+        await Step(1, "Filter the subjects and click \"Sort by Key\"");
         await annotations.FilterAsync(filter);
 
         await annotations.SortButton("Key").ClickAsync();
@@ -86,25 +95,32 @@ public sealed partial class AnnotationDetailTests : PlatformTest
             await Expect(annotations.AnnotationRows.Nth(index).GetByRole(AriaRole.Checkbox)).ToHaveAccessibleNameAsync($"Select {keys[index]}");
         }
 
+        await Step(2, "Move the focus to the page and press J");
         await BlurAsync();
         await Page.Keyboard.PressAsync("j");
         await Expect(annotations.ActiveRowAnnouncement).ToHaveTextAsync(Announcement(keys[0]));
+
+        await Step(3, "Press J, then K");
         await Page.Keyboard.PressAsync("j");
         await Expect(annotations.ActiveRowAnnouncement).ToHaveTextAsync(Announcement(keys[1]));
         await Page.Keyboard.PressAsync("k");
         await Expect(annotations.ActiveRowAnnouncement).ToHaveTextAsync(Announcement(keys[0]));
 
+        await Step(4, "Press Enter");
         await Page.Keyboard.PressAsync("Enter");
         await App.ExpectAtAsync(Routes.Annotation(keys[0]));
         await App.ExpectQueryAsync("q", filter);
         await Expect(detail.Identity).ToHaveTextAsync(keys[0]);
 
+        await Step(5, "Move the focus to the page and press Escape");
         await BlurAsync();
         await Page.Keyboard.PressAsync("Escape");
         await App.ExpectAtAsync(Routes.Annotations);
         await App.ExpectQueryAsync("q", filter);
+        await Because("the detail is closed");
         await Expect(detail.Panel.Root).ToHaveCountAsync(0);
 
+        await Step(6, "Press /");
         await Page.Keyboard.PressAsync("/");
         await Expect(annotations.Filter).ToBeFocusedAsync();
     }
@@ -125,6 +141,8 @@ public sealed partial class AnnotationDetailTests : PlatformTest
         var detail = new AnnotationDetail(App, Routes);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
+
+        await Step(1, "Open the subject and click \"More actions\"");
         await detail.OpenFormAsync(key);
 
         await detail.MoreActionsButton.ClickAsync();
@@ -133,28 +151,35 @@ public sealed partial class AnnotationDetailTests : PlatformTest
             await Expect(detail.MenuItem(item)).ToBeVisibleAsync();
         }
 
+        await Step(2, "Click \"Copy link\"");
         var origin = await Page.EvaluateAsync<string>("() => location.origin");
         await ClearCopiedAsync();
         await detail.MenuItem("Copy link").ClickAsync();
         await Expect(App.Toast("Link copied")).ToBeVisibleAsync();
         await WaitForCopiedTextAsync($"{origin}/{Routes.Annotation(key)}");
 
+        await Step(3, "Choose \"Copy key\", then click the key's copy button");
         await ClearCopiedAsync();
         await detail.MoreActionsAsync("Copy key");
         await WaitForCopiedTextAsync(key);
+        await Because("\"Copy key\" shows no toast");
         await Expect(App.Notifications.Locator("li").Filter(new() { HasNot = Page.GetByText("Link copied", new() { Exact = true }) })).ToHaveCountAsync(0);
 
         await ClearCopiedAsync();
         await detail.HeaderKeyCopyButton.ClickAsync();
         await WaitForCopiedTextAsync(key);
 
+        await Step(4, "Look at the configuration link");
+        await Because("the subject has no configuration of its own, or an inherited one");
         await Expect(detail.ConfigurationOriginLink).ToHaveAttributeAsync("data-origin", NoneOrInherited());
         var configurationOrigin = await detail.ConfigurationOriginLink.GetAttributeAsync("data-origin");
         await Expect(detail.ConfigurationOriginLink).ToHaveTextAsync(configurationOrigin == "none" ? "No configuration" : "Inherited configuration");
 
+        await Step(5, "Click the configuration link");
         await detail.ConfigurationOriginLink.ClickAsync();
         await App.ExpectAtAsync(Routes.Configuration(key));
 
+        await Step(6, "Go back and choose \"Show in graph\"");
         await Page.GoBackAsync();
         await App.ExpectAtAsync(Routes.Annotation(key));
         await Expect(detail.Identity).ToHaveTextAsync(key);
@@ -189,15 +214,18 @@ public sealed partial class AnnotationDetailTests : PlatformTest
         await annotations.BulkCreateAsync([unitOfExecution, .. executions]);
         await annotations.WaitForCatalogAsync();
 
+        await Step(1, "Open the unit of execution");
         await detail.OpenFormAsync(unitOfExecution);
         await Expect(detail.AncestorsBreadcrumb.GetByRole(AriaRole.Link)).ToHaveTextAsync([$"Subject {s}", $"Context {c1}", $"Execution {c1}"]);
         await Expect(detail.AncestorsBreadcrumbCurrent).ToHaveTextAsync($"Unit of execution {u}");
 
+        await Step(2, "Open it again, by responsibility");
         await App.GotoAsync(AppRoutes.WithQuery(Routes.Annotation(unitOfExecution), ("by", "responsibility")));
         await Expect(detail.Identity).ToHaveTextAsync(unitOfExecution);
         await Expect(detail.AncestorsBreadcrumb.GetByRole(AriaRole.Link)).ToHaveTextAsync([$"Responsibility {r}", $"Usage {r}", $"Execution {c1}"]);
         await Expect(detail.AncestorsBreadcrumbCurrent).ToHaveTextAsync($"Unit of execution {u}");
 
+        await Step(3, "Click \"Lineage\"");
         await detail.OpenAncestorLineageAsync();
         string[][] levels = [[subject], [responsibility, usage, context], [unit, execution]];
         await Expect(detail.AncestorLineageLevels).ToHaveCountAsync(levels.Length + 1);
@@ -209,11 +237,13 @@ public sealed partial class AnnotationDetailTests : PlatformTest
         }
 
         var own = detail.AncestorLineageLevels.Nth(levels.Length);
+        await Because("the last level is the key itself, not a link");
         await Expect(own).ToHaveTextAsync(new Regex($@"^{levels.Length + 1}\s*{Regex.Escape(unitOfExecution)}$"));
         await Expect(own.GetByRole(AriaRole.Link)).ToHaveCountAsync(0);
         await Page.Keyboard.PressAsync("Escape");
         await Expect(detail.AncestorLineage).ToBeHiddenAsync();
 
+        await Step(4, "Look at \"Relations\"");
         (string Field, string Key)[] ancestors =
         [
             ("Responsibility", responsibility), ("Subject", subject), ("Unit", unit), ("Usage", usage), ("Context", context), ("Execution", execution),
@@ -226,12 +256,14 @@ public sealed partial class AnnotationDetailTests : PlatformTest
 
         await Expect(detail.RelationsBlock.GetByRole(AriaRole.Heading, new() { Name = "Descendants", Exact = true })).ToHaveCountAsync(0);
 
+        await Step(5, "Click the subject in \"Relations\"");
         await detail.RelationsLink(subject).ClickAsync();
         await App.ExpectAtAsync(Routes.Annotation(subject));
         await App.ExpectQueryAsync("by", "responsibility");
         await Expect(detail.Identity).ToHaveTextAsync(subject);
         await Expect(detail.AncestorLineageButton).ToBeDisabledAsync();
 
+        await Step(6, "Look at \"Descendants\"");
         (string Label, int Count)[] groups = [("Usage", 1), ("Context", 6), ("Execution", 6), ("Unit of execution", 1)];
         await Expect(detail.DescendantGroups).ToHaveCountAsync(groups.Length);
         for (var index = 0; index < groups.Length; index++)
@@ -246,11 +278,13 @@ public sealed partial class AnnotationDetailTests : PlatformTest
         var showAll = executionGroup.GetByRole(AriaRole.Link, new() { Name = "Show all 6", Exact = true });
         await Expect(showAll).ToBeVisibleAsync();
 
+        await Step(7, "Click \"Show all 6\" in the Execution group");
         await showAll.ClickAsync();
         var query = $"ancestor:{subject} type:exe";
         await App.ExpectAtAsync(Routes.Annotations);
         await App.ExpectQueryAsync("q", query);
         await Expect(annotations.Filter).ToHaveValueAsync(query);
+        await Because("the filter finds the 6 executions");
         await Expect(annotations.FilterCount).ToHaveTextAsync(new Regex(@"^6 of [\d,]+$"));
     }
 
@@ -275,31 +309,39 @@ public sealed partial class AnnotationDetailTests : PlatformTest
         var user = await App.SignedInNameAsync();
         await annotations.BulkCreateAsync(execution);
 
+        await Step(1, "Open the responsibility's history");
         await App.GotoAsync(Routes.AnnotationHistory(responsibility));
         await history.WaitForEntryAsync(Routes.AnnotationHistory(responsibility), "Created");
         await Expect(history.Region).ToContainTextAsync($"by {user}");
         await Expect(history.Region).ToContainTextAsync($"for {execution}");
 
+        await Step(2, "Open the execution, fill \"Title\" and click \"Save\"");
         await detail.OpenFormAsync(execution);
         await form.Title.FillAsync(title);
         await form.ClickSaveAsync();
+        await Because("the stamps show the update by the signed-in user");
         await Expect(detail.StampsLink).ToHaveTextAsync(new Regex($@"^Created .+·\s*Updated .+ by {Regex.Escape(user)}$"));
 
+        await Step(3, "Click the stamps");
         await detail.StampsLink.ClickAsync();
         await App.ExpectAtAsync(Routes.AnnotationHistory(execution));
         await Expect(detail.HistoryTabLink).ToHaveAttributeAsync("aria-current", "page");
         await history.WaitForEntryAsync(Routes.AnnotationHistory(execution), "Updated");
         await Expect(history.Entries).ToHaveCountAsync(2);
 
+        await Step(4, "Read the newest entry");
         await Expect(AnnotationHistory.ActionBadge(history.NewestEntry, "Updated")).ToBeVisibleAsync();
         await Expect(history.NewestEntry).ToContainTextAsync($"by {user}");
         await Expect(history.NewestEntry).ToContainTextAsync("Title");
         await Expect(history.NewestEntry).ToContainTextAsync(title);
 
+        await Step(5, "Read the oldest entry");
         await Expect(AnnotationHistory.ActionBadge(history.OldestEntry, "Created")).ToBeVisibleAsync();
         await Expect(history.OldestEntry).ToContainTextAsync($"by {user}");
+        await Because("the creation names no cause");
         await Expect(history.OldestEntry).Not.ToContainTextAsync(CauseText());
 
+        await Step(6, "Click the link \"Annotation\"");
         await detail.AnnotationTabLink.ClickAsync();
         await App.ExpectAtAsync(Routes.Annotation(execution));
         await Expect(detail.Title).ToHaveValueAsync(title);
@@ -316,15 +358,24 @@ public sealed partial class AnnotationDetailTests : PlatformTest
         var key = PlatformData.AnnotationKey(PlatformData.Subject);
         var configuration = Routes.OldAnnotationTab(key, "configuration");
 
+        await Step(1, "Open the old URL of the configuration tab");
         await ExpectRedirectAsync(configuration, Routes.Configuration(key), "Edit", null, null);
+
+        await Step(2, "Open it for the effective configuration, with a filter");
         await ExpectRedirectAsync(
             AppRoutes.WithQuery(configuration, ("cfg", "effective"), ("q", "type:exe")),
             Routes.ConfigurationTab(key, "effective"),
             "Effective",
             "type:exe",
             null);
+
+        await Step(3, "Open it for the resolved configuration");
         await ExpectRedirectAsync(AppRoutes.WithQuery(configuration, ("cfg", "resolved")), Routes.ConfigurationTab(key, "resolved"), "Resolved", null, null);
+
+        await Step(4, "Open the old URL of the schema tab");
         await ExpectRedirectAsync(Routes.OldAnnotationTab(key, "schema"), Routes.ConfigurationTab(key, "schema"), "Schema", null, null);
+
+        await Step(5, "Open the old URL of the versions tab at version 2");
         await ExpectRedirectAsync(
             AppRoutes.WithQuery(Routes.OldAnnotationTab(key, "versions"), ("v", "2")),
             Routes.ConfigurationTab(key, "versions"),
