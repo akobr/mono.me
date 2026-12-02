@@ -5,9 +5,10 @@ The 2S Platform reads its own configuration from the platform, one part at a tim
 | Part | Reads its configuration from the platform | How |
 | --- | --- | --- |
 | Storyteller API (`Api.Functions`) | Locally (Development only), through the Aspire host | The provider, with a deferred startup and the sections of the API |
-| `sform` | Not yet | – |
-| MCP server | Not yet | – |
-| Admin UI | Not yet: it needs TypeScript packages first | – |
+| MCP server | Not yet (phase 3) | – |
+| DbCreator | Not yet (phase 4) | – |
+| Scheduler and Supervisor | Not yet (phase 5) | – |
+| `sform` and the admin UI | Open: they run on the machines of end customers, where a machine credential is not safe | – |
 
 The plan and its phases: [The Platform Uses Its Own Configuration](specs/2026-12-01%20The%20Platform%20Uses%20Its%20Own%20Configuration.md).
 
