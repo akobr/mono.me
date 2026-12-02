@@ -1,4 +1,5 @@
 import { formatDays } from './hr-logic'
+import type { IncidentResult, LeaveResult } from './hr-schemas'
 
 /**
  * Every text of the HR page, so a change of the wording is this one file. What the application answers (the message
@@ -126,3 +127,19 @@ export const hrTexts = {
 
 /** A currency code with what it is in words, for the one that needs it: HammockHR pays in gold. */
 export const currencyText = (code: string): string => (code === 'XAU' ? 'XAU (gold)' : code)
+
+/**
+ * What a screen reader is told when an action is done: the lines of the answer as its card shows them, as one
+ * sentence for the live region of the layout. The message is the application's own.
+ */
+export const incidentSaid = (result: IncidentResult): string =>
+  [
+    hrTexts.roster.result.lost(result.name, result.livesLeft, result.livesLeft + result.livesLost),
+    result.message,
+    result.alert ? `${hrTexts.roster.alert.title(result.alertChannel)}.` : undefined,
+  ]
+    .filter((sentence) => sentence !== undefined)
+    .join(' ')
+
+export const leaveSaid = (result: LeaveResult): string =>
+  `${result.message} ${hrTexts.leave.approved(result.name, result.days, result.leaveDaysLeft, result.totalDays)}`

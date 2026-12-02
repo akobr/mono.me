@@ -4,6 +4,7 @@ import { useAppPage, type ActResult } from '@/composables/useAppPage'
 import { departmentName } from '@/utils/tenants'
 import { keepingFocus } from './hr-focus'
 import { rulesOf } from './hr-logic'
+import { incidentSaid, leaveSaid } from './hr-texts'
 import {
   hrActions,
   hrSettingsSchema,
@@ -62,15 +63,22 @@ async function report(employee: string): Promise<void> {
   }
 
   const tenant = page.tenantKey.value
-  await keepingFocus(async () => {
+  const outcome = await keepingFocus(async () => {
     reporting.value = employee
-    const outcome = await page.act(hrActions.incidents, { employee }, incidentResultSchema)
+    const answer = await page.act(hrActions.incidents, { employee }, incidentResultSchema)
     reporting.value = undefined
     // The visitor may have moved on to another tenant while the application answered.
-    if (page.tenantKey.value === tenant) {
-      incident.value = { employee, outcome, rules: incidentRules.value }
+    if (page.tenantKey.value !== tenant) {
+      return undefined
     }
+    incident.value = { employee, outcome: answer, rules: incidentRules.value }
+    return answer
   })
+  // Said once the focus is back on the button: a screen reader that is told of the focus right after the answer
+  // would cut the answer short.
+  if (outcome) {
+    page.announce(outcome, incidentSaid)
+  }
 }
 
 async function request(employee: string, days: number): Promise<void> {
@@ -79,12 +87,17 @@ async function request(employee: string, days: number): Promise<void> {
   }
 
   const tenant = page.tenantKey.value
-  await keepingFocus(async () => {
-    const outcome = await page.act(hrActions.leaveRequests, { employee, days }, leaveResultSchema)
-    if (page.tenantKey.value === tenant) {
-      leave.value = { outcome, rules: leaveRules.value }
+  const outcome = await keepingFocus(async () => {
+    const answer = await page.act(hrActions.leaveRequests, { employee, days }, leaveResultSchema)
+    if (page.tenantKey.value !== tenant) {
+      return undefined
     }
+    leave.value = { outcome: answer, rules: leaveRules.value }
+    return answer
   })
+  if (outcome) {
+    page.announce(outcome, leaveSaid)
+  }
 }
 </script>
 

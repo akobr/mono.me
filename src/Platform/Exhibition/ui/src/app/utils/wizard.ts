@@ -53,10 +53,16 @@ export function wizardLocation(step: WizardStep, target?: string): string {
 }
 
 /**
- * Where a page sends a visitor who pressed Start without an account or the membership: the account step, with the
- * page as the target (`router.push(accountStepFor(route.fullPath))`). The wizard returns there once the visitor is in.
+ * Where a page sends a visitor who pressed Start signed out: the account step, with the page as the target
+ * (`router.push(accountStepFor(route.fullPath))`). The wizard returns there once the visitor is in.
  */
 export const accountStepFor = (target: string): string => wizardLocation('account', target)
+
+/**
+ * The same for a visitor who is signed in and lacks only the membership: the exhibition step, where the join is. The
+ * account step would have nothing for them to do.
+ */
+export const exhibitionStepFor = (target: string): string => wizardLocation('exhibition', target)
 
 export interface WizardLink {
   label: string
@@ -124,6 +130,8 @@ export const wizardTexts = {
     loading: 'Checking your sign-in…',
     signedIn: (name: string) => `You are signed in as ${name}.`,
     signedInNext: 'Next: the exhibition.',
+    /** The same while a target waits: the way back to it leads through the join of the next step. */
+    signedInNextTarget: 'Next: join the exhibition. Then you go back to where you were.',
     signOut: 'Sign out',
     unavailable: {
       title: 'Sign-in is not available right now',

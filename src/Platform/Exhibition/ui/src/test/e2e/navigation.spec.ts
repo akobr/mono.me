@@ -28,6 +28,77 @@ test('the header leads to the wizard, the applications, the scenarios and the ad
   await expect(page.getByRole('heading', { name: 'Welcome to the exhibition', level: 2 })).toBeVisible()
 })
 
+test('every page has a title of its own, and a step of the wizard too', async ({ page }) => {
+  for (const [path, title] of [
+    ['/', 'Wizard: Welcome · 2S Exhibition'],
+    ['/?step=apps', 'Wizard: Applications · 2S Exhibition'],
+    ['/apps', 'Applications · 2S Exhibition'],
+    ['/apps/cad', 'LooneyCAD · 2S Exhibition'],
+    ['/apps/director', 'No such application · 2S Exhibition'],
+    ['/scenarios', 'Scenarios · 2S Exhibition'],
+    ['/scenarios/kaboom', 'Scenario kaboom · 2S Exhibition'],
+    ['/nowhere/at/all', 'Page not found · 2S Exhibition'],
+  ] as const) {
+    await openApp(page, path)
+    await expect(page).toHaveTitle(title)
+  }
+
+  // A step is a history entry of its own, so it has a title of its own.
+  await openApp(page, '/')
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(page).toHaveTitle('Wizard: Account · 2S Exhibition')
+  await page.goBack()
+  await expect(page).toHaveTitle('Wizard: Welcome · 2S Exhibition')
+})
+
+test('going to another page by keyboard moves the focus to that page, and the title follows', async ({ page }) => {
+  await openApp(page, '/?step=apps')
+  const main = page.locator('main#main')
+  // The first page moves no focus: the browser reads it as it loads.
+  await expect(main).not.toBeFocused()
+
+  await page.getByRole('link', { name: 'Open LooneyCAD' }).focus()
+  await page.keyboard.press('Enter')
+
+  await expect(page).toHaveURL(/\/apps\/cad$/)
+  await expect(page).toHaveTitle('LooneyCAD · 2S Exhibition')
+  // Not on the link that is gone, and not lost on the body: a screen reader goes on from the start of the page.
+  await expect(main).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: 'All applications' })).toBeFocused()
+
+  // The same with the browser's Back.
+  await page.goBack()
+  await expect(page).toHaveTitle('Wizard: Applications · 2S Exhibition')
+  await expect(main).toBeFocused()
+
+  // A step of the wizard is the same page: the focus goes to the heading of the step, as before.
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Change a value, see what happens', level: 2 })).toBeFocused()
+})
+
+test('a link of the header leads to its page with the focus on the page', async ({ page }, testInfo) => {
+  await openApp(page, '/')
+
+  const menu = await headerMenu(page, testInfo)
+  await menu.getByRole('link', { name: 'Scenarios' }).click()
+
+  await expect(page).toHaveTitle('Scenarios · 2S Exhibition')
+  await expect(page.getByRole('heading', { name: 'The scenarios', level: 1 })).toBeVisible()
+  await expect(page.locator('main#main')).toBeFocused()
+
+  // The menu of a phone is a dialog, which gives the focus back to its button when it closes. After a link it does
+  // not: the focus is on the page. After Escape it is on the button, as a dialog should.
+  if (isMobile(testInfo)) {
+    const toggle = page.getByRole('banner').getByRole('button', { name: 'Open menu' })
+    await toggle.click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(toggle).toBeFocused()
+  }
+})
+
 test('a phone gets the links behind a menu button, a desktop in the header', async ({ page }, testInfo) => {
   await openApp(page, '/apps')
 

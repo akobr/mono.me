@@ -9,10 +9,12 @@ import ActNotice from '@/components/apps/ActNotice.vue'
 import AppShell from '@/components/apps/AppShell.vue'
 import AppShellState from '@/components/apps/shell/AppShellState.vue'
 import TenantSettings from '@/components/apps/shell/TenantSettings.vue'
+import TenantUpdates from '@/components/apps/shell/TenantUpdates.vue'
 import { useAppPage, type ActResult, type AppPage } from '@/composables/useAppPage'
 import { defineMockActions, mockTenantsAt } from '@/mock/apps'
 import { startMockRun } from '@/mock/stage'
 import { useActivityStore } from '@/stores/activity'
+import { useAnnouncerStore } from '@/stores/announcer'
 import type { AppFeed, AppFeedPhase } from '@/stores/app-feeds'
 import type { AppName } from '@/utils/apps'
 import { tenantOf } from '../../answers'
@@ -565,6 +567,48 @@ describe('an action of a page', () => {
   })
 })
 
+// The answer of an action shows beside its control, in a block that comes into the page with its text. Such a
+// block is no reliable live region, so the page says the answer in the region of the layout, which is always there.
+describe('what a page says of an action', () => {
+  const spoken = () => useAnnouncerStore().messages.map((message) => message.text)
+
+  it('says an action that was not done as its notice shows it: the title, then the message', async () => {
+    const { page } = await openPage()
+
+    page.announce(await page.act('shell-refusal'))
+    page.announce(await page.act('shell-ping', { word: 7 }))
+
+    expect(spoken()).toEqual([
+      'The configuration says no. The quota of pings is reached.',
+      'Not an input this application takes. A ping takes a word.',
+    ])
+  })
+
+  it('says a done action in the sentence of the page, and nothing without one', async () => {
+    const { page } = await openPage()
+    const done = await page.act('shell-ping', { word: 'one' }, resultSchema)
+
+    // A page with a region of its own for its results gives no sentence.
+    page.announce(done)
+    expect(spoken()).toEqual([])
+
+    page.announce(done, (result) => `Pinged ${result.ping}.`)
+    expect(spoken()).toEqual(['Pinged BOOM:one.'])
+  })
+
+  it('says the same answer again when it comes again', async () => {
+    const { page } = await openPage()
+
+    page.announce(await page.act('shell-refusal'))
+    page.announce(await page.act('shell-refusal'))
+
+    expect(spoken()).toEqual([
+      'The configuration says no. The quota of pings is reached.',
+      'The configuration says no. The quota of pings is reached.',
+    ])
+  })
+})
+
 describe('the notice of an action', () => {
   const cases: [ActResult<unknown, unknown>, string, string][] = [
     [{ kind: 'refused', message: 'The quota is reached.' }, 'The configuration says no', 'refused'],
@@ -587,9 +631,11 @@ describe('the notice of an action', () => {
 
     const notice = host.find('[data-test="act-notice"]')
     expect(notice.attributes('data-kind')).toBe(kind)
-    expect(notice.attributes('role')).toBe('status')
     expect(notice.text()).toContain(title)
     expect(notice.text()).toContain(result.kind === 'done' ? '' : result.message)
+    // It comes into the page together with its text, so it is no live region: the page says the answer itself.
+    expect(notice.attributes('role')).toBeUndefined()
+    expect(notice.element.closest('[aria-live], [role="status"], [role="log"], [role="alert"]')).toBeNull()
   })
 
   it('shows nothing for a done action, and nothing before the first one', async () => {
@@ -598,6 +644,52 @@ describe('the notice of an action', () => {
 
     const none = await mountInApp(ActNotice, { props: { result: undefined } })
     expect(none.host.find('[data-test="act-notice"]').exists()).toBe(false)
+  })
+})
+
+describe('the time since the last read', () => {
+  // A feed whose clock is the test's: the application's time, moved by hand.
+  function feedAt(clock: { now: number }) {
+    return {
+      app: 'crm',
+      serverNow: () => clock.now,
+      info: shallowRef(undefined),
+      live: computed(() => false),
+    } as unknown as AppFeed
+  }
+
+  const readAt = Date.parse('2026-12-01T10:00:00Z')
+  const tenant = tenantOf('crm', rocketSkates, (read) => {
+    read.read.readAt = new Date(readAt).toISOString()
+  })
+  // As a browser shows it: the white space between its parts is one space.
+  const readAgo = (host: VueWrapper) => host.find('[data-test="read-ago"]').text().replaceAll(/\s+/g, ' ')
+
+  it('counts on every second, and stands while the updates are paused', async () => {
+    vi.useFakeTimers()
+    try {
+      const clock = { now: readAt + 5000 }
+      const { host } = await mountInApp(TenantUpdates, { props: { feed: feedAt(clock), tenant } })
+      expect(readAgo(host)).toBe('Read 5 s ago')
+
+      clock.now += 2000
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(readAgo(host)).toBe('Read 7 s ago')
+
+      // Pause updates stops what moves by itself on the page: this line too.
+      const activity = useActivityStore()
+      activity.pause()
+      clock.now += 6000
+      await vi.advanceTimersByTimeAsync(6000)
+      expect(readAgo(host)).toBe('Read 7 s ago · Paused')
+
+      // It goes on from the application's time, not from where it stood.
+      activity.resume()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(readAgo(host)).toBe('Read 13 s ago')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

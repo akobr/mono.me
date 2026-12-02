@@ -52,6 +52,17 @@ function keep(tenant: string, change: (kept: DeskAnswers) => DeskAnswers): void 
   answers.value = { ...answers.value, [tenant]: change(answers.value[tenant] ?? { presses: 0 }) }
 }
 
+/**
+ * The desk and the plates say a done action and a refusal themselves, in a region of their own that is always
+ * there. What is left (a failed call, an input the application does not take, a tenant that closed) shows as a
+ * notice, which is no live region, so it is said here, for the tenant that is still shown.
+ */
+function say(tenant: string, outcome: ActResult<unknown, CrmState>): void {
+  if (outcome.kind !== 'refused' && page.tenantKey.value === tenant) {
+    page.announce(outcome)
+  }
+}
+
 // The application forgot the visitor (twenty quiet minutes, a restart): the desk starts anew, and an answer of
 // before would stand beside a list that no longer has its ticket.
 watch(
@@ -74,6 +85,7 @@ async function file(category: string): Promise<void> {
   const ticket = await page.act(crmActions.tickets, { category }, ticketResultSchema)
   filing.value = undefined
   keep(tenant, (kept) => ({ ...kept, ticket }))
+  say(tenant, ticket)
 }
 
 async function adjust(): Promise<void> {
@@ -84,6 +96,7 @@ async function adjust(): Promise<void> {
 
   const tremor = await page.act(crmActions.tectonics, undefined, tectonicResultSchema)
   keep(tenant, (kept) => ({ ...kept, tremor, presses: kept.presses + 1 }))
+  say(tenant, tremor)
 }
 </script>
 

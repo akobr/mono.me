@@ -312,6 +312,42 @@ describe('the player before a start', () => {
     expect(useStageStore().run).toBeUndefined()
   })
 
+  it('keeps Start closed while an application that answered an earlier page wakes up again', async () => {
+    await bootMockSession()
+    // The visitor looked at the application a while ago: its answer is still in the tab.
+    const feed = useAppFeedStore().feed('crm')
+    const leave = feed.watch()
+    await vi.waitFor(() => expect(feed.ready.value).toBe(true))
+    leave()
+    await settle()
+
+    // Nobody asked since, so it went to sleep: its door takes its time.
+    let wake!: () => void
+    const awake = new Promise<void>((resolve) => {
+      wake = resolve
+    })
+    server.use(
+      http.get(`${mockConfig.apps.crm}/`, async () => {
+        await awake
+        return HttpResponse.json({ app: 'crm', solution: 'rst.crm', version: '0.0.0-mock' })
+      }),
+    )
+    const { host } = await mountInApp(ScenarioStage, { props: { scenarioId: 'kaboom' }, path: '/scenarios/kaboom' })
+    await vi.waitFor(() => expect(phase(host)).toBe('free'))
+    await settle()
+
+    // The cards show what the application last said. A run that started now would play to a sleeping application.
+    expect(card(host, rocketSkates).find('[data-test="effect-absent"]').exists()).toBe(false)
+    expect(closed(host)).toBe(true)
+    expect(status(host).text()).toContain('Waking BoomDesk and LairForce CRM. Start opens once it has answered.')
+    await press(host, '[data-test="start"]')
+    expect(useStageStore().run).toBeUndefined()
+
+    wake()
+    await vi.waitFor(() => expect(closed(host)).toBe(false))
+    expect(status(host).text()).toContain('Start sends the script to the platform.')
+  })
+
   it('offers another try when an application of the scenario does not come up', async () => {
     await bootMockSession()
     mockHooks().appDown('crm')
@@ -366,7 +402,7 @@ describe('a visitor without an account', () => {
 
     expect(closed(host)).toBe(false)
     expect(hint(host).text()).toBe(
-      'Starting needs an account. Start takes you to the wizard, and back here once you are in.',
+      'Starting needs an account. Start takes you to step 2 of the wizard, and back here once you are in.',
     )
     expect(start(host).attributes('aria-describedby')).toBe(hint(host).attributes('id'))
 
@@ -376,15 +412,23 @@ describe('a visitor without an account', () => {
     expect(useStageStore().run).toBeUndefined()
   })
 
-  it('needs the membership too while the exhibition is offered', async () => {
+  it('needs the membership too while the exhibition is offered, and is sent to the join, not to the sign-in', async () => {
     setMockState('signed-in')
     await bootMockSession()
     const { host, router } = await open()
 
+    // Somebody who is signed in is not told that they need an account: what is missing is the join of step 3.
     expect(useSessionStore().isSignedIn).toBe(true)
+    expect(closed(host)).toBe(false)
+    expect(hint(host).text()).toBe(
+      'Starting needs you in the exhibition. Start takes you to step 3 of the wizard, and back here once you are in.',
+    )
+    expect(start(host).attributes('aria-describedby')).toBe(hint(host).attributes('id'))
+
     await press(host, '[data-test="start"]')
 
-    expect(router.currentRoute.value.fullPath).toBe('/?step=account&then=/scenarios/kaboom')
+    expect(router.currentRoute.value.fullPath).toBe('/?step=exhibition&then=/scenarios/kaboom')
+    expect(useStageStore().run).toBeUndefined()
   })
 
   it('sees the script and the effect all the same', async () => {
@@ -574,6 +618,93 @@ describe('a run from Start to the restore', () => {
 
     expect(putBack(host).exists()).toBe(false)
     expect(document.activeElement).toBe(start(host).element)
+  })
+
+  it('gives no time to a change that happened while the tab did not look', async () => {
+    let hidden = false
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => (hidden ? 'hidden' : 'visible'),
+    })
+    try {
+      const { host } = await openAsMember()
+      await pressStart(host)
+      await at(700)
+      expect(marks(host)['rocket-skates']).toBe('waiting')
+
+      // The visitor opens the admin UI, which is another tab: this one is hidden and asks nothing.
+      hidden = true
+      document.dispatchEvent(new Event('visibilitychange'))
+      await settle()
+      expect(useActivityStore().active).toBe(false)
+
+      // Half a minute later they are back. The applications had the value long before that.
+      vi.setSystemTime(base + 36_000)
+      hidden = false
+      document.dispatchEvent(new Event('visibilitychange'))
+      await at(36_000)
+
+      expect(marks(host)).toMatchObject({ 'rocket-skates': 'noticed', 'tunnel-painting': 'noticed' })
+      // Not "Noticed after 36 s": nobody saw when it happened.
+      expect(card(host, rocketSkates).find('[data-test="effect-mark"]').text()).toBe('Noticed')
+    } finally {
+      Reflect.deleteProperty(document, 'visibilityState')
+    }
+  })
+
+  it('gives no time to a change that happened while the updates were paused', async () => {
+    const { host } = await openAsMember('nine-lives')
+    await pressStart(host)
+    await at(100)
+
+    // Paused before the applications read the change of the second step.
+    useActivityStore().pause()
+    await settle()
+    vi.setSystemTime(base + 20_000)
+    useActivityStore().resume()
+    await at(20_000)
+
+    const noticed = cards(host).filter((entry) => entry.attributes('data-mark') === 'noticed')
+    expect(noticed.length).toBeGreaterThan(0)
+    for (const entry of noticed) {
+      expect(entry.find('[data-test="effect-mark"]').text()).toBe('Noticed')
+    }
+  })
+
+  it('takes the time when the application shows the change, not when the stage says that the step is done', async () => {
+    const { host } = await openAsMember()
+    // The Director answers the start and then takes its time with the stage: the page still reads "Applying".
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get(`${director}/api/stage`, async () => {
+        await held
+      }),
+    )
+    await pressStart(host)
+
+    // Meanwhile the application read the change and shows it.
+    vi.setSystemTime(base + 3400)
+    for (const feed of useAppFeedStore().all()) {
+      await vi.waitFor(async () => {
+        await feed.refresh()
+        expect(Date.parse(feed.answer.value!.now)).toBeGreaterThanOrEqual(base + 3400)
+      })
+    }
+    await settle()
+    expect(card(host, rocketSkates).find('[data-path="tickets.prefix"] [data-test="value"]').text()).toBe('KABOOM')
+
+    // The stage answers three seconds later, and the applications are asked once more.
+    release()
+    server.resetHandlers()
+    await at(6400)
+
+    expect(marks(host)['rocket-skates']).toBe('noticed')
+    // The moment is the one at which the application showed the change. Counted from the later poll it would read
+    // "Noticed after 6 s". (The stage's clock stood while the stage was held, so here it is the start of the run.)
+    expect(card(host, rocketSkates).find('[data-test="effect-mark"]').text()).toMatch(/^Noticed after [0-3] s$/)
   })
 
   it('says that an application has not noticed yet after thirty seconds, with how it last read the platform', async () => {
@@ -911,6 +1042,43 @@ describe('what the Director refuses', () => {
     await vi.waitFor(() => expect(hint(host).text()).toBe(`Start opens again in ${wait}.`))
   })
 
+  it('closes Start only for the scenario that had its share of the day: the others are still fresh', async () => {
+    server.use(
+      limit('ScenarioLimit', 'This scenario has had its share of today. The others are still fresh.', 9 * 3600),
+    )
+    const first = await openAsMember()
+    await press(first.host, '[data-test="start"]')
+    await vi.waitFor(() => expect(hint(first.host).text()).toBe('Start opens again in 9 hours.'))
+    first.host.unmount()
+    server.resetHandlers()
+
+    // The Director's own sentence sends the visitor to the other scenarios, and there Start is open.
+    const other = await open('slow-skates')
+    await vi.waitFor(() => expect(closed(other.host)).toBe(false))
+    expect(hint(other.host).exists()).toBe(false)
+    expect(status(other.host).find('[data-test="stage-title"]').text()).toBe('The stage is free')
+    other.host.unmount()
+
+    // The scenario itself stays closed for the rest of its day.
+    const again = await open('kaboom')
+    await vi.waitFor(() => expect(closed(again.host)).toBe(true))
+    expect(hint(again.host).text()).toBe('Start opens again in 9 hours.')
+  })
+
+  it('closes every Start for a limit of the visitor or of the stage', async () => {
+    server.use(limit('VisitorLimit', 'That is enough drama from you for this hour.', 1500))
+    const first = await openAsMember()
+    await press(first.host, '[data-test="start"]')
+    await vi.waitFor(() => expect(closed(first.host)).toBe(true))
+    first.host.unmount()
+    server.resetHandlers()
+
+    const other = await open('slow-skates')
+    await vi.waitFor(() => expect(hint(other.host).exists()).toBe(true))
+    expect(closed(other.host)).toBe(true)
+    expect(hint(other.host).text()).toBe('Start opens again in 25 minutes.')
+  })
+
   it('says in the Director’s words that the platform is not there', async () => {
     mockHooks().failNextStart('PlatformUnavailable')
     const { host } = await openAsMember()
@@ -1091,7 +1259,117 @@ describe('a run that could not be put back', () => {
   })
 })
 
+describe('a run that failed before its first write', () => {
+  it('says that no step was sent, not that the stage was left changed', async () => {
+    const { host } = await openAsMember()
+    await pressStart(host)
+    const id = useStageStore().run!.id
+
+    // As the Director answers when the platform did not answer its check of the stage: the run failed, no step was
+    // sent, and nothing was put back because nothing was written.
+    server.use(
+      http.get(`${director}/api/stage`, () =>
+        HttpResponse.json(
+          stageOf((stage) => {
+            stage.recent = [
+              runOf({
+                id,
+                state: 'Failed',
+                restoring: false,
+                appliedAt: null,
+                restoresAt: null,
+                restoredAt: null,
+                steps: [{ id: 'prefix', outcome: 'Accepted', state: 'Pending', apply: null, restore: null }],
+                error: {
+                  step: null,
+                  code: 'PlatformUnavailable',
+                  message: 'The platform did not answer in time, so the run stopped.',
+                },
+              }),
+            ]
+          }),
+        ),
+      ),
+    )
+    await useStageStore().refresh()
+    await settle()
+
+    expect(phase(host)).toBe('failed')
+    expect(step(host, 'prefix').attributes('data-mark')).toBe('pending')
+    expect(status(host).find('[data-test="stage-text"]').text()).toBe(
+      'The platform did not answer in time, so the run stopped. No step was sent, so this run changed nothing.',
+    )
+    expect(status(host).text()).not.toContain('could be put back')
+  })
+})
+
 describe('a scenario that cannot be played', () => {
+  /** The catalog as the Director answers it when it rests some of its scenarios, or all of them. */
+  const resting = (reason: string, rests: (id: string) => boolean) =>
+    http.get(`${director}/api/scenarios`, () =>
+      HttpResponse.json({
+        stage: { organization: 'fourth-wall', project: 'toons-and-tyrants', view: 'stage' },
+        scenarios: catalog().map((scenario) =>
+          rests(scenario.id) ? { ...scenario, available: false, unavailable: reason } : scenario,
+        ),
+        now: new Date().toISOString(),
+      }),
+    )
+
+  it('says once how long it rests, and that the others still play', async () => {
+    const reason = 'The platform turned a write of this scenario down. It rests until the Director starts again.'
+    server.use(resting(reason, (id) => id === 'kaboom'))
+    await bootMockSession()
+    const { host } = await open()
+
+    // The Director says how long. The page adds only what the Director does not: where to go meanwhile.
+    expect(status(host).find('[data-test="stage-text"]').text()).toBe(`${reason} The other scenarios still play.`)
+  })
+
+  it('does not send the visitor to the other scenarios when none of them plays', async () => {
+    const reason = 'The platform no longer lets the Director write, so nothing can be played.'
+    server.use(resting(reason, () => true))
+    await bootMockSession()
+    const { host } = await open()
+
+    expect(status(host).find('[data-test="stage-title"]').text()).toBe('This scenario rests')
+    expect(status(host).find('[data-test="stage-text"]').text()).toBe(reason)
+    expect(closed(host)).toBe(true)
+  })
+
+  it('opens again when the Director is back: every page that opens asks while a scenario rests', async () => {
+    let reads = 0
+    const reason = 'The platform no longer lets the Director write, so nothing can be played.'
+    server.use(
+      http.get(`${director}/api/scenarios`, () => {
+        reads++
+        return HttpResponse.json({
+          stage: { organization: 'fourth-wall', project: 'toons-and-tyrants', view: 'stage' },
+          // The operator fixed the key after the first read, and the Director started again.
+          scenarios: catalog().map((scenario) =>
+            reads === 1 ? { ...scenario, available: false, unavailable: reason } : scenario,
+          ),
+          now: new Date().toISOString(),
+        })
+      }),
+    )
+    await bootMockSession()
+    const first = await open()
+    expect(closed(first.host)).toBe(true)
+    first.host.unmount()
+
+    // The visitor moves on to another scenario. Nothing they could press would have asked the Director again.
+    const next = await open('slow-skates')
+    await vi.waitFor(() => expect(closed(next.host)).toBe(false))
+    expect(status(next.host).find('[data-test="stage-title"]').text()).toBe('The stage is free')
+    expect(reads).toBe(2)
+    next.host.unmount()
+
+    // With every scenario back, the catalog is kept again.
+    await open('kaboom')
+    expect(reads).toBe(2)
+  })
+
   it('rests with the Director’s reason, and keeps Start closed', async () => {
     const reason = 'The platform turned a write of this scenario down. It rests until the Director starts again.'
     server.use(

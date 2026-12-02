@@ -96,6 +96,11 @@ export const catalogTexts = {
       title: 'The stage is free',
       text: 'Pick a scenario and start it. It changes one thing, holds it for a while and puts it back.',
     },
+    /** The stage is free, and every scenario of the catalog rests: there is nothing to pick. */
+    resting: {
+      title: 'Nothing can be played right now',
+      text: 'Every scenario rests. Each card says why.',
+    },
     preparing: {
       title: 'The stage is being set',
       text: 'The Director puts every value back to its baseline before a run. It takes a moment.',
@@ -169,7 +174,11 @@ export const playerTexts = {
     free: {
       title: 'The stage is free',
       text: 'Start sends the script to the platform. The effect shows what the applications make of it.',
-      account: 'Starting needs an account. Start takes you to the wizard, and back here once you are in.',
+      /** Beside a Start that only leads to the wizard. The step has a number, which is also true inside the wizard. */
+      account: 'Starting needs an account. Start takes you to step 2 of the wizard, and back here once you are in.',
+      /** The same for a visitor who is signed in: the join of step 3 is what is missing. */
+      membership:
+        'Starting needs you in the exhibition. Start takes you to step 3 of the wizard, and back here once you are in.',
       checking: 'Checking your sign-in…',
     },
     waking: {
@@ -181,7 +190,8 @@ export const playerTexts = {
     },
     unavailable: {
       title: 'This scenario rests',
-      text: 'It comes back when the Director starts again. The other scenarios still play.',
+      /** After the Director's reason, which says how long. Left out when no scenario of the catalog plays. */
+      text: 'The other scenarios still play.',
     },
     busy: {
       title: (scenario: string) => `On stage now: ${scenario}`,
@@ -225,6 +235,8 @@ export const playerTexts = {
       title: 'The run failed',
       restored: 'Everything that was written is put back.',
       notRestored: 'Not everything could be put back. The Director tries again when it starts next.',
+      /** The run ended before its first write: the stage is as it was. */
+      nothingSent: 'No step was sent, so this run changed nothing.',
     },
     wait: (left: string) => `Start opens again in ${left}.`,
     /** In the notice of a 429, which does not tick: what the Director asked for. */

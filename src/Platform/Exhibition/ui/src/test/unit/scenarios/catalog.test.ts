@@ -235,6 +235,37 @@ describe('what is on stage', () => {
     expect(host.find('[data-test="watch-stage"]').exists()).toBe(false)
   })
 
+  it('says that nothing can be played while every scenario rests, in place of the invitation to pick one', async () => {
+    // The Director lost its key to the platform: it rests every scenario, each with the same reason.
+    const reason = 'The platform no longer lets the Director write, so nothing can be played.'
+    const resting = (rests: (id: string) => boolean) =>
+      http.get(`${director}/api/scenarios`, () =>
+        HttpResponse.json({
+          stage: { organization: 'fourth-wall', project: 'toons-and-tyrants', view: 'stage' },
+          scenarios: catalog().map((scenario) =>
+            rests(scenario.id) ? { ...scenario, available: false, unavailable: reason } : scenario,
+          ),
+          now: new Date().toISOString(),
+        }),
+      )
+    server.use(resting(() => true))
+    const all = await open()
+
+    expect(stageNow(all.host).attributes('data-state')).toBe('Free')
+    expect(stageNow(all.host).find('h2').text()).toBe('Nothing can be played right now')
+    expect(stageNow(all.host).find('[data-test="stage-text"]').text()).toBe('Every scenario rests. Each card says why.')
+    expect(all.host.findAll('[data-test="resting"]')).toHaveLength(10)
+    expect(card(all.host, 'kaboom').find('[data-test="unavailable"]').text()).toBe(reason)
+    all.host.unmount()
+
+    // One scenario that rests leaves nine to pick from.
+    server.use(resting((id) => id === 'kaboom'))
+    const one = await open()
+    await vi.waitFor(() => expect(one.host.findAll('[data-test="resting"]')).toHaveLength(1))
+    expect(stageNow(one.host).find('h2').text()).toBe('The stage is free')
+    expect(stageNow(one.host).text()).toContain('Pick a scenario and start it.')
+  })
+
   it('says that the stage is being set', async () => {
     mockHooks().stagePreparing(true)
     const { host } = await open()

@@ -319,6 +319,52 @@ describe('polling the tenants', () => {
     expect(backend.count(tenantsRoute)).toBe(3)
   })
 
+  it('knows an answer of now from one of an earlier visit: the application may sleep again', async () => {
+    // A page watched the application, got its answer and left.
+    const feed = useAppFeedStore().feed('crm')
+    expect(feed.fresh.value).toBe(false)
+    const leave = feed.watch()
+    await flush()
+    expect(feed.fresh.value).toBe(true)
+    leave()
+    await flush()
+
+    // Minutes later nobody has asked, so it scaled to zero. Another page watches it: its door takes its time.
+    await advance(6 * 60_000)
+    const knock = deferred()
+    backend.get(`${crm}/`, () => knock.promise)
+    watch(feed)
+    await flush()
+
+    // The answer of before still shows, and says nothing of now.
+    expect(feed.ready.value).toBe(true)
+    expect(feed.phase.value).toBe('ready')
+    expect(feed.fresh.value).toBe(false)
+
+    knock.resolve(json({ app: 'crm', solution: 'rst.crm', version: '0.10.0' }))
+    await flush()
+    expect(feed.fresh.value).toBe(true)
+  })
+
+  it('stays fresh through a pause, so Start can end the pause, and asks anew at Resume', async () => {
+    const feed = await watched()
+    const activity = useActivityStore()
+
+    activity.pause()
+    await flush()
+    expect(feed.fresh.value).toBe(true)
+
+    const knock = deferred()
+    backend.get(`${crm}/`, () => knock.promise)
+    activity.resume()
+    await flush()
+    expect(feed.fresh.value).toBe(false)
+
+    knock.resolve(json({ app: 'crm', solution: 'rst.crm', version: '0.10.0' }))
+    await flush()
+    expect(feed.fresh.value).toBe(true)
+  })
+
   it('stops after three minutes without an event, with the banner of the pause', async () => {
     const feed = await watched()
 
@@ -707,5 +753,33 @@ describe('the composables', () => {
     await flush()
     await advance(60_000)
     expect(backend.count(`GET ${hr}/api/tenants`)).toBe(2)
+  })
+
+  it('useAppFeeds keeps the gate of Start closed for an application that only answered an earlier page', async () => {
+    // The visitor looked at the application, and went on to pages that do not ask it.
+    const before = effectScope()
+    before.run(() => useAppTenants('crm'))
+    await flush()
+    before.stop()
+    await flush()
+    await advance(6 * 60_000)
+
+    // A scenario's player watches it now. It sleeps, and its door takes its time.
+    const knock = deferred()
+    backend.get(`${crm}/`, () => knock.promise)
+    const scope = effectScope()
+    const feeds = scope.run(() => useAppFeeds(['crm']))!
+    await flush()
+
+    // Its answer of before still shows, and the gate stays closed: a run would play to a sleeping application.
+    expect(feeds.of('crm')!.ready.value).toBe(true)
+    expect(feeds.allReady.value).toBe(false)
+
+    knock.resolve(json({ app: 'crm', solution: 'rst.crm', version: '0.10.0' }))
+    await flush()
+    expect(feeds.allReady.value).toBe(true)
+
+    scope.stop()
+    await flush()
   })
 })

@@ -1,3 +1,6 @@
+import { gifLabel } from './social-logic'
+import type { GifResult, MessageResult } from './social-schemas'
+
 /**
  * Every text of ScorpioSlack's page, so a change of the wording is this one file. What a tenant's settings say (the
  * channel, the welcome message, the countdown, the question of the poll) is never here, and neither is what the
@@ -93,6 +96,9 @@ export const socialTexts = {
     empty: 'No GIF from you yet today. Pick a sticker.',
     today: (posted: number, quota: number) => `${posted} of ${quota} today`,
     noQuota: (posted: number) => `${posted} today, and no quota`,
+    /** A quota of zero has nothing to count against: "2 of 0 today" would be no sentence. */
+    frozenToday: 'No GIFs today',
+    beforeFreeze: (posted: number) => `You posted ${posted} before the freeze.`,
     left: (value: number) => `${value} left`,
     states: {
       open: 'Open',
@@ -130,3 +136,31 @@ export const socialTexts = {
     none: 'This channel runs no poll. Nobody asked.',
   },
 } as const
+
+/**
+ * What the application did with a message, in the page's words: the line under the composer, and what a screen
+ * reader is told.
+ */
+export const messageSaid = (result: MessageResult): string =>
+  [
+    socialTexts.composer.posted(result.channel),
+    result.masked ? socialTexts.composer.postedMasked : undefined,
+    result.reaction ? socialTexts.composer.postedReaction(result.reaction) : undefined,
+  ]
+    .filter((sentence) => sentence !== undefined)
+    .join(' ')
+
+/** Where the application says the visitor stands after a GIF: its rating, and the quota of the day. */
+export const gifStanding = (result: GifResult): string =>
+  [
+    result.rating ? socialTexts.gifs.rated(result.rating) : undefined,
+    result.quotaPerDay !== undefined && result.remaining !== undefined
+      ? socialTexts.gifs.standing(result.postedToday, result.quotaPerDay, result.remaining)
+      : socialTexts.gifs.standingNoQuota(result.postedToday),
+  ]
+    .filter((sentence) => sentence !== undefined)
+    .join(' ')
+
+/** A posted GIF as a screen reader is told of it: the two lines of its answer in one. */
+export const gifSaid = (result: GifResult): string =>
+  `${socialTexts.gifs.posted(gifLabel(result.gif))} ${gifStanding(result)}`

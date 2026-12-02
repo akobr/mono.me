@@ -32,6 +32,12 @@ export function createMockAuth(): AuthService {
       })
       location.assign(target)
     },
+    // As AuthKit: the session is gone for a reload too, and the page stays where it is.
+    endSession: async () => {
+      updateMockSession((session) => {
+        session.signedIn = false
+      })
+    },
     consumeReturnTo: () => {
       const value = sessionStorage.getItem(returnToKey)
       sessionStorage.removeItem(returnToKey)

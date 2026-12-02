@@ -22,10 +22,12 @@ const emit = defineEmits<{
 
 // The player is one object for the life of the component; its members are refs and stores.
 const {
+  scenarios,
   stage,
   scenario,
   run,
   view,
+  needs,
   otherScenario,
   holdLeft,
   holdDone,
@@ -101,6 +103,22 @@ const wakingStatus = computed<Status>(() => {
   }
 })
 
+/**
+ * How a failed run left the stage. The Director puts back what it wrote and says when (`restoredAt`). A run that
+ * failed before its first write (the platform did not answer the check of the stage) has nothing to put back, so
+ * nothing says when: that is no stage left changed.
+ */
+const failedEnd = computed(() => {
+  const current = run.value
+  if (current?.restoredAt) {
+    return texts.failed.restored
+  }
+  return current?.steps.some((step) => step.apply) ? texts.failed.notRestored : texts.failed.nothingSent
+})
+
+/** The catalog still has a scenario that plays: a resting one is then the exception, and the player says so. */
+const othersPlay = computed(() => scenarios.scenarios.some((entry) => entry.available))
+
 const status = computed<Status>(() => {
   const current = run.value
   const phases: Record<PlayerPhase, () => Status> = {
@@ -154,9 +172,7 @@ const status = computed<Status>(() => {
     restored: () => ({ ...texts.restored, icon: 'i-lucide-rotate-ccw', tone: 'success' }),
     failed: () => ({
       title: texts.failed.title,
-      text: [current?.error?.message, current?.restoredAt ? texts.failed.restored : texts.failed.notRestored]
-        .filter(Boolean)
-        .join(' '),
+      text: [current?.error?.message, failedEnd.value].filter(Boolean).join(' '),
       icon: 'i-lucide-triangle-alert',
       tone: 'error',
     }),
@@ -164,7 +180,10 @@ const status = computed<Status>(() => {
       if (view.value.blocked === 'unavailable') {
         return {
           title: texts.unavailable.title,
-          text: [scenario.value?.unavailable, texts.unavailable.text].filter(Boolean).join(' '),
+          // When nothing plays at all, the Director's reason says so: the advice to pick another would be wrong.
+          text: [scenario.value?.unavailable, othersPlay.value ? texts.unavailable.text : undefined]
+            .filter(Boolean)
+            .join(' '),
           icon: 'i-lucide-moon',
           tone: 'warning',
         }
@@ -181,7 +200,7 @@ const status = computed<Status>(() => {
 
 /** Why Start is closed, or what it does first, when the status does not say so already. */
 const hint = computed(() => {
-  const { blocked, phase, needsAccount } = view.value
+  const { blocked, phase } = view.value
 
   if (blocked === 'waiting') {
     return texts.wait(formatWait(waitSeconds.value))
@@ -198,7 +217,7 @@ const hint = computed(() => {
   if (blocked === 'checking') {
     return texts.free.checking
   }
-  return needsAccount ? texts.free.account : undefined
+  return needs.value === undefined ? undefined : texts.free[needs.value]
 })
 
 const ended = computed(() => view.value.phase === 'restored' || view.value.phase === 'failed')

@@ -13,9 +13,11 @@ import {
 } from '@/api/app-schemas'
 import { asBackendError, clientErrorCodes, BackendError } from '@/api/errors'
 import { firstIssue } from '@/api/http'
+import { useAnnouncerStore } from '@/stores/announcer'
 import type { AppFeed } from '@/stores/app-feeds'
 import { appCards, type AppInfo, type AppName } from '@/utils/apps'
 import type { ValueMarks } from '@/utils/changes'
+import { actTexts } from '@/utils/shell-texts'
 import { useAppTenants } from './useAppTenants'
 
 /** The schemas of one application's own parts. Without one, the part stays as open as the common contract. */
@@ -88,6 +90,14 @@ export interface AppPage<TSettings = CommonSettings, TState = SessionState, TCho
     body?: unknown,
     result?: z.ZodType<TResult>,
   ): Promise<ActResult<TResult, TState>>
+  /**
+   * Says what an action came to, once, in the polite live region of the layout, which is in the page before any
+   * answer: a region that arrives together with its text is skipped by some screen readers. An action that was not
+   * done is said as `<ActNotice>` shows it, its title and the message; a done one in the sentence that `done` makes
+   * of its result, and not at all without one (the page then has a region of its own for it). Call it once the
+   * focus is where it stays: a focus that moves right after cuts the sentence short.
+   */
+  announce<TResult>(outcome: ActResult<TResult, TState>, done?: (result: TResult) => string | undefined): void
 }
 
 /**
@@ -105,6 +115,7 @@ export function useAppPage<TSettings = CommonSettings, TState = SessionState, TC
   const router = useRouter()
   const feed = useAppTenants(app)
   const client = appClient(app)
+  const announcer = useAnnouncerStore()
   const card = appCards[app]
 
   const settingsSchema = (schemas.settings ?? commonSettingsSchema) as z.ZodType<TSettings>
@@ -231,6 +242,16 @@ export function useAppPage<TSettings = CommonSettings, TState = SessionState, TC
     }
   }
 
+  function announce<TResult>(
+    outcome: ActResult<TResult, TState>,
+    done?: (result: TResult) => string | undefined,
+  ): void {
+    const sentence = outcome.kind === 'done' ? done?.(outcome.result) : `${actTexts[outcome.kind]}. ${outcome.message}`
+    if (sentence) {
+      announcer.announce(sentence)
+    }
+  }
+
   return {
     app,
     card,
@@ -249,5 +270,6 @@ export function useAppPage<TSettings = CommonSettings, TState = SessionState, TC
     choices,
     acting,
     act,
+    announce,
   }
 }

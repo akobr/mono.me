@@ -83,7 +83,8 @@ src/
 │   ├── stores/            # session (below), banners, activity (the pause), app-feeds (the tenants of an
 │   │                      #   application), stage, scenarios, announcer (the live region of the changes)
 │   ├── composables/       # useAppPage, useAppTenants, useStage, useScenarioEffects, useTick
-│   ├── router/            # the router; no guard, every page is open
+│   ├── router/            # the router; no guard, every page is open. page-title: a title per page, and the
+│   │                      #   focus on the page when it changed
 │   ├── layouts/           # DefaultLayout: header, banners, the live region, page, footer
 │   ├── pages/             # file-based routes: / (the wizard), /callback, /apps, /apps/[app], /scenarios,
 │   │                      #   /scenarios/[id], and the page that is not found
@@ -119,12 +120,13 @@ src/
 | `setStageView(view)` | The view of the stage, once the Director named it; `stage` until then |
 | `join()` | `POST v1/access/exhibition/join`; answers `joined` or `closed`, throws any other failure |
 | `signIn(returnTo)`, `signUp(returnTo)`, `signOut()` | Only the wizard's buttons call the first two; `signOut()` returns to `/` |
-| `expire()` | The session ended: a `401` that survived a refresh. Signs out with a notice, never redirects. Call it for a `401` of the Director too |
+| `expire()` | The session ended: a `401` that survived a refresh. Signs out with a notice, never redirects, and ends the session at AuthKit in the background (`endSession()` of the auth service), so a reload does not sign the same person in again. Call it for a `401` of the Director too |
 | `notice`, `dismissNotice()` | `sessionEnded`, which the layout shows as a banner |
 
 - **Nothing redirects by surprise.** `getAccount()`, `getExhibition()` and `joinExhibition()` are called only for a signed-in person. A `401` of the SDK or a failed refresh of AuthKit calls `expire()`.
-- **The return of a sign-in** is a same-origin path (`safeReturnTo`); `/callback` waits for the session and goes there. A sign-in that did not complete goes to the account step with the reason.
-- **A page that needs an account** sends the visitor to the wizard with itself as the target: `router.push(accountStepFor(route.fullPath))` (`app/utils/wizard.ts`), which is `/?step=account&then=…`. The wizard returns there once `canStart` is true.
+- **The return of a sign-in** is a same-origin path (`safeReturnTo`, which also refuses a path that the address parser would turn into `//host`); `/callback` waits for the session and goes there. A sign-in that did not complete goes to the account step with the reason.
+- **Back from AuthKit.** A browser shows the account step again from its back/forward cache, as it was when it left. The step listens to `pageshow` and frees its two buttons. Playwright switches that cache off, so only a unit test sees it.
+- **A page that needs an account** sends the visitor to the wizard with itself as the target (`app/utils/wizard.ts`). Signed out: `router.push(accountStepFor(route.fullPath))`, which is `/?step=account&then=…`. Signed in without the membership: `exhibitionStepFor(route.fullPath)`, which is `/?step=exhibition&then=…`, where the join is. The wizard returns to the target once `canStart` is true.
 - **Cleanup at sign-out:** `onSignOut(hook)` of the store runs a hook when the person signs out or the session ends.
 
 ### Global banners
@@ -148,10 +150,10 @@ Nothing of a backend is shown that did not go through a schema: a failure withou
 ### Polling and the pause
 
 - **`useActivityStore()`** says whether the exhibition may ask for updates: the page is visible, the visitor did not press **Pause updates**, and a pointer, key, wheel, scroll or touch event came in the last three minutes. A pause shows the banner `paused` with **Resume**; a hidden page goes on by itself when it shows again. `pause()`, `resume()`, `paused`, `active`.
-- **`useAppTenants(app)`** gives the feed of one application for as long as the calling component lives (`useAppFeeds(apps)` for a list). The feed wakes the application (`GET /`: "waking up" from 2 s, `unreachable` after 60 s with `retry()`), then polls `GET /api/tenants` every 10 s, and every 3 s while the application or the stage says that the stage is live (a run is on, the stage is being set, or either ended less than a minute ago). It stops while paused, waits `retryAfterSeconds` at a `429` with the banner `limit-<app>`, and keeps the last good answer when a poll fails (`failure`). One feed per application is shared by every component that watches it.
+- **`useAppTenants(app)`** gives the feed of one application for as long as the calling component lives (`useAppFeeds(apps)` for a list). The feed wakes the application (`GET /`: "waking up" from 2 s, `unreachable` after 60 s with `retry()`), then polls `GET /api/tenants` every 10 s, and every 3 s while the application or the stage says that the stage is live (a run is on, the stage is being set, or either ended less than a minute ago). It stops while paused, waits `retryAfterSeconds` at a `429` with the banner `limit-<app>`, and keeps the last good answer when a poll fails (`failure`). One feed per application is shared by every component that watches it. `feed.ready` says that the feed has an answer, which may be one of an earlier page; `feed.fresh` says that the application answered since the feed was last watched or resumed, which is what the gate of **Start** asks.
 - **What changed** between two polls is in `feed.marksOf(key)`: the changed paths with the old values, for ten seconds (`utils/changes.ts`). The first poll and the first after a pause mark nothing. Each poll that changed something says one sentence in the polite live region of the layout (`ChangeAnnouncer`), such as "3 values changed in BoomDesk."
-- **`useStage()`** polls `GET /api/stage` every 3 s while a component uses it, under the same pause: `stage`, `run`, `recent`, `runById(id)` (on stage, then among the recent runs), `live`, `ownRunId` (kept in `sessionStorage`), `isOwn(run)`, `start(scenarioId)`, `restore()`, `startWaitSeconds()`, `serverNow()`.
-- **`useScenariosStore()`** reads `GET /api/scenarios` once (`load()`) and again on demand (`reload()`): `scenarios`, `first`, `byId(id)`, `next(id)`, `adminLinkOf(entry)`.
+- **`useStage()`** polls `GET /api/stage` every 3 s while a component uses it, under the same pause: `stage`, `run`, `recent`, `runById(id)` (on stage, then among the recent runs), `live`, `ownRunId` (kept in `sessionStorage`), `isOwn(run)`, `start(scenarioId)`, `restore()`, `startWaitSeconds(scenarioId?)`, `serverNow()`. A `429` closes **Start** for as long as it says: `ScenarioLimit` for its scenario only, every other limit for every scenario.
+- **`useScenariosStore()`** reads `GET /api/scenarios` once (`load()`) and again on demand (`reload()`): `scenarios`, `first`, `byId(id)`, `next(id)`, `adminLinkOf(entry)`. While a scenario of the catalog rests, `load()` reads again, so every page that opens asks whether the Director brought it back.
 - **Time** comes from the backends: every answer has `now`, and `feed.serverNow()` and `stage.serverNow()` add what the page's steady clock measured since. `useTick()` makes a computed run again every second.
 
 ### The page of an application
@@ -169,7 +171,10 @@ const page = useAppPage('crm', { settings: crmSettingsSchema, state: crmStateSch
 const last = ref<ActResult<TicketResult, CrmState>>()
 
 async function open(category: string): Promise<void> {
-  last.value = await page.act('tickets', { category }, ticketResultSchema)
+  const outcome = await page.act('tickets', { category }, ticketResultSchema)
+  last.value = outcome
+  // For a screen reader: the notice and the list come into the page with their text, so they are no live region.
+  page.announce(outcome, (ticket) => `Ticket ${ticket.number} filed.`)
 }
 </script>
 
@@ -219,8 +224,9 @@ export type TicketResult = z.infer<typeof ticketResultSchema>
 - **The shell draws** the tenant switcher (`?tenant=` carries the key; the first tenant by default; an unknown key falls back with a notice), the band in the Company's brand color with the tenant's title, Company, Department, Application, version and status, the time since the last read with **Pause updates**, the states of an application that wakes up, cannot be reached, has nothing to show or shows an older answer, the notice of a session that started anew, and beside the application "What the platform says", "The configuration as read", the links to the admin UI and the Solution.
 - **Slots of `<AppShell>`:** `default` (`{ tenant, settings, state, active }`, typed by the page's schemas; drawn only for a tenant with settings that fit them), `inactive` (`{ tenant, status }`, in place of the shell's sentence about a tenant that is not `Active`), `aside` (`{ tenant }`, more panels in the side column).
 - **`active`** is false for a tenant that is `Disabled`, `Scheduled` or `Expired`. The shell says so above the application; the page shows what there is to see and leaves its actions out.
-- **`useAppPage(app, { settings, state, choices })`** returns `tenant`, `settings`, `state`, `active`, `marks` (the changed paths of the tenant, for a page that flashes its own parts), `choices` (of `GET /api/app`, by the page's schema), `acting` (the name of the action on its way), `feed`, `tenantKey`, `select(key)`, and `act(action, body?, resultSchema?)`.
+- **`useAppPage(app, { settings, state, choices })`** returns `tenant`, `settings`, `state`, `active`, `marks` (the changed paths of the tenant, for a page that flashes its own parts), `choices` (of `GET /api/app`, by the page's schema), `acting` (the name of the action on its way), `feed`, `tenantKey`, `select(key)`, `act(action, body?, resultSchema?)` and `announce(outcome, done?)`.
 - **`act` never throws.** It answers one of `{ kind: 'done', result, state }`, `{ kind: 'refused', message }` (the configuration said no: no error), `{ kind: 'inactive', message, tenantStatus }`, `{ kind: 'invalid', message }`, `{ kind: 'rateLimited', message, retryAfterSeconds }` or `{ kind: 'failed', message, error }`. The tenant's state is taken from the answer at once. `<ActNotice :result>` shows everything but `done` in one look for the four applications.
+- **`announce` says the answer to a screen reader**, once, in the polite live region of the layout, which is in the page before any answer. `<ActNotice>` and a result beside a control come into the page together with their text, and such a region is skipped by some screen readers, so neither is one. An action that was not done is said as its notice shows it ("The configuration says no. …"); a done one in the sentence that `done(result)` gives, and not at all without one, for a page that has a region of its own that is always there (`crm`, the verdict of `cad`). Call it once the focus is where it stays: `hr` gives the focus back to its button first.
 - **A schema that does not fit** an answer shows "This page and its application disagree" with the path, in place of the application; the shell's own parts do not depend on the page's schemas.
 
 **How the four pages stay one product:**
@@ -233,12 +239,12 @@ export type TicketResult = z.infer<typeof ticketResultSchema>
 - **Texts** are plain, short and dry, in sentence case, without exclamation marks. Every value of a backend is rendered as text (`formatValue`, `boldParts` of `utils/values.ts`), never with `v-html`.
 - **Icons** are literal lucide names (`i-lucide-ticket`): the icon bundle is built by scanning the source. A build scans every time; a dev server scans when it starts, so restart it after the first use of an icon, or the browser asks the Iconify API for it, which the CSP of a deployment refuses.
 - **Motion:** `main.css` ends every CSS animation and transition at once under `prefers-reduced-motion`; a scene that is driven by script checks the query itself and shows its last frame.
-- **Buttons:** the main action of a panel is a default `UButton`; the others are `color="neutral" variant="outline" size="sm"`. Two looks of Nuxt UI are set right once for the whole app, so no page restates them: a solid primary button keeps 85 % of its fill under the pointer (`vite.config.ts`; the default 75 % leaves its label at 4.1:1 on the dark theme), and the ring of the keyboard's focus has the accent color at full strength (`main.css`; the default quarter is about 1.5:1 against the page). `test/unit/shell/theme.test.ts` and `test/unit/build/focus-ring.test.ts` pin both.
+- **Buttons:** the main action of a panel is a default `UButton`; the others are `color="neutral" variant="outline" size="sm"`. Two looks of Nuxt UI are set right once for the whole app, so no page restates them: a solid primary button keeps 85 % of its fill under the pointer (`vite.config.ts`; the default 75 % leaves its label at 4.1:1 on the dark theme), and the ring of the keyboard's focus has the accent color at full strength (`main.css`; the default quarter is about 1.5:1 against the page). The links of the header draw their ring on a `::before`, which has a rule of its own there. `test/unit/shell/theme.test.ts` and `test/unit/build/focus-ring.test.ts` pin both.
 - **Long words:** a path or a JSON pointer in a sentence gets `wrap-anywhere`, so no page scrolls sideways at 320 px.
 
 ### The effect of a scenario
 
-`useScenarioEffects(scenario, run)` wakes and watches the applications that a scenario's effects name and gives every tenant of every effect as a card: `apps`, `ready` (every application answered: the gate of **Start**), `groups` (one per effect, with its `effect.note` and its `cards`), `cards` and `changedCount`. `<TenantEffectCard>` draws one card: the band, the watched paths with their values now and the baseline beside a changed one, and the mark.
+`useScenarioEffects(scenario, run)` wakes and watches the applications that a scenario's effects name and gives every tenant of every effect as a card: `apps`, `ready` (every application answered since the player watches it: the gate of **Start**), `groups` (one per effect, with its `effect.note` and its `cards`), `cards` and `changedCount`. `<TenantEffectCard>` draws one card: the band, the watched paths with their values now and the baseline beside a changed one, and the mark.
 
 ```vue
 <li v-for="card in group.cards" :key="card.id">
@@ -247,7 +253,7 @@ export type TicketResult = z.infer<typeof ticketResultSchema>
 </li>
 ```
 
-The marks come from each tenant's current view (`effectState(effect, tenant)` and `effectMark(...)` of `utils/effects.ts`), never from having seen a change: `idle`, `waiting`, `noticed` (with the seconds, when this tab saw it happen), `late` (30 seconds after the step, with how the application last read the platform), `restoring`, `restored`, `untouched`. So a visitor who reloads, arrives during the hold or watches another visitor's run sees the same.
+The marks come from each tenant's current view (`effectState(effect, tenant)` and `effectMark(...)` of `utils/effects.ts`), never from having seen a change: `idle`, `waiting`, `noticed` (with the seconds, when this tab saw it happen; a tab that was hidden or paused meanwhile has none), `late` (30 seconds after the step, with how the application last read the platform), `restoring`, `restored`, `untouched`. So a visitor who reloads, arrives during the hold or watches another visitor's run sees the same.
 
 ### The four applications
 
@@ -263,6 +269,8 @@ Each folder of `components/apps/` has the page (`<App>App.vue`), its parts, its 
 - **A value beside its setting.** Every part names the path of the setting that decides it (`tickets.prefix`), so a visitor sees what a scenario will change. A value that changed is marked in place for ten seconds, with "changed, was …".
 - **A refusal is an answer.** A quota that is used up or a feature that is off keeps its button; the visitor presses it and reads the application's own reason in an `<ActNotice>`.
 - **A busy button is not disabled.** A button that waits for its answer has `aria-disabled` and `aria-busy`, or gets the focus back when the answer is there (`hr/hr-focus.ts`): a disabled button drops the focus of a keyboard.
+- **Every answer is said once.** `hr` and `social` say each answer with `page.announce`, `hr` after the focus is back. `cad` says a drop that was done in the verdict under the scene and `crm` a ticket, a tremor and a refusal in its own region; both say everything else with `page.announce`.
+- **An answer is of its moment.** `hr` marks an answer whose deciding settings changed since. `social` drops a refusal when its setting changes, and the answer of a GIF too, which quotes the quota: a frozen channel reads "No GIFs today", never "2 of 0 today".
 
 **Adding an application** (a fifth Solution) touches these places:
 
@@ -289,7 +297,10 @@ Each folder of `components/apps/` has the page (`<App>App.vue`), its parts, its 
 
 - **Phases** (`data-phase` on the root): `asking`, `preparing`, `free`, `busy`, `applying`, `applied`, `restoring`, `restored`, `failed`.
 - **Which run it follows.** The player keeps the id that its own **Start** returned, takes up any run of its scenario that is on stage (whoever started it) or ended less than a minute ago, and offers **Put it back** only for the id of this tab's own start.
-- **Start is closed through `aria-disabled`**, never `disabled`, with the reason beside it. Without an account it leads to the account step with the page as the target.
+- **Start is closed through `aria-disabled`**, never `disabled`, with the reason beside it. Without an account it leads to the account step with the page as the target; signed in without the membership it leads to the exhibition step (`player.needs`: `account` or `membership`), and the line beside it names the step.
+- **A limit of the Director** closes Start with its wait. `ScenarioLimit` closes the scenario that had its share of the day; the others stay open, as the Director's sentence says.
+- **A scenario that rests** shows the Director's reason and adds that the other scenarios still play, unless none does. The catalog then says that nothing can be played.
+- **A run that failed** says how it left the stage: everything put back (`restoredAt`), not everything (a step was written), or no step sent.
 - **A step that the platform refuses on purpose** (`outcome` `Refused`) is shown as planned, with the platform's sentence, not as a failure.
 - **Try it in …** and **Open …** lead to the application's page in the same tab. The run goes on, and the player takes it up again on the way back.
 
@@ -397,20 +408,20 @@ export default defineMockModule({
 | `api/` | The fixtures against the Zod schemas (also for a member that a schema would drop), the clients of the applications and the Director with their errors |
 | `utils/` | The comparison of two polls and the marks (`changes`), the state and the mark of an effect read from a tenant's view (`effects`), the brand fill (at least 4.5:1 on any color), values, admin links, `safeReturnTo` |
 | `stores/` | The session's states and its end without a redirect, the activity and the pause of the polling, the feeds of the applications and the stage with a clock in the hands of the test |
-| `wizard/`, `pages/`, `shell/` | The wizard's steps and texts, the join and its failures, the target of `?then=`, the callback, the header and the banners, the theme's two overrides. `wizard/admin-wording.test.ts` reads the admin UI's `app/utils/onboarding.ts`: the wizard repeats its links and its sentence about hosting, and the two change together (`docs/Platform/Deployment/decisions.md`) |
-| `apps/` | The shell and the compact card as components, and a folder per application: its schemas against the fixtures, its logic, its mock actions, and the page on the mock |
-| `scenarios/` | The player's logic (`player`), the catalog, and the player on the mock from **Start** to **Put it back**, with a refused step, a failed run, a busy stage and the Director's refusals |
+| `wizard/`, `pages/`, `shell/`, `router/` | The wizard's steps and texts, the join and its failures, the target of `?then=`, the account step after Back from the sign-in, the callback, the header and the banners, the theme's two overrides, the title of every page and the focus on a change of page. `wizard/admin-wording.test.ts` reads the admin UI's `app/utils/onboarding.ts`: the wizard repeats its links and its sentence about hosting, and the two change together (`docs/Platform/Deployment/decisions.md`) |
+| `apps/` | The shell and the compact card as components, and a folder per application: its schemas against the fixtures, its logic, its mock actions, the page on the mock, and what the page says of each answer in the live region |
+| `scenarios/` | The player's logic (`player`), the catalog, and the player on the mock from **Start** to **Put it back**, with a refused step, a failed run, a busy stage and the Director's refusals. What the mock does not play is answered by the test itself (`server.use(...)`): a limit of one scenario, a catalog in which every scenario rests, a run that failed before its first write |
 | `mock/` | The mock's states and handlers, the mock applications and a run of the mock Director |
 | `boot/`, `build/` | The configuration and its error screen, the sign-in's boot, and what only a deployment would show: the CSP, the environment configuration, the deploy script run with Node, the options of `dev:mock`, the pre-bundling of the dev server, the favicon, the focus ring |
 
 | `test/e2e/` | What it plays |
 | --- | --- |
 | `wizard.spec.ts` | The wizard signed out through step 3 and into an application without a sign-in or a refused call, a sign-in from the account step, the join to "You are in", a failed join with **Try again**, a closed exhibition, a platform that is down, the target of `?then=`, **Sign out** |
-| `navigation.spec.ts` | The header on a desktop and behind the menu of a phone, the pages, the theme button |
+| `navigation.spec.ts` | The header on a desktop and behind the menu of a phone, the pages with their titles, the focus on a change of page, the theme button |
 | `app-shell.spec.ts` | The shell on `/apps/crm`: the switcher, the settings, the configuration, **Pause updates**, the pause after three quiet minutes (with Playwright's clock), an application that asks for a breath (`429`), one that wakes up, a value that changes, a tenant that is disabled |
 | `cad.spec.ts`, `crm.spec.ts`, `hr.spec.ts`, `social.spec.ts` | Each application: its parts, every action with its refusals, the keyboard, reduced motion, and its scenarios as a visitor watches them without a reload |
 | `scenarios.spec.ts` | The catalog, a run from **Start** to **Put it back** with its marks, a run that goes back by itself, the step that the platform refuses, a busy stage, the Director's refusal, the wizard's last step, the two tabs of a phone |
-| `accessibility.spec.ts` | Axe (WCAG 2.1 A and AA, serious and critical) on every screen in the light and the dark theme: a table of the screens as a visitor first meets them, then the screens that something has to happen for. The other specs ask axe after each of their own states, also while `rebrand-acme` is applied |
+| `accessibility.spec.ts` | Axe (WCAG 2.1 A and AA, serious and critical) on every screen in the light and the dark theme: a table of the screens as a visitor first meets them, then the screens that something has to happen for. The other specs ask axe after each of their own states, also while `rebrand-acme` is applied. Also what axe cannot see: a solid button and a link of the header under the keyboard's focus |
 
 `npm run test:e2e` builds the app in the `e2e` mode and serves it with `vite preview` on port 4184. Set `PLAYWRIGHT_CHANNEL=chrome` to use an installed Chrome instead of `npx playwright install chromium`. A change of the mock's stage reaches a page with its next poll, so the suite waits for real polls and takes about three minutes.
 

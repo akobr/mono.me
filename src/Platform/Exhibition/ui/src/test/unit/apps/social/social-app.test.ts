@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import SocialApp from '@/components/apps/social/SocialApp.vue'
 import { mockProblems, mockTenantsAt, sessionOf } from '@/mock/apps'
 import { startMockRun } from '@/mock/stage'
+import { useAnnouncerStore } from '@/stores/announcer'
 import { useAppFeedStore } from '@/stores/app-feeds'
 import type { LooseTenant } from '../../../answers'
 import { mountInApp, settle } from '../../../helpers'
@@ -42,6 +43,8 @@ const gifs = (host: Host) => host.find('[data-test="social-gifs"]')
 const poll = (host: Host) => host.find('[data-test="social-poll"]')
 const setting = (part: Part, path: string) => part.find(`[data-setting="${path}"]`)
 const notice = (part: Part) => part.find('[data-test="act-notice"]')
+/** What the page said in the live region of the layout, which is in the page before any answer. */
+const spoken = () => useAnnouncerStore().messages.map((message) => message.text)
 
 /** Presses a button of the page and waits until the application answered: every button is free again. */
 async function press(host: Host, selector: string): Promise<void> {
@@ -343,7 +346,11 @@ describe('a scenario, seen from the page', () => {
 
     expect(gifs(host).attributes('data-gate')).toBe('frozen')
     expect(gifs(host).find('[data-test="gif-gate"]').text()).toBe('Frozen')
-    expect(gifs(host).find('[data-test="gif-standing"]').text()).toBe('2 of 0 today')
+    // One quota on the panel, and in words: not "2 of 0 today" above an answer that still says "2 of 10 today".
+    expect(gifs(host).find('[data-test="gif-standing"]').text()).toBe('No GIFs today')
+    expect(gifs(host).find('[data-test="gif-before-freeze"]').text()).toBe('You posted 2 before the freeze.')
+    expect(gifs(host).find('[data-test="gif-result"]').exists()).toBe(false)
+    expect(gifs(host).text()).not.toContain('of 10 today')
     const quota = setting(gifs(host), 'gifs.quotaPerDay')
     expect(quota.find('[data-test="setting-value"]').text()).toBe('0')
     expect(quota.find('[data-test="mark"]').text()).toBe('changed, was 10')
@@ -358,7 +365,11 @@ describe('a scenario, seen from the page', () => {
     expect(notice(gifs(host)).text()).toContain(
       'The GIF quota of this channel is 0 a day. No GIFs until the doomsday device ships.',
     )
-    expect(gifs(host).find('[data-test="gif-standing"]').text()).toBe('2 of 0 today')
+    expect(gifs(host).find('[data-test="gif-standing"]').text()).toBe('No GIFs today')
+    // The refusal is the point of the scenario: a screen reader hears it, in the application's own words.
+    expect(spoken().at(-1)).toBe(
+      'The configuration says no. The GIF quota of this channel is 0 a day. No GIFs until the doomsday device ships.',
+    )
 
     // The other channel inherits nothing from this AppUsage: it posts on.
     await router.push(`/apps/social?tenant=${talentAcquisition}`)
@@ -383,6 +394,43 @@ describe('a scenario, seen from the page', () => {
     expect(gifs(host).find('[data-test="gif-standing"]').text()).toBe('0 of 10 today')
     expect(setting(gifs(host), 'gifs.quotaPerDay').find('[data-test="mark"]').text()).toBe('changed, was 0')
     expect(notice(gifs(host)).exists()).toBe(false)
+  })
+})
+
+// The answer of an action shows beside its control, in a block that comes into the page with its text. The page
+// says it in the live region of the layout, which is there before the answer.
+describe('what a screen reader is told of an action', () => {
+  it('hears a message, a GIF and a vote, each once, as the page shows them', async () => {
+    const { host } = await openSocial(doomsdayUx)
+
+    await post(host, 'submarine')
+    expect(spoken()).toEqual([channel(host).find('[data-test="post-result"]').text()])
+    expect(spoken()[0]).toMatch(/^Posted in #doomsday-device-ux\. The profanity filter masked a word of it\./)
+
+    await sticker(host, 'volcano-high-five')
+    expect(spoken().at(-1)).toBe('Posted: Volcano high five. Rated pg. That is 1 of 10 today, 9 left.')
+
+    await vote(host, 'b')
+    expect(spoken().at(-1)).toBe(poll(host).find('[data-test="poll-result"]').text())
+    expect(spoken()).toHaveLength(3)
+
+    // None of the three blocks is a live region of its own.
+    for (const block of ['post-result', 'gif-result', 'poll-result']) {
+      const element = host.find(`[data-test="${block}"]`).element
+      expect(element.closest('[aria-live], [role="status"], [role="log"], [role="alert"]')).toBeNull()
+    }
+  })
+
+  it('hears the same answer again when it comes again', async () => {
+    const { host } = await openSocial(doomsdayUx)
+
+    await sticker(host, 'thumbs-up')
+    await sticker(host, 'thumbs-up')
+
+    expect(spoken()).toEqual([
+      'Posted: Thumbs up. Rated pg. That is 1 of 10 today, 9 left.',
+      'Posted: Thumbs up. Rated pg. That is 2 of 10 today, 8 left.',
+    ])
   })
 })
 

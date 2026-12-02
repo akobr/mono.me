@@ -166,8 +166,9 @@ const done = computed(() => (props.result?.kind === 'done' ? props.result.result
         </component>
       </div>
 
-      <!-- The application's answer: its remark on the vote, or why it took none. -->
-      <p v-if="done" role="status" class="mt-3 flex items-start gap-2 text-sm text-default" data-test="poll-result">
+      <!-- The application's answer: its remark on the vote, or why it took none. The page says it to a screen
+           reader (SocialApp): a line that comes with its text is no live region. -->
+      <p v-if="done" class="mt-3 flex items-start gap-2 text-sm text-default" data-test="poll-result">
         <UIcon name="i-lucide-circle-check" class="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
         <span>{{ done.message }}</span>
       </p>

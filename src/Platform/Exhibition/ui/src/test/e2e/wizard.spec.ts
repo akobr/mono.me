@@ -210,9 +210,13 @@ test('a visitor who came for a scenario signs in, joins and goes back to it', as
 
   await page.getByRole('button', { name: 'Create an account' }).click()
 
-  // Back from the sign-in on the account step, with the target still in the address.
+  // Back from the sign-in on the account step, with the target still in the address. The step says what is left
+  // between the visitor and the scenario: the join.
   await expect(page.getByText('You are signed in as Wile E. Visitor.')).toBeVisible()
   expect(address(page)).toBe('/?step=account&then=/scenarios/kaboom')
+  await expect(page.locator('[data-test="signed-in-next"]')).toHaveText(
+    'Next: join the exhibition. Then you go back to where you were.',
+  )
 
   await nextTo(page, 'Join the exhibition')
   await page.getByRole('button', { name: 'Join the exhibition' }).click()

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useEventListener } from '@vueuse/core'
 import { useSessionStore } from '@/stores/session'
 import { wizardTexts } from '@/utils/wizard'
 
@@ -21,6 +22,14 @@ const texts = wizardTexts.account
 
 /** Which button started the redirect: it spins until the page leaves. */
 const redirecting = ref<'signUp' | 'signIn'>()
+
+// Back from the sign-in page, a browser shows this page again from its back/forward cache, as it was when it left:
+// with a redirect that is long over. The buttons work again.
+useEventListener(window, 'pageshow', (event: PageTransitionEvent) => {
+  if (event.persisted) {
+    redirecting.value = undefined
+  }
+})
 
 async function start(kind: 'signUp' | 'signIn') {
   redirecting.value = kind
@@ -80,7 +89,10 @@ async function start(kind: 'signUp' | 'signIn') {
         <UAvatar :src="session.user.pictureUrl" :alt="session.user.name" size="md" />
         <div class="min-w-0">
           <p class="font-medium text-highlighted">{{ texts.signedIn(session.user.name) }}</p>
-          <p class="text-sm text-muted">{{ hasTarget ? wizardTexts.target : texts.signedInNext }}</p>
+          <!-- With a target the way back leads through the join: the step says so, or nothing would point there. -->
+          <p class="text-sm text-muted" data-test="signed-in-next">
+            {{ hasTarget ? texts.signedInNextTarget : texts.signedInNext }}
+          </p>
         </div>
       </div>
       <UButton

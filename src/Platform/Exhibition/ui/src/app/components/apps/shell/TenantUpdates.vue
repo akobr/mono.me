@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { TenantView } from '@/api/app-schemas'
 import { useTick } from '@/composables/useTick'
 import { useActivityStore } from '@/stores/activity'
@@ -10,7 +10,8 @@ import { formatAgo } from '@/utils/values'
 /**
  * The line under the band: when the application last read the tenant's configuration, how often it reads, the
  * tenant's labels, and Pause updates. The time comes from the application's `readAt` and `now`, never from the
- * visitor's clock alone. It ticks, so it stays outside every live region.
+ * visitor's clock alone. It ticks, so it stays outside every live region, and it stands while the updates are
+ * paused: Pause updates stops everything on the page that moves by itself, this line too.
  */
 const props = defineProps<{ feed: AppFeed; tenant: TenantView }>()
 
@@ -18,12 +19,22 @@ const activity = useActivityStore()
 const tick = useTick()
 const texts = shellTexts.updates
 
+// The application's time as the line counts from it. Read with every tick, as the clock of the feed is no ref, and
+// with every new read; kept while the updates are paused, so the age stands as it was at the pause.
+const shown = ref(props.feed.serverNow())
+watch(
+  [tick, () => activity.paused, () => props.tenant.read.readAt],
+  () => {
+    if (!activity.paused) {
+      shown.value = props.feed.serverNow()
+    }
+  },
+  { immediate: true },
+)
+
 const readAgo = computed(() => {
-  // Read with every tick: the clock of the feed is no ref.
-  void tick.value
-  const now = props.feed.serverNow()
   const readAt = props.tenant.read.readAt
-  return readAt === null || now === undefined ? undefined : formatAgo(now - Date.parse(readAt))
+  return readAt === null || shown.value === undefined ? undefined : formatAgo(shown.value - Date.parse(readAt))
 })
 
 const pace = computed(() => {

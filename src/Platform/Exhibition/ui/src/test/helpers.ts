@@ -59,7 +59,13 @@ export const handlers = {
 
 // ---- The sign-in of the tests ----
 
-export type FakeAuth = AuthService & { signIn: Mock; signUp: Mock; signOut: Mock; getAccessToken: Mock }
+export type FakeAuth = AuthService & {
+  signIn: Mock
+  signUp: Mock
+  signOut: Mock
+  endSession: Mock
+  getAccessToken: Mock
+}
 
 /** An auth service that redirects nowhere: signed in as the visitor, or signed out with null. */
 export function fakeAuth(user: AuthUser | null = visitor, returnTo?: string): FakeAuth {
@@ -72,6 +78,7 @@ export function fakeAuth(user: AuthUser | null = visitor, returnTo?: string): Fa
     signIn: vi.fn(async () => {}),
     signUp: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
+    endSession: vi.fn(async () => {}),
     consumeReturnTo: () => {
       const value = pending
       pending = undefined

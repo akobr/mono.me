@@ -12,7 +12,7 @@ import {
   type SocialSettings,
   type SocialState,
 } from './social-schemas'
-import { socialTexts } from './social-texts'
+import { messageSaid, socialTexts } from './social-texts'
 
 /**
  * The channel of a tenant, as a small chat: the workspace's default channels as a sidebar (scenery, not
@@ -99,18 +99,7 @@ function post(id: string): void {
 const done = computed(() => (props.result?.kind === 'done' ? props.result.result : undefined))
 
 /** What the application did with the last message, in the page's words. */
-const posted = computed(() => {
-  const result = done.value
-  return result === undefined
-    ? undefined
-    : [
-        composer.posted(result.channel),
-        result.masked ? composer.postedMasked : undefined,
-        result.reaction ? composer.postedReaction(result.reaction) : undefined,
-      ]
-        .filter((sentence) => sentence !== undefined)
-        .join(' ')
-})
+const posted = computed(() => (done.value === undefined ? undefined : messageSaid(done.value)))
 </script>
 
 <template>
@@ -366,8 +355,9 @@ const posted = computed(() => {
             </SocialSetting>
           </p>
 
-          <!-- The application's answer: what it posted, or why it did not. -->
-          <p v-if="done" role="status" class="mt-2 flex items-start gap-2 text-sm text-default" data-test="post-result">
+          <!-- The application's answer: what it posted, or why it did not. The page says it to a screen reader
+               (SocialApp): a line that comes with its text is no live region. -->
+          <p v-if="done" class="mt-2 flex items-start gap-2 text-sm text-default" data-test="post-result">
             <UIcon name="i-lucide-circle-check" class="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
             <span>{{ posted }}</span>
           </p>

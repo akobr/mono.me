@@ -54,6 +54,11 @@ const ends = computed(() => {
   return texts.busy.restoring
 })
 
+/** The catalog came, and no scenario of it can be started: the Director cannot write at all. */
+const nonePlays = computed(
+  () => scenarios.scenarios.length > 0 && scenarios.scenarios.every((scenario) => !scenario.available),
+)
+
 const now = computed<Now>(() => {
   const current = stage.stage
   if (!current) {
@@ -79,8 +84,13 @@ const now = computed<Now>(() => {
     }
   }
 
-  return current.state === 'Preparing'
-    ? { state: 'Preparing', ...texts.preparing, icon: 'i-lucide-hourglass', tone: 'bg-info/10 text-info' }
+  if (current.state === 'Preparing') {
+    return { state: 'Preparing', ...texts.preparing, icon: 'i-lucide-hourglass', tone: 'bg-info/10 text-info' }
+  }
+
+  // A free stage invites to pick a scenario. With every one of them resting, that would send the visitor nowhere.
+  return nonePlays.value
+    ? { state: 'Free', ...texts.resting, icon: 'i-lucide-moon', tone: 'bg-warning/10 text-warning' }
     : { state: 'Free', ...texts.free, icon: 'i-lucide-theater', tone: 'bg-success/10 text-success' }
 })
 </script>

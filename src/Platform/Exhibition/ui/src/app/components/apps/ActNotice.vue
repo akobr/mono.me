@@ -9,6 +9,9 @@ import { actTexts } from '@/utils/shell-texts'
  * error. A done action shows nothing here: the page shows its result itself.
  *
  *   <ActNotice :result="lastResult" />
+ *
+ * The notice is no live region: it comes into the page together with its text, and such a region is skipped by
+ * some screen readers. The page says the answer itself, in the region of the layout (`page.announce(outcome)`).
  */
 const props = defineProps<{ result: ActResult<unknown, unknown> | undefined }>()
 
@@ -32,7 +35,6 @@ const notice = computed(() => {
 <template>
   <UAlert
     v-if="notice"
-    role="status"
     :color="notice.color"
     variant="subtle"
     :icon="notice.icon"

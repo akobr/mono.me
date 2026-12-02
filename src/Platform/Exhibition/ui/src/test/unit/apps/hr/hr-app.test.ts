@@ -3,6 +3,7 @@ import type { DOMWrapper, VueWrapper } from '@vue/test-utils'
 import { http, HttpResponse } from 'msw'
 import HrApp from '@/components/apps/hr/HrApp.vue'
 import { startMockRun } from '@/mock/stage'
+import { useAnnouncerStore } from '@/stores/announcer'
 import { useAppFeedStore } from '@/stores/app-feeds'
 import { tenantsOf } from '../../../answers'
 import { mountInApp, settle } from '../../../helpers'
@@ -30,6 +31,12 @@ async function openHr(tenant?: string) {
   await settle()
   return mounted
 }
+
+/** What the page said in the live region of the layout, which is in the page before any answer. */
+const spoken = () => useAnnouncerStore().messages.map((message) => message.text)
+/** No live region around a block: one that comes into the page with its text is skipped by some screen readers. */
+const liveRegionOf = (block: DOMWrapper<Element>) =>
+  block.element.closest('[aria-live], [role="status"], [role="log"], [role="alert"]')
 
 const roster = (host: Host) => host.find('[data-test="hr-roster"]')
 const desk = (host: Host) => host.find('[data-test="hr-leave"]')
@@ -186,8 +193,12 @@ describe('ToonDayHR', () => {
     expect(hearts(host, 'luke-downe').attributes('data-left')).toBe('9')
 
     const result = ann.find('[data-test="incident-result"]')
-    expect(result.attributes('role')).toBe('status')
     expect(result.text()).toContain('Ann Vill lost a life. 8 of 9 left.')
+    // The block came into the page with its text, so the page says the answer in the region of the layout.
+    expect(liveRegionOf(result)).toBeNull()
+    expect(spoken()).toEqual([
+      'Ann Vill lost a life. 8 of 9 left. Shaken back into shape. May play a faint tune when walking.',
+    ])
     expect(result.find('[data-test="incident-message"]').text()).toBe(
       'Shaken back into shape. May play a faint tune when walking.',
     )
@@ -243,6 +254,25 @@ describe('ToonDayHR', () => {
     expect(hearts(host, 'axel-rate').attributes('data-left')).toBe('8')
   })
 
+  it('says an answer once the buttons are free again: the focus that returns would cut it short', async () => {
+    const { host } = await openHr()
+    const button = reportButton(host, 'ann-vill').element as HTMLButtonElement
+    const announcer = useAnnouncerStore()
+    // Whether the button was still held when the page spoke.
+    const heldWhenSaid: boolean[] = []
+    const say = announcer.announce
+    vi.spyOn(announcer, 'announce').mockImplementation((text) => {
+      heldWhenSaid.push(button.disabled)
+      say(text)
+    })
+
+    await report(host, 'ann-vill')
+
+    // The button is held while the application is asked, and a browser takes the focus from a held button. The
+    // page gives it back when the answer is there, and speaks after that.
+    expect(heldWhenSaid).toEqual([false])
+  })
+
   it("shows the application's own refusal when the day's reconstitutions are used up", async () => {
     const { host } = await openHr()
 
@@ -257,7 +287,11 @@ describe('ToonDayHR', () => {
 
     const notice = hugo.find('[data-test="act-notice"]')
     expect(notice.attributes('data-kind')).toBe('refused')
-    expect(notice.attributes('role')).toBe('status')
+    expect(liveRegionOf(notice)).toBeNull()
+    expect(spoken().at(-1)).toBe(
+      'The configuration says no. The reconstitution desk has reached its limit for today. Please stay in one piece until tomorrow.',
+    )
+    expect(spoken()).toHaveLength(4)
     expect(notice.text()).toContain('The configuration says no')
     expect(notice.text()).toContain(
       'The reconstitution desk has reached its limit for today. Please stay in one piece until tomorrow.',
@@ -423,7 +457,10 @@ describe('the leave desk', () => {
     const leave = await requestLeave(host, 1, 2)
 
     const result = leave.find('[data-test="leave-result"]')
-    expect(result.attributes('role')).toBe('status')
+    expect(liveRegionOf(result)).toBeNull()
+    expect(spoken()).toEqual([
+      'Approved. The calendar has been warned. Luke Downe takes 10 days. 17 of 27 days are left.',
+    ])
     expect(result.text()).toContain('Approved. The calendar has been warned.')
     expect(result.text()).toContain('Luke Downe takes 10 days. 17 of 27 days are left.')
     expect(leave.find('[data-balance="luke-downe"]').text()).toBe('17 of 27 days left')

@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import CadApp from '@/components/apps/cad/CadApp.vue'
 import type { SimulationResult } from '@/components/apps/cad/cad-schemas'
 import { startMockRun } from '@/mock/stage'
+import { useAnnouncerStore } from '@/stores/announcer'
 import { useAppFeedStore } from '@/stores/app-feeds'
 import { tenantsOf, type LooseTenant } from '../../../answers'
 import { mountInApp, settle } from '../../../helpers'
@@ -54,6 +55,8 @@ const dropButton = (host: Host) => host.find('[data-test="cad-drop"]')
 const verdict = (host: Host) => host.find('[data-test="cad-verdict"]')
 const dropRows = (host: Host) => host.findAll('[data-test="cad-drops"] li')
 const notice = (host: Host) => ledge(host).find('[data-test="act-notice"]')
+/** What the page said in the live region of the layout, which is in the page before any answer. */
+const spoken = () => useAnnouncerStore().messages.map((message) => message.text)
 /** A fact of the page by the path of its setting, inside a panel. */
 const fact = (panel: DOMWrapper<Element>, path: string) => panel.find(`[data-setting="${path}"]`)
 const factValue = (panel: DOMWrapper<Element>, path: string) =>
@@ -816,7 +819,9 @@ describe('what the application says in place of a result', () => {
     await drop(host)
 
     expect(notice(host).attributes('data-kind')).toBe('failed')
-    expect(notice(host).attributes('role')).toBe('status')
+    // The notice comes into the page with its text, so it is no live region: the page says the answer itself.
+    expect(notice(host).element.closest('[aria-live], [role="status"], [role="log"], [role="alert"]')).toBeNull()
+    expect(spoken()).toEqual(['That did not work. LooneyCAD cannot be reached.'])
     expect(scene(host).attributes('data-phase')).toBe('idle')
     expect(host.find('[data-test="verdict-empty"]').exists()).toBe(true)
     expect(dropRows(host)).toHaveLength(0)
@@ -866,7 +871,19 @@ describe('what the application says in place of a result', () => {
 
     expect(notice(host).attributes('data-kind')).toBe('refused')
     expect(notice(host).text()).toContain('The ledge is closed for repainting.')
+    expect(spoken()).toEqual(['The configuration says no. The ledge is closed for repainting.'])
     expect(scene(host).attributes('data-phase')).toBe('idle')
+  })
+
+  it('leaves a drop that was done to the verdict under the scene, which is a region of its own', async () => {
+    const { host } = await openCad()
+
+    await drop(host)
+
+    expect(host.find('[data-test="verdict-text"]').exists()).toBe(true)
+    expect(verdict(host).find('[role="status"]').exists()).toBe(true)
+    // Said once, by the verdict: the region of the layout stays silent.
+    expect(spoken()).toEqual([])
   })
 
   it('takes the verdict of the drop before off the page when the next one fails', async () => {

@@ -9,7 +9,7 @@ import { useAnnouncerStore } from '@/stores/announcer'
 import { useScenariosStore } from '@/stores/scenarios'
 import { useSessionStore } from '@/stores/session'
 import { appCards } from '@/utils/apps'
-import { accountStepFor } from '@/utils/wizard'
+import { accountStepFor, exhibitionStepFor } from '@/utils/wizard'
 import {
   describeProblem,
   formatCountdown,
@@ -91,9 +91,9 @@ export function useScenarioPlayer(scenarioId: MaybeRefOrGetter<string | undefine
   let problemPhase: PlayerPhase | undefined
 
   const waitSeconds = computed(() => {
-    // Read with every tick: the wait of the stage is no ref.
+    // Read with every tick: the wait of the stage is no ref. A limit of one scenario closes that scenario only.
     void tick.value
-    return stage.startWaitSeconds()
+    return stage.startWaitSeconds(scenario.value?.id)
   })
 
   /** The sign-in still boots, or the account and the exhibition of a signed-in person are still being read. */
@@ -117,6 +117,14 @@ export function useScenarioPlayer(scenarioId: MaybeRefOrGetter<string | undefine
       waitSeconds: waitSeconds.value,
       starting: starting.value,
     }),
+  )
+
+  /**
+   * What the visitor lacks while Start only leads to the wizard: the account of somebody who is signed out, or the
+   * membership of somebody who is signed in. The step of the wizard and the hint beside Start follow it.
+   */
+  const needs = computed<'account' | 'membership' | undefined>(() =>
+    view.value.needsAccount ? (session.isSignedIn ? 'membership' : 'account') : undefined,
   )
 
   /** The scenario that another run plays, as the catalog names it; its id when the catalog does not know it. */
@@ -144,9 +152,12 @@ export function useScenarioPlayer(scenarioId: MaybeRefOrGetter<string | undefine
     return left === undefined ? undefined : formatCountdown(left)
   })
 
-  /** The applications that have not answered yet, by name; and those that will not without another try. */
+  /**
+   * The applications that have not answered yet since the player watches them, by name; and those that will not
+   * without another try. An application that answered an earlier page may sleep again, so that does not count.
+   */
   const waking = computed(() =>
-    effects.feeds.feeds.value.filter((feed) => !feed.ready.value).map((feed) => appCards[feed.app].title),
+    effects.feeds.feeds.value.filter((feed) => !feed.fresh.value).map((feed) => appCards[feed.app].title),
   )
   const unreachable = computed(() =>
     effects.feeds.feeds.value.filter((feed) => ['unreachable', 'failed'].includes(feed.phase.value)),
@@ -161,8 +172,9 @@ export function useScenarioPlayer(scenarioId: MaybeRefOrGetter<string | undefine
   })
 
   /**
-   * Start: sends the visitor without an account to the wizard's account step, with this page as the way back;
-   * otherwise starts the run. True when a run started.
+   * Start: sends the visitor who may not start to the wizard, with this page as the way back: signed out to the
+   * account step, signed in to the exhibition step, where the join is. Otherwise it starts the run. True when a run
+   * started.
    */
   async function start(): Promise<boolean> {
     const current = scenario.value
@@ -170,8 +182,9 @@ export function useScenarioPlayer(scenarioId: MaybeRefOrGetter<string | undefine
       return false
     }
 
-    if (view.value.needsAccount) {
-      await router.push(accountStepFor(route.fullPath))
+    if (needs.value !== undefined) {
+      const step = needs.value === 'membership' ? exhibitionStepFor : accountStepFor
+      await router.push(step(route.fullPath))
       return false
     }
 
@@ -296,6 +309,7 @@ export function useScenarioPlayer(scenarioId: MaybeRefOrGetter<string | undefine
     run,
     effects,
     view,
+    needs,
     arrivedAtRun,
     otherScenario,
     holdLeft,

@@ -226,7 +226,11 @@ test('gif-freeze freezes the GIFs of #doomsday-device-ux only', async ({ page })
   expect(await page.evaluate(() => window.exhibitionMock!.startRunAsOther('gif-freeze'))).toBe(true)
 
   await expect(gifs(page).locator('[data-test="gif-gate"]')).toHaveText('Frozen', afterAPoll)
-  await expect(gifs(page).locator('[data-test="gif-standing"]')).toHaveText('1 of 0 today')
+  // One quota on the panel, in words: the answer of the earlier GIF, which quoted the quota of ten, went with it.
+  await expect(gifs(page).locator('[data-test="gif-standing"]')).toHaveText('No GIFs today')
+  await expect(gifs(page).locator('[data-test="gif-before-freeze"]')).toHaveText('You posted 1 before the freeze.')
+  await expect(gifs(page).locator('[data-test="gif-result"]')).toHaveCount(0)
+  await expect(gifs(page)).not.toContainText('of 10 today')
   const quota = setting(gifs(page), 'gifs.quotaPerDay')
   await expect(quota.locator('[data-test="setting-value"]')).toHaveText('0')
   await expect(quota.locator('[data-test="mark"]')).toHaveText('changed, was 10')
@@ -238,6 +242,10 @@ test('gif-freeze freezes the GIFs of #doomsday-device-ux only', async ({ page })
   await expect(notice(gifs(page))).toHaveAttribute('data-kind', 'refused')
   await expect(notice(gifs(page))).toContainText(
     'The GIF quota of this channel is 0 a day. No GIFs until the doomsday device ships.',
+  )
+  // A screen reader hears the refusal in the live region of the layout, which was in the page before the answer.
+  await expect(page.locator('[data-test="change-announcer"]')).toContainText(
+    'The configuration says no. The GIF quota of this channel is 0 a day. No GIFs until the doomsday device ships.',
   )
 
   // Nothing that the other channel inherits has changed: it posts on.

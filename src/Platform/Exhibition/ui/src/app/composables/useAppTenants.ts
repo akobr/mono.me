@@ -24,7 +24,11 @@ export interface AppFeeds {
   feeds: ComputedRef<AppFeed[]>
   /** The feed of an application of the list, or undefined for one that is not on it. */
   of(app: AppName): AppFeed | undefined
-  /** True once every application of the list answered GET /api/tenants: the gate of Start. False for no list. */
+  /**
+   * True once every application of the list answered GET /api/tenants since it was last watched or resumed: the gate
+   * of Start. An answer of an earlier visit does not count, because the application may sleep again. False for no
+   * list.
+   */
   allReady: ComputedRef<boolean>
 }
 
@@ -67,6 +71,6 @@ export function useAppFeeds(apps: MaybeRefOrGetter<readonly AppName[]>): AppFeed
   return {
     feeds,
     of: (app) => (names.value.includes(app) ? store.feed(app) : undefined),
-    allReady: computed(() => feeds.value.length > 0 && feeds.value.every((feed) => feed.ready.value)),
+    allReady: computed(() => feeds.value.length > 0 && feeds.value.every((feed) => feed.fresh.value)),
   }
 }
