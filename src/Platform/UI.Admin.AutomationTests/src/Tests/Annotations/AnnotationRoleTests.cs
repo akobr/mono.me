@@ -23,10 +23,12 @@ public sealed partial class AnnotationRoleTests : PlatformTest
     public async Task AnnotationAccess_Reader_HasNoCreateActions()
     {
         var annotations = new AnnotationsPage(App, Routes);
+        await Step(1, "Open the Annotations page");
         await annotations.OpenAsync();
         await Expect(annotations.Filter).ToBeVisibleAsync();
         await annotations.ExpectNoCreateActionsAsync();
 
+        await Step(2, "Open the Annotations page of an empty view");
         var empty = new AnnotationsPage(App, Routes with { View = PlatformData.ViewName() });
         await empty.OpenAsync();
         await Expect(empty.EmptyState).ToBeVisibleAsync();
@@ -50,6 +52,7 @@ public sealed partial class AnnotationRoleTests : PlatformTest
         var detail = new AnnotationDetail(App, Routes);
         var form = new AnnotationForm(App);
         var newAnnotation = new NewAnnotationDialog(App);
+        await Step(1, "Open the Annotations page");
         await annotations.OpenAsync();
 
         if (App.IsPhone)
@@ -62,12 +65,14 @@ public sealed partial class AnnotationRoleTests : PlatformTest
             await Expect(newAnnotation.NewButton).ToBeVisibleAsync();
         }
 
+        await Step(2, "Bulk create a new subject");
         var bulkCreate = await annotations.OpenBulkCreateAsync();
         await bulkCreate.EnterKeysAsync(key);
         await bulkCreate.CreateAsync(1);
         await Expect(bulkCreate.Result).ToHaveTextAsync("Created 1 annotation.");
         await bulkCreate.CloseAsync();
 
+        await Step(3, "Filter by the key, select its row and clear the selection");
         await annotations.FilterAsync($"key:{key}");
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
         if (Page.ViewportSize is not { Width: < AnnotationsPage.GridWidth })
@@ -75,15 +80,19 @@ public sealed partial class AnnotationRoleTests : PlatformTest
             await annotations.RowCheckbox(key).ClickAsync();
             await Expect(annotations.BulkBar.SelectedCount).ToHaveTextAsync("1 selected");
             await annotations.BulkBar.ClearSelectionButton.ClickAsync();
+            await Because("the \"Bulk actions\" toolbar is gone");
             await Expect(annotations.BulkBar.Root).ToHaveCountAsync(0);
         }
 
+        await Step(4, "Open the subject, fill \"Title\" and click \"Save\"");
         await annotations.OpenAnnotationFromListAsync(key);
         await Expect(detail.Identity).ToHaveTextAsync(key);
+        await Because("no \"Read-only\" badge is shown");
         await Expect(form.ReadOnlyBadge).ToHaveCountAsync(0);
         await form.Title.FillAsync(title);
         await form.ClickSaveAsync();
 
+        await Step(5, "Choose \"Delete\" in \"More actions\" and confirm");
         await detail.DeleteAsync(key);
         await Expect(annotations.Item(key)).ToHaveCountAsync(0);
         await Expect(annotations.NoMatchingAnnotations).ToBeVisibleAsync();
@@ -103,19 +112,26 @@ public sealed partial class AnnotationRoleTests : PlatformTest
         var detail = new AnnotationDetail(App, Routes);
         var form = new AnnotationForm(App);
         var grid = Page.ViewportSize is not { Width: < AnnotationsPage.GridWidth };
+        await Step(1, "Open the Annotations page");
         await annotations.OpenAsync();
         await Expect(grid ? annotations.AnnotationGrid : annotations.AnnotationList).ToBeVisibleAsync();
         await Expect(annotations.AnnotationRows.First).ToBeVisibleAsync();
         await Expect(annotations.EmptyState).ToHaveCountAsync(0);
 
+        await Step(2, "On a desktop, check the first row's checkbox");
         var first = annotations.AnnotationRows.First;
         if (grid)
         {
             var checkbox = first.GetByRole(AriaRole.Checkbox);
             await checkbox.ClickAsync();
             await Expect(checkbox).ToBeCheckedAsync();
+            await Because("no \"Bulk actions\" toolbar is shown");
             await Expect(annotations.BulkBar.Root).ToHaveCountAsync(0);
+        }
 
+        await Step(3, "Open the first annotation of the list");
+        if (grid)
+        {
             // The pinned columns lead: select, Type, Name.
             await first.GetByRole(AriaRole.Gridcell).Nth(2).ClickAsync();
         }
@@ -135,17 +151,20 @@ public sealed partial class AnnotationRoleTests : PlatformTest
         await Expect(form.RevertButton).ToHaveCountAsync(0);
         await Expect(form.AddValueButton).ToHaveCountAsync(0);
 
+        await Step(4, "Click \"JSON\"");
         await form.SelectModeAsync("JSON");
         await App.ExpectQueryAsync("format", "json");
         await Expect(form.Document.Content).Not.ToBeEditableAsync();
         await Expect(form.ReadOnlyBadge).ToBeVisibleAsync();
 
+        await Step(5, "Click \"More actions\"");
         await detail.MoreActionsButton.ClickAsync();
         foreach (var item in new[] { "Show in graph", "Copy link", "Copy key" })
         {
             await Expect(detail.MenuItem(item)).ToBeVisibleAsync();
         }
 
+        await Because("the menu has no \"Delete\"");
         await Expect(detail.MenuItem("Delete")).ToHaveCountAsync(0);
     }
 
