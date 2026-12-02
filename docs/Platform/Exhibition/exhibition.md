@@ -893,7 +893,7 @@ The workflow `Platform.Exhibition.yml` runs the same on a pull request and on a 
 - **A screen reader.** The live region, the titles of the pages and the focus after a change of page are checked in the page and by tests. No page was tried with a screen reader.
 - **The cost of a read.** The emulator charges a flat request unit, so the request units of a resolved read are not measured.
 - **The restore at a graceful stop** ran only in the tests; the local run killed the Director. A write that fails for a moment while the API is up was not tried against the API either.
-- **Linux and the containers.** The tests ran on Windows. The image of `crm` was built once and not run; the others were not built.
+- **The containers.** The tests ran on Windows and, in the first run of the workflow on a pull request, on Linux. The image of `crm` was built once and not run; the others were not built.
 - **The workflow and the deployment.** `Platform.Exhibition.yml` never ran on GitHub, and nothing was deployed. The runbook lists what its first runs must prove ([What is not verified yet](../Deployment/runbook-exhibition.md#what-is-not-verified-yet)).
 - **The ingress.** That a forged `X-Forwarded-For` moves no caller to another bucket, and that two callers have two buckets, holds only behind the Container Apps ingress. The acceptance checks of the runbook try both.
 

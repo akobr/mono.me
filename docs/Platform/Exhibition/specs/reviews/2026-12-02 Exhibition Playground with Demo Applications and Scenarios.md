@@ -113,6 +113,7 @@ As planned: `exhibition.bicep` with `parameters/prod.exhibition.bicepparam`, fiv
 | The production build behind its real CSP | No violation, no request to a third party, no trace of the mock |
 | `az bicep build` of the three entry points, `build-params` of the three parameter files | No error, no warning |
 | PSScriptAnalyzer on the scripts | No error; two warnings of the kind the model script has |
+| `Platform.Exhibition.yml` on pull request 236, its first run | The three check jobs passed on Linux: the seven .NET test projects, the SPA's lint, type check, unit tests and build, and its Playwright suite in the container. `images` and `deploy` were skipped, as planned |
 | The services against a real local platform | Passed: below |
 
 **The in-memory stage.** `ExhibitStage` loads the files of `exhibit` and resolves with the platform's own merge and binding code; only the walk over the ancestors is written again. It equals the two resolved documents printed in the data set's spec, and its effective documents equal two documents read from the production exhibition (three read-only calls through the 2S MCP server; the documents are committed as recordings). Every scenario is played on it by the tests of the Director and of each application.
@@ -178,9 +179,9 @@ One pull request, as planned. Every subject ends with `(424-361)`.
 
 ## Not verified
 
-- Anything in Azure: the templates against a subscription, the images, the workflow (it has never run), the Static Web App, the ingress and its `X-Forwarded-For`.
+- Anything in Azure: the templates against a subscription, the images and the deployment job of the workflow (only its checks have run), the Static Web App, the ingress and its `X-Forwarded-For`.
 - Federated credentials, a visitor's real token, a real sign-in or join from the SPA, and the SPA against real services. The run against a real platform used API keys and the Director's open mode.
-- Linux: every test ran on Windows.
+- Linux beyond the workflow's checks: the run against a real platform was on Windows.
 - A screen reader, and browsers other than Chromium.
 - Request units: the emulator that was used charges none.
 - The restore at a graceful stop of the Director; only a kill was tried.
