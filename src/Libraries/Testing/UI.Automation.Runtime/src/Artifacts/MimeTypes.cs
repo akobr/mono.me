@@ -14,6 +14,8 @@ internal static class MimeTypes
             ".json" or ".jsonl" => "application/json",
             ".html" or ".htm" => "text/html",
             ".har" => "application/json",
+            ".vtt" => "text/vtt",
+            ".srt" => "application/x-subrip",
             _ => "application/octet-stream",
         };
     }
