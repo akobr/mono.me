@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import type { NavigationMenuItem } from '@nuxt/ui'
 import { useSessionStore } from '@/stores/session'
 import { sessionTexts, wizardLocation } from '@/utils/wizard'
@@ -21,10 +22,36 @@ const links = computed<NavigationMenuItem[]>(() => [
 ])
 
 const accountStep = wizardLocation('account')
+
+// The menu of a phone closes when a link of it led somewhere. A dialog then gives the focus back to the button that
+// opened it, which would take it away from what the visitor just went to: the router moves the focus to a new page
+// (router/page-title.ts), and the menu holds it meanwhile. So after a link the focus goes to the page, and to the
+// button otherwise (Escape, the close button).
+const route = useRoute()
+const menuOpen = ref(false)
+let openedAt: string | undefined
+
+watch(menuOpen, (open) => {
+  if (open) {
+    openedAt = route.fullPath
+  }
+})
+
+function focusAfterMenu(event: Event): void {
+  if (route.fullPath !== openedAt) {
+    event.preventDefault()
+    document.getElementById('main')?.focus({ preventScroll: true })
+  }
+}
 </script>
 
 <template>
-  <UHeader to="/" title="2S Exhibition">
+  <UHeader
+    v-model:open="menuOpen"
+    to="/"
+    title="2S Exhibition"
+    :menu="{ content: { onCloseAutoFocus: focusAfterMenu } }"
+  >
     <template #title>
       <img src="@/assets/images/42logo-128.png" alt="" class="size-7 shrink-0" />
       <span class="truncate">2S Exhibition</span>

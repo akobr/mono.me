@@ -4,7 +4,7 @@ import type { ActResult } from '@/composables/useAppPage'
 import type { ValueMarks } from '@/utils/changes'
 import { gifGate, gifLabel, type GifGate } from './social-logic'
 import { socialActions, type GifResult, type SocialSettings, type SocialState } from './social-schemas'
-import { socialTexts } from './social-texts'
+import { gifStanding, socialTexts } from './social-texts'
 
 /**
  * The GIFs of a channel: the workspace's favorites as drawn stickers, each a button, and the channel's quota of the
@@ -48,9 +48,13 @@ const favourites = computed(() => gifs.value?.favourites ?? [])
 const gate = computed(() => gifGate(gifs.value, props.state.gifsToday))
 const quota = computed(() => gifs.value?.quotaPerDay)
 
-const standing = computed(() =>
-  quota.value === undefined ? texts.noQuota(gate.value.posted) : texts.today(gate.value.posted, quota.value),
-)
+const standing = computed(() => {
+  // A frozen channel has no quota to count against: it says so in words, not as "2 of 0 today".
+  if (gate.value.kind === 'frozen') {
+    return texts.frozenToday
+  }
+  return quota.value === undefined ? texts.noQuota(gate.value.posted) : texts.today(gate.value.posted, quota.value)
+})
 
 const pips = computed(() =>
   quota.value !== undefined && quota.value > 0 && quota.value <= mostPips
@@ -101,21 +105,7 @@ function post(gif: string): void {
 const done = computed(() => (props.result?.kind === 'done' ? props.result.result : undefined))
 
 /** Where the application says the visitor stands after the last GIF. */
-const answer = computed(() => {
-  const result = done.value
-  if (result === undefined) {
-    return undefined
-  }
-
-  return [
-    result.rating ? texts.rated(result.rating) : undefined,
-    result.quotaPerDay !== undefined && result.remaining !== undefined
-      ? texts.standing(result.postedToday, result.quotaPerDay, result.remaining)
-      : texts.standingNoQuota(result.postedToday),
-  ]
-    .filter((sentence) => sentence !== undefined)
-    .join(' ')
-})
+const answer = computed(() => (done.value === undefined ? undefined : gifStanding(done.value)))
 </script>
 
 <template>
@@ -139,6 +129,12 @@ const answer = computed(() => {
         <span v-if="gate.kind === 'open'" class="text-sm text-muted" data-test="gif-left">{{
           texts.left(gate.left)
         }}</span>
+        <span
+          v-else-if="gate.kind === 'frozen' && gate.posted > 0"
+          class="text-sm text-muted"
+          data-test="gif-before-freeze"
+          >{{ texts.beforeFreeze(gate.posted) }}</span
+        >
       </p>
       <div v-if="pips.length > 0" class="mt-2 flex flex-wrap gap-1" aria-hidden="true" data-test="gif-pips">
         <span
@@ -220,10 +216,10 @@ const answer = computed(() => {
       <SocialSetting path="gifs.rating" :marks="marks">{{ gifs?.rating ?? socialTexts.notSet }}</SocialSetting>
     </p>
 
-    <!-- The application's answer: the GIF it posted and where the quota stands, or why it did not. -->
+    <!-- The application's answer: the GIF it posted and where the quota stands, or why it did not. The page says
+         it to a screen reader (SocialApp): a block that comes with its text is no live region. -->
     <div
       v-if="done"
-      role="status"
       class="mt-3 flex items-center gap-3 rounded-lg bg-elevated/60 p-3 ring-1 ring-default"
       data-test="gif-result"
       :data-gif="done.gif"

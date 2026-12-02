@@ -488,7 +488,12 @@ describe('the channel', () => {
     expect(host.find('[data-test="post-result"]').text()).toBe(
       'Posted in #doomsday-device-ux. The profanity filter masked a word of it. The channel reacted with 🦂.',
     )
-    expect(host.find('[data-test="post-result"]').attributes('role')).toBe('status')
+    // The line comes into the page with its text: it is no live region, the page says the answer (SocialApp).
+    expect(
+      host
+        .find('[data-test="post-result"]')
+        .element.closest('[aria-live], [role="status"], [role="log"], [role="alert"]'),
+    ).toBeNull()
     expect(host.find('[data-test="act-notice"]').exists()).toBe(false)
   })
 
@@ -502,7 +507,7 @@ describe('the channel', () => {
     const notice = host.find('[data-test="channel-composer"] [data-test="act-notice"]')
 
     expect(notice.attributes('data-kind')).toBe('refused')
-    expect(notice.attributes('role')).toBe('status')
+    expect(notice.element.closest('[aria-live], [role="status"], [role="log"], [role="alert"]')).toBeNull()
     expect(notice.text()).toContain('The configuration says no')
     expect(notice.text()).toContain('A channel is no place for a monologue.')
     expect(host.find('[data-test="post-result"]').exists()).toBe(false)
@@ -654,7 +659,9 @@ describe('the GIFs', () => {
 
     expect(panel(host).attributes('data-gate')).toBe('frozen')
     expect(host.find('[data-test="gif-gate"]').text()).toBe('Frozen')
-    expect(host.find('[data-test="gif-standing"]').text()).toBe('0 of 0 today')
+    // A quota of zero has nothing to count against: no "0 of 0 today".
+    expect(host.find('[data-test="gif-standing"]').text()).toBe('No GIFs today')
+    expect(host.find('[data-test="gif-before-freeze"]').exists()).toBe(false)
     expect(host.find('[data-test="gif-left"]').exists()).toBe(false)
     expect(host.find('[data-test="gif-hint"]').text()).toBe(
       'The quota of this channel is 0 a day, so ScorpioSlack refuses every GIF. Press one and hear it from the application.',
@@ -667,6 +674,15 @@ describe('the GIFs', () => {
     expect(buttons.every((button) => button.find('[data-test="gif-frozen"]').text() === 'frozen')).toBe(true)
     expect(buttons.every((button) => button.find('svg').attributes('data-frozen') === 'true')).toBe(true)
     expect(host.find('[data-test="gifs-empty"]').exists()).toBe(false)
+  })
+
+  it('says what the visitor posted before the freeze, in words', async () => {
+    const settings = withGifs({ quotaPerDay: 0 })
+    const host = await show(SocialGifs, props({ settings, state: { ...quiet, gifsToday: 2 } }))
+
+    expect(host.find('[data-test="gif-standing"]').text()).toBe('No GIFs today')
+    expect(host.find('[data-test="gif-before-freeze"]').text()).toBe('You posted 2 before the freeze.')
+    expect(host.find('[data-test="gif-quota"]').text()).not.toContain('of 0')
   })
 
   it('is used up once the session reached the quota', async () => {
@@ -736,7 +752,7 @@ describe('the GIFs', () => {
     const host = await show(SocialGifs, props({ state: { ...quiet, gifsToday: 3 }, result }))
     const posted = host.find('[data-test="gif-result"]')
 
-    expect(posted.attributes('role')).toBe('status')
+    expect(posted.element.closest('[aria-live], [role="status"], [role="log"], [role="alert"]')).toBeNull()
     expect(posted.attributes('data-gif')).toBe('volcano-high-five')
     expect(posted.find('svg[data-sticker]').attributes('data-sticker')).toBe('volcano-high-five')
     expect(posted.text()).toContain('Posted: Volcano high five.')
@@ -877,7 +893,11 @@ describe('the poll', () => {
     const host = await show(SocialPoll, props({ result }))
 
     expect(host.find('[data-test="poll-result"]').text()).toBe('Vote changed. Nobody at Globex will ask why.')
-    expect(host.find('[data-test="poll-result"]').attributes('role')).toBe('status')
+    expect(
+      host
+        .find('[data-test="poll-result"]')
+        .element.closest('[aria-live], [role="status"], [role="log"], [role="alert"]'),
+    ).toBeNull()
   })
 
   it('says that a poll is closed, and still lets the visitor hear it from the application', async () => {

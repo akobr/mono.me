@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { directorBackend, directorClient } from '@/api/director'
-import type { RunView, StageView } from '@/api/director-schemas'
+import { directorErrorCodes, type RunView, type StageView } from '@/api/director-schemas'
 import { asBackendError, type BackendError } from '@/api/errors'
 import { useActivityStore } from '@/stores/activity'
 import { createServerClock, steadyNow } from '@/utils/server-clock'
@@ -49,6 +49,11 @@ export const useStageStore = defineStore('stage', () => {
   const watchers = ref(0)
   /** Until when Start is closed after a 429, on the page's steady clock; `startWaitSeconds()` reads it. */
   const startBlockedUntil = ref<number>()
+  /**
+   * The same for one scenario, by its id: the Director counts the starts of each scenario per day (429
+   * ScenarioLimit), and its sentence sends the visitor to the others, so that wait closes Start for its scenario only.
+   */
+  const scenarioBlockedUntil = shallowRef<ReadonlyMap<string, number>>(new Map())
 
   let timer: ReturnType<typeof setTimeout> | undefined
   let inFlight = false
@@ -200,6 +205,7 @@ export const useStageStore = defineStore('stage', () => {
       const started = await client.startRun(scenarioId)
       setOwnRun(started.id)
       startBlockedUntil.value = undefined
+      blockScenario(scenarioId, undefined)
       stage.value = {
         state: 'Busy',
         live: true,
@@ -215,10 +221,27 @@ export const useStageStore = defineStore('stage', () => {
         take(failed.stage as StageView)
       }
       if (failed.status === 429 && failed.retryAfterSeconds !== undefined) {
-        startBlockedUntil.value = steadyNow() + failed.retryAfterSeconds * 1000
+        const until = steadyNow() + failed.retryAfterSeconds * 1000
+        // Every other limit is about the stage or the visitor, so it closes every Start.
+        if (failed.code === directorErrorCodes.scenarioLimit) {
+          blockScenario(scenarioId, until)
+        } else {
+          startBlockedUntil.value = until
+        }
       }
       throw failed
     }
+  }
+
+  /** Closes Start of one scenario until then, or opens it again. The map is replaced, so its readers run again. */
+  function blockScenario(scenarioId: string, until: number | undefined): void {
+    const next = new Map(scenarioBlockedUntil.value)
+    if (until === undefined) {
+      next.delete(scenarioId)
+    } else {
+      next.set(scenarioId, until)
+    }
+    scenarioBlockedUntil.value = next
   }
 
   /** POST /api/runs/{id}/restore: puts this tab's own run back before its hold ends. Throws a BackendError. */
@@ -246,10 +269,14 @@ export const useStageStore = defineStore('stage', () => {
   /** The Director's time now in milliseconds, kept between its answers; undefined before the first one. */
   const serverNow = (): number | undefined => clock.now()
 
-  /** The seconds until Start opens again after a 429; 0 when it is open. Read it with a tick: it is no ref. */
-  function startWaitSeconds(): number {
-    const until = startBlockedUntil.value
-    return until === undefined ? 0 : Math.max(0, Math.ceil((until - steadyNow()) / 1000))
+  /**
+   * The seconds until Start opens again after a 429; 0 when it is open. With a scenario it is the longer of the wait
+   * of the stage and the scenario's own; without one, the wait of the stage. Read it with a tick: it is no ref.
+   */
+  function startWaitSeconds(scenarioId?: string): number {
+    const own = scenarioId === undefined ? undefined : scenarioBlockedUntil.value.get(scenarioId)
+    const until = Math.max(startBlockedUntil.value ?? 0, own ?? 0)
+    return until === 0 ? 0 : Math.max(0, Math.ceil((until - steadyNow()) / 1000))
   }
 
   return {
@@ -260,6 +287,7 @@ export const useStageStore = defineStore('stage', () => {
     ownRunId,
     watchers,
     startBlockedUntil,
+    scenarioBlockedUntil,
     polling,
     live,
     run,

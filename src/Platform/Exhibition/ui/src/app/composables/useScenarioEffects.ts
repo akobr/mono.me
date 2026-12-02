@@ -1,6 +1,7 @@
 import { computed, reactive, toValue, watch, type ComputedRef, type MaybeRefOrGetter } from 'vue'
 import type { TenantView } from '@/api/app-schemas'
 import type { RunView, Scenario, ScenarioEffect } from '@/api/director-schemas'
+import { useActivityStore } from '@/stores/activity'
 import { useStageStore } from '@/stores/stage'
 import type { AppName } from '@/utils/apps'
 import { effectMark, effectState, type EffectEvaluation, type EffectMark } from '@/utils/effects'
@@ -56,7 +57,7 @@ export interface ScenarioEffects {
  *
  * The marks come from each tenant's current view and the run, never from having seen a change. The one thing that is
  * remembered is the moment a waiting card turned to noticed, for "Noticed after 4 s"; a visitor who arrives later
- * reads "Noticed".
+ * reads "Noticed", and so does one whose tab did not look meanwhile (hidden, or paused).
  *
  *   const effects = useScenarioEffects(() => scenario.value, () => stage.runById(followedId.value))
  *   <TenantEffectCard v-for="card in group.cards" :key="card.id" :app="card.app" :tenant-key="card.tenantKey"
@@ -68,6 +69,7 @@ export function useScenarioEffects(
   run: MaybeRefOrGetter<RunView | undefined>,
 ): ScenarioEffects {
   const stage = useStageStore()
+  const activity = useActivityStore()
   const tick = useTick()
 
   const steps = computed(() => toValue(scenario)?.steps ?? [])
@@ -116,6 +118,18 @@ export function useScenarioEffects(
 
   const directorNow = (): number => stage.serverNow() ?? Date.now()
 
+  // Nothing is asked while the tab is hidden or the updates are paused. What was waiting before may have changed
+  // at any moment since, so the first answer after the return is no moment to count from: the card reads "Noticed",
+  // without a time, as for a visitor who arrived late. A card that still waits then is seen waiting again.
+  watch(
+    () => activity.active,
+    (active) => {
+      if (!active) {
+        seenWaiting.clear()
+      }
+    },
+  )
+
   watch(
     [views, () => toValue(run)?.id],
     ([groups, runId]) => {
@@ -131,8 +145,10 @@ export function useScenarioEffects(
 
         if (card.evaluation.state !== 'applied') {
           seenWaiting.add(key)
-        } else if (seenWaiting.has(key) && !noticedAt.has(key) && stepDoneAt(card.stepId) !== undefined) {
-          // Only a change that was seen to happen has a time. A card that was found applied has none.
+        } else if (seenWaiting.has(key) && !noticedAt.has(key)) {
+          // Only a change that was seen to happen has a time. A card that was found applied has none. The time is
+          // taken when the application shows the change, also when the stage has not said yet that the step is done:
+          // the mark waits for the stage, the moment does not.
           noticedAt.set(key, directorNow())
         }
       }

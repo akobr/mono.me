@@ -9,7 +9,10 @@ export function safeReturnTo(value: unknown, origin: string = location.origin): 
 
   try {
     const url = new URL(value, origin)
-    return url.origin === origin ? `${url.pathname}${url.search}${url.hash}` : undefined
+    // The parser drops a dot segment, so "/.//host" passes the checks above and comes out as "//host": the answer
+    // is checked too, not only what was typed.
+    const path = `${url.pathname}${url.search}${url.hash}`
+    return url.origin === origin && !path.startsWith('//') ? path : undefined
   } catch {
     return undefined
   }

@@ -76,7 +76,10 @@ export interface PlayerView {
   other: RunView | undefined
   /** Why Start is closed; undefined while it is open. */
   blocked: StartBlock | undefined
-  /** Start is open, but the visitor has no account or no membership: it leads to the wizard's account step. */
+  /**
+   * Start is open, but the visitor has no account or no membership: it leads to the wizard, to the account step or,
+   * for somebody who is signed in, to the exhibition step.
+   */
   needsAccount: boolean
   /** Put it back is offered: the visitor's own run, while it holds. */
   canPutBack: boolean

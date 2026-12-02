@@ -323,6 +323,43 @@ describe('a run of the visitor', () => {
     expect(stage.startBlockedUntil).toBeUndefined()
   })
 
+  it('closes Start of one scenario only when that scenario had its share of the day', async () => {
+    await signIn()
+    const stage = await watched()
+    backend.post(`${director}/api/runs`, () =>
+      problem(429, 'ScenarioLimit', 'This scenario has had its share of today. The others are still fresh.', {
+        retryAfterSeconds: 30_000,
+      }),
+    )
+
+    const failure = (await stage.start('kaboom').catch((error: unknown) => error)) as BackendError
+
+    expect(failure).toMatchObject({ status: 429, code: 'ScenarioLimit', retryAfterSeconds: 30_000 })
+    expect(stage.startWaitSeconds('kaboom')).toBe(30_000)
+    // The others are still fresh, and so is the stage.
+    expect(stage.startWaitSeconds('slow-skates')).toBe(0)
+    expect(stage.startWaitSeconds()).toBe(0)
+    expect(stage.startBlockedUntil).toBeUndefined()
+
+    // A limit of the visitor closes every Start; a scenario waits for the longer of the two.
+    backend.post(`${director}/api/runs`, () =>
+      problem(429, 'TooSoon', 'The stage needs a breath between two runs.', { retryAfterSeconds: 20 }),
+    )
+    await stage.start('slow-skates').catch(() => undefined)
+    expect(stage.startWaitSeconds('slow-skates')).toBe(20)
+    expect(stage.startWaitSeconds('gif-freeze')).toBe(20)
+    expect(stage.startWaitSeconds('kaboom')).toBe(30_000)
+
+    await advance(20_000)
+    expect(stage.startWaitSeconds('slow-skates')).toBe(0)
+    expect(stage.startWaitSeconds('kaboom')).toBe(29_980)
+
+    // A start of another scenario that works leaves the scenario's own wait as it is.
+    backend.post(`${director}/api/runs`, () => json(applying(), 201))
+    await stage.start('slow-skates')
+    expect(stage.startWaitSeconds('kaboom')).toBe(29_980)
+  })
+
   it('ends a pause of the updates: a run that nobody watches helps nobody', async () => {
     await signIn()
     const stage = await watched()
@@ -403,6 +440,43 @@ describe('the catalog of scenarios', () => {
 
     await catalog.reload()
     expect(backend.count(scenariosRoute)).toBe(2)
+  })
+
+  it('reads again with every page that opens while a scenario rests, and keeps the catalog once all play', async () => {
+    const reason = 'The platform no longer lets the Director write, so nothing can be played.'
+    const resting = (rests: (id: string) => boolean) => ({
+      ...scenarios,
+      scenarios: scenarios.scenarios.map((scenario) =>
+        rests(scenario.id) ? { ...scenario, available: false, unavailable: reason } : scenario,
+      ),
+    })
+    backend.get(`${director}/api/scenarios`, () => json(resting(() => true)))
+    const catalog = useScenariosStore()
+
+    await catalog.load()
+    expect(catalog.scenarios.every((scenario) => !scenario.available)).toBe(true)
+    expect(backend.count(scenariosRoute)).toBe(1)
+
+    // The Director started again and one scenario still rests: the next page that opens sees it, and asks on.
+    backend.get(`${director}/api/scenarios`, () => json(resting((id) => id === 'kaboom')))
+    const reading = catalog.load()
+    // The old catalog stays on the page while the read runs.
+    expect(catalog.status).toBe('ready')
+    expect(catalog.scenarios).toHaveLength(10)
+    await reading
+    expect(backend.count(scenariosRoute)).toBe(2)
+    expect(catalog.byId('kaboom')!.available).toBe(false)
+    expect(catalog.byId('slow-skates')!.available).toBe(true)
+
+    backend.get(`${director}/api/scenarios`, () => json(scenarios))
+    await catalog.load()
+    expect(backend.count(scenariosRoute)).toBe(3)
+    expect(catalog.byId('kaboom')!.available).toBe(true)
+
+    // Everything plays: the catalog is kept, as before.
+    await catalog.load()
+    await catalog.load()
+    expect(backend.count(scenariosRoute)).toBe(3)
   })
 
   it('knows the first scenario, any scenario by its id, and the next one', async () => {

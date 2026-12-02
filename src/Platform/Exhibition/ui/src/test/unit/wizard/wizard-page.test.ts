@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node'
 import ScenarioStage from '@/components/scenarios/ScenarioStage.vue'
 import WizardPage from '@/pages/index.vue'
 import { useSessionStore } from '@/stores/session'
+import { exhibitionStepFor } from '@/utils/wizard'
 import { accountOf, bootSession, byText, fakeAuth, handlers, mountInApp, settle, type FakeAuth } from '../../helpers'
 
 // The wizard of spec 5.4: five steps in the query, the account and the exhibition steps in every state of the
@@ -168,6 +169,44 @@ describe('the account step', () => {
     expect(auth.signIn).toHaveBeenCalledExactlyOnceWith({ returnTo: '/?step=account&then=/scenarios/kaboom' })
     expect(host.text()).toContain('Once you are in, you go back to where you were.')
   })
+
+  it('holds both buttons while the redirect to the sign-in is on its way', async () => {
+    await visitorSession()
+    const { host } = await open('/?step=account')
+
+    await press(host, 'I have one')
+
+    expect(button(host, 'I have one').attributes('disabled')).toBeDefined()
+    expect(button(host, 'Create an account').attributes('disabled')).toBeDefined()
+  })
+
+  it.each(['I have one', 'Create an account'])(
+    'has both buttons work again when the browser shows the page again after Back from the sign-in (%s)',
+    async (pressed) => {
+      const auth = fakeAuth(null)
+      await visitorSession(auth)
+      const { host } = await open('/?step=account')
+      await press(host, pressed)
+
+      // A page that is loaded anew starts fresh by itself; this event is not that.
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }))
+      await settle()
+      expect(button(host, 'I have one').attributes('disabled')).toBeDefined()
+
+      // Back from AuthKit's page: the browser restores this one from its back/forward cache, as it was when it left.
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+      await settle()
+
+      for (const label of ['I have one', 'Create an account']) {
+        expect(button(host, label).attributes('disabled')).toBeUndefined()
+        expect(button(host, label).attributes('aria-busy')).toBeUndefined()
+      }
+
+      // And the other way in works: the visitor went back to pick it.
+      await press(host, 'Create an account')
+      expect(auth.signUp).toHaveBeenCalledWith({ returnTo: '/?step=account' })
+    },
+  )
 
   it('shows why a sign-in did not complete, as text', async () => {
     await visitorSession()
@@ -467,7 +506,29 @@ describe('a visitor who came for something else', () => {
     await bootSession()
     const signedIn = await open('/?step=account&then=/scenarios/kaboom')
     expect(signedIn.router.currentRoute.value.path).toBe('/')
-    expect(signedIn.host.text()).toContain('Once you are in, you go back to where you were.')
+    // Signed in, nothing is left to do on this step: it points to the join, which is what stands between the visitor
+    // and the way back.
+    expect(signedIn.host.find('[data-test="signed-in-next"]').text()).toBe(
+      'Next: join the exhibition. Then you go back to where you were.',
+    )
+    expect(signedIn.host.text()).not.toContain('Once you are in, you go back to where you were.')
+
+    await press(signedIn.host, 'Next')
+    expect(signedIn.router.currentRoute.value.fullPath).toBe('/?step=exhibition&then=/scenarios/kaboom')
+    expect(button(signedIn.host, 'Join the exhibition')).toBeDefined()
+  })
+
+  it('takes a signed-in visitor who was sent to the join back to the target once they joined', async () => {
+    server.use(handlers.account(404), handlers.exhibition())
+    await bootSession()
+    // Where Start of a scenario sends somebody who is signed in and no member yet.
+    const { host, router } = await open(exhibitionStepFor('/scenarios/kaboom'))
+    expect(router.currentRoute.value.fullPath).toBe('/?step=exhibition&then=/scenarios/kaboom')
+    server.use(handlers.join(accountOf()))
+
+    await press(host, 'Join the exhibition')
+
+    expect(router.currentRoute.value.fullPath).toBe('/scenarios/kaboom')
   })
 
   it('ignores a target that is not a path of this origin', async () => {

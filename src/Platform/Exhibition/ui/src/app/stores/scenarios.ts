@@ -11,8 +11,10 @@ export const directorSlowAfterMs = 2000
 
 /**
  * The catalog of scenarios (GET /api/scenarios), read once for the whole app and again on demand: `available` of a
- * scenario moves when the platform turned one of its writes down. The catalog also names the stage, from which the
- * links to the admin UI are built; they work for a visitor who is signed out, too.
+ * scenario moves when the platform turned one of its writes down, and back when the Director starts again. So a
+ * catalog in which a scenario rests is read again by every page that opens it; one in which all play is kept. The
+ * catalog also names the stage, from which the links to the admin UI are built; they work for a visitor who is
+ * signed out, too.
  */
 export const useScenariosStore = defineStore('scenarios', () => {
   const answer = shallowRef<ScenariosAnswer>()
@@ -52,9 +54,13 @@ export const useScenariosStore = defineStore('scenarios', () => {
     }
   }
 
-  /** Reads the catalog unless it is there already; calls at the same time share one read. Never throws. */
+  /**
+   * Reads the catalog unless it is there already with every scenario available; calls at the same time share one
+   * read. A scenario that rests comes back only when the Director starts again, and nothing in an open tab would
+   * tell: so each page that opens asks again while one rests. Never throws.
+   */
   function load(): Promise<void> {
-    return answer.value ? Promise.resolve() : reload()
+    return answer.value && scenarios.value.every((scenario) => scenario.available) ? Promise.resolve() : reload()
   }
 
   /** Reads the catalog again, keeping the old one while the read runs and when it fails. */

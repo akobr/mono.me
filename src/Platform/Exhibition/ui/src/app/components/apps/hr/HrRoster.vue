@@ -157,11 +157,11 @@ const text = (value: unknown) => (value === undefined ? hrTexts.notSet : formatV
           />
         </div>
 
-        <!-- What the last incident came to, in the card it happened in. -->
+        <!-- What the last incident came to, in the card it happened in. The page says it to a screen reader
+             (HrApp): a block that comes with its text is no live region. -->
         <template v-if="card.last">
           <div
             v-if="card.last.kind === 'done'"
-            role="status"
             class="mt-3 space-y-2"
             data-test="incident-result"
             :data-alert="card.last.result.alert ? 'true' : undefined"

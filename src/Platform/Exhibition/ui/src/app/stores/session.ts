@@ -320,6 +320,10 @@ export const useSessionStore = defineStore('session', () => {
    * The session ended behind the person's back: a 401 of the 2S API or of the Director that survived a refresh, or a
    * refresh that failed. The person is signed out here, with a notice, and nothing redirects: an application that
    * needs no account stays as it is.
+   *
+   * After a 401 the AuthKit client still holds the session, and a reload would sign the same person in again without
+   * a prompt, while the page says "You are signed out" and offers no Sign out. So the session is ended there too,
+   * in the background: the notice does not wait for it, and a failure of it changes nothing here.
    */
   function expire(): void {
     if (!isSignedIn.value) {
@@ -330,6 +334,7 @@ export const useSessionStore = defineStore('session', () => {
     status.value = 'signedOut'
     notice.value = 'sessionEnded'
     void runSignOutHooks()
+    void auth?.endSession().catch(() => undefined)
   }
 
   function dismissNotice(): void {

@@ -57,6 +57,12 @@ export interface AppFeed {
   readonly phase: ComputedRef<AppFeedPhase>
   /** True once GET /api/tenants answered: the application is up and has read the platform. */
   readonly ready: ComputedRef<boolean>
+  /**
+   * GET /api/tenants answered since the feed last started to be watched or resumed: the application is awake now.
+   * `ready` may stand on an answer of an earlier visit, after which the application went back to sleep; this is what
+   * the gate of Start asks.
+   */
+  readonly fresh: Readonly<Ref<boolean>>
   /** A wake-up call is on its way. */
   readonly waking: Readonly<Ref<boolean>>
   /** It has been for two seconds or longer: say that the application is waking up. */
@@ -113,6 +119,7 @@ function createAppFeed(app: AppName): AppFeed {
   const marks = shallowRef<Readonly<Record<string, ValueMarks>>>({})
   const restarted = ref<readonly string[]>([])
   const watchers = ref(0)
+  const fresh = ref(false)
 
   let timer: ReturnType<typeof setTimeout> | undefined
   let pruneTimer: ReturnType<typeof setTimeout> | undefined
@@ -254,6 +261,7 @@ function createAppFeed(app: AppName): AppFeed {
 
     compareNext = true
     answer.value = next
+    fresh.value = true
     failure.value = undefined
     clock.sync(next.now)
     endLimit()
@@ -389,6 +397,8 @@ function createAppFeed(app: AppName): AppFeed {
     const asked = ++cycle
     clearTimer()
     compareNext = false
+    // Nobody asked for a while, so the application may be asleep: the answer that is shown says nothing of now.
+    fresh.value = false
     failure.value = undefined
 
     void (async () => {
@@ -496,6 +506,7 @@ function createAppFeed(app: AppName): AppFeed {
     tenants,
     phase,
     ready,
+    fresh,
     waking,
     slow,
     failure,
