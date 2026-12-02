@@ -36,8 +36,9 @@ npm run dev:mock -- --state=member    # start as a member of the exhibition
 - **States** are who the visitor is: `signed-out` (the default), `signed-in`, `member` and `closed`. `?mock-state=<name>` in the address picks one for the tab.
 - **The admin UI is not mocked.** Its links lead nowhere.
 - **The mock's data** are the real answers of the services, written by their tests (see [The mock's fixtures](#the-mocks-fixtures)).
+- **Hooks** on `window.exhibitionMock` make what one visitor alone cannot: `startRunAsOther('kaboom')` plays a scenario as another visitor, `setHold(5)` shortens the hold, `appAsleep('crm')` lets an application wake up. [Mock mode](exhibition.md#mock-mode) lists them all.
 
-The [README of the SPA](../../../src/Platform/Exhibition/ui/README.md) has the scripts, the states and how to add a backend to the mock.
+The [README of the SPA](../../../src/Platform/Exhibition/ui/README.md) has the scripts, the states, the pages and the player, and how to add a backend to the mock.
 
 ## With the local platform: the Aspire host
 
@@ -165,7 +166,7 @@ The Director takes `STORYTELLER_ENDPOINT`, `STORYTELLER_API_KEY`, `Exhibition__C
 
 - **Open mode.** The host starts the Director with `Director:Visitors:Mode` `Open`: every caller is one and the same visitor, and no token is read. So a run needs no sign-in, anybody can put any run back, and the limits of one visitor count for all. The Director refuses the mode outside the Development environment and on a hosting platform.
 - **The limits of runs are out of the way.** With the defaults the tenth run within an hour would close **Start** for that one visitor, and the twentieth run of a scenario would close it for the day. So the host sets `Director:Limits:RunsPerVisitorPerHour`, `RunsPerScenarioPerDay` and `RunsPerDay` to 1000. The 20 seconds between two starts stay.
-- **The SPA does not know the mode.** It offers **Start** to a signed-in member only, and sends everybody else to the wizard's account step. Signed out, start a run with `curl` (below) and watch it in the SPA, as you would watch another visitor's run.
+- **The SPA does not know the mode.** It offers **Start** to a signed-in member only, and sends everybody else to the wizard: a visitor who is signed out to its account step, one who is signed in without the membership to its exhibition step, where the join is. Signed out, start a run with `curl` (below) and watch it in the SPA, as you would watch another visitor's run.
 - **Signing in for real on 5183** needs three entries in WorkOS **Staging**, in the application of the admin UI: the redirect URI `http://localhost:5183/callback`, the sign-out URI `http://localhost:5183/` and the CORS origin `http://localhost:5183`. The local API allows every origin. The sign-in is then the one of the local admin UI: the same accounts, and the join of step 2.
 - **Without the entries** stay signed out: the applications are open to everyone, and the account step says so when the sign-in is not available. `npm run dev:mock` shows the signed-in pages without a platform.
 - **The token check itself** is not exercised by the host. To try it, run the Director alone with `Director__Visitors__Mode=Token` and the `Director:Visitors` settings of [The Exhibition Playground](exhibition.md#settings-of-the-director).
@@ -284,7 +285,7 @@ In PowerShell set `$env:EXHIBITION_WRITE_FIXTURES = "1"` first, and remove it af
 | The seed of `exhibit` stops with exit `2` before it writes anything | The set has one `Standard` pair, and no vault is configured for DbCreator. Seed with `--public-pairs-only`, the view `default` too: `seed exhibit --owner user_01… --public-pairs-only`, then the same with `--view stage`. Each seed then creates 19 of the 20 pairs |
 | `sform account machine create` ends with `44` `StepUpRequired` | The API is not a Debug build, or has `Auth:StepUp:Enabled` set: it asks for a sign-in of the last 10 minutes. Sign in again and repeat the command. A Debug build of the API leaves the step-up off |
 | The log of `crm` warns about a binding that stays as text | Expected. Two values of the set stay bindings for the machines of the playground: `application.apiKeyReference` of BoomDesk and `crm.ransom.escrowPin` of LairForce CRM. The application reads such a value as nothing. One line per changed read, not per poll |
-| **Start** in the SPA leads to the wizard's account step | The SPA starts runs for a signed-in member only. Add the WorkOS staging entries, or start the run with `curl` |
+| **Start** in the SPA leads to the wizard | The SPA starts runs for a signed-in member only. Signed out, Start leads to the account step: add the WorkOS staging entries, or start the run with `curl`. Signed in without the membership, it leads to the exhibition step: join there, and the wizard returns to the scenario |
 | The account step says "Sign-in is not available right now" | The SPA cannot reach the API of `storyteller-endpoint`. The applications and the scenarios work without it |
 | A request from the SPA fails with a CORS error | The page is not `http://localhost:5183`. The services allow that origin only |
 | `exhibition-ui-sdk` or `exhibition-ui-installer` fails, and `exhibition-ui` keeps waiting | The console log of the step says why. Node 22.18 or newer must be on `PATH`. By hand, the same two steps are `npm run prepare:local` in the SDK's folder and then in the SPA's |
