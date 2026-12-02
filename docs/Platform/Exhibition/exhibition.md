@@ -621,7 +621,7 @@ The Director binds the credential of the `STORYTELLER_*` variables to the organi
 
 ## The SPA
 
-`src/Platform/Exhibition/ui/src`, the package `@42for.net/2splatform.exhibition`, on the stack and the versions of the admin UI: Vue 3.5, Vite, Vue Router (file based), Nuxt UI 4 with `primary: 'purple'` and `neutral: 'zinc'`, Pinia, TanStack Query, Zod, `@workos-inc/authkit-js`, and the TypeScript SDK as a `file:` dependency. It has no telemetry. [Its README](../../../src/Platform/Exhibition/ui/README.md) has the scripts, the session store's members and how to add a backend to the mock.
+`src/Platform/Exhibition/ui/src`, the package `@42for.net/2splatform.exhibition`, on the stack and the versions of the admin UI: Vue 3.5, Vite, Vue Router (file based), Nuxt UI 4 with `primary: 'purple'` and `neutral: 'zinc'`, Pinia, TanStack Query, Zod, `@workos-inc/authkit-js`, and the TypeScript SDK as a `file:` dependency. It has no telemetry. [Its README](../../../src/Platform/Exhibition/ui/README.md) has the scripts, the session store's members, how a page of an application is written and how to add a backend to the mock.
 
 ### Configuration
 
@@ -665,7 +665,7 @@ One build serves every environment. At its start the app reads `/app-config.json
 | `/scenarios` | The catalog and what is on stage now |
 | `/scenarios/[id]` | The player of one scenario |
 
-No route has a guard: every page is open. A header on every page links the wizard, the applications, the scenarios and the admin UI, shows who is signed in, and has **Sign out**, which returns to `/`.
+No route has a guard: every page is open. A header on every page links the wizard, the applications, the scenarios and the admin UI, shows who is signed in, and has **Sign out**, which returns to `/`. Every page has a title of its own, and a change of page moves the focus to the page ([Accessibility](#accessibility)).
 
 ### The session
 
@@ -673,7 +673,8 @@ No route has a guard: every page is open. A header on every page links the wizar
 - **States:** `loading`; `unavailable` (the API or AuthKit failed; **Retry**); `signedOut`; and `signedIn` with the account `missing` (`getAccount()` answers `404`), `notMember`, or `member` (a role on `{organization}.{project}` of `getExhibition()` in the account's `AccessMap`).
 - **`getAccount()`, `getExhibition()` and `joinExhibition()` are called only when signed in.** `joinExhibition()` answers the account, which the SPA takes.
 - **Nothing redirects by surprise.** A `401` of the SDK or of the Director, or a failed refresh, sets the session to `signedOut` with a notice. Only the buttons of the wizard start a sign-in.
-- **The return.** The `state` of a sign-in carries where the visitor was, a same-origin path through `safeReturnTo`. A sign-in that did not complete returns to the account step with the reason.
+- **A session that ended is ended at AuthKit too.** After such a `401` the AuthKit client would still hold the session, and a reload would sign the same person in again. So the SPA ends it there in the background, without leaving the page.
+- **The return.** The `state` of a sign-in carries where the visitor was, a same-origin path through `safeReturnTo`. It takes a path only: an absolute address is refused, and so is a path that the address parser would turn into `//host`. A sign-in that did not complete returns to the account step with the reason.
 - **Sign-out** goes through the WorkOS logout with `<origin>/` as its `returnTo`.
 
 ### The wizard
@@ -681,37 +682,123 @@ No route has a guard: every page is open. A header on every page links the wizar
 Five steps, in the pattern of the admin UI's onboarding: a list of numbered steps, the step in the query, the focus on the step's heading.
 
 1. **Welcome.** Fourth Wall Software, Acme Corp and Globex in three sentences, and what the next minutes hold.
-2. **An account.** **Create an account** (`signUp()`) and **I have one** (`signIn()`), with the note that a new account sets up an authenticator app.
+2. **An account.** **Create an account** (`signUp()`) and **I have one** (`signIn()`), with the note that a new account sets up an authenticator app. A visitor who comes back from AuthKit's page with the browser's Back finds both buttons working. Signed in, the step names the person and points to the next one.
 3. **The exhibition.** Signed out, it says what the exhibition is and points to step 2. Signed in, **Join the exhibition** calls `joinExhibition()`, which also creates the account. Above the button stand two facts in a sentence each, with their links: where the data is hosted, and who signs people in. Below it stands the line about the Customer License Agreement and the Data Processing Agreement. A member sees "You are in" and links to the admin UI: the exhibition and its stage. A `404` says that the exhibition is closed for now; a failed join shows **Try again**; in each case the wizard goes on.
 4. **The applications.** One card per application: what it is, who uses it, one thing to try, and how to read it.
 5. **The scenarios.** The player with the first scenario of the catalog, in place, and the way to all scenarios.
 
 - **Steps 2 and 3 can be skipped:** the applications are open to everyone.
-- **Starting a run** needs the sign-in, and the membership while the exhibition is offered. A visitor who presses **Start** without them goes to step 2 with the target (`/?step=account&then=/scenarios/{id}`) and comes back to it.
+- **Starting a run** needs the sign-in, and the membership while the exhibition is offered. A visitor who presses **Start** signed out goes to step 2 with the target (`/?step=account&then=/scenarios/{id}`). One who is signed in and lacks the membership goes to step 3 (`/?step=exhibition&then=…`), where the join is: step 2 has nothing for them to do. The spec sends both to step 2.
+- **The target** travels through the steps and the sign-in. Once the visitor may start, the wizard goes there and replaces its own address, so the browser's Back does not return to a wizard that sends them away again. Only a path of the SPA's origin counts as a target.
 - **The wording of the two facts** is in `app/utils/wizard.ts`. It repeats the admin UI's `app/utils/onboarding.ts`, and the two change together ([decisions](../Deployment/decisions.md#the-wording-about-hosting-and-sign-in-in-the-admin-ui)); a unit test of the SPA reads the admin UI's file and fails when they part.
 
 ### The applications and the scenarios
 
-`/apps/[app]` shows one application: a tenant switcher, the application itself, "what the platform says" (the `settings` as a list of paths and values, with the time since the last read), the configuration as read, and links to the admin UI. `/scenarios/[id]` and the wizard's last step share one player. Their design is sections 5.5 and 5.6 of [the spec](specs/2026-12-01%20Exhibition%20Playground%20with%20Demo%20Applications%20and%20Scenarios.md). What they rest on:
+`/apps` lists the four applications and `/apps/[app]` shows one of them. `/scenarios` is the catalog, and `/scenarios/[id]` and the wizard's last step share one player. Their design is sections 5.5 and 5.6 of [the spec](specs/2026-12-01%20Exhibition%20Playground%20with%20Demo%20Applications%20and%20Scenarios.md). The three sections after this one say what a visitor sees and can do. What all of it rests on:
 
 - **Polling.** `GET /api/tenants` of an open application every 10 seconds, and every 3 seconds while the stage is live. `GET /api/stage` every 3 seconds while a page watches the stage: the scenario pages and the wizard's last step.
 - **Pause.** The SPA stops polling when the page is hidden, when the visitor presses **Pause updates**, and after 3 minutes without a pointer, key, wheel, scroll or touch event. A banner then says that the exhibition paused, and one click resumes. A hidden page resumes by itself.
-- **Waking up.** An application is woken with `GET /` only when a page needs it. From 2 seconds without an answer the page says that the application is waking up; after 60 seconds, that it cannot be reached, with **Retry**.
+- **Waking up.** An application is woken with `GET /` only when a page needs it, and again after every pause. From 2 seconds without an answer the page says that the application is waking up; after 60 seconds, that it cannot be reached, with **Retry**.
 - **`429`.** The SPA waits `retryAfterSeconds`, says so in a banner, and returns to its interval after a good answer.
-- **A changed value** is found by comparing two polls of a tenant, path by path: objects are walked, an array is one value, a number is compared by value, and `countdown.endsAt` is left out. A changed value stays marked for ten seconds.
+- **A changed value** is found by comparing two polls of a tenant, path by path: objects are walked, an array is one value, a number is compared by value, and `countdown.endsAt` is left out. A changed value stays marked for ten seconds, with a word, an icon and its old value as well as a tint.
 - **The effect of a scenario** is read from the tenant's current view, not from having seen the change: applied when every path of the effect equals `expect`, at the baseline when every path equals `baseline`. So a visitor who reloads, arrives during the hold or watches another visitor's run sees the same.
+- **The catalog** is read once for the tab. While a scenario of it rests, every page that opens reads it again, so a scenario that the Director brought back opens without a reload.
 - **The visitor's own run.** Whose run it is, is not in the stage. The SPA keeps the id of the run that its own `POST` returned in `sessionStorage`: that is the run that the visitor may put back early.
 - **The session with the applications** is one GUID per tab in `sessionStorage`, sent as `X-Exhibition-Session`.
 - **The brand color** is only a fill: a band or a badge, with black or white text on it, whichever contrasts more. It is never a text or a border color. The SPA checks `#RRGGBB` again before it sets the color, and renders every value of a backend as text.
+- **Time** comes from the backends. Every answer carries `now`, and the SPA adds what its own steady clock measured since. No age and no countdown is counted on the visitor's clock alone.
+
+### The page of an application
+
+Each application is one component, and all four stand in the same shell. The shell draws what they share, so the four pages read as one product:
+
+- **The tenant switcher.** The tenants of the application as links. `?tenant=` carries the key, the first tenant shows by default, and an unknown key falls back to it with a notice.
+- **The band.** The tenant's title, its Company, Department and Application with the version, and its status, on the brand color of the Company.
+- **The line under the band.** The time since the application last read the tenant, how often it reads, the tenant's labels, and **Pause updates**. While the updates are paused, the time stands.
+- **Beside the application**, a column of the shell's own panels from 1024 px, below the application on a narrower screen:
+  - **What the platform says:** the `settings` as a list of paths and values, the application's own first, a long list collapsed.
+  - **The configuration as read:** the resolved document of the tenant with its version, ETag and time. It is asked only when the visitor opens it, and the application answers from its snapshot, so it costs no read of the platform.
+  - **In the admin UI:** links to the tenant's annotation and to its configuration on the stage, in a new tab.
+  - **The Solution:** what the application is, from `GET /api/app`.
+- **The states of an application.** It is being asked, it is waking up, it cannot be reached (with **Retry**), it is awake and has nothing to show yet, or it has no tenants. After a poll that failed, the page keeps the last answer and says how old it is.
+- **The states of a tenant.** The platform did not answer the application's last read, so the values are older; the application has not read the tenant at all; or the tenant is `Disabled`, `Scheduled` or `Expired`. Such a tenant shows its status above the application, and the page shows what there is to see and leaves its actions out.
+- **A session that started anew.** An application forgets a visitor after twenty quiet minutes and when it restarts. The page then says so, until the visitor dismisses it.
+- **An answer that does not fit.** Every answer goes through a Zod schema. When a tenant does not fit the schemas of its page, the shell stays, and in place of the application stands "This page and its application disagree" with the path.
+- **An action never fails the page.** It comes to one of six outcomes: done, refused, inactive, invalid, rate limited or failed. A refusal is no error: the configuration said no, and the page shows the application's own reason beside the control. Everything but a done action has the same notice in all four applications.
+
+### The four application pages
+
+Every part of a page names the path of the setting that decides it, in small print, so a visitor sees what a scenario will change. A value that a poll changed is marked in place. A quota that is used up or a feature that is off keeps its button: the visitor presses it and reads the refusal in the application's words.
+
+- **LooneyCAD** (`/apps/cad`). The ledge is a drawn scene. A visitor picks a part of the tenant's catalog and presses **Drop it**. The scene plays what the application answered: the part hops off, hangs for the hang time with a countdown, and then falls or drifts away. A hang over 12 seconds or a fall over 6 is shortened on screen, with the real numbers printed, and **Skip to the end** ends the scene. The verdict of the application stands under the scene, and the last five drops can be played again. Four cards follow: the worker, physics, the anvil stock against its reorder level, and the safety gear. A tenant that is not active shows a forecast of a drop in place of the catalog and the button.
+- **BoomDesk and LairForce CRM** (`/apps/crm`). The ticket desk says first what the next ticket gets: its number, priority, queue, escalation, the minutes to respond, the auto-close and the digest. Then comes one button per category of the tenant; a press files a ticket, which shows as a card, and "Your tickets" lists the tickets of the session. BoomDesk shows its customer of record, LairForce CRM its ransom. The panel of threats has **Adjust the tectonic plates**. On LairForce CRM, whose configuration enables it, the answer is a tremor, drawn as the line of a seismograph. On BoomDesk the panel reads "Not on this desk", and the button is the way to see an application turn an action down.
+- **ToonDayHR and HammockHR** (`/apps/hr`). The roster has four employees, each a card with hearts: the lives per employee less the lives that the visitor took. **Report an incident** costs an employee a life, and the answer shows in that card with the method and the form of the reconstitution, and with an alert from `survival.alertAfterLosses` on. A meter counts the reconstitutions of the day against `reconstitution.maxPerDay`. The leave desk adds up base, bonus and total, takes an employee and 1, 5, 10 or 30 days, and approves or refuses with **Request leave**. The policy at a glance closes the page. HammockHR has no survival settings: it shows its perks, the same roster without hearts, and the application's refusal for the same button. An answer that a change of the configuration left behind says so.
+- **ScorpioSlack** (`/apps/social`). One tenant is one channel. The countdown shows `countdown.title`, a clock to `countdown.endsAt` and the message. The channel has the default channels as a sidebar, the pinned messages, the welcome message, the icebreaker and the visitor's own messages. Its composer offers the application's canned messages as buttons and has no text field, and it says beforehand what the channel will do with each: mask the rude one, or refuse a long one. The GIFs are the workspace's favorites as drawn stickers, each a button, with the quota of the day and what the visitor used of it. The poll has a question, two options and the visitor's vote; a channel without a poll says so.
+
+What the four have in common beyond the shell:
+
+- **A busy button keeps the focus.** A button that waits for its answer is marked `aria-disabled` and `aria-busy`. Where a button is disabled meanwhile, the page gives the focus back when the answer is there.
+- **An answer is of its moment.** It belongs to the tenant it came from, and it goes when the application forgot the session. In `social` a refusal goes when its setting changes, and so does the answer of a GIF, which quotes the quota. A frozen channel says "No GIFs today" and what the visitor posted before the freeze.
+- **Motion has a still form.** Under `prefers-reduced-motion` the ledge shows three still pictures with the numbers in their captions, and the countdown shows no seconds. The countdown also stands while the updates are paused.
+
+### The scenario player
+
+The catalog at `/scenarios` shows the scenarios as cards in the Director's order: the level, the title and teaser, a summary, the applications it touches, **Resting** with the Director's reason, and **On stage**. Above the cards stands the stage in words: free, being set, or busy with the scenario that plays, whose run it is, when it goes back and where to watch it. When every scenario rests, it says that nothing can be played. Below the cards the levels are explained.
+
+The player is one component. On `/scenarios/[id]` it plays the scenario of the address. In the wizard's last step it plays the first scenario of the catalog, under a compact catalog.
+
+- **The script.** The story, then each step with its explanation and the exact call: method, path, content type and body, with **Copy**. The call that puts the step back is folded below it. During a run a step reads Pending, Sending, Done or Failed, with the answer: status, duration, attempts and the new version. A step that the platform refuses on purpose is marked as meant to be refused before a run and reads "Refused, as planned" after it, with the platform's sentence. It is an outcome, not a failure.
+- **The effect.** One card per tenant of each effect: the band, the watched paths with their values now, the baseline beside a changed value, and a mark. Each application of the scenario has **Try it in …**, which opens its page at the first tenant of the effect. The run goes on, and the player takes it up again on the way back. **Pause updates** stands here too.
+- **The marks** of a card:
+
+  | Mark | Means |
+  | --- | --- |
+  | `idle` | Nothing plays, or the step is not done yet. The card says where the tenant stands by itself: at the baseline, changed, or off the baseline |
+  | `waiting` | The step is done and the application has not shown it yet |
+  | `noticed` | Every path equals `expect`. It has the seconds since the step only when this tab saw the change happen. A visitor who arrived later, or whose tab was hidden or paused meanwhile, reads "Noticed" |
+  | `late` | Still not there 30 seconds after the step, with when the application last read the platform |
+  | `restoring` | The run is put back, or failed, and the application does not show the baseline yet |
+  | `restored` | Every path is at the baseline again |
+  | `untouched` | A tenant that the effect names as unchanged |
+
+- **The controls.** The stage in words, **Start**, the countdown of the hold with a bar, **Put it back** for the visitor's own run while it holds, and **Next scenario** after a run. Start stays in its place in every state. When it is closed, it is marked with `aria-disabled` and the reason stands beside it: a button that is gone or disabled takes the focus of a keyboard with it.
+- **When Start is closed.** The stage has not answered, is being set or is busy; the scenario plays already, or rests; the Director asked to wait; a start is on its way; an application of the scenario has not answered since the player watches it; or the sign-in is still being read. An application that answered an earlier page does not count: it may sleep again, and a run would play to nobody.
+- **Without an account** Start is open and leads to the wizard, as [The wizard](#the-wizard) says. The line beside it says which step, and that the visitor comes back.
+- **Which run it follows.** The player keeps the id that its own Start returned. It also takes up any run of its scenario that is on stage, whoever started it, or that ended less than a minute ago. **Put it back** is offered only for the run of this tab's own start.
+- **A busy stage.** While another scenario plays, the player names it, says whose run it is and when it ends, and leads to its page with **Watch its effect**. Start opens when the stage is free. A start that lost the race for the stage gets `409` `StageBusy` with the stage, which the player shows at once.
+- **What the Director refuses** shows as a notice with a title per code and the Director's own sentence. A `429` also says how long the Director asks to wait, and the wait counts down beside Start. The daily share of one scenario (`ScenarioLimit`) closes Start for that scenario only; every other limit closes every Start of the tab.
+- **A scenario that rests** has Start closed, with the Director's reason. The player adds that the other scenarios still play, unless none of them does.
+- **A run that failed** says how it left the stage: everything that was written is put back, not everything could be put back, or no step was sent and the run changed nothing.
+- **The phone layout.** From 1024 px the script and the effect are two columns. Below that they are two tabs, the script first. Start opens the effect, a visitor who arrives while the scenario plays gets the effect too, and the tab of the effect counts the changed values.
+- **Phases.** The root of the player carries `data-phase`: `asking`, `preparing`, `free`, `busy`, `applying`, `applied`, `restoring`, `restored` or `failed`.
 
 ### Mock mode
 
 `npm run dev:mock` runs the SPA without any backend, on port 5184. MSW answers in the browser: the SDK's calls, the four applications and the Director.
 
 - **States** are who the visitor is to the 2S API: `signed-out` (the default, with `401` for the user-only calls), `signed-in`, `member` and `closed`. `?mock-state=<name>` picks one for the tab, and `npm run dev:mock -- --state=<name>` for new tabs.
-- **`window.exhibitionMock`** has the hooks of the tests and of a developer, such as `setState`, `reset` and `startRunAsOther`. Each module of the mock declares its own (`app/mock/modules/`), and the README lists them.
+- **`window.exhibitionMock`** has the hooks of the tests and of a developer, listed below. Each module of the mock declares its own (`app/mock/modules/`).
 - **The mock's behavior.** A run sets the `expect` values of its effects on the mock tenants, holds and restores. Nothing runs in the background: the mock works a run out from the clock when somebody asks.
 - **The admin UI is not mocked.** Its links lead nowhere.
+- **The mock's sign-in** goes through `/callback` as the real redirect does. **Create an account** and **I have one** make the same visitor, Wile E. Visitor.
+
+| Hook of `window.exhibitionMock` | What it does |
+| --- | --- |
+| `setState(name)`, `reset()` | The state of the visitor, and back to the state of the launch. Load the page again afterwards |
+| `failNextJoin(status = 500)` | The next join fails once, with `409` or `500` |
+| `platformDown(down = true)` | Every call of the mock 2S API answers `503` |
+| `startRunAsOther(scenarioId)` | Another visitor starts a scenario: a busy stage with a run that is not this tab's. It answers `false` when the stage is not free |
+| `setHold(seconds?)` | The hold of the runs that start from now on, so nobody waits a minute. Without a value each scenario has its own again |
+| `failNextStart(code)` | The next start answers `TooSoon` (`429`), `PlatformUnavailable` (`503`) or `ScenarioUnavailable` (`409`), once |
+| `failNextRun()` | The next run fails at its first write and is put back |
+| `stagePreparing(on = true)` | The stage is `Preparing`, and a start answers `409` `StageBusy` |
+| `appAsleep(app, seconds = 5)` | The next `GET /` of the application answers that late, once: an application that wakes up |
+| `appDown(app, down = true)` | Every route below `/api` of the application answers `503` |
+| `appLimited(app, seconds = 5)` | The next `GET /api/tenants` of the application answers `429`, once |
+| `forgetAppSessions()` | The applications forget every visitor, as after twenty quiet minutes or a restart |
+
+- **What the mock does not play.** A tenant whose last read failed, the statuses `Scheduled` and `Expired`, a restore that fails, a run that fails before its first write, a catalog in which every scenario rests, and the Director's limits other than `TooSoon`. A unit test writes such an answer itself.
+- **No real AuthKit.** The mock redirects on its own origin, so the back/forward cache after a sign-in and the end of a session at AuthKit are covered by unit tests only.
 
 The fixtures of the mock are the real answers of the backends, in `app/mock/fixtures/`:
 
@@ -729,9 +816,15 @@ The fixtures of the mock are the real answers of the backends, in `app/mock/fixt
 ### Accessibility
 
 - **WCAG 2.1 A and AA by axe**, in the light and the dark theme, in the Playwright suite, also while `rebrand-acme` is applied. A test fails on serious and critical violations.
-- **A change is announced once per poll and application** ("3 values changed in BoomDesk.") in a polite live region. The time since the last read is outside it: it would talk without end.
+- **One live region for everything that happens.** The layout has a polite live region that is in the page from the start. A change is announced there once per poll and application ("3 values changed in BoomDesk."), every change of a run once, and the answer of an action. The notice and the result beside a control come into the page together with their text, and such a region is skipped by some screen readers, so they are none. Only the verdict of a drop in `cad` and the desk of `crm` say their own answers, in regions that are in the page from the start. In `hr` the answer is said after the focus is back on its button.
+- **Nothing that ticks is announced.** The time since the last read, the countdown of a hold and the clock of ScorpioSlack stand outside every live region: they would talk without end.
+- **Every page has a title of its own**, made from its address: "LooneyCAD · 2S Exhibition", "Scenario kaboom · 2S Exhibition", "Wizard: Account · 2S Exhibition". A name of the address is written only when the app knows it: one of the four applications, or a scenario id that reads like one.
+- **A change of page moves the focus** to the `main` of the layout, so a screen reader and a keyboard go on from the start of the new page. That holds for the menu of a phone too, which would otherwise give the focus back to its button when it closes. The first page moves no focus. A change of the query alone, a step of the wizard or a tenant, is the same page: a step moves the focus to its heading.
 - **The brand color** keeps its contrast by the rule above: the better of black and white text is always AA on any fill.
 - **Every animation has a still form** under `prefers-reduced-motion`.
+- **Two looks of Nuxt UI are overridden** for the whole app, because the defaults measured below WCAG AA and axe sees neither state on a page at rest:
+  - **A solid primary button under the pointer** keeps 85 % of its fill (`vite.config.ts`). The default of 75 % leaves its label at 4.1:1 on the dark theme, under the 4.5:1 for text.
+  - **The ring of the keyboard's focus** has the accent color at full strength (`main.css`), with a gap of 2 px on a filled button. The default draws it at a quarter of the color, about 1.5:1 against the page, under the 3:1 for a state of a control. The links of the header draw their ring on a pseudo-element, which has a rule of its own.
 
 ## Security
 
@@ -760,8 +853,8 @@ No test needs a platform, Docker or a secret. The .NET tests open loopback ports
 | `Apps.Shared/test` | The directory, the snapshots (one read per interval and key, both speeds, the stale snapshot), the reader, the session store, the watch of the stage, the endpoints through a sample application, a platform failure that reaches no answer. Also the stage in memory (`Stage/`) and its proofs |
 | `Apps.Cad/test`, `Apps.Crm/test`, `Apps.Hr/test`, `Apps.Social/test` | The application through `WebApplicationFactory<Program>` over a fake Storyteller API on Kestrel: the tenant views, every action with its refusals, an inactive tenant, a platform that fails; `CatalogTests` with the effects of the catalog and the two fixtures |
 | `Director/test` | The catalog's rules and the catalog against the data set; a run from start to restore against a fake API that records the writes; a refused step; failures; a busy and a preparing stage; the limits; the start, its repeat and the stop; visitor tokens with a test key set; the two fixtures |
-| `ui/src/test/unit` (Vitest) | The session's states, the wizard, the configuration and the CSP, the polling of the applications and of the stage with its pause, the comparison of two views and the marks of an effect, the brand color, the clients of the backends, the mock, and the fixtures against the Zod schemas |
-| `ui/src/test/e2e` (Playwright on the mock) | The wizard, the navigation and the shell of an application's page on a desktop and a phone, with axe |
+| `ui/src/test/unit` (Vitest) | The session's states, the wizard, the configuration and the CSP, the polling of the applications and of the stage with its pause, the comparison of two views and the marks of an effect, the brand color, the clients of the backends, the mock, and the fixtures against the Zod schemas. Also the shell, each of the four pages with its logic and its mock actions, the catalog and the player on the mock from **Start** to **Put it back**, the titles of the pages, and the two theme overrides |
+| `ui/src/test/e2e` (Playwright on the mock) | On a desktop and a phone: the wizard, the navigation with the titles and the focus, the shell of an application's page, each of the four applications with its actions and its scenarios, the catalog and the player, and axe on every screen in both themes |
 
 - **The stage in memory** (`Apps.Shared/test/Stage/`, linked into the other test projects) loads the files of the data set `exhibit` and runs the platform's own merge, patch and binding code over them. So an application's test reads what the platform would answer, and a scenario's write changes it as the platform would. It has no schemas.
 - **Its proofs:** the two resolved documents that the data set's spec prints equal the stage's, and two effective documents recorded from the production exhibition equal the stage's.
@@ -796,7 +889,8 @@ The workflow `Platform.Exhibition.yml` runs the same on a pull request and on a 
 
 - **The federated credential.** No service ever got a token from a managed identity. Only API keys were used. The `exp - iat` of such a token is not measured: 86,700 seconds are expected, and the API takes a maximum of 86,400 for a trusted issuer. If that holds, the API refuses every exchange in Azure until its bound is raised ([What is not verified yet](../Deployment/runbook-exhibition.md#what-is-not-verified-yet)).
 - **A real visitor token.** The Director's validation ran against a test key set, not against a token of AuthKit or the key set of WorkOS; the local run used the open mode. `403` `NotYours` between two real visitors was never seen.
-- **A real sign-in.** The SPA's sign-in, sign-up, callback, sign-out and join ran only with authkit-js and the API mocked. The SPA never ran against a real platform with data, and CORS and the rate limit were never tried from a browser.
+- **A real sign-in.** The SPA's sign-in, sign-up, callback, sign-out and join ran only with authkit-js and the API mocked. So did the end of a session at AuthKit after a `401`. The return from the sign-in page through the back/forward cache was tried in Chromium with the mock's redirect, not with AuthKit's page. The SPA never ran against a real platform with data, and CORS and the rate limit were never tried from a browser.
+- **A screen reader.** The live region, the titles of the pages and the focus after a change of page are checked in the page and by tests. No page was tried with a screen reader.
 - **The cost of a read.** The emulator charges a flat request unit, so the request units of a resolved read are not measured.
 - **The restore at a graceful stop** ran only in the tests; the local run killed the Director. A write that fails for a moment while the API is up was not tried against the API either.
 - **Linux and the containers.** The tests ran on Windows. The image of `crm` was built once and not run; the others were not built.
