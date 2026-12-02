@@ -4,6 +4,7 @@ using _42.Testing.UI.Automation.Runtime.Access;
 using _42.Testing.UI.Automation.Runtime.Artifacts;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Data;
+using _42.Testing.UI.Automation.Runtime.Recording;
 using _42.Testing.UI.Automation.Runtime.Reporting;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.Users;
@@ -103,6 +104,10 @@ public sealed class AutomationSession : IAsyncDisposable
 
     public ILogger Logger { get; }
 
+    // In recording mode, the steps of the cases the tests link (for the expected results of their chapter cards); null
+    // otherwise, and when no reporter provider of the setup reads steps (ITestCaseStepSourceProvider).
+    public TestCaseStepCatalog? CaseSteps { get; private set; }
+
     // Throws InvalidOperationException in skip mode (no Target:BaseUrl) and UiAutomationSettingsException for settings
     // that cannot run.
     public static async Task<AutomationSession> StartAsync(
@@ -165,6 +170,10 @@ public sealed class AutomationSession : IAsyncDisposable
             var session = new AutomationSession(
                 settings, runId, seed, startedAt, runDirectory, run, browserProvider, contextOptions, signInFlow, users, reporting, fileSystem, timeProvider, logger);
             session.LogStart();
+            if (settings.Recording.Enabled)
+            {
+                session.CaseSteps = TestCaseStepCatalog.Create(settings, options.ReporterProviders, options.Services ?? EmptyServiceProvider.Instance, logger);
+            }
 
             if (options.TargetCheck is { } check)
             {
@@ -501,7 +510,7 @@ public sealed class AutomationSession : IAsyncDisposable
     // as its inner exception.
     private async Task CheckTargetAsync(Func<TargetCheckContext, CancellationToken, Task> check, bool usesBrowser, CancellationToken cancellationToken)
     {
-        await using var scope = TestScope.Create(this, TargetCheckContext.Test, new TestScopeOptions { Browser = usesBrowser });
+        await using var scope = TestScope.Create(this, TargetCheckContext.Test, new TestScopeOptions { Browser = usesBrowser, Record = false });
         Exception? failure = null;
         try
         {

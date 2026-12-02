@@ -1,0 +1,57 @@
+using Microsoft.Playwright;
+
+namespace _42.Testing.UI.Automation.Runtime.Settings;
+
+// The Recording section: a narrated video of each test with a page (Playwright's screencast), and its timeline. The
+// test's steps (TestScope.StepAsync) become title cards and chapters, its actions get a cursor and labels, and the
+// verifications the trace recorded become captions: recording.webm, recording.vtt, chapters.vtt, recording.srt and
+// timeline.json in the test's artifacts. Local browsers only. Pace the actions with Browser:SlowMoMs (the recording
+// profile sets it); Execution:Video is not used while recording.
+public sealed class RecordingSettings
+{
+    public bool Enabled { get; set; }
+
+    // The largest frame of the video; the page keeps its aspect ratio inside it (a phone's portrait page too).
+    public int Width { get; set; } = 1280;
+
+    public int Height { get; set; } = 800;
+
+    // The quality of the frames, 0 to 100.
+    public int Quality { get; set; } = 80;
+
+    // A cursor, a dot at the action point and the action's label on every action of the test. Off for a test that signs
+    // in itself (it types a password); TestScope.HideActionsAsync hides them around any other secret.
+    public bool ShowActions { get; set; } = true;
+
+    public AnnotatePosition ActionPosition { get; set; } = AnnotatePosition.Bottom;
+
+    // How long an action's label stays.
+    public int ActionDurationMs { get; set; } = 800;
+
+    // A title card at the start of each step: its title and, when the case's system has it, the step's expected result.
+    // The test waits while the card shows: ChapterDurationMs, plus ChapterDurationPerCharacterMs per character of the
+    // expected result, at most MaxChapterDurationMs.
+    public bool ChapterCards { get; set; } = true;
+
+    public int ChapterDurationMs { get; set; } = 1200;
+
+    public int ChapterDurationPerCharacterMs { get; set; } = 30;
+
+    public int MaxChapterDurationMs { get; set; } = 4000;
+
+    // The pause before the next step's card, so the captions of a step's last verifications show over the step itself.
+    public int StepHoldMs { get; set; } = 700;
+
+    // The pause on the last frame before the recording stops.
+    public int EndHoldMs { get; set; } = 1500;
+
+    // The least time a caption of a verification stays on screen; a burst of them is stacked, not cut short.
+    public int MinCaptionMs { get; set; } = 1200;
+
+    // The chapter duration of a card whose expected result has the given length.
+    public int ChapterDuration(int expectedLength)
+    {
+        var duration = (long)ChapterDurationMs + ((long)Math.Max(expectedLength, 0) * ChapterDurationPerCharacterMs);
+        return (int)Math.Clamp(duration, 0, Math.Max(MaxChapterDurationMs, ChapterDurationMs));
+    }
+}

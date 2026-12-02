@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using _42.Testing.UI.Automation.Runtime.Artifacts;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Data;
+using _42.Testing.UI.Automation.Runtime.Recording;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.Users;
 using Microsoft.Extensions.Logging;
@@ -34,8 +36,18 @@ namespace _42.Testing.UI.Automation.Runtime;
 //
 // Every URL in console.log also loses its query and fragment (as ?*** or #***): the URLs of a sign-in carry its code,
 // state or tokens.
+//
+// The test's steps (StepAsync) are tracing groups, so the trace viewer shows them, and the step that was running names
+// the failure in the report ("Step 4 · Click Create: …"). In recording mode (Recording:Enabled) BeginAsync always
+// traces (without the trace's screenshots, whose screencast would shrink the video) and then starts the page's
+// screencast: recording.webm, with the cursor and action labels (not for a test that signs in itself) and a chapter card
+// per step with the case step's expected result. EndAsync holds the last frame, stops the screencast and builds the
+// timeline from the trace: timeline.json, recording.vtt, chapters.vtt and recording.srt. trace.zip stays only per
+// Execution:Trace.
 public sealed partial class TestScope : IAsyncDisposable
 {
+    public const string RecordingFileName = "recording.webm";
+
     private readonly TestScopeOptions options;
     private readonly ConcurrentQueue<string> consoleLines = new();
     private readonly ConcurrentDictionary<string, string> properties = new(StringComparer.Ordinal);
@@ -43,6 +55,7 @@ public sealed partial class TestScope : IAsyncDisposable
     private readonly List<IBrowserContext> extraContexts = [];
     private readonly List<(IBrowserContext Context, TestUser User)> signedInContexts = [];
     private readonly List<string> secrets = [];
+    private readonly List<RecordedStep> steps = [];
     private readonly object gate = new();
 
     // Held while OpenBrowserAsync acquires the browser on demand and while ReleaseAsync releases it.
@@ -53,6 +66,8 @@ public sealed partial class TestScope : IAsyncDisposable
     private IPage? page;
     private string? videoDirectory;
     private bool tracing;
+    private bool stepOpen;
+    private ScopeRecorder? recorder;
     private int begun;
     private int started;
     private int contextsClosed;
@@ -129,6 +144,21 @@ public sealed partial class TestScope : IAsyncDisposable
     // Added to the report's properties, e.g. the keys the test created.
     public IDictionary<string, string> Properties => properties;
 
+    // The steps the test started (StepAsync), in order.
+    public IReadOnlyList<RecordedStep> Steps
+    {
+        get
+        {
+            lock (gate)
+            {
+                return steps.ToArray();
+            }
+        }
+    }
+
+    // Whether the page is being recorded (Recording:Enabled, after BeginAsync).
+    public bool IsRecording => recorder?.IsRecording == true;
+
     public static TestScope Create(AutomationSession session, TestIdentity test, TestScopeOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -177,7 +207,8 @@ public sealed partial class TestScope : IAsyncDisposable
                 step = BeginStep.Page;
 
                 var execution = Session.Settings.Execution;
-                if (execution.Video != ArtifactPolicy.Off)
+                var recording = Session.Settings.Recording.Enabled && options.Record;
+                if (execution.Video != ArtifactPolicy.Off && !recording)
                 {
                     videoDirectory = Artifacts.GetPath(".video");
                 }
@@ -191,18 +222,28 @@ public sealed partial class TestScope : IAsyncDisposable
                     }
                 }
 
-                if (execution.Trace != ArtifactPolicy.Off)
+                // A recording reads its timeline from the trace, which must not take screenshots: their screencast would
+                // be the one the video gets (800×500 frames in a grey picture).
+                if (execution.Trace != ArtifactPolicy.Off || recording)
                 {
                     await context.Tracing.StartAsync(new TracingStartOptions
                     {
                         Title = Test.DisplayName,
-                        Screenshots = true,
+                        Screenshots = !recording,
                         Snapshots = true,
                     });
                     tracing = true;
                 }
 
                 page = await context.NewPageAsync();
+                if (recording)
+                {
+                    // A test that signs in itself types a password, which an action label would show.
+                    var signsInItself = options.LeaseUser && !options.SignedIn && Session.SignInFlow is not null;
+                    var started = new ScopeRecorder(Session.Settings.Recording, Session.TimeProvider, showActions: !signsInItself);
+                    await started.StartAsync(page, Artifacts.GetPath(RecordingFileName));
+                    recorder = started;
+                }
             }
 
             Volatile.Write(ref started, 1);
@@ -217,6 +258,82 @@ public sealed partial class TestScope : IAsyncDisposable
             BeginException = exception;
             throw;
         }
+    }
+
+    // Starts the next step of the test and ends the one before: a tracing group named "Step <n> · <title>" (n is caseStep,
+    // the number of the step in the linked case, or the step's own number), and in recording mode the step's chapter card
+    // with the case step's expected result (when the session reads the case's steps), after a hold that keeps the last
+    // captions of the step before over it. A step lasts until the next one or the end of the test. Steps are flat: call
+    // it at the start of each step of the case. A test without a page records its steps for the report only.
+    public async Task StepAsync(string title, int? caseStep = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        if (caseStep is < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(caseStep), caseStep, "The steps of a case are numbered from 1.");
+        }
+
+        if (!IsStarted)
+        {
+            throw NotStarted();
+        }
+
+        string? expected = null;
+        if (IsRecording && caseStep is { } number && Session.CaseSteps is { } catalog)
+        {
+            expected = (await catalog.FindAsync(Test, number, cancellationToken))?.ExpectedResult;
+        }
+
+        RecordedStep step;
+        lock (gate)
+        {
+            step = new RecordedStep(steps.Count + 1, caseStep, title.Trim(), expected);
+            steps.Add(step);
+        }
+
+        if (tracing && context is { } traced)
+        {
+            if (stepOpen)
+            {
+                if (recorder is { } holding)
+                {
+                    await holding.HoldStepAsync(cancellationToken);
+                }
+
+                await traced.Tracing.GroupEndAsync();
+            }
+
+            await traced.Tracing.GroupAsync(step.Label);
+            stepOpen = true;
+        }
+
+        if (recorder is { } current)
+        {
+            await current.ShowChapterAsync(step.Label, expected);
+        }
+    }
+
+    // The sentence the recording shows for the next verification of the test instead of the generated one, e.g. "no toast
+    // is shown" before Expect(toasts).ToHaveCountAsync(0). A marker in the trace (a tracing group "Because: …"); nothing
+    // without a trace.
+    public async Task BecauseAsync(string text, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (tracing && context is { } traced)
+        {
+            await traced.Tracing.GroupAsync(TimelineBuilder.BecauseMarker + text.Trim());
+            await traced.Tracing.GroupEndAsync();
+        }
+    }
+
+    // Hides the action labels of a recording until the returned handle is disposed, around an action that types a secret
+    // (a label shows what a fill typed); nothing outside recording mode. The trace still holds the value; the timeline
+    // masks it through Redact (AddSecret) or when the field is a password.
+    public Task<IAsyncDisposable> HideActionsAsync()
+    {
+        return recorder is { } current ? current.HideActionsAsync() : Task.FromResult<IAsyncDisposable>(ScopeRecorder.NoAction.Instance);
     }
 
     // A second user for the test (e.g. one who accepts an invitation); returned at the end.
@@ -477,6 +594,29 @@ public sealed partial class TestScope : IAsyncDisposable
         var execution = Session.Settings.Execution;
         var duration = Session.TimeProvider.GetUtcNow() - StartedAt;
 
+        if (recorder is { } recording)
+        {
+            await TryAsync("holding the last frame of the recording", recording.HoldEndAsync);
+        }
+
+        if (tracing && stepOpen && context is { } grouped)
+        {
+            stepOpen = false;
+            await TryAsync("the end of the last step", () => grouped.Tracing.GroupEndAsync());
+        }
+
+        if (recorder is { } stopping)
+        {
+            await TryAsync("the recording", async () =>
+            {
+                await stopping.StopAsync();
+                if (stopping.VideoPath is { } video)
+                {
+                    Artifacts.Add(video, ArtifactKind.Video);
+                }
+            });
+        }
+
         if (page is { } currentPage && Keeps(execution.Screenshot, failed))
         {
             await TryAsync("the screenshot", async () =>
@@ -487,21 +627,40 @@ public sealed partial class TestScope : IAsyncDisposable
             });
         }
 
+        string? tracePath = null;
+        var keepsTrace = Keeps(execution.Trace, failed);
         if (tracing && context is { } tracedContext)
         {
             await TryAsync("the trace", async () =>
             {
-                if (Keeps(execution.Trace, failed))
+                if (keepsTrace || recorder is not null)
                 {
                     var path = Artifacts.GetPath("trace.zip");
                     await tracedContext.Tracing.StopAsync(new TracingStopOptions { Path = path });
-                    Artifacts.Add(path, ArtifactKind.Trace);
+                    tracePath = path;
+                    if (keepsTrace)
+                    {
+                        Artifacts.Add(path, ArtifactKind.Trace);
+                    }
                 }
                 else
                 {
                     await tracedContext.Tracing.StopAsync();
                 }
             });
+        }
+
+        if (recorder?.VideoPath is { } videoPath)
+        {
+            await TryAsync("the timeline of the recording", () => WriteTimelineAsync(tracePath, videoPath, outcome));
+            if (tracePath is { } readTrace && !keepsTrace)
+            {
+                await TryAsync("removing the trace of the recording", () =>
+                {
+                    Session.FileSystem.File.Delete(readTrace);
+                    return Task.CompletedTask;
+                });
+            }
         }
 
         // After the trace stopped, so reading the storage state is not one of the test's traced actions.
@@ -531,7 +690,7 @@ public sealed partial class TestScope : IAsyncDisposable
             values[key] = value;
         }
 
-        var report = WithoutScopeSecrets(Session.CreateReport(Test, outcome, StartedAt, duration, Attempt, exception, output, Artifacts.Artifacts, values, browser: options.Browser || lease is not null));
+        var report = WithStep(WithoutScopeSecrets(Session.CreateReport(Test, outcome, StartedAt, duration, Attempt, exception, output, Artifacts.Artifacts, values, browser: options.Browser || lease is not null)));
         await ReleaseAsync(report);
         if (reportResult)
         {
@@ -539,6 +698,64 @@ public sealed partial class TestScope : IAsyncDisposable
         }
 
         return report;
+    }
+
+    // The failure names the step that was running: "Step 4 · Click Create: <message>".
+    private TestResultReport WithStep(TestResultReport report)
+    {
+        RecordedStep? last;
+        lock (gate)
+        {
+            last = steps.Count == 0 ? null : steps[^1];
+        }
+
+        if (last is null || report.Failure is not { } failure || report.Outcome == TestOutcome.Skipped)
+        {
+            return report;
+        }
+
+        return report with { Failure = failure with { Message = $"{last.Label}: {failure.Message}" } };
+    }
+
+    // timeline.json, recording.vtt, chapters.vtt and recording.srt from the trace of the recording.
+    private async Task WriteTimelineAsync(string? tracePath, string videoPath, TestOutcome outcome)
+    {
+        if (tracePath is null || !Session.FileSystem.File.Exists(tracePath))
+        {
+            Session.Logger.LogWarning("{Test}: the recording has no trace, so it gets no timeline or captions.", Test.DisplayName);
+            return;
+        }
+
+        var log = await TraceReader.ReadAsync(Session.FileSystem, tracePath);
+        var settings = Session.Settings.Recording;
+        var input = new TimelineInput(Test, TimelineRunOf(), Session.FileSystem.Path.GetFileName(videoPath), new TimelineSize(settings.Width, settings.Height), Steps, outcome);
+        if (TimelineBuilder.Build(log, input, Redact) is not { } timeline)
+        {
+            Session.Logger.LogWarning("{Test}: the trace of the recording has no screencast start, so it gets no timeline or captions.", Test.DisplayName);
+            return;
+        }
+
+        await Artifacts.WriteTextAsync("timeline.json", JsonSerializer.Serialize(timeline, TimelineJsonContext.Default.RecordingTimeline), ArtifactKind.Timeline);
+        await Artifacts.WriteTextAsync("recording.vtt", CaptionWriter.Captions(timeline, settings.MinCaptionMs), ArtifactKind.Subtitles);
+        await Artifacts.WriteTextAsync("chapters.vtt", CaptionWriter.Chapters(timeline), ArtifactKind.Subtitles);
+        await Artifacts.WriteTextAsync("recording.srt", CaptionWriter.Srt(timeline, settings.MinCaptionMs), ArtifactKind.Subtitles);
+    }
+
+    private TimelineRun TimelineRunOf()
+    {
+        var run = Session.Run.Properties;
+        var viewport = Session.ContextOptions.Viewport;
+        return new TimelineRun(
+            Session.RunId,
+            run.GetValueOrDefault(TestRunProperties.Sha),
+            run.GetValueOrDefault(TestRunProperties.Branch),
+            run.GetValueOrDefault(TestRunProperties.Target),
+            run.GetValueOrDefault(TestRunProperties.Profile),
+            run.GetValueOrDefault(TestRunProperties.Engine),
+            Session.ContextOptions.Device,
+            viewport is null ? null : new TimelineSize(viewport.Width, viewport.Height),
+            StartedAt,
+            Attempt);
     }
 
     // Every context that started signed in from the cache, whatever the outcome: one that shows the user signed out drops
