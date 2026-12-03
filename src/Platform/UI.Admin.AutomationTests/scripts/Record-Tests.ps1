@@ -29,6 +29,9 @@
     Platform.UI.Admin.Recordings.yml; it publishes. -PullRequest names the pull request the recordings are of, in their
     timeline.json; by default the open pull request of the branch, when the GitHub CLI (gh) knows one.
 
+    Settings: every UITESTS_* variable of the caller reaches the tests (also in the container), unless the script sets it
+    itself; e.g. UITESTS_Recording__ChapterCards=false records the videos without the step cards.
+
 .EXAMPLE
     pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Preview
 .EXAMPLE
@@ -77,6 +80,9 @@ if ($NoContainer -and -not $InImage -and $publish) {
     Write-Warning 'A run outside the Playwright image (-NoContainer) records a preview only: it does not publish.'
     $publish = $false
 }
+
+# The caller's settings for the tests (UITESTS_*), passed on to the container.
+$callerSettings = @(Get-ChildItem Env: | Where-Object { $_.Name -like 'UITESTS_*' } | ForEach-Object Name)
 
 $commit = (git rev-parse HEAD).Trim()
 $branch = (git rev-parse --abbrev-ref HEAD).Trim()
@@ -228,6 +234,10 @@ try {
             foreach ($pair in $environment.GetEnumerator()) {
                 Set-Item "Env:$($pair.Key)" $pair.Value
                 $arguments += @('-e', $pair.Key)
+            }
+
+            foreach ($name in $callerSettings | Where-Object { -not $environment.ContainsKey($_) }) {
+                $arguments += @('-e', $name)
             }
 
             $arguments += @($DotnetImage, 'dotnet', "/app/$Assembly", '--results-directory', "/out/results-$($layout.Name)")
