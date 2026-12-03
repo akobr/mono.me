@@ -35,6 +35,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await annotations.BulkCreateAsync(key);
 
         var schema = new ModelingSchemaPage(App, Routes);
+        await Step(1, "Open the schema of the new responsibility");
         await schema.OpenAnnotationAsync(key);
         await Expect(Page.GetByRole(AriaRole.Region, new() { Name = $"Schema of {key}", Exact = true })).ToBeVisibleAsync();
         await Expect(schema.Panel.Root.GetByText("Validates the configuration of this annotation, on top of its type schema.", new() { Exact = true })).ToBeVisibleAsync();
@@ -42,18 +43,22 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Expect(schema.CreateButton).ToBeVisibleAsync();
         await Expect(schema.DeleteButton).ToHaveCountAsync(0);
 
+        await Step(2, "Replace \"Schema document\" with an object schema");
         await schema.SetDocumentAsync(TicketSchema);
         await Expect(schema.DocumentIssues).ToHaveCountAsync(0);
         await Expect(schema.CreateButton).ToBeEnabledAsync();
 
+        await Step(3, "Press Ctrl+S in the editor");
         await schema.CreateWithCurrentDocumentAsync();
         await Expect(schema.SaveButton).ToBeDisabledAsync();
         await Expect(schema.DeleteButton).ToBeVisibleAsync();
 
+        await Step(4, "Close the detail");
         await schema.Panel.CloseAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("schemas"));
         await Expect(schema.SchemaListSection("Annotation schemas")).ToBeVisibleAsync();
 
+        await Step(5, "Read the row in \"Annotation schemas\"");
         var row = schema.AnnotationSchemaRow(key);
         await Expect(row.GetByRole(AriaRole.Link, new() { Name = key, Exact = true })).ToHaveAttributeAsync("href", AppRoutes.HrefEndingWith(Routes.AnnotationSchema(key)));
         await Expect(row).ToContainTextAsync("v1");
@@ -76,6 +81,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await annotations.BulkCreateAsync(unitOfExecution);
 
         var schema = new ModelingSchemaPage(App, Routes);
+        await Step(1, "Click \"New schema\" on the Schemas tab");
         await schema.OpenSchemaListAsync();
         var dialog = new NewSchemaDialog(App);
         await dialog.OpenAsync();
@@ -83,15 +89,18 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await ExpectTypeLabelAsync(dialog.TypeSelect, "Execution");
         await Expect(dialog.OpenEditorButton).ToBeEnabledAsync();
 
+        await Step(2, "Click \"Cancel\", then \"New schema\" again");
         await dialog.CancelAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("schemas"));
         await dialog.OpenAsync();
 
+        await Step(3, "Choose \"Descendant-type schema\"");
         await dialog.ChooseKindAsync("Descendant-type schema");
         await Expect(dialog.KeyInput).ToBeVisibleAsync();
         await Expect(dialog.KeyInput).ToHaveAttributeAsync("placeholder", NewSchemaDialog.KeyPlaceholder);
         await Expect(dialog.OpenEditorButton).ToBeDisabledAsync();
 
+        await Step(4, "Pick the responsibility in \"Annotation key\"");
         await dialog.PickKeyAsync(responsibility);
         var types = await dialog.OpenTypeSelectAsync();
         await Expect(types).ToHaveCountAsync(4);
@@ -104,10 +113,13 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await ExpectTypeLabelAsync(dialog.TypeSelect, "Execution");
         await Expect(dialog.OpenEditorButton).ToBeEnabledAsync();
 
+        await Step(5, "Pick the unit of execution instead");
         await dialog.PickKeyAsync(unitOfExecution);
         await Expect(dialog.NothingDescends(unitOfExecution)).ToBeVisibleAsync();
         await Expect(dialog.TypeSelect).ToBeDisabledAsync();
         await Expect(dialog.OpenEditorButton).ToBeDisabledAsync();
+
+        await Step(6, "Pick the responsibility again, choose \"Execution\" and click \"Open editor\"");
 
         // The key of the unit of execution left no type; with the responsibility again the select takes the first type
         // that can descend (Unit), so Execution, the third, is picked again.
@@ -124,8 +136,10 @@ public sealed partial class ModelingSchemaTests : PlatformTest
             await Expect(schema.Panel.Root).ToHaveAccessibleNameAsync($"Execution schema below {responsibility}");
         }
 
+        await Step(7, "Press Ctrl+S in the editor");
         await schema.CreateWithCurrentDocumentAsync();
 
+        await Step(8, "Close the detail");
         await schema.Panel.CloseAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("schemas"));
         var row = schema.DescendantSchemaRow(responsibility, PlatformData.Execution);
@@ -153,6 +167,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
     {
         var project = await CreateDisposableProjectAsync();
         var schema = new ModelingSchemaPage(App, project);
+        await Step(1, "Open the Schemas tab");
         await schema.OpenSchemaListAsync();
         await Expect(schema.SchemaListRows("Type schemas")).ToHaveCountAsync(7);
         await Expect(schema.TypeSchemaRow(PlatformData.Responsibility)).ToContainTextAsync("No schema");
@@ -164,6 +179,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
             await Expect(schema.NoSchemasIn("Descendant-type schemas")).ToBeVisibleAsync();
         }
 
+        await Step(2, "Click the Responsibility link");
         await schema.TypeSchemaLink(PlatformData.Responsibility).ClickAsync();
         await App.ExpectAtAsync(project.TypeSchema(PlatformData.Responsibility));
         await Expect(Page.GetByRole(AriaRole.Region, new() { Name = "Responsibility schema", Exact = true })).ToBeVisibleAsync();
@@ -171,12 +187,16 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await schema.Document.ExpectTextAsync(ModelingSchemaPage.StarterDocument);
         await Expect(schema.CreateButton).ToBeVisibleAsync();
 
+        await Step(3, "Replace the document and press Ctrl+S");
         await schema.CreateAsync("""{"type":"object","properties":{"enabled":{"type":"boolean"}}}""");
         await Expect(schema.DeleteButton).ToBeVisibleAsync();
 
+        await Step(4, "Close the detail");
         await schema.Panel.CloseAsync();
         await Expect(schema.TypeSchemaRow(PlatformData.Responsibility)).ToContainTextAsync("v1");
         await Expect(schema.TypeSchemaRow(PlatformData.Responsibility)).Not.ToContainTextAsync("No schema");
+
+        await Step(5, "Open the Responsibility row again and click \"Delete\"");
 
         // The toast of the save covers the save bar on a phone, and a pointer on it keeps it open.
         await schema.TypeSchemaLink(PlatformData.Responsibility).ClickAsync();
@@ -188,6 +208,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Expect(delete.Button("Delete")).ToBeDisabledAsync();
 
         await Expect(delete.ConfirmationInput).ToHaveAccessibleNameAsync("Type delete to confirm");
+        await Step(6, "Type delete to confirm and click \"Delete\"");
         await delete.TypeConfirmationAsync("delete");
         await delete.ConfirmAsync("Delete");
         await Expect(App.Toast("Schema deleted")).ToBeVisibleAsync();
@@ -196,6 +217,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Expect(schema.CreateButton).ToBeVisibleAsync();
         await schema.Document.ExpectTextAsync(ModelingSchemaPage.StarterDocument);
 
+        await Step(7, "Close the detail");
         await LeaveDeletedSchemaAsync(schema);
         await Expect(schema.TypeSchemaRow(PlatformData.Responsibility)).ToContainTextAsync("No schema");
     }
@@ -215,6 +237,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await annotations.BulkCreateAsync(key);
 
         var schema = new ModelingSchemaPage(App, Routes);
+        await Step(1, "Open the schema and enter an unknown type");
         await schema.OpenAnnotationAsync(key);
         await schema.SetDocumentAsync("""{"type":"objekt"}""");
         await Expect(schema.DocumentIssues).ToContainTextAsync(AnyOfIssue());
@@ -223,18 +246,23 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Expect(schema.NoPreview).ToBeVisibleAsync();
         await schema.ShowSchemaPaneAsync();
 
+        await Step(2, "Enter a document with a syntax error");
         await schema.SetDocumentAsync("""{"type":""");
         await Expect(schema.SyntaxError).ToBeVisibleAsync();
         await Expect(schema.CreateButton).ToBeDisabledAsync();
 
+        await Step(3, "Enter a valid schema and press Ctrl+S");
         await schema.SetDocumentAsync(LimitSchema(10));
         await Expect(schema.SyntaxError).ToHaveCountAsync(0);
         await Expect(schema.DocumentIssues).ToHaveCountAsync(0);
         await schema.CreateWithCurrentDocumentAsync();
 
+        await Step(4, "Change 10 to 20");
         await schema.ReplaceInDocumentAsync("10", "20");
         await Expect(schema.SaveButton).ToBeEnabledAsync();
         await Expect(schema.RevertButton).ToBeEnabledAsync();
+
+        await Step(5, "Click \"Revert\"");
 
         // Revert is beside Save, under the toast of the save.
         await Expect(App.Toast("Schema saved (v1)")).ToBeHiddenAsync();
@@ -266,26 +294,31 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await configuration.SaveAsync(2);
 
         var schema = new ModelingSchemaPage(App, Routes);
+        await Step(1, "Open the schema of the new responsibility");
         await schema.OpenAnnotationAsync(key);
         await Expect(schema.AppliesTo).ToHaveTextAsync(ModelingSchemaPage.AppliesToConfigurations(1));
 
+        await Step(2, "Enter a schema with a maximum of 1 and press Ctrl+S");
         await schema.SetDocumentAsync("""{"type":"object","properties":{"retries":{"type":"integer","maximum":1}}}""");
         await Expect(schema.CreateButton).ToBeEnabledAsync();
         await schema.Document.PressSaveAsync();
         await Expect(schema.NonCompliant).ToBeVisibleAsync();
         await Expect(App.Toast(SchemaSavedTitle())).ToHaveCountAsync(0);
 
+        await Step(3, "Read the table of the alert");
         await Expect(schema.NonCompliantTable.GetByRole(AriaRole.Columnheader)).ToHaveTextAsync(["Configuration", "View", "Errors"]);
         var link = schema.NonCompliantTable.GetByRole(AriaRole.Link, new() { Name = key, Exact = true });
         await Expect(link).ToHaveAttributeAsync("href", AppRoutes.HrefEndingWith(Routes.Configuration(key)));
         var row = schema.NonCompliantTable.GetByRole(AriaRole.Row).Filter(new() { Has = Page.GetByRole(AriaRole.Link, new() { Name = key, Exact = true }) });
         await Expect(row.GetByRole(AriaRole.Cell)).ToHaveTextAsync([key, Routes.View, "/retries Number too big"]);
 
+        await Step(4, "Click \"Save anyway\" in the alert");
         await schema.SaveAnywayButton.ClickAsync();
         var confirm = new ConfirmDialog(App, "Save although configurations break?");
         await confirm.ExpectOpenAsync();
         await Expect(confirm.Description).ToHaveTextAsync("1 configuration(s) will no longer comply with the schema. They keep working, but their next save without force fails until they are fixed.");
 
+        await Step(5, "Click \"Save anyway\" in the dialog");
         await confirm.ConfirmAsync("Save anyway");
         await Expect(App.Toast("Schema saved (v1)")).ToBeVisibleAsync();
         await Expect(schema.NonCompliant).ToBeHiddenAsync();
@@ -307,26 +340,31 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await annotations.BulkCreateAsync(key);
 
         var schema = new ModelingSchemaPage(App, Routes);
+        await Step(1, "Open the schema and enter an object schema");
         await schema.OpenAnnotationAsync(key);
         await schema.SetDocumentAsync(TicketSchema);
         await schema.ShowPreviewPaneAsync();
         var ticket = schema.PreviewField("Ticket");
         await Expect(ticket).ToBeVisibleAsync();
 
+        await Step(2, "Fill \"Ticket\" with AT-1 and open \"Sample data\"");
         await ticket.FillAsync("AT-1");
         await schema.SampleDataSummary.ClickAsync();
         await Expect(schema.SampleData).ToContainTextAsync(TicketSample());
 
+        await Step(3, "Click \"Reset sample\"");
         await schema.ResetSampleButton.ClickAsync();
         await Expect(ticket).ToHaveValueAsync(string.Empty);
         await Expect(schema.SampleData).ToHaveTextAsync("{}");
 
+        await Step(4, "Enter an array schema");
         await schema.ShowSchemaPaneAsync();
         await schema.SetDocumentAsync("""{"type":"array"}""");
         await schema.ShowPreviewPaneAsync();
         await Expect(schema.NoPreview).ToBeVisibleAsync();
         await Expect(schema.NoPreviewDescription).ToBeVisibleAsync();
 
+        await Step(5, "Click \"Revert\", then the tab \"Versions\"");
         await schema.ShowSchemaPaneAsync();
         await schema.RevertButton.ClickAsync();
         await schema.Document.ExpectTextAsync(ModelingSchemaPage.StarterDocument);
@@ -357,6 +395,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await schema.SaveAsync(2);
 
         var versions = schema.Versions;
+        await Step(1, "Click the tab \"Versions\"");
         await schema.VersionsTab.ClickAsync();
         await App.ExpectQueryAsync("tab", "versions");
         await versions.WaitForTimelineAsync();
@@ -366,12 +405,14 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Expect(versions.Rows.Nth(1)).ToContainTextAsync("v1");
         await Expect(versions.CurrentBadge(1)).ToHaveCountAsync(0);
 
+        await Step(2, "Click \"View\" on v1");
         var first = await versions.ViewAsync(1);
         await Expect(schema.Panel.Root.GetByText("Version v1", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(first.Content).ToContainTextAsync(Maximum(5));
         await Expect(first.Content).ToHaveAttributeAsync("contenteditable", "false");
         await Expect(versions.BackToHistoryButton).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Back to history\", then \"Compare with previous\" on v2");
         await versions.BackToHistoryAsync();
         await versions.CompareWithPreviousAsync(2);
         await App.ExpectQueryAsync("from", "1");
@@ -379,9 +420,12 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Expect(versions.DiffSummary).ToHaveTextAsync("+1 −1 · 1 change");
         await Expect(schema.Panel.Root.Locator(".cm-mergeView, .cm-changedLine").First).ToBeVisibleAsync();
 
+        await Step(4, "Click the tab \"Edit\"");
         await schema.EditTab.ClickAsync();
         await App.ExpectQueryAsync("tab", null);
         await Expect(schema.Document.Content).ToContainTextAsync(Maximum(9));
+
+        await Step(5, "Click \"Delete\" and type delet");
 
         // The toast of the second save covers the save bar on a phone, and a pointer on it keeps it open.
         await Expect(App.Toast("Schema saved (v2)")).ToBeHiddenAsync();
@@ -391,6 +435,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await delete.TypeConfirmationAsync("delet");
         await Expect(delete.Button("Delete")).ToBeDisabledAsync();
 
+        await Step(6, "Click \"Cancel\", then \"Delete\" again, type delete and press Enter");
         await delete.CancelAsync();
         await schema.DeleteButton.ClickAsync();
         await delete.ExpectOpenAsync();
@@ -401,9 +446,11 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Expect(delete.Root).ToBeHiddenAsync();
         await Expect(schema.CreateButton).ToBeVisibleAsync();
 
+        await Step(7, "Click the tab \"Versions\"");
         await schema.VersionsTab.ClickAsync();
         await Expect(schema.NoHistory).ToBeVisibleAsync();
 
+        await Step(8, "Close the detail");
         await LeaveDeletedSchemaAsync(schema);
         await App.ExpectAtAsync(Routes.ModelingTab("schemas"));
         await Expect(schema.SchemaListSection("Annotation schemas")).ToBeVisibleAsync();

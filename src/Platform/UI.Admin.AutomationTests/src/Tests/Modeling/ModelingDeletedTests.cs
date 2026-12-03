@@ -31,6 +31,7 @@ public sealed class ModelingDeletedTests : PlatformTest
         await CreateAndDeleteAsync([context], [subject]);
 
         var deleted = new ModelingDeletedPage(App, Routes);
+        await Step(1, "Open the Deleted tab of Modeling");
         await deleted.OpenAsync();
         await Expect(deleted.Row(subject)).ToBeVisibleAsync();
         await Expect(deleted.Row(context)).ToHaveCountAsync(0);
@@ -39,14 +40,17 @@ public sealed class ModelingDeletedTests : PlatformTest
             await Expect(await deleted.CellAsync(subject, "Descendants")).ToHaveTextAsync("1");
         }
 
+        await Step(2, "Turn on \"Show cascaded\"");
         await deleted.SetShowCascadedAsync(true);
         await Expect(deleted.RootBadge(subject)).ToBeVisibleAsync();
         await Expect(await deleted.CellAsync(context, "Root")).ToHaveTextAsync(subject);
 
+        await Step(3, "Turn \"Show cascaded\" off");
         await deleted.SetShowCascadedAsync(false);
         await Expect(deleted.Row(subject)).ToBeVisibleAsync();
         await Expect(deleted.Row(context)).ToHaveCountAsync(0);
 
+        await Step(4, "Click \"Show\" on the subject");
         await deleted.ShowButton(subject).ClickAsync();
         var details = deleted.Details(subject);
         await Expect(details).ToBeVisibleAsync();
@@ -54,6 +58,7 @@ public sealed class ModelingDeletedTests : PlatformTest
         await Expect(deleted.DeletedAnnotationBanner(subject)).ToBeVisibleAsync();
         await Expect(deleted.AnnotationDocument(subject)).ToContainTextAsync(subject);
 
+        await Step(5, "Press Escape to close the dialog");
         await Page.Keyboard.PressAsync("Escape");
         await Expect(details).ToBeHiddenAsync();
         await Expect(deleted.Row(subject)).ToBeVisibleAsync();
@@ -75,26 +80,31 @@ public sealed class ModelingDeletedTests : PlatformTest
         await CreateAndDeleteAsync([firstContext, secondContext], [firstSubject, secondSubject]);
 
         var deleted = new ModelingDeletedPage(App, Routes);
+        await Step(1, "Open the Deleted tab of Modeling");
         await deleted.OpenAsync();
         await Expect(deleted.Row(firstSubject)).ToBeVisibleAsync();
         await Expect(deleted.Row(secondSubject)).ToBeVisibleAsync();
         await Expect(deleted.Row(firstContext)).ToHaveCountAsync(0);
         await Expect(deleted.Row(secondContext)).ToHaveCountAsync(0);
 
+        await Step(2, "Choose \"Restore\" in the first subject's actions");
         await deleted.RowActionAsync(firstSubject, "Restore");
         await Expect(App.Toast($"{firstSubject} restored")).ToBeVisibleAsync();
         await Expect(deleted.Row(firstSubject)).ToHaveCountAsync(0);
 
+        await Step(3, "Choose \"Restore without descendants\" in the second subject's actions");
         await deleted.RowActionAsync(secondSubject, "Restore without descendants");
         await Expect(App.Toast($"{secondSubject} restored")).ToBeVisibleAsync();
         await Expect(deleted.Row(secondSubject)).ToHaveCountAsync(0);
         await Expect(deleted.Row(secondContext)).ToBeVisibleAsync();
 
+        await Step(4, "Turn on \"Show cascaded\"");
         await deleted.SetShowCascadedAsync(true);
         await Expect(deleted.RootBadge(secondContext)).ToBeVisibleAsync();
         await Expect(deleted.Row(firstSubject)).ToHaveCountAsync(0);
         await Expect(deleted.Row(firstContext)).ToHaveCountAsync(0);
 
+        await Step(5, "Open the first subject's context");
         await ExpectRestoredAsync(deleted, firstContext);
     }
 
@@ -112,17 +122,20 @@ public sealed class ModelingDeletedTests : PlatformTest
         await CreateAndDeleteAsync([first, second], [first, second]);
 
         var deleted = new ModelingDeletedPage(App, Routes);
+        await Step(1, "Open the Deleted tab and select both subjects");
         await deleted.OpenAsync();
         await deleted.SelectCheckbox(first).CheckAsync();
         await deleted.SelectCheckbox(second).CheckAsync();
         await Expect(deleted.BulkActions).ToBeVisibleAsync();
         await Expect(deleted.SelectedCount(2)).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Clear selection\"");
         await deleted.ClearSelectionButton.ClickAsync();
         await Expect(deleted.BulkActions).ToBeHiddenAsync();
         await Expect(deleted.SelectCheckbox(first)).Not.ToBeCheckedAsync();
         await Expect(deleted.SelectCheckbox(second)).Not.ToBeCheckedAsync();
 
+        await Step(3, "Select both again and click \"Restore\" in \"Bulk actions\"");
         await deleted.SelectCheckbox(first).CheckAsync();
         await deleted.SelectCheckbox(second).CheckAsync();
         await Expect(deleted.SelectedCount(2)).ToBeVisibleAsync();
@@ -132,6 +145,7 @@ public sealed class ModelingDeletedTests : PlatformTest
         await Expect(deleted.Row(second)).ToHaveCountAsync(0);
         await Expect(deleted.BulkActions).ToBeHiddenAsync();
 
+        await Step(4, "Open the first subject");
         await ExpectRestoredAsync(deleted, first);
     }
 
@@ -153,6 +167,7 @@ public sealed class ModelingDeletedTests : PlatformTest
 
         var deleted = new ModelingDeletedPage(App, Routes);
         await deleted.OpenAsync();
+        await Step(1, "Choose \"Delete permanently\" in the subject's actions");
         await deleted.RowActionAsync(subject, ModelingDeletedPage.DeletePermanentlyLabel);
         var purge = deleted.PurgeDialog(subject);
         await purge.ExpectOpenAsync();
@@ -160,8 +175,10 @@ public sealed class ModelingDeletedTests : PlatformTest
         await Expect(purge.Button(ModelingDeletedPage.DeletePermanentlyLabel)).ToBeDisabledAsync();
         await Expect(purge.ConfirmationInput).ToHaveAccessibleNameAsync($"Type {subject} to confirm");
 
+        await Step(2, "Type the subject's key to confirm");
         await purge.TypeConfirmationAsync(subject);
         await Expect(purge.Button(ModelingDeletedPage.DeletePermanentlyLabel)).ToBeEnabledAsync();
+        await Step(3, "Click \"Delete permanently\" in the dialog");
         await purge.ConfirmAsync(ModelingDeletedPage.DeletePermanentlyLabel);
         await Expect(App.Toast($"{subject} deleted permanently")).ToBeVisibleAsync();
         await Expect(deleted.Row(subject)).ToHaveCountAsync(0);
@@ -171,6 +188,7 @@ public sealed class ModelingDeletedTests : PlatformTest
         await Expect(deleted.Row(subject)).ToHaveCountAsync(0);
         await Expect(deleted.Row(context)).ToHaveCountAsync(0);
 
+        await Step(4, "Select two subjects and click \"Delete permanently\" in \"Bulk actions\"");
         await deleted.SelectCheckbox(first).CheckAsync();
         await deleted.SelectCheckbox(second).CheckAsync();
         await Expect(deleted.SelectedCount(2)).ToBeVisibleAsync();
@@ -180,6 +198,7 @@ public sealed class ModelingDeletedTests : PlatformTest
         await Expect(purgeBoth.Description).ToHaveTextAsync("The 2 annotations, their descendants and their change history are removed for good. Their configuration versions stay until they expire.");
         await Expect(purgeBoth.ConfirmationInput).ToHaveAccessibleNameAsync("Type 2 to confirm");
 
+        await Step(5, "Type 2 to confirm and click \"Delete permanently\"");
         await purgeBoth.TypeConfirmationAsync("2");
         await purgeBoth.ConfirmAsync(ModelingDeletedPage.DeletePermanentlyLabel);
         await Expect(App.Toast("2 annotations deleted permanently")).ToBeVisibleAsync();
