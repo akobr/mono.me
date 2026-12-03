@@ -317,7 +317,7 @@ The check `Platform.UI.Admin.Recordings-check` warns on a pull request about a c
 **The checks.** `Narration/case-steps.json` is a snapshot of the steps of every case the tests link, as Testiny had them: action and expected result, one line per step. The narration checks compare the tests' `Step(…)` calls with it. They are plain tests without a target, run in the solution, and form the category `Narration`:
 
 - `NarrationTests.NarratedTests_StartEveryStepOfTheirCase_InOrder`: a narrated test links one case, and its numbers are 1 to the case's step count, in order, each once.
-- `NarrationTests.TheTestsOfANarratedArea_AreNarrated`: every test of an area in `NarrationTests.NarratedAreas` is narrated. Add an area once all its tests are.
+- `NarrationTests.TheTestsOfANarratedArea_AreNarrated`: every test of an area in `NarrationTests.NarratedAreas` is narrated. Every area with tests of cases is listed (all but `Maintenance`, which has none), so every new test of a case is narrated in the pull request that adds it.
 - `NarrationTests.TheSnapshot_HasEveryCaseOfTheTests_AndNoOther`: the snapshot is current, with every linked case and its test.
 
 ```bash
