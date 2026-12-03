@@ -32,6 +32,11 @@ on:
         required: false
         type: boolean
         default: false
+      record:
+        description: Record each test's terminal and publish the recordings of the passing tests to their Testiny cases (the recording profile)
+        required: false
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       profile:
@@ -47,6 +52,10 @@ on:
         type: string
         default: ''
       report_testiny:
+        required: false
+        type: boolean
+        default: false
+      record:
         required: false
         type: boolean
         default: false
@@ -106,6 +115,7 @@ jobs:
       FILTER: ${{ inputs.filter }}
       TARGET_URL: ${{ inputs.target_url }}
       REPORT_TESTINY: ${{ inputs.report_testiny }}
+      RECORD: ${{ inputs.record }}
       TUNIT_GITHUB_REPORTER_STYLE: collapsible
       TUNIT_AGGREGATE_REPORTS: 'off'
       TUNIT_DISABLE_ARTIFACT_UPLOAD: 'true'
@@ -179,7 +189,7 @@ jobs:
           CI_KEYVALUES_BYOK_TENANT_ID: ${{ vars.UITESTS_KEYVALUES_BYOK_TENANT_ID }}
           CI_TESTINY_PROJECT_ID: ${{ vars.UITESTS_TESTINY_PROJECT_ID }}
           CI_TESTINY_TEST_PLAN_ID: ${{ vars.UITESTS_TESTINY_TEST_PLAN_ID }}
-          CI_TESTINY_API_KEY: ${{ inputs.report_testiny && secrets.UITESTS_TESTINY_API_KEY || '' }}
+          CI_TESTINY_API_KEY: ${{ (inputs.report_testiny || inputs.record) && secrets.UITESTS_TESTINY_API_KEY || '' }}
         run: |
           results="$GITHUB_WORKSPACE/$RESULTS_DIR"
           mkdir -p "$results"
@@ -245,6 +255,16 @@ jobs:
             set_if UITESTS_Reporting__Testiny__TestPlanId "$CI_TESTINY_TEST_PLAN_ID"
             set_if UITESTS_Reporting__Testiny__ApiKey "$CI_TESTINY_API_KEY"
           fi
+          # Recordings: each test's terminal (recording.cast and recording.webm, rendered in the installed Chromium), its
+          # timeline and captions, published to the Testiny cases of the tests that passed, as of this commit.
+          if [ "$RECORD" = true ]; then
+            profiles="$profiles,recording"
+            export UITESTS_Recording__Publish=true
+            export UITESTS_Recording__Commit="$GITHUB_SHA"
+            export UITESTS_Recording__Branch="$GITHUB_REF_NAME"
+            set_if UITESTS_Reporting__Testiny__ProjectId "$CI_TESTINY_PROJECT_ID"
+            set_if UITESTS_Reporting__Testiny__ApiKey "$CI_TESTINY_API_KEY"
+          fi
           export UITESTS_PROFILE="$profiles"
 
           # The test process gets the secrets only as the UITESTS_* settings set above.
@@ -298,7 +318,23 @@ jobs:
               grep -E '^ui-automation: [A-Za-z]+ run: https?://' "$results/run.log" | sed -E 's|^ui-automation: ([A-Za-z]+) run: (https?://[^ ]+).*$|- \1: [\2](\2)|'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+          if [ "$RECORD" = true ]; then
+            published=$(find "$results/artifacts" -name recordings.jsonl -exec cat {} + 2>/dev/null | wc -l)
+            {
+              echo
+              echo '### Recordings'
+              echo "Published to $published Testiny case(s), as of ${GITHUB_SHA::7}."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           exit "$code"
+
+      # The repository is public: the recordings go to Testiny only, never into an artifact.
+      - name: Keep the recordings out of the artifact
+        if: (failure() || cancelled()) && inputs.record
+        run: |
+          if [ -d "$RESULTS_DIR" ]; then
+            find "$RESULTS_DIR" -type f \( -name 'recording.*' -o -name 'chapters.vtt' -o -name 'timeline.json' \) -delete
+          fi
 
       # The artifacts are the results.jsonl, the TRX report and each test's sform-<n>.txt runs, which the runner wrote
       # with every known secret masked. The homes of sform, with the pool users' sessions, live in the runner's temporary

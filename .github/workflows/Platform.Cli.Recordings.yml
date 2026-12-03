@@ -1,0 +1,33 @@
+name: Platform.Cli.Recordings
+run-name: CLI recordings (${{ inputs.filter || 'every test' }})
+
+# Records the terminal of the CLI automation tests against the environment's target and publishes each recording of a
+# test that passed to its Testiny case (project 2SC): Platform.Cli.AutomationTests.yml with record. By hand only: the
+# full refresh (an empty filter), or some tests (a TUnit tree node filter, e.g. /*/*/CommandLineTests/*). The target,
+# the pool's passwords and the Testiny key come from the environment cli-automation. The recordings go to Testiny only;
+# a failed run's artifact has none. Usage: docs/Platform/Cli.AutomationTests/automation-tests.md, "Record a test".
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: TUnit tree node filter; empty records every test
+        required: false
+        type: string
+        default: ''
+      target_url:
+        description: The Storyteller API to test, /api included; empty for the environment's UITESTS_TARGET_BASE_URL
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    uses: ./.github/workflows/Platform.Cli.AutomationTests.yml
+    with:
+      filter: ${{ inputs.filter }}
+      target_url: ${{ inputs.target_url }}
+      record: true
+    secrets: inherit

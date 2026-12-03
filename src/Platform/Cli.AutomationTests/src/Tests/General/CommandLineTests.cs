@@ -79,12 +79,14 @@ public sealed partial class CommandLineTests : CliTest
     [Covers("sform")]
     public async Task Parse_Unknown_Fails()
     {
+        await Step(1, "Run sform storytelr");
         (await Sform("storytelr"))
             .ShouldExitWith(CliExit.InputParsing)
             .ShouldContain("Unrecognized command or argument 'storytelr'")
             .ShouldContain("The most similar commands/arguments are")
             .ShouldMatch(new Regex(@"(?m)^\s*>\s*storyteller\s*$"));
 
+        await Step(2, "Run sform story --nope");
         (await Sform("story", "--nope"))
             .ShouldExitWith(CliExit.InputParsing)
             .ShouldContain("Unrecognized option '--nope'");
