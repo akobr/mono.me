@@ -132,6 +132,58 @@ public sealed class TestinyClient
         return SendAsync(HttpMethod.Post, Invariant($"testrun/upload-attachment/{testRunId}/{testCaseId}?{query}"), body, TestinyJsonContext.Default.TestinyBlob, timeout, cancellationToken);
     }
 
+    // POST /testcase/upload-attachment/{id}?title=…&filename=…&mime_type=…, the bytes as the body: a file on the test case
+    // itself, within UploadTimeout of the rest of a seekable content. Disposes content. The API key cannot delete it again.
+    public Task<TestinyBlob> UploadCaseAttachmentAsync(
+        long testCaseId,
+        Stream content,
+        string title,
+        string fileName,
+        string? mimeType,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+
+        var query = new StringBuilder()
+            .Append("title=").Append(Uri.EscapeDataString(title))
+            .Append("&filename=").Append(Uri.EscapeDataString(fileName));
+        if (!string.IsNullOrWhiteSpace(mimeType))
+        {
+            query.Append("&mime_type=").Append(Uri.EscapeDataString(mimeType));
+        }
+
+        var timeout = content.CanSeek ? UploadTimeout(content.Length - content.Position) : requestTimeout;
+        var body = new StreamContent(content);
+        body.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        return SendAsync(HttpMethod.Post, Invariant($"testcase/upload-attachment/{testCaseId}?{query}"), body, TestinyJsonContext.Default.TestinyBlob, timeout, cancellationToken);
+    }
+
+    // POST /blob/find: the blobs of the project whose file name matches the pattern (% matches anything), newest first; at
+    // most limit of them. A case's attachments cannot be listed by the case, so recordings are found by their names.
+    public async Task<IReadOnlyList<TestinyBlob>> FindBlobsAsync(long projectId, string fileNamePattern, int limit = 20, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileNamePattern);
+
+        var request = new TestinyBlobFindRequest
+        {
+            Filter = new TestinyBlobFilter(projectId, new TestinyLikeValue(fileNamePattern)),
+            Order = [new TestinySortOrder("id", "desc")],
+            Pagination = new TestinyPagination(0, limit),
+        };
+
+        var result = await SendAsync(HttpMethod.Post, "blob/find", Json(request, TestinyJsonContext.Default.TestinyBlobFindRequest), TestinyJsonContext.Default.TestinyBlobFindResult, cancellationToken);
+        return result.Data;
+    }
+
+    // GET /blob/raw/{id}/{blobId}: the content of a blob as text (e.g. a recording's timeline.json).
+    public Task<string> DownloadBlobTextAsync(long id, string blobId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(blobId);
+        return SendAsync(HttpMethod.Get, Invariant($"blob/raw/{id}/{Uri.EscapeDataString(blobId)}"), null, cancellationToken);
+    }
+
     // RequestTimeoutSeconds, or longer for a file that takes longer at MinUploadBytesPerSecond.
     public TimeSpan UploadTimeout(long bytes)
     {
