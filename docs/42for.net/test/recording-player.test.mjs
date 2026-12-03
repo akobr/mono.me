@@ -53,6 +53,8 @@ describe('classify and groupFiles', () => {
     assert.deepEqual(classify('case-2-20261203-6eeca7d.timeline.json'), { kind: 'timeline', base: 'case-2-20261203-6eeca7d' })
     assert.deepEqual(classify('case-2-20261203-6eeca7d (1).webm'), { kind: 'video', base: 'case-2-20261203-6eeca7d' })
     assert.deepEqual(classify('chapters.vtt', 'run/Bulk'), { kind: 'chapters', base: 'run/Bulk/recording' })
+    assert.deepEqual(classify('case-12-20261203-6eeca7d.log'), { kind: 'log', base: 'case-12-20261203-6eeca7d' })
+    assert.deepEqual(classify('recording.log', 'run/Version'), { kind: 'log', base: 'run/Version/recording' })
     assert.equal(classify('trace.zip'), null)
     assert.equal(classify('recording-selection.json'), null)
     assert.equal(classify('.vtt'), null)

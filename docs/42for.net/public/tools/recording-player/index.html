@@ -29,6 +29,7 @@
           <li><code>.vtt</code>: the captions (or the <code>.srt</code>)</li>
           <li><code>.timeline.json</code>: the steps, expected results and verifications</li>
           <li><code>.chapters.vtt</code>: the steps alone, when there is no timeline</li>
+          <li><code>.log</code>: the whole record of a terminal recording (a CLI test)</li>
         </ul>
         <p class="actions">
           <button type="button" id="choose" class="button primary">Choose files</button>
@@ -75,8 +76,12 @@
         </div>
 
         <aside class="side">
-          <h2>Steps</h2>
-          <ol id="steps" class="steps"></ol>
+          <div class="tabs" role="tablist" aria-label="Steps or log">
+            <button type="button" id="tab-steps" class="tab" role="tab" aria-selected="true" aria-controls="steps">Steps</button>
+            <button type="button" id="tab-log" class="tab" role="tab" aria-selected="false" aria-controls="log" hidden>Log</button>
+          </div>
+          <ol id="steps" class="steps" role="tabpanel" aria-labelledby="tab-steps"></ol>
+          <pre id="log" class="log" role="tabpanel" aria-labelledby="tab-log" tabindex="0" hidden></pre>
         </aside>
       </div>
 
@@ -87,7 +92,7 @@
     </section>
   </main>
 
-  <input type="file" id="files" multiple accept=".webm,.mp4,.vtt,.srt,.json" hidden>
+  <input type="file" id="files" multiple accept=".webm,.mp4,.vtt,.srt,.json,.log" hidden>
   <div id="dropping" class="dropping" hidden>Drop the files of the recording</div>
 </body>
 </html>

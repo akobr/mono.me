@@ -53,6 +53,9 @@ public sealed partial class TestScope : IAsyncDisposable
     // The asciicast of a terminal recording (Terminal).
     public const string CastFileName = "recording.cast";
 
+    // The whole record of a terminal recording: commands, input, output with real times, verifications (TerminalLog).
+    public const string LogFileName = "recording.log";
+
     private readonly TestScopeOptions options;
     private readonly ConcurrentQueue<string> consoleLines = new();
     private readonly ConcurrentDictionary<string, string> properties = new(StringComparer.Ordinal);
@@ -757,7 +760,7 @@ public sealed partial class TestScope : IAsyncDisposable
     private async Task PublishRecordingAsync()
     {
         var files = Artifacts.Artifacts
-            .Where(artifact => artifact.Name is RecordingFileName or CastFileName || artifact.Kind is ArtifactKind.Subtitles or ArtifactKind.Timeline)
+            .Where(artifact => artifact.Name is RecordingFileName or CastFileName or LogFileName || artifact.Kind is ArtifactKind.Subtitles or ArtifactKind.Timeline)
             .ToList();
         var submission = new RecordingSubmission(Test, Session.Settings.Recording.Commit ?? "local", StartedAt, files);
         foreach (var publisher in Session.RecordingPublishers)
@@ -799,6 +802,7 @@ public sealed partial class TestScope : IAsyncDisposable
         var settings = Session.Settings.Recording;
         var composition = TerminalComposer.Compose(recorded.Entries, settings.Terminal, Redact);
         await Artifacts.WriteTextAsync(CastFileName, AsciicastWriter.Write(composition, settings.Terminal.Columns, settings.Terminal.Rows, Test.DisplayName, StartedAt), ArtifactKind.Other);
+        await Artifacts.WriteTextAsync(LogFileName, TerminalLog.Write(recorded.Entries, Test.DisplayName, StartedAt, Redact), ArtifactKind.Other);
 
         if (lease is null)
         {
