@@ -71,7 +71,7 @@ public sealed class TestinyReporterProvider : ITestRunReporterProvider, ITestCas
         ArgumentNullException.ThrowIfNull(services);
 
         var options = BindOptions(section);
-        return new TestinyStepSource(new TestinyClient(SessionClient(services), options), options.ProjectId);
+        return new TestinyStepSource(new TestinyClient(SessionClient(services), options), options);
     }
 
     // Publishes recordings as attachments of the cases of Reporting:Testiny:ProjectId; throws InvalidOperationException

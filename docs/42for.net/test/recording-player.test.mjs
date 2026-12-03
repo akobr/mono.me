@@ -21,7 +21,7 @@ const timeline = {
   test: {
     class: '_42.Platform.UI.Admin.AutomationTests.Tests.Annotations.AnnotationBulkCreateTests',
     method: 'Annotations_CreateResponsibility_AppearsInGrid',
-    cases: [{ id: '2' }, { id: 'TC-18', system: 'Testiny' }, { id: 'X-1', system: 'TestRail' }],
+    cases: [{ id: '2' }, { id: 'TC-18', system: 'Testiny', title: 'Compact lines', url: 'https://app.testiny.io/2SP/testcases/tcf/10/tc/18' }, { id: 'X-1', system: 'TestRail' }],
     sourceHash: 'sha256:abc',
     source: { path: 'src/Platform/UI.Admin.AutomationTests/src/Tests/Annotations/AnnotationBulkCreateTests.cs', line: 30 },
   },
@@ -131,23 +131,24 @@ describe('the timeline', () => {
     assert.equal(links.commit.label, '6eeca7d')
     assert.equal(links.pullRequest.url, 'https://github.com/akobr/mono.me/pull/239')
     assert.deepEqual(links.cases, [
-      { label: 'TC-2', url: 'https://testiny.example/1/cases/2' },
-      { label: 'TC-18', url: 'https://testiny.example/1/cases/18' },
+      { label: 'TC-2', url: 'https://testiny.example/1/cases/2', title: null },
+      { label: 'TC-18', url: 'https://app.testiny.io/2SP/testcases/tcf/10/tc/18', title: 'Compact lines' },
     ])
     assert.equal(linksOf(timeline).cases[0].url, null)
+    assert.equal(linksOf(timeline).cases[1].url, 'https://app.testiny.io/2SP/testcases/tcf/10/tc/18')
   })
 
   it('makes no link of values that are not what they claim', () => {
     const forged = {
       ...timeline,
       run: { commit: 'javascript:alert(1)', pullRequest: '1/../../x' },
-      test: { method: 'A_B', cases: [{ id: '<b>' }], source: { path: '../../etc/passwd', line: 'x' } },
+      test: { method: 'A_B', cases: [{ id: '<b>' }, { id: '3', url: 'javascript:alert(1)' }, { id: '4', url: 'https://x.example/"><script>' }], source: { path: '../../etc/passwd', line: 'x' } },
     }
     const links = linksOf(forged)
     assert.equal(links.commit, null)
     assert.equal(links.pullRequest, null)
     assert.equal(links.source.url, 'https://github.com/akobr/mono.me/search?q=A_B&type=code')
-    assert.deepEqual(links.cases, [{ label: '<b>', url: null }])
+    assert.deepEqual(links.cases.map(item => [item.label, item.url]), [['<b>', null], ['TC-3', null], ['TC-4', null]])
   })
 
   it('describes the run without empty values', () => {
