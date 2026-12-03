@@ -309,6 +309,7 @@ The target check is not recorded.
 | `chapters.vtt` | `Subtitles` | WebVTT chapters: "Preparation" when the test does something before its first step, then one per step |
 | `recording.srt` | `Subtitles` | The captions for desktop players and video editors, one cue per interval |
 | `recording.cast` | `Other` | A terminal recording only: the asciicast v2 of the composed terminal, for `asciinema play` (see "Terminal recordings") |
+| `recording.log` | `Other` | A terminal recording only: the whole record as text, with the real times: each step; each command with its working directory and variable names; what the test sent (a key as `[Down]`); every line with its time and stream (`out`, `err`, `tty`, `in`); the exit code; each verification (`TerminalLog`) |
 
 **How the timeline is built** (`TimelineBuilder`):
 
@@ -319,7 +320,7 @@ The target check is not recorded.
 - **Targets.** `SelectorText` writes them as people read them, e.g. `dialog "Bulk create annotations" › button "Create 1 annotation"` or `row with text "rst.x" (first)`. A `Locator.Describe("…")` in a page object replaces everything before it, so describe a locator whose generated text reads badly.
 - **Values and errors** pass through the scope's `Redact`. What is typed into a field whose selector names a password is `***`.
 
-**Publishing.** With `Recording:Publish`, the scope hands the files of each recording of a test that passed to every reporter provider that is also an `ITestRecordingPublisherProvider` and whose `Reporting:<System>` section is configured. The files are `recording.webm`, the two `.vtt`, the `.srt`, `timeline.json` and, for a terminal recording, `recording.cast`. The session does not start without such a provider. The cases each publisher published go to `recordings.jsonl` of the run, one line per case: test, system, case, title, files, `alreadyPublished`.
+**Publishing.** With `Recording:Publish`, the scope hands the files of each recording of a test that passed to every reporter provider that is also an `ITestRecordingPublisherProvider` and whose `Reporting:<System>` section is configured. The files are `recording.webm`, the two `.vtt`, the `.srt`, `timeline.json` and, for a terminal recording, `recording.cast` and `recording.log`. The session does not start without such a provider. The cases each publisher published go to `recordings.jsonl` of the run, one line per case: test, system, case, title, files, `alreadyPublished`.
 
 `TestinyRecordingPublisher` attaches the set to each Testiny case of the test:
 
@@ -342,7 +343,7 @@ The target check is not recorded.
   - each verification holding the frame for `VerificationMs`.
 
   The real waits between runs do not count, so the recording is as long as it needs to be to follow.
-- **The files.** The scope writes `recording.cast` (asciicast v2: output events and a marker per step), then renders `recording.webm`. The rendering happens in the scope's browser (the session's provider, acquired for it): Chromium's screencast records an embedded terminal page while it replays the cast. The video is the same VP8 WebM, at `Recording:Width` × `Height`, as a page's recording, with room above and below the screen for the captions. The timeline and captions are built from the composed runs and verifications, moved by the moment the replay started on the video.
+- **The files.** The scope writes `recording.cast` (asciicast v2: output events and a marker per step) and `recording.log` (the whole record with the real times, including what the test typed: `TerminalRun.Input`, `WorkingDirectory`, `Variables`, each line's `Stream`), then renders `recording.webm`. The rendering happens in the scope's browser (the session's provider, acquired for it): Chromium's screencast records an embedded terminal page while it replays the cast. The video is the same VP8 WebM, at `Recording:Width` × `Height`, as a page's recording, with room above and below the screen for the captions. The timeline and captions are built from the composed runs and verifications, moved by the moment the replay started on the video.
 - **Nothing to record.** A test that ran no command records nothing.
 - **Redaction.** The command lines, the lines and the verifications pass through the scope's `Redact`.
 - **Size.** A recording of a few commands takes seconds and about 100 KB of video a second.
@@ -353,6 +354,7 @@ The target check is not recorded.
   - It plays the video with its captions (the `.vtt`, or the `.srt` converted).
   - Next to the video it lists the steps from `timeline.json`: each step with its time, the case's expected result, and its verifications passed or failed (its actions on demand). A step without a verification says so.
   - Clicking a step, a verification or a part of the step strip below the video seeks to it. The current step follows the video, and `N` and `P` move between steps.
+  - A terminal recording's `.log` shows in a **Log** tab next to the steps.
   - Its heading is the case's title (the test's name without one). It shows the test's cases and details, with links to the case in Testiny (the case's `url` in the timeline; recordings made before it have none), the test's source at the commit (a search without `source`), the commit and the pull request.
   - Without a timeline it lists the steps from `.chapters.vtt`.
   - **The files stay in the browser.** The page plays them through `blob:` URLs, and its Content Security Policy lets it connect nowhere. It needs a browser that plays WebM with VP8: Chrome, Edge, Firefox, or Safari 15 and later.
