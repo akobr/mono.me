@@ -33,6 +33,7 @@ public sealed partial class SignInTests
 
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "new-user");
+        await Step(1, "Open the app as a new user");
         await app.GotoAsync(created.Home);
         var onboarding = new OnboardingPage(app, created);
         await onboarding.WaitForAsync();
@@ -41,6 +42,7 @@ public sealed partial class SignInTests
         await Expect(onboarding.CurrentStep).ToHaveAccessibleNameAsync("Step 1: Welcome");
         await Expect(onboarding.StepHeading(OnboardingPage.WelcomeHeading)).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Next\" four times");
         await onboarding.NextAsync(OnboardingPage.ResidencyHeading);
         await onboarding.NextAsync(OnboardingPage.SecurityHeading);
         await onboarding.NextAsync(OnboardingPage.ExhibitionHeading);
@@ -48,24 +50,30 @@ public sealed partial class SignInTests
         await Expect(onboarding.Intro).ToBeVisibleAsync();
         await Expect(onboarding.CreateAndContinueButton).ToBeVisibleAsync();
 
+        await Step(3, "Choose \"As a business\" and check \"I am at least 18 years old.\"");
+
         // Both ways to end create the account, so the agreements stand under the form.
         await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsText);
         await onboarding.ExpectLinksAsync(
             ("Customer License Agreement", "https://42for.software/legal/customer-license-agreement"),
             ("Data Processing Agreement", "https://42for.software/legal/data-processing-agreement"));
 
+        await Step(4, "Click \"Create and continue\" with empty fields");
         await onboarding.SubmitAsync();
         await Expect(onboarding.FieldError("Enter a organization name.")).ToBeVisibleAsync();
         await Expect(onboarding.FieldError("Enter a project name.")).ToBeVisibleAsync();
 
+        await Step(5, "Type \"invitations\" in \"Organization\" and click \"Create and continue\"");
         await onboarding.OrganizationField.FillAsync("invitations");
         await onboarding.SubmitAsync();
         await Expect(onboarding.FieldError("This organization name is reserved.")).ToBeVisibleAsync();
 
+        await Step(6, "Fill the organization, the first project and the description, and click \"Create and continue\"");
         await onboarding.CreateAsync(organization, project, $"  {description}  ");
         await app.ExpectAtAsync(created.Annotations);
         await Expect(new AnnotationsPage(app, created).EmptyState).ToBeVisibleAsync();
 
+        await Step(7, "Open the organization");
         var overview = new OrganizationOverview(app, created);
         await overview.OpenAsync();
         var card = overview.ProjectCard(project);
@@ -90,16 +98,19 @@ public sealed partial class SignInTests
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "new-user");
         var onboarding = new OnboardingPage(app, Routes);
+        await Step(1, "Open the onboarding as a new user");
         await onboarding.OpenAsync();
         await Expect(onboarding.StepHeading(OnboardingPage.WelcomeHeading)).ToBeVisibleAsync();
         await Expect(onboarding.Text(OnboardingPage.MottoText)).ToBeVisibleAsync();
         await Expect(onboarding.Text(OnboardingPage.PricingText)).ToBeVisibleAsync();
         await onboarding.ExpectLinksAsync(("Documentation", "https://42for.net/platform/introduction"));
 
+        await Step(2, "Click \"Next\"");
         await onboarding.NextAsync(OnboardingPage.ResidencyHeading);
         await Expect(onboarding.CurrentStep).ToHaveAccessibleNameAsync("Step 2: Residency");
         await Expect(onboarding.HostingLead).ToBeVisibleAsync();
 
+        await Step(3, "Read the list \"Sub-processors\"");
         await Expect(onboarding.Topic("Sub-processors")).ToBeVisibleAsync();
         var subProcessors = new (string Name, string Region, string[] Texts)[]
         {
@@ -121,6 +132,7 @@ public sealed partial class SignInTests
             }
         }
 
+        await Step(4, "Read the links below the list");
         await onboarding.ExpectLinksAsync(
             ("Cloud hosting", "https://42for.net/platform/cloud"),
             ("Sub-processors list", "https://42for.software/legal/sub-processors"));
@@ -140,11 +152,13 @@ public sealed partial class SignInTests
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "new-user");
         var onboarding = new OnboardingPage(app, Routes);
+        await Step(1, "Open the security step of the onboarding as a new user");
         await onboarding.OpenAsync("security");
         await Expect(onboarding.StepHeading(OnboardingPage.SecurityHeading)).ToBeVisibleAsync();
         await Expect(onboarding.CurrentStep).ToHaveAccessibleNameAsync("Step 3: Security");
         await Expect(onboarding.Text(OnboardingPage.SecurityLeadText)).ToBeVisibleAsync();
 
+        await Step(2, "Read the sections");
         await Expect(onboarding.Topics).ToHaveTextAsync(["Secrets", "Machines and pipelines", "People", "Security testing"]);
         await Expect(onboarding.Text(OnboardingPage.SecretsText)).ToBeVisibleAsync();
         await Expect(onboarding.Text(OnboardingPage.MachinesText)).ToBeVisibleAsync();
@@ -152,6 +166,7 @@ public sealed partial class SignInTests
         await Expect(onboarding.Text(OnboardingPage.IdentityProviderText)).ToBeVisibleAsync();
         await Expect(onboarding.Text(OnboardingPage.SecurityTestingText)).ToBeVisibleAsync();
 
+        await Step(3, "Read the links below the text");
         await onboarding.ExpectLinksAsync(
             ("Security details", "https://42for.net/platform/security"),
             ("Authentication of machines", "https://42for.net/platform/auth-machine"),
@@ -173,6 +188,7 @@ public sealed partial class SignInTests
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "new-user");
         var onboarding = new OnboardingPage(app, Routes);
+        await Step(1, "Open the onboarding as a new user");
         await onboarding.OpenAsync();
         await Expect(onboarding.StepHeading(OnboardingPage.WelcomeHeading)).ToBeVisibleAsync();
         await Expect(onboarding.CurrentStep).ToHaveAccessibleNameAsync("Step 1: Welcome");
@@ -181,6 +197,7 @@ public sealed partial class SignInTests
         await Expect(onboarding.BackButton).ToBeHiddenAsync();
         await app.ExpectQueryAsync("step", null);
 
+        await Step(2, "Click \"Next\" twice");
         await onboarding.NextAsync(OnboardingPage.ResidencyHeading);
         await app.ExpectAtAsync(Routes.Onboarding);
         await app.ExpectQueryAsync("step", "residency");
@@ -190,6 +207,7 @@ public sealed partial class SignInTests
         await app.ExpectQueryAsync("step", "security");
         await Expect(onboarding.CurrentStep).ToHaveAccessibleNameAsync("Step 3: Security");
 
+        await Step(3, "Click \"Back\" twice");
         await onboarding.BackAsync(OnboardingPage.ResidencyHeading);
         await app.ExpectQueryAsync("step", "residency");
         await onboarding.BackAsync(OnboardingPage.WelcomeHeading);
@@ -197,12 +215,14 @@ public sealed partial class SignInTests
         await app.ExpectQueryAsync("step", null);
         await Expect(onboarding.CurrentStep).ToHaveAccessibleNameAsync("Step 1: Welcome");
 
+        await Step(4, "Click \"Step 4: Exhibition\" and check \"Show me the exhibition\"");
         await onboarding.SelectStepAsync("Step 4: Exhibition", OnboardingPage.ExhibitionHeading);
         await Expect(onboarding.JoinExhibitionCheckbox).Not.ToBeCheckedAsync();
         await onboarding.ChooseExhibitionAsync();
         await app.ExpectQueryAsync("step", "exhibition");
         await app.ExpectQueryAsync("join", "1");
 
+        await Step(5, "Click \"Step 5: Organization\", type the name, click \"Back\", then \"Next\"");
         await onboarding.SelectStepAsync("Step 5: Organization", OnboardingPage.OrganizationHeading);
         await onboarding.OrganizationField.FillAsync(organization);
         await onboarding.BackAsync(OnboardingPage.ExhibitionHeading);
@@ -211,11 +231,14 @@ public sealed partial class SignInTests
         await Expect(onboarding.OrganizationField).ToHaveValueAsync(organization);
         await Expect(onboarding.JoiningExhibition).ToBeVisibleAsync();
 
+        await Step(6, "Go back in the browser's history");
+
         // The choice came with the step: both are in the address of the history entry.
         await Page.GoBackAsync();
         await Expect(onboarding.StepHeading(OnboardingPage.ExhibitionHeading)).ToBeVisibleAsync();
         await Expect(onboarding.JoinExhibitionCheckbox).ToBeCheckedAsync();
 
+        await Step(7, "Reload the page");
         await Page.ReloadAsync();
         await Expect(onboarding.StepHeading(OnboardingPage.ExhibitionHeading)).ToBeVisibleAsync();
         await Expect(onboarding.CurrentStep).ToHaveAccessibleNameAsync("Step 4: Exhibition");
@@ -240,6 +263,7 @@ public sealed partial class SignInTests
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "new-user");
         var onboarding = new OnboardingPage(app, created);
+        await Step(1, "Open the exhibition step of the onboarding as a new user");
         await onboarding.OpenAsync("exhibition");
         await Expect(onboarding.StepHeading(OnboardingPage.ExhibitionHeading)).ToBeVisibleAsync();
         await Expect(onboarding.Text(OnboardingPage.ExhibitionText)).ToBeVisibleAsync();
@@ -247,10 +271,13 @@ public sealed partial class SignInTests
         await Expect(onboarding.JoinExhibitionCheckbox).Not.ToBeCheckedAsync();
         await Expect(onboarding.ExhibitionChoiceDescription).ToBeVisibleAsync();
 
+        await Step(2, "Check \"Show me the exhibition\" and click \"Next\"");
         await onboarding.ChooseExhibitionAsync();
         await onboarding.NextAsync(OnboardingPage.OrganizationHeading);
         await Expect(onboarding.JoiningExhibition).ToBeVisibleAsync();
         await Expect(onboarding.ExhibitionOnlyButton).ToBeVisibleAsync();
+
+        await Step(3, "Fill the organization and the first project and click \"Create and continue\"");
 
         // The wizard ends in the own project, so the toast is the way to the exhibition; it stays 10 seconds.
         await onboarding.CreateAsync(organization, project);
@@ -258,6 +285,8 @@ public sealed partial class SignInTests
         await Expect(joined).ToBeVisibleAsync();
         await Expect(joined.GetByRole(AriaRole.Link, new() { Name = "Open the exhibition", Exact = true })).ToHaveAttributeAsync("href", AppRoutes.HrefEndingWith(Exhibition.Annotations));
         await app.ExpectAtAsync(created.Annotations);
+
+        await Step(4, "Open the Organizations page");
 
         // The membership is the project's only: no role in the organization of the exhibition.
         var organizations = new OrganizationsPage(app, created);
@@ -267,6 +296,8 @@ public sealed partial class SignInTests
         var exhibitionLink = organizations.Project(Exhibition.Organization, Exhibition.Project);
         await Expect(exhibitionLink).ToHaveAccessibleNameAsync("exhibition Reader");
         await Expect(exhibitionLink).ToHaveAttributeAsync("href", AppRoutes.HrefEndingWith(Exhibition.Annotations));
+
+        await Step(5, "Open the exhibition's annotations");
 
         // A Reader browses the catalog and creates nothing.
         var catalog = new AnnotationsPage(app, Exhibition);
@@ -293,6 +324,7 @@ public sealed partial class SignInTests
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "new-user");
         var onboarding = new OnboardingPage(app, created);
+        await Step(1, "Open the organization step of the onboarding as a new user");
         await onboarding.OpenAsync("organization");
         await Expect(onboarding.StepHeading(OnboardingPage.OrganizationHeading)).ToBeVisibleAsync();
 
@@ -300,11 +332,14 @@ public sealed partial class SignInTests
         await Expect(onboarding.JoiningExhibition).ToBeHiddenAsync();
         await Expect(onboarding.ExhibitionOnlyButton).ToBeHiddenAsync();
 
+        await Step(2, "Click \"Step 4: Exhibition\", check \"Show me the exhibition\" and click \"Next\"");
         await onboarding.SelectStepAsync("Step 4: Exhibition", OnboardingPage.ExhibitionHeading);
         await onboarding.ChooseExhibitionAsync();
         await onboarding.NextAsync(OnboardingPage.OrganizationHeading);
         await Expect(onboarding.JoiningExhibition).ToBeVisibleAsync();
         await Expect(onboarding.ExhibitionOnlyButton).ToBeVisibleAsync();
+
+        await Step(3, "Click \"Continue with the exhibition only\"");
 
         // The join created the account. The user lands in the exhibition, so the toast has no link to it.
         await onboarding.ContinueWithExhibitionOnlyAsync();
@@ -315,17 +350,22 @@ public sealed partial class SignInTests
         await Expect(app.UserMenu).ToHaveAccessibleNameAsync("User menu for Ada Lovelace");
         await new AnnotationsPage(app, Exhibition).WaitForCatalogAsync();
 
+        await Step(4, "Open the onboarding again");
+
         // With an account, onboarding is over: the auth guard replaces it with "/", which opens the last context.
         await app.GotoAsync(created.Onboarding);
         await app.ExpectAtAsync(Exhibition.Annotations);
         await Expect(onboarding.StepList).ToHaveCountAsync(0);
 
+        await Step(5, "Create a new organization on the Organizations page");
         var organizations = new OrganizationsPage(app, created);
         await organizations.OpenAsync();
         await Expect(organizations.OrganizationRoleBadge(Exhibition.Organization, "Project member")).ToBeVisibleAsync();
         await organizations.OpenNewOrganizationAsync();
         await organizations.SubmitNewOrganizationAsync(organization, project);
         await app.ExpectAtAsync(created.Annotations);
+
+        await Step(6, "Open the Organizations page again");
 
         // A new load of /orgs reads the account again.
         await organizations.OpenAsync();
@@ -348,10 +388,12 @@ public sealed partial class SignInTests
         await onboarding.OpenAsync();
         await Expect(onboarding.Steps).ToHaveCountAsync(5);
 
+        await Step(1, "Turn the exhibition off and open the onboarding again");
         await new MockApi(app, Routes).SetExhibitionAsync(null);
         await onboarding.OpenAsync();
         await onboarding.ExpectStepsAsync("Step 1: Welcome", "Step 2: Residency", "Step 3: Security", "Step 4: Organization");
 
+        await Step(2, "Click \"Next\" three times");
         await onboarding.NextAsync(OnboardingPage.ResidencyHeading);
         await onboarding.NextAsync(OnboardingPage.SecurityHeading);
         await onboarding.NextAsync(OnboardingPage.OrganizationHeading);
@@ -359,6 +401,8 @@ public sealed partial class SignInTests
         await app.ExpectQueryAsync("step", "organization");
         await Expect(onboarding.CurrentStep).ToHaveAccessibleNameAsync("Step 4: Organization");
         await Expect(onboarding.ExhibitionOnlyButton).ToBeHiddenAsync();
+
+        await Step(3, "Open the exhibition step's address");
 
         // The address of the missing step is the first step.
         await onboarding.OpenAsync("exhibition");
@@ -376,10 +420,12 @@ public sealed partial class SignInTests
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "new-user");
         var onboarding = new OnboardingPage(app, Routes);
+        await Step(1, "Open the security step of the onboarding as a new user");
         await onboarding.OpenAsync("security");
         await Expect(onboarding.StepHeading(OnboardingPage.SecurityHeading)).ToBeVisibleAsync();
         await Expect(onboarding.SignOutButton).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Sign out\"");
         await onboarding.SignOutButton.ClickAsync();
         await app.ExpectAtAsync(Routes.Login());
         await Expect(new LoginPage(app).Heading).ToBeVisibleAsync();

@@ -29,6 +29,7 @@ public sealed partial class InvitationTests : PlatformTest
         await InstallClipboardRecorderAsync();
 
         var members = new MembersPage(App, Routes);
+        await Step(1, "Open the project's Members page and click \"Invite\"");
         await members.OpenAsync();
         var name = await App.SignedInNameAsync();
 
@@ -38,9 +39,12 @@ public sealed partial class InvitationTests : PlatformTest
         await Expect(invite.RoleSelect).ToHaveTextAsync("Reader");
         await Expect(invite.ExpiresField).ToHaveValueAsync("7");
 
+        await Step(2, "Type the email and press Enter");
         projectInvitations.Add(email);
+        await Step(3, "Click \"Send invitations\"");
         await invite.InviteAsync(email);
 
+        await Step(4, "Find the email's row in the Invitations section");
         var invitations = members.Invitations;
         var row = invitations.Row(email);
         await Expect(row).ToHaveCountAsync(1);
@@ -54,15 +58,18 @@ public sealed partial class InvitationTests : PlatformTest
             await Expect(invitations.Action(row, action)).ToBeVisibleAsync();
         }
 
+        await Step(5, "Click \"Resend\" in the row");
         await invitations.Action(row, "Resend").ClickAsync();
         await Expect(App.Toast("Invitation resent")).ToBeVisibleAsync();
         await Expect(invitations.Cell(row, "Status")).ToHaveTextAsync("Pending");
 
+        await Step(6, "Click \"Copy link\" in the row");
         await invitations.Action(row, "Copy link").ClickAsync();
         await Expect(App.Toast("Invitation link copied")).ToBeVisibleAsync();
         var origin = new Uri(Page.Url).GetLeftPart(UriPartial.Authority);
         await ExpectCopiedAsync(new Regex($@"^{Regex.Escape(origin)}/invitations/accept\?id=.+$"));
 
+        await Step(7, "Click \"Revoke\" in the row, then \"Cancel\"");
         var revoke = invitations.RevokeDialog(email);
         await invitations.Action(row, "Revoke").ClickAsync();
         await revoke.ExpectOpenAsync();
@@ -70,6 +77,7 @@ public sealed partial class InvitationTests : PlatformTest
         await revoke.CancelAsync();
         await Expect(invitations.Cell(row, "Status")).ToHaveTextAsync("Pending");
 
+        await Step(8, "Click \"Revoke\", then \"Revoke\" in the dialog");
         await invitations.Action(row, "Revoke").ClickAsync();
         await revoke.ConfirmAsync("Revoke");
         await Expect(App.Toast("Invitation revoked")).ToBeVisibleAsync();
@@ -93,28 +101,34 @@ public sealed partial class InvitationTests : PlatformTest
         await InstallRequestRecorderAsync();
 
         var members = new MembersPage(App, Routes);
+        await Step(1, "Open the project's Members page and click \"Invite\"");
         await members.OpenAsync();
         var invite = members.Invite;
         await invite.OpenAsync();
 
+        await Step(2, "Type three addresses key by key");
         await invite.EmailsInput.PressSequentiallyAsync($"{emails[0].ToUpperInvariant()} {emails[1]},{emails[2]}");
         await Expect(invite.Tags).ToHaveCountAsync(2);
         await Expect(invite.Tag(emails[0])).ToBeVisibleAsync();
         await Expect(invite.Tag(emails[1])).ToBeVisibleAsync();
         await Expect(invite.EmailsInput).ToHaveValueAsync(emails[2]);
 
+        await Step(3, "Open \"Role\"");
         await invite.RoleSelect.ClickAsync();
         await Expect(invite.RoleOptions).ToHaveTextAsync(["Reader", "Contributor", "ContributorWithSecrets", "Administrator", "Owner"]);
+        await Step(4, "Pick \"Contributor\" and set \"Expires after (days)\" to 14");
         await invite.SelectRoleAsync("Contributor");
         await invite.ExpiresField.FillAsync("14");
         await Expect(invite.ExpiresField).ToHaveValueAsync("14");
         await Expect(invite.EmailsInput).ToHaveValueAsync(emails[2]);
 
+        await Step(5, "Click \"Send invitations\"");
         projectInvitations.AddRange(emails);
         await invite.SendAsync();
         await Expect(App.Toast("3 invitations sent")).ToBeVisibleAsync();
         await Expect(invite.Root).ToBeHiddenAsync();
 
+        await Step(6, "Find the rows of the three addresses in the Invitations section");
         var invitations = members.Invitations;
         foreach (var email in emails)
         {
@@ -146,25 +160,30 @@ public sealed partial class InvitationTests : PlatformTest
         var (first, second) = (PlatformData.Email(), PlatformData.Email());
 
         var members = new OrganizationMembersPage(App, Routes);
+        await Step(1, "Open the organization's Members page");
         await members.OpenAsync();
         await Expect(members.Intro).ToBeVisibleAsync();
         await Expect(members.Members.OwnRow).ToHaveCountAsync(1);
         await Expect(members.InvitationsHeading).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Invite\"");
         var invite = members.Invite;
         await invite.OpenAsync();
         await Expect(invite.Root).ToHaveAccessibleDescriptionAsync($"To {Routes.Organization}. Everyone gets the same role and expiry.");
 
+        await Step(3, "Paste a list of addresses with display names");
         await invite.PasteAsync($"First One <{first}>, \"Last, First\" <{second}>;\n{first}");
         await Expect(invite.Tags).ToHaveCountAsync(2);
         await Expect(invite.Tag(first)).ToBeVisibleAsync();
         await Expect(invite.Tag(second)).ToBeVisibleAsync();
 
+        await Step(4, "Click \"Send invitations\"");
         organizationInvitations.AddRange([first, second]);
         await invite.SendAsync();
         await Expect(App.Toast("2 invitations sent")).ToBeVisibleAsync();
         await Expect(invite.Root).ToBeHiddenAsync();
 
+        await Step(5, "Find the rows of both addresses in the Invitations section");
         var invitations = members.Invitations;
         foreach (var email in new[] { first, second })
         {
@@ -186,6 +205,7 @@ public sealed partial class InvitationTests : PlatformTest
         var (first, second) = (PlatformData.Email(), PlatformData.Email());
 
         var members = new MembersPage(App, Routes);
+        await Step(1, "Open the Members page, click \"Invite\", then \"Send invitations\" with an empty field");
         await members.OpenAsync();
         var invite = members.Invite;
         await invite.OpenAsync();
@@ -195,20 +215,25 @@ public sealed partial class InvitationTests : PlatformTest
         await Expect(invite.EmailsInput).ToBeFocusedAsync();
         await Expect(invite.Root).ToBeVisibleAsync();
 
+        await Step(2, "Type an invalid address");
         await invite.EmailsInput.PressSequentiallyAsync("grace.example.com ");
         await Expect(invite.Tag("grace.example.com")).ToBeVisibleAsync();
         await Expect(invite.TagText("grace.example.com")).ToHaveCSSAsync("text-decoration-line", "line-through");
         await Expect(invite.EmailsError).ToHaveTextAsync("Not an email: grace.example.com");
         await Expect(invite.SendButton).ToBeDisabledAsync();
 
+        await Step(3, "Click \"Cancel\", then \"Invite\" again");
         await invite.CancelButton.ClickAsync();
         await Expect(invite.Root).ToBeHiddenAsync();
         await invite.OpenAsync();
         await Expect(invite.Tags).ToHaveCountAsync(0);
         await Expect(invite.EmailsError).ToHaveCountAsync(0);
 
+        await Step(4, "Invite the first address");
         projectInvitations.AddRange([first, second]);
         await invite.InviteAsync(first);
+
+        await Step(5, "Click \"Invite\", add both addresses and click \"Send invitations\"");
 
         // The same title follows: wait for the first toast to close.
         await Expect(App.Toast("1 invitation sent")).ToBeHiddenAsync();
@@ -221,6 +246,7 @@ public sealed partial class InvitationTests : PlatformTest
         await Expect(invite.Tags).ToHaveCountAsync(1);
         await Expect(invite.Tag(first)).ToBeVisibleAsync();
 
+        await Step(6, "Click \"Cancel\"");
         await invite.CancelButton.ClickAsync();
         await Expect(invite.Root).ToBeHiddenAsync();
         var invitations = members.Invitations;

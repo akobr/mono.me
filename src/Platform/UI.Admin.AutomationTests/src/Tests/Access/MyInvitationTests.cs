@@ -29,6 +29,7 @@ public sealed partial class MyInvitationTests : PlatformTest
         var mine = new MyInvitationsPage(App, Routes);
         var members = new MembersPage(App, Routes);
 
+        await Step(1, "Open the Invitations page");
         await mine.OpenAsync();
 
         // The intro shows the e-mail as the sign-in has it; the API stores an invitation's e-mail in lower case, as the
@@ -56,6 +57,8 @@ public sealed partial class MyInvitationTests : PlatformTest
         await Expect(mine.Entry(key)).ToHaveCountAsync(0);
         await Expect(mine.GoToMyOrganizationsLink).ToBeVisibleAsync();
 
+        await Step(2, "Invite the own email to the project as \"Reader\"");
+
         // The API lists every invitation for good: on a deployed target, earlier runs left Declined and Accepted ones of
         // the own e-mail, so the test counts its own on top of them.
         await members.OpenAsync();
@@ -65,6 +68,7 @@ public sealed partial class MyInvitationTests : PlatformTest
         var name = await App.SignedInNameAsync();
         await InviteAsReaderAsync(members, email);
 
+        await Step(3, "Open the invitation's landing");
         await App.GotoAsync(Routes.InvitationAccept(id: "x"));
         await App.ExpectAtAsync(Routes.MyInvitations);
         await mine.WaitForListAsync();
@@ -78,14 +82,18 @@ public sealed partial class MyInvitationTests : PlatformTest
         await Expect(mine.AcceptButton(entry)).ToBeVisibleAsync();
         await Expect(mine.DeclineButton(entry)).ToBeVisibleAsync();
 
+        await Step(4, "Click \"Decline\"");
         await mine.DeclineButton(entry).ClickAsync();
         await Expect(entry).ToHaveCountAsync(0);
         pendingSelfInvitations.Remove(email);
 
+        await Step(5, "Open the project's Members page");
         await members.OpenAsync();
         await Expect(members.Invitations.Row(email, "Declined")).ToHaveCountAsync(declined + 1);
+        await Step(6, "Invite the own email as \"Reader\" again");
         await InviteAsReaderAsync(members, email);
 
+        await Step(7, "Open the Invitations page and click \"Accept\"");
         await mine.OpenAsync();
         await Expect(entry).ToHaveCountAsync(1);
         await mine.AcceptButton(entry).ClickAsync();
@@ -93,6 +101,7 @@ public sealed partial class MyInvitationTests : PlatformTest
         pendingSelfInvitations.Remove(email);
         await App.ExpectAtAsync((Routes with { View = AppRoutes.DefaultView }).Annotations);
 
+        await Step(8, "Open the project's Members page");
         await members.OpenAsync();
         await Expect(members.Members.OwnRoleSelect).ToHaveTextAsync(AdminRole());
         await Expect(members.Invitations.Row(email, "Declined")).ToHaveCountAsync(declined + 1);
@@ -111,6 +120,7 @@ public sealed partial class MyInvitationTests : PlatformTest
 
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "invited");
+        await Step(1, "Open the app as an invited new user");
         await app.GotoAsync(billing.Home);
         await app.ExpectAtAsync(billing.MyInvitations);
         var mine = new MyInvitationsPage(app, billing);
@@ -120,12 +130,15 @@ public sealed partial class MyInvitationTests : PlatformTest
         await Expect(mine.InvitedBy(entry)).ToHaveTextAsync(InvitedBy(Regex.Escape("Grace Hopper")));
         await Expect(mine.CreateOwnOrganizationLink).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Accept\"");
         await mine.AcceptButton(entry).ClickAsync();
         await Expect(app.Toast("You joined acme.billing")).ToBeVisibleAsync();
         await app.ExpectAtAsync(billing.Annotations);
+        await Step(3, "Click \"Accept and continue\"");
         await app.WaitForReadyAsync();
         await Expect(app.UserMenu).ToHaveAccessibleNameAsync("User menu for Ada Lovelace");
 
+        await Step(4, "Open the Organizations page");
         var organizations = new OrganizationsPage(app, billing);
         await organizations.OpenAsync();
         await Expect(organizations.Organization("acme")).ToBeVisibleAsync();
@@ -140,14 +153,17 @@ public sealed partial class MyInvitationTests : PlatformTest
     [TestCase(107)]
     public async Task MyInvitations_LandingSignedOut_ContinuesToSignIn()
     {
+        await Step(1, "Open the Organizations page and sign out");
         await new OrganizationsPage(App, Routes).OpenAsync();
         await App.SignOutAsync();
 
+        await Step(2, "Open the invitation's landing");
         var landing = new InvitationLandingPage(App, Routes);
         await landing.OpenAsync(id: "inv_test", token: "tok_test");
         await Expect(landing.Intro).ToBeVisibleAsync();
         await Expect(landing.ContinueButton).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Continue\"");
         var navigations = RecordMainFrameNavigations();
         await landing.ContinueButton.ClickAsync();
         if (!Target.IsMock)
