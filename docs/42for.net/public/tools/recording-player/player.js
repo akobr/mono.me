@@ -66,6 +66,7 @@ function show(name) {
   }
 
   byId('open').hidden = name === 'empty'
+  byId('to-testiny').hidden = name === 'empty' || byId('testiny').hidden
 }
 
 function link(item, className) {
@@ -510,6 +511,97 @@ window.addEventListener('drop', async event => {
 
 byId('choose').addEventListener('click', () => picker.click())
 byId('open').addEventListener('click', () => picker.click())
+
+// Testiny through the local helper (tools/recording-player-server.mjs): only on localhost, where the helper serves the
+// page and its Content Security Policy lets the page reach it. The public page never asks.
+const testinyStatus = text => {
+  byId('testiny-status').textContent = text
+}
+
+async function helper(path) {
+  const response = await fetch(path, { headers: { Accept: 'application/json' } })
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(body.error ?? `The helper answered ${response.status}.`)
+  }
+
+  return body
+}
+
+function listOf(id, items) {
+  byId(id).replaceChildren(...items)
+}
+
+async function findCases(event) {
+  event?.preventDefault()
+  const project = byId('testiny-project').value
+  const query = byId('testiny-query').value.trim()
+  listOf('testiny-sets', [])
+  testinyStatus('Finding the cases…')
+  try {
+    const cases = await helper(`/testiny/cases?project=${encodeURIComponent(project)}&q=${encodeURIComponent(query)}`)
+    testinyStatus(cases.length === 0 ? 'No case matches.' : `${cases.length} case(s). Choose one to see its recordings.`)
+    listOf('testiny-cases', cases.map(item => element('li', {},
+      element('button', { type: 'button', class: 'set', onclick: () => findSets(project, item) },
+        element('span', { class: 'base' }, `TC-${item.id}`),
+        element('span', { class: 'parts' }, item.title)))))
+  } catch (error) {
+    testinyStatus(error.message)
+  }
+}
+
+async function findSets(project, testCase) {
+  testinyStatus(`Finding the recordings of TC-${testCase.id}…`)
+  try {
+    const sets = await helper(`/testiny/sets?project=${encodeURIComponent(project)}&case=${testCase.id}`)
+    testinyStatus(sets.length === 0 ? `TC-${testCase.id} has no recording.` : `TC-${testCase.id} · ${testCase.title}: ${sets.length} recording(s), the newest first.`)
+    listOf('testiny-sets', sets.map(set => element('li', {},
+      element('button', { type: 'button', class: 'set', onclick: () => openSet(set) },
+        element('span', { class: 'base' }, `${set.date} · ${set.commit}`),
+        element('span', { class: 'parts' }, `${set.files.length} file(s)`)))))
+  } catch (error) {
+    testinyStatus(error.message)
+  }
+}
+
+async function openSet(set) {
+  testinyStatus(`Downloading ${set.base}…`)
+  try {
+    const items = await Promise.all(set.files.map(async item => {
+      const response = await fetch(`/testiny/raw/${item.id}/${encodeURIComponent(item.blobId)}?name=${encodeURIComponent(item.name)}`)
+      if (!response.ok) {
+        throw new Error(`${item.name} could not be downloaded (${response.status}).`)
+      }
+
+      return { name: item.name, folder: '', file: new File([await response.blob()], item.name) }
+    }))
+    testinyStatus('')
+    await open(items)
+  } catch (error) {
+    testinyStatus(error.message)
+  }
+}
+
+async function startTestiny() {
+  if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
+    return
+  }
+
+  try {
+    const status = await helper('/testiny/status')
+    listOf('testiny-project', status.projects.map(project => element('option', { value: project.id }, `${project.key} · ${project.name}`)))
+    byId('testiny').hidden = false
+  } catch {
+    // no helper: the page was served some other way
+  }
+}
+
+byId('testiny-search').addEventListener('submit', findCases)
+byId('to-testiny').addEventListener('click', () => {
+  reset()
+  show('empty')
+})
+startTestiny()
 picker.addEventListener('change', async () => {
   const items = Array.from(picker.files ?? []).map(file => ({ name: file.name, folder: '', file }))
   picker.value = ''
