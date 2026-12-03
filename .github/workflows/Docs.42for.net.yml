@@ -37,6 +37,23 @@ jobs:
           output_location: ".vitepress/dist" # Built app content directory - optional
           ###### End of Repository/Build Configurations ######
 
+  # The logic of the recording player (public/tools/recording-player/recording-set.js) with Node's test runner: no
+  # install, test/recording-player.test.mjs.
+  test_job:
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    runs-on: ubuntu-latest
+    name: Test Job
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Recording player
+        working-directory: docs/42for.net
+        run: node --test test/
+
   close_pull_request_job:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
     runs-on: ubuntu-latest

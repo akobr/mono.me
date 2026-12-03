@@ -1,0 +1,300 @@
+// The recording player's logic, without the page: which file of a recording set is what, the steps of a timeline
+// (42.ui-automation.timeline.v1), WebVTT and SRT, and the links of a recording. No DOM and no network, so Node's test
+// runner checks it (docs/42for.net/test/recording-player.test.mjs).
+
+export const TimelineSchemaPrefix = '42.ui-automation.timeline.'
+
+// The repository the recorded tests live in: the source, commit and pull request links.
+export const RepositoryUrl = 'https://github.com/akobr/mono.me'
+
+// The web link of a Testiny case with {id}; null until its form is confirmed, so a case is shown without a link.
+export const TestinyCaseUrl = null
+
+const Suffixes = [
+  ['.chapters.vtt', 'chapters'],
+  ['.timeline.json', 'timeline'],
+  ['.vtt', 'captions'],
+  ['.srt', 'srt'],
+  ['.webm', 'video'],
+  ['.mp4', 'video'],
+]
+
+// The names of a test's files in a run's artifacts (not published): one set per folder.
+const ArtifactNames = {
+  'recording.webm': 'video',
+  'recording.vtt': 'captions',
+  'chapters.vtt': 'chapters',
+  'recording.srt': 'srt',
+  'timeline.json': 'timeline',
+}
+
+// A second download of a file gets " (1)" before its extension.
+const DownloadCopy = / \(\d+\)(?=\.[^.]+$)/
+
+// The kind and the base name of a file of a recording set, or null for a file of no set. "case-2-20261203-6eeca7d.webm"
+// is the video of the set "case-2-20261203-6eeca7d"; "recording.webm" of a run's artifacts is the video of the set
+// "recording".
+export function classify(name, folder = '') {
+  const plain = String(name).replace(DownloadCopy, '')
+  const lower = plain.toLowerCase()
+  if (ArtifactNames[lower]) {
+    return { kind: ArtifactNames[lower], base: folder ? `${folder}/recording` : 'recording' }
+  }
+
+  for (const [suffix, kind] of Suffixes) {
+    if (lower.endsWith(suffix) && lower.length > suffix.length) {
+      const base = plain.slice(0, plain.length - suffix.length)
+      return { kind, base: folder ? `${folder}/${base}` : base }
+    }
+  }
+
+  return null
+}
+
+// The recording sets in the given files ({ name, folder? } and anything else, kept as the set's parts), newest name
+// first. Files of one kind each, whatever their names, are one set: the viewer dropped one recording.
+export function groupFiles(files) {
+  const sets = new Map()
+  const known = []
+  for (const file of files) {
+    const kind = classify(file.name, file.folder ?? '')
+    if (!kind) {
+      continue
+    }
+
+    known.push({ file, ...kind })
+    const set = sets.get(kind.base) ?? { base: kind.base }
+    if (!set[kind.kind]) {
+      set[kind.kind] = file
+    }
+
+    sets.set(kind.base, set)
+  }
+
+  if (sets.size > 1) {
+    const kinds = known.map(item => item.kind)
+    if (new Set(kinds).size === kinds.length) {
+      const merged = { base: (known.find(item => item.kind === 'video') ?? known[0]).base }
+      for (const item of known) {
+        merged[item.kind] = item.file
+      }
+
+      return [merged]
+    }
+  }
+
+  return [...sets.values()].sort((left, right) => right.base.localeCompare(left.base))
+}
+
+// What a set has, for the chooser: "video, captions, timeline".
+export function partsOf(set) {
+  return ['video', 'captions', 'srt', 'chapters', 'timeline'].filter(kind => set[kind]).join(', ')
+}
+
+// An SRT file as WebVTT: the header, and a dot before the milliseconds.
+export function srtToVtt(text) {
+  const body = String(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n')
+  return `WEBVTT\n\n${body.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')}`
+}
+
+function seconds(timestamp) {
+  const parts = timestamp.trim().split(':').map(Number)
+  if (parts.some(Number.isNaN)) {
+    return Number.NaN
+  }
+
+  return parts.reduce((total, part) => total * 60 + part, 0)
+}
+
+// The cues of a WebVTT file: start and end in milliseconds, and the text.
+export function parseVtt(text) {
+  const blocks = String(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n').split(/\n{2,}/)
+  const cues = []
+  for (const block of blocks) {
+    const lines = block.split('\n')
+    const timing = lines.findIndex(line => line.includes('-->'))
+    if (timing < 0 || /^(NOTE|STYLE|REGION)\b/.test(lines[0])) {
+      continue
+    }
+
+    const [from, rest] = lines[timing].split('-->')
+    const start = seconds(from)
+    const end = seconds(rest.trim().split(/\s+/)[0])
+    if (Number.isNaN(start) || Number.isNaN(end)) {
+      continue
+    }
+
+    cues.push({ startMs: start * 1000, endMs: end * 1000, text: lines.slice(timing + 1).join('\n').trim() })
+  }
+
+  return cues
+}
+
+// The timeline in the text of a timeline.json; throws when the text is not one.
+export function readTimeline(text) {
+  let timeline
+  try {
+    timeline = JSON.parse(String(text).replace(/^﻿/, ''))
+  } catch {
+    throw new Error('The timeline is not JSON.')
+  }
+
+  if (!timeline || typeof timeline !== 'object' || typeof timeline.schema !== 'string' || !timeline.schema.startsWith(TimelineSchemaPrefix)) {
+    throw new Error(`The timeline is not a recording's timeline (schema ${TimelineSchemaPrefix}*).`)
+  }
+
+  return timeline
+}
+
+const number = value => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
+
+// The rows of the step list: "Preparation" for what the test did before its first step, then each step with its
+// expected result, verifications and actions, on the video's clock.
+export function stepsOf(timeline) {
+  const steps = Array.isArray(timeline.steps) ? timeline.steps : []
+  const before = Array.isArray(timeline.events) ? timeline.events : []
+  const end = number(timeline.video?.durationMs)
+  const rows = []
+  const first = steps.length > 0 ? number(steps[0].startMs) : end
+  if (before.length > 0 || (steps.length > 0 && first > 0)) {
+    rows.push({
+      key: 'preparation',
+      number: null,
+      title: 'Preparation',
+      expected: null,
+      startMs: 0,
+      endMs: first,
+      outcome: before.some(event => event.passed === false) ? 'Failed' : 'Passed',
+      events: before,
+    })
+  }
+
+  for (const step of steps) {
+    rows.push({
+      key: `step-${step.index}`,
+      number: step.caseStep ?? step.index ?? null,
+      title: String(step.title ?? ''),
+      expected: step.expected ?? null,
+      startMs: number(step.startMs),
+      endMs: number(step.endMs),
+      outcome: String(step.outcome ?? ''),
+      events: Array.isArray(step.events) ? step.events : [],
+    })
+  }
+
+  return rows
+}
+
+// The rows of the step list from chapters alone (no timeline): "Step 2 · Click "Bulk create"" is step 2.
+export function chaptersOf(cues) {
+  return cues.map((cue, index) => {
+    const match = /^Step\s+(\d+)\s+·\s+(.*)$/s.exec(cue.text)
+    return {
+      key: `chapter-${index}`,
+      number: match ? Number(match[1]) : null,
+      title: match ? match[2] : cue.text,
+      expected: null,
+      startMs: cue.startMs,
+      endMs: cue.endMs,
+      outcome: '',
+      events: [],
+    }
+  })
+}
+
+// The index of the row the time is in: the last row that started by then, or -1 before the first.
+export function rowAt(rows, ms) {
+  let found = -1
+  for (let index = 0; index < rows.length; index++) {
+    if (rows[index].startMs <= ms) {
+      found = index
+    }
+  }
+
+  return found
+}
+
+// 0:07, 12:03 or 1:02:03.
+export function formatTime(ms) {
+  const total = Math.max(0, Math.floor(number(ms) / 1000))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const rest = String(total % 60).padStart(2, '0')
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`
+}
+
+// A test method's name as words: "Annotations_CreateResponsibility_AppearsInGrid" is "Annotations · Create
+// responsibility · Appears in grid".
+export function humanize(method) {
+  return String(method ?? '')
+    .split('_')
+    .filter(Boolean)
+    .map(part => {
+      const words = part.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').split(' ')
+      return words.map((word, index) => (index === 0 || /^[A-Z0-9]{2,}$/.test(word) ? word : word.toLowerCase())).join(' ')
+    })
+    .join(' · ')
+}
+
+const Commit = /^[0-9a-f]{7,40}$/i
+const PullRequest = /^\d{1,7}$/
+const SourcePath = /^[\w.-]+(\/[\w.-]+)*$/
+
+// The links of a recording, each null when the timeline does not have what it needs: the commit, the pull request, the
+// test's source at the commit (or a search for the test without its source), and its cases.
+export function linksOf(timeline, { repositoryUrl = RepositoryUrl, caseUrl = TestinyCaseUrl } = {}) {
+  const run = timeline.run ?? {}
+  const test = timeline.test ?? {}
+  const commit = typeof run.commit === 'string' && Commit.test(run.commit) ? run.commit.toLowerCase() : null
+  const pullRequest = run.pullRequest != null && PullRequest.test(String(run.pullRequest)) ? String(run.pullRequest) : null
+  const path = typeof test.source?.path === 'string' && SourcePath.test(test.source.path) && !test.source.path.split('/').includes('..') ? test.source.path : null
+  const line = Number.isInteger(test.source?.line) && test.source.line > 0 ? test.source.line : null
+
+  let source = null
+  if (path && commit) {
+    source = `${repositoryUrl}/blob/${commit}/${path.split('/').map(encodeURIComponent).join('/')}${line ? `#L${line}` : ''}`
+  } else if (typeof test.method === 'string' && /^\w+$/.test(test.method)) {
+    source = `${repositoryUrl}/search?q=${encodeURIComponent(test.method)}&type=code`
+  }
+
+  const cases = (Array.isArray(test.cases) ? test.cases : [])
+    .filter(item => item && (item.system == null || /^testiny$/i.test(String(item.system))))
+    .map(item => {
+      const id = /^(?:TC-)?(\d+)$/i.exec(String(item.id ?? ''))?.[1]
+      return id ? { label: `TC-${id}`, url: caseUrl ? caseUrl.replace('{id}', id) : null } : { label: String(item.id ?? ''), url: null }
+    })
+
+  return {
+    commit: commit ? { label: commit.slice(0, 7), url: `${repositoryUrl}/commit/${commit}` } : null,
+    pullRequest: pullRequest ? { label: `#${pullRequest}`, url: `${repositoryUrl}/pull/${pullRequest}` } : null,
+    source: source ? { label: path && commit ? 'Test source' : 'Find the test', url: source, exact: Boolean(path && commit) } : null,
+    cases,
+  }
+}
+
+// The details of the recording, as label and text pairs, without the empty ones.
+export function detailsOf(timeline) {
+  const run = timeline.run ?? {}
+  const test = timeline.test ?? {}
+  const video = timeline.video ?? {}
+  const viewport = run.viewport && run.viewport.width ? `${run.viewport.width} × ${run.viewport.height}` : null
+  const className = typeof test.class === 'string' ? test.class.split('.').pop() : null
+  const rows = [
+    ['Test', className && test.method ? `${className}.${test.method}` : test.displayName],
+    ['Outcome', timeline.outcome],
+    ['Recorded', run.startedAt],
+    ['Commit', run.commit],
+    ['Branch', run.branch],
+    ['Pull request', run.pullRequest ? `#${run.pullRequest}` : null],
+    ['Target', run.target],
+    ['Profile', run.profile],
+    ['Browser', run.browser],
+    ['Device', run.device],
+    ['Viewport', viewport],
+    ['OS', run.os],
+    ['Video', video.durationMs ? `${formatTime(video.durationMs)}${video.size?.width ? `, ${video.size.width} × ${video.size.height}` : ''}` : null],
+    ['Run', run.runId ? `${run.runId}${run.attempt > 1 ? `, attempt ${run.attempt}` : ''}` : null],
+    ['Source hash', test.sourceHash],
+  ]
+  return rows.filter(([, value]) => value != null && value !== '').map(([label, value]) => [label, String(value)])
+}
