@@ -296,7 +296,7 @@ The target check is not recorded.
 | File | Kind | Content |
 |---|---|---|
 | `recording.webm` | `Video` | The video (VP8, 25 fps, at most `Width`×`Height`) |
-| `timeline.json` | `Timeline` | Schema `42.ui-automation.timeline.v1`: the test and its cases, the run, the video, and the steps with their actions and verifications, each with its text, target, value or expected text, `because`, `passed` and error, in milliseconds from the video's first frame |
+| `timeline.json` | `Timeline` | Schema `42.ui-automation.timeline.v1`: the test and its cases (with the `sourceHash` of the recording's selection), the run (commit, branch, pull request, target, profile, browser, device, OS, viewport), the video, and the steps with their actions and verifications, each with its text, target, value or expected text, `because`, `passed` and error, in milliseconds from the video's first frame |
 | `recording.vtt` | `Subtitles` | WebVTT captions: the step on the top line for its whole time, each verification at the bottom from the moment it was decided (`✔` or `✘` and its text). What the test does before its first step is the chapter "Preparation". A quoted value longer than 40 characters, such as a generated key, is shortened in the middle; `timeline.json` keeps it whole |
 | `chapters.vtt` | `Subtitles` | WebVTT chapters: "Preparation" when the test does something before its first step, then one per step |
 | `recording.srt` | `Subtitles` | The captions for desktop players and video editors, one cue per interval |

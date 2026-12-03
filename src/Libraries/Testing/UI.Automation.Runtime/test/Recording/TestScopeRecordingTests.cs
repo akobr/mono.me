@@ -227,6 +227,8 @@ public sealed class TestScopeRecordingTests
         timeline.RootElement.GetProperty("test").GetProperty("sourceHash").GetString().ShouldBe("sha256:abc");
         timeline.RootElement.GetProperty("run").GetProperty("commit").GetString().ShouldBe("3a6b6db6fa59593bbec879394eb853051bc2180f");
         timeline.RootElement.GetProperty("run").GetProperty("branch").GetString().ShouldBe("feat/424-375");
+        timeline.RootElement.GetProperty("run").GetProperty("pullRequest").GetString().ShouldBe("238");
+        timeline.RootElement.GetProperty("run").GetProperty("os").GetString().ShouldNotBeNullOrEmpty();
     }
 
     [Fact]
@@ -256,7 +258,7 @@ public sealed class TestScopeRecordingTests
 
     private static string Settings(bool recording, bool reporting = false, string signIn = "None", bool publish = false, string? tests = null)
     {
-        var publishing = publish ? ", \"Publish\": true, \"Commit\": \"3a6b6db6fa59593bbec879394eb853051bc2180f\", \"Branch\": \"feat/424-375\"" : string.Empty;
+        var publishing = publish ? ", \"Publish\": true, \"Commit\": \"3a6b6db6fa59593bbec879394eb853051bc2180f\", \"Branch\": \"feat/424-375\", \"PullRequest\": \"238\"" : string.Empty;
         var selection = tests is null ? string.Empty : $", \"Tests\": \"{tests}\"";
         return $$"""
             {
