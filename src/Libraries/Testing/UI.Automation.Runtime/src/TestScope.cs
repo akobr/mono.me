@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using _42.Testing.UI.Automation.Runtime.Artifacts;
@@ -777,10 +778,12 @@ public sealed partial class TestScope : IAsyncDisposable
             Session.RunId,
             recording.Commit ?? run.GetValueOrDefault(TestRunProperties.Sha),
             recording.Branch ?? run.GetValueOrDefault(TestRunProperties.Branch),
+            recording.PullRequest,
             run.GetValueOrDefault(TestRunProperties.Target),
             run.GetValueOrDefault(TestRunProperties.Profile),
             run.GetValueOrDefault(TestRunProperties.Engine),
             Session.ContextOptions.Device,
+            RuntimeInformation.OSDescription,
             viewport is null ? null : new TimelineSize(viewport.Width, viewport.Height),
             StartedAt,
             Attempt);
