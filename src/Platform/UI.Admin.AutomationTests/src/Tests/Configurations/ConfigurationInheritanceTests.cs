@@ -28,14 +28,17 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
         var shared = $"\"shared\": \"{PlatformData.RunSlug}\"";
 
         var configuration = new ConfigurationDetail(App, Routes);
+        await Step(1, "Open the responsibility's configuration, create and save its document");
         await configuration.OpenAsync(parent);
         await ConfigurationSteps.StoreVersionsAsync(App, configuration, ParentDocument());
 
+        await Step(2, "Open the unit's configuration, create and save its document");
         await configuration.OpenAsync(unit);
         await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"limit": 2}""");
         await Expect(configuration.Editor).ToContainTextAsync("\"limit\": 2");
         await Expect(configuration.Editor).Not.ToContainTextAsync("\"shared\"");
 
+        await Step(3, "Click the tab \"Effective\"");
         await configuration.OpenTabAsync("Effective");
         var effective = configuration.EffectiveView;
         await Expect(effective.MergeOrder).ToBeVisibleAsync();
@@ -43,6 +46,7 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
         await Expect(effective.Document.Content).ToContainTextAsync("\"limit\": 2");
         await Expect(effective.Document.Content).Not.ToContainTextAsync("\"limit\": 1");
 
+        await Step(4, "Back on \"Edit\", delete the own configuration");
         await configuration.OpenEditTabAsync(unit);
         var confirmation = configuration.DeleteOwnDialog(unit);
         await configuration.DeleteOwnButton.ClickAsync();
@@ -51,6 +55,8 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
         await confirmation.ConfirmAsync("Delete");
         await Expect(App.Toast("Own configuration deleted; inherited values remain")).ToBeVisibleAsync();
         await Expect(configuration.NoConfigurationHeading).ToBeVisibleAsync();
+
+        await Step(5, "Click the tab \"Effective\"");
 
         // Admin UI bug (424-152 review): ConfigurationEditor.vue remove() leaves the draft {} while nothing is stored, so
         // another tab may ask "Discard changes?" after Delete own; discard it only when it shows.
@@ -82,26 +88,31 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
         var effective = configuration.EffectiveView;
         await Expect(effective.Document.Content).ToBeVisibleAsync();
 
+        await Step(1, "Click \"Composition\"");
         await effective.ShowCompositionAsync();
         await Expect(effective.StepLink(parent)).ToBeVisibleAsync();
         await Expect(effective.Step(unit)).ToBeVisibleAsync();
         await Expect(effective.StepLink(unit)).ToHaveCountAsync(0);
 
+        await Step(2, "Read the gutter markers of \"shared\" and \"limit\"");
         var parentStep = await effective.StepOrderAsync(parent);
         var unitStep = await effective.StepOrderAsync(unit);
         await effective.ExpectLineMarkerAsync($"\"shared\": \"{PlatformData.RunSlug}\"", parentStep);
         await effective.ExpectLineMarkerAsync("\"limit\": 2", unitStep);
 
+        await Step(3, "Show the lines of the responsibility's step");
         var toggle = effective.StepToggle(parentStep);
         await toggle.ClickAsync();
         await Expect(toggle).ToHaveAttributeAsync("aria-pressed", "true");
         await Expect(effective.CompositionStatus).ToHaveTextAsync(new Regex($@"^Line \d+: step {Regex.Escape(parentStep)} · {Regex.Escape(parent)}$"));
 
+        await Step(4, "Click the responsibility's link of the step");
         await effective.StepLink(parent).ClickAsync();
         await App.ExpectAtAsync(Routes.Configuration(parent));
         await App.ExpectQueryAsync("q", PlatformData.RunSlug);
         await App.ExpectQueryAsync("show", null);
 
+        await Step(5, "Go back and click \"Document\"");
         await App.Page.GoBackAsync();
         await App.ExpectAtAsync(Routes.ConfigurationTab(unit, "effective"));
         await App.ExpectQueryAsync("show", "composition");
@@ -126,10 +137,12 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
         var unitName = unit.Split('.')[^1];
 
         var configuration = new ConfigurationDetail(App, Routes);
+        await Step(1, "Open the unit's configuration");
         await configuration.OpenFilteredAsync(unit, PlatformData.RunSlug);
         await Expect(configuration.BreadcrumbLink($"Responsibility {parentName}")).ToBeVisibleAsync();
         await Expect(configuration.BreadcrumbCurrent).ToHaveTextAsync($"Unit {unitName}");
 
+        await Step(2, "Click \"Lineage\"");
         await configuration.LineageButton.ClickAsync();
         await Expect(configuration.LineagePopover).ToBeVisibleAsync();
         var levels = configuration.LineageLevels;
@@ -140,16 +153,19 @@ public sealed class ConfigurationInheritanceTests : PlatformTest
         await Expect(levels.Nth(1).GetByText("2", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(levels.Nth(1).GetByText(unit, new() { Exact = true })).ToBeVisibleAsync();
 
+        await Step(3, "Click the responsibility's link");
         await parentLink.ClickAsync();
         await ExpectParentConfigurationAsync(configuration, parent);
         await Expect(configuration.LineageButton).ToBeDisabledAsync();
         await Expect(configuration.NoConfigurationHeading).ToBeVisibleAsync();
 
+        await Step(4, "Go back and click the breadcrumb of the responsibility");
         await App.Page.GoBackAsync();
         await App.ExpectAtAsync(Routes.Configuration(unit));
         await configuration.BreadcrumbLink($"Responsibility {parentName}").ClickAsync();
         await ExpectParentConfigurationAsync(configuration, parent);
 
+        await Step(5, "Click \"Annotation\"");
         await configuration.AnnotationLink.ClickAsync();
         await App.ExpectAtAsync(Routes.Annotation(parent));
         await App.ExpectQueryAsync("q", null);
