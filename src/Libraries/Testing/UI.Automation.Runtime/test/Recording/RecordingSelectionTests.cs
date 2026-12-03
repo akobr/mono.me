@@ -29,7 +29,7 @@ public sealed class RecordingSelectionTests
     {
         var files = new MockFileSystem();
         files.Directory.CreateDirectory("/run");
-        var selection = new RecordingSelection(null, [new RecordingSelection.Entry("SampleTests.Bulk", ["2"], "Annotations", "sha256:aa", Reason: "test changed")]);
+        var selection = new RecordingSelection(null, [new RecordingSelection.Entry("SampleTests.Bulk", ["2"], "Annotations", "sha256:aa", Reason: "test changed", Source: "src/Tests/SampleTests.cs", Line: 12)]);
 
         selection.Write(files, "/run/recording-selection.json");
         var read = RecordingSelection.Read(files, "/run/recording-selection.json");

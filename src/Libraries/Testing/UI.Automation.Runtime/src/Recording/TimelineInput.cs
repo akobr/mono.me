@@ -9,4 +9,5 @@ public sealed record TimelineInput(
     TimelineSize Size,
     IReadOnlyList<RecordedStep> Steps,
     TestOutcome Outcome,
-    string? SourceHash = null);
+    string? SourceHash = null,
+    TimelineSource? Source = null);
