@@ -112,6 +112,9 @@ A narrated video of each test with a page; see "Recording mode". Checked only wh
 | `StepHoldMs` | `700` | The pause before the next step's card, so the captions of a step's last verifications show over the step |
 | `EndHoldMs` | `1500` | The pause on the last frame |
 | `MinCaptionMs` | `1200` | The least time a verification's caption stays; at most three show at once, a burst waits for a free line |
+| `Tests` | `null` | A file of the tests to record, `recording-selection.json`, written by the consuming project's selector. Every other test is skipped as not selected. A test is `<Class>.<Method>`; an entry with `phone` is taken by a phone session only. The entry's `sourceHash` goes into the test's `timeline.json` |
+| `Publish` | `false` | Publishes each recording of a test that passed (see "Publishing") and lists it in `recordings.jsonl` of the run; needs `Commit` |
+| `Commit` / `Branch` / `PullRequest` | `null` | What the recordings are of: in the timeline and in the name of a published set. The recording script sets them; the run's git values when unset |
 
 ### `Users`
 
@@ -306,6 +309,16 @@ The target check is not recorded.
 - **Actions.** Clicks, fills, typing, presses, navigations (without their query), checks, selections and uploads.
 - **Targets.** `SelectorText` writes them as people read them, e.g. `dialog "Bulk create annotations" › button "Create 1 annotation"` or `row with text "rst.x" (first)`. A `Locator.Describe("…")` in a page object replaces everything before it, so describe a locator whose generated text reads badly.
 - **Values and errors** pass through the scope's `Redact`. What is typed into a field whose selector names a password is `***`.
+
+**Publishing.** With `Recording:Publish`, the scope hands the files of each recording of a test that passed to every reporter provider that is also an `ITestRecordingPublisherProvider` and whose `Reporting:<System>` section is configured. The files are `recording.webm`, the two `.vtt`, the `.srt` and `timeline.json`. The session does not start without such a provider. The cases each publisher published go to `recordings.jsonl` of the run, one line per case: test, system, case, title, files, `alreadyPublished`.
+
+`TestinyRecordingPublisher` attaches the set to each Testiny case of the test:
+
+- **Names.** The files are named `case-<id>-<yyyyMMdd>-<commit7>` with `.vtt`, `.chapters.vtt`, `.srt`, `.timeline.json` and, last, `.webm`. The video, the captions and the SRT share their base name, so a desktop player loads the captions next to the downloaded video.
+- **Titles.** Each is titled `Recording <date> <commit7> · <kind>`.
+- **Every set stays.** Testiny's API key cannot delete an attachment, so a case keeps every set it got, and the newest one is the reference.
+- **No duplicates.** A set of the same day and commit whose video is there already is not uploaded again.
+- **Size.** A file larger than `Reporting:Testiny:MaxAttachmentBytes` is left out.
 
 **Expected results.** In recording mode the session reads the steps of the linked cases through every reporter provider that is also an `ITestCaseStepSourceProvider` and whose `Reporting:<System>` section is configured, whether or not the run is reported. `TestinyReporterProvider` reads a case's steps table from `Reporting:Testiny:ProjectId` with `Reporting:Testiny:ApiKey`. A case that cannot be read only loses its expected results (a warning).
 
