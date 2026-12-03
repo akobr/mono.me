@@ -51,6 +51,7 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await annotations.BulkCreateAsync(key);
 
         var transfer = new ModelingExportImportPage(App, Routes);
+        await Step(1, "Open the Export & Import tab");
         await transfer.OpenCardsAsync();
         foreach (var kind in Kinds)
         {
@@ -60,10 +61,12 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await Expect(transfer.ExportFormat(FolderFormat)).ToBeCheckedAsync();
         await Expect(transfer.NeverIncluded).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Export\" and wait for the download");
         var export = await ExportAsync(transfer);
         await Expect(transfer.ExportStatus).ToHaveTextAsync($"{export.SuggestedFilename} was downloaded.");
         await Assert.That(export.SuggestedFilename).Matches(ExportName(git: false));
 
+        await Step(3, "Open the zip");
         using (var zip = OpenArchive(export))
         {
             var manifest = Manifest(zip);
@@ -74,8 +77,10 @@ public sealed partial class ModelingExportImportTests : PlatformTest
             await Assert.That(EntryNames(zip)).Contains($"annotations/{key}.json");
         }
 
+        await Step(4, "Choose the downloaded zip and click \"Check\"");
         await transfer.ChooseArchiveAsync(ViewArchiveBuilder.Payload(export.SuggestedFilename, export.Content));
         await transfer.CheckAsync(export.SuggestedFilename);
+        await Step(5, "Look for the new responsibility in the result");
         await Expect(transfer.LatestImportRegion).Not.ToContainTextAsync(key);
         if (Target.IsMock)
         {
@@ -96,10 +101,12 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         var transfer = new ModelingExportImportPage(App, Routes);
         await transfer.OpenCardsAsync();
 
+        await Step(1, "Uncheck \"Schemas\" and \"Configurations\" and click \"Export\"");
         await transfer.ExportKind("Schemas").SetCheckedAsync(false);
         await transfer.ExportKind("Configurations").SetCheckedAsync(false);
         var folder = await ExportAsync(transfer, AnnotationsAndTemplatesToast());
         await Assert.That(folder.SuggestedFilename).Matches(ExportName(git: false));
+        await Step(2, "Open the zip");
         using (var zip = OpenArchive(folder))
         {
             await Assert.That(Included(Manifest(zip))).IsEquivalentTo(new[] { "Annotations", "Templates" }, CollectionOrdering.Matching);
@@ -107,11 +114,13 @@ public sealed partial class ModelingExportImportTests : PlatformTest
                 .All(name => name.StartsWith("annotations/", StringComparison.Ordinal) || name.StartsWith("templates/", StringComparison.Ordinal));
         }
 
+        await Step(3, "Uncheck \"Annotations\" and \"Templates\"");
         await transfer.ExportKind("Annotations").SetCheckedAsync(false);
         await transfer.ExportKind("Templates").SetCheckedAsync(false);
         await Expect(transfer.ExportKindError).ToBeVisibleAsync();
         await Expect(transfer.ExportButton).ToBeDisabledAsync();
 
+        await Step(4, "Check all four kinds, choose \"Git repository\" and click \"Export\"");
         foreach (var kind in Kinds)
         {
             await transfer.ExportKind(kind).SetCheckedAsync(true);
@@ -148,23 +157,28 @@ public sealed partial class ModelingExportImportTests : PlatformTest
 
         var transfer = new ModelingExportImportPage(App, Routes);
         await transfer.OpenCardsAsync();
+        await Step(1, "Choose the zip and click \"Check\"");
         await transfer.ChooseArchiveAsync(archive);
         await transfer.CheckAsync(fileName);
         await Expect(transfer.ResultDescription(fileName)).ToHaveTextAsync($"{fileName}: 1 to create, 0 unchanged.");
 
+        await Step(2, "Read \"Summary\"");
         await ExpectSummaryAsync(transfer, "Annotations", ["1", "0", "0", "0", "0", "0", string.Empty, string.Empty], "Annotations: 1 to create, 0 unchanged");
         await ExpectSummaryAsync(transfer, "Total", ["1", "0", "0", "0", "0", "0", "0", "1"], "Total: 1 to create, 0 unchanged, 0 excluded and 1 ignored files");
 
+        await Step(3, "Read \"Documents\"");
         var row = transfer.DocumentRow(key);
         await Expect(transfer.DocumentRows).ToHaveCountAsync(1);
         await Expect(row.GetByText("Annotation", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(row.GetByText("To create", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(transfer.DocumentLink(key)).ToHaveCountAsync(0);
 
+        await Step(4, "Click \"Import now\" in the banner");
         await transfer.ImportNowAsync(fileName);
         await Expect(transfer.ResultDescription(fileName)).ToHaveTextAsync($"{fileName}: 1 created, 0 unchanged.");
         await Expect(row.GetByText("Created", new() { Exact = true })).ToBeVisibleAsync();
 
+        await Step(5, "Follow the link of the new responsibility");
         await transfer.DocumentLink(key).ClickAsync();
         await App.ExpectAtAsync(Routes.Annotation(key));
         await Expect(new AnnotationDetail(App, Routes).Title).ToHaveValueAsync(title);
@@ -188,10 +202,12 @@ public sealed partial class ModelingExportImportTests : PlatformTest
 
         var transfer = new ModelingExportImportPage(App, Routes);
         await transfer.OpenCardsAsync();
+        await Step(1, "Choose the first zip and click \"Import\"");
         await transfer.ChooseArchiveAsync(new ViewArchiveBuilder().AddAnnotation(existing, new { Title = first }).ToPayload(fileA));
         await transfer.ImportAsync(fileA);
         await Expect(transfer.DocumentRow(existing).GetByText("Created", new() { Exact = true })).ToBeVisibleAsync();
 
+        await Step(2, "Choose the second zip, choose \"Skip\" and click \"Import\"");
         await transfer.ChooseArchiveAsync(new ViewArchiveBuilder()
             .AddAnnotation(existing, new { Title = $"Second {PlatformData.RunSlug}" })
             .AddAnnotation(added, new { Title = $"New {PlatformData.RunSlug}" })
@@ -200,8 +216,10 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await transfer.ImportAsync(fileB);
         await Expect(transfer.ResultDescription(fileB)).ToHaveTextAsync($"{fileB}: 1 created, 0 unchanged, 1 skipped.");
 
+        await Step(3, "Read the row of the existing responsibility");
         await ExpectSkippedAsync(transfer, existing);
 
+        await Step(4, "Click the chip \"Skipped 1\", then \"Clear the filter\"");
         var skipped = transfer.FilterChip("Skipped 1");
         await skipped.ClickAsync();
         await Expect(skipped).ToHaveAttributeAsync("aria-pressed", "true");
@@ -211,11 +229,13 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await Expect(transfer.DocumentRows).ToHaveCountAsync(2);
         await Expect(transfer.DocumentRow(added)).ToBeVisibleAsync();
 
+        await Step(5, "Reload the page");
         await Page.ReloadAsync();
         await transfer.WaitForResultAsync(ModelingExportImportPage.ImportedTitle, fileB);
         await ExpectSkippedAsync(transfer, existing);
         await Expect(transfer.ImportNowButton).ToHaveCountAsync(0);
 
+        await Step(6, "Follow the link of the existing responsibility");
         await transfer.DocumentLink(existing).ClickAsync();
         await App.ExpectAtAsync(Routes.Annotation(existing));
         await Expect(new AnnotationDetail(App, Routes).Title).ToHaveValueAsync(first);
@@ -244,6 +264,7 @@ public sealed partial class ModelingExportImportTests : PlatformTest
 
         var transfer = new ModelingExportImportPage(App, Routes);
         await transfer.OpenCardsAsync();
+        await Step(1, "Choose not-a-zip.zip and click \"Import\"");
         await transfer.ChooseArchiveAsync(ViewArchiveBuilder.NotAZip("not-a-zip.zip", "not a zip"));
         await transfer.ImportButton.ClickAsync();
         await Expect(transfer.ImportFailed).ToBeVisibleAsync(new() { Timeout = ModelingExportImportPage.TransferTimeoutMs });
@@ -256,20 +277,25 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await Expect(transfer.CheckButton).ToBeEnabledAsync();
         await Expect(transfer.ImportButton).ToBeEnabledAsync();
 
+        await Step(2, "Choose the zip, uncheck \"Configurations\" and click \"Check\"");
         await transfer.ChooseArchiveAsync(archive);
         await transfer.ImportKind("Configurations").SetCheckedAsync(false);
         await transfer.CheckAsync(fileName);
         await Expect(transfer.ResultDescription(fileName)).ToHaveTextAsync($"{fileName}: 1 to create, 0 unchanged, 1 failed.");
 
+        await Step(3, "Read \"Summary\"");
         await Expect(transfer.SummaryRow("Configurations")).ToHaveCountAsync(0);
         await ExpectSummaryAsync(transfer, "Annotations", ["1", "0", "0", "0", "1", "0", string.Empty, string.Empty], "Annotations: 1 to create, 0 unchanged, 1 failed");
         await ExpectSummaryAsync(transfer, "Total", ["1", "0", "0", "0", "1", "0", "1", "1"], "Total: 1 to create, 0 unchanged, 1 failed, 1 excluded and 1 ignored files");
+
+        await Step(4, "Read the row of the invalid annotation");
 
         // The message of an invalid document is the parser's, which differs between the mock and the API.
         var failed = transfer.DocumentRow(invalid);
         await Expect(failed.GetByText("Fails", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(failed.GetByText("InvalidDocument", new() { Exact = true })).ToBeVisibleAsync();
 
+        await Step(5, "Click the chip \"Fails 1\", then \"Clear the filter\"");
         var fails = transfer.FilterChip("Fails 1");
         await fails.ClickAsync();
         await Expect(fails).ToHaveAttributeAsync("aria-pressed", "true");
@@ -298,6 +324,7 @@ public sealed partial class ModelingExportImportTests : PlatformTest
 
         var transfer = new ModelingExportImportPage(App, Routes);
         await transfer.OpenCardsAsync();
+        await Step(1, "Choose the first zip and click \"Import\"");
         await transfer.ChooseArchiveAsync(BreakingArchive(refused).ToPayload(fileX));
         await transfer.ImportAsync(fileX);
 
@@ -307,6 +334,7 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await Expect(refusedSchema).ToContainTextAsync($"The configuration of {refused} violates this schema.");
         await Expect(transfer.DocumentRow(refused, "Configuration").GetByText("Created", new() { Exact = true })).ToBeVisibleAsync();
 
+        await Step(2, "Check \"Store schemas and configurations that break each other\", choose the second zip and click \"Import\"");
         await transfer.ForceCheckbox.CheckAsync();
         await transfer.ChooseArchiveAsync(BreakingArchive(forced).ToPayload(fileY));
         await transfer.ImportAsync(fileY);
@@ -318,11 +346,13 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await Expect(warning).ToContainTextAsync($"Force stores this schema although the configuration of {forced} violates it.");
         await Expect(transfer.FilterChip("Warnings 2")).ToBeVisibleAsync();
 
+        await Step(3, "Follow the link of the stored schema");
         var schema = new ModelingSchemaPage(App, Routes);
         await transfer.DocumentLink(forced, "Annotation schema").ClickAsync();
         await App.ExpectAtAsync(Routes.AnnotationSchema(forced));
         await Expect(schema.Document.Content).ToContainTextAsync(MaximumOne());
 
+        await Step(4, "Open the schema of the refused responsibility");
         await schema.OpenAnnotationAsync(refused);
         await schema.Document.ExpectTextAsync(ModelingSchemaPage.StarterDocument);
         await Expect(schema.CreateButton).ToBeVisibleAsync();
@@ -341,6 +371,7 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         var fileName = $"{PlatformData.RunSlug}-toast.zip";
         var transfer = new ModelingExportImportPage(App, Routes);
         await transfer.OpenCardsAsync();
+        await Step(1, "Choose the zip, click \"Import\" and go to \"Annotations\"");
         await transfer.ChooseArchiveAsync(new ViewArchiveBuilder().AddAnnotation(key, new { Title = $"AT toast {PlatformData.RunSlug}" }).ToPayload(fileName));
 
         // The progress shows once the upload went through; the mock's job ends about 2 seconds later.
@@ -350,10 +381,12 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         await App.ExpectAtAsync(Routes.Annotations);
         await Expect(new AnnotationsPage(App, Routes).Filter).ToBeVisibleAsync();
 
+        await Step(2, "Wait for the toast");
         var title = $"Imported {fileName}";
         await Expect(App.Toast(title)).ToBeVisibleAsync(new() { Timeout = ModelingExportImportPage.TransferTimeoutMs });
         await Expect(App.ToastDescriptionOf(title)).ToHaveTextAsync("1 created, 0 unchanged");
 
+        await Step(3, "Click \"Show the result\"");
         await transfer.ToastShowResult(title).ClickAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("export-import"));
         await transfer.WaitForResultAsync(ModelingExportImportPage.ImportedTitle, fileName);
@@ -376,34 +409,41 @@ public sealed partial class ModelingExportImportTests : PlatformTest
         var fileB = $"{PlatformData.RunSlug}-overwrite-b.zip";
 
         var transfer = new ModelingExportImportPage(App, Routes);
+        await Step(1, "Open the Export & Import tab");
         await transfer.OpenCardsAsync();
         await Expect(transfer.ExistingDocuments("Overwrite")).ToBeCheckedAsync();
         await Expect(transfer.ExistingDocuments("Skip")).Not.ToBeCheckedAsync();
         await Expect(transfer.OverwriteDescription).ToBeVisibleAsync();
 
+        await Step(2, "Choose the first zip and click \"Import\"");
         await transfer.ChooseArchiveAsync(new ViewArchiveBuilder().AddAnnotation(key, new { Title = $"First {PlatformData.RunSlug}" }).ToPayload(fileA));
         await transfer.ImportAsync(fileA);
         await Expect(transfer.ResultDescription(fileA)).ToHaveTextAsync($"{fileA}: 1 created, 0 unchanged.");
         await Expect(transfer.DocumentRow(key).GetByText("Created", new() { Exact = true })).ToBeVisibleAsync();
 
+        await Step(3, "Choose the second zip, keep \"Overwrite\" and click \"Check\"");
         await transfer.ChooseArchiveAsync(new ViewArchiveBuilder().AddAnnotation(key, new { Title = second }).ToPayload(fileB));
         await transfer.CheckAsync(fileB);
         await Expect(transfer.ResultDescription(fileB)).ToHaveTextAsync($"{fileB}: 1 to update, 0 unchanged.");
         await Expect(transfer.ImportNowButton).ToBeVisibleAsync();
 
+        await Step(4, "Read \"Summary\"");
         await ExpectSummaryAsync(transfer, "Annotations", ["0", "1", "0", "0", "0", "0", string.Empty, string.Empty], "Annotations: 1 to update, 0 unchanged");
         await ExpectSummaryAsync(transfer, "Total", ["0", "1", "0", "0", "0", "0", "0", "0"], "Total: 1 to update, 0 unchanged, 0 excluded and 0 ignored files");
 
+        await Step(5, "Read \"Documents\"");
         var row = transfer.DocumentRow(key);
         await Expect(row.GetByText("Annotation", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(row.GetByText("To update", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(transfer.DocumentLink(key)).ToHaveAttributeAsync("href", AppRoutes.HrefEndingWith(Routes.Annotation(key)));
 
+        await Step(6, "Click \"Import now\" in the banner");
         await transfer.ImportNowAsync(fileB);
         await Expect(transfer.ResultDescription(fileB)).ToHaveTextAsync($"{fileB}: 1 updated, 0 unchanged.");
         await Expect(row.GetByText("Updated", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(transfer.ImportNowButton).ToHaveCountAsync(0);
 
+        await Step(7, "Follow the link of the responsibility");
         await transfer.DocumentLink(key).ClickAsync();
         await App.ExpectAtAsync(Routes.Annotation(key));
         await Expect(new AnnotationDetail(App, Routes).Title).ToHaveValueAsync(second);
