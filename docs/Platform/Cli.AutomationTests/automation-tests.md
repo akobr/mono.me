@@ -450,6 +450,7 @@ Mode E is not an attribute, so [the catalogue check](#the-catalogue-check) does 
 A recording shows what a test ran and what it checked. It is a terminal recording of the library's recording mode (docs/Libraries/Testing/UI.Automation/readme.md, "Terminal recordings"), and its files go to the Testiny case of the test in project `2SC`:
 
 - **`recording.cast`:** asciicast v2, for `asciinema play`.
+- **`recording.log`:** the whole record as text: each step and command, its working directory and its `SFORM_*`, `STORYTELLER_*`, `GITHUB_*` and editor variables (names only), what the test sent (`SformResult.Inputs`: the input of a run, the lines and keys of a terminal), every line with its real time and stream, the exit code and each check. The recording player shows it in its Log tab.
 - **`recording.webm`:** the same, rendered in the local Chromium, so it plays like a recording of the admin UI.
 - **`timeline.json`, `recording.vtt`, `chapters.vtt` and `recording.srt`.**
 

@@ -104,6 +104,28 @@ The offset of the replay on the video is measured and added to the timeline.
 - **No local recording script for the CLI, and no selection of changed tests.** The admin UI's `Record-Tests.ps1` records against the mock UI, which any machine can serve. The CLI tests need a deployed API and the pool's passwords, which this machine does not have, and CI does. Publishing therefore runs in the pipeline. A preview runs locally with `UITESTS_PROFILE=dev,recording` and a target.
 - **No PR freshness check for the CLI.** The selector and the check of phase 3 read the admin UI's tests; the CLI's would follow with its narration.
 
+### 6. The full log of a terminal recording (asked for after the review)
+
+- **The file.** `recording.log` (`TerminalLog`) is the whole record of a terminal recording as text, on the real clock, unlike the cast:
+  - each step;
+  - each command with its working directory and the names of its variables;
+  - what the test sent and every line of output, each with its time since the command started and its stream (`out`, `err`, `tty`, `in`; a key as `[Down]`, Enter as `⏎`, Ctrl+C as `^C`);
+  - the exit code and duration;
+  - each verification, with the first line of its failure.
+- **Redaction and publishing.** Everything passes through the scope's `Redact`. The file is written next to the cast and published to the Testiny case as `case-<id>-<date>-<commit7>.log` ("log", `text/plain`).
+- **The runtime.** `TerminalRun` gains `Input`, `WorkingDirectory` and `Variables`, and `TerminalLine` gains `Stream`.
+- **The CLI tests.**
+  - `SformProcess` records what a test sends (`SformResult.Inputs`, `SformInput`): text as sent, a key by name.
+  - The runner sets `SformResult.VariableNames`.
+  - The log lists `SformVariableNames` only (`SFORM_*`, `STORYTELLER_*`, `GITHUB_*`, `VISUAL`, `EDITOR`); the machine's whitelist would drown them.
+- **The player.** A **Log** tab next to the steps shows a set's `.log`; the picker takes `.log`.
+- **Tests.**
+  - `TerminalLogTests` checks the whole format with redaction.
+  - `RecordingSelfTests.Runner_RecordsWhatTheTestSent_AndTheVariableNames` checks the recorded input and variable names.
+  - The scope's tests list `recording.log` among the published files.
+  - The player tests check the `.log` names.
+  - A Chromium check of the Log tab used the demo set.
+
 ### 5. Docs
 
 - **The library's readme.** "Terminal recordings": the recorder, the clock, the rendering, the files. The `Recording:Terminal` keys, `recording.cast` among the artifacts, and the cast in "Publishing".
