@@ -27,22 +27,28 @@ public sealed partial class KeyValueCreateTests : PlatformTest
         var value = PlatformData.Slug("value");
 
         var keyValues = new KeyValuesPage(App, Routes);
+
+        await Step(1, "Open the values store");
         await keyValues.OpenAsync();
         await Expect(keyValues.Search).ToHaveAttributeAsync("placeholder", "Search keys and public values");
         await Expect(keyValues.ExportButton).ToBeVisibleAsync();
         await Expect(keyValues.ImportButton).ToBeVisibleAsync();
         await Expect(keyValues.NewKeyButton).ToBeVisibleAsync();
 
+        await Step(2, "Click \"New key\"");
         await keyValues.OpenNewKeyAsync();
         await Expect(keyValues.NewKeyDialog).ToHaveAccessibleDescriptionAsync($"In {Routes.Organization}/{Routes.Project}, view {Routes.View}.");
         await Expect(keyValues.NewKeyLevel).ToHaveTextAsync("Public");
         await Expect(keyValues.NewKeyContentType).ToHaveTextAsync("Text");
+
+        await Step(3, "Fill \"Key\" and \"Value\", click \"Create\"");
         await keyValues.NewKeyName.FillAsync(key);
         await keyValues.NewKeyValue.FillAsync(value);
         await keyValues.CreateButton.ClickAsync();
         await Expect(keyValues.NewKeyDialog).ToBeHiddenAsync();
         await App.ExpectAtAsync(Routes.KeyValue(key));
 
+        await Step(4, "Look at the \"Value\" tab");
         var detail = new KeyValueDetail(App, Routes, key);
         await Expect(detail.Heading).ToBeVisibleAsync();
         await Expect(keyValues.Value(key)).ToHaveValueAsync(value);
@@ -50,6 +56,7 @@ public sealed partial class KeyValueCreateTests : PlatformTest
         await Expect(detail.Version).ToHaveTextAsync("v1");
         await Expect(detail.Binding).ToHaveTextAsync($"@{detail.Key}");
 
+        await Step(5, "Click the \"Versions\" tab");
         await keyValues.OpenVersionsAsync(key);
         await Expect(keyValues.CurrentVersion).ToContainTextAsync("v1(current)");
         await Expect(detail.Versions.Cell(1, "Version")).ToHaveTextAsync("v1(current)");
@@ -70,6 +77,8 @@ public sealed partial class KeyValueCreateTests : PlatformTest
         var tooLongKey = $"at_x.{new string('k', 124)}";
 
         var keyValues = new KeyValuesPage(App, Routes);
+
+        await Step(1, "Open the values store, click \"New key\", then \"Create\" with an empty key");
         await keyValues.OpenAsync();
         await keyValues.OpenNewKeyAsync();
         await keyValues.CreateButton.ClickAsync();
@@ -78,12 +87,26 @@ public sealed partial class KeyValueCreateTests : PlatformTest
 
         foreach (var invalid in new[] { "1st.key", "db-password", "a..b", tooLongKey })
         {
+            if (invalid == "1st.key")
+            {
+                await Step(2, "Enter the key \"1st.key\", click \"Create\"");
+            }
+            else if (invalid == "db-password")
+            {
+                await Step(3, "Enter the keys \"db-password\" and \"a..b\", click \"Create\" each time");
+            }
+            else if (invalid == tooLongKey)
+            {
+                await Step(4, "Enter a key of 129 characters, click \"Create\"");
+            }
+
             await keyValues.NewKeyName.FillAsync(invalid);
             await keyValues.CreateButton.ClickAsync();
             await keyValues.ExpectNewKeyErrorAsync(keyValues.NewKeyName, KeyGrammarError);
             await Expect(keyValues.NewKeyDialog).ToBeVisibleAsync();
         }
 
+        await Step(5, "Enter a valid key and a value of 24,577 characters, click \"Create\"");
         await keyValues.NewKeyName.FillAsync(key);
         await keyValues.NewKeyValue.FillAsync(new string('x', 24_577));
         await keyValues.CreateButton.ClickAsync();
@@ -91,13 +114,17 @@ public sealed partial class KeyValueCreateTests : PlatformTest
         await keyValues.ExpectNoNewKeyErrorAsync(keyValues.NewKeyName);
         await Expect(keyValues.NewKeyDialog).ToBeVisibleAsync();
 
+        await Step(6, "Click \"Cancel\"");
         await keyValues.NewKeyCancelButton.ClickAsync();
         await Expect(keyValues.NewKeyDialog).ToBeHiddenAsync();
         await App.ExpectAtAsync(Routes.KeyValues);
 
+        await Step(7, "Open the key's page by URL");
         var detail = new KeyValueDetail(App, Routes, key);
         await detail.OpenAsync();
         await ExpectNotFoundAsync(detail);
+
+        await Step(8, "Click \"Retry\"");
         await detail.RetryButton.ClickAsync();
         await ExpectNotFoundAsync(detail);
     }
@@ -121,15 +148,20 @@ public sealed partial class KeyValueCreateTests : PlatformTest
         await keyValues.CreateAsync(key, first);
 
         var detail = new KeyValueDetail(App, Routes, key);
+
+        await Step(1, "Close the detail");
         await detail.CloseAsync();
         await Expect(detail.Region).ToBeHiddenAsync();
 
+        await Step(2, "Click \"New key\", fill the existing key and a value, click \"Create\"");
         await keyValues.OpenNewKeyAsync();
         await keyValues.NewKeyName.FillAsync(key);
         await keyValues.NewKeyValue.FillAsync(second);
         await keyValues.CreateButton.ClickAsync();
         await keyValues.ExpectNewKeyErrorAsync(keyValues.NewKeyName, existsError);
         await Expect(keyValues.NewKeyDialog).ToBeVisibleAsync();
+
+        await Step(3, "Change \"Key\" to upper case, click \"Create\"");
 
         // The changed key is valid, so the dialog drops the error before it asks the API again.
         await keyValues.NewKeyName.FillAsync(key.ToUpperInvariant());
@@ -138,12 +170,14 @@ public sealed partial class KeyValueCreateTests : PlatformTest
         await keyValues.ExpectNewKeyErrorAsync(keyValues.NewKeyName, existsError);
         await Expect(keyValues.NewKeyDialog).ToBeVisibleAsync();
 
+        await Step(4, "Click \"Cancel\", open the key by URL");
         await keyValues.NewKeyCancelButton.ClickAsync();
         await Expect(keyValues.NewKeyDialog).ToBeHiddenAsync();
         await detail.OpenAsync();
         await Expect(detail.Value).ToHaveValueAsync(first);
         await Expect(detail.Version).ToHaveTextAsync("v1");
 
+        await Step(5, "Click \"Versions\"");
         await detail.OpenVersionsAsync();
         await Expect(detail.Versions.Row(1)).ToBeVisibleAsync();
         await Expect(detail.Versions.Rows).ToHaveCountAsync(1);
@@ -163,18 +197,22 @@ public sealed partial class KeyValueCreateTests : PlatformTest
         var reference = PlatformData.SecretReference();
 
         var keyValues = new KeyValuesPage(App, Routes);
+
+        await Step(1, "Open the values store, click \"New key\", pick \"Secret reference\" in \"Content type\"");
         await keyValues.OpenAsync();
         await keyValues.OpenNewKeyAsync();
         await App.PickOptionAsync(keyValues.NewKeyContentType, "Secret reference");
         await Expect(keyValues.NewKeyText("kv://<vault>/<name> or https://<vault>.vault.azure.net/secrets/<name>")).ToBeVisibleAsync();
         await Expect(keyValues.NewKeyValue).ToHaveAttributeAsync("placeholder", "kv://my-vault/db-password");
 
+        await Step(2, "Fill \"Key\" and the value \"not-a-ref\", click \"Create\"");
         await keyValues.NewKeyName.FillAsync(key);
         await keyValues.NewKeyValue.FillAsync("not-a-ref");
         await keyValues.CreateButton.ClickAsync();
         await keyValues.ExpectNewKeyErrorAsync(keyValues.NewKeyValue, SecretReferenceMessage());
         await Expect(keyValues.NewKeyDialog).ToBeVisibleAsync();
 
+        await Step(3, "Switch \"Secret\" on, fill a reference, click \"Create\"");
         await keyValues.NewKeySecret.SetCheckedAsync(true);
         await Expect(keyValues.NewKeyLevel).Not.ToHaveTextAsync("Public");
         await keyValues.NewKeyValue.FillAsync(reference);
@@ -182,6 +220,7 @@ public sealed partial class KeyValueCreateTests : PlatformTest
         await keyValues.ExpectNewKeyErrorAsync(keyValues.NewKeyContentType, "A reference is a public pair; the platform never resolves it.");
         await Expect(keyValues.NewKeyDialog).ToBeVisibleAsync();
 
+        await Step(4, "Switch \"Secret\" off, click \"Create\"");
         await keyValues.NewKeySecret.SetCheckedAsync(false);
         await Expect(keyValues.NewKeyLevel).ToHaveTextAsync("Public");
         await keyValues.CreateButton.ClickAsync();
@@ -192,6 +231,8 @@ public sealed partial class KeyValueCreateTests : PlatformTest
         await Expect(detail.LevelBadge).ToHaveTextAsync("Reference");
         await Expect(detail.ContentType).ToHaveTextAsync("application/vnd.2s.secret-reference");
         await Expect(detail.Value).ToHaveValueAsync(reference);
+
+        await Step(5, "Look at the value and the binding");
         await Expect(detail.Text("A reference to a secret in your own Key Vault; the application resolves it with its own identity.")).ToBeVisibleAsync();
         await Expect(detail.Binding).ToHaveTextAsync($"@{detail.Key}");
     }

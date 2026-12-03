@@ -20,6 +20,7 @@ public sealed class NarrationTests
         "Annotations",
         "Configurations",
         "Graph",
+        "KeyValues",
     };
 
     private const string TestsFolder = "src/Platform/UI.Admin.AutomationTests/src/Tests";
