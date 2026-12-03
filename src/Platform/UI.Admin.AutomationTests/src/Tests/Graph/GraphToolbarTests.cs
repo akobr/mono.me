@@ -28,19 +28,23 @@ public sealed class GraphToolbarTests : PlatformTest
         var tree = await CreateGraphTreeAsync();
 
         var graph = new GraphPage(App, Routes);
+        await Step(1, "Open the graph focused on the subject with the Radial layout");
         await graph.OpenAsync(("focus", tree.Subject), ("layout", "radial"));
         await Expect(graph.LayoutSelect).ToHaveTextAsync("Radial");
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
 
+        await Step(2, "Choose \"Force\" in \"Layout\"");
         await graph.SelectLayoutAsync("Force");
         await App.ExpectQueryAsync("layout", "force");
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
 
+        await Step(3, "Choose \"Layered\" in \"Layout\"");
         await graph.SelectLayoutAsync("Layered");
         await App.ExpectQueryAsync("layout", null);
         await Expect(graph.LayoutSelect).ToHaveTextAsync("Layered");
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
 
+        await Step(4, "Click \"Fit\", then \"Reheat\"");
         await graph.FitButton.ClickAsync();
         await graph.ReheatButton.ClickAsync();
         await App.ExpectQueryAsync("focus", tree.Subject);
@@ -48,8 +52,10 @@ public sealed class GraphToolbarTests : PlatformTest
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
         await Expect(App.Notifications.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(0);
 
+        await Step(5, "Click \"Export PNG\"");
         await graph.WaitForLayoutAsync();
         var png = await DownloadAsync(() => graph.ExportPngButton.ClickAsync(), 30_000);
+        await Step(6, "Read the downloaded file");
         await Expect(graph.ExportFailedToast).ToHaveCountAsync(0);
         await Assert.That(png.SuggestedFilename).IsEqualTo($"graph-{Routes.Organization}-{Routes.Project}-{Routes.View}.png");
         await Assert.That(png.Content.Length).IsGreaterThan(PngSignature.Length);
@@ -67,13 +73,16 @@ public sealed class GraphToolbarTests : PlatformTest
         var tree = await CreateGraphTreeAsync();
 
         var graph = new GraphPage(App, Routes);
+        await Step(1, "Open the graph focused on the subject");
         await graph.OpenAsync(("focus", tree.Subject));
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
         await Expect(graph.OpenAsListButton).ToBeEnabledAsync();
 
+        await Step(2, "Click \"Hide executions\"");
         await graph.Legend.ToggleAsync(PlatformData.Execution);
         await graph.ExpectFocusSummaryAsync(4, tree.Subject);
 
+        await Step(3, "Click \"Open as list\"");
         await graph.OpenAsListButton.ClickAsync();
         await App.ExpectAtAsync(Routes.Annotations);
         await Page.WaitForFunctionAsync("() => (new URLSearchParams(location.search).get('q') ?? '').startsWith('key:')", null, new() { PollingInterval = 100 });
@@ -82,6 +91,7 @@ public sealed class GraphToolbarTests : PlatformTest
         // The drawn keys are the execution's ancestors, in the order of the graph's nodes.
         await Assert.That(query["key:".Length..].Split(',')).IsEquivalentTo(tree.Ancestors, CollectionOrdering.Any);
 
+        await Step(4, "Look at the annotations page");
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.WaitForCatalogAsync();
         await Expect(annotations.Filter).ToHaveValueAsync(query);

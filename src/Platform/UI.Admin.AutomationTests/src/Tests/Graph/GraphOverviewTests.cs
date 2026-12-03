@@ -22,24 +22,29 @@ public sealed class GraphOverviewTests : PlatformTest
     [UserRole(Role.Editor)]
     public async Task Graph_FocusOnCreatedTree_OpensNodeByKeyboard()
     {
+        await Step(1, "Bulk create an execution on Annotations and click \"Done\"");
         var tree = await CreateGraphTreeAsync();
 
         var graph = new GraphPage(App, Routes);
+        await Step(2, "Open the graph focused on the subject");
         await graph.OpenAsync(("focus", tree.Subject));
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
         await Expect(graph.FocusBadge(tree.Subject)).ToHaveTextAsync(tree.Subject);
         await Expect(graph.DepthInput).ToHaveValueAsync("2");
         await Expect(graph.ShowEverythingButton).ToBeVisibleAsync();
 
+        await Step(3, "Look at the legend \"Annotation types\"");
         await graph.Legend.OpenAsync();
         await Expect(graph.Legend.PressedChips).ToHaveCountAsync(7);
         await graph.Legend.ExpectCountsAsync(1, 0, 1, 1, 1, 1, 0);
         await graph.Legend.CloseAsync();
 
+        await Step(4, "Focus the graph and press ArrowDown");
         await graph.FocusGraphAsync();
         await Page.Keyboard.PressAsync("ArrowDown");
         await Expect(graph.CursorAnnouncement).ToHaveTextAsync(Announcement(tree.SubjectName, 2));
 
+        await Step(5, "Press Enter");
         await Page.Keyboard.PressAsync("Enter");
         await App.ExpectAtAsync(Routes.GraphNode(tree.Subject));
         await App.ExpectQueryAsync("focus", tree.Subject);
@@ -60,12 +65,16 @@ public sealed class GraphOverviewTests : PlatformTest
         var tree = await CreateGraphTreeAsync();
 
         var graph = new GraphPage(App, Routes);
+        await Step(1, "Open the graph focused on the subject and focus the graph");
         await graph.OpenAsync(("focus", tree.Subject));
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
         await graph.FocusGraphAsync();
 
+        await Step(2, "Press ArrowDown");
         await Page.Keyboard.PressAsync("ArrowDown");
         await Expect(graph.CursorAnnouncement).ToHaveTextAsync(Announcement(tree.SubjectName, 2));
+
+        await Step(3, "Press ArrowDown");
 
         // One tier lower: the context (2 connections) or the usage (3), whichever lies nearer the arrow's direction.
         await Page.Keyboard.PressAsync("ArrowDown");
@@ -74,18 +83,22 @@ public sealed class GraphOverviewTests : PlatformTest
         await Expect(graph.CursorAnnouncement).ToHaveTextAsync(new Regex($"^.+ (?:{contextName}, 2|{usageName}, 3) connections$"));
         var lower = await graph.CursorAnnouncement.TextContentAsync() ?? string.Empty;
 
+        await Step(4, "Press ArrowDown");
+
         // The execution reads like the context ("{c}, 2 connections", only the type label differs), so the cursor must
         // have left the node of step 3 first.
         await Page.Keyboard.PressAsync("ArrowDown");
         await Expect(graph.CursorAnnouncement).Not.ToHaveTextAsync(lower);
         await Expect(graph.CursorAnnouncement).ToHaveTextAsync(Announcement(tree.ContextName, 2));
 
+        await Step(5, "Press Enter");
         await Page.Keyboard.PressAsync("Enter");
         var detail = new GraphNodeDetail(App, Routes);
         await App.ExpectAtAsync(Routes.GraphNode(tree.Execution));
         await App.ExpectQueryAsync("focus", tree.Subject);
         await Expect(detail.Identity).ToHaveTextAsync(tree.Execution);
 
+        await Step(6, "Press Escape");
         await Page.Keyboard.PressAsync("Escape");
         await App.ExpectAtAsync(Routes.Graph);
         await App.ExpectQueryAsync("focus", tree.Subject);
@@ -110,6 +123,7 @@ public sealed class GraphOverviewTests : PlatformTest
 
         var graph = new GraphPage(App, Routes);
         var legend = graph.Legend;
+        await Step(1, "Open the graph focused on the subject");
         await graph.OpenAsync(("focus", tree.Subject));
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
         await legend.ExpectTypesButtonAsync(7);
@@ -118,6 +132,7 @@ public sealed class GraphOverviewTests : PlatformTest
         await Expect(graph.HeaderNewButton).ToHaveCountAsync(0);
         await Expect(graph.HeaderBulkCreateButton).ToHaveCountAsync(0);
 
+        await Step(2, "Look at the toolbar");
         foreach (var button in new[] { graph.FitButton, graph.ReheatButton, graph.ExportPngButton, graph.OpenAsListButton })
         {
             await Expect(button).ToBeVisibleAsync();
@@ -128,9 +143,12 @@ public sealed class GraphOverviewTests : PlatformTest
         await Expect(graph.DepthInput).ToBeVisibleAsync();
         await Expect(graph.ShowEverythingButton).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Types\"");
         await legend.TypesButton.ClickAsync();
         await Expect(legend.Group).ToBeVisibleAsync();
         await Expect(legend.PressedChips).ToHaveCountAsync(7);
+
+        await Step(4, "Click \"Hide subjects\", then press Escape");
 
         // Escape with the chip focused closes only the popover.
         await legend.ChipTitled("Hide subjects").ClickAsync();
@@ -139,10 +157,12 @@ public sealed class GraphOverviewTests : PlatformTest
         await legend.ExpectTypesButtonAsync(6);
         await graph.ExpectFocusSummaryAsync(4, tree.Subject);
 
+        await Step(5, "Open \"Types\", click \"All types\" and press Escape");
         await legend.ShowAllTypesAsync();
         await legend.ExpectTypesButtonAsync(7);
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
 
+        await Step(6, "Focus the graph, then press ArrowDown and Enter");
         await graph.FocusGraphAsync();
         await Page.Keyboard.PressAsync("ArrowDown");
         await Expect(graph.CursorAnnouncement).ToHaveTextAsync(Announcement(tree.SubjectName, 2));
@@ -155,6 +175,7 @@ public sealed class GraphOverviewTests : PlatformTest
         await Expect(detail.Detail.CloseButton).ToBeHiddenAsync();
         await Expect(graph.Application).ToBeHiddenAsync();
 
+        await Step(7, "Click \"Back to the list\"");
         await detail.Detail.BackToTheListButton.ClickAsync();
         await App.ExpectAtAsync(Routes.Graph);
         await App.ExpectQueryAsync("focus", tree.Subject);
