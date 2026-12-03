@@ -23,14 +23,18 @@ public sealed class NavigationDetailPanelTests : PlatformTest
     public async Task DetailPanel_PinAndResize_KeptForEveryDetail()
     {
         var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        await Step(1, "Open the annotations, bulk-create a responsibility, filter by its key and click its row");
         var annotations = await OpenCreatedAnnotationAsync(key);
         var panel = new AnnotationDetail(App, Routes).Panel;
         await panel.ExpectModeAsync(DetailPanel.OverlayMode);
         await Expect(panel.ResizeSeparator).ToHaveAttributeAsync("aria-valuenow", "40");
 
+        await Step(2, "Click \"Pin the detail\"");
         await panel.PinButton.ClickAsync();
         await panel.ExpectModeAsync(DetailPanel.PinnedMode);
         await Expect(panel.UnpinButton).ToBeVisibleAsync();
+
+        await Step(3, "Focus the separator \"Resize the detail\" and press ArrowLeft 5 times");
 
         // ArrowLeft widens the detail by 2 % of the list's group.
         await panel.ResizeSeparator.FocusAsync();
@@ -40,8 +44,11 @@ public sealed class NavigationDetailPanelTests : PlatformTest
         }
 
         await Expect(panel.ResizeSeparator).ToHaveAttributeAsync("aria-valuenow", "50");
+        await Step(4, "Double-click the separator");
         await panel.ResizeSeparator.DblClickAsync();
         await Expect(panel.ResizeSeparator).ToHaveAttributeAsync("aria-valuenow", "40");
+
+        await Step(5, "Press Escape on the separator");
 
         // The separator is inside the panel and no control, so Escape closes the detail there.
         await Expect(panel.ResizeSeparator).ToBeFocusedAsync();
@@ -50,16 +57,20 @@ public sealed class NavigationDetailPanelTests : PlatformTest
         await App.ExpectAtAsync(Routes.Annotations);
         await App.ExpectQueryAsync("q", $"key:{key}");
 
+        await Step(6, "Click the annotation's row again");
         await annotations.Item(key).ClickAsync();
         await App.ExpectAtAsync(Routes.Annotation(key));
         await panel.ExpectModeAsync(DetailPanel.PinnedMode);
         await Expect(panel.UnpinButton).ToBeVisibleAsync();
+
+        await Step(7, "Open the template of the responsibilities by its address");
 
         // Opened by its address, so the mode comes from the browser's preferences, not from the page.
         var templates = new ModelingTemplatePage(App, Routes);
         await templates.OpenAsync(PlatformData.Responsibility);
         await templates.Panel.ExpectModeAsync(DetailPanel.PinnedMode);
         await Expect(templates.Panel.UnpinButton).ToBeVisibleAsync();
+        await Step(8, "Click \"Unpin the detail\"");
         await templates.Panel.UnpinButton.ClickAsync();
         await templates.Panel.ExpectModeAsync(DetailPanel.OverlayMode);
         await Expect(templates.Panel.PinButton).ToBeVisibleAsync();
@@ -76,11 +87,13 @@ public sealed class NavigationDetailPanelTests : PlatformTest
     public async Task DetailPanel_FullScreen_SurvivesReload()
     {
         var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        await Step(1, "Open the annotations, bulk-create a responsibility, filter by its key and click its row");
         var annotations = await OpenCreatedAnnotationAsync(key);
         var detail = new AnnotationDetail(App, Routes);
         var panel = detail.Panel;
         await panel.ExpectModeAsync(DetailPanel.OverlayMode);
 
+        await Step(2, "Click \"Open in full screen\"");
         await panel.FullScreenButton.ClickAsync();
         await panel.ExpectModeAsync(DetailPanel.FullMode);
         await Expect(annotations.Filter).ToBeHiddenAsync();
@@ -88,13 +101,17 @@ public sealed class NavigationDetailPanelTests : PlatformTest
         await Expect(panel.ResizeSeparator).ToHaveCountAsync(0);
         await Expect(panel.ExitFullScreenButton).ToBeVisibleAsync();
 
+        await Step(3, "Reload the detail's address");
         await App.GotoAsync(Routes.Annotation(key));
         await Expect(detail.Identity).ToHaveTextAsync(key);
         await panel.ExpectModeAsync(DetailPanel.FullMode);
 
+        await Step(4, "Click \"Exit full screen\"");
         await panel.ExitFullScreenButton.ClickAsync();
         await panel.ExpectModeAsync(DetailPanel.OverlayMode);
         await Expect(annotations.Filter).ToBeVisibleAsync();
+
+        await Step(5, "Click \"Close the detail\"");
 
         // The reload opened the detail without the list's filter, so the list comes back without one.
         await detail.CloseButton.ClickAsync();
@@ -114,18 +131,22 @@ public sealed class NavigationDetailPanelTests : PlatformTest
     public async Task DetailPanel_Phone_CoversListUntilBack()
     {
         var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        await Step(1, "Open the annotations, bulk-create a responsibility and filter by its key");
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
         await annotations.FilterAsync($"key:{key}");
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
 
+        await Step(2, "Tap the item");
         var detail = new AnnotationDetail(App, Routes);
         var panel = detail.Panel;
         await annotations.Item(key).ClickAsync();
         await App.ExpectAtAsync(Routes.Annotation(key));
         await panel.ExpectModeAsync(DetailPanel.FullMode);
         await Expect(detail.BackToTheListButton).ToBeVisibleAsync();
+
+        await Step(3, "Look at the frame");
 
         // "Close the detail" is in the header but hidden below md; the others are not rendered there.
         await Expect(panel.FullScreenButton).ToHaveCountAsync(0);
@@ -135,16 +156,19 @@ public sealed class NavigationDetailPanelTests : PlatformTest
         await Expect(App.OpenNavigationButton).ToBeHiddenAsync();
         await Expect(annotations.Filter).ToBeHiddenAsync();
 
+        await Step(4, "Tap \"Back to the list\"");
         await detail.BackToTheListButton.ClickAsync();
         await App.ExpectAtAsync(Routes.Annotations);
         await App.ExpectQueryAsync("q", $"key:{key}");
         await Expect(annotations.Item(key)).ToBeVisibleAsync();
         await Expect(App.OpenNavigationButton).ToBeVisibleAsync();
 
+        await Step(5, "Open the detail's address directly");
         await detail.OpenAsync(key);
         await panel.ExpectModeAsync(DetailPanel.FullMode);
         await Expect(detail.BackToTheListButton).ToBeVisibleAsync();
 
+        await Step(6, "Tap \"Back to the list\"");
         await detail.BackToTheListButton.ClickAsync();
         await App.ExpectAtAsync(Routes.Annotations);
         await App.ExpectQueryAsync("q", null);

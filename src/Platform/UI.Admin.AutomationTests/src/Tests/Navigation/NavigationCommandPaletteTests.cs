@@ -26,26 +26,32 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
     {
         var annotations = new AnnotationsPage(App, Routes);
         var defaultView = Routes with { View = AppRoutes.DefaultView };
+        await Step(1, "Open the annotations of the target view, then follow \"Organizations\"");
         await annotations.OpenAsync();
         await App.NavigateAsync("Organizations");
         await App.ExpectAtAsync(Routes.Organizations);
 
+        await Step(2, "Click \"Search…\"");
         var search = await App.OpenPaletteAsync();
         foreach (var group in new[] { "Pages", "Projects", "Actions", "Theme" })
         {
             await Expect(PaletteGroup(group)).ToBeVisibleAsync();
         }
 
+        await Step(3, "Type \"Settings\" and pick the first option");
         await search.FillAsync("Settings");
         await App.PickFirstPaletteOptionAsync("SettingsProject");
         await App.ExpectAtAsync(Routes.Settings());
 
+        await Step(4, "Press Ctrl+K, type the project and pick its option");
         await Page.Keyboard.PressAsync("ControlOrMeta+K");
         await Expect(App.CommandInput).ToBeVisibleAsync();
         var project = $"{Routes.Organization} / {Routes.Project}";
         await App.CommandInput.FillAsync(project);
         await App.PickFirstPaletteOptionAsync(new Regex($"^{Regex.Escape(project)}{ProjectRoles}$"));
         await App.ExpectAtAsync(defaultView.Annotations);
+
+        await Step(5, "Type a value that matches nothing into \"Filter annotations\" and press Ctrl+K");
 
         // A value that matches nothing, so the check that the filter keeps it can fail.
         var filter = $"key:{PlatformData.Slug("pal")}";
@@ -58,6 +64,7 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
         await Expect(App.CommandPalette).ToBeHiddenAsync();
         await Expect(annotations.Filter).ToHaveValueAsync(filter);
 
+        await Step(6, "Follow \"Settings\", then run \"Switch project\" in the palette");
         await App.NavigateAsync("Settings");
         await App.ExpectAtAsync(Routes.Settings());
         await App.RunCommandAsync("Switch project");
@@ -76,39 +83,48 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
     {
         var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
         var configurations = new ConfigurationsPage(App, Routes);
+        await Step(1, "Open the configurations of the target view");
         await configurations.OpenAsync();
         await Expect(configurations.Loading).ToBeHiddenAsync();
         await Expect(configurations.LoadedConfigurations).ToBeVisibleAsync();
 
+        await Step(2, "Run \"Bulk create annotations\" in the palette");
         await App.RunCommandAsync("Bulk create annotations");
         await App.ExpectAtAsync(Routes.Annotations);
         var bulkCreate = new BulkCreateDialog(App);
         await Expect(bulkCreate.Root).ToBeVisibleAsync();
+        await Step(3, "Enter the key, click \"Create 1 annotation\", then \"Done\"");
         await bulkCreate.EnterKeysAsync(key);
         await bulkCreate.CreateAsync(1);
         await Expect(bulkCreate.Result).ToHaveTextAsync("Created 1 annotation.");
         await bulkCreate.CloseAsync();
 
+        await Step(4, "Run \"New annotation\" in the palette");
         await App.RunCommandAsync("New annotation");
         var newAnnotation = new NewAnnotationDialog(App);
         await Expect(newAnnotation.Root).ToBeVisibleAsync();
         await newAnnotation.CancelAsync();
         await App.ExpectAtAsync(Routes.Annotations);
 
+        await Step(5, "Open the palette and type the key");
+
         // Not RunCommandAsync: the option's name starts with the annotation's name, not with its key.
         var search = await App.OpenPaletteAsync();
         await search.FillAsync(key);
         var found = PaletteGroup("Annotations").GetByRole(AriaRole.Option).Filter(new() { HasText = key });
         await Expect(found).ToBeVisibleAsync();
+        await Step(6, "Pick the annotation");
         await found.ClickAsync();
         await Expect(App.CommandPalette).ToBeHiddenAsync();
         await App.ExpectAtAsync(Routes.Annotation(key));
         var detail = new AnnotationDetail(App, Routes);
         await Expect(detail.Identity).ToHaveTextAsync(key);
 
+        await Step(7, "Close the detail and open the palette with an empty search");
         await detail.CloseAsync();
         await App.OpenPaletteAsync();
         await Expect(PaletteGroup("Recent").GetByRole(AriaRole.Option).Filter(new() { HasText = key })).ToBeVisibleAsync();
+        await Step(8, "Press Escape");
         await Page.Keyboard.PressAsync("Escape");
         await Expect(App.CommandPalette).ToBeHiddenAsync();
     }
@@ -124,9 +140,12 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
         await Page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
         var html = Page.Locator("html");
         var annotations = new AnnotationsPage(App, Routes);
+        await Step(1, "Open the annotations of the target view");
         await annotations.OpenAsync();
         await Expect(html).Not.ToHaveClassAsync(DarkClass());
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Color mode", Exact = true })).ToHaveCountAsync(0);
+
+        await Step(2, "Open the palette with an empty search");
 
         // An empty search: typed, "Dark" could rank a live annotation first on a view page.
         await App.OpenPaletteAsync();
@@ -136,23 +155,28 @@ public sealed partial class NavigationCommandPaletteTests : PlatformTest
             await Expect(theme.GetByRole(AriaRole.Option, new() { Name = option, Exact = true })).ToBeVisibleAsync();
         }
 
+        await Step(3, "Pick \"Dark\"");
         await theme.GetByRole(AriaRole.Option, new() { Name = "Dark", Exact = true }).ClickAsync();
         await Expect(App.CommandPalette).ToBeHiddenAsync();
         await Expect(html).ToHaveClassAsync(DarkClass());
 
+        await Step(4, "Reload the page");
         await App.GotoAsync(Routes.Annotations);
         await App.WaitForReadyAsync();
         await Expect(html).ToHaveClassAsync(DarkClass());
 
+        await Step(5, "Open the user menu and pick \"Account\"");
         await App.OpenUserMenuAsync();
         await App.UserMenuItem("Account").ClickAsync();
         await App.ExpectAtAsync(Routes.Account);
         var account = new AccountPage(App, Routes);
         await Expect(account.ThemeTab("Dark")).ToHaveAttributeAsync("aria-selected", "true");
 
+        await Step(6, "Click the tab \"Light\"");
         await account.SetThemeAsync("Light");
         await Expect(html).Not.ToHaveClassAsync(DarkClass());
 
+        await Step(7, "Click the tab \"System\", then emulate a dark color scheme");
         await account.SetThemeAsync("System");
         await Page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
         await Expect(html).ToHaveClassAsync(DarkClass());
