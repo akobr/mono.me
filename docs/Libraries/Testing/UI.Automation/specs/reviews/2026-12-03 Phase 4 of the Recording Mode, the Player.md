@@ -9,7 +9,10 @@ Phase 4 is the viewing row of section 10 of [Recording Mode with Narrated Test V
 - **What it takes.** The downloaded files of a recording.
 - **What it shows.** The video with its captions; a step table with the case's expected results and the verifications, which seeks the video and follows it; and the test's details with links.
 
-This review covers the page, its tests, and one addition to the timeline: the test's source file and line, for the link to the test.
+This review covers the page, its tests, and two additions to the timeline:
+
+- the test's source file and line, for the link to the test;
+- each case's title and link, read from Testiny, for the heading and the link to the case.
 
 It builds on [phase 3](2026-12-03%20Phase%203%20of%20the%20Recording%20Mode,%20Publishing.md) (PR #239); the branch `feat/424-375-player` starts from it.
 
@@ -18,12 +21,15 @@ It builds on [phase 3](2026-12-03%20Phase%203%20of%20the%20Recording%20Mode,%20P
 | `63d111b3` | The timeline: `TimelineSource` (`test.source`: path and line) from the selection's new `source` and `line`, written by `RecordingSelectionUpdate`; tests |
 | `414fa56e` | The player, `docs/42for.net/public/tools/recording-player/` (`index.html`, `player.css`, `player.js`, `recording-set.js`); `docs/42for.net/test/recording-player.test.mjs`; the `test` script and the `Test Job` of `Docs.42for.net.yml` |
 | `79b11358` | Docs: the library's readme ("Watching"), `automation-tests.md` ("Watching"), `docs/github/workflows.md`, `CLAUDE.md` |
+| `856a9c7c` | Each case's title and link: `TestCaseDetails` and `ITestCaseStepSource.GetCaseAsync`, `TestCaseStepCatalog.FindCaseAsync`, `TimelineCase.Title` and `Url`; Testiny's folder map, project key and `CaseUrlTemplate`; the player's case link and heading; a preview of `Record-Tests.ps1` with the Testiny key; tests and docs |
 
 | Run | Result |
 |---|---|
-| `src/Libraries/Testing/UI.Automation.Runtime/test` | 344 passed |
+| `src/Libraries/Testing/UI.Automation.Runtime/test` | 345 passed |
+| `src/Libraries/Testing/UI.Automation.Reporting.Testiny/test` | 128 passed (7 new: the case's title and link, `CaseUrlTemplate`) |
 | `node --test test/` in `docs/42for.net` | 15 passed |
 | A Playwright check (Chromium 1.63, the Playwright image) of the page, served as static files, with the published sets of TC-2 and TC-112 | Every check passed. No console error, and no request other than the page's own files |
+| `Record-Tests.ps1 -Preview -Selection Cases -Cases 181,112` (not published) | Both passed. Their timelines name the case's title and link (`https://app.testiny.io/2SP/testcases/tcf/62/tc/181`, `…/tcf/55/tc/112`), the test's source and line, and PR 240. In the player, TC-181 heads with its case's title and links its case |
 
 The Playwright check covered:
 
@@ -77,10 +83,10 @@ The Playwright check covered:
 
 **The heading and details.**
 
-- **The title** is the test method in words: `Annotations_CreateResponsibility_AppearsInGrid` reads "Annotations · Create responsibility · Appears in grid". The class and method show below it.
+- **The title** is the case's title from the timeline (section 3). Without one it is the test method in words: `Annotations_CreateResponsibility_AppearsInGrid` reads "Annotations · Create responsibility · Appears in grid". The class and method show below it.
 - **Chips:**
   - the outcome;
-  - the cases (`TC-2`; only Testiny's);
+  - the cases (`TC-2`; only Testiny's), linked to the case's page when the timeline has its link (section 3);
   - the test's source at the recorded commit (`blob/<commit>/<path>#L<line>`), or, for a set recorded before this phase, a GitHub code search for the method;
   - the commit;
   - the pull request;
@@ -100,7 +106,7 @@ The Playwright check covered:
 **Deviations from the spec.**
 
 - **A folder of four files, not one `recording-player.html`.** A single file would need inline script and style, which the CSP forbids, and the logic would not be testable on its own.
-- **No link to the Testiny case.** Testiny's documentation does not give the web link of a case, and its API returns none. `TestinyCaseUrl` in `recording-set.js` is `null` until the form is confirmed, so a case shows as `TC-2` without a link. The test covers the link with a template.
+- **The link to the Testiny case comes from the timeline, not from a template in the page.** Testiny's documentation gives no web link of a case, so the form was asked for: `https://app.testiny.io/2SP/testcases/tcf/10/tc/181`. It names the project's key and a folder of the case, which only Testiny knows, so the recording writes the link (section 3). `TestinyCaseUrl` in `recording-set.js` stays `null`: a case of a recording made before has no link.
 - **Opening a set straight from Testiny is not possible.** Phase 0 showed that a raw download needs the API key and refuses CORS, as section 7 expected. The viewer downloads the files.
 
 ### 2. The test's source in the timeline (spec sections 2 and 7)
@@ -111,13 +117,28 @@ The Playwright check covered:
 - **Tests.** `TestScopeRecordingTests` checks `test.source` in the published timeline, and `RecordingSelectionTests` checks the round trip.
 - **Older sets.** The 34 sets published before this phase have no `source`; their player chip is a code search.
 
-### 3. Tests and CI
+### 3. The case's title and link in the timeline
+
+- **The contract.** `TestCaseDetails(Id, Title, Url, Steps)` in the Abstractions, and `ITestCaseStepSource.GetCaseAsync`. Its default implementation gives the steps alone, so a source that knows no titles or links needs no change.
+- **The runtime.**
+  - `TestCaseStepCatalog` reads `GetCaseAsync` once per case (it was `GetStepsAsync`). `FindAsync` takes the steps from it, and the new `FindCaseAsync(link)` gives the case.
+  - `TestScope.WriteTimelineAsync` writes each case of the test with its title and link: `TimelineCase.Title` and `Url`, through `TimelineInput.Cases`. A case without them keeps its system and id.
+- **Testiny.**
+  - `TestinyStepSource` takes the options.
+  - Its `GetCaseAsync` reads the case as before, with the map `testcase` and `testcase_folder`. The answer then has `testcase_folder_testcase_values` with `testcase_folder_id`, which `TestinyTestCase.FolderId()` reads.
+  - It reads the project's `project_key` once (`GET project/{id}`), and fills `CaseUrlTemplate` (default `{AppUrl}/{ProjectKey}/testcases/tcf/{FolderId}/tc/{CaseId}`, validated like `RunUrlTemplate`).
+  - Case 181 is in folder 62, so its link is `https://app.testiny.io/2SP/testcases/tcf/62/tc/181`. The link that was asked for named folder 10, which holds folder 62: Testiny's "Copy link" names the folder the viewer had open.
+  - A link that needs an unknown value (the project cannot be read, the case has no folder) is left out; it never fails the steps.
+- **The player** takes a case's `url` when it is an `https` link without quotes, spaces or angle brackets (tested with forged values), and its `title` for the heading and the chip's tooltip.
+- **The recording script** reads the Testiny key also for a preview (`-Preview`), when it is at hand: a preview then has the cases' expected results, titles and links too. Only publishing requires the key.
+
+### 4. Tests and CI
 
 - **`docs/42for.net/test/recording-player.test.mjs`.** Fifteen tests on Node's test runner (`node --test test/`, also `npm test`), without an install: names and grouping, SRT and WebVTT, the timeline and its steps, the step at a time, links (also forged values), details and text.
 - **`Docs.42for.net.yml`** has a `Test Job` with Node 24 that runs them on a push or pull request to `main` that touches `docs/42for.net/**`. It is separate from the deploy, so a failure does not stop the site's deploy.
 - **The browser check** (the table above) ran from a scratch folder that is not committed: a static server and a Playwright script in the Playwright image. A synthetic drop has no folder entries, so the drop of a folder (`webkitGetAsEntry`) is covered by the grouping tests only, not end to end.
 
-### 4. Docs
+### 5. Docs
 
 - **The library's readme, "Watching":** the player, what it shows, the data-free promise and the browsers. The timeline row and `Recording:Tests` name `source` and `line`.
 - **`automation-tests.md`, "Watching":** the player between Testiny and the desktop players, including opening a local run's artifacts folder.
@@ -126,5 +147,4 @@ The Playwright check covered:
 ## Findings for Later
 
 - **The phone recordings' frame.** A `[PhoneOnly]` recording is a 1280 × 800 frame with the 412 × 839 page at its left: the screencast's size (`Recording:Width`, `Height`) does not follow a portrait viewport. The player shows it as it is. The recorder could size the frame by the viewport's aspect.
-- **The Testiny link** of a case, once its form is confirmed: one constant.
-- **The case's title** is not in the timeline; the heading shows the test's name. The step source reads the case and could pass its title on (a change of `ITestCaseStepSource`).
+- **The 34 sets published before** have no case link or title: the next recording of each test, or the full refresh, adds them.
