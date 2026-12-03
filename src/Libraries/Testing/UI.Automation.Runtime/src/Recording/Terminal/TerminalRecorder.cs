@@ -48,7 +48,8 @@ public sealed class TerminalRecorder
         Add(new TerminalEntry(TerminalEntryKind.Verification, Text: text.Trim(), Passed: passed, Error: error));
     }
 
-    internal void Step(RecordedStep step)
+    // The start of a step; the scope marks each step it starts (TestScope.StepAsync).
+    public void Step(RecordedStep step)
     {
         ArgumentNullException.ThrowIfNull(step);
         Add(new TerminalEntry(TerminalEntryKind.Step, Step: step));

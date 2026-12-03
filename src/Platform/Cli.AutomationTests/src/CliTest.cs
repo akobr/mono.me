@@ -4,6 +4,7 @@ using _42.Platform.Cli.AutomationTests.Data;
 using _42.Platform.Cli.AutomationTests.Editing;
 using _42.Platform.Cli.AutomationTests.Running;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.Recording.Terminal;
 using _42.Testing.UI.Automation.Runtime.TUnit;
 
 namespace _42.Platform.Cli.AutomationTests;
@@ -28,6 +29,10 @@ namespace _42.Platform.Cli.AutomationTests;
 //     when that cache expires.
 //   - Every run is attached as sform-<n>.txt (redacted); AddSecret registers a secret the test came by. The working
 //     directory and the homes are outside the artifacts (SformHomes).
+//   - In recording mode (the recording profile) every run and every assertion of SformResult goes to the scope's
+//     terminal (TestScope.Terminal), and Verify records any other check: recording.cast, recording.webm and the
+//     timeline at the end. The sign-in a run needs first, or a renewal of an expired session, is not recorded; a test
+//     that signs in on purpose (SignInAsync) is.
 // TUnit creates an instance per attempt, so everything here belongs to one attempt. The roles and the skips are in
 // CliTest.Roles.cs, the sign-in in CliTest.SignIn.cs, the machines in CliTest.Machines.cs, a disposable project in
 // CliTest.Projects.cs.
@@ -43,6 +48,7 @@ public abstract partial class CliTest : AutomationTest
     private readonly List<SformHome> testHomes = [];
     private readonly List<SformProcess> processes = [];
     private SformRunner? runner;
+    private int unrecorded;
     private SformHome? home;
     private CliData? cliData;
     private string? workingDirectory;
@@ -91,6 +97,42 @@ public abstract partial class CliTest : AutomationTest
         await EnsureSignedInFor(complete);
         var result = await Runner.RunAsync(arguments, complete);
         return await RenewExpiredSessionAsync(arguments, complete, result);
+    }
+
+    // A check of the test that is not an assertion of SformResult (e.g. Shouldly on a run's JSON), shown in a recording
+    // as a caption: the sentence says what holds ("the list has 3 annotations"). The check's exception is rethrown.
+    protected void Verify(string sentence, Action check)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sentence);
+        ArgumentNullException.ThrowIfNull(check);
+        try
+        {
+            check();
+        }
+        catch (Exception exception)
+        {
+            Scope.Terminal?.Verification(sentence, false, exception.Message.Split('\n', 2)[0]);
+            throw;
+        }
+
+        Scope.Terminal?.Verification(sentence, true);
+    }
+
+    protected async Task Verify(string sentence, Func<Task> check)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sentence);
+        ArgumentNullException.ThrowIfNull(check);
+        try
+        {
+            await check();
+        }
+        catch (Exception exception)
+        {
+            Scope.Terminal?.Verification(sentence, false, exception.Message.Split('\n', 2)[0]);
+            throw;
+        }
+
+        Scope.Terminal?.Verification(sentence, true);
     }
 
     // Starts sform and returns while it runs (see SformProcess); disposed (killed when still running) at the end of the
@@ -345,9 +387,43 @@ public abstract partial class CliTest : AutomationTest
             Redact = Scope.Redact,
             AddSecret = Scope.AddSecret,
             Attach = (name, text) => Scope.AttachTextAsync(name, text),
+            Finished = Record,
+            Verified = (sentence, held, failure) =>
+            {
+                if (Volatile.Read(ref unrecorded) == 0)
+                {
+                    Scope.Terminal?.Verification(sentence, held, failure);
+                }
+            },
             CancellationToken = TestContext.Current?.Execution.CancellationToken ?? CancellationToken.None,
             FileSystem = FileSystem,
         });
+    }
+
+    // A finished run to the recording's terminal: its command line and its lines (both streams, or the terminal's screen)
+    // as they arrived.
+    private void Record(SformResult result)
+    {
+        if (Scope.Terminal is not { } terminal || Volatile.Read(ref unrecorded) != 0)
+        {
+            return;
+        }
+
+        terminal.Run(new TerminalRun(result.CommandLine, [.. result.Timeline.Select(line => new TerminalLine(line.At, line.Text))], result.ExitCode, result.Duration));
+    }
+
+    // Runs what the test did not ask for (a sign-in a run needs) without recording it.
+    private async Task<T> UnrecordedAsync<T>(Func<Task<T>> action)
+    {
+        Interlocked.Increment(ref unrecorded);
+        try
+        {
+            return await action();
+        }
+        finally
+        {
+            Interlocked.Decrement(ref unrecorded);
+        }
     }
 
     private SformHome CreateHome()
