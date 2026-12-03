@@ -16,9 +16,9 @@ public sealed partial class TestinyOptions
     // differs; {AppUrl} is BaseUrl without its /api/... path.
     public const string DefaultRunUrlTemplate = "{AppUrl}/{ProjectId}/testruns/{RunId}";
 
-    // The form of "Copy link to clipboard" of a case (checked on 2026-12-03: https://app.testiny.io/2SP/testcases/tcf/10/tc/181,
-    // with a folder the case is in); {ProjectKey} is read from the API, {FolderId} is the case's own folder.
-    public const string DefaultCaseUrlTemplate = "{AppUrl}/{ProjectKey}/testcases/tcf/{FolderId}/tc/{CaseId}";
+    // The web link of a case: https://app.testiny.io/2SP/testcases/tc/181 (the case alone; the app's "Copy link" adds the
+    // folder the viewer had open, which the link does not need). {ProjectKey} is read from the API.
+    public const string DefaultCaseUrlTemplate = "{AppUrl}/{ProjectKey}/testcases/tc/{CaseId}";
 
     public const long DefaultMaxAttachmentBytes = 25L * 1024 * 1024;
 
@@ -27,7 +27,7 @@ public sealed partial class TestinyOptions
 
     private static readonly string[] RunUrlPlaceholders = ["AppUrl", "ProjectId", "RunId"];
 
-    private static readonly string[] CaseUrlPlaceholders = ["AppUrl", "ProjectId", "ProjectKey", "FolderId", "CaseId"];
+    private static readonly string[] CaseUrlPlaceholders = ["AppUrl", "ProjectId", "ProjectKey", "CaseId"];
 
     // The API root, e.g. https://app.testiny.io/api/v1/.
     public string BaseUrl { get; set; } = DefaultBaseUrl;
@@ -84,7 +84,7 @@ public sealed partial class TestinyOptions
     // The browser link of a run (ITestRunReporter.RunUrl) with {AppUrl}, {ProjectId} and {RunId}; empty for none.
     public string? RunUrlTemplate { get; set; } = DefaultRunUrlTemplate;
 
-    // The browser link of a case, in the timeline of its recordings, with {AppUrl}, {ProjectId}, {ProjectKey}, {FolderId}
+    // The browser link of a case, in the timeline of its recordings, with {AppUrl}, {ProjectId}, {ProjectKey}
     // and {CaseId}; empty for none.
     public string? CaseUrlTemplate { get; set; } = DefaultCaseUrlTemplate;
 
@@ -131,8 +131,8 @@ public sealed partial class TestinyOptions
         return Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri : null;
     }
 
-    // Null without a template, or when it needs the project's key or the case's folder and that is unknown.
-    public Uri? FormatCaseUrl(long caseId, string? projectKey, long? folderId)
+    // Null without a template, or when it needs the project's key and that is unknown.
+    public Uri? FormatCaseUrl(long caseId, string? projectKey)
     {
         if (string.IsNullOrWhiteSpace(CaseUrlTemplate))
         {
@@ -147,7 +147,6 @@ public sealed partial class TestinyOptions
                 "appurl" => AppUrl,
                 "projectid" => ProjectId.ToString(CultureInfo.InvariantCulture),
                 "projectkey" => string.IsNullOrWhiteSpace(projectKey) ? null : Uri.EscapeDataString(projectKey.Trim()),
-                "folderid" => folderId?.ToString(CultureInfo.InvariantCulture),
                 "caseid" => caseId.ToString(CultureInfo.InvariantCulture),
                 _ => match.Value,
             };

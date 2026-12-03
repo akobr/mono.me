@@ -73,7 +73,7 @@ public sealed class TestinyStepsTests
     }
 
     [Fact]
-    public async Task GetCaseAsync_GivesTheTitle_AndTheLinkWithTheProjectKeyAndTheCasesFolder()
+    public async Task GetCaseAsync_GivesTheTitle_AndTheLinkWithTheProjectKey()
     {
         testiny.Intercept = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path switch
         {
@@ -85,7 +85,6 @@ public sealed class TestinyStepsTests
                     ["title"] = "Title and Markdown description save",
                     ["template"] = "STEPS",
                     ["content_text"] = StepsTable,
-                    ["testcase_folder_testcase_values"] = new JsonObject { ["testcase_id"] = 181, ["testcase_folder_id"] = 62 },
                 }),
             }),
             "project/42" => Json(new JsonObject { ["id"] = 42, ["project_key"] = "2SP" }),
@@ -98,16 +97,15 @@ public sealed class TestinyStepsTests
 
         first.ShouldNotBeNull();
         first.Title.ShouldBe("Title and Markdown description save");
-        first.Url.ShouldBe(new Uri("https://app.testiny.io/2SP/testcases/tcf/62/tc/181"));
+        first.Url.ShouldBe(new Uri("https://app.testiny.io/2SP/testcases/tc/181"));
         first.Steps.Count.ShouldBe(3);
         second!.Url.ShouldBe(first.Url);
         testiny.Requests.Count(request => request.Path == "project/42").ShouldBe(1);
-        var map = testiny.Requests.First(request => request.Path == "testcase/find").Json.GetProperty("map")[0];
-        map.GetProperty("entities").EnumerateArray().Select(item => item.GetString()).ShouldBe(["testcase", "testcase_folder"]);
+        testiny.Requests.First(request => request.Path == "testcase/find").Json.TryGetProperty("map", out _).ShouldBeFalse();
     }
 
     [Fact]
-    public async Task GetCaseAsync_LeavesOutTheLink_WithoutTheProjectKeyOrTheFolder()
+    public async Task GetCaseAsync_LeavesOutTheLink_WithoutTheProjectKey()
     {
         testiny.Intercept = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path switch
         {
@@ -126,17 +124,16 @@ public sealed class TestinyStepsTests
     }
 
     [Theory]
-    [InlineData("{AppUrl}/{ProjectKey}/testcases/tcf/{FolderId}/tc/{CaseId}", "2SP", 62L, "https://app.testiny.io/2SP/testcases/tcf/62/tc/181")]
-    [InlineData("{AppUrl}/{ProjectId}/testcases/{CaseId}", null, null, "https://app.testiny.io/42/testcases/181")]
-    [InlineData("{AppUrl}/{ProjectKey}/testcases/tc/{CaseId}", null, 62L, null)]
-    [InlineData("{AppUrl}/{ProjectKey}/testcases/tcf/{FolderId}/tc/{CaseId}", "2SP", null, null)]
-    [InlineData("", "2SP", 62L, null)]
-    public void FormatCaseUrl_FillsTheTemplate_OrGivesNoLink(string template, string? key, long? folder, string? expected)
+    [InlineData(TestinyOptions.DefaultCaseUrlTemplate, "2SP", "https://app.testiny.io/2SP/testcases/tc/181")]
+    [InlineData("{AppUrl}/{ProjectId}/testcases/tc/{CaseId}", null, "https://app.testiny.io/42/testcases/tc/181")]
+    [InlineData(TestinyOptions.DefaultCaseUrlTemplate, null, null)]
+    [InlineData("", "2SP", null)]
+    public void FormatCaseUrl_FillsTheTemplate_OrGivesNoLink(string template, string? key, string? expected)
     {
         var options = new TestinyOptions { ProjectId = 42, CaseUrlTemplate = template };
 
-        options.FormatCaseUrl(181, key, folder)?.AbsoluteUri.ShouldBe(expected);
-        (options.FormatCaseUrl(181, key, folder) is null).ShouldBe(expected is null);
+        options.FormatCaseUrl(181, key)?.AbsoluteUri.ShouldBe(expected);
+        (options.FormatCaseUrl(181, key) is null).ShouldBe(expected is null);
     }
 
     [Fact]
