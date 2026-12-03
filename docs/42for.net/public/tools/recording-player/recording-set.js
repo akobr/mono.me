@@ -7,7 +7,8 @@ export const TimelineSchemaPrefix = '42.ui-automation.timeline.'
 // The repository the recorded tests live in: the source, commit and pull request links.
 export const RepositoryUrl = 'https://github.com/akobr/mono.me'
 
-// The web link of a Testiny case with {id}; null until its form is confirmed, so a case is shown without a link.
+// The web link of a Testiny case with {id}, for a timeline whose case has no url. Null: Testiny's links name the case's
+// folder (https://app.testiny.io/2SP/testcases/tcf/62/tc/181), which only the recording knows; such a case has no link.
 export const TestinyCaseUrl = null
 
 const Suffixes = [
@@ -239,9 +240,11 @@ export function humanize(method) {
 const Commit = /^[0-9a-f]{7,40}$/i
 const PullRequest = /^\d{1,7}$/
 const SourcePath = /^[\w.-]+(\/[\w.-]+)*$/
+const HttpsUrl = /^https:\/\/[^\s"'<>\\]+$/
 
 // The links of a recording, each null when the timeline does not have what it needs: the commit, the pull request, the
-// test's source at the commit (or a search for the test without its source), and its cases.
+// test's source at the commit (or a search for the test without its source), and its cases with their titles (a case's
+// url from the timeline when it is an https link, else the caseUrl template).
 export function linksOf(timeline, { repositoryUrl = RepositoryUrl, caseUrl = TestinyCaseUrl } = {}) {
   const run = timeline.run ?? {}
   const test = timeline.test ?? {}
@@ -261,7 +264,9 @@ export function linksOf(timeline, { repositoryUrl = RepositoryUrl, caseUrl = Tes
     .filter(item => item && (item.system == null || /^testiny$/i.test(String(item.system))))
     .map(item => {
       const id = /^(?:TC-)?(\d+)$/i.exec(String(item.id ?? ''))?.[1]
-      return id ? { label: `TC-${id}`, url: caseUrl ? caseUrl.replace('{id}', id) : null } : { label: String(item.id ?? ''), url: null }
+      const title = typeof item.title === 'string' && item.title.trim() ? item.title.trim() : null
+      const url = typeof item.url === 'string' && HttpsUrl.test(item.url) ? item.url : id && caseUrl ? caseUrl.replace('{id}', id) : null
+      return { label: id ? `TC-${id}` : String(item.id ?? ''), url, title }
     })
 
   return {

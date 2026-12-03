@@ -177,6 +177,12 @@ public sealed class TestinyClient
         return result.Data;
     }
 
+    // GET /project/{id}: the project's key, which names it in the web app's links.
+    internal Task<TestinyProject> GetProjectAsync(long id, CancellationToken cancellationToken = default)
+    {
+        return SendAsync(HttpMethod.Get, Invariant($"project/{id}"), null, TestinyJsonContext.Default.TestinyProject, cancellationToken);
+    }
+
     // GET /blob/raw/{id}/{blobId}: the content of a blob as text (e.g. a recording's timeline.json).
     public Task<string> DownloadBlobTextAsync(long id, string blobId, CancellationToken cancellationToken = default)
     {
@@ -241,7 +247,8 @@ public sealed class TestinyClient
     }
 
     // POST /testcase/find with the case's values (omitLargeValues false): its template and rich texts, from which
-    // TestinySteps reads its steps; null when the project has no such case (or it was deleted).
+    // TestinySteps reads its steps, and its folder (the map testcase and testcase_folder); null when the project has no
+    // such case (or it was deleted).
     internal async Task<TestinyTestCase?> GetTestCaseAsync(long projectId, long id, CancellationToken cancellationToken = default)
     {
         var request = new TestinyFindRequest
@@ -251,6 +258,7 @@ public sealed class TestinyClient
             OmitForbidden = true,
             OmitLargeValues = false,
             Pagination = new TestinyPagination(0, 1),
+            Map = [new TestinyMapJoin(["testcase", "testcase_folder"], IdOnly: true)],
         };
 
         var result = await SendAsync(HttpMethod.Post, "testcase/find", Json(request, TestinyJsonContext.Default.TestinyFindRequest), TestinyJsonContext.Default.TestinyTestCaseFindResult, cancellationToken);

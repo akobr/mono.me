@@ -14,6 +14,7 @@ namespace _42.Testing.UI.Automation.Reporting.Testiny.Api;
 [JsonSerializable(typeof(TestinyFindRequest))]
 [JsonSerializable(typeof(TestinyFindResult))]
 [JsonSerializable(typeof(TestinyTestCaseFindResult))]
+[JsonSerializable(typeof(TestinyProject))]
 [JsonSerializable(typeof(TestinyBlobFindRequest))]
 [JsonSerializable(typeof(TestinyBlobFindResult))]
 [JsonSerializable(typeof(TestinyTestRunFindRequest))]

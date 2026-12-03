@@ -6,7 +6,8 @@ using Microsoft.Extensions.Logging;
 
 namespace _42.Testing.UI.Automation.Runtime.Recording;
 
-// The steps of the cases the tests link ([TestCase]), read once per case from the step sources of the session: every
+// The steps of the cases the tests link ([TestCase]), with each case's title and link, read once per case from the step
+// sources of the session: every
 // reporter provider that is also an ITestCaseStepSourceProvider and whose Reporting:<System> section is configured,
 // whether or not the run is reported. A source that cannot be created or read leaves the expected results out (a
 // warning per case), it never fails a test.
@@ -14,7 +15,7 @@ public sealed class TestCaseStepCatalog
 {
     private readonly IReadOnlyList<ITestCaseStepSource> sources;
     private readonly ILogger logger;
-    private readonly ConcurrentDictionary<(string System, string Id), Lazy<Task<IReadOnlyList<TestCaseStep>>>> cases = new();
+    private readonly ConcurrentDictionary<(string System, string Id), Lazy<Task<TestCaseDetails?>>> cases = new();
 
     public TestCaseStepCatalog(IReadOnlyList<ITestCaseStepSource> sources, ILogger logger)
     {
@@ -68,8 +69,8 @@ public sealed class TestCaseStepCatalog
         {
             foreach (var source in sources.Where(source => link.AppliesTo(source.System)))
             {
-                var steps = await ReadAsync(source, link.Id, cancellationToken);
-                if (steps.FirstOrDefault(step => step.Number == number) is { } step)
+                var details = await ReadAsync(source, link.Id, cancellationToken);
+                if (details?.Steps.FirstOrDefault(step => step.Number == number) is { } step)
                 {
                     return step;
                 }
@@ -79,22 +80,39 @@ public sealed class TestCaseStepCatalog
         return null;
     }
 
-    private async Task<IReadOnlyList<TestCaseStep>> ReadAsync(ITestCaseStepSource source, string id, CancellationToken cancellationToken)
+    // The case a link names, with its title and link, from the first source whose system the link applies to and that
+    // has it; null when none has it or it could not be read.
+    public async Task<TestCaseDetails?> FindCaseAsync(TestCaseLink link, CancellationToken cancellationToken = default)
     {
-        var lazy = cases.GetOrAdd((source.System, id), key => new Lazy<Task<IReadOnlyList<TestCaseStep>>>(() => ReadOnceAsync(source, key.Id)));
+        ArgumentNullException.ThrowIfNull(link);
+
+        foreach (var source in sources.Where(source => link.AppliesTo(source.System)))
+        {
+            if (await ReadAsync(source, link.Id, cancellationToken) is { } details)
+            {
+                return details;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<TestCaseDetails?> ReadAsync(ITestCaseStepSource source, string id, CancellationToken cancellationToken)
+    {
+        var lazy = cases.GetOrAdd((source.System, id), key => new Lazy<Task<TestCaseDetails?>>(() => ReadOnceAsync(source, key.Id)));
         return await lazy.Value.WaitAsync(cancellationToken);
     }
 
-    private async Task<IReadOnlyList<TestCaseStep>> ReadOnceAsync(ITestCaseStepSource source, string id)
+    private async Task<TestCaseDetails?> ReadOnceAsync(ITestCaseStepSource source, string id)
     {
         try
         {
-            return await source.GetStepsAsync(id, CancellationToken.None);
+            return await source.GetCaseAsync(id, CancellationToken.None);
         }
         catch (Exception exception)
         {
             logger.LogWarning("The steps of {System} case {Id} could not be read, so its recording shows no expected results: {Message}", source.System, id, exception.Message);
-            return [];
+            return null;
         }
     }
 }

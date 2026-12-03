@@ -8,7 +8,8 @@
     steps:
 
     1. Checks: when publishing, the working tree is clean, the commit is pushed, and the Testiny API key is at hand. The
-       key comes from UITESTS_Reporting__Testiny__ApiKey, or from Reporting:Testiny:ApiKey of the project's user secrets.
+       key comes from UITESTS_Reporting__Testiny__ApiKey, or from Reporting:Testiny:ApiKey of the project's user secrets;
+       a preview uses it when it is there, for the cases' expected results, titles and links.
     2. Selects the tests (the explicit test RecordingSelectionUpdate, see RecordingSelector):
        - Changed (the default): the tests the work since the merge base with -Base changed, and the tests that use a
          changed page-object member;
@@ -94,15 +95,21 @@ if ($publish) {
     if (-not (git branch -r --contains $commit)) {
         throw "Push $branch first: a published recording names its commit, which must be one anyone can open."
     }
+}
 
-    if (-not $env:UITESTS_Reporting__Testiny__ApiKey) {
-        $prefix = 'Reporting:Testiny:ApiKey = '
-        $line = dotnet user-secrets list --project $project | Where-Object { $_.StartsWith($prefix) }
-        if (-not $line) {
-            throw 'No Testiny API key: set Reporting:Testiny:ApiKey in the user secrets of the project or UITESTS_Reporting__Testiny__ApiKey.'
-        }
-
+# The Testiny key: publishing needs it; a preview uses it when it is at hand, for the cases' expected results, titles
+# and links.
+if (-not $env:UITESTS_Reporting__Testiny__ApiKey) {
+    $prefix = 'Reporting:Testiny:ApiKey = '
+    $line = dotnet user-secrets list --project $project 2>$null | Where-Object { $_.StartsWith($prefix) }
+    if ($line) {
         $env:UITESTS_Reporting__Testiny__ApiKey = $line.Substring($prefix.Length).Trim()
+    }
+    elseif ($publish) {
+        throw 'No Testiny API key: set Reporting:Testiny:ApiKey in the user secrets of the project or UITESTS_Reporting__Testiny__ApiKey.'
+    }
+    else {
+        Write-Warning 'No Testiny API key: the preview shows no expected results.'
     }
 }
 
