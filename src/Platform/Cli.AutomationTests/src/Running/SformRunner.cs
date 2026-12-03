@@ -234,6 +234,7 @@ public sealed class SformRunner
         }
 
         result.Verified = options.Verified;
+        result.VariableNames = names;
         options.Finished?.Invoke(result);
     }
 }

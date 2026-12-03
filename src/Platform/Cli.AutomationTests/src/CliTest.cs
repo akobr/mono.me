@@ -409,7 +409,25 @@ public abstract partial class CliTest : AutomationTest
             return;
         }
 
-        terminal.Run(new TerminalRun(result.CommandLine, [.. result.Timeline.Select(line => new TerminalLine(line.At, line.Text))], result.ExitCode, result.Duration));
+        terminal.Run(new TerminalRun(
+            result.CommandLine,
+            [.. result.Timeline.Select(line => new TerminalLine(line.At, line.Text, StreamName(line.Stream)))],
+            result.ExitCode,
+            result.Duration,
+            [.. result.Inputs.Select(input => new TerminalLine(input.At, input.Text, "in"))],
+            result.WorkingDirectory,
+            result.SformVariableNames));
+    }
+
+    // The stream of a line in the recording's log.
+    private static string StreamName(SformStream stream)
+    {
+        return stream switch
+        {
+            SformStream.StdErr => "err",
+            SformStream.Terminal => "tty",
+            _ => "out",
+        };
     }
 
     // Runs what the test did not ask for (a sign-in a run needs) without recording it.

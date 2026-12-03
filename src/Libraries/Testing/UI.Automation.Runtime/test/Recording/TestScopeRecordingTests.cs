@@ -154,7 +154,7 @@ public sealed class TestScopeRecordingTests
         var cast = await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, TestScope.CastFileName), TestContext.Current.CancellationToken);
         cast.ShouldContain("\"m\", \"Step 1 · Show the version\"");
         cast.ShouldContain("\"o\", \"1.2.3\\r\\n\"");
-        scope.Artifacts.Artifacts.Select(artifact => artifact.Name).ShouldBe(["recording.cast", "recording.webm", "timeline.json", "recording.vtt", "chapters.vtt", "recording.srt"], ignoreOrder: true);
+        scope.Artifacts.Artifacts.Select(artifact => artifact.Name).ShouldBe(["recording.cast", "recording.log", "recording.webm", "timeline.json", "recording.vtt", "chapters.vtt", "recording.srt"], ignoreOrder: true);
 
         using var timeline = JsonDocument.Parse(await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, "timeline.json"), TestContext.Current.CancellationToken));
         var step = timeline.RootElement.GetProperty("steps")[0];
@@ -189,7 +189,7 @@ public sealed class TestScopeRecordingTests
 
         await scope.EndAsync(TestOutcome.Passed);
 
-        publisher.Submissions.ShouldHaveSingleItem().Files.Select(file => file.Name).ShouldBe(["recording.cast", "recording.webm", "timeline.json", "recording.vtt", "chapters.vtt", "recording.srt"], ignoreOrder: true);
+        publisher.Submissions.ShouldHaveSingleItem().Files.Select(file => file.Name).ShouldBe(["recording.cast", "recording.log", "recording.webm", "timeline.json", "recording.vtt", "chapters.vtt", "recording.srt"], ignoreOrder: true);
     }
 
     [Fact]

@@ -204,6 +204,21 @@ public sealed partial class SformResult
         }
     }
 
+    // What the test sent to the run, in order (SformProcess.SendAsync, SendLineAsync, SendKeyAsync, SformRunOptions.Input).
+    public IReadOnlyList<SformInput> Inputs { get; internal init; } = [];
+
+    // The names of the run's environment variables (never their values), set by the runner.
+    public IReadOnlyList<string> VariableNames { get; internal set; } = [];
+
+    // The variables that tell sform something (SFORM_*, STORYTELLER_*, GITHUB_*, the editor), for the recording's log;
+    // the machine's whitelist (PATH, TEMP, …) is left out.
+    public IReadOnlyList<string> SformVariableNames => [.. VariableNames.Where(name =>
+        name.StartsWith("SFORM_", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("STORYTELLER_", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("GITHUB_", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("VISUAL", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("EDITOR", StringComparison.OrdinalIgnoreCase))];
+
     // The verifications of a recording (TerminalRecorder.Verification): set by the runner of a recorded test.
     internal Action<string, bool, string?>? Verified { get; set; }
 
