@@ -25,18 +25,22 @@ public sealed class GraphMemoryTests : PlatformTest
 
         var graph = new GraphPage(App, Routes);
         var legend = graph.Legend;
+        await Step(1, "Open the graph focused on the subject");
         await graph.OpenAsync(("focus", tree.Subject));
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
 
+        await Step(2, "Choose \"Force\" in \"Layout\" and click \"Hide contexts\"");
         await graph.SelectLayoutAsync("Force");
         await legend.ToggleAsync(PlatformData.Context);
         await App.ExpectQueryAsync("layout", "force");
         await graph.ExpectFocusSummaryAsync(4, tree.Subject);
 
+        await Step(3, "Follow \"Annotations\" in the navigation");
         await App.NavigateAsync("Annotations");
         await App.ExpectAtAsync(Routes.Annotations);
         await Expect(new AnnotationsPage(App, Routes).Filter).ToHaveValueAsync(string.Empty);
 
+        await Step(4, "Follow \"Graph\" in the navigation");
         await App.NavigateAsync("Graph");
         await App.ExpectAtAsync(Routes.Graph);
         await App.ExpectQueryAsync("focus", tree.Subject);
@@ -44,6 +48,8 @@ public sealed class GraphMemoryTests : PlatformTest
         await Expect(graph.LayoutSelect).ToHaveTextAsync("Force");
         await ExpectContextsHiddenAsync(legend);
         await graph.ExpectFocusSummaryAsync(4, tree.Subject);
+
+        await Step(5, "Follow \"Graph\" in the navigation again");
 
         // From Graph itself the plain link starts over. A view above 5,000 annotations (a grown deployed target) then
         // focuses by itself on its most connected root, so only the layout and the hidden type are checked there.
@@ -60,6 +66,7 @@ public sealed class GraphMemoryTests : PlatformTest
 
         await ExpectContextsHiddenAsync(legend);
 
+        await Step(6, "Open the graph focused on the subject with a page load");
         await graph.OpenAsync(("focus", tree.Subject));
         await legend.OpenAsync();
         await Expect(legend.PressedChips).ToHaveCountAsync(7);

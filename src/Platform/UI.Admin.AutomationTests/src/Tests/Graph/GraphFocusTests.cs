@@ -26,11 +26,15 @@ public sealed class GraphFocusTests : PlatformTest
 
         var graph = new GraphPage(App, Routes);
         var detail = new GraphNodeDetail(App, Routes);
+        await Step(1, "Open the context's graph detail");
         await detail.OpenAsync(tree.Context);
         await Expect(detail.Identity).ToHaveTextAsync(tree.Context);
 
+        await Step(2, "Click \"Close the detail\"");
         await detail.CloseAsync();
         await graph.WaitForCatalogAsync();
+
+        await Step(3, "Click \"Focus\"");
 
         // A view above 5,000 annotations (a grown deployed target) focused itself on the selected key already.
         if (!await graph.IsLargeViewAsync())
@@ -48,16 +52,19 @@ public sealed class GraphFocusTests : PlatformTest
         await Expect(graph.ShowEverythingButton).ToBeVisibleAsync();
         await Expect(graph.FocusButton).ToHaveCountAsync(0);
 
+        await Step(4, "Click \"Decrement\" next to \"Focus depth\"");
         await graph.DecrementDepthButton.ClickAsync();
         await App.ExpectQueryAsync("depth", "1");
         await graph.ExpectFocusSummaryAsync(3, tree.Context, depth: 1);
 
+        await Step(5, "Click \"Increment\" twice");
         await graph.IncrementDepthButton.ClickAsync();
         await App.ExpectQueryAsync("depth", null);
         await graph.IncrementDepthButton.ClickAsync();
         await App.ExpectQueryAsync("depth", "3");
         await graph.ExpectFocusSummaryAsync(5, tree.Context, depth: 3);
 
+        await Step(6, "Click \"Show everything\"");
         await graph.ShowEverythingAsync();
         await App.ExpectQueryAsync("focus", null);
         await Expect(graph.FocusButton).ToBeVisibleAsync();
@@ -65,6 +72,7 @@ public sealed class GraphFocusTests : PlatformTest
         await Expect(graph.FocusBadge(tree.Context)).ToHaveCountAsync(0);
         await graph.ExpectWholeViewSummaryAsync(await graph.TotalAsync());
 
+        await Step(7, "Go back in the browser");
         await Page.GoBackAsync();
         await App.ExpectQueryAsync("focus", tree.Context);
         await App.ExpectQueryAsync("depth", "3");
@@ -84,9 +92,12 @@ public sealed class GraphFocusTests : PlatformTest
         var tree = await CreateGraphTreeAsync("Created 6 annotations: 2 from the list and 4 missing ancestors.", unconnected);
 
         var graph = new GraphPage(App, Routes);
+        await Step(1, "Open the graph focused on the subject");
         await graph.OpenAsync(("focus", tree.Subject));
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
         await graph.ExpectFilterCountAsync();
+
+        await Step(2, "Press \"/\" and type the key filter");
 
         // "/" focuses the filter from the page body.
         var query = $"key:{unconnected}";
@@ -100,12 +111,14 @@ public sealed class GraphFocusTests : PlatformTest
         await Expect(graph.Legend.Count(PlatformData.Responsibility)).ToHaveTextAsync("2");
         await graph.Legend.CloseAsync();
 
+        await Step(3, "Click \"Show everything\"");
         await graph.ShowEverythingAsync();
         await App.ExpectQueryAsync("q", query);
         await App.ExpectQueryAsync("focus", null);
         await graph.ExpectFilterCountAsync(1);
         await graph.ExpectWholeViewSummaryAsync(await graph.TotalAsync());
 
+        await Step(4, "Click \"Clear the filter\"");
         await graph.ClearFilterButton.ClickAsync();
         await App.ExpectQueryAsync("q", null);
         await graph.ExpectFilterCountAsync();
