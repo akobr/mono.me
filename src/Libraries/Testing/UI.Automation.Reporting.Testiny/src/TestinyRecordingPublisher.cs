@@ -19,6 +19,7 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
         ("chapters.vtt", ".chapters.vtt", "chapters (WebVTT)"),
         ("recording.srt", ".srt", "captions (SRT)"),
         ("timeline.json", ".timeline.json", "timeline"),
+        ("recording.cast", ".cast", "terminal (asciicast)"),
         ("recording.webm", ".webm", "video"),
     ];
 

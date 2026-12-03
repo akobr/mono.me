@@ -16,6 +16,7 @@ internal static class MimeTypes
             ".har" => "application/json",
             ".vtt" => "text/vtt",
             ".srt" => "application/x-subrip",
+            ".cast" => "application/x-asciicast",
             _ => "application/octet-stream",
         };
     }
