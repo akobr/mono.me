@@ -172,14 +172,68 @@ public sealed class TestScopeRecordingTests
         await scope.EndAsync(TestOutcome.Passed);
     }
 
-    private static string Settings(bool recording, bool reporting = false, string signIn = "None")
+    [Fact]
+    public async Task Publish_SendsTheRecordingOfAPassedTest_AndListsItInRecordingsJsonl()
     {
+        var publisher = new FakeRecordingPublisher();
+        files.AddFile(files.Path.Combine(BaseDirectory, "recording-selection.json"), new MockFileData("""{ "base": "origin/main", "tests": [ { "test": "SampleTests.Bulk", "cases": [ "2" ], "area": "Annotations", "sourceHash": "sha256:abc" } ] }"""));
+        await using var session = await StartAsync(Settings(recording: true, publish: true, tests: "recording-selection.json"), new FakeRecordingPublisher.Provider(publisher));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("2", null)));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Open the form", 1, TestContext.Current.CancellationToken);
+        await scope.StepAsync("Type the key", 3, TestContext.Current.CancellationToken);
+        trace = Trace();
+
+        await scope.EndAsync(TestOutcome.Passed);
+
+        var submission = publisher.Submissions.ShouldHaveSingleItem();
+        submission.Commit.ShouldBe("3a6b6db6fa59593bbec879394eb853051bc2180f");
+        submission.Files.Select(file => file.Name).ShouldBe(["recording.webm", "timeline.json", "recording.vtt", "chapters.vtt", "recording.srt"]);
+        var log = await files.File.ReadAllLinesAsync(files.Path.Combine(session.RunDirectory, AutomationSession.RecordingLogFileName), TestContext.Current.CancellationToken);
+        log.ShouldHaveSingleItem().ShouldContain("\"test\":\"SampleTests.Bulk\"");
+        log[0].ShouldContain("\"case\":\"2\"");
+
+        using var timeline = JsonDocument.Parse(await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, "timeline.json"), TestContext.Current.CancellationToken));
+        timeline.RootElement.GetProperty("test").GetProperty("sourceHash").GetString().ShouldBe("sha256:abc");
+        timeline.RootElement.GetProperty("run").GetProperty("commit").GetString().ShouldBe("3a6b6db6fa59593bbec879394eb853051bc2180f");
+        timeline.RootElement.GetProperty("run").GetProperty("branch").GetString().ShouldBe("feat/424-375");
+    }
+
+    [Fact]
+    public async Task Publish_LeavesOutATestThatDidNotPass()
+    {
+        var publisher = new FakeRecordingPublisher();
+        await using var session = await StartAsync(Settings(recording: true, publish: true), new FakeRecordingPublisher.Provider(publisher));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("2", null)));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Open the form", 1, TestContext.Current.CancellationToken);
+        await scope.StepAsync("Type the key", 3, TestContext.Current.CancellationToken);
+        trace = Trace();
+
+        await scope.EndAsync(TestOutcome.Failed, new InvalidOperationException("Boom"));
+
+        publisher.Submissions.ShouldBeEmpty();
+        files.File.Exists(files.Path.Combine(session.RunDirectory, AutomationSession.RecordingLogFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Publish_StopsTheSession_WithoutASystemThatKeepsRecordings()
+    {
+        var exception = await Should.ThrowAsync<UiAutomationSettingsException>(() => StartAsync(Settings(recording: true, publish: true)));
+
+        exception.Message.ShouldContain("Recording:Publish needs a system that keeps recordings");
+    }
+
+    private static string Settings(bool recording, bool reporting = false, string signIn = "None", bool publish = false, string? tests = null)
+    {
+        var publishing = publish ? ", \"Publish\": true, \"Commit\": \"3a6b6db6fa59593bbec879394eb853051bc2180f\", \"Branch\": \"feat/424-375\"" : string.Empty;
+        var selection = tests is null ? string.Empty : $", \"Tests\": \"{tests}\"";
         return $$"""
             {
               "Target": { "BaseUrl": "https://admin.example.test", "SignIn": "{{signIn}}" },
               "Execution": { "Trace": "Off", "Screenshot": "Off" },
               "Users": { "Pool": [ { "Email": "ada@example.test", "Password": "pw-1" } ] },
-              "Recording": { "Enabled": {{(recording ? "true" : "false")}}, "StepHoldMs": 0, "EndHoldMs": 0 },
+              "Recording": { "Enabled": {{(recording ? "true" : "false")}}, "StepHoldMs": 0, "EndHoldMs": 0{{publishing}}{{selection}} },
               "Reporting": { "Fake": { "ProjectId": {{(reporting ? "1" : "0")}} } }
             }
             """;
