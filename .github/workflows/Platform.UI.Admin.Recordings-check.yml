@@ -1,0 +1,72 @@
+name: Platform.UI.Admin.Recordings-check
+
+# On a pull request that changes the admin UI's tests: is the newest recording on the Testiny case of each changed test
+# of the test's source as it is (RecordingFreshnessCheck, the source hash in the recording's timeline.json)? A missing or
+# older recording is a warning annotation on the test, never a failure: the routine is to record the changed tests with
+# src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 after the pull request's last change to them. The
+# Testiny key comes from the environment test.42.Platform.UI.Admin.Recordings (a key that may only read, open to every
+# branch); without it, e.g. on a fork, the check says so and passes. Usage: docs/Platform/UI.Admin.AutomationTests/
+# automation-tests.md, "Record a test".
+on:
+  pull_request:
+    paths:
+      - src/Platform/UI.Admin.AutomationTests/src/Tests/**
+      - src/Platform/UI.Admin.AutomationTests/src/Pages/**
+      - src/Platform/UI.Admin.AutomationTests/src/PlatformTest*.cs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-admin-recordings-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  PROJECT: src/Platform/UI.Admin.AutomationTests/src
+
+jobs:
+  check:
+    name: Recordings of the changed tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: test.42.Platform.UI.Admin.Recordings
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build "$PROJECT" -c Release
+
+      - name: Check
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          UITESTS_Reporting__Testiny__ProjectId: ${{ vars.UITESTS_TESTINY_PROJECT_ID }}
+          UITESTS_Reporting__Testiny__ApiKey: ${{ secrets.UITESTS_TESTINY_API_KEY }}
+        run: |
+          if [ -z "$UITESTS_Reporting__Testiny__ApiKey" ]; then
+            echo "::notice::No Testiny key (environment test.42.Platform.UI.Admin.Recordings): the recordings of the changed tests are not checked."
+            exit 0
+          fi
+          if [ -z "$UITESTS_Reporting__Testiny__ProjectId" ]; then
+            unset UITESTS_Reporting__Testiny__ProjectId
+          fi
+          export UITESTS_PROFILE=recording
+          export RECORDING_BASE="origin/$BASE_REF"
+          export RECORDING_WARNINGS="$RUNNER_TEMP/recording-warnings.txt"
+          dotnet run --project "$PROJECT" -c Release --no-build -- --treenode-filter "/*/*/RecordingFreshnessCheck/*"
+          if [ -s "$RECORDING_WARNINGS" ]; then
+            cat "$RECORDING_WARNINGS"
+            echo "### Recordings to make" >> "$GITHUB_STEP_SUMMARY"
+            sed -e 's/^::warning [^:]*::/- /' "$RECORDING_WARNINGS" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Every changed test has a current recording." >> "$GITHUB_STEP_SUMMARY"
+          fi
