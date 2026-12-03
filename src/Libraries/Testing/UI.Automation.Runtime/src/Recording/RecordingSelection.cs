@@ -7,8 +7,9 @@ namespace _42.Testing.UI.Automation.Runtime.Recording;
 // recording-selection.json (Recording:Tests): the tests a recording run records, as the consuming project's selector
 // wrote them. A test is named "<Class>.<Method>" (the class's name without its namespace); Phone marks a test that runs
 // on the phone layout only, so a desktop session leaves it out and a phone session takes only such tests. SourceHash goes
-// into the test's timeline.json, so a later check can tell whether the recording is still of the test's source; Reason
-// says why the selector took the test.
+// into the test's timeline.json, so a later check can tell whether the recording is still of the test's source; Source
+// (the file, relative to the repository root) and Line go there too, for a link to the test; Reason says why the
+// selector took the test.
 public sealed record RecordingSelection(
     [property: JsonPropertyName("base")] string? Base,
     [property: JsonPropertyName("tests")] IReadOnlyList<RecordingSelection.Entry> Tests)
@@ -51,5 +52,7 @@ public sealed record RecordingSelection(
         [property: JsonPropertyName("area")] string? Area,
         [property: JsonPropertyName("sourceHash")] string? SourceHash,
         [property: JsonPropertyName("phone")] bool Phone = false,
-        [property: JsonPropertyName("reason")] string? Reason = null);
+        [property: JsonPropertyName("reason")] string? Reason = null,
+        [property: JsonPropertyName("source")] string? Source = null,
+        [property: JsonPropertyName("line")] int? Line = null);
 }

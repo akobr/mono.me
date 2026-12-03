@@ -754,8 +754,9 @@ public sealed partial class TestScope : IAsyncDisposable
 
         var log = await TraceReader.ReadAsync(Session.FileSystem, tracePath);
         var settings = Session.Settings.Recording;
-        var sourceHash = Session.RecordingSelection?.Find(Test, Session.ContextOptions.IsMobile)?.SourceHash;
-        var input = new TimelineInput(Test, TimelineRunOf(), Session.FileSystem.Path.GetFileName(videoPath), new TimelineSize(settings.Width, settings.Height), Steps, outcome, sourceHash);
+        var selected = Session.RecordingSelection?.Find(Test, Session.ContextOptions.IsMobile);
+        var source = selected?.Source is { Length: > 0 } path ? new TimelineSource(path, selected.Line) : null;
+        var input = new TimelineInput(Test, TimelineRunOf(), Session.FileSystem.Path.GetFileName(videoPath), new TimelineSize(settings.Width, settings.Height), Steps, outcome, selected?.SourceHash, source);
         if (TimelineBuilder.Build(log, input, Redact) is not { } timeline)
         {
             Session.Logger.LogWarning("{Test}: the trace of the recording has no screencast start, so it gets no timeline or captions.", Test.DisplayName);

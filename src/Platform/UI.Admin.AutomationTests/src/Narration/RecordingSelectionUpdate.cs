@@ -31,7 +31,7 @@ public sealed class RecordingSelectionUpdate
 
         var selection = new RecordingSelection(
             mode.Equals("changed", StringComparison.OrdinalIgnoreCase) ? baseRef : null,
-            [.. selected.Select(item => new RecordingSelection.Entry(item.Test.Name, item.Test.Cases, item.Test.Area, item.Test.SourceHash, item.Test.Phone, item.Reason))]);
+            [.. selected.Select(item => new RecordingSelection.Entry(item.Test.Name, item.Test.Cases, item.Test.Area, item.Test.SourceHash, item.Test.Phone, item.Reason, $"{RecordingSelector.ProjectFolder}/Tests/{item.Test.File}", item.Test.Line))]);
         var output = Environment.GetEnvironmentVariable("RECORDING_OUTPUT") ?? fileSystem.Path.GetFullPath("recording-selection.json");
         selection.Write(fileSystem, output);
 

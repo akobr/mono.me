@@ -176,7 +176,7 @@ public sealed class TestScopeRecordingTests
     public async Task Publish_SendsTheRecordingOfAPassedTest_AndListsItInRecordingsJsonl()
     {
         var publisher = new FakeRecordingPublisher();
-        files.AddFile(files.Path.Combine(BaseDirectory, "recording-selection.json"), new MockFileData("""{ "base": "origin/main", "tests": [ { "test": "SampleTests.Bulk", "cases": [ "2" ], "area": "Annotations", "sourceHash": "sha256:abc" } ] }"""));
+        files.AddFile(files.Path.Combine(BaseDirectory, "recording-selection.json"), new MockFileData("""{ "base": "origin/main", "tests": [ { "test": "SampleTests.Bulk", "cases": [ "2" ], "area": "Annotations", "sourceHash": "sha256:abc", "source": "src/Tests/SampleTests.cs", "line": 12 } ] }"""));
         await using var session = await StartAsync(Settings(recording: true, publish: true, tests: "recording-selection.json"), new FakeRecordingPublisher.Provider(publisher));
         var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("2", null)));
         await scope.BeginAsync(TestContext.Current.CancellationToken);
@@ -195,6 +195,8 @@ public sealed class TestScopeRecordingTests
 
         using var timeline = JsonDocument.Parse(await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, "timeline.json"), TestContext.Current.CancellationToken));
         timeline.RootElement.GetProperty("test").GetProperty("sourceHash").GetString().ShouldBe("sha256:abc");
+        timeline.RootElement.GetProperty("test").GetProperty("source").GetProperty("path").GetString().ShouldBe("src/Tests/SampleTests.cs");
+        timeline.RootElement.GetProperty("test").GetProperty("source").GetProperty("line").GetInt32().ShouldBe(12);
         timeline.RootElement.GetProperty("run").GetProperty("commit").GetString().ShouldBe("3a6b6db6fa59593bbec879394eb853051bc2180f");
         timeline.RootElement.GetProperty("run").GetProperty("branch").GetString().ShouldBe("feat/424-375");
         timeline.RootElement.GetProperty("run").GetProperty("pullRequest").GetString().ShouldBe("238");
