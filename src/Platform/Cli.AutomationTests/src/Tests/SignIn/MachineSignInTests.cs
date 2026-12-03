@@ -26,6 +26,7 @@ public sealed class MachineSignInTests : CliTest
         var settings = Machines[MachineCatalog.ApiKeyMachine];
         var apiKey = machine.Variables[MachineCredentials.ApiKeyVariable]!;
 
+        await Step(1, "Run sform account as the machine");
         var result = await Sform(AsMachine(machine), "account");
 
         result.ShouldSucceed()
@@ -83,10 +84,12 @@ public sealed class MachineSignInTests : CliTest
             [MachineCredentials.Key] = $"@{project}.{view}.{key}",
         });
 
+        await Step(1, "Run sform story get with STORYTELLER_KEY");
         var read = (await Sform(AsMachine(machine), "story", "get", key)).ShouldSucceed();
         await Assert.That(read.JsonNode()["AnnotationKey"]!.GetValue<string>()).IsEqualTo(key);
 
         var other = $"{organization}.{CliData.ProjectName()}";
+        await Step(2, "Run sform story get -p with another project");
         (await Sform(AsMachine(machine), "story", "get", key, "-p", other))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"The machine credentials in {MachineCredentials.ApiKeyVariable} belong to {project}, not {other}.", comparison: StringComparison.OrdinalIgnoreCase);
@@ -110,11 +113,13 @@ public sealed class MachineSignInTests : CliTest
         var wrong = SignInOutput.Tampered(apiKey);
         var machine = configured.With(new Dictionary<string, string?> { [MachineCredentials.ApiKeyVariable] = wrong }, [wrong]);
 
+        await Step(1, "Run sform account with a modified API key");
         (await Sform(AsMachine(machine), "account"))
             .ShouldSucceed()
             .ShouldContain("with an API key (STORYTELLER_API_KEY).")
             .ShouldContain("The API checks the credentials on the first call.");
 
+        await Step(2, "Run sform story get");
         (await Sform(AsMachine(machine), "story", "get", CliData.ResponsibilityKey()))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain(GeneralRefusal)
