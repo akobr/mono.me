@@ -28,7 +28,14 @@ public sealed class TerminalRecordingDemo
 
         var recorder = new TerminalRecorder();
         using var sandbox = new SelfTestSandbox(
-            finished: result => recorder.Run(new TerminalRun(result.CommandLine, [.. result.Timeline.Select(line => new TerminalLine(line.At, line.Text))], result.ExitCode, result.Duration)),
+            finished: result => recorder.Run(new TerminalRun(
+                result.CommandLine,
+                [.. result.Timeline.Select(line => new TerminalLine(line.At, line.Text, line.Stream == SformStream.StdErr ? "err" : "out"))],
+                result.ExitCode,
+                result.Duration,
+                [.. result.Inputs.Select(input => new TerminalLine(input.At, input.Text, "in"))],
+                result.WorkingDirectory,
+                result.SformVariableNames)),
             verified: (sentence, held, failure) => recorder.Verification(sentence, held, failure));
         RecordedStep[] steps =
         [
@@ -47,6 +54,7 @@ public sealed class TerminalRecordingDemo
         var settings = new RecordingSettings();
         var composition = TerminalComposer.Compose(recorder.Entries, settings.Terminal);
         var startedAt = DateTimeOffset.UtcNow;
+        await fileSystem.File.WriteAllTextAsync(fileSystem.Path.Combine(output, "recording.log"), TerminalLog.Write(recorder.Entries, "sform without a target", startedAt));
         await fileSystem.File.WriteAllTextAsync(fileSystem.Path.Combine(output, "recording.cast"), AsciicastWriter.Write(composition, settings.Terminal.Columns, settings.Terminal.Rows, "sform without a target", startedAt));
 
         using var playwright = await Playwright.CreateAsync();

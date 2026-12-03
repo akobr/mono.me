@@ -103,6 +103,14 @@ function reset() {
   playhead = null
 }
 
+// The side panel: the steps, or the log of a terminal recording.
+function showTab(name) {
+  for (const tab of ['steps', 'log']) {
+    byId(tab).hidden = tab !== name
+    byId(`tab-${tab}`).setAttribute('aria-selected', String(tab === name))
+  }
+}
+
 function problem(text) {
   const node = byId('problem')
   node.textContent = text
@@ -220,6 +228,9 @@ async function present(set, timeline, notices, read) {
   renderSteps(Boolean(timeline))
   renderStrip()
   renderDetails(timeline)
+  byId('log').textContent = set.log ? await read(set.log) : ''
+  byId('tab-log').hidden = !set.log
+  showTab('steps')
 
   const notice = byId('notice')
   notice.textContent = notices.join(' ')
@@ -523,6 +534,8 @@ window.addEventListener('drop', async event => {
   }
 })
 
+byId('tab-steps').addEventListener('click', () => showTab('steps'))
+byId('tab-log').addEventListener('click', () => showTab('log'))
 byId('choose').addEventListener('click', () => picker.click())
 byId('open').addEventListener('click', () => picker.click())
 

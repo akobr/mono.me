@@ -20,6 +20,7 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
         ("recording.srt", ".srt", "captions (SRT)"),
         ("timeline.json", ".timeline.json", "timeline"),
         ("recording.cast", ".cast", "terminal (asciicast)"),
+        ("recording.log", ".log", "log"),
         ("recording.webm", ".webm", "video"),
     ];
 

@@ -23,6 +23,21 @@ public sealed class RecordingSelfTests
     }
 
     [Test]
+    public async Task Runner_RecordsWhatTheTestSent_AndTheVariableNames()
+    {
+        var runs = new List<SformResult>();
+        using var sandbox = new SelfTestSandbox(finished: runs.Add);
+
+        await sandbox.Runner.RunAsync(["--version"], new SformRunOptions { Input = "typed\n" });
+
+        var run = runs.Single();
+        await Assert.That(run.Inputs.Select(input => input.Text)).IsEquivalentTo(["typed\n"]);
+        await Assert.That(run.VariableNames).Contains("SFORM_HOME");
+        await Assert.That(run.SformVariableNames).Contains("SFORM_HOME");
+        await Assert.That(run.SformVariableNames).DoesNotContain("PATH");
+    }
+
+    [Test]
     public async Task Assertions_AreVerificationsOfTheRecording()
     {
         var verifications = new List<string>();

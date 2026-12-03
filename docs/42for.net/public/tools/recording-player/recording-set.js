@@ -18,6 +18,7 @@ const Suffixes = [
   ['.srt', 'srt'],
   ['.webm', 'video'],
   ['.mp4', 'video'],
+  ['.log', 'log'],
 ]
 
 // The names of a test's files in a run's artifacts (not published): one set per folder.
@@ -26,6 +27,7 @@ const ArtifactNames = {
   'recording.vtt': 'captions',
   'chapters.vtt': 'chapters',
   'recording.srt': 'srt',
+  'recording.log': 'log',
   'timeline.json': 'timeline',
 }
 
@@ -90,7 +92,7 @@ export function groupFiles(files) {
 
 // What a set has, for the chooser: "video, captions, timeline".
 export function partsOf(set) {
-  return ['video', 'captions', 'srt', 'chapters', 'timeline'].filter(kind => set[kind]).join(', ')
+  return ['video', 'captions', 'srt', 'chapters', 'timeline', 'log'].filter(kind => set[kind]).join(', ')
 }
 
 // An SRT file as WebVTT: the header, and a dot before the milliseconds.
