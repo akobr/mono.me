@@ -112,7 +112,7 @@ A narrated video of each test with a page; see "Recording mode". Checked only wh
 | `StepHoldMs` | `700` | The pause before the next step's card, so the captions of a step's last verifications show over the step |
 | `EndHoldMs` | `1500` | The pause on the last frame |
 | `MinCaptionMs` | `1200` | The least time a verification's caption stays; at most three show at once, a burst waits for a free line |
-| `Tests` | `null` | A file of the tests to record, `recording-selection.json`, written by the consuming project's selector. Every other test is skipped as not selected. A test is `<Class>.<Method>`; an entry with `phone` is taken by a phone session only. The entry's `sourceHash` goes into the test's `timeline.json` |
+| `Tests` | `null` | A file of the tests to record, `recording-selection.json`, written by the consuming project's selector. Every other test is skipped as not selected. A test is `<Class>.<Method>`; an entry with `phone` is taken by a phone session only. The entry's `sourceHash`, and its `source` (the test's file, relative to the repository root) and `line`, go into the test's `timeline.json` |
 | `Publish` | `false` | Publishes each recording of a test that passed (see "Publishing") and lists it in `recordings.jsonl` of the run; needs `Commit` |
 | `Commit` / `Branch` / `PullRequest` | `null` | What the recordings are of: in the timeline and in the name of a published set. The recording script sets them; the run's git values when unset |
 
@@ -296,7 +296,7 @@ The target check is not recorded.
 | File | Kind | Content |
 |---|---|---|
 | `recording.webm` | `Video` | The video (VP8, 25 fps, at most `Width`×`Height`) |
-| `timeline.json` | `Timeline` | Schema `42.ui-automation.timeline.v1`: the test and its cases (with the `sourceHash` of the recording's selection), the run (commit, branch, pull request, target, profile, browser, device, OS, viewport), the video, and the steps with their actions and verifications, each with its text, target, value or expected text, `because`, `passed` and error, in milliseconds from the video's first frame |
+| `timeline.json` | `Timeline` | Schema `42.ui-automation.timeline.v1`: the test and its cases (with the `sourceHash` and the `source` path and line of the recording's selection), the run (commit, branch, pull request, target, profile, browser, device, OS, viewport), the video, and the steps with their actions and verifications, each with its text, target, value or expected text, `because`, `passed` and error, in milliseconds from the video's first frame |
 | `recording.vtt` | `Subtitles` | WebVTT captions: the step on the top line for its whole time, each verification at the bottom from the moment it was decided (`✔` or `✘` and its text). What the test does before its first step is the chapter "Preparation". A quoted value longer than 40 characters, such as a generated key, is shortened in the middle; `timeline.json` keeps it whole |
 | `chapters.vtt` | `Subtitles` | WebVTT chapters: "Preparation" when the test does something before its first step, then one per step |
 | `recording.srt` | `Subtitles` | The captions for desktop players and video editors, one cue per interval |
@@ -324,7 +324,16 @@ The target check is not recorded.
 
 **Size.** A narrated test of seven steps on the mock UI makes about 40 s and 4 MB.
 
-**Watching.** A browser shows the captions only in a page that pairs `<video>` with `<track>`, and a desktop player (VLC, mpv) loads `recording.srt` or `recording.vtt` next to `recording.webm` by its name. Browsers show no menu for the chapters track.
+**Watching.** A browser shows the captions only in a page that pairs `<video>` with `<track>`, and browsers show no menu for the chapters track. There are two ways to watch a recording with its narration:
+
+- **The recording player**, [`/tools/recording-player/`](https://42for.net/tools/recording-player/) on the docs site (`docs/42for.net/public/tools/recording-player/`, a static page without a build). Drop the files of one set on it, or choose them together: a published set (`case-<id>-…`), the files of a test's artifacts folder, or the folder of a whole run (it offers each test it finds).
+  - It plays the video with its captions (the `.vtt`, or the `.srt` converted).
+  - Next to the video it lists the steps from `timeline.json`: each step with its time, the case's expected result, and its verifications passed or failed (its actions on demand). A step without a verification says so.
+  - Clicking a step, a verification or a part of the step strip below the video seeks to it. The current step follows the video, and `N` and `P` move between steps.
+  - It shows the test's cases and details, with links to the test's source at the commit (a search without `source`), the commit and the pull request.
+  - Without a timeline it lists the steps from `.chapters.vtt`.
+  - **The files stay in the browser.** The page plays them through `blob:` URLs, and its Content Security Policy lets it connect nowhere. It needs a browser that plays WebM with VP8: Chrome, Edge, Firefox, or Safari 15 and later.
+- **A desktop player** (VLC, mpv) loads `recording.srt` or `recording.vtt` next to `recording.webm` by its name.
 
 ## Tests without a browser: `AutomationTest`
 
