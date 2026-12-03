@@ -280,7 +280,7 @@ pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1             
 pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Selection Cases -Cases 2
 ```
 
-`-NoContainer` runs on this machine against a mock UI on `127.0.0.1:4174`, as a preview only. `-InImage` is for a run that is already in the Playwright image, the pipeline's. `-PullRequest <number>` names the pull request in the recordings' `timeline.json`; by default it is the branch's open pull request, when the GitHub CLI knows one.
+`-NoContainer` runs on this machine against a mock UI on `127.0.0.1:4174`, as a preview only. `-InImage` is for a run that is already in the Playwright image, the pipeline's. `-PullRequest <number>` names the pull request in the recordings' `timeline.json`; by default it is the branch's open pull request, when the GitHub CLI knows one. Every `UITESTS_*` variable you set reaches the tests, also in the container (the script's own values win), e.g. `UITESTS_Recording__ChapterCards=false` for videos without the step cards (shorter; the steps stay in the captions and the timeline).
 
 **The routine of a pull request.** When a pull request adds or changes an automated test, or a page object that tests use:
 
