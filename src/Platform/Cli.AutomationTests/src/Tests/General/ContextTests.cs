@@ -31,15 +31,18 @@ public sealed class ContextTests : CliTest
         (await editor.Sform("story", "set", key, "-p", b, "-v", v2)).ShouldSucceed();
         (await Sform("account", "set", "-p", a, "-v", "default")).ShouldSucceed();
 
+        await Step(1, "Run sform story -p with another project");
         (await Sform("story", "-p", b))
             .ShouldSucceed()
             .ShouldHaveLine("# Annotations")
             .ShouldNotContain($"'{a}'");
 
+        await Step(2, "Run sform story with --projectKey and --view");
         (await Sform("story", "--projectKey", b, "--view", v2))
             .ShouldSucceed()
             .ShouldHaveLine($"- {key}");
 
+        await Step(3, "Run sform story -v with another view");
         (await Sform("story", "-v", v2))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain($"No Reader access to '{a}'.")
@@ -58,6 +61,7 @@ public sealed class ContextTests : CliTest
     {
         await Assert.That(Home.HasDefaultProject).IsFalse();
 
+        await Step(1, "Run sform story without a project");
         (await Sform("story"))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain("No Reader access to 'house.main'.")
@@ -81,10 +85,12 @@ public sealed class ContextTests : CliTest
         (await editor.Sform("story", "set", key, "-p", ProjectKey, "-v", view)).ShouldSucceed();
         (await Sform("account", "set", "-p", ProjectKey, "-v", view)).ShouldSucceed();
 
+        await Step(1, "Run sform story -p with a key without a dot");
         (await Sform("story", "-p", "only-org"))
             .ShouldSucceed()
             .ShouldHaveLine($"- {key}");
 
+        await Step(2, "Run sform story -v with a view without data");
         (await Sform("story", "-p", ProjectKey, "-v", CliData.ViewName()))
             .ShouldSucceed()
             .ShouldContain("No annotation exists yet.")
@@ -119,15 +125,18 @@ public sealed class ContextTests : CliTest
             [MachineCredentials.Key] = null,
         }));
 
+        await Step(1, "Run sform story as the machine");
         (await Sform(machine, "story"))
             .ShouldSucceed()
             .ShouldHaveLine($"- {key}");
 
+        await Step(2, "Run sform story -v default as the machine");
         (await Sform(machine, "story", "-v", "default"))
             .ShouldSucceed()
             .ShouldHaveLine("# Annotations")
             .ShouldNotContain(key);
 
+        await Step(3, "Run sform story -p with another project as the machine");
         var other = $"{organization}.{CliData.ProjectName()}";
         (await Sform(machine, "story", "-p", other))
             .ShouldExitWith(CliExit.WrongInput)
