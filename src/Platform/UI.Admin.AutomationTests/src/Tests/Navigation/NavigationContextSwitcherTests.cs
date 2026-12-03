@@ -25,6 +25,7 @@ public sealed partial class NavigationContextSwitcherTests : PlatformTest
         var defaultView = Routes with { View = AppRoutes.DefaultView };
         var switcher = new ContextSwitcher(App, view);
 
+        await Step(1, "Open the configurations of a new view");
         await App.GotoAsync(view.Configurations);
         await App.WaitForReadyAsync();
         await Expect(switcher.ViewButton).ToHaveAccessibleNameAsync(view.View);
@@ -33,6 +34,7 @@ public sealed partial class NavigationContextSwitcherTests : PlatformTest
         await Expect(label).ToBeVisibleAsync();
         await Expect(label.GetByText("prod", new() { Exact = true })).ToHaveCountAsync(0);
 
+        await Step(2, "Click the view button");
         await switcher.OpenSwitcherMenuAsync(switcher.ViewButton);
         var defaultItem = switcher.MenuItem(DefaultViewName());
         await Expect(defaultItem).ToBeVisibleAsync();
@@ -42,11 +44,14 @@ public sealed partial class NavigationContextSwitcherTests : PlatformTest
             await Expect(switcher.MenuItem("staging")).ToBeVisibleAsync();
         }
 
+        await Step(3, "Pick \"default prod\"");
         await switcher.PickOpenMenuItemAsync(defaultItem);
         await App.ExpectAtAsync(defaultView.Configurations);
         await Expect(switcher.ViewButton).ToHaveAccessibleNameAsync(DefaultViewName());
         menu = await App.MenuAsync();
         await Expect(App.NavigationViewLabel(menu, AppRoutes.DefaultView).GetByText("prod", new() { Exact = true })).ToBeVisibleAsync();
+
+        await Step(4, "Open the templates of the new view and pick \"default prod\" in the view menu");
 
         // Only the URL: the switcher keeps the tab, and what the tab shows to each role belongs to Modeling's cases.
         await App.GotoAsync(view.ModelingTab("templates"));
@@ -54,6 +59,7 @@ public sealed partial class NavigationContextSwitcherTests : PlatformTest
         await switcher.PickViewAsync(AppRoutes.DefaultView);
         await App.ExpectAtAsync(defaultView.ModelingTab("templates"));
 
+        await Step(5, "Open the view menu and pick \"Manage views\"");
         await switcher.OpenSwitcherMenuAsync(switcher.ViewButton);
         await switcher.PickOpenMenuItemAsync(switcher.MenuItem("Manage views"));
         await App.ExpectAtAsync(Routes.Views);
@@ -70,12 +76,15 @@ public sealed partial class NavigationContextSwitcherTests : PlatformTest
     [DisposableProject]
     public async Task ContextSwitcher_PickProject_KeepsSection()
     {
+        await Step(1, "Create a second project with \"New project\"");
         var other = await CreateDisposableProjectAsync();
         var switcher = new ContextSwitcher(App, Routes);
 
+        await Step(2, "Open the project's settings");
         await new ProjectSettingsPage(App, Routes).OpenAsync();
         await Expect(switcher.ProjectButton).ToHaveAccessibleNameAsync(Routes.Project);
 
+        await Step(3, "Click the project button");
         await switcher.OpenSwitcherMenuAsync(switcher.ProjectButton);
         await Expect(switcher.MenuItem(Routes.Project)).ToBeVisibleAsync();
         await Expect(switcher.MenuItem(other.Project)).ToBeVisibleAsync();
@@ -85,17 +94,22 @@ public sealed partial class NavigationContextSwitcherTests : PlatformTest
             await Expect(switcher.MenuItem("shipping")).ToBeVisibleAsync();
         }
 
+        await Step(4, "Pick the second project");
         await switcher.PickOpenMenuItemAsync(switcher.MenuItem(other.Project));
         await App.ExpectAtAsync(other.Settings());
 
+        await Step(5, "Follow \"Values store\"");
         await App.NavigateAsync("Values store");
         await App.ExpectAtAsync(other.KeyValues);
+
+        await Step(6, "Pick the target project in the project menu");
 
         // On a phone the Values store's navbar actions cover most of the long name of the disposable project.
         await switcher.OpenSwitcherMenuAsync(switcher.ProjectButton);
         await switcher.PickOpenMenuItemAsync(switcher.MenuItem(Routes.Project));
         await App.ExpectAtAsync((Routes with { View = AppRoutes.DefaultView }).KeyValues);
 
+        await Step(7, "Pick \"Organization overview\" in the project menu");
         await switcher.OpenSwitcherMenuAsync(switcher.ProjectButton);
         await switcher.PickOpenMenuItemAsync(switcher.MenuItem("Organization overview"));
         await App.ExpectAtAsync(Routes.OrganizationOverview);
@@ -109,6 +123,7 @@ public sealed partial class NavigationContextSwitcherTests : PlatformTest
     [TestCase(70)]
     public async Task ContextSwitcher_PickOrganization_OpensOverview()
     {
+        await Step(1, "Open the annotations and click the organization button");
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
         var switcher = new ContextSwitcher(App, Routes);
@@ -122,17 +137,20 @@ public sealed partial class NavigationContextSwitcherTests : PlatformTest
             await Expect(switcher.MenuItem("northwind")).ToBeVisibleAsync();
         }
 
+        await Step(2, "Pick \"All organizations\"");
         await switcher.PickOpenMenuItemAsync(switcher.MenuItem("All organizations"));
         await App.ExpectAtAsync(Routes.Organizations);
         await Expect(new OrganizationsPage(App, Routes).Heading).ToBeVisibleAsync();
         await Expect(switcher.Root).ToHaveCountAsync(0);
 
+        await Step(3, "Go back in the browser");
         await Page.GoBackAsync();
         await App.ExpectAtAsync(Routes.Annotations);
         await Expect(annotations.Filter).ToBeVisibleAsync();
         await Expect(switcher.OrganizationButton).ToHaveAccessibleNameAsync(Routes.Organization);
         await Expect(switcher.ProjectButton).ToHaveAccessibleNameAsync(Routes.Project);
 
+        await Step(4, "Pick the organization in the organization menu");
         await switcher.PickOrganizationAsync(Routes.Organization);
         await Expect(new OrganizationOverview(App, Routes).Heading).ToBeVisibleAsync();
         await Expect(switcher.Root.GetByRole(AriaRole.Button)).ToHaveCountAsync(1);
