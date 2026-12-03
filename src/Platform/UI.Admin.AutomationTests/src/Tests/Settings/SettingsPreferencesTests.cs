@@ -28,19 +28,23 @@ public sealed partial class SettingsPreferencesTests : PlatformTest
     {
         const string execution = PlatformData.Execution;
 
+        await Step(1, "Open Account");
         var account = new AccountPage(App, Routes);
         await account.OpenPreferencesAsync();
         await ExpectDefaultPreferencesAsync(account);
 
+        await Step(2, "Click \"Comfortable\", \"YAML\" twice and pick the date format \"d mmm yyyy\"");
         await account.SelectPreferenceTabAsync(account.RowDensityTab("Comfortable"));
         await account.SelectPreferenceTabAsync(account.DocumentFormatTab("YAML"));
         await account.SelectPreferenceTabAsync(account.AnnotationEditingTab("YAML"));
         await account.PreferredDateFormat.SelectAsync(DateFormatSelect.MonthNameFormat);
 
+        await Step(3, "Fill \"Execution name\" with \"Run\" in \"Annotation types\"");
         var types = account.PersonalTypes;
         await types.SetNameAsync(execution, "Run");
         await Expect(account.ResetTypesButton).ToBeEnabledAsync();
 
+        await Step(4, "Reload Account");
         await account.OpenPreferencesAsync();
         await Expect(account.RowDensityTab("Comfortable")).ToHaveAttributeAsync("aria-selected", "true");
         await Expect(account.DocumentFormatTab("YAML")).ToHaveAttributeAsync("aria-selected", "true");
@@ -54,6 +58,7 @@ public sealed partial class SettingsPreferencesTests : PlatformTest
         await account.ExpectStoredPreferenceAsync(DateFormatSelect.MonthNameFormat, "dateFormat");
         await account.ExpectStoredPreferenceAsync("Run", "types", execution, "label");
 
+        await Step(5, "Click \"Reset preferences\"");
         await account.ResetPreferencesButton.ClickAsync();
         await ExpectDefaultPreferencesAsync(account);
         await Expect(types.Name(execution)).ToHaveValueAsync(string.Empty);
@@ -72,6 +77,7 @@ public sealed partial class SettingsPreferencesTests : PlatformTest
         var key = PlatformData.KeyValueKey();
         var project = await CreateDisposableProjectAsync();
 
+        await Step(1, "Create the key value, save the project's date format \"dd.mm.yyyy\" and open the key");
         var keyValues = new KeyValuesPage(App, project);
         await keyValues.OpenAsync();
         await keyValues.CreateAsync(key, PlatformData.Slug("value"));
@@ -86,23 +92,28 @@ public sealed partial class SettingsPreferencesTests : PlatformTest
         await App.GotoAsync(project.KeyValue(key));
         await Expect(updated).ToHaveTextAsync(DateFormatSelect.ReformatIsoDateTime(shown, DateFormatSelect.DottedFormat));
 
+        await Step(2, "Pick \"mm/dd/yyyy\" in \"Date format\" on Account");
         var account = new AccountPage(App, project);
         await account.OpenPreferencesAsync();
         await Expect(account.PreferredDateFormat.Combobox).ToHaveTextAsync(DateFormatSelect.ProjectDefault);
         await account.PreferredDateFormat.SelectAsync(DateFormatSelect.UsFormat);
 
+        await Step(3, "Open Settings");
         await settings.OpenAsync();
         await Expect(settings.PersonalDateFormatNote(DateFormatSelect.UsFormat)).ToBeVisibleAsync();
         await Expect(settings.DatesPreferencesLink).ToHaveAttributeAsync("href", AccountLink());
         await settings.WaitForEditableSettingsAsync();
         await settings.DateFormat.ExpectFormatAsync(DateFormatSelect.DottedFormat);
 
+        await Step(4, "Open the key's detail");
         await App.GotoAsync(project.KeyValue(key));
         await Expect(updated).ToHaveTextAsync(DateFormatSelect.ReformatIsoDateTime(shown, DateFormatSelect.UsFormat));
 
+        await Step(5, "Pick \"Project default\" on Account");
         await account.OpenPreferencesAsync();
         await account.PreferredDateFormat.SelectProjectDefaultAsync();
 
+        await Step(6, "Open Settings, then the key's detail");
         await settings.OpenAsync();
         await settings.WaitForEditableSettingsAsync();
         await settings.DateFormat.ExpectFormatAsync(DateFormatSelect.DottedFormat);
@@ -125,6 +136,7 @@ public sealed partial class SettingsPreferencesTests : PlatformTest
         const string execution = PlatformData.Execution;
         var project = await CreateDisposableProjectAsync();
 
+        await Step(1, "Name Execution \"Job\", pick \"Red\" and click \"Save project settings\"");
         var settings = new ProjectSettingsPage(App, project);
         await settings.OpenAsync();
         await settings.ProjectTypes.SetNameAsync(execution, "Job");
@@ -132,21 +144,26 @@ public sealed partial class SettingsPreferencesTests : PlatformTest
         await settings.SaveSettingsAsync();
         await App.ExpectTypeColorAsync(execution, Red);
 
+        await Step(2, "Fill \"Execution name\" with \"Run\" on Account");
         var account = new AccountPage(App, project);
         await account.OpenPreferencesAsync();
         await account.PersonalTypes.SetNameAsync(execution, "Run");
         await Expect(account.ResetTypesButton).ToBeEnabledAsync();
 
+        await Step(3, "Open Templates");
         var templates = new ModelingTemplatePage(App, project);
         await templates.OpenListAsync();
         await Expect(templates.ListRow(execution).GetByText("Run", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(App.Page.GetByText("Job", new() { Exact = true })).ToHaveCountAsync(0);
         await App.ExpectTypeColorAsync(execution, Red);
 
+        await Step(4, "Open Settings");
         await settings.OpenAsync();
         await Expect(settings.PersonalTypesNote).ToBeVisibleAsync();
         await Expect(settings.TypesPreferencesLink).ToHaveAttributeAsync("href", AccountLink());
         await Expect(settings.ProjectTypes.Name(execution)).ToHaveValueAsync("Job");
+
+        await Step(5, "Open Annotations, click \"New\" and open \"Type*\"");
 
         // Nothing is created: the next page load closes the dialog without a request.
         var annotations = new AnnotationsPage(App, project);
@@ -157,6 +174,7 @@ public sealed partial class SettingsPreferencesTests : PlatformTest
         await Expect(dialog.TypeOption("Execution")).ToHaveCountAsync(0);
         await Expect(dialog.TypeOption("Job")).ToHaveCountAsync(0);
 
+        await Step(6, "Click \"Reset types\" on Account, then open Templates");
         await account.OpenPreferencesAsync();
         await account.ResetTypesButton.ClickAsync();
         await Expect(account.ResetTypesButton).ToBeDisabledAsync();
