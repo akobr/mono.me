@@ -80,7 +80,8 @@ $branch = (git rev-parse --abbrev-ref HEAD).Trim()
 
 # 1. Checks
 if ($publish) {
-    if (git status --porcelain) {
+    # A job of the pipeline (-InImage) records the commit it checked out; its builds may touch generated files.
+    if (-not $InImage -and (git status --porcelain)) {
         throw 'Commit the work first: a published recording names its commit, which must hold the test as it was recorded.'
     }
 
