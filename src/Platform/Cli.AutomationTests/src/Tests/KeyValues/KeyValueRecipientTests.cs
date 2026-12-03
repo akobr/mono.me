@@ -37,18 +37,22 @@ public sealed class KeyValueRecipientTests : CliTest
         var (nameA, nameB, nameC) = (CliData.Slug("rcp"), CliData.Slug("rcp"), CliData.Slug("rcp"));
         var kidB = $"kid-b-{CliData.Data.Hex(4)}";
 
+        await Step(1, "Run sform story kv recipients add with a PEM file");
         var addedA = (await Sform(InProject("story", "kv", "recipients", "add", "--name", nameA, "--public-key", "a.pem"))).ShouldSucceed();
         var idA = KeyValuesSupportB.RecipientIdOf(addedA);
         addedA.ShouldContain($"Recipient '{idA}' ({nameA}) added.");
 
+        await Step(2, "Run sform story kv recipients add with a JWK file and --id");
         (await Sform(InProject("story", "kv", "recipients", "add", "--name", nameB, "--public-key", "b.jwk", "--id", kidB)))
             .ShouldSucceed()
             .ShouldContain($"Recipient '{kidB}' ({nameB}) added.");
 
+        await Step(3, "Run sform story kv recipients add with an inline PEM");
         var addedC = (await Sform(InProject("story", "kv", "recipients", "add", "--name", nameC, "--public-key", c.PublicPem))).ShouldSucceed();
         var idC = KeyValuesSupportB.RecipientIdOf(addedC);
         addedC.ShouldContain($"Recipient '{idC}' ({nameC}) added.");
 
+        await Step(4, "Run sform story kv recipients");
         var list = (await Sform(InProject("story", "kv", "recipients"))).ShouldSucceed();
         foreach (var (id, name) in new[] { (idA, nameA), (kidB, nameB), (idC, nameC) })
         {
@@ -76,6 +80,7 @@ public sealed class KeyValueRecipientTests : CliTest
         var small = KeyValuesSupportB.NewRecipientKey(2048);
         await WriteFileAsync("rsa2048.pem", small.PublicPem);
 
+        await Step(1, "Run sform story kv recipients add with a 2048-bit key");
         (await Sform(InProject("story", "kv", "recipients", "add", "--name", CliData.Slug("rcp"), "--public-key", "rsa2048.pem")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("The public key has 2048 bits; at least 3072 are needed.")
@@ -117,6 +122,7 @@ public sealed class KeyValueRecipientTests : CliTest
         (await Sform(InProject("story", "kv", "set", plain, CliData.Value(), "--protection", "public"))).ShouldSucceed();
         (await Sform(new SformRunOptions { Secrets = [standardValue] }, InProject("story", "kv", "set", standard, standardValue, "--protection", "standard"))).ShouldSucceed();
 
+        await Step(1, "Run sform story kv set --protection hyok");
         (await AfterPolicyChangeAsync(new SformRunOptions { Secrets = [value] }, InProject("story", "kv", "set", key, value, "--protection", "hyok")))
             .ShouldSucceed()
             .ShouldContain("Encrypted locally for 1 recipient(s); the platform cannot read the value.")
@@ -127,18 +133,22 @@ public sealed class KeyValueRecipientTests : CliTest
         await Assert.That((document["recipients"] as JsonArray)?.Select(recipient => recipient?["header"]?["kid"]?.GetValue<string>() ?? string.Empty).ToArray())
             .IsEquivalentTo(new[] { a.Id });
 
+        await Step(2, "Decrypt with sform story kv get --private-key --kid");
         await AssertDecryptsAsync(key, a, value);
 
+        await Step(3, "Run sform story kv get without the private key");
         var hidden = (await Sform(InProject("story", "kv", "get", key))).ShouldSucceed().ShouldNotContain(value).JsonNode();
         await Assert.That(hidden["Protection"]?.GetValue<string>()).IsEqualTo("Hyok");
         await Assert.That(hidden["Value"]).IsNull();
 
+        await Step(4, "Run sform story kv --protection hyok");
         (await Sform(InProject("story", "kv", "--protection", "hyok")))
             .ShouldSucceed()
             .ShouldContain(key)
             .ShouldNotContain(plain)
             .ShouldNotContain(standard);
 
+        await Step(5, "Run sform story kv export --protection hyok");
         var exported = KeyValuesSupportB.ItemsOf((await Sform(InProject("story", "kv", "export", "--protection", "hyok"))).ShouldSucceed().ShouldNotContain(value).JsonNode());
         await Assert.That(exported.Keys).IsEquivalentTo(new[] { key });
         await Assert.That(exported[key]["Protection"]?.GetValue<string>()).IsEqualTo("Hyok");
@@ -170,23 +180,29 @@ public sealed class KeyValueRecipientTests : CliTest
         AddSecret(firstValue);
         AddSecret(secondValue);
 
+        await Step(1, "Run sform story kv recipients disable");
         (await Sform(InProject("story", "kv", "recipients", "disable", b.Id)))
             .ShouldSucceed()
             .ShouldContain($"Recipient '{b.Id}' is disabled.");
+        await Step(2, "Run sform story kv set --protection hyok");
         (await AfterPolicyChangeAsync(new SformRunOptions { Secrets = [firstValue] }, InProject("story", "kv", "set", first, firstValue, "--protection", "hyok")))
             .ShouldSucceed()
             .ShouldContain("Encrypted locally for 1 recipient(s); the platform cannot read the value.");
+        await Step(3, "Decrypt the value with the key of the disabled recipient");
         (await Sform(InProject("story", "kv", "get", first, "--private-key", b.PrivateKeyFile, "--kid", b.Id)))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"The value could not be decrypted with the key for '{b.Id}': The value was not encrypted for the recipient '{b.Id}'.")
             .ShouldNotContain(firstValue);
 
+        await Step(4, "Run sform story kv recipients enable");
         (await Sform(InProject("story", "kv", "recipients", "enable", b.Id)))
             .ShouldSucceed()
             .ShouldContain($"Recipient '{b.Id}' is enabled.");
+        await Step(5, "Run sform story kv set --protection hyok again");
         (await AfterPolicyChangeAsync(new SformRunOptions { Secrets = [secondValue] }, InProject("story", "kv", "set", second, secondValue, "--protection", "hyok")))
             .ShouldSucceed()
             .ShouldContain("Encrypted locally for 2 recipient(s); the platform cannot read the value.");
+        await Step(6, "Decrypt the new value with the key of the enabled recipient");
         await AssertDecryptsAsync(second, b, secondValue);
     }
 
@@ -218,13 +234,16 @@ public sealed class KeyValueRecipientTests : CliTest
             .ShouldSucceed()
             .ShouldContain("Encrypted locally for 4 recipient(s); the platform cannot read the value.");
 
+        await Step(1, "Run sform story kv recipients remove -y");
         (await Sform(InProject("story", "kv", "recipients", "remove", c.Id, "-y")))
             .ShouldSucceed()
             .ShouldContain($"Recipient '{c.Id}' removed.");
+        await Step(2, "Run sform story kv recipients delete --yes");
         (await Sform(InProject("story", "kv", "recipients", "delete", b.Id, "--yes")))
             .ShouldSucceed()
             .ShouldContain($"Recipient '{b.Id}' removed.");
 
+        await Step(3, "Run sform story kv recipients remove in a terminal, answering Yes");
         await using (var terminal = await StartSformInTerminal(InProject("story", "kv", "recipients", "remove", d.Id)))
         {
             await terminal.ExpectAsync($"Remove the recipient '{d.Id}'?");
@@ -239,6 +258,7 @@ public sealed class KeyValueRecipientTests : CliTest
         list.ShouldContain(a.Id).ShouldNotContain(b.Id).ShouldNotContain(c.Id).ShouldNotContain(d.Id);
         await Assert.That(list.Lines.Single(line => line.Contains(a.Id, StringComparison.Ordinal))).Contains("enabled");
 
+        await Step(4, "Decrypt the value with the removed key");
         await AssertDecryptsAsync(key, d, value);
     }
 
@@ -274,18 +294,22 @@ public sealed class KeyValueRecipientTests : CliTest
                 .ShouldContain("Encrypted locally for 1 recipient(s); the platform cannot read the value.");
         }
 
+        await Step(1, "Run sform story kv recipients add of another recipient");
         var d = await AddRecipientAsync("d");
 
+        await Step(2, "Run sform story kv reencrypt of one key");
         // each value is encrypted again for <a> and <d>: an instance that has not seen <d> yet refuses it (UnknownRecipient)
         (await AfterPolicyChangeAsync(new SformRunOptions(), InProject("story", "kv", "reencrypt", $"{group}.single", "--private-key", a.PrivateKeyFile, "--kid", a.Id)))
             .ShouldSucceed()
             .ShouldContain("1 value(s) encrypted again for 2 recipient(s).")
             .ShouldNotContain("skipped");
+        await Step(3, "Run sform story kv reencrypt --prefix");
         (await AfterPolicyChangeAsync(new SformRunOptions(), InProject("story", "kv", "reencrypt", "--prefix", $"{group}.hyok.", "--private-key", a.PrivateKeyFile, "--kid", a.Id)))
             .ShouldSucceed()
             .ShouldContain("2 value(s) encrypted again for 2 recipient(s).")
             .ShouldNotContain("skipped");
 
+        await Step(4, "Decrypt each value with the new recipient's key");
         foreach (var (key, value) in values)
         {
             await AssertDecryptsAsync(key, d, value);

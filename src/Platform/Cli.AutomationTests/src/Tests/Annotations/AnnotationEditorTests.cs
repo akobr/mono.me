@@ -47,9 +47,11 @@ public sealed class AnnotationEditorTests : CliTest
             ["Values"] = new JsonObject { ["drop"] = null, ["added"] = "x" },
         }));
 
+        await Step(1, "Run sform story edit, the editor sets the title, labels and values");
         await using (var terminal = await StartSformInTerminal(options, InProject("story", "edit", key)))
         {
             await terminal.ExpectAsync("Changes");
+            await Step(2, "Answer Yes");
             await AnswerSaveAsync(terminal, save: true);
             await terminal.ExpectAsync($"Annotation '{key}' has been saved.");
             (await terminal.WaitForExitAsync()).ShouldSucceed();
@@ -61,6 +63,7 @@ public sealed class AnnotationEditorTests : CliTest
         await Assert.That(opened["Values"]?["keep"]?.GetValue<double>()).IsEqualTo(1d);
         await Assert.That(opened["Values"]?["drop"]?.GetValue<double>()).IsEqualTo(2d);
 
+        await Step(3, "Run sform story get");
         var annotation = (await Sform(InProject("story", "get", key))).ShouldSucceed().JsonNode();
         await Assert.That(annotation["Title"]?.GetValue<string>()).IsEqualTo(title);
         await Assert.That(Strings(annotation["Labels"])).IsEquivalentTo(new[] { "a", "b" });
@@ -87,6 +90,7 @@ public sealed class AnnotationEditorTests : CliTest
         await Sform(InProject("story", "set", key, "-l", label)).ShouldSucceed();
         var editor = await UseEditorAsync();
 
+        await Step(1, "Run sform story edit, the editor leaves the file as it is");
         var unchanged = editor.With(EditorChange.None);
         await using (var terminal = await StartSformInTerminal(unchanged, InProject("story", "edit", key)))
         {
@@ -96,6 +100,7 @@ public sealed class AnnotationEditorTests : CliTest
 
         await Assert.That(editor.ReadLog(unchanged).Single().Step).IsEqualTo("none");
 
+        await Step(2, "Run sform story edit, the editor sets a title, and answer No");
         var declined = editor.With(EditorChange.Merge(new JsonObject { ["Title"] = CliData.Value() }));
         await using (var terminal = await StartSformInTerminal(declined, InProject("story", "edit", key)))
         {
@@ -104,6 +109,7 @@ public sealed class AnnotationEditorTests : CliTest
             (await terminal.WaitForExitAsync()).ShouldExitWith(CliExit.Aborted);
         }
 
+        await Step(3, "Run sform story get and sform story history --json");
         var annotation = (await Sform(InProject("story", "get", key))).ShouldSucceed().JsonNode();
         await Assert.That(annotation["Title"]).IsNull();
         await Assert.That(Strings(annotation["Labels"])).IsEquivalentTo(new[] { label });
@@ -131,6 +137,7 @@ public sealed class AnnotationEditorTests : CliTest
         await Sform(InProject("story", "set", key, "-l", CliData.LabelName())).ShouldSucceed();
         var editor = await UseEditorAsync();
 
+        await Step(1, "Run sform story edit, the editor writes text that is not JSON");
         var fixedLater = editor.With(EditorChange.Sequence(
             EditorChange.Invalid,
             EditorChange.Replace(new JsonObject { ["Title"] = title, ["AnnotationKey"] = key }.ToJsonString()),
@@ -139,9 +146,11 @@ public sealed class AnnotationEditorTests : CliTest
         {
             await terminal.ExpectAsync("Invalid JSON:");
             await terminal.ExpectAsync(ReopenQuestion);
+            await Step(2, "Answer Yes, the editor writes a document with AnnotationKey");
             await terminal.SendLineAsync("y");
             await terminal.ExpectAsync("'AnnotationKey' cannot be edited: the key decides the type, the names and the relations, and the server keeps the stamps.");
             await terminal.ExpectAsync(ReopenQuestion);
+            await Step(3, "Answer Yes, the editor removes AnnotationKey, and answer Yes to save");
             await terminal.SendLineAsync("y");
             await AnswerSaveAsync(terminal, save: true);
             await terminal.ExpectAsync($"Annotation '{key}' has been saved.");
@@ -154,6 +163,7 @@ public sealed class AnnotationEditorTests : CliTest
         await Assert.That(saved["Title"]?.GetValue<string>()).IsEqualTo(title);
         await Assert.That(Strings(saved["Labels"]).Count).IsEqualTo(0);
 
+        await Step(4, "Run sform story edit, the editor writes text that is not JSON, and answer No");
         var abandoned = editor.With(EditorChange.Invalid);
         await using (var terminal = await StartSformInTerminal(abandoned, InProject("story", "edit", key)))
         {
@@ -185,6 +195,7 @@ public sealed class AnnotationEditorTests : CliTest
         var hint = $"Without a terminal: sform story get {key} -e <file>, edit the file, then sform story set {key} -i <file> --replace.";
         var editor = await UseEditorAsync();
 
+        await Step(1, "Run sform story edit with the input redirected");
         var redirected = editor.With(EditorChange.Merge(new JsonObject { ["Title"] = CliData.Value() }));
         (await Sform(redirected, InProject("story", "edit", key)))
             .ShouldExitWith(CliExit.InteractionNeeded)
@@ -192,10 +203,12 @@ public sealed class AnnotationEditorTests : CliTest
             .ShouldContain(hint, SformStream.StdErr);
         await Assert.That(editor.ReadLog(redirected).Count).IsEqualTo(0);
 
+        await Step(2, "Run sform story get");
         (await Sform(InProject("story", "get", key)))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"The annotation '{key}' has not been found.");
 
+        await Step(3, "Run sform story edit against a closed port of the loopback");
         var offline = editor.With(
             EditorChange.Merge(new JsonObject { ["Title"] = CliData.Value() }),
             new SformRunOptions { BaseUrl = $"http://127.0.0.1:{ClosedPort()}/api", Label = "against a closed port" });
@@ -225,6 +238,7 @@ public sealed class AnnotationEditorTests : CliTest
         var label = CliData.LabelName();
         var editor = await UseEditorAsync();
 
+        await Step(1, "Run sform story edit of a missing key, the editor leaves the file as it is");
         var unchanged = editor.With(EditorChange.None);
         await using (var terminal = await StartSformInTerminal(unchanged, InProject("story", "edit", key)))
         {
@@ -238,10 +252,13 @@ public sealed class AnnotationEditorTests : CliTest
         await Assert.That(empty["Title"]).IsNull();
         await Assert.That(Strings(empty["Labels"]).Count).IsEqualTo(0);
         await Assert.That(Names(empty["Values"]).Count).IsEqualTo(0);
+
+        await Step(2, "Run sform story get");
         (await Sform(InProject("story", "get", key)))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"The annotation '{key}' has not been found.");
 
+        await Step(3, "Run sform story edit, the editor sets a title and a label, and answer Yes");
         var created = editor.With(EditorChange.Merge(new JsonObject { ["Title"] = title, ["Labels"] = new JsonArray(label) }));
         await using (var terminal = await StartSformInTerminal(created, InProject("story", "edit", key)))
         {
@@ -252,6 +269,7 @@ public sealed class AnnotationEditorTests : CliTest
             (await terminal.WaitForExitAsync()).ShouldSucceed();
         }
 
+        await Step(4, "Run sform story get and sform story history --json");
         var annotation = (await Sform(InProject("story", "get", key))).ShouldSucceed().JsonNode();
         await Assert.That(annotation["Title"]?.GetValue<string>()).IsEqualTo(title);
         await Assert.That(Strings(annotation["Labels"])).IsEquivalentTo(new[] { label });
@@ -286,6 +304,7 @@ public sealed class AnnotationEditorTests : CliTest
         await Sform(InProject("story", "delete", key)).ShouldSucceed();
         var editor = await UseEditorAsync();
 
+        await Step(1, "Run sform story edit of the deleted annotation and choose Cancel");
         var cancelled = editor.With(EditorChange.Merge(new JsonObject { ["Title"] = edited }));
         await using (var terminal = await StartSformInTerminal(cancelled, InProject("story", "edit", key)))
         {
@@ -302,6 +321,7 @@ public sealed class AnnotationEditorTests : CliTest
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"The annotation '{key}' is deleted");
 
+        await Step(2, "Run sform story edit, choose Restore and edit, change the title, and answer Yes");
         var restored = editor.With(EditorChange.Merge(new JsonObject { ["Title"] = edited }));
         await using (var terminal = await StartSformInTerminal(restored, InProject("story", "edit", key)))
         {
@@ -322,6 +342,7 @@ public sealed class AnnotationEditorTests : CliTest
         await Assert.That(actions).Contains("Deleted");
         await Assert.That(actions).Contains("Restored");
 
+        await Step(3, "Run sform story delete, then sform story edit, choose Create new, set a title, and answer Yes");
         await Sform(InProject("story", "delete", key)).ShouldSucceed();
         var recreated = editor.With(EditorChange.Merge(new JsonObject { ["Title"] = recreatedTitle }));
         await using (var terminal = await StartSformInTerminal(recreated, InProject("story", "edit", key)))
@@ -368,6 +389,7 @@ public sealed class AnnotationEditorTests : CliTest
         var temporary = TemporaryFolder();
         var editor = await UseEditorAsync();
         var options = editor.With(EditorChange.Merge(new JsonObject { ["Title"] = title }), InTemporaryFolder(temporary));
+        await Step(1, "Run sform story edit, let another Editor change the annotation, then answer Yes");
         await using (var terminal = await StartSformInTerminal(options, InProject("story", "edit", key)))
         {
             await terminal.ExpectAsync(SaveQuestion);
@@ -380,11 +402,13 @@ public sealed class AnnotationEditorTests : CliTest
             (await terminal.WaitForExitAsync()).ShouldExitWith(CliExit.WrongInput);
         }
 
+        await Step(2, "Run sform story get");
         var current = (await Sform(InProject("story", "get", key))).ShouldSucceed().JsonNode();
         await Assert.That(current["Title"]).IsNull();
         await Assert.That(current["Values"]?["a"]?.GetValue<double>()).IsEqualTo(1d);
         await Assert.That(current["Values"]?["b"]?.GetValue<double>()).IsEqualTo(2d);
 
+        await Step(3, "Read the kept file, then run sform story set -i with it --replace");
         var file = KeptEdit(temporary, key);
         var document = JsonNode.Parse(await FileSystem.File.ReadAllTextAsync(file))!;
         await Assert.That(document["Title"]?.GetValue<string>()).IsEqualTo(title);
@@ -416,6 +440,7 @@ public sealed class AnnotationEditorTests : CliTest
         var editor = await UseEditorAsync();
         var options = editor.With(EditorChange.Merge(new JsonObject { ["Title"] = title }), InTemporaryFolder(temporary));
 
+        await Step(1, "Run sform story edit as a Reader, set a title, and answer Yes");
         await using (var terminal = await StartSformInTerminal(options, InProject("story", "edit", key)))
         {
             await terminal.ExpectAsync($"Annotation '{key}' does not exist yet, creating new.");
@@ -425,6 +450,7 @@ public sealed class AnnotationEditorTests : CliTest
             (await terminal.WaitForExitAsync()).ShouldExitWith(CliExit.Unauthorized);
         }
 
+        await Step(2, "Read the kept file, then run sform story get");
         var file = KeptEdit(temporary, key);
         var document = JsonNode.Parse(await FileSystem.File.ReadAllTextAsync(file))!;
         await Assert.That(document["Title"]?.GetValue<string>()).IsEqualTo(title);

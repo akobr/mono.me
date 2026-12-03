@@ -28,20 +28,24 @@ public sealed class AccountSetTests : CliTest
         await Assert.That(Home.HasDefaultProject).IsFalse();
         var view = CliData.ViewName();
 
+        await Step(1, "Run sform account set -p with the project and -v with a view");
         (await Sform("account", "set", "-p", ProjectKey, "-v", view))
             .ShouldSucceed()
             .ShouldContain($"Default project set to {ProjectKey} with view {view}.");
         await AssertDefaultAsync(view);
 
+        await Step(2, "Run sform account");
         (await Sform("account"))
             .ShouldSucceed()
             .ShouldContain($"Default project set to {ProjectKey} with {view} view.");
 
+        await Step(3, "Run sform story without -p");
         (await Sform("story"))
             .ShouldSucceed()
             .ShouldNotContain("sform account set")
             .ShouldNotContain("No default project");
 
+        await Step(4, "Run sform account set --projectKey with --viewName default");
         (await Sform("account", "set", "--projectKey", ProjectKey, "--viewName", "default"))
             .ShouldSucceed()
             .ShouldContain($"Currently the default project is set to {ProjectKey} and view is {view}.")
@@ -67,10 +71,12 @@ public sealed class AccountSetTests : CliTest
     {
         (await Sform("account", "set", "-p", ProjectKey)).ShouldSucceed();
 
+        await Step(1, "Run sform account set in a terminal");
         await using var terminal = await StartSformInTerminal("account", "set");
         await terminal.ExpectAsync($"Currently the default project is set to {ProjectKey} and view is default.");
         await terminal.ExpectAsync("Which project would you like to set as default");
         await terminal.ExpectAsync(ProjectKey);
+        await Step(2, "Pick the target project from the list");
         await terminal.SendKeyAsync(TerminalKey.Enter);
         await terminal.ExpectAsync($"Default project set to {ProjectKey} with view default.");
         (await terminal.WaitForExitAsync()).ShouldSucceed();
@@ -88,6 +94,7 @@ public sealed class AccountSetTests : CliTest
     [Covers("account set")]
     public async Task AccountSet_RedirectedWithoutProject_Fails()
     {
+        await Step(1, "Run sform account set with the input redirected");
         (await Sform(new SformRunOptions { Timeout = TimeSpan.FromSeconds(30) }, "account", "set"))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("! sform cannot ask for the default project: the input is redirected.", SformStream.StdErr)
@@ -110,11 +117,13 @@ public sealed class AccountSetTests : CliTest
         (await Sform("account", "set", "-p", ProjectKey)).ShouldSucceed();
         var before = Home.ReadText(Access.SformHome.SettingsFileName);
 
+        await Step(1, "Run sform account set -p with a key without a dot");
         (await Sform("account", "set", "-p", "only-org"))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("'only-org' is no project key; it takes <organization>.<project>.");
         await Assert.That(Home.ReadText(Access.SformHome.SettingsFileName)).IsEqualTo(before);
 
+        await Step(2, "Run sform account set -p with an unknown project");
         var generated = CliData.ProjectName();
         (await Sform("account", "set", "-p", $"{Organization}.{generated}"))
             .ShouldSucceed()

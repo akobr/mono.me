@@ -26,10 +26,12 @@ public sealed class MachineLifecycleTests : MachineAccessTest
     [Covers("account agent")]
     public async Task Machines_List_ShowsKindAndScopes()
     {
+        await Step(1, "Create a machine in the project");
         var machine = await CreateMachineAsync("-r");
 
         foreach (var command in new[] { "machine", "agent" })
         {
+            await Step(command == "machine" ? 2 : 3, $"Run sform account {command}");
             var list = (await Sform(InProject("account", command))).ShouldSucceed().ShouldContain("Machine accesses");
             var row = LineWith(list, machine.Id);
             await Assert.That(row).Contains("ApiKey");
@@ -49,6 +51,7 @@ public sealed class MachineLifecycleTests : MachineAccessTest
     {
         foreach (var command in new[] { "machine", "agent" })
         {
+            await Step(command == "machine" ? 1 : 2, $"Run sform account {command} as a Reader");
             (await Sform(InProject("account", command)))
                 .ShouldExitWith(CliExit.Unauthorized)
                 .ShouldContain($"No Contributor access to '{ProjectKey}'.")
@@ -72,6 +75,7 @@ public sealed class MachineLifecycleTests : MachineAccessTest
         var key = CliData.ResponsibilityKey();
         (await Sform(InProject("story", "set", key))).ShouldSucceed();
 
+        await Step(1, "Run machine create -r");
         var machine = await CreateMachineAsync("-r");
 
         await Assert.That(machine.CredentialKind).IsEqualTo("ApiKey");
@@ -83,12 +87,14 @@ public sealed class MachineLifecycleTests : MachineAccessTest
             .ShouldContain($"STORYTELLER_ENDPOINT={Target.BaseUrl}")
             .ShouldContain("STORYTELLER_API_KEY=<access key above>");
 
+        await Step(2, "Run sform account with the key");
         var asMachine = AsMachine(machine.ApiKeyCredentials);
         (await Sform(asMachine, "account"))
             .ShouldSucceed()
             .ShouldContain($"Signed in as machine {machine.Id} with an API key")
             .ShouldContain($"Project {ProjectKey} with {View} view.");
 
+        await Step(3, "Read with story get as the machine");
         var read = (await Sform(asMachine, "story", "get", key)).ShouldSucceed();
         await Assert.That(read.JsonNode()["AnnotationKey"]!.GetValue<string>()).IsEqualTo(key);
     }
@@ -108,8 +114,14 @@ public sealed class MachineLifecycleTests : MachineAccessTest
         var value = 0L;
         foreach (var option in new[] { "-w", "--write" })
         {
+            await Step(option == "-w" ? 1 : 2, option == "-w" ? "Run machine create -w and write as the machine" : "Run machine create --write");
             var machine = await CreateMachineAsync(option);
             await ShouldHaveScopesAsync(machine.Scopes, WriteScopes);
+
+            if (option == "--write")
+            {
+                await Step(3, "Run config set -x as the machine");
+            }
 
             value++;
             var saved = (await Sform(AsMachine(InView(machine.SignInCredentials)), "story", "config", "set", key, "-x", $"a={value}")).ShouldSucceed().JsonNode();
@@ -127,10 +139,12 @@ public sealed class MachineLifecycleTests : MachineAccessTest
     [Covers("account machine create", "--read-only")]
     public async Task Machine_ReadOnly_WriteRefused()
     {
+        await Step(1, "Run machine create --read-only");
         var machine = await CreateMachineAsync("--read-only");
         await Assert.That(machine.Scopes.Select(NormalizeScope).Any(scope => scope.EndsWith("write", StringComparison.Ordinal))).IsFalse();
 
         var key = CliData.ResponsibilityKey();
+        await Step(2, "Run story set of a new responsibility as the machine");
         (await Sform(AsMachine(InView(machine.SignInCredentials)), "story", "set", key))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain("This operation needs the scope Annotation.Write, which the machine was not created with.")
@@ -161,12 +175,24 @@ public sealed class MachineLifecycleTests : MachineAccessTest
 
         foreach (var option in new[] { "-a", "--annotation" })
         {
+            var last = option == "--annotation";
+            await Step(last ? 2 : 1, last ? "Run machine create -w --annotation" : "Run machine create -w -a and read as the machine");
             var machine = await CreateMachineAsync("-w", option, key);
             await Assert.That(machine.Result.JsonNode()["AnnotationKey"]?.GetValue<string>()).IsEqualTo(key);
 
             var asMachine = AsMachine(InView(machine.SignInCredentials));
+            if (last)
+            {
+                await Step(3, "Run story get of the unit as the machine");
+            }
+
             var read = (await Sform(asMachine, "story", "get", unit)).ShouldSucceed();
             await Assert.That(read.JsonNode()["AnnotationKey"]!.GetValue<string>()).IsEqualTo(unit);
+
+            if (last)
+            {
+                await Step(4, "Run story get of another responsibility as the machine");
+            }
 
             (await Sform(asMachine, "story", "get", other)).ShouldExitWith(CliExit.Unauthorized);
         }
@@ -184,12 +210,15 @@ public sealed class MachineLifecycleTests : MachineAccessTest
     [Covers("account machine create", "--scope", "--scope=AnnotationRead", "--scope=AnnotationWrite", "--scope=ConfigurationRead", "--scope=ConfigurationWrite", "--scope=SecretsRead", "--scope=SecretsWrite")]
     public async Task Machine_ScopeSyntaxes_Accepted()
     {
+        await Step(1, "Run machine create with --scope in every syntax");
         var all = await CreateMachineAsync("--scope", "AnnotationRead,annotation-write", "--scope", "Configuration.Read", "--scope", "configuration-write", "--scope", "SecretsRead", "--scope", "Secrets.Write");
         await ShouldHoldRequestedScopesAsync(all, "AnnotationRead", "AnnotationWrite", "ConfigurationRead", "ConfigurationWrite", "SecretsRead", "SecretsWrite");
 
+        await Step(2, "Run machine create --scope secrets-read,configuration-read");
         var reads = await CreateMachineAsync("--scope", "secrets-read,configuration-read");
         await ShouldHoldRequestedScopesAsync(reads, "SecretsRead", "ConfigurationRead");
 
+        await Step(3, "Run machine create --scope Superuser");
         var unknown = (await RunCreatingMachineAsync(ProjectKey, InProject("account", "machine", "create", "--scope", "Superuser")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"Unknown machine scope 'Superuser'. Use {AllScopeNames}.");
@@ -206,6 +235,7 @@ public sealed class MachineLifecycleTests : MachineAccessTest
     [Covers("account machine create", "--scope")]
     public async Task Machine_SecretsScopeAsContributor_Refused()
     {
+        await Step(1, "Run machine create --scope SecretsRead as a Contributor");
         var refused = (await RunCreatingMachineAsync(ProjectKey, InProject("account", "machine", "create", "--scope", "SecretsRead")))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain($"No ContributorWithSecrets access to '{ProjectKey}'.")
@@ -225,12 +255,15 @@ public sealed class MachineLifecycleTests : MachineAccessTest
     [Covers("account machine create", "-m", "--manage", "--manage=ConfigurationTransfer", "--manage=SchemaWrite", "--manage=TemplateWrite", "--manage=AnnotationManage", "--manage=KeyValueManage", "--scope=ConfigurationTransfer", "--scope=SchemaWrite", "--scope=TemplateWrite", "--scope=AnnotationManage", "--scope=KeyValueManage")]
     public async Task Machine_ManagementScopes_Granted()
     {
+        await Step(1, "Run machine create -w -m and --manage with the five management scopes");
         var managed = await CreateMachineAsync("-w", "-m", "ConfigurationTransfer,SchemaWrite", "-m", "TemplateWrite", "--manage", "AnnotationManage", "--manage", "KeyValueManage");
         await ShouldHaveScopesAsync(managed.Scopes, [.. WriteScopes, .. ManagementScopes]);
 
+        await Step(2, "Run machine create -w --scope with the five management scopes");
         var scoped = await CreateMachineAsync("-w", "--scope", "ConfigurationTransfer,SchemaWrite,TemplateWrite,AnnotationManage,KeyValueManage");
         await ShouldHaveScopesAsync(scoped.Scopes, [.. WriteScopes, .. ManagementScopes]);
 
+        await Step(3, "Run machine create -m SecretsRead");
         var runtime = (await RunCreatingMachineAsync(ProjectKey, InProject("account", "machine", "create", "-m", "SecretsRead")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("Secrets.Read is not a management scope; give it with --scope. --manage takes ConfigurationTransfer, SchemaWrite, TemplateWrite, AnnotationManage or KeyValueManage.");
@@ -251,6 +284,7 @@ public sealed class MachineLifecycleTests : MachineAccessTest
         await CreateDisposableProjectAsync();
         var second = await AsGrantedUserAsync(PlatformRoles.ContributorWithSecrets);
 
+        await Step(1, "Run machine create -m SchemaWrite as the second user");
         (await RunCreatingMachineAsync(ProjectKey, second, new SformRunOptions(), InProject("account", "machine", "create", "-m", "SchemaWrite")))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain($"No Administrator access to '{ProjectKey}'.")
@@ -271,6 +305,7 @@ public sealed class MachineLifecycleTests : MachineAccessTest
     [Covers("account machine set")]
     public async Task Machine_SetAlias_Creates()
     {
+        await Step(1, "Run machine set -r");
         var created = (await RunCreatingMachineAsync(ProjectKey, InProject("account", "machine", "set", "-r")))
             .ShouldSucceed()
             .ShouldContain("Make sure to copy the access key (secret), it is not stored anywhere.")
@@ -294,8 +329,10 @@ public sealed class MachineLifecycleTests : MachineAccessTest
     public async Task Machine_Reset_RotatesKey()
     {
         var key = await CreateAnnotationAsync();
+        await Step(1, "Create a machine");
         var machine = await CreateMachineAsync("-r");
 
+        await Step(2, "Run machine reset");
         var reset = (await Sform(InProject("account", "machine", "reset", machine.Id)))
             .ShouldSucceed()
             .ShouldContain("Make sure to copy the access key (secret), it is not stored anywhere.");
@@ -305,8 +342,10 @@ public sealed class MachineLifecycleTests : MachineAccessTest
         AddSecret(newKey);
         await Assert.That(newKey).IsNotEqualTo(machine.AccessKey);
 
+        await Step(3, "Read with story get with the old key");
         (await Sform(AsMachine(machine.ApiKeyCredentials), "story", "get", key)).ShouldExitWith(CliExit.Unauthorized);
 
+        await Step(4, "Read with story get with the new key");
         var endpoint = Target.BaseUrl ?? throw new InvalidOperationException("Target:BaseUrl is not configured.");
         (await Sform(AsMachine(MachineCredentials.ForApiKey(newKey, endpoint, ProjectKey, View)), "story", "get", key)).ShouldSucceed();
     }
@@ -323,21 +362,26 @@ public sealed class MachineLifecycleTests : MachineAccessTest
     public async Task Machine_Delete_RevokesAccess()
     {
         var key = await CreateAnnotationAsync();
+        await Step(1, "Create two machines");
         var first = await CreateMachineAsync("-r");
         var second = await CreateMachineAsync("-r");
 
+        await Step(2, "Run machine delete of the first machine");
         (await Sform(InProject("account", "machine", "delete", first.Id)))
             .ShouldSucceed()
             .ShouldContain($"The machine access {first.Id} has been deleted.");
+        await Step(3, "Run machine remove of the second machine");
         (await Sform(InProject("account", "machine", "remove", second.Id)))
             .ShouldSucceed()
             .ShouldContain($"The machine access {second.Id} has been deleted.");
 
+        await Step(4, "Run sform account machine");
         (await Sform(InProject("account", "machine")))
             .ShouldSucceed()
             .ShouldNotContain(first.Id)
             .ShouldNotContain(second.Id);
 
+        await Step(5, "Read with story get with the key of each machine");
         foreach (var machine in new[] { first, second })
         {
             (await Sform(AsMachine(machine.ApiKeyCredentials), "story", "get", key)).ShouldExitWith(CliExit.Unauthorized);
