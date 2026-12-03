@@ -445,6 +445,35 @@ var unchanged = editor.With(EditorChange.None);
 
 Mode E is not an attribute, so [the catalogue check](#the-catalogue-check) does not check it.
 
+## Record a test
+
+A recording shows what a test ran and what it checked. It is a terminal recording of the library's recording mode (docs/Libraries/Testing/UI.Automation/readme.md, "Terminal recordings"), and its files go to the Testiny case of the test in project `2SC`:
+
+- **`recording.cast`:** asciicast v2, for `asciinema play`.
+- **`recording.webm`:** the same, rendered in the local Chromium, so it plays like a recording of the admin UI.
+- **`timeline.json`, `recording.vtt`, `chapters.vtt` and `recording.srt`.**
+
+**What a test gives.**
+
+- **The commands.** Every finished run of sform (`Sform`, `StartSform`, a terminal): its command line typed after the prompt, and its lines with their real rhythm, with no pause longer than 0.8 s.
+- **The checks.** Every assertion of `SformResult` is a caption (`ShouldSucceed`: "sform succeeded (exit 0)"; `ShouldContain("x")`: "the standard output contains \"x\""; …). Another check becomes one through `Verify("the list has 3 annotations", () => …)`, which rethrows its failure.
+- **The steps.** The test's `Step(n, "…")` per step of its case, as in the admin UI tests: the captions' top line and the chapters, with the case step's expected result in the timeline. `CommandLineTests.Parse_Unknown_Fails` (GEN-CLI-02) is the first narrated test; the others follow.
+- **What is left out.** The sign-in a run needs first, and the renewal of an expired session, are not recorded; a test that signs in on purpose (`SignInAsync`) is.
+
+**Locally**, against the local API (or any target), without publishing:
+
+```bash
+UITESTS_PROFILE=dev,recording dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/*/*/CommandLineTests/Parse_Unknown_Fails"
+```
+
+The recording is in the test's artifacts folder. With `Reporting:Testiny:ApiKey` in the user secrets, the timeline has the expected results and the case's title and link. Without any target, the explicit `TerminalRecordingDemo` records the real sform (its version, its help, a mistyped command) into `RECORDING_DEMO_OUTPUT`, a look at what a recording becomes:
+
+```bash
+RECORDING_DEMO_OUTPUT=.recordings/cli-demo dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/*/*/TerminalRecordingDemo/*"
+```
+
+**Publishing** runs in CI, where the target and the pool's passwords are. The pipeline `Platform.Cli.Recordings` runs by hand: an empty filter records every test, or a filter picks some. It calls `Platform.Cli.AutomationTests` with `record`, which adds the `recording` profile and publishes each recording of a passing test to its case, named by its commit. The job summary counts the published cases. A failed run's artifact has no recordings.
+
 ## The Elementary set
 
 The PR gate set, `--treenode-filter "/**[Category=Elementary]"`, 12 cases: SGN-DEV-01 (device code sign-in), SGN-MSI-01 (machine sign-in), ACC-SET-01 (`account set`), MCH-LIF-03 (a created API key machine reads), ANN-SET-01 and ANN-SET-08 (annotation round trip, Reader refused), CFG-GET-01, CFG-GET-02 and CFG-SET-01 (configuration model, resolved, set), CFG-GHA-01 (`config export --github-env`), KV-PAR-01 and KV-SEC-01 (a public pair, a secret). They need the pool passwords, `Machines:apikey`, and a Reader who reads `Target:Project` (the Reader cases arrange their data as an Editor there).
