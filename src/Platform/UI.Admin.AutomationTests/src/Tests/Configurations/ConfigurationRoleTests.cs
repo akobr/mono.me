@@ -27,25 +27,30 @@ public sealed class ConfigurationRoleTests : PlatformTest
         var document = PlatformData.ConfigurationDocument();
 
         var configuration = new ConfigurationDetail(App, Routes);
+        await Step(1, "Open the key's configuration");
         await configuration.OpenAsync(key);
         await Expect(configuration.NoConfigurationHeading).ToBeVisibleAsync();
         await Expect(configuration.CreateEmptyButton).ToBeVisibleAsync();
         await Expect(configuration.StartFromTemplateButton).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Create empty\"");
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
         await Expect(configuration.DeleteOwnButton).ToBeVisibleAsync();
         await Expect(configuration.ReadOnlyBadge).ToHaveCountAsync(0);
 
+        await Step(3, "Replace the text with a document and press Ctrl/Cmd+S");
         await configuration.SetDocumentAsync(document);
         await configuration.SaveAsync(2);
 
+        await Step(4, "Click the tab \"Resolved\"");
         await configuration.OpenTabAsync("Resolved");
         var resolved = configuration.ResolvedView;
         await resolved.WaitForResolvedAsync();
         await Expect(resolved.SecretsAlertTitle).ToBeVisibleAsync();
         await Expect(resolved.SecretsAlertDescription).ToHaveTextAsync(ConfigurationResolved.SecretsLeftOutText);
 
+        await Step(5, "Click \"Reveal\"");
         var revealed = await resolved.RevealAsync();
         foreach (var (name, value) in JsonNode.Parse(document)!.AsObject())
         {
@@ -63,11 +68,13 @@ public sealed class ConfigurationRoleTests : PlatformTest
     public async Task Configurations_Reader_HasNoCreateActions()
     {
         var list = new ConfigurationsPage(App, Routes);
+        await Step(1, "Open Configurations");
         await list.OpenAsync();
         await Expect(list.FirstItem.Or(list.EmptyStateHeading)).ToBeVisibleAsync();
         await Expect(list.Filter).ToBeVisibleAsync();
         await Expect(list.NewConfigurationButtons).ToHaveCountAsync(0);
 
+        await Step(2, "Open the configuration of a new key");
         var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
         var configuration = new ConfigurationDetail(App, Routes);
         await configuration.OpenAsync(key);
@@ -76,11 +83,13 @@ public sealed class ConfigurationRoleTests : PlatformTest
         await Expect(configuration.CreateEmptyButton).ToHaveCountAsync(0);
         await Expect(configuration.StartFromTemplateButton).ToHaveCountAsync(0);
 
+        await Step(3, "Click the tab \"Effective\"");
         await configuration.OpenTabAsync("Effective");
         var effective = configuration.EffectiveView;
         await Expect(effective.NoConfigurationHeading).ToBeVisibleAsync();
         await Expect(effective.NothingInherited).ToBeVisibleAsync();
 
+        await Step(4, "Click the tab \"Versions\"");
         await configuration.OpenTabAsync("Versions");
         await Expect(configuration.NoHistoryHeading).ToBeVisibleAsync();
     }
@@ -96,6 +105,7 @@ public sealed class ConfigurationRoleTests : PlatformTest
     public async Task Configurations_Reader_SeesConfigurationReadOnly()
     {
         var list = new ConfigurationsPage(App, Routes);
+        await Step(1, "Open Configurations and the first configuration");
         await list.OpenAsync();
         await list.OpenItemAsync(list.FirstItem);
 
@@ -105,11 +115,14 @@ public sealed class ConfigurationRoleTests : PlatformTest
         await Expect(configuration.RevertButton).ToHaveCountAsync(0);
         await Expect(configuration.SaveButton).ToHaveCountAsync(0);
 
+        await Step(2, "Click \"JSON\"");
+
         // A schema may apply, so the configuration can open in Form mode.
         await configuration.JsonMode.ClickAsync();
         await Expect(configuration.Editor).ToBeVisibleAsync();
         await Expect(configuration.Editor).Not.ToBeEditableAsync();
 
+        await Step(3, "Click the tab \"Resolved\"");
         await configuration.OpenTabAsync("Resolved");
         var resolved = configuration.ResolvedView;
         await Expect(resolved.SecretsAlertTitle).ToBeVisibleAsync();
