@@ -232,5 +232,8 @@ public sealed class SformRunner
         {
             await attach($"sform-{number}.txt", Describe(result, timedOut, names, runOptions.Label ?? runOptions.Machine?.Name));
         }
+
+        result.Verified = options.Verified;
+        options.Finished?.Invoke(result);
     }
 }

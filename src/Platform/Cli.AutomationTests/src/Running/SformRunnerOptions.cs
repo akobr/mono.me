@@ -35,6 +35,12 @@ public sealed class SformRunnerOptions
     // Writes a text attachment of the test (TestScope.AttachTextAsync, which redacts it); null attaches nothing.
     public Func<string, string, Task>? Attach { get; init; }
 
+    // In recording mode: each finished run (after its secrets were registered), and the verifications of the results'
+    // assertions (SformResult.Verified); null records nothing.
+    public Action<SformResult>? Finished { get; init; }
+
+    public Action<string, bool, string?>? Verified { get; init; }
+
     // The test's cancellation (TUnit's), linked into every run.
     public CancellationToken CancellationToken { get; init; }
 
