@@ -37,8 +37,8 @@ jobs:
           output_location: ".vitepress/dist" # Built app content directory - optional
           ###### End of Repository/Build Configurations ######
 
-  # The logic of the recording player (public/tools/recording-player/recording-set.js) with Node's test runner: no
-  # install, test/recording-player.test.mjs.
+  # The logic of the recording player (public/tools/recording-player/recording-set.js) and of its local Testiny helper
+  # (tools/recording-player-server.mjs) with Node's test runner: no install, test/*.test.mjs.
   test_job:
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
     runs-on: ubuntu-latest

@@ -153,6 +153,22 @@ The Playwright check covered:
 - **`automation-tests.md`, "Watching":** the player between Testiny and the desktop players, including opening a local run's artifacts folder.
 - **`docs/github/workflows.md` and `CLAUDE.md`:** the docs workflow runs the player's tests.
 
+### 7. Open from Testiny (an addition after the review)
+
+The player can also find a case's recordings in Testiny and open one, without downloading the files by hand. It is not in the spec: it was asked for after the page was done.
+
+- **Why a local helper.** Testiny's API answers a browser only on its own origin: a request from any other origin gets `403` with no `Access-Control-Allow-Origin` (checked with `Origin: http://localhost:4180` and `https://42for.net`). The published page cannot call it, and a key typed into a public page would be a risk anyway. So a helper on the viewer's computer serves the page and reads Testiny for it.
+- **`docs/42for.net/tools/recording-player-server.mjs`** (Node 22 or later, no dependencies; `npm run player`). It serves `public/` on `127.0.0.1:4180` (`--port`), with the page's CSP changed from `connect-src 'none'` to `connect-src 'self'`, and four reads:
+  - `GET /testiny/status`: the projects the key sees (`project/find`);
+  - `GET /testiny/cases?project&q`: a case by its id (`12`, `TC-12`) or by words of its title (`testcase/find`, at most 50);
+  - `GET /testiny/sets?project&case`: the case's attachments by name (`blob/find`, `case-<id>-%`), grouped into sets by `case-<id>-<date>-<commit>`, newest first;
+  - `GET /testiny/raw/<id>/<blobId>?name`: a file's content (`blob/raw`).
+- **The key** comes from `TESTINY_API_KEY`, or else from `Reporting:Testiny:ApiKey` in the user secrets of the admin UI's automation tests (`dotnet user-secrets list`; `--secrets-project` names another project). It stays in the helper.
+- **Its guards.** It listens on `127.0.0.1` only, answers only `GET`, and refuses a `Host` other than `localhost` or `127.0.0.1` on its port (a DNS rebinding). Its routes only read.
+- **The page.** On `localhost` or `127.0.0.1` it asks `/testiny/status`; when the helper answers, the empty view shows the panel "Open from Testiny" (a project, a search, the cases, the case's sets) and the bar a button that returns to it. Opening a set downloads its files through the helper and hands them to the same code as a drop. On the docs site the panel stays hidden and the page connects nowhere, as before.
+- **Testing.** `docs/42for.net/test/recording-player-server.test.mjs` (4 tests: the sets, the `Host` check, the CSP, the case id); `node --test test/` passes 19. In a browser, against Testiny's project `2SP`: TC-181 found by its id, its two sets listed, the newest opened with its title, case link, commit, pull request and five steps.
+- **Docs.** The library's readme and `automation-tests.md` ("Watching").
+
 ## Findings for Later
 
 - **The phone recordings' frame.** A `[PhoneOnly]` recording is a 1280 × 800 frame with the 412 × 839 page at its left: the screencast's size (`Recording:Width`, `Height`) does not follow a portrait viewport. The player shows it as it is. The recorder could size the frame by the viewport's aspect.
