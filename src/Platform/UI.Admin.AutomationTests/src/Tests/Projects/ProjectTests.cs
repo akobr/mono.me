@@ -24,11 +24,18 @@ public sealed partial class ProjectTests : PlatformTest
         var created = Routes with { Project = project, View = AppRoutes.DefaultView };
 
         var overview = new OrganizationOverview(App, Routes);
+
+        await Step(1, "Open the overview of the organization");
         await overview.OpenAsync();
+
+        await Step(2, "Click \"New project\", fill \"Project\" and \"Description\", click \"Create project\"");
         await overview.CreateProjectAsync(project, description);
         await Expect(App.Toast($"Project {project} created")).ToBeVisibleAsync();
+
+        await Step(3, "Check the page the app opened");
         await App.ExpectAtAsync(created.Annotations);
 
+        await Step(4, "Open \"Settings\" in the navigation");
         await App.NavigateAsync("Settings");
         await App.ExpectAtAsync(created.Settings());
         var settings = new ProjectSettingsPage(App, created);
@@ -49,27 +56,35 @@ public sealed partial class ProjectTests : PlatformTest
         var project = PlatformData.ProjectKey();
 
         var overview = new OrganizationOverview(App, Routes);
+
+        await Step(1, "Open the overview of the organization and click \"New project\"");
         await overview.OpenAsync();
         await overview.OpenNewProjectAsync();
         await Expect(overview.NewProjectMessage($"The project is created in {Routes.Organization}; you become its owner.")).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Create project\" with the fields empty");
         await overview.CreateProjectButton.ClickAsync();
         await Expect(overview.ProjectName).ToHaveAccessibleDescriptionAsync("Enter a project name.");
         await Expect(overview.NewProjectDialog).ToBeVisibleAsync();
 
+        await Step(3, "Fill \"Project\" with \"Bad_Name\" and click \"Create project\"");
         await overview.ProjectName.FillAsync("Bad_Name");
         await overview.CreateProjectButton.ClickAsync();
         await Expect(overview.ProjectName).ToHaveAccessibleDescriptionAsync(NameRules.PatternMessage);
 
+        await Step(4, "Fill \"Project\" with \"settings\" and click \"Create project\"");
         await overview.ProjectName.FillAsync("settings");
         await overview.CreateProjectButton.ClickAsync();
         await Expect(overview.ProjectName).ToHaveAccessibleDescriptionAsync("This project name is reserved.");
 
+        await Step(5, "Fill a new project and a description of 501 characters; click \"Create project\"");
         await overview.ProjectName.FillAsync(project);
         await overview.ProjectDescription.FillAsync(PlatformData.Text(501));
         await overview.CreateProjectButton.ClickAsync();
         await Expect(overview.ProjectDescription).ToHaveAccessibleDescriptionAsync("At most 500 characters.");
         await Expect(overview.NewProjectMessage("This project name is reserved.")).ToHaveCountAsync(0);
+
+        await Step(6, "Fill the target project, clear the description; click \"Create project\"");
 
         // The target's project exists: the API answers 409, which the form shows under Project; nothing is created, so
         // no toast follows and the page stays on the overview.
@@ -81,6 +96,7 @@ public sealed partial class ProjectTests : PlatformTest
         await Expect(overview.NewProjectDialog).ToBeVisibleAsync();
         await App.ExpectAtAsync(Routes.OrganizationOverview);
 
+        await Step(7, "Click \"Cancel\"");
         await overview.NewProjectCancelButton.ClickAsync();
         await Expect(overview.NewProjectDialog).ToBeHiddenAsync();
         await App.ExpectAtAsync(Routes.OrganizationOverview);
@@ -99,22 +115,29 @@ public sealed partial class ProjectTests : PlatformTest
     public async Task Project_CreateWithoutOrganizationRole_IsDisabled()
     {
         var organizations = new OrganizationsPage(App, Routes);
+
+        await Step(1, "Open Organizations");
         await organizations.OpenAsync();
         await Expect(organizations.Organization(Routes.Organization)).ToBeVisibleAsync();
         await Expect(organizations.OrganizationRoleBadge(Routes.Organization, "Project member")).ToBeVisibleAsync();
         await Expect(organizations.Project(Routes.Organization, Routes.Project)).ToHaveAccessibleNameAsync(new Regex($@"^{Regex.Escape(Routes.Project)}\s*Reader$"));
 
+        await Step(2, "Click the organization's link");
         await organizations.Organization(Routes.Organization).ClickAsync();
         await App.ExpectAtAsync(Routes.OrganizationOverview);
         var overview = new OrganizationOverview(App, Routes);
         await Expect(overview.Heading).ToBeVisibleAsync();
         await Expect(overview.HeadingBadge("Member of some projects")).ToBeVisibleAsync();
 
+        await Step(3, "Check \"Projects\"");
         await Expect(overview.ProjectLink(Routes.Project)).ToBeVisibleAsync();
         await Expect(overview.ProjectCardRoleBadge(Routes.Project, "Reader")).ToBeVisibleAsync();
         await Expect(overview.ProjectCardKey(Routes.Project)).ToBeVisibleAsync();
 
+        await Step(4, "Check below the projects");
         await Expect(overview.NoOrganizationRoleNote).ToBeVisibleAsync();
+
+        await Step(5, "Check \"New project\" in the navbar");
 
         // Not hovered: a disabled button does not dispatch pointer events in every engine, so its tooltip "Requires the
         // Owner role" is left out.
