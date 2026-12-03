@@ -295,7 +295,8 @@ The check `Platform.UI.Admin.Recordings-check` warns on a pull request about a c
 
 **Watching.**
 
-- **In Testiny:** the case's attachments: the video, `.vtt`, `.chapters.vtt`, `.srt` and `.timeline.json` of each set.
+- **In Testiny:** the case's attachments: the video, `.vtt`, `.chapters.vtt`, `.srt` and `.timeline.json` of each set. The newest set is the reference.
+- **In the recording player:** download the `.webm`, `.vtt` and `.timeline.json` of one set and drop them on [42for.net/tools/recording-player](https://42for.net/tools/recording-player/). It plays the video with its captions next to the case's steps, each with its expected result and the verifications the test made, and follows the video. The files stay in the browser. It also opens a local run: drop the run's artifacts folder (`.recordings/<time>/artifacts`) and choose a test.
 - **On a desktop:** download the video and the `.srt` (or `.vtt`) of one set into one folder. VLC and mpv load the captions by the shared base name.
 
 ## Narrate a test
