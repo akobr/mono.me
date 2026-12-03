@@ -139,7 +139,7 @@ The Playwright check covered:
 
 - **Testing.** `Recording_WithoutChapterCards_ShowsNoCard_AndDoesNotHoldBetweenSteps` checks this with a step hold of a minute on a fake clock.
 - **The recording script** passes every `UITESTS_*` variable of its caller to the test container, unless it sets that variable itself. So `UITESTS_Recording__ChapterCards=false` works for one run.
-- **The default** stays on: whether the references use cards is the profile's decision (`testsettings.recording.json`).
+- **The default** of the library stays on. The admin UI's `recording` profile turns the cards off (`"ChapterCards": false` in `testsettings.recording.json`), chosen after comparing TC-2 both ways. Its size estimate for all the cases drops from about 1.1 GB to about 0.4 GB.
 
 ### 5. Tests and CI
 
