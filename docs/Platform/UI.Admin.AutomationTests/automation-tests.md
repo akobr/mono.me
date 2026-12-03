@@ -256,6 +256,48 @@ The tests use these helpers of `PlatformTest` besides the page objects: `CreateD
 - Assert a toast (`App.Toast("<title>")`) right after its action: it closes after about 5 s and covers the bottom right while open.
 - No `Task.Delay`: Playwright's `Expect` waits up to `Execution:ExpectTimeoutMs`. A wait for the answer to a read (a loaded catalog, a history, the deleted banner, the list of deleted annotations, a template) waits up to `App.ApiTimeoutMs` (`Target:ApiTimeoutMs`), a wait for the answer to a write (a save's toast, Bulk create's result) up to `App.ApiWriteTimeoutMs` (`Target:ApiWriteTimeoutMs`), and both also end on the UI's failure (its error state with Retry, the "not saved" toast, the dialog's alert), which they throw with its text: `AnnotationsPage.WaitForCatalogAsync` and `GraphPage.WaitForCatalogAsync`, `AnnotationHistory.WaitForLoadAsync` (also `AnnotationDetail.OpenHistoryTabAsync`) and `WaitForEntryAsync`, `DeletedAnnotationBanner.WaitForAsync`, `ModelingDeletedPage.WaitForListAsync`, `ModelingTemplatePage.OpenAsync`, `ConfigurationDetail.OpenAsync` and `SetDocumentAsync` with the read timeout; `ConfigurationDetail.SaveAsync`, `CreateEmptyAsync` and `StartFromTemplateAsync` and `ModelingTemplatePage`'s saves with the write timeout, `BulkCreateDialog.CreateAsync` with twice the write timeout.
 
+## Record a test
+
+`scripts/Record-Tests.ps1` (PowerShell 7) records narrated tests as videos with captions and publishes them to their Testiny cases. In order, it:
+
+1. **Checks before publishing:**
+   - a clean working tree;
+   - a pushed commit, because a published recording names its commit;
+   - the Testiny key: `Reporting:Testiny:ApiKey` of the user secrets, or `UITESTS_Reporting__Testiny__ApiKey`.
+2. **Selects the tests** (`RecordingSelector`). By default it takes:
+   - the tests the work since the merge base with `origin/main` changed, committed or not;
+   - the tests that use the name of a changed page-object member.
+
+   `-Selection All`, `Cases -Cases 2,18` or `Area -Area Annotations` select from the source as it is. More than 25 tests need `-Force`.
+3. **Builds the tests for Linux.** In Playwright's node image it builds the admin UI's e2e mock build of the working tree and serves it. It records the tests in Playwright's .NET image, which shares that container's network, so the UI is on `127.0.0.1:4174`. Every recording therefore comes from the same Linux Chromium and fonts, on any machine. It uses the profile `mock,recording`, and `mock,mobile,recording` for the `[PhoneOnly]` tests. Every case runs on the mock.
+4. **Publishes and reports.** Each recording of a test that passed goes to its Testiny case. The script prints a Markdown table of the cases for the pull request's description, and exits non-zero when a selected test did not pass or a recording was not published.
+
+Its run folder is `.recordings/<time>/`, ignored by git: the selection, the artifacts with the videos, the results and `report.md`. It needs Docker.
+
+```bash
+pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Preview            # record, do not publish
+pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1                     # record and publish the changed tests
+pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Selection Cases -Cases 2
+```
+
+`-NoContainer` runs on this machine against a mock UI on `127.0.0.1:4174`, as a preview only. `-InImage` is for a run that is already in the Playwright image, the pipeline's.
+
+**The routine of a pull request.** When a pull request adds or changes an automated test, or a page object that tests use:
+
+1. Narrate the test (see "Narrate a test").
+2. Commit and push after the last change to the tests.
+3. Run the script.
+4. Put its table in the pull request's description.
+
+The check `Platform.UI.Admin.Recordings-check` warns on a pull request about a changed test whose newest recording on its case is of an older source, or that has none.
+
+**The full refresh.** After a visual change of the UI that no test change triggered, run the pipeline `Platform.UI.Admin.Recordings` by hand from `main` with `selection` `all` (about 1.1 GB for all the cases; Testiny keeps the older sets).
+
+**Watching.**
+
+- **In Testiny:** the case's attachments: the video, `.vtt`, `.chapters.vtt`, `.srt` and `.timeline.json` of each set.
+- **On a desktop:** download the video and the `.srt` (or `.vtt`) of one set into one folder. VLC and mpv load the captions by the shared base name.
+
 ## Narrate a test
 
 **What narration is.** A test starts each step of its Testiny case with one line, `await Step(n, "<the step's action>");`, in the case's order. The steps then:
