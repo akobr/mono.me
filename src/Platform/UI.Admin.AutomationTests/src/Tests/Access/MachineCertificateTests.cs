@@ -31,6 +31,7 @@ public sealed partial class MachineCertificateTests : PlatformTest
     public async Task Certificates_CertificateMachine_DownloadsPfx()
     {
         var project = await CreateDisposableProjectAsync();
+        await Step(1, "Enable \"Certificate\" in the project's Settings and click \"Save machine policy\"");
         var settings = new ProjectSettingsPage(App, project);
         await settings.OpenAsync();
         await settings.EnableCredentialKindAsync("Certificate");
@@ -38,6 +39,7 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await settings.SaveMachinePolicyAsync();
         var lifetime = await settings.CertificateLifetime.InputValueAsync();
 
+        await Step(2, "Open Machines, click \"New machine\" and pick \"Certificate\"");
         var machines = new MachinesPage(App, project);
         await machines.OpenAsync();
         var create = await machines.OpenCreateDialogAsync();
@@ -45,6 +47,7 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await Expect(create.CertificateLifetime).ToHaveValueAsync(lifetime);
         await Expect(create.CredentialKindHelp).ToHaveTextAsync("A client certificate per machine (mTLS).");
 
+        await Step(3, "Click \"Create\"");
         var secret = await create.CreateAsync();
         var id = await secret.IdAsync();
         createdMachines.Add((project, id));
@@ -53,10 +56,12 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await Expect(secret.ApiKeyField).ToHaveCountAsync(0);
         await Expect(secret.DiscardHint).ToHaveTextAsync("Closing this dialog discards them; to replace the certificate, create a new machine.");
 
+        await Step(4, "Click \"Download .pfx\"");
         var pfx = await DownloadAsync(() => secret.DownloadPfxButton.ClickAsync(), 30_000);
         await Assert.That(pfx.SuggestedFilename).IsEqualTo($"{id}.pfx");
         await Assert.That(pfx.Content.Length).IsGreaterThan(0);
 
+        await Step(5, "Tick \"I have stored these credentials\" and click \"Done\"");
         await secret.AcknowledgeAsync();
         await Expect(machines.MachineCell(id, "Credentials")).ToHaveTextAsync("Certificate");
         await Expect(machines.CertificateThumbprint(id)).ToHaveTextAsync(ThumbprintStart());
@@ -64,6 +69,7 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await Expect(machines.DeleteButton(id)).ToBeVisibleAsync();
         await Expect(machines.ResetButton(id)).ToHaveCountAsync(0);
 
+        await Step(6, "Click the machine's id link");
         var detail = await machines.OpenMachineAsync(id);
         await Expect(detail.Value("Certificate lifetime")).ToHaveTextAsync($"{lifetime.Replace(",", string.Empty, StringComparison.Ordinal)} days");
         await Expect(detail.Value("Certificate expires")).ToBeVisibleAsync();
@@ -81,8 +87,10 @@ public sealed partial class MachineCertificateTests : PlatformTest
     public async Task Certificates_SharedCertificateMachine_ResetsApiKeyOnly()
     {
         var project = await CreateDisposableProjectAsync();
+        await Step(1, "Enable \"CertificateAndApiKey\" in the project's Settings and click \"Save machine policy\"");
         await new ProjectSettingsPage(App, project).SaveMachinePolicyWithKindAsync("CertificateAndApiKey");
 
+        await Step(2, "Open Machines, click \"New machine\" and pick \"CertificateAndApiKey\"");
         var machines = new MachinesPage(App, project);
         await machines.OpenAsync();
         var create = await machines.OpenCreateDialogAsync();
@@ -91,27 +99,32 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await Expect(create.UseSharedCertificate).Not.ToBeCheckedAsync();
         await Expect(create.Root.GetByText("A certificate is issued for this machine.", new() { Exact = true })).ToBeVisibleAsync();
 
+        await Step(3, "Check \"Use a shared certificate of the project\"");
         await create.UseSharedCertificate.CheckAsync();
         await Expect(create.CertificateLifetime).ToBeHiddenAsync();
         await Expect(create.Root.GetByText("No certificate is issued for this machine: it signs in with a shared certificate of the project and its API key.", new() { Exact = true })).ToBeVisibleAsync();
 
+        await Step(4, "Click \"Create\"");
         var secret = await create.CreateAsync();
         var id = await secret.IdAsync();
         createdMachines.Add((project, id));
         await Expect(secret.SharedCertificateAlert).ToBeVisibleAsync();
         await Expect(secret.DownloadPfxButton).ToHaveCountAsync(0);
         var key = await secret.ApiKeyAsync();
+        await Step(5, "Tick \"I have stored these credentials\" and click \"Done\"");
         await secret.AcknowledgeAsync();
         await Expect(machines.MachineCell(id, "Credentials")).ToHaveTextAsync("Certificate and API key");
         await Expect(machines.CertificateBadge(id)).ToHaveTextAsync("shared");
         await Expect(machines.ResetButton(id)).ToBeVisibleAsync();
 
+        await Step(6, "Click \"Reset\", then \"Reset credentials\"");
         await machines.ResetButton(id).ClickAsync();
         await machines.ResetDialog(id).ConfirmAsync("Reset credentials");
         var renewed = new OneTimeSecretDialog(App, OneTimeSecretDialog.ResetTitle);
         await Expect(renewed.Root).ToBeVisibleAsync();
         await Assert.That(await renewed.ApiKeyAsync()).IsNotEqualTo(key);
         await Expect(renewed.DiscardHint).ToHaveTextAsync("Closing this dialog discards them; a reset issues a new API key, and the certificate stays valid.");
+        await Step(7, "Click \"Done\" and open the machine's detail");
         await renewed.AcknowledgeAsync();
 
         var detail = await machines.OpenMachineAsync(id);
@@ -133,6 +146,7 @@ public sealed partial class MachineCertificateTests : PlatformTest
         var project = await CreateDisposableProjectAsync();
         var label = PlatformData.SharedCertificateLabel();
 
+        await Step(1, "Open the project's Machines");
         var machines = new MachinesPage(App, project);
         await machines.OpenAsync();
         await Expect(machines.NoMachineAccess).ToBeVisibleAsync();
@@ -141,8 +155,10 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await Expect(certificates.NoSharedCertificates).ToBeVisibleAsync();
         await Expect(certificates.IssueButton).ToBeDisabledAsync();
 
+        await Step(2, "Enable \"CertificateAndApiKey\" in the project's Settings and click \"Save machine policy\"");
         await new ProjectSettingsPage(App, project).SaveMachinePolicyWithKindAsync("CertificateAndApiKey");
 
+        await Step(3, "Open Machines again and click \"Issue certificate\"");
         await machines.OpenAsync();
         await certificates.WaitForCertificatesAsync();
         await Expect(certificates.IssueButton).ToBeEnabledAsync();
@@ -152,6 +168,7 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await Expect(issue.Label).ToBeEmptyAsync();
         await Expect(issue.IssueButton).ToBeDisabledAsync();
 
+        await Step(4, "Type the label, set \"Lifetime (days)\" to 30 and click \"Issue\"");
         await issue.Label.FillAsync(label);
         await issue.Lifetime.FillAsync("30");
         await Expect(issue.Lifetime).ToHaveValueAsync("30");
@@ -162,16 +179,19 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await Expect(secret.CertificatePasswordField).ToBeVisibleAsync();
         await Expect(secret.DiscardHint).ToHaveTextAsync("Closing this dialog discards them; to replace the certificate, issue another one.");
 
+        await Step(5, "Click \"Download .pfx\"");
         var pfx = await DownloadAsync(() => secret.DownloadPfxButton.ClickAsync(), 30_000);
         await Assert.That(pfx.SuggestedFilename).IsEqualTo($"{label}.pfx");
         await Assert.That(pfx.Content.Length).IsGreaterThan(0);
 
+        await Step(6, "Tick \"I have stored these credentials\" and click \"Done\"");
         await secret.AcknowledgeAsync();
         await Expect(certificates.CertificateRow(label)).ToBeVisibleAsync();
         await Expect(certificates.CertificateCell(label, "Thumbprint")).ToHaveTextAsync($"{thumbprint[..16]}…");
         await Expect(certificates.CertificateCell(label, "Status")).ToHaveTextAsync(ExpiresIn29Or30Days());
         await Expect(certificates.RevokeButton(label)).ToBeVisibleAsync();
 
+        await Step(7, "Click \"Revoke\"");
         var revoke = certificates.RevokeDialog(label);
         await certificates.RevokeButton(label).ClickAsync();
         await revoke.ExpectOpenAsync();
@@ -179,6 +199,7 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await Expect(revoke.Button("Revoke")).ToBeDisabledAsync();
         await Assert.That(await revoke.ConfirmationTextAsync()).IsEqualTo(thumbprint[..8]);
 
+        await Step(8, "Type the first 8 thumbprint characters and click \"Revoke\"");
         await revoke.TypeConfirmationAsync(thumbprint[..8]);
         await revoke.ConfirmAsync("Revoke");
         await Expect(App.Toast("Certificate revoked")).ToBeVisibleAsync();
