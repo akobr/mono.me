@@ -27,6 +27,7 @@ public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
     public async Task MachinePolicy_ChangeKindsAndLifetime_IsKept()
     {
         var project = await CreateDisposableProjectAsync();
+        await Step(1, "Open the new project's Settings");
         var settings = new ProjectSettingsPage(App, project);
         await settings.OpenAsync();
         await Expect(settings.SaveMachinePolicyButton).ToBeVisibleAsync();
@@ -34,18 +35,23 @@ public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
         await Expect(settings.DefaultCredentialKind).ToHaveTextAsync("ApiKey");
         await Expect(settings.CertificateLifetime).ToHaveCountAsync(0);
 
+        await Step(2, "Check \"Certificate\"");
         await settings.CredentialKind("Certificate").CheckAsync();
         await Expect(settings.CertificateLifetime).ToBeVisibleAsync();
         await Expect(settings.CertificateLifetime).ToHaveValueAsync(Target.IsMock ? MockLifetime() : Days());
 
+        await Step(3, "Uncheck \"ApiKey\"");
         await settings.CredentialKind("ApiKey").UncheckAsync();
         await Expect(settings.DefaultCredentialKind).ToHaveTextAsync("Certificate");
 
+        await Step(4, "Uncheck \"Certificate\"");
         await settings.CredentialKind("Certificate").UncheckAsync();
         await Expect(settings.CredentialKindsError).ToBeVisibleAsync();
         await Expect(settings.SaveMachinePolicyButton).ToBeDisabledAsync();
         await Expect(settings.DefaultCredentialKind).ToBeDisabledAsync();
         await Expect(settings.CertificateLifetime).ToHaveCountAsync(0);
+
+        await Step(5, "Check \"ApiKey\" and \"Certificate\", pick \"Certificate\" as the default, set the lifetime to 30 and click \"Save machine policy\"");
 
         // Checking ApiKey first makes it the default again, so Certificate is picked afterwards.
         await settings.EnableCredentialKindAsync("ApiKey");
@@ -54,6 +60,8 @@ public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
         await settings.SelectDefaultCredentialKindAsync("Certificate");
         await settings.SetCertificateLifetimeAsync(30);
         await settings.SaveMachinePolicyAsync();
+
+        await Step(6, "Reload Settings");
 
         // A deployed API caches the policy per instance, so a reload may at first show the policy from before the save.
         await OpenUntilPolicyShowsAsync(
@@ -73,13 +81,17 @@ public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
     [TestCase(158)]
     public async Task CertificateAuthority_Download_SavesPem()
     {
+        await Step(1, "Open Settings, card \"Certificate authority\"");
         var settings = new ProjectSettingsPage(App, Routes);
         await settings.OpenAsync();
         await Expect(settings.CertificateAuthorityText).ToBeVisibleAsync();
         await Expect(settings.DownloadCaButton).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Download CA certificate (PEM)\"");
         var file = await DownloadAsync(settings.DownloadCaAsync, timeoutMs: 30_000);
         await Expect(App.Toast("The CA certificate could not be downloaded")).ToHaveCountAsync(0);
+
+        await Step(3, "Read the downloaded file");
         await Assert.That(file.SuggestedFilename).IsEqualTo("storyteller-ca.pem");
         await Assert.That(file.Text).StartsWith("-----BEGIN CERTIFICATE-----");
         await Assert.That(file.Text).Contains("-----END CERTIFICATE-----");

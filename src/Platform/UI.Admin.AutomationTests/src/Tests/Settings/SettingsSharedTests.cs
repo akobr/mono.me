@@ -41,6 +41,7 @@ public sealed partial class SettingsSharedTests : PlatformTest
         var subject = PlatformData.AnnotationKey(PlatformData.Subject);
         var project = await CreateDisposableProjectAsync();
 
+        await Step(1, "Open the new project's Settings");
         var settings = new ProjectSettingsPage(App, project);
         await settings.OpenAsync();
         await settings.WaitForEditableSettingsAsync();
@@ -49,6 +50,7 @@ public sealed partial class SettingsSharedTests : PlatformTest
         await Expect(settings.DefaultTimeZoneHelp).ToBeVisibleAsync();
         await Expect(settings.SaveSettingsButton).ToBeDisabledAsync();
 
+        await Step(2, "Pick \"Asia/Tokyo\" in \"Default time zone\"");
         await zone.Button.ClickAsync();
         await zone.Search.FillAsync("Tokyo");
         await Expect(zone.Option(Tokyo)).ToHaveAccessibleNameAsync(TokyoOption());
@@ -57,23 +59,28 @@ public sealed partial class SettingsSharedTests : PlatformTest
         await Expect(settings.UnsavedSettingsNote).ToBeVisibleAsync();
         await Expect(App.ShownToasts).ToHaveCountAsync(0);
 
+        await Step(3, "Click \"Save project settings\"");
         await settings.SaveSettingsAsync();
         await Expect(settings.UnsavedSettingsNote).ToHaveCountAsync(0);
 
+        await Step(4, "Reload Settings");
         await settings.ReloadAsync();
         await settings.WaitForEditableSettingsAsync();
         await Expect(zone.Button).ToContainTextAsync(Tokyo);
         await Expect(settings.SaveSettingsButton).ToBeDisabledAsync();
 
+        await Step(5, "Open Annotations and click \"New\"");
         var annotations = new AnnotationsPage(App, project);
         await annotations.OpenAsync();
         var dialog = await annotations.OpenNewAnnotationAsync();
         await Expect(dialog.TimeZone.Button).ToContainTextAsync(Tokyo);
         await Expect(dialog.TimeZone.Button).ToHaveAccessibleDescriptionAsync("Default from the project settings.");
 
+        await Step(6, "Pick \"Subject\", fill \"Name*\" and click \"Create\"");
         await dialog.CreateAsync(subject);
         await App.ExpectAtAsync(project.Annotation(subject));
 
+        await Step(7, "Look at the detail's \"Time zone\"");
         var detail = new AnnotationDetail(App, project);
         await Expect(detail.FormTimeZone.Button).ToContainTextAsync(Tokyo);
         await Expect(detail.FormTimeZone.Button).ToHaveAccessibleDescriptionAsync("Dates are entered and shown in this zone.");
@@ -92,6 +99,7 @@ public sealed partial class SettingsSharedTests : PlatformTest
         var key = PlatformData.KeyValueKey();
         var project = await CreateDisposableProjectAsync();
 
+        await Step(1, "Create the key value in the Values store");
         var keyValues = new KeyValuesPage(App, project);
         await keyValues.OpenAsync();
         await keyValues.CreateAsync(key, PlatformData.Slug("value"));
@@ -99,19 +107,25 @@ public sealed partial class SettingsSharedTests : PlatformTest
         await Expect(updated).ToHaveTextAsync(DateFormatSelect.IsoDateTime());
         var shown = await updated.InnerTextAsync();
 
+        await Step(2, "Open Settings and look at \"Date format\"");
         var settings = new ProjectSettingsPage(App, project);
         await settings.OpenAsync();
         await settings.WaitForEditableSettingsAsync();
         await settings.DateFormat.ExpectFormatAsync(DateFormatSelect.IsoFormat);
         await Expect(settings.DateFormatHelp).ToBeVisibleAsync();
 
+        await Step(3, "Pick \"dd.mm.yyyy\" in \"Date format\"");
         await settings.DateFormat.SelectAsync(DateFormatSelect.DottedFormat);
         await Expect(App.ShownToasts).ToHaveCountAsync(0);
+
+        await Step(4, "Click \"Save project settings\"");
         await settings.SaveSettingsAsync();
 
+        await Step(5, "Open the key value's detail again");
         await App.GotoAsync(project.KeyValue(key));
         await Expect(updated).ToHaveTextAsync(DateFormatSelect.ReformatIsoDateTime(shown, DateFormatSelect.DottedFormat));
 
+        await Step(6, "Reload Settings");
         await settings.OpenAsync();
         await settings.WaitForEditableSettingsAsync();
         await settings.DateFormat.ExpectFormatAsync(DateFormatSelect.DottedFormat);
@@ -131,6 +145,7 @@ public sealed partial class SettingsSharedTests : PlatformTest
         const string execution = PlatformData.Execution;
         var project = await CreateDisposableProjectAsync();
 
+        await Step(1, "Open Settings, card \"Annotation types\"");
         var settings = new ProjectSettingsPage(App, project);
         await settings.OpenAsync();
         await settings.WaitForEditableSettingsAsync();
@@ -138,19 +153,26 @@ public sealed partial class SettingsSharedTests : PlatformTest
         await Expect(types.Preview(execution)).ToHaveTextAsync("Execution");
         await App.ExpectTypeColorAsync(execution, Emerald);
 
+        await Step(2, "Fill \"Execution name\" with \"Job\"");
         await types.SetNameAsync(execution, "Job");
         await Expect(types.Plural(execution)).ToHaveAttributeAsync("placeholder", "Jobs");
         await Expect(types.Reset(execution)).ToBeVisibleAsync();
 
+        await Step(3, "Pick \"Red\" in \"Execution color\"");
         await types.PickColorAsync(execution, "Red");
+
+        await Step(4, "Pick \"Rocket\" in \"Execution icon\"");
         await types.PickIconAsync(execution, "Rocket");
         await Expect(settings.UnsavedSettingsNote).ToBeVisibleAsync();
 
         // The rest of the app keeps the saved settings until Save.
         await App.ExpectTypeColorAsync(execution, Emerald);
+
+        await Step(5, "Click \"Save project settings\"");
         await settings.SaveSettingsAsync();
         await App.ExpectTypeColorAsync(execution, Red);
 
+        await Step(6, "Reload Settings");
         await settings.ReloadAsync();
         await settings.WaitForEditableSettingsAsync();
         await Expect(types.Name(execution)).ToHaveValueAsync("Job");
@@ -158,6 +180,7 @@ public sealed partial class SettingsSharedTests : PlatformTest
         await Expect(types.Icon(execution)).ToHaveTextAsync("Rocket");
         await App.ExpectTypeColorAsync(execution, Red);
 
+        await Step(7, "Open Templates");
         var templates = new ModelingTemplatePage(App, project);
         await templates.OpenListAsync();
         await Expect(templates.ListRow(execution).GetByText("Job", new() { Exact = true })).ToBeVisibleAsync();
@@ -179,6 +202,7 @@ public sealed partial class SettingsSharedTests : PlatformTest
         const string unit = PlatformData.Unit;
         var project = await CreateDisposableProjectAsync();
 
+        await Step(1, "Open Settings, card \"Annotation types\"");
         var settings = new ProjectSettingsPage(App, project);
         await settings.OpenAsync();
         await settings.WaitForEditableSettingsAsync();
@@ -187,16 +211,20 @@ public sealed partial class SettingsSharedTests : PlatformTest
         await Expect(types.Plural(subject)).ToHaveAttributeAsync("title", "Set a name first");
         await Expect(settings.ResetToBuiltInButton).ToBeDisabledAsync();
 
+        await Step(2, "Fill \"Subject name\" with \"Batch\"");
         await types.SetNameAsync(subject, "Batch");
         await Expect(types.Plural(subject)).ToBeEnabledAsync();
         await Expect(types.Plural(subject)).ToHaveAttributeAsync("placeholder", "Batches");
         await Expect(types.Reset(subject)).ToBeVisibleAsync();
         await Expect(settings.ResetToBuiltInButton).ToBeEnabledAsync();
 
+        await Step(3, "Fill \"Subject plural\" with \"Batch runs\" and pick \"Gray\" in \"Unit color\"");
         await types.SetPluralAsync(subject, "Batch runs");
         await types.PickColorAsync(unit, "Gray");
         await Expect(types.Preview(subject)).ToHaveTextAsync("Batch");
         await Expect(types.Reset(unit)).ToBeVisibleAsync();
+
+        await Step(4, "Type 45 characters into \"Unit name\"");
 
         // Typed key by key, so the field's maxlength applies as it does for a person.
         var longName = PlatformData.UnspacedName(TypeAppearanceEditor.MaxNameLength + 5);
@@ -206,9 +234,11 @@ public sealed partial class SettingsSharedTests : PlatformTest
         await Expect(types.Name(unit)).ToHaveValueAsync(keptName);
         await Expect(types.Preview(unit)).ToHaveTextAsync(keptName);
 
+        await Step(5, "Click \"Save project settings\"");
         await settings.SaveSettingsAsync();
         await App.ExpectTypeColorAsync(unit, Gray);
 
+        await Step(6, "Reload Settings");
         await settings.ReloadAsync();
         await settings.WaitForEditableSettingsAsync();
         await Expect(types.Name(subject)).ToHaveValueAsync("Batch");
@@ -216,19 +246,23 @@ public sealed partial class SettingsSharedTests : PlatformTest
         await Expect(types.Name(unit)).ToHaveValueAsync(keptName);
         await App.ExpectTypeColorAsync(unit, Gray);
 
+        await Step(7, "Click \"Reset Subject\"");
         await types.Reset(subject).ClickAsync();
         await Expect(types.Preview(subject)).ToHaveTextAsync("Subject");
         await Expect(types.Plural(subject)).ToHaveValueAsync(string.Empty);
         await Expect(types.Plural(subject)).ToBeDisabledAsync();
         await Expect(types.Reset(unit)).ToBeVisibleAsync();
 
+        await Step(8, "Click \"Reset to built-in\"");
         await settings.ResetToBuiltInButton.ClickAsync();
         await ExpectBuiltInNamesAsync(types);
         await Expect(settings.ResetToBuiltInButton).ToBeDisabledAsync();
 
+        await Step(9, "Click \"Save project settings\"");
         await settings.SaveSettingsAsync();
         await App.ExpectTypeColorAsync(unit, Fuchsia);
 
+        await Step(10, "Reload Settings");
         await settings.ReloadAsync();
         await settings.WaitForEditableSettingsAsync();
         await ExpectBuiltInNamesAsync(types);
