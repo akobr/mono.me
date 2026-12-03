@@ -20,10 +20,12 @@ public sealed partial class SignInTests : PlatformTest
     public async Task SignIn_ShowsOrganizations()
     {
         var organizations = new OrganizationsPage(App, Routes);
+        await Step(1, "Open the Organizations page");
         await organizations.OpenAsync();
 
         await Expect(organizations.Heading).ToBeVisibleAsync();
         await Expect(App.UserMenu).ToBeVisibleAsync();
+        await Step(2, "Look at the target organization's card");
         await Expect(organizations.Organization(Target.Organization)).ToBeVisibleAsync();
         await Expect(organizations.Project(Target.Organization, Target.Project)).ToBeVisibleAsync();
     }
@@ -37,15 +39,18 @@ public sealed partial class SignInTests : PlatformTest
     public async Task SignIn_SignOutAndContinue_ReturnsToLastProject()
     {
         var annotations = new AnnotationsPage(App, Routes);
+        await Step(1, "Open the target view's Annotations");
         await annotations.OpenAsync();
         var name = await App.SignedInNameAsync();
 
+        await Step(2, "Open the user menu");
         await App.OpenUserMenuAsync();
         foreach (var item in new[] { "Account", "Organizations", "Keyboard shortcuts", "Sign out" })
         {
             await Expect(App.UserMenuItem(item)).ToBeVisibleAsync();
         }
 
+        await Step(3, "Click \"Sign out\"");
         await App.ClickSignOutAsync();
         var login = new LoginPage(App);
         await Expect(login.Heading).ToBeVisibleAsync();
@@ -54,6 +59,7 @@ public sealed partial class SignInTests : PlatformTest
         await Expect(App.UserMenu).ToHaveCountAsync(0);
         await Expect(login.SignedInText).ToHaveCountAsync(0);
 
+        await Step(4, "Click \"Continue with AuthKit\" and sign in");
         var navigations = RecordMainFrameNavigations();
         await login.ContinueWithAuthKit.ClickAsync();
         if (!Target.IsMock)
@@ -61,6 +67,7 @@ public sealed partial class SignInTests : PlatformTest
             await SignInOnHostedPageAsync();
         }
 
+        await Step(5, "Wait for the app");
         await App.ExpectAtAsync(Routes.Annotations);
         await App.WaitForReadyAsync();
         await Expect(App.UserMenu).ToHaveAccessibleNameAsync($"User menu for {name}");
@@ -75,11 +82,13 @@ public sealed partial class SignInTests : PlatformTest
     public async Task SignIn_SignedOutDeepLink_ReturnsToThePage()
     {
         var organizations = new OrganizationsPage(App, Routes);
+        await Step(1, "Open the Organizations page and sign out");
         await organizations.OpenAsync();
         var name = await App.SignedInNameAsync();
         await App.SignOutAsync();
         await Expect(new LoginPage(App).ContinueWithAuthKit).ToBeVisibleAsync();
 
+        await Step(2, "Open the target view's Configurations directly");
         var navigations = RecordMainFrameNavigations();
         await App.GotoAsync(Routes.Configurations);
         if (!Target.IsMock)
@@ -87,6 +96,7 @@ public sealed partial class SignInTests : PlatformTest
             await SignInOnHostedPageAsync();
         }
 
+        await Step(3, "Wait for the app");
         await App.ExpectAtAsync(Routes.Configurations);
         await Expect(new ConfigurationsPage(App, Routes).Filter).ToBeVisibleAsync();
         await Expect(App.UserMenu).ToHaveAccessibleNameAsync($"User menu for {name}");
@@ -103,38 +113,46 @@ public sealed partial class SignInTests : PlatformTest
     public async Task SignIn_LoginPage_HandlesReturnPathAndErrors()
     {
         var organizations = new OrganizationsPage(App, Routes);
+        await Step(1, "Open the Organizations page and read the user's name");
         await organizations.OpenAsync();
         await Expect(organizations.Organization(Routes.Organization)).ToBeVisibleAsync();
         var name = await App.SignedInNameAsync();
 
         var login = new LoginPage(App);
+        await Step(2, "Open the login page with a return path to the organization");
         await login.OpenAsync(Routes.Login(returnTo: $"/{Routes.Organization}"));
         await Expect(login.SignedInText).ToHaveTextAsync($"You are signed in as {name}.");
         await Expect(login.Continue).ToHaveAttributeAsync("href", $"/{Routes.Organization}");
         await Expect(login.ContinueWithAuthKit).ToHaveCountAsync(0);
 
+        await Step(3, "Click \"Continue\"");
         await login.Continue.ClickAsync();
         await App.ExpectAtAsync(Routes.OrganizationOverview);
         await Expect(new OrganizationOverview(App, Routes).Heading).ToBeVisibleAsync();
 
+        await Step(4, "Open the login page with a protocol-relative return path");
         await login.OpenAsync(Routes.Login(returnTo: "//evil.example/x"));
         await Expect(login.Continue).ToHaveAttributeAsync("href", "/");
 
+        await Step(5, "Open the login page with an error description");
         await login.OpenAsync(Routes.Login(errorDescription: "Access denied by test"));
         await Expect(login.SignInErrorTitle).ToBeVisibleAsync();
         await Expect(login.SignInError).ToHaveTextAsync("Access denied by test");
 
+        await Step(6, "Open the callback with an error");
         await App.GotoAsync(Routes.Callback(error: "access_denied"));
         await App.ExpectAtAsync(Routes.Login());
         await App.ExpectQueryAsync("error", "access_denied");
         await Expect(login.SignInErrorTitle).ToBeVisibleAsync();
         await Expect(login.SignInError).ToHaveTextAsync("access_denied");
 
+        await Step(7, "Open the unsupported page");
         var unsupported = new UnsupportedPage(App, Routes);
         await unsupported.OpenAsync();
         await Expect(unsupported.Heading).ToHaveTextAsync(UnsupportedPage.ConfiguredTitle);
         await Expect(unsupported.Description).ToBeVisibleAsync();
 
+        await Step(8, "Click \"Open the app\"");
         await unsupported.OpenTheAppLink.ClickAsync();
         await App.WaitForReadyAsync();
         await Expect(App.UserMenu).ToHaveAccessibleNameAsync($"User menu for {name}");
@@ -151,12 +169,14 @@ public sealed partial class SignInTests : PlatformTest
         await new OrganizationsPage(App, Routes).OpenAsync();
         var name = await App.SignedInNameAsync();
 
+        await Step(1, "Open the user menu and pick \"Account\"");
         await App.OpenUserMenuAsync();
         await App.UserMenuItem("Account").ClickAsync();
         await App.ExpectAtAsync(Routes.Account);
         var account = new AccountPage(App, Routes);
         await Expect(account.Heading).ToBeVisibleAsync();
 
+        await Step(2, "Look at the profile card");
         await Expect(account.ProfileName).ToHaveTextAsync(name);
 
         // The mock's pool e-mails are placeholders; the mock user is ada@example.com.
@@ -164,14 +184,17 @@ public sealed partial class SignInTests : PlatformTest
         await Expect(account.AccountId).ToHaveTextAsync(NotBlank());
         await Expect(account.SignOutButton).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Copy to clipboard\"");
         var accountId = await account.AccountIdAsync();
         await account.CopyAccountIdButton.ClickAsync();
         await WaitForCopiedTextAsync(accountId);
 
+        await Step(4, "Look at \"Memberships\"");
         var key = $"{Routes.Organization}.{Routes.Project}";
         var membership = account.Membership(key);
         await Expect(membership).ToHaveAccessibleNameAsync(new Regex($@"^{Regex.Escape(key)} Project (Reader|Contributor|Contributor \+ secrets|Administrator|Owner)$"));
 
+        await Step(5, "Click the project's membership");
         await membership.ClickAsync();
         await App.ExpectAtAsync((Routes with { View = AppRoutes.DefaultView }).Annotations);
     }

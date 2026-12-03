@@ -36,6 +36,7 @@ public sealed partial class FederationTests : PlatformTest
         var name = PlatformData.TrustedIssuerName();
         var saved = $"Trusted issuer {name} saved";
 
+        await Step(1, "Open the project's Machines");
         var machines = new MachinesPage(App, project);
         await machines.OpenAsync();
         var issuers = machines.TrustedIssuers;
@@ -43,6 +44,7 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(issuers.FederationDisabled).ToBeVisibleAsync();
         await Expect(issuers.NoTrustedIssuers).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Add trusted issuer\"");
         var add = await issuers.OpenAddDialogAsync();
         await Expect(add.Root).ToHaveAccessibleDescriptionAsync(TrustedIssuerDialog.DescriptionText);
         await Expect(add.Template).ToHaveTextAsync("GitHub Actions");
@@ -52,9 +54,11 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(add.ClaimError("Enter the accepted value of repository_owner_id.")).ToBeVisibleAsync();
         await Expect(add.SubmitButton).ToBeDisabledAsync();
 
+        await Step(3, "Type the name into \"Name\" and 123456 into \"Value 1\"");
         await add.Name.FillAsync(name);
         await add.ClaimValue(1).FillAsync(RepositoryOwnerId);
         await Expect(add.SubmitButton).ToBeEnabledAsync();
+        await Step(4, "Click \"Add issuer\"");
         addedIssuers.Add((project, name));
         await add.SubmitAsync(name);
         await Expect(issuers.NoTrustedIssuers).ToHaveCountAsync(0);
@@ -63,6 +67,7 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(issuers.IssuerCell(name, "Max lifetime")).ToHaveTextAsync("1 h (default)");
         await Expect(issuers.IssuerCell(name, "Required claims")).ToHaveTextAsync($"repository_owner_id = {RepositoryOwnerId}");
 
+        await Step(5, "Click the issuer's \"Edit\"");
         var edit = issuers.EditDialog(name);
         await issuers.EditButton(name).ClickAsync();
         await Expect(edit.Root).ToBeVisibleAsync();
@@ -71,6 +76,7 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(edit.Issuer).Not.ToBeEditableAsync();
         await Expect(edit.IssuerHelp).ToHaveTextAsync("The issuer cannot change: the rules were written for it. Add a new trusted issuer instead.");
 
+        await Step(6, "Type a \"Description\" and click \"Save\"");
         var description = PlatformData.Title();
         await edit.Description.FillAsync(description);
 
@@ -79,12 +85,14 @@ public sealed partial class FederationTests : PlatformTest
         await edit.SubmitAsync(name);
         await Expect(issuers.IssuerDescription(name)).ToHaveTextAsync(description);
 
+        await Step(7, "Click the issuer's \"Delete\"");
         var delete = issuers.DeleteDialog(name);
         await issuers.DeleteButton(name).ClickAsync();
         await delete.ExpectOpenAsync();
         await Expect(delete.Root).ToHaveAccessibleDescriptionAsync("Rules that use it stop matching new exchanges within a minute; Storyteller tokens already issued stay valid until they expire. Its name can't be used again while rules of machines still name it.");
         await Expect(delete.Button("Delete")).ToBeDisabledAsync();
 
+        await Step(8, "Type the name to confirm and click \"Delete\"");
         await Expect(delete.Root.GetByRole(AriaRole.Textbox, new() { Name = $"Type {name} to confirm", Exact = true })).ToBeVisibleAsync();
         await delete.TypeConfirmationAsync(name);
         await delete.ConfirmAsync("Delete");
@@ -113,6 +121,7 @@ public sealed partial class FederationTests : PlatformTest
         addedIssuers.Add((project, taken));
         await issuers.AddGitHubIssuerAsync(taken, RepositoryOwnerId);
 
+        await Step(1, "Click \"Add trusted issuer\" and pick \"Vercel\" in \"Template\"");
         var dialog = await issuers.OpenAddDialogAsync();
         await dialog.PickTemplateAsync("Vercel");
         await Expect(dialog.Name).ToHaveValueAsync("vercel");
@@ -121,6 +130,7 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(dialog.MaxTokenLifetime).ToHaveValueAsync(Lifetime7200());
         await Expect(dialog.ClaimName(1)).ToHaveValueAsync("owner_id");
 
+        await Step(2, "Pick \"Azure managed identity\"");
         await dialog.PickTemplateAsync("Azure managed identity");
         await Expect(dialog.Name).ToHaveValueAsync("azure");
         await Expect(dialog.Issuer).ToHaveValueAsync("https://login.microsoftonline.com/<tenant-id>/v2.0");
@@ -129,6 +139,7 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(dialog.ClaimName(1)).ToHaveCountAsync(0);
         await Expect(dialog.SubmitButton).ToBeDisabledAsync();
 
+        await Step(3, "Pick \"Kubernetes\"");
         await dialog.PickTemplateAsync("Kubernetes");
         await Expect(dialog.Name).ToHaveValueAsync("kubernetes");
         await Expect(dialog.Issuer).ToBeEmptyAsync();
@@ -136,11 +147,15 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(dialog.MaxTokenLifetime).ToBeEmptyAsync();
         await Expect(dialog.TemplateHelp("Kubernetes")).ToContainTextAsync("oidcIssuerProfile.issuerUrl");
 
+        await Step(4, "Type \"Not valid\" into \"Name\"");
         await dialog.Name.FillAsync("Not valid");
         await Expect(dialog.NameError).ToHaveTextAsync("Use 1 to 63 lower-case letters, digits or hyphens, starting and ending with a letter or a digit.");
 
+        await Step(5, "Type the existing issuer's name into \"Name\"");
         await dialog.Name.FillAsync(taken);
         await Expect(dialog.NameError).ToHaveTextAsync($"The trusted issuer {taken} exists already; edit it in the list.");
+
+        await Step(6, "Pick \"Custom\", type a new name and an http issuer, and click \"Add issuer\"");
 
         // Custom keeps the typed name, so the new name follows it.
         await dialog.PickTemplateAsync("Custom");
@@ -153,6 +168,7 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(dialog.Failure("The issuer http://idp.example.com cannot be discovered: it must use https.")).ToBeVisibleAsync();
         await Expect(dialog.Root).ToBeVisibleAsync();
 
+        await Step(7, "Click \"Cancel\"");
         await dialog.CancelButton.ClickAsync();
         await Expect(dialog.Root).ToBeHiddenAsync();
         await Expect(issuers.IssuerRows).ToHaveCountAsync(1);
@@ -173,8 +189,10 @@ public sealed partial class FederationTests : PlatformTest
     {
         var project = await CreateDisposableProjectAsync();
         var (name, subject) = (PlatformData.TrustedIssuerName(), PlatformData.GitHubSubject());
+        await Step(1, "Enable \"Federated\" in the project's Settings and click \"Save machine policy\"");
         await new ProjectSettingsPage(App, project).SaveMachinePolicyWithKindAsync("Federated");
 
+        await Step(2, "Open Machines, click \"New machine\" and pick \"Federated\"");
         var machines = new MachinesPage(App, project);
         await machines.OpenAsync();
         var create = await machines.OpenCreateDialogAsync();
@@ -183,6 +201,7 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(create.NoTrustedIssuersHint).ToHaveTextAsync("A Federated machine exchanges tokens of a trusted issuer of the project. Add one first, for example for GitHub Actions or Kubernetes.");
         await Expect(create.CreateButton).ToBeDisabledAsync();
 
+        await Step(3, "Activate the link \"Add a trusted issuer\"");
         await create.AddTrustedIssuerLink.PressAsync("Enter");
         await Expect(create.Root).ToBeHiddenAsync();
         await App.ExpectAtAsync(project.Machines);
@@ -194,9 +213,11 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(issuers.Root).ToBeInViewportAsync();
         await Expect(issuers.NoTrustedIssuers).ToBeVisibleAsync();
 
+        await Step(4, "Add a GitHub trusted issuer");
         addedIssuers.Add((project, name));
         await issuers.AddGitHubIssuerAsync(name, RepositoryOwnerId);
 
+        await Step(5, "Click \"New machine\" and pick \"Federated\"");
         await machines.OpenCreateDialogAsync();
         await create.PickCredentialKindAsync("Federated");
         var rule = create.Rule(1);
@@ -206,6 +227,7 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(rule.TrustedIssuerHelp).ToHaveTextAsync($"Every token of this issuer must also carry repository_owner_id = {RepositoryOwnerId}.");
         await Expect(create.CreateButton).ToBeDisabledAsync();
 
+        await Step(6, "Type the subject into \"Subject\" and click \"Create\"");
         await rule.Subject.FillAsync(subject);
         var setup = await create.CreateFederatedAsync();
         var id = await setup.MachineIdAsync();
@@ -215,6 +237,7 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(setup.Snippet("GitHub Actions step")).ToContainTextAsync("id-token: write");
         await Expect(Page.GetByText("Shown only once", new() { Exact = true })).ToHaveCountAsync(0);
 
+        await Step(7, "Click \"Done\"");
         await setup.DoneAsync();
         await Expect(machines.MachineCell(id, "Credentials")).ToHaveTextAsync("Federated");
         await Expect(machines.DeleteButton(id)).ToBeVisibleAsync();
@@ -242,6 +265,7 @@ public sealed partial class FederationTests : PlatformTest
         await machines.TrustedIssuers.AddGitHubIssuerAsync(name, RepositoryOwnerId);
         var id = await machines.CreateDialog.CreateFederatedMachineAsync(machines, name, subject, created => createdMachines.Add((project, created)));
 
+        await Step(1, "Click the machine's id link");
         var detail = await machines.OpenMachineAsync(id);
         await Expect(detail.FederationRules).ToBeVisibleAsync();
         await Expect(detail.RuleItems).ToHaveCountAsync(1);
@@ -251,6 +275,8 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(detail.SetupButton).ToBeVisibleAsync();
         await Expect(detail.EditRulesButton).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Setup\"");
+
         // The audience is the dd's own text; a flag of another audience would follow it.
         var audience = await detail.RuleValue(1, "Audience").EvaluateAsync<string>("dd => dd.firstChild.textContent.trim()");
         await detail.SetupButton.ClickAsync();
@@ -259,18 +285,22 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(setup.MachineId).ToHaveTextAsync(id);
         await Expect(setup.TokenEndpoint).ToBeVisibleAsync();
         await Expect(setup.AcceptedTokens).ToHaveTextAsync([AcceptedToken(1, name, audience, subject)]);
+        await Step(3, "Press Escape");
         await Page.Keyboard.PressAsync("Escape");
         await Expect(setup.Root).ToBeHiddenAsync();
         await Expect(detail.Root).ToBeVisibleAsync();
 
+        await Step(4, "Click \"Edit rules\"");
         var rules = detail.RulesDialog;
         await detail.EditRulesButton.ClickAsync();
         await rules.WaitForOpenAsync();
         await Expect(rules.Root).ToHaveAccessibleDescriptionAsync(rules.DescriptionText);
+        await Step(5, "Change the subject of Rule 1 and click \"Save rules\"");
         await rules.Rule(1).Subject.FillAsync(staging);
         await rules.SaveAsync();
         await Expect(detail.RuleValue(1, "Subject")).ToHaveTextAsync(staging);
 
+        await Step(6, "Click \"Edit rules\", then \"Add rule\"");
         await detail.EditRulesButton.ClickAsync();
         await rules.WaitForOpenAsync();
         await rules.AddRuleButton.ClickAsync();
@@ -280,12 +310,14 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(second.TrustedIssuer).ToHaveTextAsync(name);
         await Expect(second.RemoveButton).ToBeVisibleAsync();
 
+        await Step(7, "Set the audience of Rule 2 to \"sts.amazonaws.com\", type a subject and click \"Save rules\"");
         await second.Audience.FillAsync("sts.amazonaws.com");
         await second.Subject.FillAsync(PlatformData.GitHubSubject());
         await rules.SaveRulesButton.ClickAsync();
         await Expect(rules.Failure("Rule 2: the audience sts.amazonaws.com belongs to another service.")).ToBeVisibleAsync();
         await Expect(rules.Root).ToBeVisibleAsync();
 
+        await Step(8, "Click \"Cancel\"");
         await rules.CancelAsync();
         await Expect(detail.RuleItems).ToHaveCountAsync(1);
         await Expect(detail.RuleItem(2)).ToHaveCountAsync(0);
@@ -308,12 +340,15 @@ public sealed partial class FederationTests : PlatformTest
         var (name, jwks) = (PlatformData.TrustedIssuerName(), PlatformData.PublicRsaJwks());
         var saved = $"Trusted issuer {name} saved";
 
+        await Step(1, "Open the project's Machines and click \"Add trusted issuer\"");
         var machines = new MachinesPage(App, project);
         await machines.OpenAsync();
         var issuers = machines.TrustedIssuers;
         var dialog = await issuers.OpenAddDialogAsync();
         await Expect(dialog.KeySource).ToHaveTextAsync("Discovery");
         await Expect(dialog.KeySourceHelp).ToHaveTextAsync("The issuer’s discovery document (/.well-known/openid-configuration) names its keys.");
+
+        await Step(2, "Pick \"Custom\" in \"Template\", type the name and the issuer");
 
         // The name of the GitHub template follows the template, so Custom empties it.
         await dialog.PickTemplateAsync("Custom");
@@ -323,17 +358,20 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(dialog.TemplateHelp("Custom")).ToHaveTextAsync("Any OIDC issuer: the exact iss of its tokens (case and a trailing / matter), and its keys from the discovery document, a JWKS URI or a pasted JWKS.");
         await Expect(dialog.SubmitButton).ToBeEnabledAsync();
 
+        await Step(3, "Pick \"JWKS URI\" in \"Key source\"");
         await dialog.PickKeySourceAsync("JWKS URI");
         await Expect(dialog.KeySourceHelp).ToHaveTextAsync("The keys are public at a JWKS URI, the discovery document is not (a cluster with --service-account-jwks-uri).");
         await Expect(dialog.JwksUri).ToHaveAttributeAsync("placeholder", jwksUri);
         await Expect(dialog.SubmitButton).ToBeDisabledAsync();
 
+        await Step(4, "Type an http JWKS URI and click \"Add issuer\"");
         await dialog.JwksUri.FillAsync("http://keys.example.com/jwks");
         addedIssuers.Add((project, name));
         await dialog.SubmitButton.ClickAsync();
         await Expect(dialog.Failure("The JWKS URI http://keys.example.com/jwks is not valid: it must use https.")).ToBeVisibleAsync();
         await Expect(dialog.Root).ToBeVisibleAsync();
 
+        await Step(5, "Pick \"Pasted JWKS\" in \"Key source\"");
         await dialog.PickKeySourceAsync("Pasted JWKS");
         await Expect(dialog.KeySourceHelp).ToHaveTextAsync("The keys are pasted here and never fetched (a self-managed cluster). Paste them again after a key rotation.");
         await Expect(dialog.JwksUri).ToHaveCountAsync(0);
@@ -341,6 +379,7 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(dialog.JwksHelp).ToHaveTextAsync("The JSON Web Key Set with 1 to 10 public RSA or EC keys, each with a kid; for example the output of kubectl get --raw /openid/v1/jwks.");
         await Expect(dialog.SubmitButton).ToBeDisabledAsync();
 
+        await Step(6, "Paste the JWKS and click \"Add issuer\"");
         await dialog.Jwks.FillAsync(jwks);
         await dialog.SubmitAsync(name);
         await Expect(issuers.IssuerCell(name, "Issuer")).ToHaveTextAsync(issuerUrl);
@@ -348,12 +387,14 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(issuers.IssuerCell(name, "Max lifetime")).ToHaveTextAsync("1 h (default)");
         await Expect(issuers.IssuerCell(name, "Required claims")).ToHaveTextAsync("–");
 
+        await Step(7, "Click the issuer's \"Edit\"");
         var edit = issuers.EditDialog(name);
         await issuers.EditButton(name).ClickAsync();
         await Expect(edit.Root).ToBeVisibleAsync();
         await Expect(edit.KeySource).ToHaveTextAsync("Pasted JWKS");
         await Expect(edit.Jwks).ToHaveValueAsync(jwks);
 
+        await Step(8, "Pick \"JWKS URI\", type the JWKS URI and click \"Save\"");
         await edit.PickKeySourceAsync("JWKS URI");
         await Expect(edit.JwksUri).ToBeEmptyAsync();
         await Expect(edit.SubmitButton).ToBeDisabledAsync();

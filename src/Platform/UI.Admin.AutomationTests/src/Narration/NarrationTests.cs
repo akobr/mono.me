@@ -16,6 +16,7 @@ public sealed class NarrationTests
     // The folders of Tests/ whose every test is narrated; an area joins when it is.
     public static readonly IReadOnlySet<string> NarratedAreas = new HashSet<string>(StringComparer.Ordinal)
     {
+        "Access",
         "Annotations",
     };
 

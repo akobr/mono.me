@@ -26,6 +26,7 @@ public sealed partial class MemberTests : PlatformTest
     public async Task Members_ProjectPage_LocksOwnRoleAndHighlights()
     {
         var members = new MembersPage(App, Routes);
+        await Step(1, "Open the project's Members page");
         await members.OpenAsync();
         var name = await App.SignedInNameAsync();
 
@@ -34,6 +35,7 @@ public sealed partial class MemberTests : PlatformTest
         await Expect(members.Legend.Button).ToBeVisibleAsync();
         await Expect(members.Invite.OpenButton).ToBeVisibleAsync();
 
+        await Step(2, "Look at the members table");
         var table = members.Members;
         foreach (var column in new[] { "Name", "User", "Role" })
         {
@@ -44,17 +46,22 @@ public sealed partial class MemberTests : PlatformTest
         var accountId = await table.OwnAccountIdAsync();
         await Expect(table.OwnRow.GetByText(accountId, new() { Exact = true })).ToBeVisibleAsync();
 
+        await Step(3, "Look at the own role select");
+
         // A deployed target's account may have no name, and then the cell shows '–'.
         await Expect(table.OwnNameCell).ToContainTextAsync(Target.IsMock ? new Regex(Regex.Escape(name)) : new Regex($"{Regex.Escape(name)}|–"));
         await Expect(table.OwnRoleSelect).ToBeDisabledAsync();
         await Expect(table.OwnRoleSelect).ToHaveTextAsync(AdminRole());
 
+        await Step(4, "Click \"Roles\"");
         await members.Legend.OpenAsync();
         await Expect(members.Legend.Roles).ToHaveTextAsync(RoleLegend.RoleLabels);
         await Expect(members.Legend.Descriptions).ToHaveTextAsync(RoleLegend.RoleDescriptions);
         await Expect(members.Legend.Root.GetByText("Manages members, invitations, shared certificates, the machine policy and views.", new() { Exact = true })).ToBeVisibleAsync();
+        await Step(5, "Press Escape");
         await members.Legend.CloseAsync();
 
+        await Step(6, "Open the Members page highlighting the own account");
         await members.OpenAsync(highlight: accountId);
         await Expect(table.OwnRow).ToHaveAttributeAsync("aria-current", "true");
         await Expect(table.HighlightedRows).ToHaveCountAsync(1);
@@ -69,16 +76,21 @@ public sealed partial class MemberTests : PlatformTest
     [DisposableProject]
     public async Task Members_OnlyOwner_CannotBeDemotedOrRemoved()
     {
+        await Step(1, "Create a new project on the organization's page");
         var project = await CreateDisposableProjectAsync();
 
+        await Step(2, "Open the project's Members page");
         var members = new MembersPage(App, project);
         await members.OpenAsync();
         var table = members.Members;
         await Expect(table.Rows).ToHaveCountAsync(1);
         await Expect(table.OwnRow).ToHaveCountAsync(1);
+        await Step(3, "Look at the own role select");
         await Expect(table.OwnRoleSelect).ToHaveTextAsync("Owner");
         await Expect(table.OwnRoleSelect).ToBeDisabledAsync();
+        await Step(4, "Look at the own \"Remove\" button");
         await Expect(table.OwnRemoveButton).ToBeDisabledAsync();
+        await Step(5, "Look at the Invitations section");
         await Expect(members.Invitations.NoInvitations).ToBeVisibleAsync();
     }
 
@@ -93,29 +105,37 @@ public sealed partial class MemberTests : PlatformTest
     {
         var billing = AppRoutes.Parse("acme/billing");
         var members = new MembersPage(App, billing);
+        await Step(1, "Open the Members page of acme/billing");
         await members.OpenAsync();
         var table = members.Members;
         await Expect(table.Rows).ToHaveTextAsync([new Regex("Ada Lovelace"), new Regex("Alan Turing"), new Regex("Grace Hopper")]);
         await Expect(table.RoleSelect("Grace Hopper")).ToHaveTextAsync("Contributor");
         await Expect(table.RoleSelect("Alan Turing")).ToHaveTextAsync("Reader");
 
+        await Step(2, "Open \"Role of Grace Hopper\"");
         await table.RoleSelect("Grace Hopper").ClickAsync();
         await Expect(table.RoleOptions).ToHaveTextAsync(["Reader", "Contributor", "ContributorWithSecrets", "Administrator", "Owner"]);
+        await Step(3, "Pick \"Administrator\"");
         await table.RoleOption("Administrator").ClickAsync();
         await Expect(App.Toast("Grace Hopper is now Administrator")).ToBeVisibleAsync();
         await Expect(table.RoleSelect("Grace Hopper")).ToHaveTextAsync("Administrator");
+
+        await Step(4, "Reload the page");
 
         // The same tab keeps its mock data; a new scenario would reset it.
         await members.OpenAsync();
         await Expect(table.RoleSelect("Grace Hopper")).ToHaveTextAsync("Administrator");
 
+        await Step(5, "Click \"Remove Alan Turing\"");
         var remove = table.RemoveDialog("Alan Turing");
         await table.RemoveButton("Alan Turing").ClickAsync();
         await remove.ExpectOpenAsync();
         await Expect(remove.Root).ToHaveAccessibleDescriptionAsync("They lose their Reader role on acme.billing.");
+        await Step(6, "Click \"Cancel\"");
         await remove.CancelAsync();
         await Expect(table.Row("Alan Turing")).ToHaveCountAsync(1);
 
+        await Step(7, "Click \"Remove Alan Turing\", then \"Remove\" in the dialog");
         await table.RemoveButton("Alan Turing").ClickAsync();
         await remove.ConfirmAsync("Remove");
         await Expect(App.Toast("Alan Turing removed")).ToBeVisibleAsync();
@@ -131,18 +151,22 @@ public sealed partial class MemberTests : PlatformTest
     public async Task Members_Contributor_ShowsNoAccess()
     {
         var members = new MembersPage(App, Routes);
+        await Step(1, "Open the project's Members page");
         await members.OpenAsync();
         await Expect(members.InvitationsHeading).ToBeVisibleAsync();
         await Expect(members.Legend.Button).ToBeVisibleAsync();
 
+        await Step(2, "Look at the \"Project members\" section");
         await Expect(members.Members.NoAccess).ToBeVisibleAsync();
         await Expect(members.Members.RetryButton).ToBeVisibleAsync();
+        await Step(3, "Look at the \"Invitations\" section");
         await Expect(members.Invitations.NoAccess).ToBeVisibleAsync();
         await Expect(members.Invitations.RetryButton).ToBeVisibleAsync();
 
         // Asserted once the page settled with its "No access" states.
         await Expect(members.Invite.OpenButton).ToHaveCountAsync(0);
 
+        await Step(4, "Click \"Roles\"");
         await members.Legend.OpenAsync();
         await Expect(members.Legend.Roles).ToHaveTextAsync(RoleLegend.RoleLabels);
     }
@@ -161,16 +185,20 @@ public sealed partial class MemberTests : PlatformTest
     {
         var key = $"{Routes.Organization}.{Routes.Project}";
         var settings = new ProjectSettingsPage(App, Routes);
+        await Step(1, "Open the project's Settings");
         await settings.OpenAsync();
         await Expect(settings.ProjectValue("Your role")).ToHaveTextAsync("Contributor");
         await Expect(settings.LeaveProjectText).ToBeVisibleAsync();
         await Expect(settings.LeaveProjectButton).ToBeEnabledAsync();
 
+        await Step(2, "Click \"Leave project\"");
         var leave = await settings.OpenLeaveDialogAsync();
         await Expect(leave.Root).ToHaveAccessibleDescriptionAsync($"You lose your Contributor role on {key}. To come back, you need a new invitation.");
+        await Step(3, "Click \"Cancel\"");
         await leave.CancelAsync();
         await Expect(settings.ProjectValue("Your role")).ToHaveTextAsync("Contributor");
 
+        await Step(4, "Click \"Leave project\", then \"Leave project\" in the dialog");
         await settings.OpenLeaveDialogAsync();
         await settings.ConfirmLeaveAsync();
         await Expect(App.Toast($"You left {key}")).ToBeVisibleAsync();
@@ -181,6 +209,7 @@ public sealed partial class MemberTests : PlatformTest
         await Expect(organizations.Organization(Routes.Organization)).ToBeVisibleAsync();
         await Expect(organizations.LinksInto(Routes.Organization, Routes.Project)).ToHaveCountAsync(0);
 
+        await Step(5, "Open the project's annotations");
         await App.GotoAsync(Routes.Annotations);
         await App.WaitForReadyAsync();
         await Expect(App.NoAccessHeading).ToBeVisibleAsync();
@@ -197,17 +226,21 @@ public sealed partial class MemberTests : PlatformTest
     {
         var key = $"{Exhibition.Organization}.{Exhibition.Project}";
         var organizations = new OrganizationsPage(App, Routes);
+        await Step(1, "Open the Organizations page and click \"Join the exhibition\"");
         await organizations.OpenAsync();
         await organizations.JoinExhibitionAsync();
         await App.ExpectAtAsync(Exhibition.Annotations);
 
+        await Step(2, "Open the exhibition's Settings");
         var settings = new ProjectSettingsPage(App, Exhibition);
         await settings.OpenAsync();
         await Expect(settings.ProjectValue("Your role")).ToHaveTextAsync("Reader");
         await Expect(settings.LeaveProjectButton).ToBeEnabledAsync();
+        await Step(3, "Click \"Leave project\"");
         var leave = await settings.OpenLeaveDialogAsync();
         await Expect(leave.Root).ToHaveAccessibleDescriptionAsync($"You lose your Reader role on {key}. You can join the exhibition again from Organizations.");
 
+        await Step(4, "Click \"Leave project\" in the dialog");
         await settings.ConfirmLeaveAsync();
         await Expect(App.Toast($"You left {key}")).ToBeVisibleAsync();
         await Expect(organizations.Organization(Exhibition.Organization)).ToHaveCountAsync(0);
@@ -223,11 +256,15 @@ public sealed partial class MemberTests : PlatformTest
     [DisposableProject]
     public async Task Members_OnlyOwner_CannotLeave()
     {
+        await Step(1, "Create a new project on the organization's page");
         var project = await CreateDisposableProjectAsync();
 
+        await Step(2, "Open the project's Settings");
         var settings = new ProjectSettingsPage(App, project);
         await settings.OpenAsync();
         await Expect(settings.ProjectValue("Your role")).ToHaveTextAsync("Owner");
+
+        await Step(3, "Look at the footer of the Project card");
 
         // The rule needs the project's members, which the page reads after it showed: the text comes with them.
         await Expect(settings.OnlyOwnerText).ToBeVisibleAsync();
