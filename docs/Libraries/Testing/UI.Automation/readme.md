@@ -323,7 +323,7 @@ The target check is not recorded.
 
 **Expected results.** In recording mode the session reads the steps of the linked cases through every reporter provider that is also an `ITestCaseStepSourceProvider` and whose `Reporting:<System>` section is configured, whether or not the run is reported. `TestinyReporterProvider` reads a case's steps table from `Reporting:Testiny:ProjectId` with `Reporting:Testiny:ApiKey`. A source also gives the case's title and link (`ITestCaseStepSource.GetCaseAsync`; Testiny's by `CaseUrlTemplate`), which go into the timeline's cases. A case that cannot be read only loses its expected results, title and link (a warning).
 
-**Size.** A narrated test of seven steps on the mock UI makes about 40 s and 4 MB.
+**Size.** A narrated test of seven steps on the mock UI makes about 40 s and 4 MB with the cards, and about 11 s and 1.2 MB without them (`ChapterCards` `false`).
 
 **Watching.** A browser shows the captions only in a page that pairs `<video>` with `<track>`, and browsers show no menu for the chapters track. There are two ways to watch a recording with its narration:
 
