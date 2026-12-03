@@ -28,11 +28,13 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         var project = await CreateDisposableProjectAsync();
         var key = PlatformData.KeyValueKey();
 
+        await Step(1, "Create the secret in the Values store");
         var keyValues = new KeyValuesPage(App, project);
         await keyValues.OpenAsync();
         await keyValues.CreateSecretAsync(key, PlatformData.Slug("secret"));
         await Expect(keyValues.LevelBadge(key)).ToHaveTextAsync("Standard");
 
+        await Step(2, "Open Settings#secrets, card \"Key-encryption keys\"");
         var settings = new ProjectSettingsPage(App, project);
         var keys = new KeyEncryptionKeysCard(App);
         await OpenUntilPolicyShowsAsync(
@@ -41,6 +43,8 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         await Expect(keys.KeyValue("Standard", "Key")).ToHaveTextAsync(NotBlank());
         await Expect(keys.KeyValue("Standard", "Next rotation")).ToHaveTextAsync(NotBlank());
         await Expect(keys.RowText("HSM", KeyEncryptionKeysCard.NoHsmKey)).ToBeVisibleAsync();
+
+        await Step(3, "Note \"Current version\" and click \"Rotate now\"");
         var before = await keys.CurrentVersionAsync("Standard");
 
         var dialog = keys.RotateDialog("Standard");
@@ -48,19 +52,23 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         await dialog.ExpectOpenAsync();
         await Expect(dialog.Description).ToHaveTextAsync(KeyEncryptionKeysCard.RotateDialogDescription);
 
+        await Step(4, "Click \"Cancel\"");
         await dialog.CancelAsync();
         await Expect(keys.CurrentVersion("Standard")).ToHaveTextAsync(before);
         await Expect(App.ShownToasts).ToHaveCountAsync(0);
 
+        await Step(5, "Click \"Rotate now\" and then \"Rotate\"");
         await keys.RotateButton("Standard").ClickAsync();
         await dialog.ConfirmAsync("Rotate");
         await Expect(App.Toast("Standard key rotated")).ToBeVisibleAsync();
         await Expect(keys.CurrentVersion("Standard")).Not.ToHaveTextAsync(before);
         var rotated = await keys.CurrentVersionAsync("Standard");
 
+        await Step(6, "Look under the keys");
         await Expect(keys.RewrapTitle).ToHaveTextAsync(Target.IsMock ? MockStandardRewrap() : StandardRewrap());
         await Expect(keys.RewrapDescription).ToHaveTextAsync(TargetKeyVersion(rotated));
 
+        await Step(7, "Reload Settings#secrets");
         await OpenUntilPolicyShowsAsync(
             () => settings.ReloadAsync("secrets"),
             async () => await Expect(keys.CurrentVersion("Standard")).ToHaveTextAsync(rotated));
@@ -81,17 +89,20 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         var id = PlatformData.RecipientId();
         const string notAKey = "not a key";
 
+        await Step(1, "Open Settings#secrets, card \"Recipients (HYOK)\"");
         var settings = new ProjectSettingsPage(App, project);
         var recipients = new RecipientsCard(App, project);
         await settings.OpenAsync("secrets");
         await Expect(recipients.NoRecipients).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Add recipient\" and fill only \"Name*\"");
         await recipients.OpenFormAsync();
         await recipients.Name.FillAsync(name);
         await Expect(recipients.Id).ToBeVisibleAsync();
         await Expect(recipients.PublicKey).ToBeVisibleAsync();
         await Expect(recipients.AddButton).ToBeDisabledAsync();
 
+        await Step(3, "Fill \"Public key*\" with \"not a key\" and click \"Add\"");
         await recipients.PublicKey.FillAsync(notAKey);
         await recipients.AddButton.ClickAsync();
         await Expect(recipients.FormError).ToHaveTextAsync(TargetMessage(
@@ -101,6 +112,8 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         await Expect(recipients.PublicKey).ToHaveValueAsync(notAKey);
         await Expect(recipients.Rows).ToHaveCountAsync(0);
 
+        await Step(4, "Replace the key with a 2048-bit JWK and click \"Add\"");
+
         // A JWK, because the mock takes any PEM as 3072 bits.
         await recipients.PublicKey.FillAsync(PlatformData.RsaPublicJwk(2048));
         await recipients.AddButton.ClickAsync();
@@ -109,6 +122,7 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
             "The public key has 2048 bits; at least 3072 are needed."));
         await Expect(recipients.Rows).ToHaveCountAsync(0);
 
+        await Step(5, "Replace the key with a 3072-bit PEM, fill \"Id (optional)\" and click \"Add\"");
         await recipients.PublicKey.FillAsync(PlatformData.RsaPublicKeyPem());
         await recipients.Id.FillAsync(id);
         await recipients.AddButton.ClickAsync();
@@ -121,10 +135,12 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         await Expect(recipients.Cell(id, "Key")).ToHaveTextAsync("RSA 3072 bits");
         await Expect(recipients.Cell(id, "State")).ToHaveTextAsync("enabled");
 
+        await Step(6, "Click \"Disable\" in the row, then \"Enable\"");
         await recipients.SetEnabledAsync(id, enabled: false);
         await recipients.SetEnabledAsync(id, enabled: true);
         await Expect(App.Toast("The recipient was not changed")).ToHaveCountAsync(0);
 
+        await Step(7, "Click \"Remove\", then \"Cancel\"");
         var dialog = recipients.RemoveDialog(name);
         await recipients.RowButton(id, "Remove").ClickAsync();
         await dialog.ExpectOpenAsync();
@@ -132,6 +148,7 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         await dialog.CancelAsync();
         await Expect(recipients.Row(id)).ToBeVisibleAsync();
 
+        await Step(8, "Click \"Remove\", then \"Remove\"");
         await recipients.RowButton(id, "Remove").ClickAsync();
         await dialog.ConfirmAsync("Remove");
         await Expect(App.Toast($"Recipient {id} removed")).ToBeVisibleAsync();
@@ -151,6 +168,7 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
     {
         var project = await CreateDisposableProjectAsync();
 
+        await Step(1, "Open Settings#secrets");
         var settings = new ProjectSettingsPage(App, project);
         var levels = new AllowedLevelsCard(App, project);
         var keys = new KeyEncryptionKeysCard(App);
@@ -160,8 +178,11 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         await Expect(keys.RowText("HSM", KeyEncryptionKeysCard.NoHsmKey)).ToBeVisibleAsync();
         await Expect(keys.RotateButton("HSM")).ToHaveCountAsync(0);
 
+        await Step(2, "Turn \"Allow HSM\" on and click \"Save secrets policy\"");
         await levels.AllowLevelOrSkipAsync("HSM");
         await Expect(levels.SaveButton).ToBeDisabledAsync();
+
+        await Step(3, "Look at the HSM row of \"Key-encryption keys\"");
 
         // The mock creates a Key Vault Premium key named after the project, at version 0f1e2d3c.
         await Expect(keys.RowText("HSM", Target.IsMock ? MockHsmBackend() : HsmBackend())).ToBeVisibleAsync();
@@ -169,6 +190,8 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         await Expect(keys.CurrentVersion("HSM")).ToHaveTextAsync(Target.IsMock ? MockHsmVersion() : NotBlank());
         await Expect(keys.KeyValue("HSM", "Next rotation")).ToHaveTextAsync(NotBlank());
         await Expect(keys.RotateButton("HSM")).ToBeVisibleAsync();
+
+        await Step(4, "Note the HSM \"Current version\" and click its \"Rotate now\"");
         var before = await keys.CurrentVersionAsync("HSM");
 
         var dialog = keys.RotateDialog("HSM");
@@ -176,6 +199,7 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         await dialog.ExpectOpenAsync();
         await Expect(dialog.Description).ToHaveTextAsync(KeyEncryptionKeysCard.RotateDialogDescription);
 
+        await Step(5, "Click \"Rotate\"");
         await dialog.ConfirmAsync("Rotate");
         await Expect(App.Toast("HSM key rotated")).ToBeVisibleAsync();
         await Expect(keys.CurrentVersion("HSM")).Not.ToHaveTextAsync(before);
@@ -183,6 +207,7 @@ public sealed partial class SettingsKeysRecipientsTests : PlatformTest
         await Expect(keys.RewrapTitle).ToHaveTextAsync(Target.IsMock ? MockHsmRewrap() : HsmRewrap());
         await Expect(keys.RewrapDescription).ToHaveTextAsync(TargetKeyVersion(rotated));
 
+        await Step(6, "Reload Settings#secrets");
         await OpenUntilPolicyShowsAsync(
             () => settings.ReloadAsync("secrets"),
             async () =>
