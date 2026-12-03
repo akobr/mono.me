@@ -38,8 +38,14 @@ public sealed partial class MonitorAuditTests : PlatformTest
         await InstallClipboardRecorderAsync();
 
         var keyValues = new KeyValuesPage(App, Routes);
-        await CreateAndRevealSecretAsync(keyValues, key, value);
 
+        await Step(1, "Create the Standard secret in the Values store");
+        await CreateSecretAsync(keyValues, key, value);
+
+        await Step(2, "Click \"Reveal\"");
+        await RevealSecretAsync(keyValues, key, value);
+
+        await Step(3, "Open Monitor's \"Audit\" tab and type the key into \"Key filter\"");
         var audit = new AuditTrail(App, Routes);
         await audit.WaitForKeyEventsAsync(key, 2, AuditPolling);
         var reveal = audit.Rows.Nth(0);
@@ -47,6 +53,7 @@ public sealed partial class MonitorAuditTests : PlatformTest
         await Expect(AuditTrail.Cell(reveal, AuditTrail.OperationColumn)).ToContainTextAsync("Reveal");
         await Expect(AuditTrail.Cell(create, AuditTrail.OperationColumn)).ToContainTextAsync("Create");
 
+        await Step(4, "Look at the \"Create\" row");
         await Expect(AuditTrail.Cell(create, AuditTrail.ViewColumn)).ToHaveTextAsync(Routes.View);
         await Expect(AuditTrail.Cell(create, AuditTrail.KeyColumn)).ToHaveTextAsync(key.ToLowerInvariant());
         await Expect(AuditTrail.Cell(create, AuditTrail.VersionColumn)).ToHaveTextAsync("v1");
@@ -55,6 +62,7 @@ public sealed partial class MonitorAuditTests : PlatformTest
         await Expect(AuditTrail.Cell(create, AuditTrail.CountColumn)).ToHaveTextAsync("1");
         await Expect(AuditTrail.ActorLink(create)).ToBeVisibleAsync();
 
+        await Step(5, "Click \"Copy to clipboard\" in the \"Reveal\" row's correlation");
         var prefix = await AuditTrail.CorrelationPrefixAsync(reveal);
         await AuditTrail.CopyCorrelationButton(reveal).ClickAsync();
         await Page.WaitForFunctionAsync("() => (window.__copied ?? []).length > 0", null, new() { PollingInterval = 100 });
@@ -62,6 +70,8 @@ public sealed partial class MonitorAuditTests : PlatformTest
         await Assert.That(prefix.Length).IsEqualTo(8);
         await Assert.That(copied.Length).IsGreaterThan(8);
         await Assert.That(copied).StartsWith(prefix);
+
+        await Step(6, "Click the actor link of the \"Reveal\" row");
 
         // The actor is the signed-in user: the link highlights the user's own account id, and only that row.
         await AuditTrail.ActorLink(reveal).ClickAsync();
@@ -91,13 +101,18 @@ public sealed partial class MonitorAuditTests : PlatformTest
         var value = PlatformData.Slug("value");
 
         var keyValues = new KeyValuesPage(App, Routes);
+
+        await Step(1, "Create the Standard secret in the Values store and reveal it");
         await CreateAndRevealSecretAsync(keyValues, key, value);
 
+        await Step(2, "Open Monitor's \"Audit\" tab and type the key into \"Key filter\"");
         var audit = new AuditTrail(App, Routes);
         await audit.WaitForKeyEventsAsync(key, 2, AuditPolling);
         await Expect(AuditTrail.Cell(audit.Rows.Nth(0), AuditTrail.OperationColumn)).ToContainTextAsync("Reveal");
         await Expect(AuditTrail.Cell(audit.Rows.Nth(1), AuditTrail.OperationColumn)).ToContainTextAsync("Create");
         await Expect(audit.KeyFilter).ToHaveValueAsync(key.ToLowerInvariant());
+
+        await Step(3, "Pick \"Reveal\", then \"Create\" in \"Operation filter\"");
 
         // A check starts with what tells the new result from the one before; where both list the same events, it
         // starts with the page's read of the filter (the audit lists nothing while it reads a new filter).
@@ -109,6 +124,7 @@ public sealed partial class MonitorAuditTests : PlatformTest
         await ExpectOnlyOperationAsync(audit, "Create");
         await Expect(audit.Counter).ToHaveTextAsync(AuditTrail.CounterOf(1));
 
+        await Step(4, "Pick \"Every operation\", then type the target view into \"View filter\"");
         await audit.PickOperationAsync(AuditTrail.EveryOperation);
         await Expect(audit.Counter).ToHaveTextAsync(AuditTrail.CounterOf(2));
         await audit.ViewFilter.FillAsync(Routes.View);
@@ -118,14 +134,17 @@ public sealed partial class MonitorAuditTests : PlatformTest
         await Expect(AuditTrail.Cell(audit.Rows.Nth(0), AuditTrail.ViewColumn)).ToHaveTextAsync(Routes.View);
         await Expect(AuditTrail.Cell(audit.Rows.Nth(1), AuditTrail.ViewColumn)).ToHaveTextAsync(Routes.View);
 
+        await Step(5, "Type a view that does not exist into \"View filter\"");
         await audit.ViewFilter.FillAsync(missingView);
         await ExpectNoEventsAsync(audit);
 
+        await Step(6, "Clear \"View filter\" and set \"To\" to yesterday");
         await audit.ViewFilter.FillAsync(string.Empty);
         await Expect(audit.Counter).ToHaveTextAsync(AuditTrail.CounterOf(2));
         await audit.To.FillAsync(UtcDates.Iso(dates.Yesterday));
         await ExpectNoEventsAsync(audit);
 
+        await Step(7, "Clear \"To\" and set \"From\" to today");
         await audit.To.FillAsync(string.Empty);
         await Expect(audit.Counter).ToHaveTextAsync(AuditTrail.CounterOf(2));
         await audit.From.FillAsync(UtcDates.Iso(dates.Today));
@@ -155,6 +174,8 @@ public sealed partial class MonitorAuditTests : PlatformTest
         var settings = new ProjectSettingsPage(App, project);
         var levels = new AllowedLevelsCard(App, project);
 
+        await Step(1, "Turn off \"Require mTLS for secret delivery\" in Settings and save the secrets policy");
+
         // Saved first, while the new project's policy is at its first version: a deployed API caches the policy per
         // instance for up to a minute, and a save with a stale version is refused.
         await settings.OpenAsync("secrets");
@@ -166,6 +187,8 @@ public sealed partial class MonitorAuditTests : PlatformTest
         await Expect(levels.MtlsSwitch).Not.ToBeCheckedAsync();
         await Expect(levels.SaveButton).ToBeDisabledAsync();
 
+        await Step(2, "Create the Standard secret in the Values store");
+
         // On a deployed target the first secret creates the project's Standard key, so it comes before the rotation.
         var keyValues = new KeyValuesPage(App, project);
         await keyValues.OpenAsync();
@@ -173,11 +196,15 @@ public sealed partial class MonitorAuditTests : PlatformTest
         await Expect(keyValues.LevelBadge(key)).ToHaveTextAsync(Standard);
         await Expect(keyValues.SecretValue(key)).ToHaveTextAsync(KeyValuesPage.MaskedValue);
 
+        await Step(3, "Rotate the Standard key in \"Key-encryption keys\"");
         var version = await RotateStandardKeyAsync(settings);
 
+        await Step(4, "Add a recipient in \"Recipients (HYOK)\"");
         await settings.AddRecipientAsync(recipientName, recipientId, publicKey);
         await Expect(settings.Recipient(recipientId)).ToContainTextAsync("RSA 3072 bits");
         await Expect(settings.Recipient(recipientId)).ToContainTextAsync("enabled");
+
+        await Step(5, "Export the values as \"Flat JSON object\" with \"Include secret values\"");
 
         // The file holds the secret value: only its name is checked, and it is never kept.
         await keyValues.OpenAsync();
@@ -190,6 +217,8 @@ public sealed partial class MonitorAuditTests : PlatformTest
         await Expect(App.Notifications.GetByText("Store it where it belongs, then delete it.", new() { Exact = true }).Last).ToBeVisibleAsync();
         await Assert.That(file.SuggestedFilename).IsEqualTo($"{project.Organization}-{project.Project}-{AppRoutes.DefaultView}.flat.json");
 
+        await Step(6, "Open Monitor's \"Audit\" tab and pick \"PolicyChange\" in \"Operation filter\"");
+
         // A new project's audit is empty and each change is made once, so each operation has exactly one event. The
         // details differ between the mock and the API, so they are matched with one pattern for both.
         var audit = new AuditTrail(App, project);
@@ -200,6 +229,7 @@ public sealed partial class MonitorAuditTests : PlatformTest
         await Expect(AuditTrail.Cell(policyChange, AuditTrail.OperationColumn)).ToContainTextAsync(PolicyChangeDetail());
         await ExpectByUserAsync(policyChange, memberLink);
 
+        await Step(7, "Pick \"Rotate\", then \"RecipientAdded\"");
         await audit.WaitForOperationEventsAsync("Rotate", 1, AuditPolling);
         var rotate = audit.Rows.First;
         await Expect(AuditTrail.Cell(rotate, AuditTrail.OperationColumn)).ToContainTextAsync(version);
@@ -210,6 +240,7 @@ public sealed partial class MonitorAuditTests : PlatformTest
         await Expect(AuditTrail.Cell(recipientAdded, AuditTrail.OperationColumn)).ToContainTextAsync(recipientId);
         await ExpectByUserAsync(recipientAdded, memberLink);
 
+        await Step(8, "Pick \"Export\"");
         await audit.WaitForOperationEventsAsync("Export", 1, AuditPolling);
         var export = audit.Rows.First;
         await Expect(AuditTrail.Cell(export, AuditTrail.ViewColumn)).ToHaveTextAsync(AppRoutes.DefaultView);
@@ -222,11 +253,22 @@ public sealed partial class MonitorAuditTests : PlatformTest
     // reveals it (the value, masked again after 60 seconds).
     private static async Task CreateAndRevealSecretAsync(KeyValuesPage keyValues, string key, string value)
     {
+        await CreateSecretAsync(keyValues, key, value);
+        await RevealSecretAsync(keyValues, key, value);
+    }
+
+    // Opens the values store and creates the Standard secret: its detail with the level's badge and the masked value.
+    private static async Task CreateSecretAsync(KeyValuesPage keyValues, string key, string value)
+    {
         await keyValues.OpenAsync();
         await keyValues.CreateSecretAsync(key, value, Standard);
         await Expect(keyValues.LevelBadge(key)).ToHaveTextAsync(Standard);
         await Expect(keyValues.SecretValue(key)).ToHaveTextAsync(KeyValuesPage.MaskedValue);
+    }
 
+    // Reveals the secret in its detail: the value, masked again after 60 seconds.
+    private static async Task RevealSecretAsync(KeyValuesPage keyValues, string key, string value)
+    {
         var revealed = await keyValues.RevealAsync(key);
         await Expect(revealed).ToHaveTextAsync(value);
         await Expect(keyValues.MaskedAgainHint(key)).ToBeVisibleAsync();
