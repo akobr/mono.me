@@ -27,12 +27,14 @@ public sealed partial class ConfigurationNavigationTests : PlatformTest
         await configuration.OpenFilteredAsync(key, filter);
         await ConfigurationSteps.StoreVersionsAsync(App, configuration, PlatformData.ConfigurationDocument());
 
+        await Step(1, "Close the detail");
         await configuration.ConfigurationPanel.CloseAsync();
         await App.ExpectAtAsync(Routes.Configurations);
         await App.ExpectQueryAsync("q", filter);
         var list = new ConfigurationsPage(App, Routes);
         await Expect(list.FilteredCount).ToHaveTextAsync(OneOfTotal());
 
+        await Step(2, "Look at the key's row");
         var item = list.Item(key);
         var name = key.Split('.')[^1];
         if (list.HasGridLayout)
@@ -53,6 +55,7 @@ public sealed partial class ConfigurationNavigationTests : PlatformTest
             await Expect(item.GetByText(key, new() { Exact = true })).ToBeVisibleAsync();
         }
 
+        await Step(3, "Click the row's name");
         await list.OpenItemAsync(item);
         await App.ExpectAtAsync(Routes.Configuration(key));
         await App.ExpectQueryAsync("q", filter);
@@ -60,6 +63,7 @@ public sealed partial class ConfigurationNavigationTests : PlatformTest
         await Expect(configuration.EditTab).ToBeVisibleAsync();
         await Expect(configuration.VersionBadge(2)).ToBeVisibleAsync();
 
+        await Step(4, "Look at the layout");
         var panel = configuration.ConfigurationPanel;
         if (list.HasGridLayout)
         {
@@ -91,37 +95,44 @@ public sealed partial class ConfigurationNavigationTests : PlatformTest
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
 
+        await Step(1, "Open the configuration with the run's filter");
         await configuration.OpenFilteredAsync(key, filter);
         await Expect(configuration.Region(key)).ToBeVisibleAsync();
         await Expect(configuration.JsonMode).ToBeVisibleAsync();
         await Expect(configuration.VersionBadge(1)).ToBeVisibleAsync();
 
+        await Step(2, "Click the tab \"Effective\"");
         await configuration.OpenTabAsync("Effective");
         await ExpectAtFilteredAsync(Routes.ConfigurationTab(key, "effective"), filter);
         var effective = configuration.EffectiveView;
         await Expect(effective.MergeOrder).ToBeVisibleAsync();
         await Expect(effective.Document.Content).ToBeVisibleAsync();
 
+        await Step(3, "Click the tab \"Resolved\"");
         await configuration.OpenTabAsync("Resolved");
         await ExpectAtFilteredAsync(Routes.ConfigurationTab(key, "resolved"), filter);
         var resolved = configuration.ResolvedView;
         await Expect(resolved.SecretsAlertTitle).ToBeVisibleAsync();
         await Expect(resolved.RevealButton).ToBeVisibleAsync();
 
+        await Step(4, "Click the tab \"Versions\"");
         await configuration.OpenTabAsync("Versions");
         await ExpectAtFilteredAsync(Routes.ConfigurationTab(key, "versions"), filter);
         await configuration.Versions.WaitForTimelineAsync();
         await Expect(configuration.Versions.CurrentBadge(1)).ToBeVisibleAsync();
 
+        await Step(5, "Click the tab \"Schema\"");
         await configuration.OpenTabAsync("Schema");
         await ExpectAtFilteredAsync(Routes.ConfigurationTab(key, "schema"), filter);
         var schema = configuration.CombinedSchema;
         await Expect(Target.IsMock ? schema.NoSchemaHeading : schema.NoSchemaHeading.Or(schema.AppliedSchemasHeading)).ToBeVisibleAsync();
 
+        await Step(6, "Click the tab \"Edit\"");
         await configuration.OpenEditTabAsync(key);
         await App.ExpectQueryAsync("q", filter);
         await Expect(configuration.VersionBadge(1)).ToBeVisibleAsync();
 
+        await Step(7, "Close the detail");
         await configuration.ConfigurationPanel.CloseAsync();
         await ExpectAtFilteredAsync(Routes.Configurations, filter);
         var list = new ConfigurationsPage(App, Routes);
@@ -147,20 +158,25 @@ public sealed partial class ConfigurationNavigationTests : PlatformTest
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
 
+        await Step(1, "Open the configuration's versions");
         await App.GotoAsync(AppRoutes.WithQuery(Routes.ConfigurationTab(key, "versions"), ("q", filter)));
         await configuration.Versions.WaitForTimelineAsync();
         await Expect(configuration.Versions.CurrentBadge(1)).ToBeVisibleAsync();
 
+        await Step(2, "Follow the sidebar link \"Annotations\"");
         await App.NavigateAsync("Annotations");
         await App.ExpectAtAsync(Routes.Annotations);
 
+        await Step(3, "Follow the sidebar link \"Configurations\"");
         await App.NavigateAsync("Configurations");
         await ExpectAtFilteredAsync(Routes.ConfigurationTab(key, "versions"), filter);
         await Expect(configuration.Versions.CurrentBadge(1)).ToBeVisibleAsync();
 
+        await Step(4, "Click \"Close the detail\"");
         await configuration.ConfigurationPanel.CloseAsync();
         await ExpectAtFilteredAsync(Routes.Configurations, filter);
 
+        await Step(5, "Follow the sidebar link \"Configurations\"");
         await App.NavigateAsync("Configurations");
         await App.ExpectAtAsync(Routes.Configurations);
         await App.ExpectQueryAsync("q", null);

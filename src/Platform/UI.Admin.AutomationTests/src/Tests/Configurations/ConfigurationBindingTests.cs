@@ -37,18 +37,22 @@ public sealed partial class ConfigurationBindingTests : PlatformTest
         await ConfigurationSteps.StoreVersionsAsync(App, configuration, $$"""{"base": "{{origin}}", "url": "@config(\"/base\")"}""");
         await MovePointerOffBindingsAsync();
 
+        await Step(1, "Click the tab \"Resolved\"");
         await configuration.OpenTabAsync("Resolved");
         var resolved = configuration.ResolvedView;
         await resolved.WaitForResolvedAsync();
         await Expect(resolved.SecretsAlertTitle).ToBeVisibleAsync();
         await ExpectCoveredAsync(resolved);
 
+        await Step(2, "Click \"Reveal\"");
         var document = await resolved.RevealAsync();
         await Expect(document.Content).ToContainTextAsync($"\"url\": \"{origin}\"");
 
+        await Step(3, "Click the tab \"Effective\"");
         await configuration.OpenTabAsync("Effective");
         await Expect(configuration.EffectiveView.Document.Content).ToContainTextAsync(UnevaluatedUrl);
 
+        await Step(4, "Click the tab \"Resolved\" again");
         await configuration.OpenTabAsync("Resolved");
         await resolved.WaitForResolvedAsync();
         await ExpectCoveredAsync(resolved);
@@ -73,19 +77,24 @@ public sealed partial class ConfigurationBindingTests : PlatformTest
         await ConfigurationSteps.StoreVersionsAsync(App, configuration, broken);
         await MovePointerOffBindingsAsync();
 
+        await Step(1, "Click the tab \"Resolved\"");
         await configuration.OpenTabAsync("Resolved");
         var resolved = configuration.ResolvedView;
         await resolved.WaitForResolvedAsync();
         await Expect(resolved.SecretsAlertTitle).ToBeVisibleAsync();
+
+        await Step(2, "Look for the resolved document");
         await Expect(resolved.BindingError).ToBeVisibleAsync();
         await Expect(resolved.BindingErrorDescription).Not.ToBeEmptyAsync();
         await Expect(resolved.RevealButton).ToHaveCountAsync(0);
         await Expect(resolved.CoveredDocument).ToHaveCountAsync(0);
 
+        await Step(3, "Replace the document on \"Edit\" and save");
         await configuration.OpenEditTabAsync(key);
         await configuration.SetDocumentAsync("""{"broken": "fixed"}""");
         await configuration.SaveAsync(3);
 
+        await Step(4, "Click the tab \"Resolved\"");
         await configuration.OpenTabAsync("Resolved");
         await resolved.WaitForResolvedAsync();
         await Expect(resolved.RevealButton).ToBeVisibleAsync();
@@ -108,31 +117,37 @@ public sealed partial class ConfigurationBindingTests : PlatformTest
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
 
         var editor = configuration.Document;
+        await Step(1, "Insert a document, then start an \"endpoint\" value");
         await configuration.SetDocumentAsync("""{"count": 1}""");
         await editor.ReplaceAsync("{\n  \"endpoint\": \"");
         await Expect(configuration.SaveButton).ToBeDisabledAsync();
 
         // Typed, not inserted: only key presses open the completion.
+        await Step(2, "Type @con and pick the completion \"config\"");
         await editor.TypeAsync("@con");
         await editor.BindingCompletionStartingWith("config").ClickAsync();
         await Expect(editor.BindingCompletion("/count")).ToBeVisibleAsync();
 
+        await Step(3, "Click \"/count\" and close the document");
         await editor.BindingCompletion("/count").ClickAsync();
         await App.Page.Keyboard.PressAsync("End");
         await App.Page.Keyboard.InsertTextAsync("\"\n}");
         await Expect(editor.Content).ToContainTextAsync("\"endpoint\": \"@config(\\\"/count\\\")\"");
 
+        await Step(4, "Hover the binding");
         await editor.HoverBindingAsync("Function config");
         await Expect(editor.BindingHoverCard).ToContainTextAsync("Reads a value of the configuration being resolved");
         await MovePointerOffBindingsAsync();
 
         var reference = configuration.BindingReference;
+        await Step(5, "Click \"Bindings\" and filter by config");
         await configuration.BindingsButton.ClickAsync();
         await Expect(reference.Region).ToBeVisibleAsync();
         await reference.FilterAsync("config");
         await Expect(reference.Entry("function-config")).ToBeVisibleAsync();
         await Expect(reference.UseButtons).ToHaveCountAsync(0);
 
+        await Step(6, "Filter by zzzz-nomatch");
         await reference.FilterAsync("zzzz-nomatch");
         await Expect(reference.NothingMatches("zzzz-nomatch")).ToBeVisibleAsync();
         await Expect(reference.Entry("function-config")).ToHaveCountAsync(0);
@@ -152,6 +167,7 @@ public sealed partial class ConfigurationBindingTests : PlatformTest
         await ConfigurationSteps.CreateAnnotationSchemaAsync(App, Routes, key, EndpointSchema);
 
         var configuration = new ConfigurationDetail(App, Routes);
+        await Step(1, "Open the configuration and click \"fx\" in \"Endpoint\"");
         await configuration.OpenAsync(key);
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
@@ -166,6 +182,7 @@ public sealed partial class ConfigurationBindingTests : PlatformTest
         await Expect(form.ConvertToValueButton("/endpoint")).ToBeVisibleAsync();
 
         var reference = configuration.BindingReference;
+        await Step(2, "Click \"Binding reference\"");
         await form.BindingReferenceButton("/endpoint").ClickAsync();
         await Expect(reference.Region).ToBeVisibleAsync();
         foreach (var section in new[] { "Expressions", "Functions", "Sources", "Object bindings" })
@@ -173,16 +190,20 @@ public sealed partial class ConfigurationBindingTests : PlatformTest
             await Expect(reference.SectionHeading(section)).ToBeVisibleAsync();
         }
 
+        await Step(3, "Click \"Use\" on the function config");
         await reference.Entry("function-config").GetByRole(AriaRole.Button, new() { Name = "Use", Exact = true }).First.ClickAsync();
         await Expect(reference.Region).ToBeHiddenAsync();
         await Expect(endpoint).ToHaveValueAsync(ConfigBinding());
         await Expect(form.BindingExplanation("/endpoint")).ToContainTextAsync("Function config: Reads a value of the configuration being resolved");
 
+        await Step(4, "Press Ctrl/Cmd+S");
         await configuration.SaveWithShortcutAsync(endpoint, 2);
 
+        await Step(5, "Click \"JSON\"");
         await configuration.JsonMode.ClickAsync();
         await Expect(configuration.Editor).ToContainTextAsync("\"endpoint\": \"@config(");
 
+        await Step(6, "Click \"Form\", then \"Convert to value\"");
         await configuration.FormMode.ClickAsync();
         await form.ConvertToValueButton("/endpoint").ClickAsync();
         await Expect(endpoint).ToHaveValueAsync(ConfigValue());
