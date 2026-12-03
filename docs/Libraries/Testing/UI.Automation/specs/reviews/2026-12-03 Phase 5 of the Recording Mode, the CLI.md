@@ -88,7 +88,7 @@ The offset of the replay on the video is measured and added to the timeline.
 ### 3. The profile and the narration
 
 - **`testsettings.recording.json`** of the CLI tests: `Recording:Enabled`, no chapter cards (the admin UI's choice), and `Reporting:Testiny` with project 2 (`2SC`) for the expected results, titles and links. It is combined with a target profile (`dev,recording`, `ci,recording`).
-- **The first narrated test:** `CommandLineTests.Parse_Unknown_Fails` (GEN-CLI-02, TC-392), whose two case steps are its two commands. The other CLI tests are narrated later, area by area, as the admin UI's were.
+- **The first narrated area:** General. GEN-CLI-02 (TC-392) came first; then the other 9 cases of the area (`CommandLineTests`, `ContextTests`) were narrated from their Testiny steps. GEN-CLI-03 loops over its 23 commands with a step each, named by the command without its `-p` and `-v`. The other CLI areas are narrated later, one at a time, as the admin UI's were.
 
 ### 4. The pipeline (spec section 6)
 
