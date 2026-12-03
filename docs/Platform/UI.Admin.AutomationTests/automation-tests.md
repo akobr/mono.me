@@ -280,7 +280,7 @@ pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1             
 pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Selection Cases -Cases 2
 ```
 
-`-NoContainer` runs on this machine against a mock UI on `127.0.0.1:4174`, as a preview only. `-InImage` is for a run that is already in the Playwright image, the pipeline's. `-PullRequest <number>` names the pull request in the recordings' `timeline.json`; by default it is the branch's open pull request, when the GitHub CLI knows one. Every `UITESTS_*` variable you set reaches the tests, also in the container (the script's own values win), e.g. `UITESTS_Recording__ChapterCards=false` for videos without the step cards (shorter; the steps stay in the captions and the timeline).
+`-NoContainer` runs on this machine against a mock UI on `127.0.0.1:4174`, as a preview only. `-InImage` is for a run that is already in the Playwright image, the pipeline's. `-PullRequest <number>` names the pull request in the recordings' `timeline.json`; by default it is the branch's open pull request, when the GitHub CLI knows one. Every `UITESTS_*` variable you set reaches the tests, also in the container (the script's own values win), e.g. `UITESTS_Recording__ChapterCards=true` for videos with a title card per step (the `recording` profile has none: a video about a third as long, the steps in the captions and the timeline).
 
 **The routine of a pull request.** When a pull request adds or changes an automated test, or a page object that tests use:
 
@@ -291,7 +291,7 @@ pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Selection C
 
 The check `Platform.UI.Admin.Recordings-check` warns on a pull request about a changed test whose newest recording on its case is of an older source, or that has none.
 
-**The full refresh.** After a visual change of the UI that no test change triggered, run the pipeline `Platform.UI.Admin.Recordings` by hand from `main` with `selection` `all` (about 1.1 GB for all the cases; Testiny keeps the older sets).
+**The full refresh.** After a visual change of the UI that no test change triggered, run the pipeline `Platform.UI.Admin.Recordings` by hand from `main` with `selection` `all` (about 0.4 GB for all the cases; Testiny keeps the older sets).
 
 **Watching.**
 
@@ -305,12 +305,12 @@ The check `Platform.UI.Admin.Recordings-check` warns on a pull request about a c
 
 - name a failure in the report (`Step 4 · Click "Create": …`);
 - become groups in the trace;
-- become the chapters of a recording, whose title cards show the case step's expected result (`UITESTS_PROFILE=mock,recording`; docs/Libraries/Testing/UI.Automation/readme.md, "Recording mode").
+- become the chapters and the captions' step line of a recording, and the steps of its timeline with the case step's expected result, which the recording player shows next to the video (`UITESTS_PROFILE=mock,recording`; docs/Libraries/Testing/UI.Automation/readme.md, "Recording mode").
 
 **How to write it** (`AnnotationBulkCreateTests.Annotations_CreateResponsibility_AppearsInGrid`, ANN-BLK-01, is the model):
 
 - Put `Step(n, …)` right before the first statement of step `n`'s action, in the `[Test]` method itself (not in a helper). Variables that several steps use may be declared above step 1.
-- The title is a short imperative summary of the action, with the UI's strings: `await Step(2, "Click \"Bulk create\"");`. It holds no placeholders and no expected result; the card takes that from the case.
+- The title is a short imperative summary of the action, with the UI's strings: `await Step(2, "Click \"Bulk create\"");`. It holds no placeholders and no expected result; the recording takes that from the case.
 - Do not reorder the test to fit the case. A step without code of its own gets its line where its action starts, next to the following one if need be.
 - `await Because("<sentence>");` before an `Expect` gives its caption a sentence, where the generated one reads badly: a count of 0 that means "no toast is shown", a regular expression, a locator without a name. Better still, a page object names such a locator with `Locator.Describe("…")`.
 - `Step("<title>")` without a number marks a step that is not one of the case's.

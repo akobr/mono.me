@@ -1,10 +1,10 @@
 {
-  // Recording mode: a narrated video of each test with a page, with the cursor, action labels and a title card per step
-  // (Step(n, "…") in the test, with the Testiny case step's expected result), and the timeline of its verifications:
-  // recording.webm, recording.vtt (captions), chapters.vtt, recording.srt and timeline.json in the test's artifacts.
-  // Combine it with a target profile, e.g. UITESTS_PROFILE=mock,recording. The expected results come from the Testiny
-  // project below, with the API key of the user secrets (Reporting:Testiny:ApiKey); without the key the cards show the
-  // titles only. Reporting stays off unless reporting-testiny is combined too.
+  // Recording mode: a narrated video of each test with a page, with the cursor and action labels, its steps (Step(n, "…")
+  // in the test) in the captions and chapters, and the timeline of its steps (with the Testiny case step's expected
+  // result) and verifications: recording.webm, recording.vtt (captions), chapters.vtt, recording.srt and timeline.json in
+  // the test's artifacts. Combine it with a target profile, e.g. UITESTS_PROFILE=mock,recording. The expected results and
+  // the cases' titles and links come from the Testiny project below, with the API key of the user secrets
+  // (Reporting:Testiny:ApiKey). Reporting stays off unless reporting-testiny is combined too.
   // docs/Libraries/Testing/UI.Automation/readme.md, "Recording mode".
   "Browser": {
     // Paces the clicks, fills and navigations for people; the verifications are not slowed.
@@ -16,6 +16,9 @@
   },
   "Recording": {
     "Enabled": true,
+    // No title card per step: a video about a third as long; the recording player shows the expected results next to
+    // it. UITESTS_Recording__ChapterCards=true puts the cards back.
+    "ChapterCards": false,
     "Width": 1280,
     "Height": 800,
     "Quality": 80
