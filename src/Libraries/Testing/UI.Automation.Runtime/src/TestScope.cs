@@ -7,6 +7,7 @@ using _42.Testing.UI.Automation.Runtime.Artifacts;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Data;
 using _42.Testing.UI.Automation.Runtime.Recording;
+using _42.Testing.UI.Automation.Runtime.Recording.Terminal;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.Users;
 using Microsoft.Extensions.Logging;
@@ -49,6 +50,9 @@ public sealed partial class TestScope : IAsyncDisposable
 {
     public const string RecordingFileName = "recording.webm";
 
+    // The asciicast of a terminal recording (Terminal).
+    public const string CastFileName = "recording.cast";
+
     private readonly TestScopeOptions options;
     private readonly ConcurrentQueue<string> consoleLines = new();
     private readonly ConcurrentDictionary<string, string> properties = new(StringComparer.Ordinal);
@@ -69,6 +73,7 @@ public sealed partial class TestScope : IAsyncDisposable
     private bool tracing;
     private bool stepOpen;
     private ScopeRecorder? recorder;
+    private TerminalRecorder? terminal;
     private int begun;
     private int started;
     private int contextsClosed;
@@ -157,8 +162,14 @@ public sealed partial class TestScope : IAsyncDisposable
         }
     }
 
-    // Whether the page is being recorded (Recording:Enabled, after BeginAsync).
-    public bool IsRecording => recorder?.IsRecording == true;
+    // Whether the test is being recorded (Recording:Enabled, after BeginAsync): its page, or its terminal (Terminal).
+    public bool IsRecording => recorder?.IsRecording == true || terminal is not null;
+
+    // In recording mode, the terminal of a scope without a browser: the test's tool reports each run of a command
+    // (TerminalRecorder.Run) and each check (Verification) to it; at the end the scope composes them into recording.cast,
+    // renders recording.webm in the session's browser and writes the timeline and captions, as for a page. Null without
+    // Recording:Enabled, in a scope with a browser, and for a scope that is not recorded (TestScopeOptions.Record).
+    public TerminalRecorder? Terminal => terminal;
 
     public static TestScope Create(AutomationSession session, TestIdentity test, TestScopeOptions? options = null)
     {
@@ -246,6 +257,10 @@ public sealed partial class TestScope : IAsyncDisposable
                     recorder = started;
                 }
             }
+            else if (Session.Settings.Recording.Enabled && options.Record)
+            {
+                terminal = new TerminalRecorder();
+            }
 
             Volatile.Write(ref started, 1);
         }
@@ -312,6 +327,8 @@ public sealed partial class TestScope : IAsyncDisposable
         {
             await current.ShowChapterAsync(step.Label, expected);
         }
+
+        terminal?.Step(step);
     }
 
     // The sentence the recording shows for the next verification of the test instead of the generated one, e.g. "no toast
@@ -670,6 +687,17 @@ public sealed partial class TestScope : IAsyncDisposable
             }
         }
 
+        // Before the browser is released: the terminal is rendered in it.
+        if (terminal is { HasRuns: true } recordedTerminal)
+        {
+            var written = false;
+            await TryAsync("the terminal recording", async () => written = await WriteTerminalRecordingAsync(recordedTerminal, outcome));
+            if (written && outcome == TestOutcome.Passed && Session.RecordingPublishers.Count > 0)
+            {
+                await TryAsync("publishing the recording", PublishRecordingAsync);
+            }
+        }
+
         // After the trace stopped, so reading the storage state is not one of the test's traced actions.
         await KeepSignInsAsync();
         await CloseContextsAsync();
@@ -729,7 +757,7 @@ public sealed partial class TestScope : IAsyncDisposable
     private async Task PublishRecordingAsync()
     {
         var files = Artifacts.Artifacts
-            .Where(artifact => artifact.Name == RecordingFileName || artifact.Kind is ArtifactKind.Subtitles or ArtifactKind.Timeline)
+            .Where(artifact => artifact.Name is RecordingFileName or CastFileName || artifact.Kind is ArtifactKind.Subtitles or ArtifactKind.Timeline)
             .ToList();
         var submission = new RecordingSubmission(Test, Session.Settings.Recording.Commit ?? "local", StartedAt, files);
         foreach (var publisher in Session.RecordingPublishers)
@@ -753,22 +781,55 @@ public sealed partial class TestScope : IAsyncDisposable
         }
 
         var log = await TraceReader.ReadAsync(Session.FileSystem, tracePath);
-        var settings = Session.Settings.Recording;
-        var selected = Session.RecordingSelection?.Find(Test, Session.ContextOptions.IsMobile);
-        var source = selected?.Source is { Length: > 0 } path ? new TimelineSource(path, selected.Line) : null;
-        var cases = await TimelineCasesAsync();
-        var input = new TimelineInput(Test, TimelineRunOf(), Session.FileSystem.Path.GetFileName(videoPath), new TimelineSize(settings.Width, settings.Height), Steps, outcome, selected?.SourceHash, source, cases);
+        var input = await TimelineInputAsync(videoPath, outcome);
         if (TimelineBuilder.Build(log, input, Redact) is not { } timeline)
         {
             Session.Logger.LogWarning("{Test}: the trace of the recording has no screencast start, so it gets no timeline or captions.", Test.DisplayName);
             return false;
         }
 
+        await WriteTimelineFilesAsync(timeline);
+        return true;
+    }
+
+    // recording.cast, recording.webm (rendered in the scope's browser, acquired for it) and the timeline and captions of
+    // a terminal recording.
+    private async Task<bool> WriteTerminalRecordingAsync(TerminalRecorder recorded, TestOutcome outcome)
+    {
+        var settings = Session.Settings.Recording;
+        var composition = TerminalComposer.Compose(recorded.Entries, settings.Terminal, Redact);
+        await Artifacts.WriteTextAsync(CastFileName, AsciicastWriter.Write(composition, settings.Terminal.Columns, settings.Terminal.Rows, Test.DisplayName, StartedAt), ArtifactKind.Other);
+
+        if (lease is null)
+        {
+            await AcquireBrowserAsync(CancellationToken.None);
+        }
+
+        var videoPath = Artifacts.GetPath(RecordingFileName);
+        var rendering = await TerminalRenderer.RenderAsync(Browser.Browser, composition, settings, Test.DisplayName, videoPath);
+        Artifacts.Add(videoPath, ArtifactKind.Video);
+
+        var timeline = TerminalTimeline.Build(composition, await TimelineInputAsync(videoPath, outcome), rendering.OffsetMs, rendering.DurationMs);
+        await WriteTimelineFilesAsync(timeline);
+        return true;
+    }
+
+    private async Task<TimelineInput> TimelineInputAsync(string videoPath, TestOutcome outcome)
+    {
+        var settings = Session.Settings.Recording;
+        var selected = Session.RecordingSelection?.Find(Test, Session.ContextOptions.IsMobile);
+        var source = selected?.Source is { Length: > 0 } path ? new TimelineSource(path, selected.Line) : null;
+        var cases = await TimelineCasesAsync();
+        return new TimelineInput(Test, TimelineRunOf(), Session.FileSystem.Path.GetFileName(videoPath), new TimelineSize(settings.Width, settings.Height), Steps, outcome, selected?.SourceHash, source, cases);
+    }
+
+    private async Task WriteTimelineFilesAsync(RecordingTimeline timeline)
+    {
+        var settings = Session.Settings.Recording;
         await Artifacts.WriteTextAsync("timeline.json", JsonSerializer.Serialize(timeline, TimelineJsonContext.Default.RecordingTimeline), ArtifactKind.Timeline);
         await Artifacts.WriteTextAsync("recording.vtt", CaptionWriter.Captions(timeline, settings.MinCaptionMs), ArtifactKind.Subtitles);
         await Artifacts.WriteTextAsync("chapters.vtt", CaptionWriter.Chapters(timeline), ArtifactKind.Subtitles);
         await Artifacts.WriteTextAsync("recording.srt", CaptionWriter.Srt(timeline, settings.MinCaptionMs), ArtifactKind.Subtitles);
-        return true;
     }
 
     // The test's cases with their titles and links from the session's step sources (read once per case).

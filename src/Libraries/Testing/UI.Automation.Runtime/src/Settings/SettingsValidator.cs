@@ -213,6 +213,16 @@ internal static class SettingsValidator
         RequireAtLeast(recording.StepHoldMs, 0, "Recording:StepHoldMs", errors);
         RequireAtLeast(recording.EndHoldMs, 0, "Recording:EndHoldMs", errors);
         RequireAtLeast(recording.MinCaptionMs, 0, "Recording:MinCaptionMs", errors);
+        var terminal = recording.Terminal;
+        RequireAtLeast(terminal.Columns, 20, "Recording:Terminal:Columns", errors);
+        RequireAtLeast(terminal.Rows, 5, "Recording:Terminal:Rows", errors);
+        RequireAtLeast(terminal.TypingMs, 0, "Recording:Terminal:TypingMs", errors);
+        RequireAtLeast(terminal.MaxTypingMs, 0, "Recording:Terminal:MaxTypingMs", errors);
+        RequireAtLeast(terminal.CommandPauseMs, 0, "Recording:Terminal:CommandPauseMs", errors);
+        RequireAtLeast(terminal.MaxIdleMs, 0, "Recording:Terminal:MaxIdleMs", errors);
+        RequireAtLeast(terminal.RunPauseMs, 0, "Recording:Terminal:RunPauseMs", errors);
+        RequireAtLeast(terminal.VerificationMs, 0, "Recording:Terminal:VerificationMs", errors);
+        RequireAtLeast(terminal.LeadMs, 0, "Recording:Terminal:LeadMs", errors);
         if (recording.Publish && string.IsNullOrWhiteSpace(recording.Commit))
         {
             errors.Add("Recording:Publish needs Recording:Commit, the commit the recordings are of (the recording script sets it).");
