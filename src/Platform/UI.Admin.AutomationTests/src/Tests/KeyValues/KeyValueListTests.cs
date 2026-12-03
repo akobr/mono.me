@@ -38,40 +38,48 @@ public sealed class KeyValueListTests : PlatformTest
         await new KeyValueDetail(App, project, secretKey).CloseAsync();
         await Expect(keyValues.ListCounter).ToHaveTextAsync("2 of 2");
 
+        await Step(1, "Type the public key into \"Search\"");
         await keyValues.SearchAsync(publicKey);
         await Expect(keyValues.Item(publicKey)).ToBeVisibleAsync();
         await Expect(keyValues.Item(secretKey)).ToHaveCountAsync(0);
         await Expect(keyValues.ListCounter).ToHaveTextAsync("1 of 2");
 
+        await Step(2, "Search the public value");
         await keyValues.SearchAsync(publicValue);
         await Expect(keyValues.Item(publicKey)).ToBeVisibleAsync();
         await Expect(keyValues.Item(secretKey)).ToHaveCountAsync(0);
         await Expect(keyValues.ListCounter).ToHaveTextAsync("1 of 2");
 
+        await Step(3, "Search the secret value");
         await keyValues.SearchAsync(secretValue);
         await Expect(keyValues.EmptyState("No key matches the search")).ToBeVisibleAsync();
         await Expect(keyValues.EmptyStateBlock("No key matches the search").GetByRole(AriaRole.Button, new() { Name = "New key", Exact = true })).ToHaveCountAsync(0);
         await Expect(keyValues.ListCounter).ToHaveTextAsync("0 of 2");
 
+        await Step(4, "Clear the search, pick \"Standard\" in \"Level filter\"");
         await keyValues.SearchAsync(string.Empty);
         await keyValues.FilterLevelAsync("Standard");
         await Expect(keyValues.Item(secretKey)).ToBeVisibleAsync();
         await Expect(keyValues.Item(publicKey)).ToHaveCountAsync(0);
         await Expect(keyValues.ListCounter).ToHaveTextAsync("1 of 1");
 
+        await Step(5, "Pick \"All levels\" in \"Level filter\"");
         await keyValues.FilterLevelAsync("All levels");
         await Expect(keyValues.Item(publicKey)).ToBeVisibleAsync();
         await Expect(keyValues.Item(secretKey)).ToBeVisibleAsync();
         await Expect(keyValues.ListCounter).ToHaveTextAsync("2 of 2");
 
+        await Step(6, "Search the public key, open its row");
         await keyValues.SearchAsync(publicKey);
         await keyValues.OpenItemAsync(publicKey);
         await App.ExpectQueryAsync("q", publicKey);
         await Expect(detail.Region).ToBeVisibleAsync();
 
+        await Step(7, "Click \"Versions\"");
         await detail.OpenVersionsAsync();
         await App.ExpectQueryAsync("q", publicKey);
 
+        await Step(8, "Close the detail");
         await detail.CloseAsync();
         await App.ExpectQueryAsync("q", publicKey);
         await Expect(keyValues.Search).ToHaveValueAsync(publicKey);
@@ -103,26 +111,32 @@ public sealed class KeyValueListTests : PlatformTest
         var secretDetail = new KeyValueDetail(App, project, secretKey);
         await secretDetail.CloseAsync();
 
+        await Step(1, "Click \"Actions for\" the key");
         var items = await keyValues.OpenRowMenuAsync(key);
         await Expect(items).ToHaveTextAsync(["Open", "Copy key", "Copy binding", "Delete", "Delete permanently"]);
         await Expect(keyValues.RowMenuItem("Reveal")).ToHaveCountAsync(0);
 
+        await Step(2, "Click \"Copy key\"");
         await keyValues.RowMenuItem("Copy key").ClickAsync();
         await Expect(App.Toast("Key copied")).ToBeVisibleAsync();
         await WaitForCopiedTextAsync(detail.Key);
 
+        await Step(3, "Click \"Actions for\" the key, then \"Copy binding\"");
         await keyValues.RowActionAsync(key, "Copy binding");
         await Expect(App.Toast($"Binding @{detail.Key} copied")).ToBeVisibleAsync();
         await WaitForCopiedTextAsync($"@{detail.Key}");
 
+        await Step(4, "Click \"Actions for\" the key, then \"Open\"");
         await keyValues.RowActionAsync(key, "Open");
         await App.ExpectAtAsync(project.KeyValue(key));
         await Expect(detail.Region).ToBeVisibleAsync();
 
+        await Step(5, "Close the detail, click \"Actions for\" the secret");
         await detail.CloseAsync();
         await keyValues.OpenRowMenuAsync(secretKey);
         await Expect(keyValues.RowMenuItem("Reveal")).ToBeVisibleAsync();
 
+        await Step(6, "Click \"Reveal\"");
         await keyValues.RowMenuItem("Reveal").ClickAsync();
         await App.ExpectAtAsync(project.KeyValue(secretKey));
         await Expect(secretDetail.Region).ToBeVisibleAsync();
@@ -152,19 +166,24 @@ public sealed class KeyValueListTests : PlatformTest
         var detail = new KeyValueDetail(App, project, key);
         await detail.CloseAsync();
 
+        await Step(1, "Check the key");
         await keyValues.SelectKey(key).CheckAsync();
         await Expect(keyValues.BulkSelected(1)).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Export\", then \"Include secret values\"");
         var export = new KeyValueExportMenu(App);
         await export.OpenAsync();
         await export.IncludeSecretValues.ClickAsync();
         await Expect(export.IncludeSecretValues).ToHaveAttributeAsync("aria-checked", "true");
         await Expect(export.Menu).ToBeVisibleAsync();
 
+        await Step(3, "Press Escape, click the key's row");
         await export.CloseAsync();
         await keyValues.OpenItemAsync(key);
         await Expect(detail.Region).ToBeVisibleAsync();
         await Expect(SelectedText(1)).ToBeVisibleAsync();
+
+        await Step(4, "Pick the target project in the context switcher");
 
         // While the switcher's menu closes the page is aria-hidden: the detail and the selection are found without
         // their roles.
@@ -174,10 +193,12 @@ public sealed class KeyValueListTests : PlatformTest
         await Expect(detail.Panel.Root).ToHaveCountAsync(0);
         await Expect(SelectedText(1)).ToHaveCountAsync(0);
 
+        await Step(5, "Click \"Export\"");
         await export.OpenAsync();
         await Expect(export.IncludeSecretValues).ToHaveAttributeAsync("aria-checked", "false");
         await export.CloseAsync();
 
+        await Step(6, "Pick the disposable project in the context switcher");
         await new ContextSwitcher(App, target).PickProjectAsync(project.Project);
         await App.ExpectAtAsync(project.KeyValues);
         await Expect(keyValues.Item(key)).ToBeVisibleAsync();

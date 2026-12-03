@@ -25,17 +25,21 @@ public sealed class KeyValueRoleTests : PlatformTest
     public async Task KeyValues_Reader_SeesReadOnlyStore()
     {
         var keyValues = new KeyValuesPage(App, Routes);
+
+        await Step(1, "Open the values store of the Reader project");
         await keyValues.OpenAsync();
         await Expect(keyValues.Search).ToBeVisibleAsync();
         await Expect(keyValues.ExportButton).ToBeVisibleAsync();
         await Expect(keyValues.ImportButton).ToHaveCountAsync(0);
         await Expect(keyValues.NewKeyButton).ToHaveCountAsync(0);
 
+        await Step(2, "Click \"Export\"");
         var export = new KeyValueExportMenu(App);
         await export.OpenAsync();
         await Expect(export.FormatItems).ToHaveTextAsync(KeyValueExportMenu.Formats);
         await Expect(export.IncludeSecretValues).ToHaveCountAsync(0);
 
+        await Step(3, "Click \"Key/value document (JSON)\"");
         var file = await DownloadAsync(() => export.Format(KeyValueExportMenu.Document).ClickAsync(), 30_000);
         ExpectFileName(file, $"{Routes.Organization}-{Routes.Project}-{Routes.View}.key-values.json");
         ExpectNoSecretValues(DocumentItems(file));
@@ -57,18 +61,23 @@ public sealed class KeyValueRoleTests : PlatformTest
         var password = $"{prefix}.password";
 
         var keyValues = new KeyValuesPage(App, Routes);
+
+        await Step(1, "Open the values store of the Contributor project");
         await keyValues.OpenAsync();
         await Expect(keyValues.ExportButton).ToBeVisibleAsync();
         await Expect(keyValues.ImportButton).ToBeVisibleAsync();
         await Expect(keyValues.NewKeyButton).ToBeVisibleAsync();
 
+        await Step(2, "Click \"New key\", open \"Protection level\"");
         await keyValues.OpenNewKeyAsync();
         await keyValues.NewKeyLevel.ClickAsync();
         await ExpectOnlyPublicAsync(keyValues);
 
+        await Step(3, "Switch \"Secret\" on");
         await keyValues.NewKeySecret.SetCheckedAsync(true);
         await Expect(keyValues.NewKeyLevel).ToHaveTextAsync("Public");
 
+        await Step(4, "Fill \"Key\" and \"Value\", click \"Create\"");
         await keyValues.NewKeyName.FillAsync(key);
         await keyValues.NewKeyValue.FillAsync(value);
         await keyValues.CreateButton.ClickAsync();
@@ -80,8 +89,11 @@ public sealed class KeyValueRoleTests : PlatformTest
         await Expect(detail.SaveButton).ToBeDisabledAsync();
         await Expect(detail.SetNewValueButton).ToHaveCountAsync(0);
 
+        await Step(5, "Change \"Value\", click \"Save\"");
         await detail.Value.FillAsync(newValue);
         await detail.SaveAsync(2);
+
+        await Step(6, "Close the detail, then click \"Export\"");
 
         // On a phone the detail covers the navbar's actions.
         await detail.CloseAsync();
@@ -89,6 +101,8 @@ public sealed class KeyValueRoleTests : PlatformTest
         await export.OpenAsync();
         await Expect(export.FormatItems).ToHaveTextAsync(KeyValueExportMenu.Formats);
         await Expect(export.IncludeSecretValues).ToHaveCountAsync(0);
+
+        await Step(7, "Close the menu with Escape, click \"Import\", paste a password line, click \"Next\"");
         await export.CloseAsync();
 
         var import = new KeyValueImportDialog(App);
@@ -98,6 +112,7 @@ public sealed class KeyValueRoleTests : PlatformTest
         await import.Level(password).ClickAsync();
         await ExpectOnlyPublicAsync(keyValues);
 
+        await Step(8, "Click \"Back\", then \"Cancel\", open the imported key by URL");
         await import.BackAsync();
         await import.CancelAsync();
         var imported = new KeyValueDetail(App, Routes, password);

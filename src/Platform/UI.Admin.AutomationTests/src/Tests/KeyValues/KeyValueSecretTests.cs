@@ -36,12 +36,15 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await InstallClipboardRecorderAsync();
 
         var keyValues = new KeyValuesPage(App, Routes);
+
+        await Step(1, "Open the values store, click \"New key\", switch \"Secret\" on and pick \"Standard\" in \"Level\"");
         await keyValues.OpenAsync();
         await keyValues.OpenNewKeyAsync();
         await keyValues.NewKeySecret.SetCheckedAsync(true);
         await App.PickOptionAsync(keyValues.NewKeyLevel, "Standard");
         await Expect(keyValues.NewKeyText("Encrypted in the database with a software key of the project in Azure Key Vault.")).ToBeVisibleAsync();
 
+        await Step(2, "Fill \"Key\" and \"Value\", click \"Create\"");
         await keyValues.NewKeyName.FillAsync(key);
         await keyValues.NewKeyValue.FillAsync(secret);
         await keyValues.CreateButton.ClickAsync();
@@ -56,17 +59,20 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await Expect(detail.SetNewValueButton).ToBeVisibleAsync();
         await Expect(detail.SecretCopyButton).ToHaveCountAsync(0);
 
+        await Step(3, "Click \"Reveal\"");
         var revealed = await detail.RevealAsync();
         await Expect(revealed).ToHaveTextAsync(secret);
         await Expect(detail.MaskedAgainHint).ToBeVisibleAsync();
         await Expect(detail.HideButton).ToBeVisibleAsync();
         await Expect(detail.SecretCopyButton).ToBeVisibleAsync();
 
+        await Step(4, "Click the value's \"Copy to clipboard\"");
         await detail.SecretCopyButton.ClickAsync();
         await Expect(App.Toast(SecretCopiedTitle)).ToBeVisibleAsync();
         await Expect(App.ToastDescriptionOf(SecretCopiedTitle)).ToHaveTextAsync("Paste it where it belongs, then clear the clipboard.");
         await WaitForCopiedTextAsync(secret);
 
+        await Step(5, "Click \"Hide\"");
         await detail.HideButton.ClickAsync();
         await Expect(detail.SecretValue).ToHaveTextAsync(KeyValuesPage.MaskedValue);
         await Expect(detail.Containing(secret)).ToHaveCountAsync(0);
@@ -74,6 +80,7 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await Expect(detail.MaskedAgainHint).ToBeHiddenAsync();
         await Expect(detail.SecretCopyButton).ToHaveCountAsync(0);
 
+        await Step(6, "Reload the page");
         await detail.OpenAsync();
         await Expect(detail.SecretValue).ToHaveTextAsync(KeyValuesPage.MaskedValue);
         await Expect(App.Page.GetByText(secret)).ToHaveCountAsync(0);
@@ -95,6 +102,8 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await keyValues.OpenAsync();
         await keyValues.CreateSecretAsync(key, secret, "Standard");
 
+        await Step(1, "Pause the page clock, then click \"Reveal\"");
+
         // The clock is paused (a second ahead of the page's time) before Reveal, so the 60-second timer counts only the
         // fast-forwards, not the real time of the reveal's round trips and of the assertions (the reveal itself, a fetch
         // and Vue's microtasks, needs no timer).
@@ -105,9 +114,11 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await Expect(revealed).ToHaveTextAsync(secret);
         await Expect(detail.MaskedAgainHint).ToBeVisibleAsync();
 
+        await Step(2, "Fast-forward the clock by 59 seconds");
         await Page.Clock.FastForwardAsync("00:59");
         await Expect(detail.SecretValue).ToHaveTextAsync(secret);
 
+        await Step(3, "Fast-forward the clock by 2 more seconds");
         await Page.Clock.FastForwardAsync("00:02");
         await Expect(detail.SecretValue).ToHaveTextAsync(KeyValuesPage.MaskedValue);
         await Expect(detail.RevealButton).ToBeVisibleAsync();
@@ -133,6 +144,8 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await keyValues.CreateSecretAsync(key, first, "Standard");
 
         var detail = new KeyValueDetail(App, Routes, key);
+
+        await Step(1, "Click \"Set new value\"");
         await detail.SetNewValueButton.ClickAsync();
         await Expect(detail.Text("New level")).ToBeVisibleAsync();
         await Expect(detail.NewLevel).ToHaveTextAsync("Standard");
@@ -140,6 +153,7 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await Expect(detail.CancelButton).ToBeVisibleAsync();
         await Expect(detail.SaveButton).ToBeDisabledAsync();
 
+        await Step(2, "Type a new value into \"New value\", then click \"Cancel\"");
         await detail.NewValue.FillAsync(second);
         await Expect(detail.UnsavedChanges).ToBeVisibleAsync();
         await detail.CancelButton.ClickAsync();
@@ -147,17 +161,21 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await Expect(detail.NewValue).ToBeHiddenAsync();
         await Expect(detail.SetNewValueButton).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Set new value\", type a new value, click \"Save\"");
         await detail.SetNewValueAsync(second, 2);
         await Expect(detail.SecretValue).ToHaveTextAsync(KeyValuesPage.MaskedValue);
         await Expect(detail.Version).ToHaveTextAsync("v2");
 
+        await Step(4, "Click \"Reveal\"");
         var revealed = await detail.RevealAsync();
         await Expect(revealed).ToHaveTextAsync(second);
 
+        await Step(5, "Click \"Set new value\", pick \"Public\" in \"New level\"");
         await detail.SetNewValueButton.ClickAsync();
         await App.PickOptionAsync(detail.NewLevel, "Public");
         await Expect(detail.Text("Older versions keep their Standard level until they expire. The secret becomes public for every reader.")).ToBeVisibleAsync();
 
+        await Step(6, "Type a public value into \"New value\", click \"Save\"");
         await detail.NewValue.FillAsync(publicValue);
         await detail.SaveAsync(3);
         await Expect(detail.LevelBadge).ToHaveTextAsync("Public");
@@ -165,6 +183,7 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await Expect(detail.RevealButton).ToHaveCountAsync(0);
         await Expect(detail.SetNewValueButton).ToHaveCountAsync(0);
 
+        await Step(7, "Click \"Versions\"");
         await detail.OpenVersionsAsync();
         var versions = detail.Versions;
         await Expect(versions.Cell(3, "Version")).ToHaveTextAsync("v3(current)");
@@ -199,31 +218,40 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await keyValues.CreateSecretAsync(key, secret, "Standard");
 
         var detail = new KeyValueDetail(App, project, key);
+
+        await Step(1, "Look at the level");
         await Expect(detail.LevelBadge).ToHaveTextAsync("Standard");
         await Expect(detail.ChangeProtectionButton).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Change protection\"");
         await detail.ChangeProtectionButton.ClickAsync();
         await Expect(detail.MoveTo("HSM")).ToBeVisibleAsync();
         await Expect(detail.MoveTo("Standard")).ToHaveCountAsync(0);
 
+        await Step(3, "Click \"Move to HSM\"");
         await detail.MoveTo("HSM").ClickAsync();
         var move = detail.MoveDialog("HSM");
         await move.ExpectOpenAsync();
         await Expect(move.Description).ToHaveTextAsync("The value is encrypted again under the new level as a new version. Older versions keep their previous level until they expire.");
+
+        await Step(4, "Click \"Change protection\" in the dialog");
         await move.ConfirmAsync("Change protection");
         await Expect(App.Toast($"'{detail.Key}' is HSM now")).ToBeVisibleAsync();
         await Expect(detail.LevelBadge).ToHaveTextAsync("HSM");
         await Expect(detail.Version).ToHaveTextAsync("v2");
 
+        await Step(5, "Click \"Reveal\"");
         var revealed = await detail.RevealAsync();
         await Expect(revealed).ToHaveTextAsync(secret);
 
+        await Step(6, "Click \"Versions\"");
         await detail.OpenVersionsAsync();
         var versions = detail.Versions;
         await Expect(versions.Cell(2, "Version")).ToHaveTextAsync("v2(current)");
         await Expect(versions.Cell(2, "Level")).ToHaveTextAsync("HSM");
         await Expect(versions.Cell(1, "Level")).ToHaveTextAsync("Standard");
 
+        await Step(7, "Click \"Compare\" on v2");
         await versions.CompareButton(2).ClickAsync();
         await Expect(versions.CompareCard(1, 2)).ToBeVisibleAsync();
         await Expect(versions.CompareCard(1, 2).GetByText("No differences.", new() { Exact = true })).ToBeVisibleAsync();
@@ -255,12 +283,15 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await settings.SaveSecretsPolicyAsync();
 
         var keyValues = new KeyValuesPage(App, project);
+
+        await Step(1, "Open the values store, click \"New key\", switch \"Secret\" on and pick \"HYOK\" in \"Level\"");
         await keyValues.OpenAsync();
         await keyValues.OpenNewKeyAsync();
         await keyValues.NewKeySecret.SetCheckedAsync(true);
         await App.PickOptionAsync(keyValues.NewKeyLevel, "HYOK");
         await Expect(keyValues.NewKeyText(oneRecipient)).ToBeVisibleAsync();
 
+        await Step(2, "Fill \"Key\" and \"Value\", click \"Create\"");
         await keyValues.NewKeyName.FillAsync(key);
         await keyValues.NewKeyValue.FillAsync(value);
         await keyValues.CreateButton.ClickAsync();
@@ -273,6 +304,7 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await Expect(detail.ClientEncryptedDescription).ToHaveTextAsync("The platform stores a document encrypted for 1 recipient(s) and cannot read it. Only the holder of a recipient's private key decrypts it.");
         await Expect(detail.Text(recipient)).ToBeVisibleAsync();
 
+        await Step(3, "Read the recorded PUT of the create, then look at the detail");
         var puts = (await RecordedRequestsAsync())
             .Where(request => request.Method == "PUT" && request.Path.EndsWith($"/key-values/{detail.Key}", StringComparison.Ordinal))
             .ToList();
@@ -291,12 +323,16 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await Expect(detail.RevealButton).ToHaveCountAsync(0);
         await Expect(detail.ChangeProtectionButton).ToHaveCountAsync(0);
 
+        await Step(4, "Click \"Set new value\"");
         await detail.SetNewValueButton.ClickAsync();
         await Expect(detail.NewLevel).ToHaveTextAsync("HYOK");
         await Expect(detail.Text(oneRecipient)).ToBeVisibleAsync();
+
+        await Step(5, "Type a new value into \"New value\", click \"Save\"");
         await detail.NewValue.FillAsync(newValue);
         await detail.SaveAsync(2);
 
+        await Step(6, "Click \"Versions\"");
         await detail.OpenVersionsAsync();
         var versions = detail.Versions;
         await Expect(versions.ClientEncryptedNotice).ToBeVisibleAsync();
@@ -328,6 +364,7 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await keyValues.CreateSecretAsync(secretKey, PlatformData.Slug("secret"), "Standard");
         await new KeyValueDetail(App, project, secretKey).CloseAsync();
 
+        await Step(1, "Check the public key and the secret");
         await keyValues.SelectKey(publicKey).CheckAsync();
         await keyValues.SelectKey(secretKey).CheckAsync();
         await Expect(keyValues.BulkSelected(2)).ToBeVisibleAsync();
@@ -335,14 +372,18 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await Expect(keyValues.BulkActionButton("Change protection")).ToBeVisibleAsync();
         await Expect(keyValues.BulkActionButton("Clear selection")).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Change protection\"");
         await keyValues.BulkActionButton("Change protection").ClickAsync();
         var levels = keyValues.OpenMenuItems;
         await Expect(levels).ToHaveTextAsync(["Standard"]);
 
+        await Step(3, "Click \"Standard\"");
         await levels.First.ClickAsync();
         var move = new ConfirmDialog(App, "Move 2 key(s) to Standard?");
         await move.ExpectOpenAsync();
         await Expect(move.Description).ToHaveTextAsync("Each value is encrypted again under the new level as a new version; older versions keep their level until they expire. Public and HYOK keys are skipped.");
+
+        await Step(4, "Click \"Change protection\" in the dialog");
         await move.ConfirmAsync("Change protection");
         await Expect(App.Toast(NotDoneTitle)).ToBeVisibleAsync();
         await Expect(App.ToastDescriptionOf(NotDoneTitle)).ToHaveTextAsync(new Regex($"^{Regex.Escape(publicKey)}: "));
@@ -350,9 +391,11 @@ public sealed partial class KeyValueSecretTests : PlatformTest
         await Expect(keyValues.SelectKey(publicKey)).ToBeCheckedAsync();
         await Expect(keyValues.SelectKey(secretKey)).Not.ToBeCheckedAsync();
 
+        await Step(5, "Click \"Clear selection\"");
         await keyValues.BulkActionButton("Clear selection").ClickAsync();
         await Expect(keyValues.BulkActions).ToBeHiddenAsync();
 
+        await Step(6, "Look at the rows of both keys");
         await Expect(keyValues.ItemCell(publicKey, "Level")).ToHaveTextAsync("Public");
         await Expect(keyValues.ItemCell(publicKey, "Version")).ToHaveTextAsync("v1");
         await Expect(keyValues.ItemCell(secretKey, "Level")).ToHaveTextAsync("Standard");
