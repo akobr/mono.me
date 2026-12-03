@@ -30,6 +30,8 @@ public sealed partial class OrganizationTests : PlatformTest
         var created = new AppRoutes(organization, project, AppRoutes.DefaultView);
 
         var organizations = new OrganizationsPage(App, Routes);
+
+        await Step(1, "Open Organizations and click \"New organization\"");
         await organizations.OpenAsync();
         await organizations.OpenNewOrganizationAsync();
         await Expect(organizations.NewOrganizationMessage("You become the owner of the organization and its first project.")).ToBeVisibleAsync();
@@ -37,11 +39,15 @@ public sealed partial class OrganizationTests : PlatformTest
         await Expect(organizations.NewOrganizationFirstProject).ToBeVisibleAsync();
         await Expect(organizations.NewOrganizationDescription).ToBeVisibleAsync();
 
+        await Step(2, "Fill the organization, its first project and description; click \"Create organization\"");
         await organizations.SubmitNewOrganizationAsync(organization, project, description);
         await Expect(App.Toast($"Organization {organization} created")).ToBeVisibleAsync();
 
+        await Step(3, "Check the page the app opened");
         await App.ExpectAtAsync(created.Annotations);
         await Expect(new AnnotationsPage(App, created).EmptyState).ToBeVisibleAsync();
+
+        await Step(4, "Open Organizations");
 
         // A new load of /orgs reads the account again.
         await organizations.OpenAsync();
@@ -49,12 +55,14 @@ public sealed partial class OrganizationTests : PlatformTest
         await Expect(organizations.OrganizationRoleBadge(organization, "Owner")).ToBeVisibleAsync();
         await Expect(organizations.Project(organization, project)).ToHaveAccessibleNameAsync(new Regex($@"^{Regex.Escape(project)}\s*Owner$"));
 
+        await Step(5, "Click the new organization's link");
         await organizations.Organization(organization).ClickAsync();
         await App.ExpectAtAsync(created.OrganizationOverview);
         var overview = new OrganizationOverview(App, created);
         await Expect(overview.Heading).ToBeVisibleAsync();
         await Expect(overview.HeadingBadge("Owner")).ToBeVisibleAsync();
 
+        await Step(6, "Check \"Projects\" on the overview");
         await Expect(overview.ProjectLink(project)).ToBeVisibleAsync();
         await Expect(overview.ProjectCardRoleBadge(project, "Owner")).ToBeVisibleAsync();
         await Expect(overview.ProjectCardKey(project)).ToBeVisibleAsync();
@@ -64,6 +72,7 @@ public sealed partial class OrganizationTests : PlatformTest
         await Expect(overview.ProjectCardDescription(project)).ToHaveAttributeAsync("title", description);
         await Expect(overview.ProjectCardDescription(project)).ToHaveTextAsync(description);
 
+        await Step(7, "Click the project on its card");
         await overview.ProjectLink(project).ClickAsync();
         await App.ExpectAtAsync(created.Annotations);
     }
@@ -82,6 +91,8 @@ public sealed partial class OrganizationTests : PlatformTest
         var project = PlatformData.ProjectKey();
 
         var organizations = new OrganizationsPage(App, Routes);
+
+        await Step(1, "Open Organizations, click \"New organization\", then \"Create organization\" with the fields empty");
         await organizations.OpenAsync();
         await organizations.OpenNewOrganizationAsync();
 
@@ -90,25 +101,31 @@ public sealed partial class OrganizationTests : PlatformTest
         await Expect(organizations.NewOrganizationFirstProject).ToHaveAccessibleDescriptionAsync("Enter a project name.");
         await Expect(organizations.NewOrganizationDialog).ToBeVisibleAsync();
 
+        await Step(2, "Fill \"Organization\" with \"Bad_Name\" and click \"Create organization\"");
         await organizations.NewOrganizationName.FillAsync("Bad_Name");
         await organizations.CreateOrganizationButton.ClickAsync();
         await Expect(organizations.NewOrganizationName).ToHaveAccessibleDescriptionAsync(NameRules.PatternMessage);
 
+        await Step(3, "Fill \"Organization\" with \"orgs\" and click \"Create organization\"");
         await organizations.NewOrganizationName.FillAsync("orgs");
         await organizations.CreateOrganizationButton.ClickAsync();
         await Expect(organizations.NewOrganizationName).ToHaveAccessibleDescriptionAsync("This organization name is reserved.");
 
+        await Step(4, "Fill a new organization and \"First project\" \"settings\"; click \"Create organization\"");
         await organizations.NewOrganizationName.FillAsync(organization);
         await organizations.NewOrganizationFirstProject.FillAsync("settings");
         await organizations.CreateOrganizationButton.ClickAsync();
         await Expect(organizations.NewOrganizationFirstProject).ToHaveAccessibleDescriptionAsync("This project name is reserved.");
         await Expect(organizations.NewOrganizationMessage("This organization name is reserved.")).ToHaveCountAsync(0);
 
+        await Step(5, "Fill a new first project and a description of 501 characters; click \"Create organization\"");
         await organizations.NewOrganizationFirstProject.FillAsync(project);
         await organizations.NewOrganizationDescription.FillAsync(PlatformData.Text(501));
         await organizations.CreateOrganizationButton.ClickAsync();
         await Expect(organizations.NewOrganizationDescription).ToHaveAccessibleDescriptionAsync("At most 500 characters.");
         await Expect(organizations.NewOrganizationMessage("This project name is reserved.")).ToHaveCountAsync(0);
+
+        await Step(6, "Fill the target organization and project, clear the description; click \"Create organization\"");
 
         // The target's own organization and project: the API answers 409 (the project exists), which the form shows
         // under Organization; nothing is created, so no toast follows.
@@ -120,6 +137,7 @@ public sealed partial class OrganizationTests : PlatformTest
         await Expect(App.Notifications.GetByText(OrganizationCreatedToast())).ToHaveCountAsync(0);
         await Expect(organizations.NewOrganizationDialog).ToBeVisibleAsync();
 
+        await Step(7, "Click \"Cancel\"");
         await organizations.NewOrganizationCancelButton.ClickAsync();
         await Expect(organizations.NewOrganizationDialog).ToBeHiddenAsync();
         await Expect(organizations.Organization(organization)).ToHaveCountAsync(0);
@@ -136,6 +154,8 @@ public sealed partial class OrganizationTests : PlatformTest
     public async Task Organization_JoinExhibition_OpensItAsReader()
     {
         var organizations = new OrganizationsPage(App, Routes);
+
+        await Step(1, "Open Organizations");
         await organizations.OpenAsync();
         await Expect(organizations.ExhibitionOfferHeading).ToBeVisibleAsync();
         await Expect(organizations.ExhibitionOfferText(OnboardingPage.ExhibitionText)).ToBeVisibleAsync();
@@ -146,6 +166,7 @@ public sealed partial class OrganizationTests : PlatformTest
         await Expect(organizations.Organization(Routes.Organization)).ToBeVisibleAsync();
         await Expect(organizations.Organization(Exhibition.Organization)).ToHaveCountAsync(0);
 
+        await Step(2, "Click \"Join the exhibition\"");
         await organizations.JoinExhibitionAsync();
         await Expect(App.Toast(OrganizationsPage.JoinedExhibitionToast)).ToBeVisibleAsync();
         await App.ExpectAtAsync(Exhibition.Annotations);
@@ -155,6 +176,8 @@ public sealed partial class OrganizationTests : PlatformTest
         await catalog.WaitForCatalogAsync();
         await Expect(catalog.AnnotationRows.First).ToBeVisibleAsync();
         await catalog.ExpectNoCreateActionsAsync();
+
+        await Step(3, "Open Organizations");
 
         // A new load of /orgs reads the account again. The membership is the project's only: no role in the
         // organization of the exhibition.
@@ -179,6 +202,8 @@ public sealed partial class OrganizationTests : PlatformTest
     public async Task Organization_ExhibitionOffer_HiddenForMemberOrWithoutExhibition()
     {
         var organizations = new OrganizationsPage(App, Routes);
+
+        await Step(1, "Open Organizations, turn the exhibition off and open Organizations again");
         await organizations.OpenAsync();
         await Expect(organizations.JoinExhibitionButton).ToBeVisibleAsync();
 
@@ -188,10 +213,12 @@ public sealed partial class OrganizationTests : PlatformTest
         await Expect(organizations.ExhibitionOfferHeading).ToHaveCountAsync(0);
         await Expect(organizations.JoinExhibitionButton).ToHaveCountAsync(0);
 
+        await Step(2, "Turn the exhibition on again and open Organizations");
         await MockApi.SetExhibitionAsync((Exhibition.Organization, Exhibition.Project));
         await organizations.OpenAsync();
         await Expect(organizations.JoinExhibitionButton).ToBeVisibleAsync();
 
+        await Step(3, "Join the exhibition through the API and open Organizations");
         var joined = await MockApi.JoinExhibitionAsync();
         await Assert.That(joined.Status).IsEqualTo(200);
         await organizations.OpenAsync();
