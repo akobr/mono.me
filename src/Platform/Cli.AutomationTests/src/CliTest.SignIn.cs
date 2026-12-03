@@ -82,7 +82,7 @@ public abstract partial class CliTest
             return;
         }
 
-        var signIn = await SignInAsync(OwnerOf(userHome), userHome);
+        var signIn = await UnrecordedAsync(() => SignInAsync(OwnerOf(userHome), userHome));
         if (!signIn.IsSignedIn)
         {
             throw signIn.Result.Fail("did not sign the pool user in");
@@ -102,7 +102,7 @@ public abstract partial class CliTest
 
         // sform account reuses a session it can refresh ("already logged in"): then the refusal was real. A session it
         // cannot use any more starts a device code, which the sign-in approves, and the run goes once more.
-        var signIn = await SignInAsync(OwnerOf(userHome), userHome);
+        var signIn = await UnrecordedAsync(() => SignInAsync(OwnerOf(userHome), userHome));
         return signIn.Prompt is null ? result : await Runner.RunAsync(arguments, options with { RenewExpiredSession = false });
     }
 

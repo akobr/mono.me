@@ -13,7 +13,7 @@ internal sealed class SelfTestSandbox : IDisposable
     private readonly IFileSystem fileSystem = new FileSystem();
     private readonly string root;
 
-    public SelfTestSandbox(TimeSpan? timeout = null, SformLocator? locator = null)
+    public SelfTestSandbox(TimeSpan? timeout = null, SformLocator? locator = null, Action<SformResult>? finished = null, Action<string, bool, string?>? verified = null)
     {
         root = fileSystem.Path.Combine(fileSystem.Path.GetTempPath(), "sform-selftest-" + Guid.NewGuid().ToString("N")[..12]);
         Home = new SformHome(fileSystem.Path.Combine(root, "home"), SformHomeKind.Fresh, fileSystem).Ensure();
@@ -29,6 +29,8 @@ internal sealed class SelfTestSandbox : IDisposable
             WorkingDirectory = WorkingDirectory,
             CancellationToken = TestContext.Current?.Execution.CancellationToken ?? CancellationToken.None,
             FileSystem = fileSystem,
+            Finished = finished,
+            Verified = verified,
         });
     }
 
