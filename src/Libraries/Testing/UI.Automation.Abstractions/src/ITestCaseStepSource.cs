@@ -9,4 +9,11 @@ public interface ITestCaseStepSource
     string System { get; }
 
     Task<IReadOnlyList<TestCaseStep>> GetStepsAsync(string testCaseId, CancellationToken cancellationToken = default);
+
+    // The case with its title and the link of its page, for the timeline of a recording; null when the system has no
+    // such case. By default the steps alone.
+    async Task<TestCaseDetails?> GetCaseAsync(string testCaseId, CancellationToken cancellationToken = default)
+    {
+        return new TestCaseDetails(testCaseId, null, null, await GetStepsAsync(testCaseId, cancellationToken));
+    }
 }

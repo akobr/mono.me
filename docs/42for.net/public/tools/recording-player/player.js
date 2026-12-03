@@ -222,7 +222,9 @@ async function present(set, timeline, notices, read) {
 
 function renderHeading(set, timeline) {
   const test = timeline?.test ?? {}
-  const title = test.method ? humanize(test.method) : set.base
+  const links = timeline ? linksOf(timeline) : null
+  const caseTitle = links?.cases.find(item => item.title)?.title
+  const title = caseTitle ?? (test.method ? humanize(test.method) : set.base)
   byId('title').textContent = title
   document.title = `${title} · Recording player`
 
@@ -231,11 +233,15 @@ function renderHeading(set, timeline) {
 
   const chips = []
   if (timeline) {
-    const links = linksOf(timeline)
     const failed = timeline.outcome && timeline.outcome !== 'Passed'
     chips.push(element('span', { class: `chip outcome ${failed ? 'failed' : 'passed'}` }, timeline.outcome ?? 'Unknown'))
     for (const item of links.cases) {
-      chips.push(link(item, 'chip case'))
+      const chip = link(item, 'chip case')
+      if (item.title) {
+        chip.title = item.title
+      }
+
+      chips.push(chip)
     }
 
     if (links.source) {

@@ -186,6 +186,7 @@ Used when `Browser:Provider` is `BrowserStack`; see "Browser providers".
 | `RequestTimeoutSeconds` | `30` | Per request; a timeout counts as a transient failure (see below for what is sent again) |
 | `MinUploadBytesPerSecond` | `262144` (256 KiB/s) | The slowest upload expected: an upload may take its size at this rate when that is longer than `RequestTimeoutSeconds` |
 | `RunUrlTemplate` | `{AppUrl}/{ProjectId}/testruns/{RunId}` | The browser link of the run printed at the end; `{AppUrl}` is `BaseUrl` without its `/api/…` path. **Not verified** against Testiny's app: set the form its "Copy link to test run" shows |
+| `CaseUrlTemplate` | `{AppUrl}/{ProjectKey}/testcases/tcf/{FolderId}/tc/{CaseId}` | The browser link of a case, in the timeline of its recordings: the form of Testiny's "Copy link to clipboard" of a case. `{ProjectKey}` is read once from the project (`GET project/{id}`), `{FolderId}` is the case's own folder (the map `testcase` and `testcase_folder` of `testcase/find`); also `{ProjectId}`. A link that needs a value that is unknown is left out; empty for none |
 
 ## The setup of a project: `IUiAutomationSetup`
 
@@ -296,7 +297,7 @@ The target check is not recorded.
 | File | Kind | Content |
 |---|---|---|
 | `recording.webm` | `Video` | The video (VP8, 25 fps, at most `Width`×`Height`) |
-| `timeline.json` | `Timeline` | Schema `42.ui-automation.timeline.v1`: the test and its cases (with the `sourceHash` and the `source` path and line of the recording's selection), the run (commit, branch, pull request, target, profile, browser, device, OS, viewport), the video, and the steps with their actions and verifications, each with its text, target, value or expected text, `because`, `passed` and error, in milliseconds from the video's first frame |
+| `timeline.json` | `Timeline` | Schema `42.ui-automation.timeline.v1`: the test and its cases (each with its title and link from the step source; with the `sourceHash` and the `source` path and line of the recording's selection), the run (commit, branch, pull request, target, profile, browser, device, OS, viewport), the video, and the steps with their actions and verifications, each with its text, target, value or expected text, `because`, `passed` and error, in milliseconds from the video's first frame |
 | `recording.vtt` | `Subtitles` | WebVTT captions: the step on the top line for its whole time, each verification at the bottom from the moment it was decided (`✔` or `✘` and its text). What the test does before its first step is the chapter "Preparation". A quoted value longer than 40 characters, such as a generated key, is shortened in the middle; `timeline.json` keeps it whole |
 | `chapters.vtt` | `Subtitles` | WebVTT chapters: "Preparation" when the test does something before its first step, then one per step |
 | `recording.srt` | `Subtitles` | The captions for desktop players and video editors, one cue per interval |
@@ -320,7 +321,7 @@ The target check is not recorded.
 - **No duplicates.** A set of the same day and commit whose video is there already is not uploaded again.
 - **Size.** A file larger than `Reporting:Testiny:MaxAttachmentBytes` is left out.
 
-**Expected results.** In recording mode the session reads the steps of the linked cases through every reporter provider that is also an `ITestCaseStepSourceProvider` and whose `Reporting:<System>` section is configured, whether or not the run is reported. `TestinyReporterProvider` reads a case's steps table from `Reporting:Testiny:ProjectId` with `Reporting:Testiny:ApiKey`. A case that cannot be read only loses its expected results (a warning).
+**Expected results.** In recording mode the session reads the steps of the linked cases through every reporter provider that is also an `ITestCaseStepSourceProvider` and whose `Reporting:<System>` section is configured, whether or not the run is reported. `TestinyReporterProvider` reads a case's steps table from `Reporting:Testiny:ProjectId` with `Reporting:Testiny:ApiKey`. A source also gives the case's title and link (`ITestCaseStepSource.GetCaseAsync`; Testiny's by `CaseUrlTemplate`), which go into the timeline's cases. A case that cannot be read only loses its expected results, title and link (a warning).
 
 **Size.** A narrated test of seven steps on the mock UI makes about 40 s and 4 MB.
 
@@ -330,7 +331,7 @@ The target check is not recorded.
   - It plays the video with its captions (the `.vtt`, or the `.srt` converted).
   - Next to the video it lists the steps from `timeline.json`: each step with its time, the case's expected result, and its verifications passed or failed (its actions on demand). A step without a verification says so.
   - Clicking a step, a verification or a part of the step strip below the video seeks to it. The current step follows the video, and `N` and `P` move between steps.
-  - It shows the test's cases and details, with links to the test's source at the commit (a search without `source`), the commit and the pull request.
+  - Its heading is the case's title (the test's name without one). It shows the test's cases and details, with links to the case in Testiny (the case's `url` in the timeline; recordings made before it have none), the test's source at the commit (a search without `source`), the commit and the pull request.
   - Without a timeline it lists the steps from `.chapters.vtt`.
   - **The files stay in the browser.** The page plays them through `blob:` URLs, and its Content Security Policy lets it connect nowhere. It needs a browser that plays WebM with VP8: Chrome, Edge, Firefox, or Safari 15 and later.
 - **A desktop player** (VLC, mpv) loads `recording.srt` or `recording.vtt` next to `recording.webm` by its name.
