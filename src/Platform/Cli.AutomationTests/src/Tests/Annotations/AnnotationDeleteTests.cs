@@ -35,6 +35,7 @@ public sealed partial class AnnotationDeleteTests : CliTest
         await Sform(InProject("story", "set", key)).ShouldSucceed();
         await Sform(InProject("story", "set", unit)).ShouldSucceed();
 
+        await Step(1, "Run sform story delete of a responsibility with a unit");
         (await Sform(InProject("story", "delete", key)))
             .ShouldSucceed()
             .ShouldContain($"Deleted '{key}' and 1 descendant.")
@@ -43,10 +44,12 @@ public sealed partial class AnnotationDeleteTests : CliTest
         var list = (await Sform(InProject("story"))).ShouldSucceed();
         await Assert.That(AnnotationOutput.Keys(list)).IsEmpty();
 
+        await Step(2, "Run sform story deleted");
         var trash = (await Sform(InProject("story", "deleted"))).ShouldSucceed();
         await Assert.That(AnnotationOutput.TableKeys(trash)).IsEquivalentTo(new[] { key });
         await Assert.That(DescendantsColumn().IsMatch($" {AnnotationOutput.RowOf(trash, key)} ")).IsTrue();
 
+        await Step(3, "Run sform story deleted -a");
         var all = (await Sform(InProject("story", "deleted", "-a"))).ShouldSucceed();
         await Assert.That(AnnotationOutput.TableKeys(all)).IsEquivalentTo(new[] { key, unit });
     }
@@ -64,6 +67,7 @@ public sealed partial class AnnotationDeleteTests : CliTest
         var key = CliData.ResponsibilityKey();
         await Sform(InProject("story", "set", key)).ShouldSucceed();
 
+        await Step(1, "Run sform story remove");
         (await Sform(InProject("story", "remove", key))).ShouldSucceed().ShouldContain($"Deleted '{key}'.");
 
         await Assert.That(AnnotationOutput.Keys((await Sform(InProject("story"))).ShouldSucceed())).IsEmpty();
@@ -86,6 +90,7 @@ public sealed partial class AnnotationDeleteTests : CliTest
         for (var index = 0; index < keys.Length; index++)
         {
             await Sform(InProject("story", "set", keys[index])).ShouldSucceed();
+            await Step(index + 1, $"Run sform story delete --permanent {confirmations[index]}");
             (await Sform(InProject("story", "delete", keys[index], "--permanent", confirmations[index])))
                 .ShouldSucceed()
                 .ShouldContain($"Deleted '{keys[index]}' permanently.");
@@ -118,6 +123,7 @@ public sealed partial class AnnotationDeleteTests : CliTest
         await Sform(InProject("story", "set", key)).ShouldSucceed();
         await Sform(InProject("story", "set", CliData.UnitKeyOf(key))).ShouldSucceed();
 
+        await Step(1, "Run sform story delete --permanent in a terminal and answer No");
         await using (var declined = await StartSformInTerminal(InProject("story", "delete", key, "--permanent")))
         {
             await declined.ExpectAsync("and its 1 descendant permanently? It can't be restored");
@@ -128,6 +134,7 @@ public sealed partial class AnnotationDeleteTests : CliTest
 
         (await Sform(InProject("story", "get", key))).ShouldSucceed();
 
+        await Step(2, "Run sform story delete --permanent in a terminal and answer Yes");
         await using (var confirmed = await StartSformInTerminal(InProject("story", "delete", key, "--permanent")))
         {
             await confirmed.ExpectAsync("and its 1 descendant permanently? It can't be restored");
@@ -157,12 +164,14 @@ public sealed partial class AnnotationDeleteTests : CliTest
         var key = CliData.ResponsibilityKey();
         await Sform(InProject("story", "set", key)).ShouldSucceed();
 
+        await Step(1, "Run sform story delete --permanent with the input redirected");
         (await Sform(new SformRunOptions { Timeout = TimeSpan.FromSeconds(60) }, InProject("story", "delete", key, "--permanent")))
             .ShouldExitWith(CliExit.InteractionNeeded)
             .ShouldContain("! sform cannot ask for the confirmation of the permanent delete: the input is redirected.", SformStream.StdErr)
             .ShouldContain("Pass -y|--yes to delete without asking.", SformStream.StdErr);
         (await Sform(InProject("story", "get", key))).ShouldSucceed();
 
+        await Step(2, "Run sform story delete --permanent -y as a Contributor");
         (await Sform(InProject("story", "delete", key, "--permanent", "-y")))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain($"No Administrator access to '{ProjectKey}'.")
@@ -188,9 +197,11 @@ public sealed partial class AnnotationDeleteTests : CliTest
             await Sform(InProject("story", "set", key)).ShouldSucceed();
         }
 
+        await Step(1, "Run sform story delete of both responsibilities");
         await Sform(InProject("story", "delete", first)).ShouldSucceed();
         await Sform(InProject("story", "delete", second)).ShouldSucceed();
 
+        await Step(2, "Run sform story restore of both responsibilities");
         var restored = (await Sform(InProject("story", "restore", first, second))).ShouldSucceed();
         var listed = AnnotationOutput.Section(restored, "Restored");
         await Assert.That(listed).Contains(first);
@@ -216,8 +227,11 @@ public sealed partial class AnnotationDeleteTests : CliTest
         var unit = CliData.UnitKeyOf(key);
         await Sform(InProject("story", "set", key)).ShouldSucceed();
         await Sform(InProject("story", "set", unit)).ShouldSucceed();
+
+        await Step(1, "Run sform story delete of a responsibility with a unit");
         await Sform(InProject("story", "delete", key)).ShouldSucceed();
 
+        await Step(2, "Run sform story restore --without-descendants");
         var restored = (await Sform(InProject("story", "restore", key, "--without-descendants"))).ShouldSucceed();
         await Assert.That(AnnotationOutput.Section(restored, "Restored")).IsEquivalentTo(new[] { key });
 
@@ -263,23 +277,30 @@ public sealed partial class AnnotationDeleteTests : CliTest
             .ShouldSucceed()
             .ShouldContain($"Deleted '{parent}' and {BulkUnitCount} descendants.");
 
-        foreach (var command in new[] { "deleted", "trash" })
+        foreach (var (command, number) in new[] { ("deleted", 1), ("trash", 2) })
         {
+            await Step(number, $"Run sform story {command}");
             var roots = (await Sform(InProject("story", command))).ShouldSucceed().ShouldHaveLine("# Deleted annotations");
             await Assert.That(string.Join(' ', AnnotationOutput.TableKeys(roots))).IsEqualTo($"{parent} {single}");
             await Assert.That(AnnotationOutput.RowOf(roots, parent)!).Contains($" {BulkUnitCount} ");
             await Assert.That(AnnotationOutput.ContinuationToken(roots)).IsNull();
         }
 
+        await Step(3, "Run sform story deleted -a");
         var first = (await Sform(InProject("story", "deleted", "-a"))).ShouldSucceed();
         var token = AnnotationOutput.ContinuationToken(first) ?? throw first.Fail($"printed no continuation token for {BulkUnitCount + 2} deleted annotations");
         var firstPage = AnnotationOutput.TableKeys(first);
+
+        await Step(4, "Run sform story deleted --all");
         var again = (await Sform(InProject("story", "deleted", "--all"))).ShouldSucceed();
         await Assert.That(AnnotationOutput.TableKeys(again)).IsEquivalentTo(firstPage);
         await Assert.That(AnnotationOutput.ContinuationToken(again)).IsNotNull();
 
+        await Step(5, "Run sform story deleted --all -k with the token");
         var second = (await Sform(InProject("story", "deleted", "--all", "-k", token))).ShouldSucceed();
         var secondPage = AnnotationOutput.TableKeys(second);
+
+        await Step(6, "Run sform story deleted --all --continuation-token with the token");
         var secondAgain = (await Sform(InProject("story", "deleted", "--all", "--continuation-token", token))).ShouldSucceed();
         await Assert.That(AnnotationOutput.TableKeys(secondAgain)).IsEquivalentTo(secondPage);
 
@@ -314,6 +335,7 @@ public sealed partial class AnnotationDeleteTests : CliTest
         await editor.Sform(InProject("story", "set", key, "-l", CliData.LabelName())).ShouldSucceed();
         await editor.Sform(InProject("story", "set", key, "-c", $"probe={CliData.Value()}")).ShouldSucceed();
 
+        await Step(1, "Run sform story history");
         var history = (await Sform(InProject("story", "history", key))).ShouldSucceed().ShouldHaveLine($"# History of {key}");
         var rows = AnnotationOutput.HistoryRows(history);
         await Assert.That(rows.Count).IsEqualTo(3);
@@ -321,11 +343,15 @@ public sealed partial class AnnotationDeleteTests : CliTest
         await Assert.That(rows[^1]).Contains("Created");
         await Assert.That(rows.Select(row => row[..16]).SequenceEqual(rows.Select(row => row[..16]).OrderDescending(StringComparer.Ordinal))).IsTrue();
 
+        await Step(2, "Run sform story history -n 1");
         var newest = (await Sform(InProject("story", "history", key, "-n", "1"))).ShouldSucceed().ShouldContain("2 older entries are not shown.");
         await Assert.That(AnnotationOutput.HistoryRows(newest).Count).IsEqualTo(1);
+
+        await Step(3, "Run sform story history --top 2");
         var two = (await Sform(InProject("story", "history", key, "--top", "2"))).ShouldSucceed().ShouldContain("1 older entries are not shown.");
         await Assert.That(AnnotationOutput.HistoryRows(two).Count).IsEqualTo(2);
 
+        await Step(4, "Run sform story history --json");
         var json = (await Sform(InProject("story", "history", key, "--json"))).ShouldSucceed().JsonNode();
         await Assert.That(json["AnnotationKey"]?.GetValue<string>()).IsEqualTo(key);
         var entries = (json["Entries"] as JsonArray)!.Select(entry => entry!).ToList();

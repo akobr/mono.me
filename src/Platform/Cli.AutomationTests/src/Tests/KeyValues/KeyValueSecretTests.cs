@@ -28,15 +28,18 @@ public sealed class KeyValueSecretTests : CliTest
         var secret = CliData.SecretValue();
         AddSecret(secret);
 
+        await Step(1, "Run sform story kv set --secret");
         var set = (await Sform(new SformRunOptions { Secrets = [secret] }, InProject("story", "kv", "set", key, secret, "--secret"))).ShouldSucceed();
         set.ShouldContain($"'{key}' is at version 1 (").ShouldNotContain("(Public)").ShouldNotContain(secret);
 
+        await Step(2, "Run sform story kv get");
         var get = (await Sform(InProject("story", "kv", "get", key))).ShouldSucceed().ShouldNotContain(secret);
         var pair = get.JsonNode();
         await Assert.That(pair["Key"]?.GetValue<string>()).IsEqualTo(key);
         await Assert.That(pair["Protection"]?.GetValue<string>()).IsNotEqualTo("Public");
         await Assert.That(pair["Value"]?.GetValue<string>()).IsNull();
 
+        await Step(3, "List the key with sform story kv");
         (await Sform(InProject("story", "kv", "--prefix", key)))
             .ShouldSucceed()
             .ShouldContain(key)
@@ -57,10 +60,12 @@ public sealed class KeyValueSecretTests : CliTest
         AddSecret(secret);
         (await Sform(new SformRunOptions { Secrets = [secret] }, InProject("story", "kv", "set", key, secret, "--secret"))).ShouldSucceed();
 
+        await Step(1, "Run sform story kv get --reveal");
         var revealed = (await Sform(InProject("story", "kv", "get", key, "--reveal"))).ShouldSucceed().JsonNode();
         await Assert.That(revealed["Key"]?.GetValue<string>()).IsEqualTo(key);
         await Assert.That(revealed["Value"]?.GetValue<string>()).IsEqualTo(secret);
 
+        await Step(2, "Run sform story kv get --reveal --value-only");
         var alone = (await Sform(InProject("story", "kv", "get", key, "--reveal", "--value-only"))).ShouldSucceed();
         await Assert.That(alone.Lines.Select(line => line.Trim()).Where(line => line.Length > 0).ToArray()).IsEquivalentTo(new[] { secret });
     }
@@ -81,12 +86,14 @@ public sealed class KeyValueSecretTests : CliTest
         AddSecret(secret);
         (await holder.Sform(new SformRunOptions { Secrets = [secret] }, InProject("story", "kv", "set", secretKey, secret, "--protection", "standard"))).ShouldSucceed();
 
+        await Step(1, "Run sform story kv set --secret as a Contributor");
         var key = CliData.KeyValueKey();
         var value = CliData.SecretValue();
         AddSecret(value);
         (await Sform(new SformRunOptions { Secrets = [value] }, InProject("story", "kv", "set", key, value, "--secret")))
             .ShouldExitWith(CliExit.Unauthorized);
 
+        await Step(2, "Run sform story kv get --reveal as a Contributor");
         (await Sform(InProject("story", "kv", "get", secretKey, "--reveal")))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldNotContain(secret);
@@ -108,9 +115,11 @@ public sealed class KeyValueSecretTests : CliTest
         var secret = CliData.SecretValue();
         AddSecret(secret);
 
+        await Step(1, "Run sform story kv set --secret in a terminal");
         await using (var terminal = await StartSformInTerminal(new SformRunOptions { Secrets = [secret] }, InProject("story", "kv", "set", key, "--secret")))
         {
             await terminal.ExpectAsync($"Value of '{key}'");
+            await Step(2, "Type the value");
             await terminal.SendLineAsync(secret);
             (await terminal.WaitForExitAsync())
                 .ShouldSucceed()
@@ -121,6 +130,7 @@ public sealed class KeyValueSecretTests : CliTest
         var stored = (await Sform(InProject("story", "kv", "get", key, "--reveal", "--value-only"))).ShouldSucceed();
         await Assert.That(stored.Lines.Select(line => line.Trim()).Where(line => line.Length > 0).ToArray()).IsEquivalentTo(new[] { secret });
 
+        await Step(3, "Run sform story kv set --secret with redirected input");
         var secondKey = CliData.KeyValueKey();
         (await Sform(InProject("story", "kv", "set", secondKey, "--secret")))
             .ShouldExitWith(CliExit.WrongInput)
@@ -143,14 +153,17 @@ public sealed class KeyValueSecretTests : CliTest
         var secret = CliData.SecretValue();
         AddSecret(secret);
 
+        await Step(1, "Run sform story kv set --protection standard");
         (await Sform(new SformRunOptions { Secrets = [secret] }, InProject("story", "kv", "set", key, secret, "--protection", "standard")))
             .ShouldSucceed()
             .ShouldContain($"'{key}' is at version 1 (Standard).");
 
+        await Step(2, "Run sform story kv get");
         var pair = (await Sform(InProject("story", "kv", "get", key))).ShouldSucceed().ShouldNotContain(secret).JsonNode();
         await Assert.That(pair["Protection"]?.GetValue<string>()).IsEqualTo("Standard");
         await Assert.That(pair["Value"]?.GetValue<string>()).IsNull();
 
+        await Step(3, "List the key with sform story kv --values");
         var list = (await Sform(InProject("story", "kv", "--prefix", key, "--values"))).ShouldSucceed().ShouldNotContain(secret);
         await Assert.That(KeyValuesSupportA.RowOf(list, key)).Contains("Standard");
     }
@@ -186,15 +199,19 @@ public sealed class KeyValueSecretTests : CliTest
         var certificate = await CreateMachineAsync("-k", "Certificate", "-r", "--scope", "SecretsRead");
         string[] reveal = ["story", "kv", "get", key, "--reveal"];
 
+        await Step(1, "Reveal the secret as the read-only machine");
         (await Sform(AsMachine(reader.ApiKeyCredentials), reveal))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldNotContain(secret);
 
+        await Step(2, "Reveal the secret as the SecretsRead API key machine");
         var withoutMtls = await EventuallyAsync(() => Sform(AsMachine(secretsReader.ApiKeyCredentials), reveal), result => result.Succeeded, KeyValuesSupportA.PolicyCacheWait);
         await Assert.That(withoutMtls.ShouldSucceed().JsonNode()["Value"]?.GetValue<string>()).IsEqualTo(secret);
 
+        await Step(3, "Run sform story kv policy set --require-mtls true");
         (await Sform(InProject("story", "kv", "policy", "set", "--require-mtls", "true"))).ShouldSucceed();
 
+        await Step(4, "Reveal the secret as the SecretsRead API key machine again");
         var withMtls = await EventuallyAsync(() => Sform(AsMachine(secretsReader.ApiKeyCredentials), reveal), result => !result.Succeeded, KeyValuesSupportA.PolicyCacheWait);
         withMtls
             .ShouldExitWith(CliExit.Unauthorized)
@@ -202,6 +219,7 @@ public sealed class KeyValueSecretTests : CliTest
             .ShouldContain(MtlsRequiredHint)
             .ShouldNotContain(secret);
 
+        await Step(5, "Reveal the secret as the certificate machine");
         var overMtls = (await Sform(AsMachine(certificate.SignInCredentials), reveal)).ShouldSucceed();
         await Assert.That(overMtls.JsonNode()["Value"]?.GetValue<string>()).IsEqualTo(secret);
     }

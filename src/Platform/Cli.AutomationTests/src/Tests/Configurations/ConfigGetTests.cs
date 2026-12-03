@@ -27,11 +27,13 @@ public sealed class ConfigGetTests : CliTest
         (await editor.Sform(InProject("story", "set", key))).ShouldSucceed();
         (await editor.Sform(InProject("story", "config", "set", key, "-x", $"probe={probe}", "-x", "count=3"))).ShouldSucceed();
 
+        await Step(1, "Run sform story config");
         var model = (await Sform(InProject("story", "config", key))).ShouldSucceed().JsonNode();
         await Assert.That(model["Content"]?["probe"]?.GetValue<string>()).IsEqualTo(probe);
         await Assert.That(model["Content"]?["count"]?.GetValue<long>()).IsEqualTo(3L);
         await Assert.That(model["Version"]?.GetValue<int>() ?? 0).IsGreaterThanOrEqualTo(1);
 
+        await Step(2, "Run sform story configuration");
         var alias = (await Sform(InProject("story", "configuration", key))).ShouldSucceed().JsonNode();
         await Assert.That(alias["Content"]?["probe"]?.GetValue<string>()).IsEqualTo(probe);
         await Assert.That(alias["Version"]?.GetValue<int>()).IsEqualTo(model["Version"]!.GetValue<int>());
@@ -61,8 +63,9 @@ public sealed class ConfigGetTests : CliTest
         (await editor.Sform(InProject("story", "config", "set", parent, "-x", $"inherited={inherited}"))).ShouldSucceed();
         (await editor.Sform(InProject("story", "config", "set", unit, "-x", $"own={own}", "-x", $"bound=@{pair}"))).ShouldSucceed();
 
-        foreach (var option in new[] { "-r", "--resolved" })
+        foreach (var (option, number) in new[] { ("-r", 1), ("--resolved", 2) })
         {
+            await Step(number, $"Run config {option} on the unit");
             var resolved = (await Sform(InProject("story", "config", unit, option))).ShouldSucceed().JsonNode()["Content"];
             await Assert.That(resolved?["inherited"]?.GetValue<string>()).IsEqualTo(inherited);
             await Assert.That(resolved?["own"]?.GetValue<string>()).IsEqualTo(own);
@@ -96,30 +99,37 @@ public sealed class ConfigGetTests : CliTest
         (await editor.Sform(At("story", "config", "set", key, "-i", file))).ShouldSucceed();
         string[] yaml = ["db:", $"  host: \"{host}\"", "  port: 5432", "enabled: true"];
 
+        await Step(1, "Run config -f flat --content-only");
         var flat = JsonNode.Parse((await Sform(At("story", "config", key, "-f", "flat", "--content-only"))).ShouldSucceed().PlainStdOut)!.AsObject();
         await Assert.That(flat.Count).IsEqualTo(3);
         await Assert.That(flat["db:host"]?.GetValue<string>()).IsEqualTo(host);
         await Assert.That(flat["db:port"]?.GetValue<string>()).IsEqualTo("5432");
         await Assert.That(flat["enabled"]?.GetValue<string>()).IsEqualTo("true");
 
+        await Step(2, "Run config --format properties --content-only");
         var properties = (await Sform(At("story", "config", key, "--format", "properties", "--content-only"))).ShouldSucceed();
         await Assert.That(string.Join('\n', ConfigOutput.LinesOf(properties.PlainStdOut))).IsEqualTo($"db.host={host}\ndb.port=5432\nenabled=true");
 
+        await Step(3, "Run config -f env --content-only");
         var env = (await Sform(At("story", "config", key, "-f", "env", "--content-only"))).ShouldSucceed();
         await Assert.That(string.Join('\n', ConfigOutput.LinesOf(env.PlainStdOut))).IsEqualTo($"DB__HOST={host}\nDB__PORT=5432\nENABLED=true");
 
+        await Step(4, "Run config -f yaml --content-only");
         var yamlOnly = (await Sform(At("story", "config", key, "-f", "yaml", "--content-only"))).ShouldSucceed();
         await Assert.That(string.Join('\n', ConfigOutput.LinesOf(yamlOnly.PlainStdOut))).IsEqualTo(string.Join('\n', yaml));
 
+        await Step(5, "Run config -f json --content-only");
         var json = JsonNode.Parse((await Sform(At("story", "config", key, "-f", "json", "--content-only"))).ShouldSucceed().PlainStdOut)!;
         await Assert.That(json["Content"]).IsNull();
         await Assert.That(json["db"]?["host"]?.GetValue<string>()).IsEqualTo(host);
         await Assert.That(json["db"]?["port"]?.GetValue<long>()).IsEqualTo(5432L);
         await Assert.That(json["enabled"]?.GetValue<bool>()).IsTrue();
 
+        await Step(6, "Run config -f yaml");
         var numbered = (await Sform(At("story", "config", key, "-f", "yaml"))).ShouldSucceed();
         await Assert.That(string.Join('\n', ConfigOutput.NumberedLines(numbered))).IsEqualTo(string.Join('\n', yaml));
 
+        await Step(7, "Run config -f json");
         var model = (await Sform(At("story", "config", key, "-f", "json"))).ShouldSucceed().JsonNode();
         await Assert.That(model["AnnotationKey"]?.GetValue<string>()).IsEqualTo(key);
         await Assert.That(model["Version"]?.GetValue<long>() ?? 0).IsGreaterThanOrEqualTo(1L);
@@ -147,6 +157,7 @@ public sealed class ConfigGetTests : CliTest
         (await editor.Sform(At("story", "set", key))).ShouldSucceed();
         (await editor.Sform(At("story", "config", "set", key, "-x", $"probe={probe}", "-x", "count=3"))).ShouldSucceed();
 
+        await Step(1, "Run config --content-only");
         var content = (await Sform(At("story", "config", key, "--content-only"))).ShouldSucceed();
         await Assert.That(content.PlainStdOut.TrimStart()).StartsWith("{");
         await Assert.That(content.PlainStdOut).DoesNotContain("│");
@@ -156,6 +167,7 @@ public sealed class ConfigGetTests : CliTest
         await Assert.That(json["Content"]).IsNull();
         await Assert.That(json["Version"]).IsNull();
 
+        await Step(2, "Run config -f yaml --content-only");
         var yaml = (await Sform(At("story", "config", key, "-f", "yaml", "--content-only"))).ShouldSucceed();
         await Assert.That(string.Join('\n', ConfigOutput.LinesOf(yaml.PlainStdOut).Order(StringComparer.Ordinal)))
             .IsEqualTo(string.Join('\n', new[] { "count: 3", $"probe: \"{probe}\"" }.Order(StringComparer.Ordinal)));
@@ -183,6 +195,7 @@ public sealed class ConfigGetTests : CliTest
         (await editor.Sform(InProject("story", "set", key))).ShouldSucceed();
         (await editor.Sform(InProject("story", "config", "set", key, "-x", $"probe={probe}", "-x", "count=3"))).ShouldSucceed();
 
+        await Step(1, "Run config -e m.json");
         var printed = (await Sform(InProject("story", "config", key, "-e", "m.json"))).ShouldSucceed().JsonNode();
         await Assert.That(printed["Content"]?["probe"]?.GetValue<string>()).IsEqualTo(probe);
         var saved = JsonNode.Parse(await ReadFileAsync("m.json"))!;
@@ -190,6 +203,7 @@ public sealed class ConfigGetTests : CliTest
         await Assert.That(saved["Content"]?["probe"]?.GetValue<string>()).IsEqualTo(probe);
         await Assert.That(saved["Content"]?["count"]?.GetValue<long>()).IsEqualTo(3L);
 
+        await Step(2, "Run config --export c.env -f env");
         var export = (await Sform(InProject("story", "config", key, "--export", "c.env", "-f", "env"))).ShouldSucceed();
         await Assert.That(export.PlainStdOut.Trim()).IsEmpty();
         var lines = ConfigOutput.LinesOf(await ReadFileAsync("c.env"));
@@ -213,6 +227,7 @@ public sealed class ConfigGetTests : CliTest
         (await editor.Sform(InProject("story", "config", "set", key, "-x", "a=2"))).ShouldSucceed();
         (await editor.Sform(InProject("story", "config", "set", key, "-x", "a=3"))).ShouldSucceed();
 
+        await Step(1, "Run config --version with the first version");
         var old = (await Sform(InProject("story", "config", key, "--version", first.ToString(System.Globalization.CultureInfo.InvariantCulture)))).ShouldSucceed().JsonNode();
         await Assert.That(old["Version"]?.GetValue<long>()).IsEqualTo(first);
         await Assert.That(old["Content"]?["a"]?.GetValue<long>()).IsEqualTo(1L);
@@ -237,12 +252,14 @@ public sealed class ConfigGetTests : CliTest
         (await editor.Sform(InProject("story", "set", key))).ShouldSucceed();
         (await editor.Sform(InProject("story", "config", "set", key, "-x", $"probe={probe}", "-x", "count=3"))).ShouldSucceed();
 
+        await Step(1, "Run config -f env --env-prefix APP_");
         var lines = ConfigOutput.NumberedLines((await Sform(InProject("story", "config", key, "-f", "env", "--env-prefix", "APP_"))).ShouldSucceed());
         await Assert.That(lines.Count).IsGreaterThanOrEqualTo(2);
         await Assert.That(lines.All(line => line.StartsWith("APP_", StringComparison.Ordinal))).IsTrue().Because(string.Join(" | ", lines));
         await Assert.That(lines).Contains($"APP_PROBE={probe}");
         await Assert.That(lines).Contains("APP_COUNT=3");
 
+        await Step(2, "Run config -f env --env-prefix 1X");
         (await Sform(InProject("story", "config", key, "-f", "env", "--env-prefix", "1X")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("--env-prefix must start with an ASCII letter and hold only ASCII letters, digits and '_', for example APP_.");
@@ -272,6 +289,7 @@ public sealed class ConfigGetTests : CliTest
         (await Sform(InProject("story", "config", "set", key, "-x", $"password=@{pair}"))).ShouldSucceed();
         var contributor = await AsGrantedUserAsync(PlatformRoles.Contributor);
 
+        await Step(1, "Run config -r as the Contributor");
         var withheld = (await contributor.Sform(InProject("story", "config", key, "-r")))
             .ShouldSucceed()
             .ShouldContain("Warning: these values are binding expressions that were not resolved:", SformStream.StdErr)
@@ -281,6 +299,7 @@ public sealed class ConfigGetTests : CliTest
             .ShouldNotContain(secret, SformStream.StdErr);
         await Assert.That(withheld.JsonNode()["Content"]?["password"]?.GetValue<string>()).IsEqualTo($"@{pair}");
 
+        await Step(2, "Run config -r as the Owner");
         var resolved = (await Sform(InProject("story", "config", key, "-r")))
             .ShouldSucceed()
             .ShouldNotContain("Warning:", SformStream.StdErr);

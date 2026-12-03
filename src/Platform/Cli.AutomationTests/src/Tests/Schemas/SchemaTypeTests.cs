@@ -29,9 +29,13 @@ public sealed class SchemaTypeTests : CliTest
         await WriteFileAsync("s.json", first);
         await WriteFileAsync("s2.json", second);
 
+        await Step(1, "Run sform story schema type set -i");
         (await Sform(InProject("story", "schema", "type", "set", "unt", "-i", "s.json"))).ShouldSucceed().ShouldPrintSchema(first, 1);
+
+        await Step(2, "Run sform story schema type set --import");
         (await Sform(InProject("story", "schema", "type", "set", "unt", "--import", "s2.json"))).ShouldSucceed().ShouldPrintSchema(second, 2);
 
+        await Step(3, "Run sform story schema type get");
         var stored = (await Sform(InProject("story", "schema", "type", "get", "unt"))).ShouldSucceed().ShouldPrintSchema(second, 2).JsonNode();
         await Assert.That(stored["AnnotationType"]?.GetValue<string>()).IsEqualTo("unt");
         await Assert.That(stored["View"]?.GetValue<string>()).IsEqualTo(View);
@@ -61,15 +65,19 @@ public sealed class SchemaTypeTests : CliTest
         await WriteFileAsync("requires-req.json", requiresReq);
         await WriteFileAsync("requires-req2.json", requiresReq2);
 
+        await Step(1, "Run sform story schema type create with a breaking schema");
         (await Sform(InProject("story", "schema", "type", "create", "unt", "-i", "requires-req.json"))).ShouldRefuseForConfiguration(unt, View);
         (await Sform(InProject("story", "schema", "type", "get", "unt")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("The schema for 'unt' has not been found.");
 
+        await Step(2, "Run sform story schema type create -f");
         (await Sform(InProject("story", "schema", "type", "create", "unt", "-i", "requires-req.json", "-f")))
             .ShouldSucceed()
             .ShouldPrintSchema(requiresReq, 1)
             .ShouldBeForced(1);
+
+        await Step(3, "Run sform story schema type create --force with another breaking schema");
         (await Sform(InProject("story", "schema", "type", "create", "unt", "-i", "requires-req2.json", "--force")))
             .ShouldSucceed()
             .ShouldPrintSchema(requiresReq2, 2)
@@ -93,6 +101,7 @@ public sealed class SchemaTypeTests : CliTest
     {
         await CreateDisposableProjectAsync();
         string[] versions = [SchemaChecks.ObjectSchema("first"), SchemaChecks.ObjectSchema("first", "second"), SchemaChecks.ObjectSchema("first", "second", "third")];
+        await Step(1, "Store three versions of the type schema with sform story schema type set");
         for (var index = 0; index < versions.Length; index++)
         {
             var file = $"v{index + 1}.json";
@@ -100,14 +109,23 @@ public sealed class SchemaTypeTests : CliTest
             (await Sform(InProject("story", "schema", "type", "set", "unt", "-i", file))).ShouldSucceed().ShouldHaveVersion(index + 1);
         }
 
+        await Step(2, "Run sform story schema type get --version 1");
         (await Sform(InProject("story", "schema", "type", "get", "unt", "--version", "1"))).ShouldSucceed().ShouldPrintSchema(versions[0], 1);
+
+        await Step(3, "Run sform story schema type versions");
         (await Sform(InProject("story", "schema", "type", "versions", "unt")))
             .ShouldContain("Versions of the schema for 'unt'")
             .ShouldListVersions(3, 2, 1);
+
+        await Step(4, "Run sform story schema type diff");
         (await Sform(InProject("story", "schema", "type", "diff", "unt"))).ShouldShowJsonDiff("third");
+
+        await Step(5, "Run sform story schema type diff 3 1 --format unified");
         var unified = await Sform(InProject("story", "schema", "type", "diff", "unt", "3", "1", "--format", "unified"));
-        (await Sform(InProject("story", "schema", "type", "diff", "unt", "2", "1", "--format", "json"))).ShouldShowJsonDiff("second");
         unified.ShouldShowDiff("third");
+
+        await Step(6, "Run sform story schema type diff 2 1 --format json");
+        (await Sform(InProject("story", "schema", "type", "diff", "unt", "2", "1", "--format", "json"))).ShouldShowJsonDiff("second");
     }
 
     // SCH-TYP-04: schema type edit -y stores the editor's change; -f for a breaking change.
@@ -134,12 +152,14 @@ public sealed class SchemaTypeTests : CliTest
         (await Sform(InProject("story", "schema", "type", "set", "unt", "-i", "s.json"))).ShouldSucceed().ShouldHaveVersion(1);
         var editor = await UseEditorAsync();
 
+        await Step(1, "Run sform story schema type edit -y with the editor adding a property");
         var added = editor.With(EditorChange.Merge("""{ "properties": { "added": { "type": "string" } } }"""));
         var saved = (await Sform(added, InProject("story", "schema", "type", "edit", "unt", "-y")))
             .ShouldSucceed()
             .ShouldContain("Schema for 'unt' has been saved (version 2).");
         SchemaChecks.ShouldEqualJson(saved, editor.ReadLog(added).Single().OriginalJson(), original, "to the editor the document");
 
+        await Step(2, "Run sform story schema type edit -y -f with a breaking edit");
         var refused = editor.With(EditorChange.Merge("""{ "required": [ "req" ] }"""));
         (await Sform(refused, InProject("story", "schema", "type", "edit", "unt", "-y"))).ShouldRefuseForConfiguration(unt, View);
 
@@ -149,6 +169,7 @@ public sealed class SchemaTypeTests : CliTest
             .ShouldContain("Schema for 'unt' has been saved (version 3).")
             .ShouldContain("Existing configurations were not required to comply.");
 
+        await Step(3, "Run sform story schema type edit --yes --force with a breaking edit");
         var forcedAgain = editor.With(EditorChange.Merge("""{ "required": [ "req", "other" ] }"""));
         var last = (await Sform(forcedAgain, InProject("story", "schema", "type", "edit", "unt", "--yes", "--force")))
             .ShouldSucceed()
@@ -178,9 +199,13 @@ public sealed class SchemaTypeTests : CliTest
         (await Sform(InProject("story", "schema", "type", "set", "unt", "-i", "s.json"))).ShouldSucceed();
         (await Sform(InProject("story", "schema", "type", "set", "sbt", "-i", "s.json"))).ShouldSucceed();
 
+        await Step(1, "Run sform story schema type delete");
         (await Sform(InProject("story", "schema", "type", "delete", "unt"))).ShouldSucceed().ShouldContain("The schema for 'unt' has been deleted.");
+
+        await Step(2, "Run sform story schema type remove");
         (await Sform(InProject("story", "schema", "type", "remove", "sbt"))).ShouldSucceed().ShouldContain("The schema for 'sbt' has been deleted.");
 
+        await Step(3, "Run sform story schema type get and versions");
         foreach (var code in new[] { "unt", "sbt" })
         {
             (await Sform(InProject("story", "schema", "type", "get", code)))
@@ -217,11 +242,17 @@ public sealed class SchemaTypeTests : CliTest
         (await Sform(InProject("story", "config", "set", unt, "-x", "a=1"))).ShouldSucceed();
         const string subject = "the schema for 'unt'";
 
+        await Step(1, "Run sform story schema type restore --version 1");
         (await Sform(Restore("1"))).ShouldRefuseForConfiguration(unt, View);
         (await Sform(InProject("story", "schema", "type", "get", "unt"))).ShouldSucceed().ShouldHaveVersion(2);
 
+        await Step(2, "Run sform story schema type restore --version 1 -f");
         (await Sform(Restore("1", "-f"))).ShouldSucceed().ShouldContain($"Restored v1 of {subject} as v3.");
+
+        await Step(3, "Run sform story schema type restore --version 3");
         (await Sform(Restore("3"))).ShouldExitWith(CliExit.NoWorkNeeded).ShouldContain($"v3 is already the current version of {subject}.");
+
+        await Step(4, "Run sform story schema type restore --version 2, then --version 1 --force");
         (await Sform(Restore("2"))).ShouldSucceed().ShouldContain($"Restored v2 of {subject} as v4.");
         (await Sform(Restore("1", "--force"))).ShouldSucceed().ShouldContain($"Restored v1 of {subject} as v5.");
 

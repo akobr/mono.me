@@ -25,9 +25,11 @@ public sealed class AnnotationEditTests : CliTest
     {
         var key = CliData.ResponsibilityKey();
 
+        await Step(1, "Run sform story set");
         var set = (await Sform(InProject("story", "set", key))).ShouldSucceed();
         await Assert.That(set.JsonNode()["AnnotationKey"]!.GetValue<string>()).IsEqualTo(key);
 
+        await Step(2, "Run sform story get");
         var annotation = (await Sform(InProject("story", "get", key))).ShouldSucceed().JsonNode();
         await Assert.That(annotation["AnnotationKey"]!.GetValue<string>()).IsEqualTo(key);
         await Assert.That(annotation["AnnotationType"]?.GetValue<string>()).IsEqualTo("Responsibility");
@@ -48,9 +50,11 @@ public sealed class AnnotationEditTests : CliTest
     {
         var key = CliData.ResponsibilityKey();
 
+        await Step(1, "Run sform story create");
         var created = (await Sform(InProject("story", "create", key))).ShouldSucceed().JsonNode();
         await Assert.That(created["AnnotationKey"]!.GetValue<string>()).IsEqualTo(key);
 
+        await Step(2, "Run sform story set -l a");
         var updated = (await Sform(InProject("story", "set", key, "-l", "a"))).ShouldSucceed().JsonNode();
         await Assert.That(Strings(updated["Labels"])).IsEquivalentTo(new[] { "a" });
 
@@ -87,8 +91,10 @@ public sealed class AnnotationEditTests : CliTest
             "-l", "y",
             "--labels", "z",
         ];
+        await Step(1, "Run sform story set with custom properties and labels");
         (await Sform(InProject(set))).ShouldSucceed();
 
+        await Step(2, "Run sform story get");
         var annotation = (await Sform(InProject("story", "get", key))).ShouldSucceed().JsonNode();
         var values = annotation["Values"]!;
         await Assert.That(values["owner"]!.GetValueKind()).IsEqualTo(JsonValueKind.String);
@@ -127,8 +133,14 @@ public sealed class AnnotationEditTests : CliTest
                 ["Labels"] = new JsonArray(label),
                 ["Values"] = new JsonObject { ["tier"] = tier, ["count"] = 2 },
             };
+            if (option == "-i")
+            {
+                await Step(1, "Write one.json and two.json with an annotation each");
+            }
+
             await WriteFileAsync(file, content.ToJsonString());
 
+            await Step(option == "-i" ? 2 : 3, $"Run sform story set {option} {file}, then sform story get");
             var set = (await Sform(InProject("story", "set", key, option, file))).ShouldSucceed().JsonNode();
             await Assert.That(set["AnnotationKey"]!.GetValue<string>()).IsEqualTo(key);
 
@@ -161,15 +173,18 @@ public sealed class AnnotationEditTests : CliTest
         await editor.Sform(InProject("story", "set", key)).ShouldSucceed();
         FileSystem.Directory.CreateDirectory(FileSystem.Path.Combine(WorkingDirectory, "out"));
 
+        await Step(1, "Run sform story get -e a.json");
         (await Sform(InProject("story", "get", key, "-e", "a.json")))
             .ShouldSucceed()
             .ShouldNotContain("already exists");
         await Assert.That(JsonNode.Parse(await ReadFileAsync("a.json"))!["AnnotationKey"]!.GetValue<string>()).IsEqualTo(key);
 
+        await Step(2, "Run sform story get --export out/b.json");
         (await Sform(InProject("story", "get", key, "--export", "out/b.json"))).ShouldSucceed();
         await Assert.That(JsonNode.Parse(await ReadFileAsync("out/b.json"))!["AnnotationKey"]!.GetValue<string>()).IsEqualTo(key);
 
         await editor.Sform(InProject("story", "set", key, "-l", label)).ShouldSucceed();
+        await Step(3, "Run sform story get -e a.json again with the input redirected");
         (await Sform(InProject("story", "get", key, "-e", "a.json")))
             .ShouldSucceed()
             .ShouldContain("The file 'a.json' already exists and is rewritten.");
@@ -199,6 +214,7 @@ public sealed class AnnotationEditTests : CliTest
         await Sform(InProject("story", "config", "set", key, "-x", $"cli_probe={probe}")).ShouldSucceed();
         await Sform(InProject("story", "delete", key)).ShouldSucceed();
 
+        await Step(1, "Run sform story set of the deleted annotation with the input redirected");
         (await Sform(InProject("story", "set", key)))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("This annotation is deleted:")
@@ -207,6 +223,7 @@ public sealed class AnnotationEditTests : CliTest
             .ShouldContain("--restore-deleted", SformStream.StdErr)
             .ShouldContain("--recreate", SformStream.StdErr);
 
+        await Step(2, "Run sform story set --restore-deleted -l r");
         var restored = (await Sform(InProject("story", "set", key, "--restore-deleted", "-l", "r")))
             .ShouldSucceed()
             .ShouldContain($"Restored {key}.");
@@ -219,7 +236,10 @@ public sealed class AnnotationEditTests : CliTest
         await Assert.That(actions).Contains("Deleted");
         await Assert.That(actions).Contains("Restored");
 
+        await Step(3, "Run sform story delete");
         await Sform(InProject("story", "delete", key)).ShouldSucceed();
+
+        await Step(4, "Run sform story set --recreate");
         var created = (await Sform(InProject("story", "set", key, "--recreate")))
             .ShouldSucceed()
             .ShouldContain("This annotation is deleted:")
@@ -240,10 +260,12 @@ public sealed class AnnotationEditTests : CliTest
     {
         var unknown = CliData.ResponsibilityKey();
 
+        await Step(1, "Run sform story get of an unknown key");
         (await Sform(InProject("story", "get", unknown)))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"The annotation '{unknown}' has not been found.");
 
+        await Step(2, "Run sform story get not-a-key");
         (await Sform(InProject("story", "get", "not-a-key")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("Invalid annotation key: not-a-key")
@@ -262,6 +284,7 @@ public sealed class AnnotationEditTests : CliTest
     {
         var key = CliData.ResponsibilityKey();
 
+        await Step(1, "Run sform story set as a Reader");
         (await Sform(InProject("story", "set", key))).ShouldExitWith(CliExit.Unauthorized);
 
         (await Sform(InProject("story", "get", key)))
@@ -285,9 +308,11 @@ public sealed class AnnotationEditTests : CliTest
         var key = CliData.ResponsibilityKey();
         var refused = CliData.ResponsibilityKey();
 
+        await Step(1, "Run sform story set as the -w machine");
         var set = (await Sform(AsMachine(writer.SignInCredentials), "story", "set", key)).ShouldSucceed();
         await Assert.That(set.JsonNode()["AnnotationKey"]!.GetValue<string>()).IsEqualTo(key);
 
+        await Step(2, "Run sform story set as the -r machine");
         (await Sform(AsMachine(reader.SignInCredentials), "story", "set", refused))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain("Annotation.Write");
@@ -320,8 +345,10 @@ public sealed class AnnotationEditTests : CliTest
             ["Labels"] = new JsonArray("x"),
             ["Values"] = new JsonObject { ["a"] = 1, ["b"] = 2 },
         }.ToJsonString());
+        await Step(1, "Run sform story set -i full.json");
         (await Sform(InProject("story", "set", key, "-i", "full.json"))).ShouldSucceed();
 
+        await Step(2, "Run sform story set -l y -c a=3");
         var merged = (await Sform(InProject("story", "set", key, "-l", "y", "-c", "a=3"))).ShouldSucceed().JsonNode();
         await Assert.That(merged["Title"]?.GetValue<string>()).IsEqualTo(title);
         await Assert.That(merged["Description"]?.GetValue<string>()).IsEqualTo(description);
@@ -329,6 +356,7 @@ public sealed class AnnotationEditTests : CliTest
         await Assert.That(merged["Values"]?["a"]?.GetValue<double>()).IsEqualTo(3d);
         await Assert.That(merged["Values"]?["b"]?.GetValue<double>()).IsEqualTo(2d);
 
+        await Step(3, "Run sform story set --replace -c a=4 -l z");
         (await Sform(InProject("story", "set", key, "--replace", "-c", "a=4", "-l", "z"))).ShouldSucceed();
         var replaced = (await Sform(InProject("story", "get", key))).ShouldSucceed().JsonNode();
         await Assert.That(replaced["Title"]).IsNull();
@@ -337,11 +365,13 @@ public sealed class AnnotationEditTests : CliTest
         await Assert.That((replaced["Values"] as JsonObject)?.Select(pair => pair.Key).ToList() ?? []).IsEquivalentTo(new[] { "a" });
         await Assert.That(replaced["Values"]?["a"]?.GetValue<double>()).IsEqualTo(4d);
 
+        await Step(4, "Run sform story set --replace -c a=1 of a missing key");
         var created = (await Sform(InProject("story", "set", missing, "--replace", "-c", "a=1"))).ShouldSucceed().JsonNode();
         await Assert.That(created["AnnotationKey"]!.GetValue<string>()).IsEqualTo(missing);
         await Assert.That(created["Values"]?["a"]?.GetValue<double>()).IsEqualTo(1d);
         (await Sform(InProject("story", "get", missing))).ShouldSucceed();
 
+        await Step(5, "Run sform story history --json");
         var history = (await Sform(InProject("story", "history", key, "--json"))).ShouldSucceed().JsonNode();
         await Assert.That(Actions(history)).IsEquivalentTo(new[] { "Created", "Updated", "Updated" });
     }

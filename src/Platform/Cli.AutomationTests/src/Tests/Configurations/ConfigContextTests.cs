@@ -48,33 +48,41 @@ public sealed class ConfigContextTests : CliTest
 
         foreach (var (annotation, viewOption) in runs)
         {
+            await Step(1, $"Run config set with --projectKey and {viewOption}");
             var set = (await Sform(In("story", "config", "set", annotation, "-x", "a=1"))).ShouldSucceed().JsonNode();
             await Assert.That(set["Version"]?.GetValue<long>() ?? 0).IsGreaterThanOrEqualTo(1L);
 
+            await Step(2, $"Run config with --projectKey and {viewOption}");
             var read = (await Sform(In("story", "config", annotation))).ShouldSucceed().JsonNode();
             await Assert.That(read["AnnotationKey"]?.GetValue<string>()).IsEqualTo(annotation);
             await Assert.That(read["Content"]?["a"]?.GetValue<long>()).IsEqualTo(1L);
 
+            await Step(3, $"Run config edit -y with --projectKey and {viewOption}");
             var added = editor.With(EditorChange.Merge("""{ "b": 2 }"""));
             (await Sform(added, In("story", "config", "edit", annotation, "-y"))).ShouldSucceed().ShouldContain($"Configuration for '{annotation}' has been saved (version ");
             await Assert.That(editor.ReadLog(added).Single().OriginalJson()!["a"]!.GetValue<long>()).IsEqualTo(1L);
 
+            await Step(4, $"Run config patch -i p.json -y with --projectKey and {viewOption}");
             var patched = (await Sform(In("story", "config", "patch", annotation, "-i", "p.json", "-y"))).ShouldSucceed();
             var content = ConfigOutput.LastJson(patched)["Content"];
             await Assert.That(content?["b"]?.GetValue<long>()).IsEqualTo(2L);
             await Assert.That(content?["c"]?.GetValue<long>()).IsEqualTo(3L);
 
+            await Step(5, $"Run config versions with --projectKey and {viewOption}");
             var versions = (await Sform(In("story", "config", "versions", annotation))).ShouldSucceed();
             var listed = versions.VersionRows(ConfigOutput.ConfigurationVersions);
             await Assert.That(listed.Count).IsEqualTo(3);
 
+            await Step(6, $"Run config diff with --projectKey and {viewOption}");
             var diff = (await Sform(In("story", "config", "diff", annotation))).ShouldSucceed();
             await Assert.That(ConfigOutput.HasDiffLine(diff, '+', "\"c\": 3")).IsTrue().Because(diff.PlainStdOut);
 
+            await Step(7, $"Run config composition with --projectKey and {viewOption}");
             (await Sform(In("story", "config", "composition", annotation)))
                 .ShouldSucceed()
                 .ShouldContain($"Composition of the configuration for '{annotation}'");
 
+            await Step(8, $"Run config export -e ctx.env with --projectKey and {viewOption}");
             (await Sform(In("story", "config", "export", annotation, "-e", "ctx.env")))
                 .ShouldSucceed()
                 .ShouldContain("Wrote the configuration to ctx.env.", SformStream.StdErr);
@@ -93,10 +101,12 @@ public sealed class ConfigContextTests : CliTest
                 .ShouldContain($"The configuration for '{annotation}' has not been found.");
 
             var first = set["Version"]!.GetValue<long>();
+            await Step(9, $"Run config restore --version 1 with --projectKey and {viewOption}");
             (await Sform(In("story", "config", "restore", annotation, "--version", first.ToString(CultureInfo.InvariantCulture))))
                 .ShouldSucceed()
                 .ShouldContain($"Restored v{first} of the configuration for '{annotation}' as v{listed.Max() + 1}.");
 
+            await Step(10, $"Run config delete with --projectKey and {viewOption}");
             (await Sform(In("story", "config", "delete", annotation)))
                 .ShouldSucceed()
                 .ShouldContain($"The configuration for '{annotation}' has been deleted.");

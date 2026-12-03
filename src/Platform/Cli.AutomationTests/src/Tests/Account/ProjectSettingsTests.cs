@@ -48,10 +48,12 @@ public sealed partial class ProjectSettingsTests : CliTest
     [Covers("project settings", "-f", "--format", "--format=text", "--format=json")]
     public async Task Settings_Reader_ReadsTableAndJson()
     {
+        await Step(1, "Run sform project settings --format json as a Reader");
         var json = (await Sform("project", "settings", "-p", ProjectKey, "--format", "json")).ShouldSucceed().JsonNode();
         var version = ProjectSettingsOutput.VersionOf(json);
         await Assert.That(json["Types"] is JsonObject).IsTrue().Because(json.ToJsonString());
 
+        await Step(2, "Run sform project settings and -f text");
         foreach (var arguments in new[] { new[] { "project", "settings", "-p", ProjectKey }, new[] { "project", "settings", "-p", ProjectKey, "-f", "text" } })
         {
             var table = (await Sform(arguments))
@@ -73,6 +75,7 @@ public sealed partial class ProjectSettingsTests : CliTest
             }
         }
 
+        await Step(3, "Run sform project settings -f yaml");
         (await Sform("project", "settings", "-p", ProjectKey, "-f", "yaml"))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("Unknown format 'yaml'; use text or json.");
@@ -97,19 +100,23 @@ public sealed partial class ProjectSettingsTests : CliTest
     {
         await CreateDisposableProjectAsync();
 
+        await Step(1, "Set the appearance of sbt");
         (await Sform(ProjectSettings("set", "--type", "sbt", "--label", Company, "--plural", "Companies", "--color", "emerald", "--icon", "building-2")))
             .ShouldSucceed()
             .ShouldHaveLine("# Changes")
             .ShouldContain(ProjectSettingsOutput.Saved(1));
 
+        await Step(2, "Set the same icon by --type subject");
         (await Sform(ProjectSettings("set", "--type", "subject", "--icon", "i-lucide-building-2")))
             .ShouldExitWith(CliExit.NoWorkNeeded)
             .ShouldContain(ProjectSettingsOutput.Unchanged(1));
 
+        await Step(3, "Set the label of uxe, the time zone and the date format");
         (await Sform(ProjectSettings("set", "--type", "unit of execution", "--label", "Run", "--time-zone", "europe/prague", "--date-format", "DD.MM.YYYY")))
             .ShouldSucceed()
             .ShouldContain(ProjectSettingsOutput.Saved(2));
 
+        await Step(4, "Run sform project settings -f json");
         var json = await ReadSettingsAsync();
         await Assert.That(ProjectSettingsOutput.VersionOf(json)).IsEqualTo(2L);
         await Assert.That(ProjectSettingsOutput.TypeValue(json, "sbt", "Label")).IsEqualTo(Company);
@@ -122,6 +129,7 @@ public sealed partial class ProjectSettingsTests : CliTest
         await Assert.That(ProjectSettingsOutput.Value(json, "DateFormat")).IsEqualTo("dd.mm.yyyy");
         await Assert.That(json["Modified"]?["At"]).IsNotNull();
 
+        await Step(5, "Run sform project settings");
         var table = (await Sform(ProjectSettings()))
             .ShouldSucceed()
             .ShouldHaveLine("Default time zone: Europe/Prague")
@@ -131,6 +139,7 @@ public sealed partial class ProjectSettingsTests : CliTest
         await Assert.That(string.Join(" | ", ProjectSettingsOutput.TypeRow(table, "sbt") ?? [])).IsEqualTo("sbt | Subject | Company | Companies | emerald | i-lucide-building-2");
         await Assert.That(string.Join(" | ", ProjectSettingsOutput.TypeRow(table, "uxe") ?? [])).IsEqualTo("uxe | Unit of execution | Run | Runs | orange | i-lucide-cpu");
 
+        await Step(6, "Clear sbt with a new label, then clear it");
         (await Sform(ProjectSettings("set", "--type", "SBT", "--clear", "--label", "Firm"))).ShouldSucceed().ShouldContain(ProjectSettingsOutput.Saved(3));
         var firm = await ReadSettingsAsync();
         await Assert.That(ProjectSettingsOutput.TypeOf(firm, "sbt")?.ToJsonString()).IsEqualTo(new JsonObject { ["Label"] = "Firm" }.ToJsonString());
@@ -141,6 +150,7 @@ public sealed partial class ProjectSettingsTests : CliTest
         await Assert.That(ProjectSettingsOutput.Value(cleared, "DefaultTimeZone")).IsEqualTo("Europe/Prague");
         await Assert.That(ProjectSettingsOutput.Value(cleared, "DateFormat")).IsEqualTo("dd.mm.yyyy");
 
+        await Step(7, "Run sform story kv audit --operation projectsettingschange");
         var events = await EventuallyAsync(
             async () => KeyValuesSupportB.AuditRows(
                 (await Sform(KeyValuesSupportB.WithProject(ProjectKey, "story", "kv", "audit", "--operation", "projectsettingschange"))).ShouldSucceed()),
@@ -182,6 +192,7 @@ public sealed partial class ProjectSettingsTests : CliTest
             ["Types"] = new JsonObject { ["exe"] = new JsonObject { ["Label"] = "Job", ["Color"] = "emerald" } },
             ["DefaultTimeZone"] = "America/Phoenix",
         };
+        await Step(1, "Export the settings with -e and --export");
         foreach (var (option, file) in new[] { ("-e", "exported.json"), ("--export", "again.json") })
         {
             (await Sform(ProjectSettings(option, file))).ShouldSucceed().ShouldHaveLine($"# Project settings of {ProjectKey}");
@@ -198,6 +209,7 @@ public sealed partial class ProjectSettingsTests : CliTest
             """);
         await WriteFileAsync("bad.json", """{ "Types": { "exe": { "Colour": "red" } } }""");
 
+        await Step(2, "Merge import.json with set -i");
         (await Sform(ProjectSettings("set", "-i", "import.json"))).ShouldSucceed().ShouldContain(ProjectSettingsOutput.Saved(3));
         var merged = await ReadSettingsAsync();
         await Assert.That(ProjectSettingsOutput.TypeCodes(merged)).IsEquivalentTo(new[] { "rst", "exe" });
@@ -207,12 +219,14 @@ public sealed partial class ProjectSettingsTests : CliTest
         await Assert.That(ProjectSettingsOutput.Value(merged, "DefaultTimeZone")).IsEqualTo("America/Phoenix");
         await Assert.That(ProjectSettingsOutput.Value(merged, "DateFormat")).IsEqualTo("mm/dd/yyyy");
 
+        await Step(3, "Replace the settings with set --import import.json --replace");
         (await Sform(ProjectSettings("set", "--import", "import.json", "--replace"))).ShouldSucceed().ShouldContain(ProjectSettingsOutput.Saved(4));
         var replaced = await ReadSettingsAsync();
         await Assert.That(ProjectSettingsOutput.TypeCodes(replaced)).IsEquivalentTo(new[] { "rst" });
         await Assert.That(ProjectSettingsOutput.Value(replaced, "DefaultTimeZone")).IsNull();
         await Assert.That(ProjectSettingsOutput.Value(replaced, "DateFormat")).IsEqualTo("mm/dd/yyyy");
 
+        await Step(4, "Replace the settings with the exported file");
         (await Sform(ProjectSettings("set", "-i", "exported.json", "--replace"))).ShouldSucceed().ShouldContain(ProjectSettingsOutput.Saved(5));
         var restored = await ReadSettingsAsync();
         await Assert.That(ProjectSettingsOutput.TypeCodes(restored)).IsEquivalentTo(new[] { "exe" });
@@ -220,6 +234,7 @@ public sealed partial class ProjectSettingsTests : CliTest
         await Assert.That(ProjectSettingsOutput.Value(restored, "DefaultTimeZone")).IsEqualTo("America/Phoenix");
         await Assert.That(ProjectSettingsOutput.Value(restored, "DateFormat")).IsNull();
 
+        await Step(5, "Import bad.json with set -i");
         (await Sform(ProjectSettings("set", "-i", "bad.json")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("holds no valid project settings:")
@@ -249,6 +264,7 @@ public sealed partial class ProjectSettingsTests : CliTest
         var project = await CreateDisposableProjectAsync();
         var editor = await UseEditorAsync();
 
+        await Step(1, "Edit the settings with sform project settings edit and save them");
         var change = editor.With(EditorChange.Merge(new JsonObject
         {
             ["Types"] = new JsonObject { ["exe"] = new JsonObject { ["Label"] = "Job", ["Color"] = "emerald" } },
@@ -271,6 +287,7 @@ public sealed partial class ProjectSettingsTests : CliTest
         await Assert.That(ProjectSettingsOutput.TypeValue(saved, "exe", "Color")).IsEqualTo("emerald");
         await Assert.That(ProjectSettingsOutput.Value(saved, "DateFormat")).IsEqualTo("d mmm yyyy");
 
+        await Step(2, "Edit the settings without a change");
         var unchanged = editor.With(EditorChange.None);
         await using (var terminal = await StartSformInTerminal(unchanged, ProjectSettings("edit")))
         {
@@ -278,6 +295,7 @@ public sealed partial class ProjectSettingsTests : CliTest
             (await terminal.WaitForExitAsync()).ShouldExitWith(CliExit.NoWorkNeeded).ShouldNotContain(AnnotationEditorTests.SaveQuestion);
         }
 
+        await Step(3, "Edit the settings to an invalid color and do not re-open the editor");
         var refusedFolder = TemporaryFolder("refused");
         var invalid = editor.With(EditorChange.Merge("""{ "Types": { "exe": { "Color": "chartreuse" } } }"""), InTemporaryFolder(refusedFolder));
         await using (var terminal = await StartSformInTerminal(invalid, ProjectSettings("edit")))
@@ -295,6 +313,7 @@ public sealed partial class ProjectSettingsTests : CliTest
         await Assert.That(ProjectSettingsOutput.TypeValue(refused, "exe", "Color")).IsEqualTo("chartreuse");
         await Assert.That(ProjectSettingsOutput.VersionOf(await ReadSettingsAsync())).IsEqualTo(1L);
 
+        await Step(4, "Edit the date format while another user changes it");
         // the second user is signed in before the edit waits at its question
         var administrator = await AsGrantedUserAsync(PlatformRoles.Administrator);
         await administrator.Sform(ProjectSettings()).ShouldSucceed();
@@ -316,6 +335,7 @@ public sealed partial class ProjectSettingsTests : CliTest
         // the kept edit differs from version 2 only in the date format, so the merge keeps it as it is
         var kept = KeptEdit(staleFolder, project);
         await Assert.That(ProjectSettingsOutput.Value(JsonNode.Parse(await FileSystem.File.ReadAllTextAsync(kept))!, "DateFormat")).IsEqualTo("dd/mm/yyyy");
+        await Step(5, "Save the kept file with set -i --replace");
         (await Sform(ProjectSettings("set", "-i", kept, "--replace", "--expected-version", "2"))).ShouldSucceed().ShouldContain(ProjectSettingsOutput.Saved(3));
         var final = await ReadSettingsAsync();
         await Assert.That(ProjectSettingsOutput.Value(final, "DateFormat")).IsEqualTo("dd/mm/yyyy");
@@ -343,28 +363,34 @@ public sealed partial class ProjectSettingsTests : CliTest
         (await Sform(ProjectSettings("set", "--type", "exe", "--label", "Job"))).ShouldSucceed().ShouldContain(ProjectSettingsOutput.Saved(1));
         (await Sform(ProjectSettings("set", "--time-zone", "Europe/Prague", "--date-format", "dd.mm.yyyy"))).ShouldSucceed().ShouldContain(ProjectSettingsOutput.Saved(2));
 
+        await Step(1, "Run sform project settings reset --date-format with the input redirected");
         (await Sform(ProjectSettings("reset", "--date-format")))
             .ShouldExitWith(CliExit.InteractionNeeded)
             .ShouldContain("! sform cannot ask for the confirmation of the reset: the input is redirected.", SformStream.StdErr)
             .ShouldContain("Pass -y|--yes to reset them without asking.", SformStream.StdErr);
         await Assert.That(ProjectSettingsOutput.VersionOf(await ReadSettingsAsync())).IsEqualTo(2L);
 
+        await Step(2, "Run sform project settings reset --date-format -y");
         (await Sform(ProjectSettings("reset", "--date-format", "-y"))).ShouldSucceed().ShouldHaveLine("# Changes").ShouldContain(ProjectSettingsOutput.Saved(3));
         var withoutFormat = await ReadSettingsAsync();
         await Assert.That(ProjectSettingsOutput.Value(withoutFormat, "DateFormat")).IsNull();
         await Assert.That(ProjectSettingsOutput.Value(withoutFormat, "DefaultTimeZone")).IsEqualTo("Europe/Prague");
         await Assert.That(ProjectSettingsOutput.TypeCodes(withoutFormat)).IsEquivalentTo(new[] { "exe" });
 
+        await Step(3, "Run sform project settings reset --time-zone --yes");
         (await Sform(ProjectSettings("reset", "--time-zone", "--yes"))).ShouldSucceed().ShouldContain(ProjectSettingsOutput.Saved(4));
         var withoutZone = await ReadSettingsAsync();
         await Assert.That(ProjectSettingsOutput.Value(withoutZone, "DefaultTimeZone")).IsNull();
         await Assert.That(ProjectSettingsOutput.TypeCodes(withoutZone)).IsEquivalentTo(new[] { "exe" });
 
+        await Step(4, "Run sform project settings reset --types -y");
         (await Sform(ProjectSettings("reset", "--types", "-y"))).ShouldSucceed().ShouldContain(ProjectSettingsOutput.Saved(5));
         await Assert.That(ProjectSettingsOutput.TypeCodes(await ReadSettingsAsync()).Count).IsEqualTo(0);
 
+        await Step(5, "Run sform project settings reset -y");
         (await Sform(ProjectSettings("reset", "-y"))).ShouldExitWith(CliExit.NoWorkNeeded).ShouldContain(ProjectSettingsOutput.Unchanged(5));
 
+        await Step(6, "Set the settings again, then reset them in a terminal and answer No");
         (await Sform(ProjectSettings("set", "--type", "exe", "--label", "Job", "--date-format", "dd.mm.yyyy"))).ShouldSucceed().ShouldContain(ProjectSettingsOutput.Saved(6));
         await using (var terminal = await StartSformInTerminal(ProjectSettings("reset")))
         {
@@ -377,6 +403,7 @@ public sealed partial class ProjectSettingsTests : CliTest
 
         await Assert.That(ProjectSettingsOutput.VersionOf(await ReadSettingsAsync())).IsEqualTo(6L);
 
+        await Step(7, "Reset the types and the date format in a terminal and answer Yes");
         await using (var terminal = await StartSformInTerminal(ProjectSettings("reset", "--types", "--date-format")))
         {
             await terminal.ExpectAsync($"Reset the types and the date format of {project} to the defaults");
@@ -408,16 +435,19 @@ public sealed partial class ProjectSettingsTests : CliTest
     {
         await CreateDisposableProjectAsync();
 
+        await Step(1, "Set the label of sbt with --dry-run");
         var dryRun = (await Sform(ProjectSettings("set", "--type", "sbt", "--label", Company, "--dry-run")))
             .ShouldSucceed()
             .ShouldHaveLine("# Changes")
             .ShouldContain(ProjectSettingsOutput.DryRun(0));
         await Assert.That(ProjectSettingsOutput.HasChange(dryRun, '+', $"\"Label\": \"{Company}\"")).IsTrue().Because(dryRun.PlainStdOut);
 
+        await Step(2, "Clear sbt with --dry-run");
         (await Sform(ProjectSettings("set", "--type", "sbt", "--clear", "--dry-run")))
             .ShouldExitWith(CliExit.NoWorkNeeded)
             .ShouldContain(ProjectSettingsOutput.WouldNotChange(0));
 
+        await Step(3, "Set an invalid time zone with and without --dry-run");
         const string zoneProblem = "$.DefaultTimeZone: 'Central Europe Standard Time' is not an IANA time zone id of the tz database, such as Europe/Prague or UTC.";
         const string colorProblem = "$.Types.sbt.Color: 'chartreuse' is not a color of the catalog; use one of red, orange,";
         foreach (var dry in new[] { true, false })
@@ -426,11 +456,17 @@ public sealed partial class ProjectSettingsTests : CliTest
             (await Sform(ProjectSettings(["set", "--time-zone", "Central Europe Standard Time", .. mode])))
                 .ShouldExitWith(CliExit.WrongInput)
                 .ShouldContain(zoneProblem);
+            if (dry)
+            {
+                await Step(4, "Set an invalid color with and without --dry-run");
+            }
+
             (await Sform(ProjectSettings(["set", "--type", "sbt", "--color", "chartreuse", .. mode])))
                 .ShouldExitWith(CliExit.WrongInput)
                 .ShouldContain(colorProblem);
         }
 
+        await Step(5, "Set an invalid date format and a too long label with --dry-run");
         (await Sform(ProjectSettings("set", "--date-format", "yy.mm.dd", "--dry-run")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("$.DateFormat: 'yy.mm.dd' is not a date format; use one of yyyy-mm-dd, dd.mm.yyyy, dd/mm/yyyy, mm/dd/yyyy, d mmm yyyy.");
@@ -438,6 +474,7 @@ public sealed partial class ProjectSettingsTests : CliTest
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("$.Types.sbt.Label: The label has 41 characters; at most 40 are allowed.");
 
+        await Step(6, "Run sform project settings set with wrong options");
         (await Sform(ProjectSettings("set", "--type", "solution", "--label", "X")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("'solution' is no annotation type; give a type code or its built-in name: rst (Responsibility), unt (Unit), sbt (Subject), usg (Usage), cnt (Context), exe (Execution), uxe (Unit of execution).");
@@ -451,6 +488,7 @@ public sealed partial class ProjectSettingsTests : CliTest
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("Nothing to change: give -i|--import, --type with --label, --plural, --color, --icon or --clear, --time-zone, or --date-format.");
 
+        await Step(7, "Run sform project settings -f json");
         var settings = await ReadSettingsAsync();
         await Assert.That(ProjectSettingsOutput.VersionOf(settings)).IsEqualTo(0L);
         await Assert.That(ProjectSettingsOutput.TypeCodes(settings).Count).IsEqualTo(0);
@@ -478,16 +516,20 @@ public sealed partial class ProjectSettingsTests : CliTest
         var reader = await AsGrantedUserAsync(PlatformRoles.Reader);
         var contributor = await AsGrantedUserAsync(PlatformRoles.Contributor);
 
+        await Step(1, "Set the date format with --expected-version 0");
         (await Sform(ProjectSettings("set", "--date-format", "dd.mm.yyyy", "--expected-version", "0"))).ShouldSucceed().ShouldContain(ProjectSettingsOutput.Saved(1));
+        await Step(2, "Set the date format with --expected-version 0 again");
         (await Sform(ProjectSettings("set", "--date-format", "mm/dd/yyyy", "--expected-version", "0")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain(ProjectSettingsOutput.ChangedMeanwhile(1))
             .ShouldNotContain("Saved the project settings");
 
+        await Step(3, "Read the settings as the Reader");
         var read = (await reader.Sform(ProjectSettings("--format", "json"))).ShouldSucceed().JsonNode();
         await Assert.That(ProjectSettingsOutput.VersionOf(read)).IsEqualTo(1L);
         await Assert.That(ProjectSettingsOutput.Value(read, "DateFormat")).IsEqualTo("dd.mm.yyyy");
 
+        await Step(4, "Change the settings as the Reader and as the Contributor");
         var refusals = new[]
         {
             await reader.Sform(ProjectSettings("set", "--date-format", "mm/dd/yyyy")),
@@ -501,6 +543,7 @@ public sealed partial class ProjectSettingsTests : CliTest
                 .ShouldContain("Error code: AccessDenied");
         }
 
+        await Step(5, "Read and change the settings as the machine");
         var machineRead = (await Sform(AsMachine(machine.Credentials!), "project", "settings", "--format", "json")).ShouldSucceed().JsonNode();
         await Assert.That(ProjectSettingsOutput.VersionOf(machineRead)).IsEqualTo(1L);
         (await Sform(AsMachine(machine.Credentials!), "project", "settings", "set", "--date-format", "mm/dd/yyyy"))
@@ -508,6 +551,7 @@ public sealed partial class ProjectSettingsTests : CliTest
             .ShouldContain(ProjectSettingsOutput.MachineRefusal)
             .ShouldContain("Error code: AccessDenied");
 
+        await Step(6, "Run sform project settings -f json");
         var settings = await ReadSettingsAsync();
         await Assert.That(ProjectSettingsOutput.VersionOf(settings)).IsEqualTo(1L);
         await Assert.That(ProjectSettingsOutput.Value(settings, "DateFormat")).IsEqualTo("dd.mm.yyyy");
@@ -622,6 +666,7 @@ public sealed partial class ProjectSettingsTests : CliTest
         var types = ProjectSettingsOutput.BuiltInTypes;
         var last = new Dictionary<string, (string Color, string Icon)>(StringComparer.Ordinal);
 
+        await Step(1, "Set each icon with a color and the first five with a date format");
         for (var index = 0; index < ProjectSettingsOutput.Icons.Count; index++)
         {
             var code = types[index % types.Count].Code;
@@ -643,6 +688,7 @@ public sealed partial class ProjectSettingsTests : CliTest
             last[code] = (color, icon);
         }
 
+        await Step(2, "Run sform project settings -f json");
         var settings = await ReadSettingsAsync();
         await Assert.That(ProjectSettingsOutput.VersionOf(settings)).IsEqualTo((long)ProjectSettingsOutput.Icons.Count);
         await Assert.That(ProjectSettingsOutput.Value(settings, "DateFormat")).IsEqualTo(ProjectSettingsOutput.DateFormats[^1]);
@@ -672,18 +718,22 @@ public sealed partial class ProjectSettingsTests : CliTest
         var named = Node(name, Company);
         var builtIn = Node(name, "subject");
 
+        await Step(1, "Run sform story -t and story history in a terminal");
         (await InTerminalAsync(null, InProject("story", "-t")))
             .ShouldMatch(Flexible("Tree of subjects"))
             .ShouldMatch(named)
             .ShouldNotMatch(builtIn);
         (await InTerminalAsync(null, InProject("story", "history", subject))).ShouldMatch(ProjectDate()).ShouldNotMatch(BuiltInDate());
 
+        await Step(2, "Run them with the output redirected");
         (await Sform(InProject("story", "-t"))).ShouldSucceed().ShouldMatch(builtIn).ShouldNotContain($"[{Company}]");
         (await Sform(InProject("story", "history", subject))).ShouldSucceed().ShouldMatch(BuiltInDate()).ShouldNotMatch(ProjectDate());
 
         var variable = new SformRunOptions { Environment = { ["SFORM_PROJECT_SETTINGS"] = "builtin" } };
+        var number = 3;
         foreach (var (options, extra) in new[] { ((SformRunOptions?)null, new[] { "--builtin" }), (variable, Array.Empty<string>()) })
         {
+            await Step(number++, options is null ? "Run them in a terminal with --builtin" : "Run them in a terminal with SFORM_PROJECT_SETTINGS=builtin");
             (await InTerminalAsync(options, [.. InProject("story", "-t"), .. extra])).ShouldMatch(builtIn).ShouldNotContain($"[{Company}]");
             (await InTerminalAsync(options, [.. InProject("story", "history", subject), .. extra])).ShouldMatch(BuiltInDate()).ShouldNotMatch(ProjectDate());
         }
@@ -716,19 +766,24 @@ public sealed partial class ProjectSettingsTests : CliTest
         // the icon between the name and the tag: an emoji, or "?" where the code page of the console has none
         var withIcon = new Regex($@"{Regex.Escape(name)}\s*\S+\s*\[{Company}\]", RegexOptions.CultureInvariant);
 
+        await Step(1, "Set output.projectSettings to builtin and run sform story -t");
         (await Sform("account", "settings", "set", "output.projectSettings", "builtin")).ShouldSucceed().ShouldContain("output.projectSettings = builtin");
         await Assert.That(Home.ReadSettings()?["output"]?["projectSettings"]?.GetValue<string>()).IsEqualTo("builtin");
         (await InTerminalAsync(null, InProject("story", "-t"))).ShouldMatch(builtIn).ShouldNotContain($"[{Company}]");
 
+        await Step(2, "Set output.projectSettings to Project and run sform story -t");
         (await Sform("account", "settings", "set", "output.projectSettings", "Project")).ShouldSucceed().ShouldContain("output.projectSettings = project");
         (await InTerminalAsync(null, InProject("story", "-t"))).ShouldMatch(named);
 
+        await Step(3, "Set output.icons to always and run sform story -t");
         (await Sform("account", "settings", "set", "output.icons", "always")).ShouldSucceed().ShouldContain("output.icons = always");
         (await InTerminalAsync(null, InProject("story", "-t"))).ShouldMatch(withIcon).ShouldNotMatch(named);
 
+        await Step(4, "Set output.icons to never and run sform story -t");
         (await Sform("account", "settings", "set", "output.icons", "never")).ShouldSucceed().ShouldContain("output.icons = never");
         (await InTerminalAsync(null, InProject("story", "-t"))).ShouldMatch(named).ShouldNotMatch(withIcon);
 
+        await Step(5, "Set output.icons to sometimes and list the settings");
         (await Sform("account", "settings", "set", "output.icons", "sometimes"))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("'sometimes' is no value of output.icons; the values are auto, always, never.");
@@ -736,6 +791,7 @@ public sealed partial class ProjectSettingsTests : CliTest
         await AssertPreferenceAsync(stored, "output.icons", "never", "settings");
         await AssertPreferenceAsync(stored, "output.projectSettings", "project", "settings");
 
+        await Step(6, "Unset output.icons twice and output.projectSettings, and list the settings");
         (await Sform("account", "settings", "unset", "output.icons")).ShouldSucceed().ShouldContain("output.icons is unset; sform uses auto.");
         (await Sform("account", "settings", "unset", "output.icons")).ShouldExitWith(CliExit.NoWorkNeeded).ShouldContain("output.icons is not set.");
         (await Sform("account", "settings", "unset", "output.projectSettings")).ShouldSucceed().ShouldContain("output.projectSettings is unset; sform uses project.");
@@ -765,9 +821,11 @@ public sealed partial class ProjectSettingsTests : CliTest
         var project = await CreateDisposableProjectAsync();
         var view = CliData.ViewName();
 
+        await Step(1, "Set the settings with --projectKey and -v or --view");
         (await Sform("project", "settings", "set", "--projectKey", project, "-v", view, "--date-format", "dd/mm/yyyy")).ShouldSucceed().ShouldContain(ProjectSettingsOutput.Saved(1));
         (await Sform("project", "settings", "set", "--projectKey", project, "--view", view, "--type", "exe", "--label", "Job")).ShouldSucceed().ShouldContain(ProjectSettingsOutput.Saved(2));
 
+        await Step(2, "Read the settings with --projectKey and -v or --view");
         var json = (await Sform("project", "settings", "--projectKey", project, "-v", view, "-f", "json")).ShouldSucceed().JsonNode();
         await Assert.That(ProjectSettingsOutput.VersionOf(json)).IsEqualTo(2L);
         await Assert.That(ProjectSettingsOutput.Value(json, "DateFormat")).IsEqualTo("dd/mm/yyyy");
@@ -777,6 +835,7 @@ public sealed partial class ProjectSettingsTests : CliTest
             .ShouldHaveLine($"# Project settings of {project}")
             .ShouldHaveLine("Version: 2");
 
+        await Step(3, "Edit the settings with --projectKey and -v or --view in a terminal");
         var editor = await UseEditorAsync();
         foreach (var option in new[] { "-v", "--view" })
         {
@@ -792,6 +851,7 @@ public sealed partial class ProjectSettingsTests : CliTest
             await Assert.That(ProjectSettingsOutput.TypeValue(opened, "exe", "Label")).IsEqualTo("Job");
         }
 
+        await Step(4, "Reset the date format with --projectKey and -v or --view");
         (await Sform("project", "settings", "reset", "--projectKey", project, "-v", view, "--date-format", "-y")).ShouldSucceed().ShouldContain(ProjectSettingsOutput.Saved(3));
         (await Sform("project", "settings", "reset", "--projectKey", project, "--view", view, "--date-format", "-y"))
             .ShouldExitWith(CliExit.NoWorkNeeded)

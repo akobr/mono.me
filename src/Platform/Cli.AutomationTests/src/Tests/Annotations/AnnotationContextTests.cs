@@ -44,6 +44,7 @@ public sealed class AnnotationContextTests : CliTest
         string[] WithView(params string[] arguments) => [.. arguments, "--projectKey", projectB, "--view", view];
         string[] WithV(params string[] arguments) => [.. arguments, "--projectKey", projectB, "-v", view];
 
+        await Step(1, "Run sform story set with --projectKey and --view, then with -v");
         foreach (var (key, arguments) in new[] { (first, WithView("story", "set", first)), (second, WithV("story", "set", second)) })
         {
             var set = (await Sform(arguments)).ShouldSucceed().JsonNode();
@@ -52,11 +53,13 @@ public sealed class AnnotationContextTests : CliTest
             await Assert.That(set["ViewName"]!.GetValue<string>()).IsEqualTo(view);
         }
 
+        await Step(2, "Run sform story with --projectKey and --view, then with -v");
         foreach (var arguments in new[] { WithView("story"), WithV("story") })
         {
             await Assert.That(AnnotationOutput.Keys((await Sform(arguments)).ShouldSucceed())).IsEquivalentTo(new[] { first, second });
         }
 
+        await Step(3, "Run sform story get with --projectKey and --view, then with -v");
         foreach (var (key, arguments) in new[] { (first, WithView("story", "get", first)), (second, WithV("story", "get", second)) })
         {
             var annotation = (await Sform(arguments)).ShouldSucceed().JsonNode();
@@ -64,9 +67,11 @@ public sealed class AnnotationContextTests : CliTest
             await Assert.That(annotation["ViewName"]!.GetValue<string>()).IsEqualTo(view);
         }
 
+        await Step(4, "Run sform story history with --projectKey and --view, then with -v");
         (await Sform(WithView("story", "history", first))).ShouldSucceed().ShouldHaveLine($"# History of {first}").ShouldContain("Created");
         (await Sform(WithV("story", "history", second))).ShouldSucceed().ShouldHaveLine($"# History of {second}").ShouldContain("Created");
 
+        await Step(5, "Run sform story export -o b1.zip and b2.zip with --projectKey and --view or -v");
         (await Sform(WithView("story", "export", "-o", "b1.zip"))).ShouldSucceed().ShouldContain($"of {projectB}.{view} (folder)");
         (await Sform(WithV("story", "export", "-o", "b2.zip"))).ShouldSucceed().ShouldContain($"of {projectB}.{view} (folder)");
         foreach (var zip in new[] { "b1.zip", "b2.zip" })
@@ -86,8 +91,11 @@ public sealed class AnnotationContextTests : CliTest
 
         (await Sform("story", "-p", projectB, "-v", "default")).ShouldSucceed().ShouldContain("No annotation exists yet.");
 
+        await Step(6, "Run sform story delete with --projectKey and --view, then with -v");
         (await Sform(WithView("story", "delete", first))).ShouldSucceed().ShouldContain($"Deleted '{first}'.");
         (await Sform(WithV("story", "delete", second))).ShouldSucceed().ShouldContain($"Deleted '{second}'.");
+
+        await Step(7, "Run sform story deleted with --projectKey and --view, then with -v");
         foreach (var arguments in new[] { WithView("story", "deleted"), WithV("story", "deleted") })
         {
             await Assert.That(AnnotationOutput.TableKeys((await Sform(arguments)).ShouldSucceed())).IsEquivalentTo(new[] { first, second });
@@ -95,6 +103,7 @@ public sealed class AnnotationContextTests : CliTest
 
         (await Sform("story", "deleted", "-p", projectB, "-v", "default")).ShouldSucceed().ShouldContain("No annotation is deleted.");
 
+        await Step(8, "Run sform story restore with --projectKey and --view, then with -v");
         foreach (var (key, arguments) in new[] { (first, WithView("story", "restore", first)), (second, WithV("story", "restore", second)) })
         {
             var restored = (await Sform(arguments)).ShouldSucceed();
@@ -102,6 +111,7 @@ public sealed class AnnotationContextTests : CliTest
             (await Sform("story", "get", key, "-p", projectB, "-v", view)).ShouldSucceed();
         }
 
+        await Step(9, "Run sform story import b1.zip and b2.zip into two other views");
         (await Sform("story", "import", "b1.zip", "--projectKey", projectB, "--view", view2))
             .ShouldSucceed()
             .ShouldContain($"Importing b1.zip into {projectB}.{view2}");
@@ -138,6 +148,7 @@ public sealed class AnnotationContextTests : CliTest
         (await Sform("story", "set", first, "-p", ProjectKey, "-v", view, "-c", $"a={value}")).ShouldSucceed();
         var editor = await UseEditorAsync();
 
+        await Step(1, "Run sform story edit with --projectKey and --view, set a title and save");
         var withView = editor.With(EditorChange.Merge(new JsonObject { ["Title"] = titles[first] }));
         await using (var terminal = await StartSformInTerminal(withView, "story", "edit", first, "--projectKey", ProjectKey, "--view", view))
         {
@@ -148,6 +159,7 @@ public sealed class AnnotationContextTests : CliTest
 
         await Assert.That(editor.ReadLog(withView).Single().OriginalJson()!["Values"]?["a"]?.GetValue<string>()).IsEqualTo(value);
 
+        await Step(2, "Run sform story edit of a missing key with --projectKey and -v, set a title and save");
         var withV = editor.With(EditorChange.Merge(new JsonObject { ["Title"] = titles[second] }));
         await using (var terminal = await StartSformInTerminal(withV, "story", "edit", second, "--projectKey", ProjectKey, "-v", view))
         {
@@ -157,6 +169,7 @@ public sealed class AnnotationContextTests : CliTest
             (await terminal.WaitForExitAsync()).ShouldSucceed();
         }
 
+        await Step(3, "Run sform story get of both in the view and in the role's view");
         foreach (var (key, title) in titles)
         {
             var annotation = (await Sform("story", "get", key, "-p", ProjectKey, "-v", view)).ShouldSucceed().JsonNode();

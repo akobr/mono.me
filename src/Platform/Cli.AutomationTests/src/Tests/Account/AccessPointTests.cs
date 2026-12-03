@@ -32,6 +32,7 @@ public sealed class AccessPointTests : CliTest
     [Covers("account points")]
     public async Task Points_List_ShowsRoles()
     {
+        await Step(1, "Run sform account points");
         var list = (await Sform("account", "points"))
             .ShouldSucceed()
             .ShouldHaveLine("# Access points");
@@ -58,8 +59,10 @@ public sealed class AccessPointTests : CliTest
     {
         var accountId = await AccountIdAsync();
 
+        var number = 1;
         foreach (var option in new[] { "-p", "--pointKey" })
         {
+            await Step(number++, $"Run sform account points get {option} with the project");
             var get = (await Sform("account", "points", "get", option, ProjectKey))
                 .ShouldSucceed()
                 .ShouldHaveLine($"# Access point {ProjectKey}");
@@ -69,6 +72,7 @@ public sealed class AccessPointTests : CliTest
         }
 
         var unknown = $"{Organization}.{CliData.ProjectName()}";
+        await Step(3, "Run sform account points get -p with an unknown project");
         (await Sform("account", "points", "get", "-p", unknown))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"No access point with key '{unknown}' has been found.");
@@ -84,6 +88,7 @@ public sealed class AccessPointTests : CliTest
     [Covers("account points get")]
     public async Task Points_GetAsContributor_Refused()
     {
+        await Step(1, "Run sform account points get -p as a Contributor");
         (await Sform("account", "points", "get", "-p", ProjectKey))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"You don't have administration permissions to the access point '{ProjectKey}'.")
@@ -107,6 +112,7 @@ public sealed class AccessPointTests : CliTest
         var key = $"{Target.Organization}.{name}";
         Scope.Properties["disposableProject"] = key;
 
+        await Step(1, "Create a project with sform account points create in a terminal");
         await using (var terminal = await StartSformInTerminal("account", "points", "create"))
         {
             await terminal.ExpectAsync("Select existing organization or create new");
@@ -123,6 +129,7 @@ public sealed class AccessPointTests : CliTest
         await Assert.That(Home.AccessSetting("viewName")).IsEqualTo("default");
 
         var accountId = await AccountIdAsync();
+        await Step(2, "Run sform account points get -p with the created project");
         var get = (await Sform("account", "points", "get", "-p", key)).ShouldSucceed();
         await Assert.That(AccessPointOutput.RoleOf(get, accountId)).IsEqualTo(PlatformRoles.Owner);
     }
@@ -143,9 +150,11 @@ public sealed class AccessPointTests : CliTest
         var second = await AsAnotherUserAsync(UserRequirement.Any);
         var id = await second.AccountIdAsync();
 
+        var number = 1;
         foreach (var role in Roles)
         {
             string[] target = role == PlatformRoles.Contributor ? ["--point", project, "--role", role] : ["-p", project, "-r", role];
+            await Step(number++, $"Grant the role {role} with sform account points grant");
             (await Sform(["account", "points", "grant", id, .. target]))
                 .ShouldSucceed()
                 .ShouldContain($"Access granted to {id} with role {role} to {project}.");
@@ -171,8 +180,10 @@ public sealed class AccessPointTests : CliTest
         var second = await AsAnotherUserAsync(UserRequirement.Any);
         var id = await second.AccountIdAsync();
 
+        var number = 1;
         foreach (var role in Roles)
         {
+            await Step(number++, $"Grant the role {role}, then revoke it with sform account points revoke");
             await GrantAsync(id, role, project);
             await Assert.That(await MemberRoleAsync(project, id)).IsEqualTo(role);
 
@@ -184,6 +195,7 @@ public sealed class AccessPointTests : CliTest
             await Assert.That(await MemberRoleAsync(project, id)).IsNull();
         }
 
+        await Step(6, "Grant Reader, then revoke it without -r");
         await GrantAsync(id, PlatformRoles.Reader, project);
         (await Sform("account", "points", "revoke", id, "--point", project))
             .ShouldSucceed()
@@ -211,6 +223,7 @@ public sealed class AccessPointTests : CliTest
         var third = await AsAnotherUserAsync(UserRequirement.Any);
         var id3 = await third.AccountIdAsync();
 
+        await Step(1, "Grant Owner as the Administrator");
         (await administrator.Sform("account", "points", "grant", id3, "-p", project, "-r", PlatformRoles.Owner))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain($"The account '{id2}' can't manage the role Owner on '{project}'.")
@@ -218,14 +231,17 @@ public sealed class AccessPointTests : CliTest
             .ShouldNotContain("Access granted");
         await Assert.That(await MemberRoleAsync(project, id3)).IsNull();
 
+        await Step(2, "Grant the unknown role Superuser as the Administrator");
         (await administrator.Sform("account", "points", "grant", id3, "-p", project, "-r", "Superuser"))
             .ShouldSucceed()
             .ShouldContain($"Access granted to {id3} with role Contributor to {project}.");
         await Assert.That(await MemberRoleAsync(project, id3)).IsEqualTo(PlatformRoles.Contributor);
 
+        await Step(3, "Revoke the Contributor as the Owner");
         (await Sform("account", "points", "revoke", id3, "-p", project, "-r", PlatformRoles.Contributor)).ShouldSucceed();
         await Assert.That(await MemberRoleAsync(project, id3)).IsNull();
 
+        await Step(4, "Grant without -r as the Administrator");
         (await administrator.Sform("account", "points", "grant", id3, "-p", project))
             .ShouldSucceed()
             .ShouldContain($"Access granted to {id3} with role Contributor to {project}.");

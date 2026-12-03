@@ -19,6 +19,7 @@ public sealed class MachineAuthPolicyTests : MachineAccessTest
     [Covers("account machine machine-auth")]
     public async Task MachineAuth_Show_PrintsPolicy()
     {
+        await Step(1, "Run sform account machine machine-auth");
         var policy = (await Sform(InProject("account", "machine", "machine-auth")))
             .ShouldSucceed()
             .ShouldContain($"Machine authentication policy of {ProjectKey}:");
@@ -50,24 +51,30 @@ public sealed class MachineAuthPolicyTests : MachineAccessTest
     {
         await CreateDisposableProjectAsync();
 
-        var first = (await Sform(InProject("account", "machine", "machine-auth", "-k", "ApiKey", "-k", "Certificate", "-d", "Certificate", "-l", "14"))).ShouldSucceed();
+        await Step(1, "Run machine-auth -k ApiKey -k Certificate -d Certificate -l 14");
+        var first =(await Sform(InProject("account", "machine", "machine-auth", "-k", "ApiKey", "-k", "Certificate", "-d", "Certificate", "-l", "14"))).ShouldSucceed();
         await ShouldPrintPolicyAsync(first, ProjectKey, ["ApiKey", "Certificate"], "Certificate", 14);
 
+        await Step(2, "Create a machine without -k");
         var machine = await CreateMachineAsync("-r");
         await Assert.That(machine.CredentialKind).IsEqualTo("Certificate");
         await Assert.That(machine.CertificatePath).IsNotNull();
         await Assert.That(FileExists(machine.CertificatePath!)).IsTrue();
 
-        var second = (await Sform(InProject("account", "machine", "machine-auth", "--credential-kind", "ApiKey,ClientCredentials", "--default-kind", "ClientCredentials", "--lifetime-days", "30"))).ShouldSucceed();
+        await Step(3, "Run machine-auth --credential-kind ApiKey,ClientCredentials --default-kind ClientCredentials --lifetime-days 30");
+        var second =(await Sform(InProject("account", "machine", "machine-auth", "--credential-kind", "ApiKey,ClientCredentials", "--default-kind", "ClientCredentials", "--lifetime-days", "30"))).ShouldSucceed();
         await ShouldPrintPolicyAsync(second, ProjectKey, ["ApiKey", "ClientCredentials"], "ClientCredentials", 30);
 
-        var third = (await Sform(InProject("account", "machine", "machine-auth", "-k", "CertificateAndApiKey,Federated", "-d", "CertificateAndApiKey"))).ShouldSucceed();
+        await Step(4, "Run machine-auth -k CertificateAndApiKey,Federated -d CertificateAndApiKey");
+        var third =(await Sform(InProject("account", "machine", "machine-auth", "-k", "CertificateAndApiKey,Federated", "-d", "CertificateAndApiKey"))).ShouldSucceed();
         await ShouldPrintPolicyAsync(third, ProjectKey, ["CertificateAndApiKey", "Federated"], "CertificateAndApiKey");
 
-        var fourth = (await Sform(InProject("account", "machine", "machine-auth", "-k", "Federated,ApiKey", "-d", "Federated"))).ShouldSucceed();
+        await Step(5, "Run machine-auth -k Federated,ApiKey -d Federated");
+        var fourth =(await Sform(InProject("account", "machine", "machine-auth", "-k", "Federated,ApiKey", "-d", "Federated"))).ShouldSucceed();
         await ShouldPrintPolicyAsync(fourth, ProjectKey, ["ApiKey", "Federated"], "Federated");
 
-        var fifth = (await Sform(InProject("account", "machine", "machine-auth", "-k", "ApiKey", "-d", "ApiKey"))).ShouldSucceed();
+        await Step(6, "Run machine-auth -k ApiKey -d ApiKey");
+        var fifth =(await Sform(InProject("account", "machine", "machine-auth", "-k", "ApiKey", "-d", "ApiKey"))).ShouldSucceed();
         await ShouldPrintPolicyAsync(fifth, ProjectKey, ["ApiKey"], "ApiKey");
     }
 
@@ -86,15 +93,18 @@ public sealed class MachineAuthPolicyTests : MachineAccessTest
         await CreateDisposableProjectAsync();
         var before = (await Sform(InProject("account", "machine", "machine-auth"))).ShouldSucceed();
 
+        await Step(1, "Run machine-auth -k ApiKey -d Certificate");
         (await Sform(InProject("account", "machine", "machine-auth", "-k", "ApiKey", "-d", "Certificate")))
             .ShouldExitWith(CliExit.InputParsing)
             .ShouldContain("The --default-kind has to be one of the enabled kinds: ApiKey.");
 
+        await Step(2, "Run machine-auth -d ApiKey without -k");
         (await Sform(InProject("account", "machine", "machine-auth", "-d", "ApiKey")))
             .ShouldExitWith(CliExit.InputParsing)
             .ShouldContain("At least one --credential-kind is required: ApiKey, Certificate, CertificateAndApiKey, ClientCredentials, or Federated.");
 
-        var after = (await Sform(InProject("account", "machine", "machine-auth"))).ShouldSucceed();
+        await Step(3, "Show the policy with machine-auth");
+        var after =(await Sform(InProject("account", "machine", "machine-auth"))).ShouldSucceed();
         await Assert.That(EnabledKindsOf(after)).IsEquivalentTo(EnabledKindsOf(before));
         await Assert.That(ValueOf(after, "Default kind")).IsEqualTo(ValueOf(before, "Default kind"));
         await Assert.That(ValueOf(after, "Certificate lifetime")).IsEqualTo(ValueOf(before, "Certificate lifetime"));

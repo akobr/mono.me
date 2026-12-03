@@ -54,34 +54,42 @@ public sealed class KeyValueContextTests : CliTest
         string[] Long(params string[] arguments) => [.. arguments, "--projectKey", projectB, "--view", view];
         string[] Short(params string[] arguments) => [.. arguments, "--projectKey", projectB, "-v", view];
 
+        await Step(1, "Run sform story kv set of two pairs with --projectKey and the view");
         (await Sform(Long("story", "kv", "set", k1, value1, "--protection", "public"))).ShouldSucceed().ShouldContain($"'{k1}' is at version 1 (Public).");
         (await Sform(Short("story", "kv", "set", k2, value2, "--protection", "public"))).ShouldSucceed().ShouldContain($"'{k2}' is at version 1 (Public).");
+        await Step(2, "Run sform story kv set --secret of two secrets with --projectKey and the view");
         (await Sform(secrets, Long("story", "kv", "set", s1, secret1, "--secret"))).ShouldSucceed().ShouldContain($"'{s1}' is at version 1 (");
         (await Sform(secrets, Short("story", "kv", "set", s2, secret2, "--secret"))).ShouldSucceed().ShouldContain($"'{s2}' is at version 1 (");
 
+        await Step(3, "Run sform story kv with --projectKey and the view");
         foreach (var listing in new[] { Long("story", "kv"), Short("story", "kv") })
         {
             var listed = (await Sform(listing)).ShouldSucceed().ShouldContain($"Key/value pairs of {projectB} / {view}");
             await Assert.That(Sorted(KeyValuesSupportA.ListedKeys(listed, root))).IsEquivalentTo(Sorted([k1, k2, s1, s2]));
         }
 
+        await Step(4, "Run sform story kv get with --projectKey and the view");
         var got1 = (await Sform(Long("story", "kv", "get", k1))).ShouldSucceed().JsonNode();
         await Assert.That(got1["Value"]?.GetValue<string>()).IsEqualTo(value1);
         var got2 = (await Sform(Short("story", "kv", "get", k2))).ShouldSucceed().JsonNode();
         await Assert.That(got2["Value"]?.GetValue<string>()).IsEqualTo(value2);
 
+        await Step(5, "Run sform story kv versions with --projectKey and the view");
         (await Sform(Long("story", "kv", "versions", k1))).ShouldSucceed().ShouldContain($"Versions of '{k1}'").ShouldContain("1 (current)");
         (await Sform(Short("story", "kv", "versions", k2))).ShouldSucceed().ShouldContain($"Versions of '{k2}'").ShouldContain("1 (current)");
 
+        await Step(6, "Run sform story kv diff with --projectKey and the view");
         (await Sform(Long("story", "kv", "diff", k1))).ShouldSucceed().ShouldContain($"+ {value1}");
         (await Sform(Short("story", "kv", "diff", k2))).ShouldSucceed().ShouldContain($"+ {value2}");
 
+        await Step(7, "Run sform story kv protect with --projectKey and the view");
         foreach (var (key, arguments) in new[] { (s1, Long("story", "kv", "protect", s1, "--protection", "standard")), (s2, Short("story", "kv", "protect", s2, "--protection", "standard")) })
         {
             var protect = (await Sform(arguments)).ShouldSucceed().ShouldContain("1 of 1 keys protected.");
             await Assert.That(KeyValuesSupportA.RowOf(protect, key)).Contains("Unchanged");
         }
 
+        await Step(8, "Run sform story kv export --include-secrets with --projectKey and the view");
         (await Sform(Long("story", "kv", "export", "-o", "b1.json", "--include-secrets"))).ShouldSucceed().ShouldContain("4 pair(s) written to b1.json.");
         (await Sform(Short("story", "kv", "export", "-o", "b2.json", "--include-secrets"))).ShouldSucceed().ShouldContain("4 pair(s) written to b2.json.");
         foreach (var file in new[] { "b1.json", "b2.json" })
@@ -95,18 +103,24 @@ public sealed class KeyValueContextTests : CliTest
             await Assert.That(exported[k2]).IsEqualTo(value2);
         }
 
+        await Step(9, "Run sform story kv import into two other views of B");
         (await Sform(secrets, "story", "kv", "import", "b1.json", "-y", "--projectKey", projectB, "--view", view2)).ShouldSucceed().ShouldContain("Imported: ");
         (await Sform(secrets, "story", "kv", "import", "b2.json", "-y", "--projectKey", projectB, "-v", view3)).ShouldSucceed().ShouldContain("Imported: ");
 
+        await Step(10, "Run sform story kv delete of the pairs with --projectKey and the view");
         (await Sform(Long("story", "kv", "delete", k1))).ShouldSucceed().ShouldContain($"'{k1}' was deleted.");
         (await Sform(Short("story", "kv", "delete", k2))).ShouldSucceed().ShouldContain($"'{k2}' was deleted.");
+        await Step(11, "Run sform story kv restore of the pairs with --projectKey and the view");
         (await Sform(Long("story", "kv", "restore", k1))).ShouldSucceed().ShouldContain("1 of 1 keys restored.");
         (await Sform(Short("story", "kv", "restore", k2))).ShouldSucceed().ShouldContain("1 of 1 keys restored.");
+        await Step(12, "Run sform story kv delete of the secrets with --projectKey and the view");
         (await Sform(Long("story", "kv", "delete", s1))).ShouldSucceed().ShouldContain($"'{s1}' was deleted.");
         (await Sform(Short("story", "kv", "delete", s2))).ShouldSucceed().ShouldContain($"'{s2}' was deleted.");
+        await Step(13, "Run sform story kv purge of the secrets with --projectKey and the view");
         (await Sform(Long("story", "kv", "purge", s1, "-y"))).ShouldSucceed().ShouldContain("1 of 1 keys purged.");
         (await Sform(Short("story", "kv", "purge", s2, "-y"))).ShouldSucceed().ShouldContain("1 of 1 keys purged.");
 
+        await Step(14, "Add a recipient to B and allow hyok");
         // hyok: a recipient of B, the level allowed, a value encrypted for it, a second recipient, the value encrypted again
         var (publicA, privateA) = KeyValuesSupportA.NewRsaKeyPair();
         var (publicD, _) = KeyValuesSupportA.NewRsaKeyPair();
@@ -118,14 +132,17 @@ public sealed class KeyValueContextTests : CliTest
             "a");
         (await Sform("story", "kv", "policy", "set", "--allow", "public", "--allow", "standard", "--allow", "hyok", "--projectKey", projectB)).ShouldSucceed();
 
+        await Step(15, "Run sform story kv set --protection hyok with --projectKey and --view");
         var hyokValue = CliData.Value();
         var hyok = await EventuallyAsync(() => Sform(Long("story", "kv", "set", h1, hyokValue, "--protection", "hyok")), result => result.Succeeded, KeyValuesSupportA.PolicyCacheWait);
         hyok.ShouldSucceed()
             .ShouldContain("Encrypted locally for 1 recipient(s); the platform cannot read the value.")
             .ShouldContain($"'{h1}' is at version 1 (Hyok).");
 
+        await Step(16, "Add a second recipient to B");
         // a write at hyok checks the API's cached policy too, so each re-encryption goes again until hyok is allowed there
         (await Sform("story", "kv", "recipients", "add", "--name", "d", "--public-key", "d.pem", "--projectKey", projectB)).ShouldSucceed();
+        await Step(17, "Run sform story kv reencrypt with --projectKey and the view");
         foreach (var arguments in new[] { Long("story", "kv", "reencrypt", h1, "--private-key", "a.key.pem", "--kid", recipientA), Short("story", "kv", "reencrypt", h1, "--private-key", "a.key.pem", "--kid", recipientA) })
         {
             (await EventuallyAsync(() => Sform(arguments), result => result.Succeeded, KeyValuesSupportA.PolicyCacheWait))
@@ -133,6 +150,7 @@ public sealed class KeyValueContextTests : CliTest
                 .ShouldContain("1 value(s) encrypted again for 2 recipient(s).");
         }
 
+        await Step(18, "Check the pairs of A and of the view default of B");
         // where the pairs are: <view> of B (the purged secrets gone), the imports in <view2> and <view3>, nothing elsewhere
         var inView = (await Sform("story", "kv", "--all", "-p", projectB, "-v", view)).ShouldSucceed();
         await Assert.That(Sorted(KeyValuesSupportA.ListedKeys(inView, root))).IsEquivalentTo(Sorted([k1, k2, h1]));
@@ -195,10 +213,12 @@ public sealed class KeyValueContextTests : CliTest
         string[] Long(params string[] arguments) => [.. arguments, "--projectKey", projectB, "--view", view];
         string[] Short(params string[] arguments) => [.. arguments, "--projectKey", projectB, "-v", view];
 
+        await Step(1, "Run sform story kv policy with --projectKey and the view");
         var policyLong = (await Sform(Long("story", "kv", "policy"))).ShouldSucceed().JsonNode();
         var policyShort = (await Sform(Short("story", "kv", "policy"))).ShouldSucceed().JsonNode();
         await Assert.That(policyShort["Version"]?.ToJsonString()).IsEqualTo(policyLong["Version"]?.ToJsonString());
 
+        await Step(2, "Run sform story kv policy set --require-mtls with --projectKey and the view");
         var mtlsOff = (await Sform(Long("story", "kv", "policy", "set", "--require-mtls", "false")))
             .ShouldSucceed()
             .ShouldContain($"The policy of {projectB} is at version ");
@@ -208,6 +228,7 @@ public sealed class KeyValueContextTests : CliTest
             .ShouldContain($"The policy of {projectB} is at version ");
         await Assert.That(mtlsOn.JsonNode()["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsTrue();
 
+        await Step(3, "Run sform story kv policy byok-setup with --projectKey and the view");
         var byokApplication = Target.HasFeature(CliFeatures.ByokApplication);
         foreach (var arguments in new[] { Long("story", "kv", "policy", "byok-setup"), Short("story", "kv", "policy", "byok-setup") })
         {
@@ -222,6 +243,7 @@ public sealed class KeyValueContextTests : CliTest
             }
         }
 
+        await Step(4, "Run sform story kv policy byok-verify with --projectKey and the view");
         foreach (var arguments in new[] { Long("story", "kv", "policy", "byok-verify"), Short("story", "kv", "policy", "byok-verify") })
         {
             (await Sform(arguments))
@@ -229,11 +251,13 @@ public sealed class KeyValueContextTests : CliTest
                 .ShouldContain(byokApplication ? "Error code: ByokNotConfigured" : "Error code: ProtectionNotConfigured");
         }
 
+        await Step(5, "Run sform story kv policy rotate with --projectKey and the view");
         foreach (var arguments in new[] { Long("story", "kv", "policy", "rotate", "--protection", "standard"), Short("story", "kv", "policy", "rotate", "--protection", "standard") })
         {
             (await Sform(arguments)).ShouldSucceed().ShouldContain("The Standard key is at version ").ShouldContain("the re-wrap of the stored values has started.");
         }
 
+        await Step(6, "Run sform story kv recipients add with --projectKey and the view");
         var (public1, _) = KeyValuesSupportA.NewRsaKeyPair();
         var (public2, _) = KeyValuesSupportA.NewRsaKeyPair();
         await WriteFileAsync("r1.pem", public1);
@@ -241,6 +265,7 @@ public sealed class KeyValueContextTests : CliTest
         var r1 = KeyValuesSupportA.RecipientIdOf((await Sform(Long("story", "kv", "recipients", "add", "--name", "r1", "--public-key", "r1.pem"))).ShouldSucceed(), "r1");
         var r2 = KeyValuesSupportA.RecipientIdOf((await Sform(Short("story", "kv", "recipients", "add", "--name", "r2", "--public-key", "r2.pem"))).ShouldSucceed(), "r2");
 
+        await Step(7, "Run sform story kv recipients with --projectKey and the view");
         foreach (var arguments in new[] { Long("story", "kv", "recipients"), Short("story", "kv", "recipients") })
         {
             var recipients = (await Sform(arguments)).ShouldSucceed().ShouldContain($"Recipients of {projectB}");
@@ -248,13 +273,17 @@ public sealed class KeyValueContextTests : CliTest
             await Assert.That(KeyValuesSupportA.Lists(recipients, r2)).IsTrue();
         }
 
+        await Step(8, "Run sform story kv recipients disable with --projectKey and the view");
         (await Sform(Long("story", "kv", "recipients", "disable", r1))).ShouldSucceed().ShouldContain($"Recipient '{r1}' is disabled.");
         (await Sform(Short("story", "kv", "recipients", "disable", r2))).ShouldSucceed().ShouldContain($"Recipient '{r2}' is disabled.");
+        await Step(9, "Run sform story kv recipients enable with --projectKey and the view");
         (await Sform(Long("story", "kv", "recipients", "enable", r1))).ShouldSucceed().ShouldContain($"Recipient '{r1}' is enabled.");
         (await Sform(Short("story", "kv", "recipients", "enable", r2))).ShouldSucceed().ShouldContain($"Recipient '{r2}' is enabled.");
+        await Step(10, "Run sform story kv recipients remove -y with --projectKey and the view");
         (await Sform(Long("story", "kv", "recipients", "remove", r1, "-y"))).ShouldSucceed().ShouldContain($"Recipient '{r1}' removed.");
         (await Sform(Short("story", "kv", "recipients", "remove", r2, "-y"))).ShouldSucceed().ShouldContain($"Recipient '{r2}' removed.");
 
+        await Step(11, "Run sform story kv audit with --projectKey and the view");
         foreach (var arguments in new[] { Long("story", "kv", "audit"), Short("story", "kv", "audit") })
         {
             (await Sform(arguments))
@@ -264,11 +293,13 @@ public sealed class KeyValueContextTests : CliTest
                 .ShouldNotContain(inDefault);
         }
 
+        await Step(12, "Run sform story kv usage with --projectKey and the view");
         foreach (var arguments in new[] { Long("story", "kv", "usage"), Short("story", "kv", "usage") })
         {
             (await Sform(arguments)).ShouldSucceed().ShouldContain("Key/value usage ");
         }
 
+        await Step(13, "Check the policy, the recipients, the audit and the usage of A");
         var policyOfB = await PolicyOfAsync(projectB);
         await Assert.That(policyOfB["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsTrue();
         await Assert.That(RecipientIds(policyOfB)).IsEmpty();

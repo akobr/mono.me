@@ -41,6 +41,7 @@ public sealed partial class KeyValueAuditTests : CliTest
         (await Sform(new SformRunOptions { Secrets = secrets }, InProject("story", "kv", "set", key, second))).ShouldSucceed();
         (await Sform(new SformRunOptions { Secrets = secrets }, InProject("story", "kv", "get", key, "--reveal"))).ShouldSucceed();
 
+        await Step(1, "Run sform story kv audit");
         var all = (await Sform(KeyValuesSupportB.WithProject(ProjectKey, "story", "kv", "audit")))
             .ShouldSucceed()
             .ShouldMatch(HeaderPattern());
@@ -50,14 +51,17 @@ public sealed partial class KeyValueAuditTests : CliTest
         var keyRows = allRows.Where(row => row.Line.Contains(key, StringComparison.Ordinal)).ToList();
         await Assert.That(keyRows.Select(row => row.Operation)).Contains("Reveal");
 
+        await Step(2, "Run sform story kv audit --key");
         var byKey = KeyValuesSupportB.AuditRows((await Sform(KeyValuesSupportB.WithProject(ProjectKey, "story", "kv", "audit", "--key", key))).ShouldSucceed());
         await Assert.That(byKey.All(row => row.Line.Contains(key, StringComparison.Ordinal))).IsTrue();
         await Assert.That(string.Join(", ", byKey.Select(row => row.Operation))).IsEqualTo("Reveal, Update, Create");
 
+        await Step(3, "Run sform story kv audit --operation reveal");
         var reveals = KeyValuesSupportB.AuditRows((await Sform(KeyValuesSupportB.WithProject(ProjectKey, "story", "kv", "audit", "--operation", "reveal"))).ShouldSucceed());
         await Assert.That(reveals.Select(row => row.Operation).Distinct()).IsEquivalentTo(new[] { "Reveal" });
         await Assert.That(reveals.Any(row => row.Line.Contains(key, StringComparison.Ordinal))).IsTrue();
 
+        await Step(4, "Run sform story kv audit --from --to");
         var end = DateTimeOffset.UtcNow.AddMinutes(1);
         var ranged = KeyValuesSupportB.AuditRows(
             (await Sform(KeyValuesSupportB.WithProject(ProjectKey, "story", "kv", "audit", "--from", start.ToString("o", CultureInfo.InvariantCulture), "--to", end.ToString("o", CultureInfo.InvariantCulture)))).ShouldSucceed());
@@ -97,6 +101,7 @@ public sealed partial class KeyValueAuditTests : CliTest
         AddSecret(secret);
         (await Sform(new SformRunOptions { Secrets = [secret] }, "story", "kv", "set", other, secret, "--secret", "-p", ProjectKey, "-v", "default")).ShouldSucceed();
 
+        await Step(1, "Run sform story kv audit -v with a view");
         // A page has at most 100 events (the API's page size; Cosmos DB may return fewer), so <B>'s 106 events (104
         // restores and the 2 imports) take two pages or more: the pages continue until no token follows.
         var firstPage = (await Sform("story", "kv", "audit", "-p", ProjectKey, "-v", view)).ShouldSucceed();
@@ -106,6 +111,7 @@ public sealed partial class KeyValueAuditTests : CliTest
         await AssertOfViewAsync(firstRows, view);
         var token = KeyValuesSupportB.NextPageToken(firstPage) ?? throw firstPage.Fail("printed no \"next page with -k <token>\" before all of the view's 106 events");
 
+        await Step(2, "Page with sform story kv audit -v -k");
         var pages = new List<IReadOnlyList<KeyValuesSupportB.AuditRow>> { firstRows };
         IReadOnlyList<KeyValuesSupportB.AuditRow>? secondRows = null;
         for (var next = token; next is not null;)
@@ -131,6 +137,7 @@ public sealed partial class KeyValueAuditTests : CliTest
         await Assert.That(restored.Sum(keys => keys.Count)).IsEqualTo(104);
         await Assert.That(restored.SelectMany(keys => keys).Distinct(StringComparer.Ordinal).Count()).IsEqualTo(104);
 
+        await Step(3, "Run sform story kv audit -v --continuation-token");
         var sameSecond = KeyValuesSupportB.AuditRows((await Sform("story", "kv", "audit", "-p", ProjectKey, "-v", view, "--continuation-token", token)).ShouldSucceed());
         await Assert.That(sameSecond.Select(row => row.Line).ToArray()).IsEquivalentTo(secondRows!.Select(row => row.Line).ToArray());
 
@@ -150,6 +157,7 @@ public sealed partial class KeyValueAuditTests : CliTest
     [Covers("story kv usage", "--from", "--to")]
     public async Task KvUsage_Range()
     {
+        await Step(1, "Run sform story kv usage");
         var usage = (await Sform(InProject("story", "kv", "usage"))).ShouldSucceed();
         var range = UsageHeaderPattern().Match(usage.PlainStdOut);
         if (!range.Success)
@@ -163,6 +171,7 @@ public sealed partial class KeyValueAuditTests : CliTest
         await Assert.That(Math.Abs(to.DayNumber - DateOnly.FromDateTime(DateTime.UtcNow).DayNumber)).IsLessThanOrEqualTo(1);
         await AssertTotalsAsync(usage);
 
+        await Step(2, "Run sform story kv usage --from --to");
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var weekAgo = today.AddDays(-7);
         var week = (await Sform(InProject("story", "kv", "usage", "--from", Day(weekAgo), "--to", Day(today)))).ShouldSucceed();
@@ -179,7 +188,9 @@ public sealed partial class KeyValueAuditTests : CliTest
     [Covers("story kv usage")]
     public async Task KvAudit_Contributor_Refused()
     {
+        await Step(1, "Run sform story kv audit as a Contributor");
         (await Sform(InProject("story", "kv", "audit"))).ShouldExitWith(CliExit.Unauthorized);
+        await Step(2, "Run sform story kv usage as a Contributor");
         (await Sform(InProject("story", "kv", "usage"))).ShouldExitWith(CliExit.Unauthorized);
     }
 
@@ -214,26 +225,38 @@ public sealed partial class KeyValueAuditTests : CliTest
         var hidden = new SformRunOptions { Secrets = values };
         var rst = CliData.ResponsibilityKey();
 
+        await Step(1, "Run sform story kv set --secret, and read a binding of it with config -r");
         // create, and the binding read first, so the API has written it by the time its filter runs
         (await Sform(hidden, InProject("story", "kv", "set", s, values[0], "--secret"))).ShouldSucceed();
         (await Sform(InProject("story", "set", rst))).ShouldSucceed();
         (await Sform(InProject("story", "config", "set", rst, "-x", $"secret=@{s}"))).ShouldSucceed();
         (await Sform(hidden, InProject("story", "config", rst, "-r"))).ShouldSucceed();
 
+        await Step(2, "Run sform story kv set to update the secret");
         (await Sform(hidden, InProject("story", "kv", "set", s, values[1]))).ShouldSucceed().ShouldContain($"'{s}' is at version 2 (");
+        await Step(3, "Run sform story kv get --reveal");
         (await Sform(hidden, InProject("story", "kv", "get", s, "--reveal"))).ShouldSucceed();
+        await Step(4, "Run sform story kv export --include-secrets");
         (await Sform(hidden, InProject("story", "kv", "export", "--include-secrets"))).ShouldSucceed();
+        await Step(6, "Run sform story kv import of a .env file with --secret");
         await WriteFileAsync("s.env", $"{KeyValuesSupportB.EnvName(imported)}={values[2]}\n");
         (await Sform(hidden, InProject("story", "kv", "import", "s.env", "--format", "env", "--secret", $"{group}.S_*", "-y"))).ShouldSucceed();
+        await Step(7, "Run sform story kv delete");
         (await Sform(InProject("story", "kv", "delete", s))).ShouldSucceed();
+        await Step(8, "Run sform story kv restore");
         (await Sform(InProject("story", "kv", "restore", s))).ShouldSucceed();
+        await Step(9, "Delete and purge a second secret");
         (await Sform(hidden, InProject("story", "kv", "set", s2, values[3], "--secret"))).ShouldSucceed();
         (await Sform(InProject("story", "kv", "delete", s2))).ShouldSucceed();
         (await Sform(InProject("story", "kv", "purge", s2, "-y"))).ShouldSucceed();
+        await Step(10, "Delete a third secret with --permanent -y");
         (await Sform(hidden, InProject("story", "kv", "set", s3, values[4], "--secret"))).ShouldSucceed();
         (await Sform(InProject("story", "kv", "delete", s3, "--permanent", "-y"))).ShouldSucceed();
+        await Step(11, "Run sform story kv policy set --require-mtls false");
         (await Sform(InProject("story", "kv", "policy", "set", "--require-mtls", "false"))).ShouldSucceed();
+        await Step(12, "Run sform story kv policy rotate --protection standard");
         (await Sform(InProject("story", "kv", "policy", "rotate", "--protection", "standard"))).ShouldSucceed();
+        await Step(13, "Add, disable and remove a recipient");
         var recipientKey = KeyValuesSupportB.NewRecipientKey();
         await WriteFileAsync("r.pem", recipientKey.PublicPem);
         var recipient = KeyValuesSupportB.RecipientIdOf(
@@ -262,6 +285,24 @@ public sealed partial class KeyValueAuditTests : CliTest
         };
         foreach (var (operation, key) in caused)
         {
+            var auditStep = operation switch
+            {
+                "reveal" => 14,
+                "export" => 15,
+                "create" => 17,
+                "update" => 18,
+                "delete" => 19,
+                "restore" => 20,
+                "permanentdelete" => 21,
+                "purge" => 22,
+                "import" => 23,
+                "policychange" => 24,
+                "rotate" => 25,
+                "recipientadded" => 27,
+                "recipientchanged" => 28,
+                _ => 29,
+            };
+            await Step(auditStep, $"Run sform story kv audit --operation {operation}");
             var rows = await AuditOfAsync(operation);
             await Assert.That(rows.Count).IsGreaterThanOrEqualTo(1);
             if (key is not null)
@@ -279,6 +320,7 @@ public sealed partial class KeyValueAuditTests : CliTest
 
         foreach (var operation in new[] { "reprotect", "byokverify", "byokunavailable", "projectsettingschange" })
         {
+            await Step(operation switch { "reprotect" => 30, "byokverify" => 31, "byokunavailable" => 32, _ => 33 }, $"Run sform story kv audit --operation {operation}");
             (await Sform(KeyValuesSupportB.WithProject(ProjectKey, "story", "kv", "audit", "--operation", operation)))
                 .ShouldSucceed()
                 .ShouldContain("No audit events.");
@@ -293,6 +335,7 @@ public sealed partial class KeyValueAuditTests : CliTest
 
         await Assert.That(bindingReads.Any(row => row.Line.Contains($"/{s}", StringComparison.Ordinal))).IsTrue();
 
+        await Step(34, "Run sform story kv audit --operation nope");
         (await Sform(KeyValuesSupportB.WithProject(ProjectKey, "story", "kv", "audit", "--operation", "nope")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("Unknown operation 'nope'.");

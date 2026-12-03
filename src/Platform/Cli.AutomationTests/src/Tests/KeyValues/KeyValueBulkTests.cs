@@ -38,9 +38,11 @@ public sealed class KeyValueBulkTests : CliTest
             (await editor.Sform(InView(view, "story", "kv", "set", key, CliData.Value(), "--protection", "public"))).ShouldSucceed();
         }
 
+        await Step(1, "Run sform story kv");
         var all = (await Sform(InView(view, "story", "kv"))).ShouldSucceed();
         await Assert.That(Sorted(KeyValuesSupportA.ListedKeys(all, root))).IsEquivalentTo(Sorted(keys));
 
+        await Step(2, "Run sform story key-values --prefix");
         var prefixed = (await Sform(InView(view, "story", "key-values", "--prefix", $"{root}.app."))).ShouldSucceed();
         await Assert.That(Sorted(KeyValuesSupportA.ListedKeys(prefixed, root))).IsEquivalentTo(Sorted(app));
     }
@@ -66,18 +68,22 @@ public sealed class KeyValueBulkTests : CliTest
         (await holder.Sform(InView(view, "story", "kv", "set", plainKey, value, "--protection", "public"))).ShouldSucceed();
         (await holder.Sform(new SformRunOptions { Secrets = [secret] }, InView(view, "story", "kv", "set", secretKey, secret, "--protection", "standard"))).ShouldSucceed();
 
+        await Step(1, "Run sform story kv --protection public");
         var publicOnly = (await Sform(InView(view, "story", "kv", "--protection", "public"))).ShouldSucceed();
         await Assert.That(KeyValuesSupportA.ListedKeys(publicOnly, root).ToArray()).IsEquivalentTo(new[] { plainKey });
 
+        await Step(2, "Run sform story kv --protection public --protection standard");
         var both = (await Sform(InView(view, "story", "kv", "--protection", "public", "--protection", "standard"))).ShouldSucceed();
         await Assert.That(Sorted(KeyValuesSupportA.ListedKeys(both, root))).IsEquivalentTo(Sorted([plainKey, secretKey]));
         await Assert.That(KeyValuesSupportA.RowOf(both, secretKey)).Contains("Standard");
 
+        await Step(3, "Run sform story kv --protection hsm --protection byok --protection hyok");
         var none = (await Sform(InView(view, "story", "kv", "--protection", "hsm", "--protection", "byok", "--protection", "hyok")))
             .ShouldSucceed()
             .ShouldContain("No keys found.");
         await Assert.That(KeyValuesSupportA.ListedKeys(none, root)).IsEmpty();
 
+        await Step(4, "Run sform story kv --values");
         var values = (await Sform(InView(view, "story", "kv", "--values"))).ShouldSucceed().ShouldNotContain(secret);
         await Assert.That(KeyValuesSupportA.RowOf(values, plainKey)).Contains(value);
         await Assert.That(KeyValuesSupportA.RowOf(values, secretKey)).IsNotNull();
@@ -116,6 +122,7 @@ public sealed class KeyValueBulkTests : CliTest
             (await Sform(InProject("story", "kv", "delete", key))).ShouldSucceed();
         }
 
+        await Step(1, "Run sform story kv --deleted");
         var onlyDeleted = (await Sform(InProject("story", "kv", "--deleted"))).ShouldSucceed();
         await Assert.That(Sorted(KeyValuesSupportA.ListedKeys(onlyDeleted, root))).IsEquivalentTo(Sorted(deleted));
         foreach (var key in deleted)
@@ -123,6 +130,7 @@ public sealed class KeyValueBulkTests : CliTest
             await Assert.That(KeyValuesSupportA.RowOf(onlyDeleted, key)).Matches(new Regex(@"expires (in \d+ days|today)", RegexOptions.CultureInvariant));
         }
 
+        await Step(2, "Run sform story kv --all");
         // ordered by key: <p>.act and <p>.del.* come before the page keys, so the first page of --all has them
         var all = (await Sform(InProject("story", "kv", "--all"))).ShouldSucceed();
         foreach (var key in deleted.Append(active))
@@ -130,12 +138,14 @@ public sealed class KeyValueBulkTests : CliTest
             await Assert.That(KeyValuesSupportA.Lists(all, key)).IsTrue();
         }
 
+        await Step(3, "Run sform story kv, then the next page with -k");
         var first = (await Sform(InProject("story", "kv"))).ShouldSucceed();
         var token = KeyValuesSupportA.ContinuationToken(first) ?? throw first.Fail($"printed no continuation token for {PageSize + 1} active keys");
         var firstKeys = KeyValuesSupportA.ListedKeys(first, root);
 
         var second = (await Sform(InProject("story", "kv", "-k", token))).ShouldSucceed();
         var secondKeys = KeyValuesSupportA.ListedKeys(second, root);
+        await Step(4, "Run sform story kv --continuation-token");
         var again = (await Sform(InProject("story", "kv", "--continuation-token", token))).ShouldSucceed();
 
         await Assert.That(secondKeys).IsNotEmpty();
@@ -161,14 +171,17 @@ public sealed class KeyValueBulkTests : CliTest
         (await Sform(InProject("story", "kv", "set", second, CliData.Value(), "--protection", "public"))).ShouldSucceed();
         (await Sform(InProject("story", "kv", "set", second, CliData.Value()))).ShouldSucceed().ShouldContain($"'{second}' is at version 2 (Public).");
 
+        await Step(1, "Run sform story kv delete");
         (await Sform(InProject("story", "kv", "delete", first))).ShouldSucceed().ShouldContain($"'{first}' was deleted.");
         (await Sform(InProject("story", "kv", "get", first))).ShouldExitWith(CliExit.WrongInput);
         await Assert.That(await IsDeletedAsync(first)).IsTrue();
 
+        await Step(2, "Run sform story kv remove --expected-version 1");
         (await Sform(InProject("story", "kv", "remove", second, "--expected-version", "1"))).ShouldExitWith(CliExit.WrongInput);
         var kept = (await Sform(InProject("story", "kv", "get", second))).ShouldSucceed().JsonNode();
         await Assert.That(kept["Version"]?.GetValue<int>()).IsEqualTo(2);
 
+        await Step(3, "Run sform story kv remove --expected-version 2");
         (await Sform(InProject("story", "kv", "remove", second, "--expected-version", "2"))).ShouldSucceed().ShouldContain($"'{second}' was deleted.");
         await Assert.That(await IsDeletedAsync(second)).IsTrue();
     }
@@ -192,10 +205,12 @@ public sealed class KeyValueBulkTests : CliTest
             (await Sform(InProject("story", "kv", "set", key, CliData.Value(), "--protection", "public"))).ShouldSucceed();
         }
 
+        await Step(1, "Run sform story kv delete --permanent -y");
         (await Sform(InProject("story", "kv", "delete", keys[0], "--permanent", "-y")))
             .ShouldSucceed()
             .ShouldContain($"'{keys[0]}' and every version of it were removed.");
 
+        await Step(2, "Run sform story kv delete --permanent in a terminal, typing a wrong text");
         await using (var wrong = await StartSformInTerminal(InProject("story", "kv", "delete", keys[1], "--permanent")))
         {
             await wrong.ExpectAsync("Type the key to remove");
@@ -205,6 +220,7 @@ public sealed class KeyValueBulkTests : CliTest
 
         (await Sform(InProject("story", "kv", "get", keys[1]))).ShouldSucceed();
 
+        await Step(3, "Run sform story kv delete --permanent in a terminal, typing the key");
         await using (var typed = await StartSformInTerminal(InProject("story", "kv", "delete", keys[1], "--permanent")))
         {
             await typed.ExpectAsync("Type the key to remove");
@@ -212,10 +228,12 @@ public sealed class KeyValueBulkTests : CliTest
             (await typed.WaitForExitAsync()).ShouldSucceed().ShouldContain($"'{keys[1]}' and every version of it were removed.");
         }
 
+        await Step(4, "Run sform story kv delete --permanent --yes");
         (await Sform(InProject("story", "kv", "delete", keys[2], "--permanent", "--yes")))
             .ShouldSucceed()
             .ShouldContain($"'{keys[2]}' and every version of it were removed.");
 
+        await Step(5, "Check sform story kv --deleted and sform story kv get --deleted");
         var trash = (await Sform(InProject("story", "kv", "--deleted", "--prefix", root))).ShouldSucceed();
         await Assert.That(KeyValuesSupportA.ListedKeys(trash, root)).IsEmpty();
         foreach (var key in keys)
@@ -243,12 +261,15 @@ public sealed class KeyValueBulkTests : CliTest
         (await Sform(InProject("story", "kv", "set", appA, latest))).ShouldSucceed();
         (await Sform(InProject("story", "kv", "set", appB, CliData.Value(), "--protection", "public"))).ShouldSucceed();
         (await Sform(InProject("story", "kv", "set", single, CliData.Value(), "--protection", "public"))).ShouldSucceed();
+        await Step(1, "Delete the three keys");
         foreach (var key in new[] { appA, appB, single })
         {
             (await Sform(InProject("story", "kv", "delete", key))).ShouldSucceed();
         }
 
+        await Step(2, "Run sform story kv restore of one key");
         (await Sform(InProject("story", "kv", "restore", single))).ShouldSucceed().ShouldContain("1 of 1 keys restored.");
+        await Step(3, "Run sform story kv restore --prefix");
         (await Sform(InProject("story", "kv", "restore", "--prefix", $"{root}.app."))).ShouldSucceed().ShouldContain("2 of 2 keys restored.");
 
         foreach (var (key, version) in new[] { (appA, 2), (appB, 1), (single, 1) })
@@ -281,13 +302,16 @@ public sealed class KeyValueBulkTests : CliTest
             (await Sform(InProject("story", "kv", "delete", key))).ShouldSucceed();
         }
 
+        await Step(1, "Run sform story kv purge -y");
         (await Sform(InProject("story", "kv", "purge", single, "-y"))).ShouldSucceed().ShouldContain("1 of 1 keys purged.");
+        await Step(2, "Run sform story kv purge --prefix --yes");
         (await Sform(InProject("story", "kv", "purge", "--prefix", $"{root}.tmp.", "--yes"))).ShouldSucceed().ShouldContain("2 of 2 keys purged.");
         foreach (var key in temporary.Prepend(single))
         {
             (await Sform(InProject("story", "kv", "get", key, "--deleted"))).ShouldExitWith(CliExit.WrongInput);
         }
 
+        await Step(3, "Run sform story kv purge as a Contributor");
         var (contributor, projectKey, view) = await AsRoleUserAsync(Role.Contributor);
         (await contributor.Sform("story", "kv", "purge", CliData.KeyValueKey(), "-y", "-p", projectKey, "-v", view))
             .ShouldExitWith(CliExit.Unauthorized);
@@ -315,12 +339,14 @@ public sealed class KeyValueBulkTests : CliTest
             (await Sform(new SformRunOptions { Secrets = [secret] }, InProject("story", "kv", "set", key, secret, "--protection", "standard"))).ShouldSucceed();
         }
 
+        await Step(1, "Run sform story kv protect --protection standard");
         var one = (await Sform(InProject("story", "kv", "protect", single, "--protection", "standard")))
             .ShouldSucceed()
             .ShouldContain("1 of 1 keys protected.")
             .ShouldContain("Older versions keep their previous level until they expire.");
         await Assert.That(KeyValuesSupportA.RowOf(one, single)).Contains("Unchanged");
 
+        await Step(2, "Run sform story kv protect --prefix --protection standard");
         var prefixed = (await Sform(InProject("story", "kv", "protect", "--prefix", $"{root}.sec.", "--protection", "standard")))
             .ShouldSucceed()
             .ShouldContain("2 of 2 keys protected.")
@@ -337,6 +363,7 @@ public sealed class KeyValueBulkTests : CliTest
             await Assert.That(pair["Protection"]?.GetValue<string>()).IsEqualTo("Standard");
         }
 
+        await Step(3, "Run sform story kv protect --protection public");
         (await Sform(InProject("story", "kv", "protect", single, "--protection", "public")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("Only standard, hsm and byok can be reached on the server; public and hyok need a new value with 'set'.");
@@ -356,10 +383,12 @@ public sealed class KeyValueBulkTests : CliTest
         var editor = await ArrangeAsEditorAsync();
         var key = CliData.KeyValueKey();
         string[] values = [CliData.Value(), CliData.Value(), CliData.Value()];
+        await Step(1, "Set three versions of the key");
         (await editor.Sform(InProject("story", "kv", "set", key, values[0], "--protection", "public"))).ShouldSucceed();
         (await editor.Sform(InProject("story", "kv", "set", key, values[1]))).ShouldSucceed();
         (await editor.Sform(InProject("story", "kv", "set", key, values[2]))).ShouldSucceed();
 
+        await Step(2, "Run sform story kv versions");
         (await Sform(InProject("story", "kv", "versions", key)))
             .ShouldSucceed()
             .ShouldContain($"Versions of '{key}'")
@@ -367,16 +396,19 @@ public sealed class KeyValueBulkTests : CliTest
             .ShouldMatch(new Regex(@"(?m)^\s*2\s+Public\b", RegexOptions.CultureInvariant))
             .ShouldMatch(new Regex(@"(?m)^\s*1\s+Public\b", RegexOptions.CultureInvariant));
 
+        await Step(3, "Run sform story kv diff");
         (await Sform(InProject("story", "kv", "diff", key)))
             .ShouldSucceed()
             .ShouldContain($"- {values[1]}")
             .ShouldContain($"+ {values[2]}");
 
+        await Step(4, "Run sform story kv diff 3 1");
         (await Sform(InProject("story", "kv", "diff", key, "3", "1")))
             .ShouldSucceed()
             .ShouldContain($"- {values[0]}")
             .ShouldContain($"+ {values[2]}");
 
+        await Step(5, "Run sform story kv diff 1 0");
         (await Sform(InProject("story", "kv", "diff", key, "1", "0")))
             .ShouldSucceed()
             .ShouldContain($"+ {values[0]}")

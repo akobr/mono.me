@@ -31,6 +31,7 @@ public sealed class TemplateTests : CliTest
 
         foreach (var command in new[] { "template", "templates" })
         {
+            await Step(command == "template" ? 1 : 2, $"Run sform story {command} unt as a Reader");
             var template = (await Sform(ConfigOutput.In(ProjectKey, view, "story", command, "unt"))).ShouldSucceed().JsonNode();
             await Assert.That(template["Content"]?["probe"]?.GetValue<string>()).IsEqualTo(probe);
             await Assert.That(template["Version"]?.GetValue<long>() ?? 0).IsGreaterThanOrEqualTo(1L);
@@ -49,14 +50,17 @@ public sealed class TemplateTests : CliTest
     {
         await CreateDisposableProjectAsync();
 
+        await Step(1, "Run sform story template set unt -x a=1");
         var first = (await Sform(InProject("story", "template", "set", "unt", "-x", "a=1"))).ShouldSucceed().JsonNode()["Content"]!.AsObject();
         await Assert.That(Names(first)).IsEqualTo("a");
 
+        await Step(2, "Run sform story template set unt --properties b=2");
         var merged = (await Sform(InProject("story", "template", "set", "unt", "--properties", "b=2"))).ShouldSucceed().JsonNode()["Content"]!.AsObject();
         await Assert.That(Names(merged)).IsEqualTo("a, b");
         await Assert.That(merged["a"]?.GetValue<long>()).IsEqualTo(1L);
         await Assert.That(merged["b"]?.GetValue<long>()).IsEqualTo(2L);
 
+        await Step(3, "Run sform story template set unt -x c=3 --replace and read the template");
         var replaced = (await Sform(InProject("story", "template", "set", "unt", "-x", "c=3", "--replace"))).ShouldSucceed().JsonNode()["Content"]!.AsObject();
         await Assert.That(Names(replaced)).IsEqualTo("c");
 
@@ -80,10 +84,12 @@ public sealed class TemplateTests : CliTest
         await WriteFileAsync("t.json", """{ "x": 1 }""");
         await WriteFileAsync("t2.json", $$"""{ "x": 1, "y": "{{value}}" }""");
 
+        await Step(1, "Run sform story template create sbt -i t.json");
         var first = (await Sform(InProject("story", "template", "create", "sbt", "-i", "t.json"))).ShouldSucceed().JsonNode()["Content"]!.AsObject();
         await Assert.That(Names(first)).IsEqualTo("x");
         await Assert.That(first["x"]?.GetValue<long>()).IsEqualTo(1L);
 
+        await Step(2, "Run sform story template create sbt --import t2.json and read the template");
         (await Sform(InProject("story", "template", "create", "sbt", "--import", "t2.json"))).ShouldSucceed();
         var read = (await Sform(InProject("story", "template", "sbt"))).ShouldSucceed().JsonNode()["Content"]!.AsObject();
         await Assert.That(Names(read)).IsEqualTo("x, y");
@@ -106,6 +112,7 @@ public sealed class TemplateTests : CliTest
 
         foreach (var (option, file) in new[] { ("-e", "t.json"), ("--export", "t2.json") })
         {
+            await Step(option == "-e" ? 1 : 2, $"Run sform story template unt {option} {file}");
             var printed = (await Sform(InProject("story", "template", "unt", option, file))).ShouldSucceed().JsonNode();
             await Assert.That(printed["Content"]?["v"]?.GetValue<long>()).IsEqualTo(3L);
             var saved = JsonNode.Parse(await ReadFileAsync(file))!;
@@ -113,6 +120,7 @@ public sealed class TemplateTests : CliTest
             await Assert.That(saved["Version"]?.GetValue<long>()).IsEqualTo(written[2]);
         }
 
+        await Step(3, "Run sform story template unt --version with the first version");
         var old = (await Sform(InProject("story", "template", "unt", "--version", Text(written[0])))).ShouldSucceed().JsonNode();
         await Assert.That(old["Version"]?.GetValue<long>()).IsEqualTo(written[0]);
         await Assert.That(old["Content"]?["v"]?.GetValue<long>()).IsEqualTo(1L);
@@ -133,17 +141,20 @@ public sealed class TemplateTests : CliTest
         await CreateDisposableProjectAsync();
         var written = await WriteThreeVersionsAsync("unt");
 
+        await Step(1, "Run sform story template versions unt");
         var versions = (await Sform(InProject("story", "template", "versions", "unt")))
             .ShouldSucceed()
             .ShouldContain("Versions of the template for 'unt'")
             .ShouldMatch(ConfigOutput.DatePattern());
         await Assert.That(string.Join(", ", versions.VersionRows(ConfigOutput.TemplateVersions))).IsEqualTo(string.Join(", ", written.Reverse()));
 
+        await Step(2, "Run sform story template diff unt");
         var latest = (await Sform(InProject("story", "template", "diff", "unt"))).ShouldSucceed();
         await Assert.That(ConfigOutput.HasDiffLine(latest, '-', "\"v\": 2")).IsTrue().Because(latest.PlainStdOut);
         await Assert.That(ConfigOutput.HasDiffLine(latest, '+', "\"v\": 3")).IsTrue().Because(latest.PlainStdOut);
         await Assert.That(latest.PlainStdOut).DoesNotContain("\"v\": 1");
 
+        await Step(3, "Run sform story template diff unt with the third and the first version");
         var custom = (await Sform(InProject("story", "template", "diff", "unt", Text(written[2]), Text(written[0])))).ShouldSucceed();
         await Assert.That(ConfigOutput.HasDiffLine(custom, '-', "\"v\": 1")).IsTrue().Because(custom.PlainStdOut);
         await Assert.That(ConfigOutput.HasDiffLine(custom, '+', "\"v\": 3")).IsTrue().Because(custom.PlainStdOut);
@@ -165,6 +176,7 @@ public sealed class TemplateTests : CliTest
         var before = (await Sform(InProject("story", "template", "set", "unt", "-x", "base=1"))).ShouldSucceed().JsonNode()["Version"]!.GetValue<long>();
         var editor = await UseEditorAsync();
 
+        await Step(1, "Add x in the editor with sform story template edit unt -y");
         var addX = editor.With(EditorChange.Merge("""{ "x": 1 }"""));
         var first = (await Sform(addX, InProject("story", "template", "edit", "unt", "-y")))
             .ShouldSucceed()
@@ -173,6 +185,7 @@ public sealed class TemplateTests : CliTest
         await Assert.That(withX).IsGreaterThan(before);
         await Assert.That(editor.ReadLog(addX).Single().OriginalJson()!["base"]!.GetValue<long>()).IsEqualTo(1L);
 
+        await Step(2, "Add y in the editor with sform story template edit unt --yes");
         var addY = editor.With(EditorChange.Merge("""{ "y": 2 }"""));
         var second = (await Sform(addY, InProject("story", "template", "edit", "unt", "--yes"))).ShouldSucceed();
         var withY = ConfigOutput.SavedVersion(second);
@@ -200,7 +213,9 @@ public sealed class TemplateTests : CliTest
         var version = (await Sform(InProject("story", "template", "set", "unt", "-x", "a=1"))).ShouldSucceed().JsonNode()["Version"]!.GetValue<long>();
         (await Sform(InProject("story", "template", "set", "sbt", "-x", "b=1"))).ShouldSucceed();
 
+        await Step(1, "Run sform story template delete unt");
         (await Sform(InProject("story", "template", "delete", "unt"))).ShouldSucceed().ShouldContain("The template for 'unt' has been deleted.");
+        await Step(2, "Run sform story template remove sbt and read both templates");
         (await Sform(InProject("story", "template", "remove", "sbt"))).ShouldSucceed().ShouldContain("The template for 'sbt' has been deleted.");
 
         (await Sform(InProject("story", "template", "unt")))
@@ -210,6 +225,7 @@ public sealed class TemplateTests : CliTest
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("The template for 'sbt' has not been found.");
 
+        await Step(3, "Run sform story template versions unt");
         var history = (await Sform(InProject("story", "template", "versions", "unt"))).ShouldSucceed();
         await Assert.That(history.VersionRows(ConfigOutput.TemplateVersions)).Contains(version);
     }
@@ -225,11 +241,13 @@ public sealed class TemplateTests : CliTest
     [Covers("story template set")]
     public async Task Template_InvalidTypeOrReader_Fails()
     {
+        await Step(1, "Run sform story template xyz");
         (await Sform(InProject("story", "template", "xyz")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("Please specify a valid annotation type code.")
             .ShouldContain("Known codes: ");
 
+        await Step(2, "Run sform story template set unt -x a=1 as a Reader");
         (await Sform(InProject("story", "template", "set", "unt", "-x", "a=1")))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain($"No Contributor access to '{ProjectKey}'.")
@@ -264,24 +282,33 @@ public sealed class TemplateTests : CliTest
 
         foreach (var (type, viewOption) in runs)
         {
+            // The case's steps alternate unt (--view) and sbt (-v): unt's are the odd ones.
+            var offset = type == "unt" ? 0 : 1;
+
+            await Step(1 + offset, $"Run sform story template set {type} -x a=1 with --projectKey and {viewOption}");
             var set = (await Sform(In("story", "template", "set", type, "-x", "a=1"))).ShouldSucceed().JsonNode();
             await Assert.That(set["Content"]?["a"]?.GetValue<long>()).IsEqualTo(1L);
 
+            await Step(3 + offset, $"Run sform story template {type} with --projectKey and {viewOption}");
             var read = (await Sform(In("story", "template", type))).ShouldSucceed().JsonNode();
             await Assert.That(read["Content"]?["a"]?.GetValue<long>()).IsEqualTo(1L);
 
+            await Step(5 + offset, $"Add b in the editor with sform story template edit {type} -y with --projectKey and {viewOption}");
             var added = editor.With(EditorChange.Merge("""{ "b": 2 }"""));
             (await Sform(added, In("story", "template", "edit", type, "-y"))).ShouldSucceed().ShouldContain($"Template for '{type}' has been saved (version ");
             await Assert.That(editor.ReadLog(added).Single().OriginalJson()!["a"]!.GetValue<long>()).IsEqualTo(1L);
 
+            await Step(7 + offset, $"Run sform story template versions {type} with --projectKey and {viewOption}");
             var versions = (await Sform(In("story", "template", "versions", type))).ShouldSucceed();
             var listed = versions.VersionRows(ConfigOutput.TemplateVersions);
             await Assert.That(listed.Count).IsEqualTo(2);
 
+            await Step(9 + offset, $"Run sform story template diff {type} with --projectKey and {viewOption}");
             var diff = (await Sform(In("story", "template", "diff", type))).ShouldSucceed();
             await Assert.That(ConfigOutput.HasDiffLine(diff, '+', "\"b\": 2")).IsTrue().Because(diff.PlainStdOut);
 
             // Nothing went to <view> of the default project <A>, or to the view default of <B>.
+            await Step(13, $"Run sform story template {type} in A and in the view default of B");
             (await Sform("story", "template", type, "-v", view))
                 .ShouldExitWith(CliExit.WrongInput)
                 .ShouldContain($"The template for '{type}' has not been found.");
@@ -290,10 +317,12 @@ public sealed class TemplateTests : CliTest
                 .ShouldContain($"The template for '{type}' has not been found.");
 
             var first = set["Version"]!.GetValue<long>();
+            await Step(11 + offset, $"Run sform story template restore {type} --version 1 with --projectKey and {viewOption}");
             (await Sform(In("story", "template", "restore", type, "--version", Text(first))))
                 .ShouldSucceed()
                 .ShouldContain($"Restored v{first} of the template for '{type}' as v{listed.Max() + 1}.");
 
+            await Step(14 + offset, $"Run sform story template delete {type} with --projectKey and {viewOption}");
             (await Sform(In("story", "template", "delete", type)))
                 .ShouldSucceed()
                 .ShouldContain($"The template for '{type}' has been deleted.");
@@ -321,16 +350,19 @@ public sealed class TemplateTests : CliTest
         var written = await WriteVersionsAsync("unt", 2);
         var first = written[1] + 1;
 
+        await Step(1, "Run sform story template restore unt --version with the first version");
         (await Sform(InProject("story", "template", "restore", "unt", "--version", Text(written[0]))))
             .ShouldSucceed()
             .ShouldContain($"Restored v{written[0]} of the template for 'unt' as v{first}.");
         await AssertTemplateAsync(first, 1);
 
+        await Step(2, "Run sform story template restore unt --version with the current version");
         (await Sform(InProject("story", "template", "restore", "unt", "--version", Text(first))))
             .ShouldExitWith(CliExit.NoWorkNeeded)
             .ShouldContain($"v{first} is already the current version of the template for 'unt'.");
         await AssertTemplateAsync(first, 1);
 
+        await Step(3, "Delete the template, restore the second version and read the template");
         (await Sform(InProject("story", "template", "delete", "unt"))).ShouldSucceed().ShouldContain("The template for 'unt' has been deleted.");
         var second = first + 1;
         (await Sform(InProject("story", "template", "restore", "unt", "--version", Text(written[1]))))

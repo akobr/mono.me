@@ -24,6 +24,7 @@ public sealed class KeyValuePolicyTests : CliTest
     [Covers("story kv policy")]
     public async Task KvPolicy_Show()
     {
+        await Step(1, "Run sform story kv policy");
         var policy = (await Sform(InProject("story", "kv", "policy"))).ShouldSucceed().JsonNode();
 
         await Assert.That(Levels(policy["AllowedProtections"])).Contains("Public");
@@ -55,6 +56,7 @@ public sealed class KeyValuePolicyTests : CliTest
         await WriteFileAsync("r.pem", recipient.PublicPem);
         (await Sform(InProject("story", "kv", "recipients", "add", "--name", CliData.Slug("rcp"), "--public-key", "r.pem"))).ShouldSucceed();
 
+        await Step(1, "Run sform story kv policy set with the levels, the default, mTLS and the rotation days");
         var version = await SetPolicyAsync("--allow", "public", "--allow", "standard", "--allow", "hyok", "--default", "standard", "--require-mtls", "false", "--hsm-rotation-days", "30");
         var policy = await PolicyAsync(version);
         await Assert.That(Levels(policy["AllowedProtections"])).IsEquivalentTo(new[] { "Public", "Standard", "Hyok" });
@@ -62,6 +64,7 @@ public sealed class KeyValuePolicyTests : CliTest
         await Assert.That(policy["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsFalse();
         await Assert.That(policy["Hsm"]?["RotationInterval"]?.GetValue<string>()).IsEqualTo("30.00:00:00");
 
+        await Step(2, "Run sform story kv policy set --require-mtls true");
         version = await SetPolicyAsync("--require-mtls", "true");
         policy = await PolicyAsync(version);
         await Assert.That(policy["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsTrue();
@@ -69,16 +72,19 @@ public sealed class KeyValuePolicyTests : CliTest
         await Assert.That(policy["DefaultSecretProtection"]?.GetValue<string>()).IsEqualTo("Standard");
         await Assert.That(policy["Hsm"]?["RotationInterval"]?.GetValue<string>()).IsEqualTo("30.00:00:00");
 
+        await Step(3, "Run sform story kv policy set --default hyok");
         version = await SetPolicyAsync("--default", "hyok");
         policy = await PolicyAsync(version);
         await Assert.That(policy["DefaultSecretProtection"]?.GetValue<string>()).IsEqualTo("Hyok");
         await Assert.That(policy["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsTrue();
 
+        await Step(4, "Run sform story kv policy set --default standard");
         version = await SetPolicyAsync("--default", "standard");
         policy = await PolicyAsync(version);
         await Assert.That(policy["DefaultSecretProtection"]?.GetValue<string>()).IsEqualTo("Standard");
         await Assert.That(Levels(policy["AllowedProtections"])).IsEquivalentTo(new[] { "Public", "Standard", "Hyok" });
 
+        await Step(5, "Run sform story kv policy set without an option");
         (await Sform(InProject("story", "kv", "policy", "set")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("Nothing to change; give at least one of --allow, --default, --require-mtls, --byok-key, --byok-tenant or --hsm-rotation-days.");
@@ -104,16 +110,19 @@ public sealed class KeyValuePolicyTests : CliTest
         var current = await SetPolicyAsync("--hsm-rotation-days", "30");
         await Assert.That(current).IsEqualTo(old + 1);
 
+        await Step(1, "Run sform story kv policy set with an old --expected-version");
         (await Sform(InProject("story", "kv", "policy", "set", "--require-mtls", "false", "--expected-version", $"{old}")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"The policy is at version {current}, not {old}; reload and retry.")
             .ShouldContain("Error code: PolicyVersionMismatch");
         await Assert.That((await PolicyAsync(current))["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsTrue();
 
+        await Step(2, "Run sform story kv policy set with the current --expected-version");
         var changed = await SetPolicyAsync("--require-mtls", "false", "--expected-version", $"{current}");
         await Assert.That(changed).IsEqualTo(current + 1);
         await Assert.That((await PolicyAsync(changed))["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsFalse();
 
+        await Step(3, "Run sform story kv policy set as a Contributor");
         var roleProject = RoleProjectOf(Role.Contributor);
         var contributor = roleProject is null ? await AsGrantedUserAsync(PlatformRoles.Contributor) : null;
         var refused = contributor is null
@@ -121,6 +130,7 @@ public sealed class KeyValuePolicyTests : CliTest
             : await contributor.Sform(InProject("story", "kv", "policy", "set", "--require-mtls", "true"));
         refused.ShouldExitWith(CliExit.Unauthorized);
 
+        await Step(4, "Run sform story kv policy set as the machine");
         (await Sform(AsMachine(machine.Credentials!), "story", "kv", "policy", "set", "--require-mtls", "true"))
             .ShouldExitWith(CliExit.Unauthorized);
 
@@ -145,6 +155,7 @@ public sealed class KeyValuePolicyTests : CliTest
     {
         await CreateDisposableProjectAsync();
 
+        await Step(1, "Run sform story kv policy byok-setup");
         (await Sform(InProject("story", "kv", "policy", "byok-setup")))
             .ShouldSucceed()
             .ShouldContain("Bring your own key")
@@ -154,6 +165,7 @@ public sealed class KeyValuePolicyTests : CliTest
             .ShouldContain("sform story kv policy byok-verify")
             .ShouldMatch(new Regex(@"Application id:\s*\S+"));
 
+        await Step(2, "Run sform story kv policy byok-verify without a customer key");
         (await Sform(InProject("story", "kv", "policy", "byok-verify")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("The project has no customer key (BYOK) to verify.")
@@ -178,21 +190,25 @@ public sealed class KeyValuePolicyTests : CliTest
         var (keyUri, tenant) = CustomerKey();
         await CreateDisposableProjectAsync();
 
+        await Step(1, "Run sform story kv policy set --byok-key --byok-tenant");
         var version = await SetPolicyAsync("--byok-key", keyUri, "--byok-tenant", tenant);
         var policy = await PolicyAsync(version);
         await Assert.That(SameKey(policy["Byok"]?["KeyUri"]?.GetValue<string>(), keyUri)).IsTrue();
         await Assert.That(string.Equals(policy["Byok"]?["TenantId"]?.GetValue<string>(), tenant, StringComparison.OrdinalIgnoreCase)).IsTrue();
 
+        await Step(2, "Run sform story kv policy byok-verify");
         (await Sform(InProject("story", "kv", "policy", "byok-verify")))
             .ShouldSucceed()
             .ShouldContain("The customer key ")
             .ShouldContain(" is Healthy (version ");
 
+        await Step(3, "Run sform story kv audit --operation byokverify");
         var audit = (await Sform(KeyValuesSupportB.WithProject(ProjectKey, "story", "kv", "audit", "--operation", "byokverify"))).ShouldSucceed();
         var rows = KeyValuesSupportB.AuditRows(audit);
         await Assert.That(rows.Count).IsGreaterThanOrEqualTo(1);
         await Assert.That(rows.Select(row => row.Operation).Distinct()).IsEquivalentTo(new[] { "ByokVerify" });
 
+        await Step(4, "Run sform story kv policy set with an empty --byok-key");
         version = await SetPolicyAsync("--byok-key", string.Empty);
         await Assert.That((await PolicyAsync(version))["Byok"]).IsNull();
     }
@@ -214,12 +230,15 @@ public sealed class KeyValuePolicyTests : CliTest
         AddSecret(secret);
         (await Sform(new SformRunOptions { Secrets = [secret] }, InProject("story", "kv", "set", key, secret, "--protection", "standard"))).ShouldSucceed();
 
+        await Step(1, "Run sform story kv policy rotate --protection standard");
         (await Sform(InProject("story", "kv", "policy", "rotate", "--protection", "standard")))
             .ShouldSucceed()
             .ShouldMatch(new Regex(@"The Standard key is at version \S+; the re-wrap of the stored values has started\."));
 
+        await Step(2, "Reveal the secret with sform story kv get --reveal");
         await AssertRevealsAsync(key, secret);
 
+        await Step(3, "Run sform story kv policy rotate --protection byok");
         (await Sform(InProject("story", "kv", "policy", "rotate", "--protection", "byok")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("Only standard and hsm keys are rotated by the platform.");
@@ -249,6 +268,7 @@ public sealed class KeyValuePolicyTests : CliTest
         await SetPolicyAsync("--byok-key", keyUri, "--byok-tenant", tenant);
         (await Sform(InProject("story", "kv", "policy", "byok-verify"))).ShouldSucceed().ShouldContain(" is Healthy (version ");
 
+        await Step(1, "Run sform story kv policy set --allow byok --default byok");
         var policy = await PolicyAsync(await SetPolicyAsync("--allow", "public", "--allow", "standard", "--allow", "byok", "--default", "byok"));
         await Assert.That(Levels(policy["AllowedProtections"])).IsEquivalentTo(new[] { "Public", "Standard", "Byok" });
         await Assert.That(policy["DefaultSecretProtection"]?.GetValue<string>()).IsEqualTo("Byok");
@@ -278,6 +298,7 @@ public sealed class KeyValuePolicyTests : CliTest
     {
         await CreateDisposableProjectAsync();
 
+        await Step(1, "Run sform story kv policy set --allow hsm --default hsm");
         var policy = await PolicyAsync(await SetPolicyAsync("--allow", "public", "--allow", "standard", "--allow", "hsm", "--default", "hsm"));
         await Assert.That(Levels(policy["AllowedProtections"])).IsEquivalentTo(new[] { "Public", "Standard", "Hsm" });
         await Assert.That(policy["DefaultSecretProtection"]?.GetValue<string>()).IsEqualTo("Hsm");
@@ -322,6 +343,7 @@ public sealed class KeyValuePolicyTests : CliTest
 
         (await Sform(new SformRunOptions { Secrets = secrets }, InProject("story", "kv", "set", moved, movedValue, "--protection", "standard"))).ShouldSucceed();
 
+        await Step(2, $"Run sform story kv set --protection {level}");
         // the set, the protect and the import at the level just allowed check the API's cached policy (a minute on each
         // instance, KeyValuesSupportA.PolicyCacheWait): each goes again until the level is allowed there; a refused one
         // writes nothing (409 ProtectionNotAllowed)
@@ -329,10 +351,12 @@ public sealed class KeyValuePolicyTests : CliTest
             .ShouldSucceed()
             .ShouldContain($"'{set}' is at version 1 ({levelName}).");
 
+        await Step(3, $"Run sform story kv protect --protection {level}");
         (await AtNewLevelAsync(new SformRunOptions(), InProject("story", "kv", "protect", moved, "--protection", level)))
             .ShouldSucceed()
             .ShouldContain("1 of 1 keys protected.");
 
+        await Step(4, $"Run sform story kv import with --protection {level}");
         var envFile = $"{level[0]}.env";
         await WriteFileAsync(envFile, $"{KeyValuesSupportB.EnvName(imported)}={importedValue}\n{KeyValuesSupportB.EnvName(plain)}={CliData.Value()}\n");
         (await AtNewLevelAsync(new SformRunOptions { Secrets = secrets }, InProject("story", "kv", "import", envFile, "--format", "env", "--secret", $"{group}.{level[0].ToString().ToUpperInvariant()}_*", "--protection", level, "-y")))
@@ -341,6 +365,7 @@ public sealed class KeyValuePolicyTests : CliTest
 
         if (level == "hsm")
         {
+            await Step(5, "Run sform story kv policy rotate --protection hsm");
             (await Sform(InProject("story", "kv", "policy", "rotate", "--protection", "hsm")))
                 .ShouldSucceed()
                 .ShouldMatch(new Regex(@"The Hsm key is at version \S+; the re-wrap of the stored values has started\."));
@@ -352,6 +377,7 @@ public sealed class KeyValuePolicyTests : CliTest
             await Assert.That(pair["Protection"]?.GetValue<string>()).IsEqualTo(levelName);
         }
 
+        await Step(level == "hsm" ? 6 : 5, $"Run sform story kv --protection {level}");
         (await Sform(InProject("story", "kv", "--protection", level)))
             .ShouldSucceed()
             .ShouldContain(set)
@@ -359,6 +385,7 @@ public sealed class KeyValuePolicyTests : CliTest
             .ShouldContain(imported)
             .ShouldNotContain(plain);
 
+        await Step(level == "hsm" ? 7 : 6, $"Run sform story kv export --protection {level}");
         var exported = KeyValuesSupportB.ItemsOf((await Sform(InProject("story", "kv", "export", "--protection", level))).ShouldSucceed().JsonNode());
         await Assert.That(exported.Keys).IsEquivalentTo(new[] { set, moved, imported });
         foreach (var item in exported.Values)
@@ -366,6 +393,7 @@ public sealed class KeyValuePolicyTests : CliTest
             await Assert.That(item["Protection"]?.GetValue<string>()).IsEqualTo(levelName);
         }
 
+        await Step(level == "hsm" ? 8 : 7, "Run sform story kv audit --operation reprotect");
         var audit = (await Sform(KeyValuesSupportB.WithProject(ProjectKey, "story", "kv", "audit", "--operation", "reprotect"))).ShouldSucceed();
         var rows = KeyValuesSupportB.AuditRows(audit);
         await Assert.That(rows.Select(row => row.Operation).Distinct()).IsEquivalentTo(new[] { "Reprotect" });
