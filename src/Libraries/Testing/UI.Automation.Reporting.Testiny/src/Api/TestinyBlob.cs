@@ -2,7 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace _42.Testing.UI.Automation.Reporting.Testiny.Api;
 
-// An uploaded file (Blob), the answer of POST /testrun/upload-attachment/{trId}/{tcId}.
+// An uploaded file (Blob): the answer of an upload (POST /testrun/upload-attachment/{trId}/{tcId}, POST
+// /testcase/upload-attachment/{id}), and an entity of POST /blob/find.
 public sealed record TestinyBlob
 {
     [JsonPropertyName("id")]
@@ -22,4 +23,7 @@ public sealed record TestinyBlob
 
     [JsonPropertyName("blob_id")]
     public string? BlobId { get; init; }
+
+    [JsonPropertyName("created_at")]
+    public DateTimeOffset? CreatedAt { get; init; }
 }
