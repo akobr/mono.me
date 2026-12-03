@@ -4,9 +4,9 @@ using _42.Testing.UI.Automation.Reporting.Testiny.Api;
 namespace _42.Testing.UI.Automation.Reporting.Testiny;
 
 // The cases of one Testiny project (Reporting:Testiny:ProjectId), for the chapter cards and timelines of recordings:
-// POST /testcase/find with the case's values and its folder, read by TestinySteps, with the case's title and its link
+// POST /testcase/find with the case's values, read by TestinySteps, with the case's title and its link
 // (CaseUrlTemplate; the project's key is read once, GET /project/{id}). A case id that is not a number, or a case the
-// project does not have, has no steps. A link that cannot be made (no key, no folder) is left out; it never fails.
+// project does not have, has no steps. A link that cannot be made (no project key) is left out; it never fails.
 public sealed class TestinyStepSource : ITestCaseStepSource
 {
     private readonly TestinyClient client;
@@ -48,7 +48,7 @@ public sealed class TestinyStepSource : ITestCaseStepSource
 
         var usesKey = options.CaseUrlTemplate?.Contains("{ProjectKey}", StringComparison.OrdinalIgnoreCase) == true;
         var key = usesKey ? await projectKey.Value.WaitAsync(cancellationToken) : null;
-        return new TestCaseDetails(testCaseId, testCase.Title, options.FormatCaseUrl(id, key, testCase.FolderId()), TestinySteps.Parse(testCase));
+        return new TestCaseDetails(testCaseId, testCase.Title, options.FormatCaseUrl(id, key), TestinySteps.Parse(testCase));
     }
 
     // Null when the project cannot be read: the cases then have no link.

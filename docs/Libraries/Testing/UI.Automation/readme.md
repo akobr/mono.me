@@ -186,7 +186,7 @@ Used when `Browser:Provider` is `BrowserStack`; see "Browser providers".
 | `RequestTimeoutSeconds` | `30` | Per request; a timeout counts as a transient failure (see below for what is sent again) |
 | `MinUploadBytesPerSecond` | `262144` (256 KiB/s) | The slowest upload expected: an upload may take its size at this rate when that is longer than `RequestTimeoutSeconds` |
 | `RunUrlTemplate` | `{AppUrl}/{ProjectId}/testruns/{RunId}` | The browser link of the run printed at the end; `{AppUrl}` is `BaseUrl` without its `/api/…` path. **Not verified** against Testiny's app: set the form its "Copy link to test run" shows |
-| `CaseUrlTemplate` | `{AppUrl}/{ProjectKey}/testcases/tcf/{FolderId}/tc/{CaseId}` | The browser link of a case, in the timeline of its recordings: the form of Testiny's "Copy link to clipboard" of a case. `{ProjectKey}` is read once from the project (`GET project/{id}`), `{FolderId}` is the case's own folder (the map `testcase` and `testcase_folder` of `testcase/find`); also `{ProjectId}`. A link that needs a value that is unknown is left out; empty for none |
+| `CaseUrlTemplate` | `{AppUrl}/{ProjectKey}/testcases/tc/{CaseId}` | The browser link of a case, in the timeline of its recordings, e.g. `https://app.testiny.io/2SP/testcases/tc/181`. `{ProjectKey}` is read once from the project (`GET project/{id}`); also `{ProjectId}`. A link that needs a value that is unknown is left out; empty for none |
 
 ## The setup of a project: `IUiAutomationSetup`
 
