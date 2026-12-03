@@ -22,6 +22,7 @@
     <PackageReference Include="Bogus" />
     <!-- Reads the tests' Step(n, "…") calls for the narration checks (Narration/NarrationTests.cs). -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="TestableIO.System.IO.Abstractions.TestingHelpers" />
     <PackageReference Include="TUnit" />
   </ItemGroup>
 

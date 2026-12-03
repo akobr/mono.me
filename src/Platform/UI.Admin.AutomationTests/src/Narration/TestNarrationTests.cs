@@ -23,7 +23,7 @@ public sealed class TestNarrationTests
             }
             """;
 
-        var tests = TestNarration.ReadSource("Annotations/Sample.cs", source);
+        var tests = TestNarration.Parse("Annotations/Sample.cs", source);
 
         await Assert.That(tests[0].Cases).IsEquivalentTo(["2", "18"]);
         await Assert.That(tests[1].Cases).IsEquivalentTo(["18"]);
@@ -51,7 +51,7 @@ public sealed class TestNarrationTests
             }
             """;
 
-        var steps = TestNarration.ReadSource("Annotations/Sample.cs", source)[0].Steps;
+        var steps = TestNarration.Parse("Annotations/Sample.cs", source)[0].Steps;
 
         await Assert.That(steps.Select(step => step.Number)).IsEquivalentTo(new int?[] { null, 1, 2, 3, null });
         await Assert.That(steps.Select(step => step.Unresolved)).IsEquivalentTo([false, false, false, false, true]);

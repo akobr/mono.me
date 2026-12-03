@@ -372,3 +372,5 @@ FodyWeavers.xsd
 
 # enjoy.dev working directory
 .enjoy/
+# Recordings of the admin UI tests (src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1)
+.recordings/
