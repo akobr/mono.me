@@ -27,12 +27,15 @@ public sealed partial class ProjectViewTests : PlatformTest
         var description = PlatformData.Description(120);
 
         var views = new ViewsPage(App, project);
+
+        await Step(1, "Open the Views page of the new project");
         await views.OpenAsync();
         var defaultCompare = views.ViewCompareLink(AppRoutes.DefaultView);
         await Expect(views.ViewProductionBadge(AppRoutes.DefaultView)).ToBeVisibleAsync();
         await views.ExpectCompareDisabledAsync(AppRoutes.DefaultView);
         await Expect(views.NewViewButton).ToBeVisibleAsync();
 
+        await Step(2, "Hover \"Compare\" of \"default\"");
         if (!App.IsPhone)
         {
             await views.HoverCompareAsync(AppRoutes.DefaultView);
@@ -40,12 +43,14 @@ public sealed partial class ProjectViewTests : PlatformTest
             await views.LeaveCompareAsync(AppRoutes.DefaultView);
         }
 
+        await Step(3, "Click \"New view\"");
         await views.NewViewButton.ClickAsync();
         await Expect(views.NewViewDialog).ToBeVisibleAsync();
         await Expect(views.NewViewMessage("A view is a separate catalog of annotations and configurations in the project.")).ToBeVisibleAsync();
         await Expect(views.NewViewName).ToBeVisibleAsync();
         await Expect(views.NewViewDescription).ToBeVisibleAsync();
 
+        await Step(4, "Fill \"Name\" and \"Description\"; click \"Create view\"");
         await views.NewViewName.FillAsync(view);
         await views.NewViewDescription.FillAsync(description);
         await views.CreateViewButton.ClickAsync();
@@ -54,6 +59,8 @@ public sealed partial class ProjectViewTests : PlatformTest
         await Expect(views.ViewRow(view)).ToContainTextAsync(description);
         await Expect(views.ViewEditButton(view)).ToBeVisibleAsync();
         await Expect(views.ViewProductionBadge(view)).ToHaveCountAsync(0);
+
+        await Step(5, "Hover \"Compare\" of \"default\" again");
 
         // The hint follows the list, which is fetched again after the toast; Expect waits for it.
         if (!App.IsPhone)
@@ -64,10 +71,13 @@ public sealed partial class ProjectViewTests : PlatformTest
             await views.LeaveCompareAsync(AppRoutes.DefaultView);
         }
 
+        await Step(6, "Check \"Compare\" of the new view without clicking it");
+
         // Only the href: Compare views itself belongs to Modeling.
         await Expect(views.ViewCompareLink(view)).ToBeEnabledAsync();
         await Expect(views.ViewCompareLink(view)).ToHaveAttributeAsync("href", views.CompareHref(view));
 
+        await Step(7, "Click the new view's link");
         var created = project with { View = view };
         await views.View(view).ClickAsync();
         await App.ExpectAtAsync(created.Annotations);
@@ -89,25 +99,33 @@ public sealed partial class ProjectViewTests : PlatformTest
         var description = PlatformData.Description(120);
 
         var views = new ViewsPage(App, project);
+
+        await Step(1, "Open the Views page of the new project");
         await views.OpenAsync();
         await Expect(views.ViewProductionBadge(view)).ToBeVisibleAsync();
         await Expect(views.ViewDiscoveredBadge(view)).ToBeVisibleAsync();
         await Expect(views.ViewRegisterButton(view)).ToBeVisibleAsync();
         await Expect(views.ViewEditButton(view)).ToHaveCountAsync(0);
 
+        await Step(2, "Click \"Register\"");
         await views.ViewRegisterButton(view).ClickAsync();
         await Expect(App.Toast($"View {view} registered")).ToBeVisibleAsync();
         await Expect(views.ViewDiscoveredBadge(view)).ToHaveCountAsync(0);
         await Expect(views.ViewEditButton(view)).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Edit\"");
         await views.ViewEditButton(view).ClickAsync();
         await Expect(views.EditViewDialog(view)).ToBeVisibleAsync();
         await Expect(views.EditViewDescription(view)).ToBeVisibleAsync();
+
+        await Step(4, "Type a description and click \"Save\"");
         await views.EditViewDescription(view).FillAsync(description);
         await views.EditViewSaveButton(view).ClickAsync();
         await Expect(App.Toast("Description saved")).ToBeVisibleAsync();
         await Expect(views.EditViewDialog(view)).ToBeHiddenAsync();
         await Expect(views.ViewRow(view)).ToContainTextAsync(description);
+
+        await Step(5, "Reload the page");
 
         // The reload also ends the first "Description saved", so the toast of the second save is its own.
         await Page.ReloadAsync();
@@ -115,6 +133,8 @@ public sealed partial class ProjectViewTests : PlatformTest
         await Expect(views.ViewRow(view)).ToContainTextAsync(description);
         await Expect(views.ViewEditButton(view)).ToBeVisibleAsync();
         await Expect(views.ViewDiscoveredBadge(view)).ToHaveCountAsync(0);
+
+        await Step(6, "Click \"Edit\", clear \"Description\" and click \"Save\"");
 
         // The API stores no description, the mock an empty one: either way the row no longer shows it.
         await views.SaveViewDescriptionAsync(view, string.Empty);
@@ -132,23 +152,30 @@ public sealed partial class ProjectViewTests : PlatformTest
     public async Task Views_CreateInvalid_ShowsNameErrors()
     {
         var views = new ViewsPage(App, Routes);
+
+        await Step(1, "Open the Views page and note the listed views");
         await views.OpenAsync();
         await Expect(views.ViewProductionBadge(AppRoutes.DefaultView)).ToBeVisibleAsync();
         await Expect(views.NewViewButton).ToBeVisibleAsync();
         var listed = await views.ListedAsync();
 
+        await Step(2, "Click \"New view\", then \"Create view\" with the fields empty");
         await views.NewViewButton.ClickAsync();
         await Expect(views.NewViewDialog).ToBeVisibleAsync();
         await views.CreateViewButton.ClickAsync();
         await Expect(views.NewViewName).ToHaveAccessibleDescriptionAsync("Enter a view name.");
 
+        await Step(3, "Fill \"Name\" with \"Bad Name\" and click \"Create view\"");
         await views.NewViewName.FillAsync("Bad Name");
         await views.CreateViewButton.ClickAsync();
         await Expect(views.NewViewName).ToHaveAccessibleDescriptionAsync(NameRules.PatternMessage);
 
+        await Step(4, "Fill \"Name\" with \"members\" and click \"Create view\"");
         await views.NewViewName.FillAsync("members");
         await views.CreateViewButton.ClickAsync();
         await Expect(views.NewViewName).ToHaveAccessibleDescriptionAsync("This view name is reserved.");
+
+        await Step(5, "Fill \"Name\" with \"default\" and click \"Create view\"");
 
         // The default view always exists: the API answers 409 ViewExists.
         await views.NewViewName.FillAsync(AppRoutes.DefaultView);
@@ -157,6 +184,7 @@ public sealed partial class ProjectViewTests : PlatformTest
         await Expect(App.Notifications.GetByText(ViewCreatedToast())).ToHaveCountAsync(0);
         await Expect(views.NewViewDialog).ToBeVisibleAsync();
 
+        await Step(6, "Click \"Cancel\"");
         await views.NewViewCancelButton.ClickAsync();
         await Expect(views.NewViewDialog).ToBeHiddenAsync();
         await Expect(views.View(AppRoutes.DefaultView)).ToBeVisibleAsync();
@@ -173,9 +201,13 @@ public sealed partial class ProjectViewTests : PlatformTest
     public async Task Views_Reader_ListsWithoutManagingActions()
     {
         var views = new ViewsPage(App, Routes);
+
+        await Step(1, "Open the Views page of the Reader project");
         await views.OpenAsync();
         await Expect(views.ViewProductionBadge(AppRoutes.DefaultView)).ToBeVisibleAsync();
         await views.ExpectCompareDisabledAsync(AppRoutes.DefaultView);
+
+        await Step(2, "Check the page actions and the rows");
 
         // Compare in every row, which also proves that the list the absence checks look in is there.
         await Expect(views.ViewList).ToBeVisibleAsync();
@@ -191,6 +223,7 @@ public sealed partial class ProjectViewTests : PlatformTest
             await Expect(views.ViewCompareLink(view)).ToHaveAttributeAsync("href", views.CompareHref(view));
         }
 
+        await Step(3, "Click the link \"default\"");
         await views.View(AppRoutes.DefaultView).ClickAsync();
         await App.ExpectAtAsync((Routes with { View = AppRoutes.DefaultView }).Annotations);
     }
@@ -205,10 +238,14 @@ public sealed partial class ProjectViewTests : PlatformTest
     public async Task Views_Contributor_ComparesWithoutManaging()
     {
         var views = new ViewsPage(App, Routes);
+
+        await Step(1, "Open the Views page of the Contributor project");
         await views.OpenAsync();
         var defaultCompare = views.ViewCompareLink(AppRoutes.DefaultView);
         await Expect(views.ViewProductionBadge(AppRoutes.DefaultView)).ToBeVisibleAsync();
         await views.ExpectCompareDisabledAsync(AppRoutes.DefaultView);
+
+        await Step(2, "Check the page actions and the rows");
 
         // Compare in every row, which also proves that the list the absence checks look in is there.
         await Expect(views.ViewList).ToBeVisibleAsync();
@@ -218,12 +255,14 @@ public sealed partial class ProjectViewTests : PlatformTest
         await Expect(views.RegisterButtons).ToHaveCountAsync(0);
         await Expect(views.EditButtons).ToHaveCountAsync(0);
 
+        await Step(3, "Check the \"Compare\" of every other listed view");
         foreach (var view in listed.Where(view => !string.Equals(view, AppRoutes.DefaultView, StringComparison.Ordinal)))
         {
             await Expect(views.ViewCompareLink(view)).ToBeEnabledAsync();
             await Expect(views.ViewCompareLink(view)).ToHaveAttributeAsync("href", views.CompareHref(view));
         }
 
+        await Step(4, "Hover \"Compare\" of \"default\"");
         if (!App.IsPhone)
         {
             await views.HoverCompareAsync(AppRoutes.DefaultView);

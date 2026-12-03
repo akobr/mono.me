@@ -22,6 +22,7 @@ public sealed class NarrationTests
         "Modeling",
         "Monitoring",
         "Navigation",
+        "Projects",
     };
 
     private const string TestsFolder = "src/Platform/UI.Admin.AutomationTests/src/Tests";
