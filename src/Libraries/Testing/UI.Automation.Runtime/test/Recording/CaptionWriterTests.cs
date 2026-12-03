@@ -167,7 +167,7 @@ public sealed class CaptionWriterTests
 
     private static RecordingTimeline Timeline(params TimelineStep[] steps)
     {
-        var run = new TimelineRun("run", null, null, null, null, "chromium", null, null, TestData.Start, 1);
+        var run = new TimelineRun("run", null, null, null, null, null, "chromium", null, null, null, TestData.Start, 1);
         var test = new TimelineTest("42.Tests/Sample/Bulk", "Sample", "Bulk", "Bulk", []);
         return new RecordingTimeline(RecordingTimeline.SchemaName, test, run, new TimelineVideo("recording.webm", 10000, new TimelineSize(1280, 800)), "Passed", steps, []);
     }

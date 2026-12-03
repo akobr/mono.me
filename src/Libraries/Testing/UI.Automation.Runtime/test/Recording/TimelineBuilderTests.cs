@@ -5,7 +5,7 @@ namespace _42.Testing.UI.Automation.Runtime.UnitTests.Recording;
 
 public sealed class TimelineBuilderTests
 {
-    private static readonly TimelineRun Run = new("20261202-233802-5g1t", "abc123", "feat/424-375", "http://localhost:5174", "mock,recording", "chromium", null, new TimelineSize(1440, 900), TestData.Start, 1);
+    private static readonly TimelineRun Run = new("20261202-233802-5g1t", "abc123", "feat/424-375", "238", "http://localhost:5174", "mock,recording", "chromium", null, "Ubuntu 24.04.3 LTS", new TimelineSize(1440, 900), TestData.Start, 1);
 
     [Fact]
     public void Build_PutsEveryCallOnTheVideosClock_InTheStepItIsNestedIn()

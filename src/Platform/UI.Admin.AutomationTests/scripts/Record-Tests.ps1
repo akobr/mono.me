@@ -25,7 +25,8 @@
     -Preview records without publishing (uncommitted work allowed). -NoContainer runs on this machine against a mock UI
     on 127.0.0.1:4174 (npm run build:e2e and vite preview, or the CI job's): a preview only, never published.
     -InImage is for a run that is already inside the Playwright image with that mock UI, such as the pipeline
-    Platform.UI.Admin.Recordings.yml; it publishes.
+    Platform.UI.Admin.Recordings.yml; it publishes. -PullRequest names the pull request the recordings are of, in their
+    timeline.json; by default the open pull request of the branch, when the GitHub CLI (gh) knows one.
 
 .EXAMPLE
     pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Preview
@@ -45,7 +46,8 @@ param(
     [switch] $NoContainer,
     [switch] $InImage,
     [int] $MaxTests = 25,
-    [switch] $Force
+    [switch] $Force,
+    [string] $PullRequest
 )
 
 $ErrorActionPreference = 'Stop'
@@ -77,6 +79,10 @@ if ($NoContainer -and -not $InImage -and $publish) {
 
 $commit = (git rev-parse HEAD).Trim()
 $branch = (git rev-parse --abbrev-ref HEAD).Trim()
+if (-not $PullRequest -and (Get-Command gh -ErrorAction SilentlyContinue)) {
+    $PullRequest = gh pr view --json number --jq .number 2>$null
+    if ($LASTEXITCODE -ne 0) { $PullRequest = $null }
+}
 
 # 1. Checks
 if ($publish) {
@@ -144,6 +150,7 @@ $settings = @{
     UITESTS_Recording__Publish       = if ($publish) { 'true' } else { 'false' }
     UITESTS_Recording__Commit        = $commit
     UITESTS_Recording__Branch        = $branch
+    UITESTS_Recording__PullRequest   = $PullRequest
     UITESTS_Reporting__Testiny__ApiKey = $env:UITESTS_Reporting__Testiny__ApiKey
 }
 
