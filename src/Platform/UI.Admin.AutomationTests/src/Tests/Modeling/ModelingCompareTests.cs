@@ -28,27 +28,32 @@ public sealed class ModelingCompareTests : PlatformTest
     {
         var project = await CreateDisposableProjectAsync();
         var modeling = new ModelingPage(App, project);
+        await Step(1, "Open the Schemas tab of Modeling");
         await modeling.OpenAsync("schemas");
         await Expect(modeling.Tab("Compare views")).ToBeDisabledAsync();
         await Expect(modeling.Tab("Schemas")).ToBeEnabledAsync();
 
         var compare = new ModelingComparePage(App, project);
+        await Step(2, "Open the Compare views tab");
         await compare.OpenAsync();
         await Expect(compare.NoOtherView).ToBeVisibleAsync();
         await Expect(compare.NoOtherViewDescription).ToBeVisibleAsync();
         await Expect(compare.PickPrompt).ToHaveCountAsync(0);
 
         var views = new ViewsPage(App, project);
+        await Step(3, "Create a new view on the Views page");
         await views.OpenAsync();
         var other = await views.CreateViewAsync(PlatformData.ViewName());
 
         var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
         var here = $"{PlatformData.RunSlug}-default";
         var there = $"{PlatformData.RunSlug}-other";
+        await Step(4, "Create the responsibility and its configuration in both views");
         await ConfigureAsync(project, key, here);
         await ConfigureAsync(other, key, there);
 
         // The key picker lists the keys with a configuration when the page loads, hence a new load after the setup.
+        await Step(5, "Open the Compare views tab again");
         await compare.OpenAsync();
         await Expect(modeling.Tab("Compare views")).ToBeEnabledAsync();
         await App.ExpectQueryAsync("to", other.View);
@@ -56,10 +61,12 @@ public sealed class ModelingCompareTests : PlatformTest
         await Expect(compare.PickPrompt).ToBeVisibleAsync();
         await Expect(compare.KeyPicker).ToHaveTextAsync("Pick a key");
 
+        await Step(6, "Pick the key in \"Annotation key\"");
         await compare.PickKeyAsync(key);
         await Expect(compare.KeyPicker).ToHaveTextAsync(key);
         await ExpectDiffAsync(compare, project.View, other.View, here, there);
 
+        await Step(7, "Open Compare views with the default view as the other view");
         await compare.OpenAsync(to: project.View, key: key);
         await App.ExpectQueryAsync("to", other.View);
         await App.ExpectQueryAsync("key", key);

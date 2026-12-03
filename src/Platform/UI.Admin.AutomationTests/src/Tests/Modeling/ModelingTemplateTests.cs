@@ -31,12 +31,14 @@ public sealed class ModelingTemplateTests : PlatformTest
     {
         var project = await CreateDisposableProjectAsync();
         var template = new ModelingTemplatePage(App, project);
+        await Step(1, "Open the Templates tab");
         await template.OpenListAsync();
         await Expect(template.TemplateListRows).ToHaveCountAsync(7);
         var row = template.ListRow(PlatformData.Responsibility);
         await Expect(row).ToContainTextAsync("No template");
         await Expect(row).ToContainTextAsync("0 configurations");
 
+        await Step(2, "Open the Responsibility row");
         await row.ClickAsync();
         await App.ExpectAtAsync(project.Template(PlatformData.Responsibility));
         await Expect(Page.GetByRole(AriaRole.Region, new() { Name = "Responsibility template", Exact = true })).ToBeVisibleAsync();
@@ -44,17 +46,21 @@ public sealed class ModelingTemplateTests : PlatformTest
         await Expect(template.NoTemplateDescription).ToBeVisibleAsync();
         await Expect(template.CreateTemplateButton).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Create template\", enter the template and press Ctrl+S");
         await template.CreateAsync(RetriesTemplate(2));
         await Expect(template.VersionBadge(1)).ToBeVisibleAsync();
         await Expect(template.DeleteButton).ToBeVisibleAsync();
 
+        await Step(4, "Change the retries from 2 to 3");
         await template.SetDocumentAsync(RetriesTemplate(3));
         await Expect(template.Changes).ToHaveTextAsync("1 change(s)");
         await Expect(template.SaveButton).ToBeEnabledAsync();
 
+        await Step(5, "Press Ctrl+S");
         await template.SaveAsync(2);
         await Expect(template.VersionBadge(2)).ToBeVisibleAsync();
 
+        await Step(6, "Click the tab \"Versions\", then \"Compare with previous\" on v2");
         var versions = template.Versions;
         await template.VersionsTab.ClickAsync();
         await App.ExpectQueryAsync("tab", "versions");
@@ -67,6 +73,8 @@ public sealed class ModelingTemplateTests : PlatformTest
         await App.ExpectQueryAsync("from", "1");
         await Expect(versions.CompareHeader(1, 2)).ToBeVisibleAsync();
         await Expect(versions.DiffSummary).ToHaveTextAsync("+1 −1 · 1 change");
+
+        await Step(7, "Click the tab \"Edit\" and \"Delete\", type rst and click \"Delete\"");
 
         // Delete is in the save bar, under the toast of the second save on a phone.
         await template.EditTab.ClickAsync();
@@ -89,6 +97,7 @@ public sealed class ModelingTemplateTests : PlatformTest
         await Expect(template.DeleteButton).ToHaveCountAsync(0);
         await Expect(template.CreateButton).ToHaveCountAsync(0);
         await Expect(Page).Not.ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
+        await Step(8, "Close the detail");
         await template.Panel.CloseAsync();
         await Expect(new DiscardChangesDialog(App).Root).ToHaveCountAsync(0);
 
@@ -114,12 +123,15 @@ public sealed class ModelingTemplateTests : PlatformTest
         await template.OpenAsync(PlatformData.Responsibility);
         await template.CreateAsync(RetriesDocument(2));
 
+        await Step(1, "Change the retries from 2 to 5 without saving");
         await template.SetDocumentAsync(RetriesDocument(5));
         await Expect(template.Changes).ToHaveTextAsync("1 change(s)");
 
+        await Step(2, "Let another writer save the template with retries 9");
         await SaveTemplateElsewhereAsync(project, retries: 9, expectedVersion: 2);
         await Expect(template.Changes).ToHaveTextAsync("1 change(s)");
 
+        await Step(3, "Press Ctrl+S and show the split diff");
         var conflict = new ConfigurationConflictDialog(App);
         await Expect(template.SaveButton).ToBeEnabledAsync();
         await template.Document.PressSaveAsync();
@@ -131,20 +143,24 @@ public sealed class ModelingTemplateTests : PlatformTest
         await Expect(conflict.ReloadButton).ToBeVisibleAsync();
         await Expect(conflict.OverwriteButton).ToBeVisibleAsync();
 
+        await Step(4, "Click \"Reload, discard mine\"");
         await conflict.ReloadAsync();
         await Expect(template.Document.Content).ToContainTextAsync(Retries(9));
         await Expect(template.SaveButton).ToBeDisabledAsync();
 
+        await Step(5, "Change 9 to 5, let another writer save 7 and press Ctrl+S");
         await template.SetDocumentAsync(RetriesDocument(5));
         await SaveTemplateElsewhereAsync(project, retries: 7, expectedVersion: 3);
         await Expect(template.SaveButton).ToBeEnabledAsync();
         await template.Document.PressSaveAsync();
         await conflict.ExpectOpenAsync();
 
+        await Step(6, "Click \"Copy mine\"");
         await conflict.CopyMineButton.ClickAsync();
         await Expect(conflict.CopiedButton).ToBeVisibleAsync();
         await WaitForCopiedTextAsync("{\n  \"retries\": 5\n}");
 
+        await Step(7, "Click \"Overwrite\"");
         await conflict.OverwriteAsync();
         await Expect(App.Toast("Template saved (v4)")).ToBeVisibleAsync();
         await Expect(template.Document.Content).ToContainTextAsync(Retries(5));
