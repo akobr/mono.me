@@ -213,6 +213,10 @@ internal static class SettingsValidator
         RequireAtLeast(recording.StepHoldMs, 0, "Recording:StepHoldMs", errors);
         RequireAtLeast(recording.EndHoldMs, 0, "Recording:EndHoldMs", errors);
         RequireAtLeast(recording.MinCaptionMs, 0, "Recording:MinCaptionMs", errors);
+        if (recording.Publish && string.IsNullOrWhiteSpace(recording.Commit))
+        {
+            errors.Add("Recording:Publish needs Recording:Commit, the commit the recordings are of (the recording script sets it).");
+        }
     }
 
     private static void ValidateUsers(UiAutomationSettings settings, IUiAutomationSetup? setup, List<string> errors)

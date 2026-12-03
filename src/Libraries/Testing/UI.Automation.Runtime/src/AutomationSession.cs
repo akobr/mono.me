@@ -26,6 +26,9 @@ namespace _42.Testing.UI.Automation.Runtime;
 // settings' secrets and the pool users' e-mails as *** (Redact).
 public sealed class AutomationSession : IAsyncDisposable
 {
+    // recordings.jsonl: the recordings a run published (Recording:Publish), one line per case.
+    public const string RecordingLogFileName = "recordings.jsonl";
+
     private const string RunIdCharacters = "abcdefghijklmnopqrstuvwxyz0123456789";
 
     private readonly object stopGate = new();
@@ -108,6 +111,35 @@ public sealed class AutomationSession : IAsyncDisposable
     // otherwise, and when no reporter provider of the setup reads steps (ITestCaseStepSourceProvider).
     public TestCaseStepCatalog? CaseSteps { get; private set; }
 
+    // Recording:Tests: the tests the run records; null records every test.
+    public RecordingSelection? RecordingSelection { get; private set; }
+
+    // Recording:Publish: where each recording of a test that passed goes; empty otherwise.
+    public IReadOnlyList<ITestRecordingPublisher> RecordingPublishers { get; private set; } = [];
+
+    // Appends the recordings published for a test to recordings.jsonl of the run directory, one line per case: the test,
+    // the system, the case, the title of the set, its files and whether it was there already.
+    public void LogPublications(TestIdentity test, IReadOnlyList<RecordingPublication> publications)
+    {
+        ArgumentNullException.ThrowIfNull(test);
+        ArgumentNullException.ThrowIfNull(publications);
+
+        var path = FileSystem.Path.Combine(RunDirectory, RecordingLogFileName);
+        var lines = publications.Select(publication => System.Text.Json.JsonSerializer.Serialize(new
+        {
+            test = RecordingSelection.NameOf(test),
+            system = publication.System,
+            @case = publication.CaseId,
+            title = publication.Title,
+            files = publication.Files,
+            alreadyPublished = publication.AlreadyPublished,
+        }));
+        lock (stopGate)
+        {
+            FileSystem.File.AppendAllLines(path, lines);
+        }
+    }
+
     // Throws InvalidOperationException in skip mode (no Target:BaseUrl) and UiAutomationSettingsException for settings
     // that cannot run.
     public static async Task<AutomationSession> StartAsync(
@@ -173,6 +205,15 @@ public sealed class AutomationSession : IAsyncDisposable
             if (settings.Recording.Enabled)
             {
                 session.CaseSteps = TestCaseStepCatalog.Create(settings, options.ReporterProviders, options.Services ?? EmptyServiceProvider.Instance, logger);
+                if (!string.IsNullOrWhiteSpace(settings.Recording.Tests))
+                {
+                    session.RecordingSelection = RecordingSelection.Read(fileSystem, settings.ResolvePath(settings.Recording.Tests));
+                }
+
+                if (settings.Recording.Publish)
+                {
+                    session.RecordingPublishers = RecordingPublisherFactory.Create(settings, options.ReporterProviders, options.Services ?? EmptyServiceProvider.Instance, logger);
+                }
             }
 
             if (options.TargetCheck is { } check)

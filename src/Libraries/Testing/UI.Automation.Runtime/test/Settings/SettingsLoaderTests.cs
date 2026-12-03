@@ -136,6 +136,17 @@ public sealed class SettingsLoaderTests
         exception.Errors.ShouldContain("Recording:Width must be at least 64.");
         exception.Errors.ShouldContain("Recording:Quality must be between 0 and 100.");
         exception.Errors.ShouldContain("Recording:StepHoldMs must not be negative.");
+        exception.Errors.ShouldNotContain(error => error.StartsWith("Recording:Publish", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Load_RefusesToPublishRecordings_WithoutTheirCommit()
+    {
+        var files = Files(("testsettings.json", Configured), ("testsettings.local.json", """{ "Recording": { "Enabled": true, "Publish": true } }"""));
+
+        var exception = Should.Throw<UiAutomationSettingsException>(() => Load(files));
+
+        exception.Errors.ShouldHaveSingleItem().ShouldBe("Recording:Publish needs Recording:Commit, the commit the recordings are of (the recording script sets it).");
     }
 
     [Fact]
