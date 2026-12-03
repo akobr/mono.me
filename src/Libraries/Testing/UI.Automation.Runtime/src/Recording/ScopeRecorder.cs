@@ -5,8 +5,9 @@ namespace _42.Testing.UI.Automation.Runtime.Recording;
 
 // The screencast of one test's page in recording mode: started right after the page opened (tracing runs already, so
 // the trace holds Page.screencastStart, the video's first frame), with the action labels and cursor unless the test
-// signs in itself; a chapter card per step, which lasts its duration; a hold before the next card and before the end,
-// so the captions of a step's last verifications show over the step; stopped before the context closes.
+// signs in itself; a chapter card per step, which lasts its duration, and a hold before the next card (both only with
+// Recording:ChapterCards), so the captions of a step's last verifications show over the step; a hold before the end;
+// stopped before the context closes.
 internal sealed class ScopeRecorder(RecordingSettings settings, TimeProvider timeProvider, bool showActions)
 {
     private IPage? page;
@@ -56,10 +57,10 @@ internal sealed class ScopeRecorder(RecordingSettings settings, TimeProvider tim
         });
     }
 
-    // Before the next step's card.
+    // Before the next step's card; without cards the next step follows at once.
     public Task HoldStepAsync(CancellationToken cancellationToken)
     {
-        return IsRecording ? HoldAsync(Settings.StepHoldMs, cancellationToken) : Task.CompletedTask;
+        return IsRecording && Settings.ChapterCards ? HoldAsync(Settings.StepHoldMs, cancellationToken) : Task.CompletedTask;
     }
 
     // Hides the action labels until the returned handle is disposed, e.g. around a fill of a secret; nesting is fine.

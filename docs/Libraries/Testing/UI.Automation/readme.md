@@ -107,9 +107,9 @@ A narrated video of each test with a page; see "Recording mode". Checked only wh
 | `Quality` | `80` | The quality of the frames, 0–100 |
 | `ShowActions` | `true` | A cursor, a dot at the action point and the action's label (written as code) on every action; off for a test that signs in itself |
 | `ActionPosition` / `ActionDurationMs` | `Bottom` / `800` | Where the action's label shows (`TopLeft`, `Top`, `TopRight`, `BottomLeft`, `Bottom`, `BottomRight`) and how long |
-| `ChapterCards` | `true` | A title card at the start of each step, with the case step's expected result |
+| `ChapterCards` | `true` | A title card at the start of each step, with the case step's expected result; the test waits while it shows. `false`: no card and no `StepHoldMs`, so the video is shorter; the steps stay in the captions, the chapters and the timeline, and the expected results in the timeline (the recording player shows them) |
 | `ChapterDurationMs` / `ChapterDurationPerCharacterMs` / `MaxChapterDurationMs` | `1200` / `30` / `4000` | How long a card shows: the base, plus per character of the expected result, at most the maximum; the test waits while it shows |
-| `StepHoldMs` | `700` | The pause before the next step's card, so the captions of a step's last verifications show over the step |
+| `StepHoldMs` | `700` | The pause before the next step's card, so the captions of a step's last verifications show over the step; only with `ChapterCards` |
 | `EndHoldMs` | `1500` | The pause on the last frame |
 | `MinCaptionMs` | `1200` | The least time a verification's caption stays; at most three show at once, a burst waits for a free line |
 | `Tests` | `null` | A file of the tests to record, `recording-selection.json`, written by the consuming project's selector. Every other test is skipped as not selected. A test is `<Class>.<Method>`; an entry with `phone` is taken by a phone session only. The entry's `sourceHash`, and its `source` (the test's file, relative to the repository root) and `line`, go into the test's `timeline.json` |

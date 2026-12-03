@@ -25,11 +25,12 @@ It builds on [phase 3](2026-12-03%20Phase%203%20of%20the%20Recording%20Mode,%20P
 
 | Run | Result |
 |---|---|
-| `src/Libraries/Testing/UI.Automation.Runtime/test` | 345 passed |
+| `src/Libraries/Testing/UI.Automation.Runtime/test` | 346 passed |
 | `src/Libraries/Testing/UI.Automation.Reporting.Testiny/test` | 128 passed (7 new: the case's title and link, `CaseUrlTemplate`) |
 | `node --test test/` in `docs/42for.net` | 15 passed |
 | A Playwright check (Chromium 1.63, the Playwright image) of the page, served as static files, with the published sets of TC-2 and TC-112 | Every check passed. No console error, and no request other than the page's own files |
 | `Record-Tests.ps1 -Preview -Selection Cases -Cases 181,112` (not published) | Both passed. Their timelines name the case's title and link (`https://app.testiny.io/2SP/testcases/tcf/62/tc/181`, `…/tcf/55/tc/112`), the test's source and line, and PR 240. In the player, TC-181 heads with its case's title and links its case |
+| `UITESTS_Recording__ChapterCards=false` `Record-Tests.ps1 -Preview -Selection Cases -Cases 2` (not published) | Passed: a 10.8 s video of 1.2 MB, the seven steps 1.1 to 1.5 s apart, the last caption ending at 10.5 s |
 
 The Playwright check covered:
 
@@ -132,13 +133,21 @@ The Playwright check covered:
 - **The player** takes a case's `url` when it is an `https` link without quotes, spaces or angle brackets (tested with forged values), and its `title` for the heading and the chip's tooltip.
 - **The recording script** reads the Testiny key also for a preview (`-Preview`), when it is at hand: a preview then has the cases' expected results, titles and links too. Only publishing requires the key.
 
-### 4. Tests and CI
+### 4. Recordings without step cards
+
+`Recording:ChapterCards` (since phase 1) turns the step cards off. Off, the recorder now also skips `StepHoldMs` between the steps, which only made room for a card's captions. With the steps in the captions, the chapters and the timeline, and the expected results in the recording player, a video without cards is about a third as long. TC-2 (ANN-BLK-01) takes 10.8 s and 1.2 MB without cards, against 37.5 s and 3.7 MB with them.
+
+- **Testing.** `Recording_WithoutChapterCards_ShowsNoCard_AndDoesNotHoldBetweenSteps` checks this with a step hold of a minute on a fake clock.
+- **The recording script** passes every `UITESTS_*` variable of its caller to the test container, unless it sets that variable itself. So `UITESTS_Recording__ChapterCards=false` works for one run.
+- **The default** stays on: whether the references use cards is the profile's decision (`testsettings.recording.json`).
+
+### 5. Tests and CI
 
 - **`docs/42for.net/test/recording-player.test.mjs`.** Fifteen tests on Node's test runner (`node --test test/`, also `npm test`), without an install: names and grouping, SRT and WebVTT, the timeline and its steps, the step at a time, links (also forged values), details and text.
 - **`Docs.42for.net.yml`** has a `Test Job` with Node 24 that runs them on a push or pull request to `main` that touches `docs/42for.net/**`. It is separate from the deploy, so a failure does not stop the site's deploy.
 - **The browser check** (the table above) ran from a scratch folder that is not committed: a static server and a Playwright script in the Playwright image. A synthetic drop has no folder entries, so the drop of a folder (`webkitGetAsEntry`) is covered by the grouping tests only, not end to end.
 
-### 5. Docs
+### 6. Docs
 
 - **The library's readme, "Watching":** the player, what it shows, the data-free promise and the browsers. The timeline row and `Recording:Tests` name `source` and `line`.
 - **`automation-tests.md`, "Watching":** the player between Testiny and the desktop players, including opening a local run's artifacts folder.
