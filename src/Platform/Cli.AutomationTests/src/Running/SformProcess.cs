@@ -40,6 +40,7 @@ public sealed class SformProcess : IAsyncDisposable
     private readonly StringBuilder pendingOut = new();
     private readonly StringBuilder pendingErr = new();
     private readonly List<SformLine> timeline = [];
+    private readonly List<SformInput> inputs = [];
     private readonly Stopwatch stopwatch;
     private readonly Func<string?, string> redact;
     private readonly Func<SformResult, bool, Task> completed;
@@ -197,6 +198,7 @@ public sealed class SformProcess : IAsyncDisposable
     public Task SendAsync(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        Input(text);
         return child.WriteAsync(text, lifetime.Token);
     }
 
@@ -212,7 +214,8 @@ public sealed class SformProcess : IAsyncDisposable
         var sequence = key == TerminalKey.Enter && !IsTerminal ? "\n" : TerminalKeys.Sequence(key);
         for (var index = 0; index < times; index++)
         {
-            await SendAsync(sequence);
+            Input($"[{key}]");
+            await child.WriteAsync(sequence, lifetime.Token);
 
             // A prompt reads one key event at a time; a burst of escape sequences could arrive as one.
             if (IsTerminal && times > 1)
@@ -226,6 +229,15 @@ public sealed class SformProcess : IAsyncDisposable
     public Task WriteAsync(string text)
     {
         return SendAsync(text);
+    }
+
+    // What the test sent, for the recording's log (SformResult.Inputs).
+    private void Input(string text)
+    {
+        lock (gate)
+        {
+            inputs.Add(new SformInput(text, stopwatch.Elapsed));
+        }
     }
 
     // Ends the standard input (no effect in a terminal, whose keyboard stays until the end).
@@ -432,7 +444,10 @@ public sealed class SformProcess : IAsyncDisposable
                 IsTerminal,
                 WorkingDirectory,
                 Home,
-                redact);
+                redact)
+            {
+                Inputs = inputs.ToArray(),
+            };
             signal = changed;
         }
 
