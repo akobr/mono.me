@@ -36,8 +36,10 @@ public sealed class AnnotationListTests : CliTest
         await editor.Sform(InProject("story", "set", key)).ShouldSucceed();
         await editor.Sform(InProject("story", "set", unit)).ShouldSucceed();
 
+        var number = 1;
         foreach (var command in new[] { "storyteller", "story", "annotations" })
         {
+            await Step(number++, $"Run sform {command}");
             var list = (await Sform(InProject(command))).ShouldSucceed().ShouldHaveLine("# Annotations");
             await Assert.That(AnnotationOutput.Keys(list)).IsEquivalentTo(new[] { key, unit });
         }
@@ -63,8 +65,10 @@ public sealed class AnnotationListTests : CliTest
             await editor.Sform(InProject("story", "set", key)).ShouldSucceed();
         }
 
+        var number = 1;
         foreach (var option in new[] { "-r", "--responsibilities" })
         {
+            await Step(number++, $"Run sform story {option} with the name");
             var query = (await Sform(InProject("story", option, name))).ShouldSucceed();
             await Assert.That(AnnotationOutput.Section(query, "Responsibilities")).IsEquivalentTo(new[] { responsibility });
             await Assert.That(AnnotationOutput.Keys(query)).IsEquivalentTo(new[] { responsibility });
@@ -72,6 +76,7 @@ public sealed class AnnotationListTests : CliTest
 
         foreach (var option in new[] { "-s", "--subjects" })
         {
+            await Step(number++, $"Run sform story {option} with the name");
             var query = (await Sform(InProject("story", option, name))).ShouldSucceed();
             await Assert.That(AnnotationOutput.Section(query, "Subjects")).IsEquivalentTo(new[] { subject });
             await Assert.That(AnnotationOutput.Keys(query)).IsEquivalentTo(new[] { subject });
@@ -110,10 +115,12 @@ public sealed class AnnotationListTests : CliTest
             await editor.Sform(InProject("story", "set", key)).ShouldSucceed();
         }
 
+        await Step(1, "Run sform story -s with the subject's name -u");
         var bySubject = (await Sform(InProject("story", "-s", subjectName, "-u"))).ShouldSucceed();
         await Assert.That(AnnotationOutput.Section(bySubject, "Subjects")).IsEquivalentTo(new[] { subject });
         await Assert.That(AnnotationOutput.Section(bySubject, "Usages")).IsEquivalentTo(new[] { usage });
 
+        await Step(2, "Run sform story -r with the responsibility's name --usages");
         var byResponsibility = (await Sform(InProject("story", "-r", responsibilityName, "--usages"))).ShouldSucceed();
         await Assert.That(AnnotationOutput.Section(byResponsibility, "Responsibilities")).IsEquivalentTo(new[] { responsibility });
         await Assert.That(AnnotationOutput.Section(byResponsibility, "Usages")).IsEquivalentTo(new[] { usage });
@@ -133,16 +140,19 @@ public sealed class AnnotationListTests : CliTest
         var editor = await ArrangeInOwnViewAsync();
         var tree = await ArrangeExecutionsAsync(editor);
 
+        await Step(1, "Run sform story -c with the context's name");
         var contexts = (await Sform(InProject("story", "-c", tree.ContextName))).ShouldSucceed();
         await Assert.That(AnnotationOutput.Section(contexts, "Contexts")).IsEquivalentTo(new[] { tree.Context });
         await Assert.That(AnnotationOutput.Keys(contexts)).IsEquivalentTo(new[] { tree.Context });
 
+        await Step(2, "Run sform story --contexts with the context's name -e");
         var withExecutions = (await Sform(InProject("story", "--contexts", tree.ContextName, "-e"))).ShouldSucceed();
         await Assert.That(AnnotationOutput.Section(withExecutions, "Contexts")).IsEquivalentTo(new[] { tree.Context });
         await Assert.That(AnnotationOutput.Section(withExecutions, "Executions")).IsEquivalentTo(new[] { tree.Execution });
         await Assert.That(AnnotationOutput.IndexOfLine(withExecutions.Lines, "# Contexts"))
             .IsLessThan(AnnotationOutput.IndexOfLine(withExecutions.Lines, "# Executions"));
 
+        await Step(3, "Run sform story -r with the responsibility's name --executions");
         var byResponsibility = (await Sform(InProject("story", "-r", tree.ResponsibilityName, "--executions"))).ShouldSucceed();
         await Assert.That(AnnotationOutput.Section(byResponsibility, "Responsibilities")).IsEquivalentTo(new[] { tree.Responsibility });
         await Assert.That(AnnotationOutput.Section(byResponsibility, "Executions")).IsEquivalentTo(new[] { tree.Execution, tree.OtherExecution });
@@ -166,8 +176,10 @@ public sealed class AnnotationListTests : CliTest
             await editor.Sform(InProject("story", "set", annotation)).ShouldSucceed();
         }
 
+        var number = 1;
         foreach (var option in new[] { "-d", "--descendants" })
         {
+            await Step(number++, $"Run sform story {option} with the responsibility");
             var descendants = (await Sform(InProject("story", option, key))).ShouldSucceed();
             await Assert.That(AnnotationOutput.Section(descendants, "All descendants")).IsEquivalentTo(units);
             await Assert.That(AnnotationOutput.Keys(descendants)).IsEquivalentTo(units);
@@ -195,8 +207,10 @@ public sealed class AnnotationListTests : CliTest
         var contextNode = $"{tree.ContextName} [context]";
         var otherContextNode = $"{tree.OtherContextName} [context]";
 
+        var number = 1;
         foreach (var arguments in new[] { new[] { "story", "-t" }, new[] { "story", "--tree", "-b", "sbt" }, new[] { "story", "-t", "--tree-root", "subject" } })
         {
+            await Step(number++, $"Run sform {string.Join(' ', arguments)}");
             var subjects = (await Sform(InProject(arguments))).ShouldSucceed().ShouldContain("Tree of subjects").ShouldNotContain("Tree of responsibilities");
             var lines = subjects.Lines;
             var subjectLine = AnnotationOutput.IndexOfLine(lines, subjectNode);
@@ -209,6 +223,7 @@ public sealed class AnnotationListTests : CliTest
 
         foreach (var arguments in new[] { new[] { "story", "-t", "--tree-root", "rst" }, new[] { "story", "-t", "-b", "responsibility" }, new[] { "story", "-b", "rst" } })
         {
+            await Step(number++, $"Run sform {string.Join(' ', arguments)}");
             var responsibilities = (await Sform(InProject(arguments))).ShouldSucceed().ShouldContain("Tree of responsibilities").ShouldNotContain("Tree of subjects");
             var lines = responsibilities.Lines;
             var responsibilityLine = AnnotationOutput.IndexOfLine(lines, responsibilityNode);
@@ -219,6 +234,7 @@ public sealed class AnnotationListTests : CliTest
             await Assert.That(AnnotationOutput.IndexOfLine(lines, otherContextNode)).IsGreaterThan(subjectLine);
         }
 
+        await Step(7, "Run sform story -t -b context");
         (await Sform(InProject("story", "-t", "-b", "context")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("Unknown tree root 'context'; use subject (sbt) or responsibility (rst).", SformStream.StdErr)
@@ -252,11 +268,16 @@ public sealed class AnnotationListTests : CliTest
             InProject("story", "import", "bulk", "--timeout", "20")))
             .ShouldSucceed();
 
+        await Step(1, "Run sform story");
         var first = (await Sform(InProject("story"))).ShouldSucceed();
         var token = AnnotationOutput.ContinuationToken(first) ?? throw first.Fail($"printed no continuation token for a view of {BulkCount} annotations");
+
+        await Step(2, "Run sform story -k with the token");
         var second = (await Sform(InProject("story", "-k", token))).ShouldSucceed();
         var secondToken = AnnotationOutput.ContinuationToken(second) ?? throw second.Fail($"printed no continuation token on the second page of {BulkCount} annotations");
         await Assert.That(secondToken).IsNotEqualTo(token);
+
+        await Step(3, "Run sform story --continuation-token with the second token");
         var third = (await Sform(InProject("story", "--continuation-token", secondToken))).ShouldSucceed();
 
         var pages = new List<IReadOnlyList<string>> { AnnotationOutput.Keys(first), AnnotationOutput.Keys(second), AnnotationOutput.Keys(third) };
@@ -297,11 +318,14 @@ public sealed class AnnotationListTests : CliTest
         await editor.Sform(InProject("story", "set", deleted)).ShouldSucceed();
         await editor.Sform(InProject("story", "delete", deleted)).ShouldSucceed();
 
+        await Step(1, "Run sform story");
         var plain = (await Sform(InProject("story"))).ShouldSucceed();
         await Assert.That(AnnotationOutput.Keys(plain)).IsEquivalentTo(new[] { active });
 
+        var number = 2;
         foreach (var option in new[] { "-i", "--inactive" })
         {
+            await Step(number++, $"Run sform story {option}");
             var inactive = (await Sform(InProject("story", option)))
                 .ShouldSucceed()
                 .ShouldContain($"{disabled} [disabled]")
@@ -309,11 +333,14 @@ public sealed class AnnotationListTests : CliTest
             await Assert.That(AnnotationOutput.Keys(inactive)).IsEquivalentTo(new[] { active, disabled, scheduled });
         }
 
+        await Step(4, "Run sform story --deleted");
         var withDeleted = (await Sform(InProject("story", "--deleted"))).ShouldSucceed().ShouldContain($"{deleted} [deleted]");
         await Assert.That(AnnotationOutput.Keys(withDeleted)).IsEquivalentTo(new[] { active, deleted });
 
+        number = 5;
         foreach (var option in new[] { "-a", "--all" })
         {
+            await Step(number++, $"Run sform story {option}");
             var all = (await Sform(InProject("story", option)))
                 .ShouldSucceed()
                 .ShouldContain($"{disabled} [disabled]")

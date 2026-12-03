@@ -35,6 +35,7 @@ public sealed class SchemaDefinitionTests : CliTest
         (await Sform(InProject("story", "schema", "descendant", "set", rst, "unt", "-i", "descendant.json"))).ShouldSucceed();
         (await Sform(InProject("story", "schema", "annotation", "set", unt, "-i", "annotation.json"))).ShouldSucceed();
 
+        await Step(1, "Run sform story schema definition of the unit");
         var definition = (await Sform(InProject("story", "schema", "definition", unt))).ShouldSucceed();
         var combined = definition.JsonNode();
         await Assert.That(combined["AnnotationKey"]?.GetValue<string>()).IsEqualTo(unt);
@@ -77,6 +78,7 @@ public sealed class SchemaDefinitionTests : CliTest
             (await editor.Sform("story", "schema", "type", "set", "unt", "-i", "s.json", "-p", ProjectKey, "-v", view)).ShouldSucceed();
         }
 
+        await Step(1, "Run sform story schema type get as a Reader");
         var get = await Sform("story", "schema", "type", "get", "unt", "-p", ProjectKey, "-v", view);
         if (arranged)
         {
@@ -91,6 +93,7 @@ public sealed class SchemaDefinitionTests : CliTest
             }
         }
 
+        await Step(2, "Run sform story schema type set as a Reader");
         (await Sform("story", "schema", "type", "set", "unt", "-i", "s.json", "-p", ProjectKey, "-v", view))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain($"No Contributor access to '{ProjectKey}'.")
@@ -114,12 +117,14 @@ public sealed class SchemaDefinitionTests : CliTest
         var view = CliData.ViewName();
 
         var writer = await CreateMachineAsync(new MachineCreation { As = admin, View = view }, "-w");
+        await Step(1, "Run sform story schema type set as a -w machine");
         (await Sform(AsMachine(writer.SignInCredentials), "story", "schema", "type", "set", "unt", "-i", "s.json"))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain("This operation needs the scope Schema.Write, which the machine was not created with.")
             .ShouldContain("Error code: AccessDenied");
 
         var schemaWriter = await CreateMachineAsync(new MachineCreation { As = admin, View = view }, "-w", "-m", "SchemaWrite");
+        await Step(2, "Run sform story schema type set as a -w -m SchemaWrite machine");
         var stored = (await Sform(AsMachine(schemaWriter.SignInCredentials), "story", "schema", "type", "set", "unt", "-i", "s.json"))
             .ShouldSucceed()
             .ShouldPrintSchema(schema, 1)
@@ -143,6 +148,7 @@ public sealed class SchemaDefinitionTests : CliTest
             "not-a-schema.json",
             """{ "type": "object", "definitions": { "a": { "type": "string" } }, "properties": { "p": { "$ref": "#/definitions/missing" } } }""");
 
+        await Step(1, "Run sform story schema type set with a file that is not a valid JSON Schema");
         (await Sform(InProject("story", "schema", "type", "set", "unt", "-i", "not-a-schema.json")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("Invalid JSON Schema: ")
@@ -159,6 +165,7 @@ public sealed class SchemaDefinitionTests : CliTest
     [Covers("story schema type get", "arg0")]
     public async Task Schema_InvalidTypeCode_Fails()
     {
+        await Step(1, "Run sform story schema type get with an unknown type code");
         (await Sform(InProject("story", "schema", "type", "get", "abc")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("Please specify a valid annotation type code.")

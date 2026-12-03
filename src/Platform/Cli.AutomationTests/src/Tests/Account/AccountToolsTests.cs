@@ -27,16 +27,20 @@ public sealed partial class AccountToolsTests : CliTest
     [Covers("account ca", "-o", "--output", "-p", "--projectKey", "-v", "--view")]
     public async Task Ca_Download_WritesPem()
     {
+        await Step(1, "Run sform account ca");
         var printed = (await Sform("account", "ca")).ShouldSucceed();
 
+        await Step(2, "Run sform account ca -o ca.pem");
         (await Sform("account", "ca", "-o", "ca.pem"))
             .ShouldSucceed()
             .ShouldContain("CA certificate written to ca.pem");
 
+        await Step(3, "Run sform account ca --output with -p and -v");
         (await Sform("account", "ca", "--output", "ca2.pem", "-p", Target.ProjectKey, "-v", CliData.ViewName()))
             .ShouldSucceed()
             .ShouldContain("CA certificate written to ca2.pem");
 
+        await Step(4, "Run sform account ca with --projectKey and --view of no project");
         var elsewhere = (await Sform("account", "ca", "--projectKey", $"{Target.Organization}.{CliData.ProjectName()}", "--view", CliData.ViewName()))
             .ShouldSucceed();
 
@@ -60,6 +64,7 @@ public sealed partial class AccountToolsTests : CliTest
     [Covers("assistance key")]
     public async Task AssistKey_Answers_PrintsKey()
     {
+        await Step(1, "Build a unit key with sform assist key in a terminal");
         await using (var unit = await StartSformInTerminal("assist", "key"))
         {
             await unit.ExpectAsync("What type of annotation you need");
@@ -73,6 +78,7 @@ public sealed partial class AccountToolsTests : CliTest
             (await unit.WaitForExitAsync()).ShouldSucceed();
         }
 
+        await Step(2, "Build a responsibility key with sform assistance key and set it");
         var name = CliData.AnnotationPart();
         var key = $"{CliData.Responsibility}.{name}";
         await using (var responsibility = await StartSformInTerminal("assistance", "key"))
@@ -102,12 +108,14 @@ public sealed partial class AccountToolsTests : CliTest
     [Covers("assist")]
     public async Task Assist_Redirected_FailsFast()
     {
+        await Step(1, "Run sform assist key with the input redirected");
         (await Sform(new SformRunOptions { Timeout = PromptTimeout }, "assist", "key"))
             .ShouldExitWith(CliExit.InteractionNeeded)
             .ShouldContain("! sform cannot ask for the parts of the annotation key: the input is redirected.", SformStream.StdErr)
             .ShouldContain("Run sform assist key in a terminal.", SformStream.StdErr)
             .ShouldNotContain("Your annotation key should be");
 
+        await Step(2, "Run sform assist with the input redirected");
         (await Sform(new SformRunOptions { Timeout = PromptTimeout }, "assist"))
             .ShouldExitWith(CliExit.InteractionNeeded)
             .ShouldContain("! sform cannot ask for the assist command to run: the input is redirected.", SformStream.StdErr)
@@ -126,8 +134,10 @@ public sealed partial class AccountToolsTests : CliTest
     [Covers("schedule")]
     public async Task Placeholders_PrintNotAvailable()
     {
+        var number = 1;
         foreach (var (command, version) in new[] { ("supervisor", "1.0"), ("supervise", "1.0"), ("scheduler", "1.1"), ("schedule", "1.1") })
         {
+            await Step(number++, $"Run sform {command}");
             (await Sform(command))
                 .ShouldSucceed()
                 .ShouldContain($"Under the development, will be implemented in version {version}");

@@ -31,9 +31,11 @@ public sealed class ConfigWriteTests : CliTest
         var key = CliData.ResponsibilityKey();
         (await Sform(InProject("story", "set", key))).ShouldSucceed();
 
+        await Step(1, "Run config set -x with three properties");
         var first = (await Sform(InProject("story", "config", "set", key, "-x", "a=1", "-x", "b.c=true", "-x", "['e.f']=2"))).ShouldSucceed().JsonNode();
         var firstVersion = first["Version"]!.GetValue<int>();
 
+        await Step(2, "Run config set --properties d=x");
         var second = (await Sform(InProject("story", "config", "set", key, "--properties", "d=x"))).ShouldSucceed().JsonNode();
         await Assert.That(second["Version"]!.GetValue<int>()).IsGreaterThan(firstVersion);
         await AssertMergedAsync(second["Content"]);
@@ -54,6 +56,7 @@ public sealed class ConfigWriteTests : CliTest
         var key = CliData.ResponsibilityKey();
         (await Sform(InProject("story", "set", key))).ShouldSucceed();
 
+        await Step(1, "Run config create -x e=2");
         var created = (await Sform(InProject("story", "config", "create", key, "-x", "e=2"))).ShouldSucceed().JsonNode();
         await Assert.That(created["Version"]?.GetValue<long>() ?? 0).IsGreaterThanOrEqualTo(1L);
 
@@ -74,6 +77,7 @@ public sealed class ConfigWriteTests : CliTest
         (await Sform(InProject("story", "set", key))).ShouldSucceed();
         var before = (await Sform(InProject("story", "config", "set", key, "-x", "a=1", "-x", "b=2"))).ShouldSucceed().JsonNode()["Version"]!.GetValue<long>();
 
+        await Step(1, "Run config set -x only=1 --replace");
         var replaced = (await Sform(InProject("story", "config", "set", key, "-x", "only=1", "--replace"))).ShouldSucceed().JsonNode();
         var stored = replaced["Content"]!.AsObject();
         await Assert.That(stored.Count).IsEqualTo(1);
@@ -101,10 +105,12 @@ public sealed class ConfigWriteTests : CliTest
         await WriteFileAsync("c2.json", """{ "b": 2, "nested": { "y": true } }""");
         (await Sform(InProject("story", "set", key))).ShouldSucceed();
 
+        await Step(1, "Run config set -i c.json");
         (await Sform(InProject("story", "config", "set", key, "-i", "c.json"))).ShouldSucceed();
         var imported = (await Sform(InProject("story", "config", key, "--content-only"))).ShouldSucceed().JsonNode();
         await Assert.That(imported["a"]?.GetValue<long>()).IsEqualTo(1L);
         await Assert.That(imported["nested"]?["x"]?.GetValue<string>()).IsEqualTo(value);
+        await Step(2, "Run config set --import c2.json");
         (await Sform(InProject("story", "config", "set", key, "--import", "c2.json"))).ShouldSucceed();
 
         var content = (await Sform(InProject("story", "config", key, "--content-only"))).ShouldSucceed().JsonNode();
@@ -129,6 +135,7 @@ public sealed class ConfigWriteTests : CliTest
         var version = (await Sform(InProject("story", "config", "set", key, "-x", "a=1"))).ShouldSucceed().JsonNode()["Version"]!.GetValue<long>();
 
         string[][] rejected = [["-c", "owner=t"], ["--custom-properties", "n=2"], ["-l", "x"], ["--labels", "y"]];
+        await Step(1, "Run config set with -c, --custom-properties, -l and --labels");
         foreach (var options in rejected)
         {
             (await Sform(InProject(["story", "config", "set", key, "-x", "a=2", .. options])))
@@ -158,8 +165,9 @@ public sealed class ConfigWriteTests : CliTest
         (await Sform(InProject("story", "set", unit))).ShouldSucceed();
         (await Sform(InProject("story", "config", "set", parent, "-x", $"inherited={inherited}"))).ShouldSucceed();
 
-        foreach (var option in new[] { "-r", "--resolved" })
+        foreach (var (option, number) in new[] { ("-r", 1), ("--resolved", 2) })
         {
+            await Step(number, $"Run config set -x a=1 {option} on the unit");
             var printed = (await Sform(InProject("story", "config", "set", unit, "-x", "a=1", option))).ShouldSucceed().JsonNode()["Content"];
             await Assert.That(printed?["a"]?.GetValue<long>()).IsEqualTo(1L);
             await Assert.That(printed?["inherited"]?.GetValue<string>()).IsEqualTo(inherited);
@@ -189,16 +197,19 @@ public sealed class ConfigWriteTests : CliTest
         (await Sform(At("story", "set", key))).ShouldSucceed();
         var stored = (await Sform(At("story", "config", "set", key, "-x", "a=1"))).ShouldSucceed().JsonNode()["Version"]!.GetValue<long>();
 
+        await Step(1, "Run config set -x a=text");
         (await Sform(At("story", "config", "set", key, "-x", "a=text")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"{key} ({view})");
         await Assert.That((await Sform(At("story", "config", key))).ShouldSucceed().JsonNode()["Version"]?.GetValue<long>()).IsEqualTo(stored);
 
+        await Step(2, "Run config set -x a=text -f");
         var forced = (await Sform(At("story", "config", "set", key, "-x", "a=text", "-f"))).ShouldSucceed().ShouldNotContain("Warning");
         var forcedModel = forced.JsonNode();
         await Assert.That(forcedModel["Content"]?["a"]?.GetValue<string>()).IsEqualTo("text");
         await Assert.That(forcedModel["Version"]!.GetValue<long>()).IsGreaterThan(stored);
 
+        await Step(3, "Run config set -x a=other --force");
         var again = (await Sform(At("story", "config", "set", key, "-x", "a=other", "--force"))).ShouldSucceed().ShouldNotContain("Warning").JsonNode();
         await Assert.That(again["Content"]?["a"]?.GetValue<string>()).IsEqualTo("other");
         await Assert.That(again["Version"]!.GetValue<long>()).IsGreaterThan(forcedModel["Version"]!.GetValue<long>());
@@ -222,6 +233,7 @@ public sealed class ConfigWriteTests : CliTest
         (await Sform(InProject("story", "set", key))).ShouldSucceed();
         var before = (await Sform(InProject("story", "config", "set", key, "-x", "a=1", "-x", "b=true"))).ShouldSucceed().JsonNode()["Version"]!.GetValue<long>();
 
+        await Step(1, "Run config patch -i p.json -y");
         var first = (await Sform(InProject("story", "config", "patch", key, "-i", "p.json", "-y")))
             .ShouldSucceed()
             .ShouldContain("JSON Patch")
@@ -233,6 +245,7 @@ public sealed class ConfigWriteTests : CliTest
         var middle = patched["Version"]!.GetValue<long>();
         await Assert.That(middle).IsGreaterThan(before);
 
+        await Step(2, "Run config patch --import p2.json --yes");
         var second = (await Sform(InProject("story", "config", "patch", key, "--import", "p2.json", "--yes")))
             .ShouldSucceed()
             .ShouldContain($"Configuration for '{key}' patched: version {Text(middle)} ");
@@ -261,6 +274,7 @@ public sealed class ConfigWriteTests : CliTest
         (await Sform(InProject("story", "set", key))).ShouldSucceed();
         var before = (await Sform(InProject("story", "config", "set", key, "-x", "a=1"))).ShouldSucceed().JsonNode()["Version"]!.GetValue<long>();
 
+        await Step(1, "Run config patch -i p.json in a terminal and answer No");
         await using (var declined = await StartSformInTerminal(InProject("story", "config", "patch", key, "-i", "p.json")))
         {
             await declined.ExpectAsync($"Apply this patch to '{key}'");
@@ -273,6 +287,7 @@ public sealed class ConfigWriteTests : CliTest
         await Assert.That(unchanged["Version"]?.GetValue<long>()).IsEqualTo(before);
         await Assert.That(unchanged["Content"]?["a"]?.GetValue<long>()).IsEqualTo(1L);
 
+        await Step(2, "Run config patch -i p.json in a terminal and answer Yes");
         await using (var accepted = await StartSformInTerminal(InProject("story", "config", "patch", key, "-i", "p.json")))
         {
             await accepted.ExpectAsync($"Apply this patch to '{key}'");
@@ -310,10 +325,12 @@ public sealed class ConfigWriteTests : CliTest
         var before = (await Sform(At("story", "config", "set", key, "-x", "a=1"))).ShouldSucceed().JsonNode()["Version"]!.GetValue<long>();
         var before2 = (await Sform(At("story", "config", "set", key2, "-x", "a=1"))).ShouldSucceed().JsonNode()["Version"]!.GetValue<long>();
 
+        await Step(1, "Run config patch -i break.json -y");
         (await Sform(At("story", "config", "patch", key, "-i", "break.json", "-y")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"{key} ({view})");
 
+        await Step(2, "Run config patch -i break.json -y -f");
         var forced = (await Sform(At("story", "config", "patch", key, "-i", "break.json", "-y", "-f")))
             .ShouldSucceed()
             .ShouldContain($"Configuration for '{key}' patched: version {Text(before)} ")
@@ -321,6 +338,7 @@ public sealed class ConfigWriteTests : CliTest
         await Assert.That(ConfigOutput.LastJson(forced)["Content"]?["a"]?.GetValue<string>()).IsEqualTo("text");
         var after = ConfigOutput.LastJson(forced)["Version"]!.GetValue<long>();
 
+        await Step(3, "Run config patch -i break.json --yes --force on the second annotation");
         var forced2 = (await Sform(At("story", "config", "patch", key2, "-i", "break.json", "--yes", "--force")))
             .ShouldSucceed()
             .ShouldContain($"Configuration for '{key2}' patched: version {Text(before2)} ")
@@ -328,6 +346,7 @@ public sealed class ConfigWriteTests : CliTest
         await Assert.That(ConfigOutput.LastJson(forced2)["Content"]?["a"]?.GetValue<string>()).IsEqualTo("text");
 
         // the server's message names the failing operation (the test op is operation 0 of the file)
+        await Step(4, "Run config patch -i failing-test.json -y");
         (await Sform(At("story", "config", "patch", key, "-i", "failing-test.json", "-y")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("JSON Patch operation 0 failed:")
@@ -359,7 +378,9 @@ public sealed class ConfigWriteTests : CliTest
             (await Sform(InProject("story", "config", "set", annotation, "-x", $"probe={probe}"))).ShouldSucceed();
         }
 
+        await Step(1, "Run config delete");
         (await Sform(InProject("story", "config", "delete", key))).ShouldSucceed().ShouldContain($"The configuration for '{key}' has been deleted.");
+        await Step(2, "Run config remove on the second annotation");
         (await Sform(InProject("story", "config", "remove", key2))).ShouldSucceed().ShouldContain($"The configuration for '{key2}' has been deleted.");
 
         foreach (var annotation in new[] { key, key2 })
@@ -381,6 +402,7 @@ public sealed class ConfigWriteTests : CliTest
     {
         var key = CliData.ResponsibilityKey();
 
+        await Step(1, "Run config set -x a=1 in the Reader project");
         (await Sform(InProject("story", "config", "set", key, "-x", "a=1")))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain($"No Contributor access to '{ProjectKey}'.")

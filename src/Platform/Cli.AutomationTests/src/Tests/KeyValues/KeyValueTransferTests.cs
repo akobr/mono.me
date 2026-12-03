@@ -38,14 +38,18 @@ public sealed class KeyValueTransferTests : CliTest
         }
 
         var prefix = $"{group}.";
+        await Step(1, "Run sform story kv export");
         await AssertDocumentAsync((await Sform(InProject("story", "kv", "export", "--prefix", prefix))).ShouldSucceed().JsonNode(), pairs);
+        await Step(2, "Run sform story kv export --format json");
         await AssertDocumentAsync((await Sform(InProject("story", "kv", "export", "--prefix", prefix, "--format", "json"))).ShouldSucceed().JsonNode(), pairs);
 
+        await Step(3, "Run sform story kv export -o kv.json");
         (await Sform(InProject("story", "kv", "export", "--prefix", prefix, "-o", "kv.json")))
             .ShouldSucceed()
             .ShouldContain("2 pair(s) written to kv.json.");
         await AssertDocumentAsync(JsonNode.Parse(await ReadFileAsync("kv.json")), pairs);
 
+        await Step(4, "Run sform story kv export --output out/kv.json");
         FileSystem.Directory.CreateDirectory(FileSystem.Path.Combine(WorkingDirectory, "out"));
         var output = FileSystem.Path.Combine("out", "kv.json");
         (await Sform(InProject("story", "kv", "export", "--prefix", prefix, "--output", output)))
@@ -77,6 +81,7 @@ public sealed class KeyValueTransferTests : CliTest
         }
 
         var prefix = $"{group}.";
+        await Step(1, "Run sform story kv export --format flat");
         var flat = (await Sform(InProject("story", "kv", "export", "--prefix", prefix, "--format", "flat"))).ShouldSucceed();
         var flatObject = flat.JsonNode().AsObject();
         await Assert.That(flatObject.ContainsKey("Items")).IsFalse();
@@ -86,9 +91,11 @@ public sealed class KeyValueTransferTests : CliTest
             await Assert.That(flatObject[key]?.GetValue<string>()).IsEqualTo(value);
         }
 
+        await Step(2, "Run sform story kv export --format env");
         var env = (await Sform(InProject("story", "kv", "export", "--prefix", prefix, "--format", "env"))).ShouldSucceed();
         await AssertEnvAsync(KeyValuesSupportB.EnvEntries(env.PlainStdOut), pairs);
 
+        await Step(3, "Run sform story kv export -o kv.env without --format");
         (await Sform(InProject("story", "kv", "export", "--prefix", prefix, "-o", "kv.env")))
             .ShouldSucceed()
             .ShouldContain("2 pair(s) written to kv.env.");
@@ -127,9 +134,11 @@ public sealed class KeyValueTransferTests : CliTest
         (await writer.Sform(new SformRunOptions { Secrets = [secret] }, InProject("story", "kv", "set", appSecret, secret, "--protection", "standard"))).ShouldSucceed();
         (await writer.Sform(InProject("story", "kv", "set", other, CliData.Value(), "--protection", "public"))).ShouldSucceed();
 
+        await Step(1, "Run sform story kv export --prefix");
         var app = KeyValuesSupportB.ItemsOf((await Sform(InProject("story", "kv", "export", "--prefix", $"{group}.app."))).ShouldSucceed().JsonNode());
         await Assert.That(app.Keys).IsEquivalentTo(new[] { appPublic, appSecret });
 
+        await Step(2, "Run sform story kv export --protection public --protection standard");
         var levels = KeyValuesSupportB.ItemsOf(
             (await Sform(InProject("story", "kv", "export", "--prefix", $"{group}.app.", "--protection", "public", "--protection", "standard"))).ShouldSucceed().JsonNode());
         await Assert.That(levels.Keys).IsEquivalentTo(new[] { appPublic, appSecret });
@@ -137,6 +146,7 @@ public sealed class KeyValueTransferTests : CliTest
         await Assert.That(levels[appSecret]["Protection"]?.GetValue<string>()).IsEqualTo("Standard");
         await Assert.That(levels[appSecret]["Value"]).IsNull();
 
+        await Step(3, "Run sform story kv export --protection hsm --protection byok --protection hyok");
         var none = (await Sform(InProject("story", "kv", "export", "--prefix", $"{group}.", "--protection", "hsm", "--protection", "byok", "--protection", "hyok")))
             .ShouldSucceed();
         await Assert.That(KeyValuesSupportB.ItemsOf(none.JsonNode()).Count).IsEqualTo(0);
@@ -166,17 +176,20 @@ public sealed class KeyValueTransferTests : CliTest
         (await Sform(InProject("story", "kv", "set", plain, plainValue, "--protection", "public"))).ShouldSucceed();
         (await Sform(new SformRunOptions { Secrets = [secret] }, InProject("story", "kv", "set", hidden, secret, "--secret"))).ShouldSucceed();
 
+        await Step(1, "Run sform story kv export");
         var withoutValues = (await Sform(InProject("story", "kv", "export", "--prefix", $"{group}."))).ShouldSucceed().ShouldNotContain(secret);
         var listed = KeyValuesSupportB.ItemsOf(withoutValues.JsonNode());
         await Assert.That(listed.Keys).IsEquivalentTo(new[] { plain, hidden });
         await Assert.That(listed[plain]["Value"]?.GetValue<string>()).IsEqualTo(plainValue);
         await Assert.That(listed[hidden]["Value"]).IsNull();
 
+        await Step(2, "Run sform story kv export --include-secrets");
         var withValues = KeyValuesSupportB.ItemsOf(
             (await Sform(InProject("story", "kv", "export", "--prefix", $"{group}.", "--include-secrets"))).ShouldSucceed().JsonNode());
         await Assert.That(withValues[hidden]["Value"]?.GetValue<string>()).IsEqualTo(secret);
         await Assert.That(withValues[plain]["Value"]?.GetValue<string>()).IsEqualTo(plainValue);
 
+        await Step(3, "Run sform story kv export as a Contributor");
         // As a Contributor: the role's project of Target:RoleProjects, else a Contributor of the target project, who reads
         // this test's group there (the secret listed without its value).
         string[]? roleProject = RoleProjectOf(Role.Contributor) is { } mapped ? ["-p", mapped.ProjectKey, "-v", mapped.View] : null;
@@ -198,6 +211,7 @@ public sealed class KeyValueTransferTests : CliTest
             await Assert.That(KeyValuesSupportB.ItemsOf(contributorExport.JsonNode()).ContainsKey(hidden)).IsTrue();
         }
 
+        await Step(4, "Run sform story kv export --include-secrets as a Contributor");
         (await AsContributor(["story", "kv", "export", "--include-secrets", .. scope]))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain("The caller has no rights to the secrets of the project.")
@@ -225,10 +239,12 @@ public sealed class KeyValueTransferTests : CliTest
         await WriteFileAsync("kv.json", KeyValuesSupportB.Document([.. first.Select(pair => (pair.Key, "Public", pair.Value))]));
         await WriteFileAsync("kv2.json", KeyValuesSupportB.Document([.. second.Select(pair => (pair.Key, "Public", pair.Value))]));
 
+        await Step(1, "Run sform story kv import kv.json -y");
         (await Sform(InProject("story", "kv", "import", "kv.json", "-y")))
             .ShouldSucceed()
             .ShouldContain("Plan: 2 create.")
             .ShouldContain("Imported: 2 create.");
+        await Step(2, "Run sform story kv import kv2.json --format json --yes");
         (await Sform(InProject("story", "kv", "import", "kv2.json", "--format", "json", "--yes")))
             .ShouldSucceed()
             .ShouldContain("Imported: 1 create.");
@@ -268,6 +284,7 @@ public sealed class KeyValueTransferTests : CliTest
         var hostValue = CliData.Value();
         var portValue = CliData.Value();
 
+        await Step(1, "Run sform story kv import --format flat with --secret and --protection standard");
         await WriteFileAsync("a.flat.json", new JsonObject { [token] = tokenValue, [host] = hostValue }.ToJsonString());
         (await Sform(new SformRunOptions { Secrets = [tokenValue] }, InProject("story", "kv", "import", "a.flat.json", "--format", "flat", "--secret", "*_TOKEN", "--protection", "standard", "-y")))
             .ShouldSucceed()
@@ -276,6 +293,7 @@ public sealed class KeyValueTransferTests : CliTest
         await AssertLevelAsync(token, "Standard");
         await AssertLevelAsync(host, "Public");
 
+        await Step(2, "Run sform story kv import --format env with --secret");
         var defaultLevel = (await Sform(InProject("story", "kv", "policy"))).ShouldSucceed().JsonNode()["DefaultSecretProtection"]?.GetValue<string>();
         await Assert.That(defaultLevel).IsNotNull();
         await WriteFileAsync(".env", $"{KeyValuesSupportB.EnvName(password)}={passwordValue}\n{KeyValuesSupportB.EnvName(port)}={portValue}\n");
@@ -313,6 +331,7 @@ public sealed class KeyValueTransferTests : CliTest
         (await Sform(InProject("story", "kv", "set", beta, CliData.Value(), "--protection", "public"))).ShouldSucceed();
         (await Sform(InProject("story", "kv", "set", gamma, gammaValue, "--protection", "public"))).ShouldSucceed();
 
+        await Step(1, "Run sform story kv import --mode replace --prefix");
         var alphaReplaced = CliData.Value();
         var deltaValue = CliData.Value();
         await WriteFileAsync("kv.json", KeyValuesSupportB.Document((alpha, "Public", alphaReplaced), (delta, "Public", deltaValue)));
@@ -326,6 +345,7 @@ public sealed class KeyValueTransferTests : CliTest
         await AssertValueAsync(delta, deltaValue);
         await AssertValueAsync(gamma, gammaValue);
 
+        await Step(2, "Run sform story kv import --mode merge --prefix");
         var alphaMerged = CliData.Value();
         await WriteFileAsync("kv.json", KeyValuesSupportB.Document((alpha, "Public", alphaMerged)));
         (await Sform(InProject("story", "kv", "import", "kv.json", "--mode", "merge", "--prefix", $"{group}.app.", "-y")))
@@ -353,12 +373,14 @@ public sealed class KeyValueTransferTests : CliTest
         var value = CliData.Value();
         await WriteFileAsync("kv.json", KeyValuesSupportB.Document((key, "Public", value)));
 
+        await Step(1, "Run sform story kv import --dry-run");
         (await Sform(InProject("story", "kv", "import", "kv.json", "--dry-run")))
             .ShouldSucceed()
             .ShouldContain("Plan: 1 create.")
             .ShouldNotContain("Imported:");
         (await Sform(InProject("story", "kv", "get", key))).ShouldExitWith(CliExit.WrongInput);
 
+        await Step(2, "Run sform story kv import in a terminal, answering No");
         await using (var declined = await StartSformInTerminal(InProject("story", "kv", "import", "kv.json")))
         {
             await declined.ExpectAsync("Apply the plan?");
@@ -371,6 +393,7 @@ public sealed class KeyValueTransferTests : CliTest
 
         (await Sform(InProject("story", "kv", "get", key))).ShouldExitWith(CliExit.WrongInput);
 
+        await Step(3, "Run sform story kv import in a terminal, answering Yes");
         await using (var confirmed = await StartSformInTerminal(InProject("story", "kv", "import", "kv.json")))
         {
             await confirmed.ExpectAsync("Apply the plan?");
@@ -383,6 +406,7 @@ public sealed class KeyValueTransferTests : CliTest
 
         await AssertValueAsync(key, value);
 
+        await Step(4, "Run sform story kv import again with nothing to change");
         (await Sform(InProject("story", "kv", "import", "kv.json")))
             .ShouldExitWith(CliExit.NoWorkNeeded)
             .ShouldContain("Nothing to change.")

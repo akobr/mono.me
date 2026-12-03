@@ -83,40 +83,50 @@ public sealed class SchemaContextTests : CliTest
             typesOfA[code] = (await Sform("story", "schema", "type", "versions", code, "-p", a, "-v", aView)).ShouldSucceed().VersionRows(SchemaChecks.VersionsHeader);
         }
 
+        // The case's steps go by layer: five commands of each layer (1-15), the definition (16), then the restores (17-19)
+        // and the deletes (20-22) of each layer, and the check of A and of the view default of B (23).
+        var layers = subjects.Select(subject => subject.Layer).Distinct().ToList();
         foreach (var layer in subjects.GroupBy(subject => subject.Layer))
         {
+            var first = 1 + (5 * layers.IndexOf(layer.Key));
+            await Step(first, $"Run sform story schema {layer.Key} set with --projectKey and --view or -v");
             foreach (var subject in layer)
             {
-                var set = (await Sform(subject.Command(b, view, "set", "-i", "s.json"))).ShouldSucceed().ShouldPrintSchema(schema, 1);
+                var set =(await Sform(subject.Command(b, view, "set", "-i", "s.json"))).ShouldSucceed().ShouldPrintSchema(schema, 1);
                 await Assert.That(set.JsonNode()["View"]?.GetValue<string>()).IsEqualTo(view);
             }
 
+            await Step(first + 1, $"Run sform story schema {layer.Key} get with --projectKey and --view or -v");
             foreach (var subject in layer)
             {
-                var get = (await Sform(subject.Command(b, view, "get"))).ShouldSucceed().ShouldPrintSchema(schema, 1);
+                var get =(await Sform(subject.Command(b, view, "get"))).ShouldSucceed().ShouldPrintSchema(schema, 1);
                 await Assert.That(get.JsonNode()["View"]?.GetValue<string>()).IsEqualTo(view);
             }
 
+            await Step(first + 2, $"Run sform story schema {layer.Key} edit -y with --projectKey and --view or -v");
             foreach (var subject in layer)
             {
-                var options = editor.With(EditorChange.Merge(new JsonObject { ["properties"] = new JsonObject { [subject.Added] = new JsonObject { ["type"] = "string" } } }));
+                var options =editor.With(EditorChange.Merge(new JsonObject { ["properties"] = new JsonObject { [subject.Added] = new JsonObject { ["type"] = "string" } } }));
                 var edit = (await Sform(options, subject.Command(b, view, "edit", "-y")))
                     .ShouldSucceed()
                     .ShouldContain($"Schema for {subject.Description} has been saved (version 2).");
                 SchemaChecks.ShouldEqualJson(edit, editor.ReadLog(options).Single().OriginalJson(), schema, "to the editor the document");
             }
 
+            await Step(first + 3, $"Run sform story schema {layer.Key} versions with --projectKey and --view or -v");
             foreach (var subject in layer)
             {
                 (await Sform(subject.Command(b, view, "versions"))).ShouldListVersions(2, 1);
             }
 
+            await Step(first + 4, $"Run sform story schema {layer.Key} diff with --projectKey and --view or -v");
             foreach (var subject in layer)
             {
                 (await Sform(subject.Command(b, view, "diff"))).ShouldShowJsonDiff(subject.Added);
             }
         }
 
+        await Step(16, "Run sform story schema definition with --projectKey and --view, then -v");
         foreach (var viewOption in new[] { "--view", "-v" })
         {
             var definition = (await Sform("story", "schema", "definition", unt1, "--projectKey", b, viewOption, view)).ShouldSucceed();
@@ -127,19 +137,34 @@ public sealed class SchemaContextTests : CliTest
             await Assert.That(combined["MergedContent"]?["properties"]?["ctx_descendant_unt"]).IsNotNull();
         }
 
+        string? narrated = null;
         foreach (var subject in subjects)
         {
+            if (subject.Layer != narrated)
+            {
+                narrated = subject.Layer;
+                await Step(17 + layers.IndexOf(subject.Layer), $"Run sform story schema {subject.Layer} restore --version 1 with --projectKey and --view or -v");
+            }
+
             string[] restore = subject.Force is null ? ["--version", "1"] : ["--version", "1", subject.Force];
             (await Sform(subject.Command(b, view, "restore", restore)))
                 .ShouldSucceed()
                 .ShouldContain($"Restored v1 of the schema for {subject.Description} as v3.");
         }
 
+        narrated = null;
         foreach (var subject in subjects)
         {
+            if (subject.Layer != narrated)
+            {
+                narrated = subject.Layer;
+                await Step(20 + layers.IndexOf(subject.Layer), $"Run sform story schema {subject.Layer} delete with --projectKey and --view or -v");
+            }
+
             (await Sform(subject.Command(b, view, "delete"))).ShouldSucceed().ShouldContain($"The schema for {subject.Description} has been deleted.");
         }
 
+        await Step(23, "Check the schemas of A and of the view default of B");
         foreach (var subject in subjects)
         {
             (await Sform(["story", "schema", subject.Layer, "versions", .. subject.Arguments, "-p", b, "-v", "default"])).ShouldListVersions();
