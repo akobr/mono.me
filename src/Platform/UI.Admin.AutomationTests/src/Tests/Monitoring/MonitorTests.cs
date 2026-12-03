@@ -23,6 +23,8 @@ public sealed partial class MonitorTests : PlatformTest
     [UserRole(Role.Admin)]
     public async Task Monitor_SwitchTabs_ShowsUsageAndAudit()
     {
+        await Step(1, "Open Monitor");
+
         // Read right before the navigation: near midnight UTC the page may already show the next day.
         var dates = UtcDates.Now();
 
@@ -31,12 +33,14 @@ public sealed partial class MonitorTests : PlatformTest
         await App.ExpectAtAsync(Routes.Monitor());
         await App.ExpectQueryAsync("tab", null);
 
+        await Step(2, "Look at the Usage tab");
         var usage = monitor.Usage;
         var (from, to) = await ExpectCurrentMonthAsync(usage, dates);
         await Expect(usage.TotalsHeading(from, to)).ToBeVisibleAsync();
         await Expect(usage.ChargesHeading).ToBeVisibleAsync();
         await Expect(usage.PerDayHeading).ToBeVisibleAsync();
 
+        await Step(3, "Click the tab \"Audit\"");
         await monitor.SelectAuditAsync();
         var audit = monitor.Audit;
         await Expect(audit.ViewFilter).ToBeVisibleAsync();
@@ -47,17 +51,21 @@ public sealed partial class MonitorTests : PlatformTest
         await Expect(audit.Table.Or(audit.NoEvents)).ToBeVisibleAsync();
         await Expect(audit.Counter).ToBeVisibleAsync();
 
+        await Step(4, "Type a key without events into \"Key filter\"");
+
         // A key without events in Key filter, so that the reload has a filter to clear.
         await audit.KeyFilter.FillAsync(PlatformData.KeyValueKey());
         await Expect(audit.NoEvents).ToBeVisibleAsync();
         await Expect(audit.Counter).ToHaveTextAsync(AuditTrail.CounterOf(0));
 
+        await Step(5, "Reload the page");
         await Page.ReloadAsync();
         await App.WaitForReadyAsync();
         await monitor.ExpectSelectedAsync(MonitorPage.AuditTabName);
         await Expect(audit.KeyFilter).ToBeVisibleAsync();
         await Expect(audit.KeyFilter).ToHaveValueAsync(string.Empty);
 
+        await Step(6, "Click the tab \"Usage\"");
         await monitor.SelectUsageAsync();
         await Expect(usage.ChargesHeading).ToBeVisibleAsync();
     }
@@ -71,6 +79,8 @@ public sealed partial class MonitorTests : PlatformTest
     public async Task Monitor_OpenAsReader_ShowsAdministratorsOnly()
     {
         var monitor = new MonitorPage(App, Routes);
+
+        await Step(1, "Open Monitor");
         await App.GotoAsync(Routes.Monitor());
         await App.WaitForReadyAsync();
         await Expect(monitor.AdministratorsOnly).ToBeVisibleAsync();
@@ -80,6 +90,7 @@ public sealed partial class MonitorTests : PlatformTest
         await Expect(monitor.Tabs).ToHaveCountAsync(0);
         await Expect(monitor.Usage.From).ToHaveCountAsync(0);
 
+        await Step(2, "Open the old link of Audit");
         await App.GotoAsync(Routes.OldProjectPage("audit"));
         await App.ExpectAtAsync(Routes.Monitor());
         await App.ExpectQueryAsync("tab", "audit");
@@ -104,12 +115,17 @@ public sealed partial class MonitorTests : PlatformTest
         var (from, to, before) = (UtcDates.Iso(first), UtcDates.Iso(last), UtcDates.Iso(first.AddDays(-1)));
 
         var monitor = new MonitorPage(App, Routes);
+
+        await Step(1, "Open Monitor");
         await monitor.OpenAsync();
         var usage = monitor.Usage;
         var (monthFrom, today) = await ExpectCurrentMonthAsync(usage, dates);
         await Expect(usage.TotalsHeading(monthFrom, today)).ToBeVisibleAsync();
 
+        await Step(2, "Fill \"From\" and \"To\" with the previous month");
         await usage.SetRangeAsync(from, to);
+
+        await Step(3, "Look at the totals card");
 
         // Branch on what the report shows, never on the target: the meters are not under the test's control.
         await Expect(usage.MeterLabels.First.Or(usage.NoUsage)).ToBeVisibleAsync();
@@ -124,6 +140,7 @@ public sealed partial class MonitorTests : PlatformTest
             }
         }
 
+        await Step(4, "Look at \"Per day\"");
         await Expect(usage.Chart.Or(usage.NoDays)).ToBeVisibleAsync();
         if (await usage.Chart.IsVisibleAsync())
         {
@@ -139,6 +156,7 @@ public sealed partial class MonitorTests : PlatformTest
             await Assert.That(lastDay).IsLessThanOrEqualTo(last);
         }
 
+        await Step(5, "Look at \"Estimated charges\"");
         await Expect(usage.ChargesTotal.Or(usage.NoPrices)).ToBeVisibleAsync();
         if (await usage.ChargesTotal.IsVisibleAsync())
         {
@@ -151,12 +169,14 @@ public sealed partial class MonitorTests : PlatformTest
             }
         }
 
+        await Step(6, "Fill \"To\" with the day before \"From\"");
         await usage.To.FillAsync(before);
         await Expect(usage.ErrorAlert).ToBeVisibleAsync();
         await Expect(usage.ErrorAlert).ToContainTextAsync(UsageReport.ReversedRangeMessage);
         await Expect(usage.RetryButton).ToBeVisibleAsync();
         await Expect(usage.AnyTotalsHeading).ToHaveCountAsync(0);
 
+        await Step(7, "Fill \"To\" with the last day of the month again");
         await usage.To.FillAsync(to);
         await Expect(usage.TotalsHeading(from, to)).ToBeVisibleAsync();
         await Expect(usage.ErrorAlert).ToHaveCountAsync(0);
@@ -172,6 +192,7 @@ public sealed partial class MonitorTests : PlatformTest
     {
         var monitor = new MonitorPage(App, Routes);
 
+        await Step(1, "Open the old link of Usage");
         await App.GotoAsync(Routes.OldProjectPage("usage"));
         await App.ExpectAtAsync(Routes.Monitor());
         await App.ExpectQueryAsync("tab", null);
@@ -179,12 +200,15 @@ public sealed partial class MonitorTests : PlatformTest
         await monitor.ExpectSelectedAsync(MonitorPage.UsageTabName);
         await Expect(monitor.Usage.ChargesHeading).ToBeVisibleAsync();
 
+        await Step(2, "Open the old link of Audit");
         await App.GotoAsync(Routes.OldProjectPage("audit"));
         await App.ExpectAtAsync(Routes.Monitor());
         await App.ExpectQueryAsync("tab", "audit");
         await App.WaitForReadyAsync();
         await monitor.ExpectSelectedAsync(MonitorPage.AuditTabName);
         await Expect(monitor.Audit.KeyFilter).ToBeVisibleAsync();
+
+        await Step(3, "Open Monitor with an unknown tab");
 
         // The page keeps an unknown tab in the query and shows Usage.
         await App.GotoAsync(Routes.Monitor("summary"));
