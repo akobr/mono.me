@@ -282,7 +282,7 @@ $published = Get-ChildItem -Path (Join-Path $run 'artifacts') -Filter 'recording
 $reviews = Get-ChildItem -Path (Join-Path $run 'artifacts') -Filter 'reviews.jsonl' -Recurse -ErrorAction SilentlyContinue |
     ForEach-Object { Get-Content $_.FullName } | ForEach-Object { $_ | ConvertFrom-Json }
 
-# A review's cell: "covered", "4/5 · 1 gap", or "checks only" when no reviewer judged the steps.
+# A review's cell: "covered", "3/5 backed · 2 gaps", or "not reviewed"; "(checks only)" when no model judged the steps.
 function Format-Review($review) {
     if (-not $review) { return '' }
     $counts = $review.counts
@@ -290,8 +290,8 @@ function Format-Review($review) {
     $gaps = [int] $counts.partial + [int] $counts.uncovered + [int] $counts.notNarrated
     $text = switch ($review.verdict) {
         'covered' { 'covered' }
-        'gaps' { "$backed/$($counts.steps) · $gaps gap$(if ($gaps -ne 1) { 's' })" }
-        default { "$backed/$($counts.steps)" }
+        'gaps' { "$backed/$($counts.steps) backed · $gaps gap$(if ($gaps -ne 1) { 's' })" }
+        default { 'not reviewed' }
     }
     if (-not $review.reviewer) { $text += ' (checks only)' }
     return $text
