@@ -81,6 +81,8 @@ on:
         required: false
       UITESTS_TESTINY_API_KEY:
         required: false
+      UITESTS_ANTHROPIC_API_KEY:
+        required: false
 
 # The runs share the CLI pool users (a user's sessions are not shared between two runs), so they share one group. One
 # run at a time; up to 100 wait, first in, first out. A running run is never cancelled.
@@ -190,6 +192,7 @@ jobs:
           CI_TESTINY_PROJECT_ID: ${{ vars.UITESTS_TESTINY_PROJECT_ID }}
           CI_TESTINY_TEST_PLAN_ID: ${{ vars.UITESTS_TESTINY_TEST_PLAN_ID }}
           CI_TESTINY_API_KEY: ${{ (inputs.report_testiny || inputs.record) && secrets.UITESTS_TESTINY_API_KEY || '' }}
+          CI_ANTHROPIC_API_KEY: ${{ inputs.record && secrets.UITESTS_ANTHROPIC_API_KEY || '' }}
         run: |
           results="$GITHUB_WORKSPACE/$RESULTS_DIR"
           mkdir -p "$results"
@@ -256,7 +259,8 @@ jobs:
             set_if UITESTS_Reporting__Testiny__ApiKey "$CI_TESTINY_API_KEY"
           fi
           # Recordings: each test's terminal (recording.cast and recording.webm, rendered in the installed Chromium), its
-          # timeline and captions, published to the Testiny cases of the tests that passed, as of this commit.
+          # timeline and captions, and its QA review (review.json, Claude's with UITESTS_ANTHROPIC_API_KEY, else the
+          # checks only), published to the Testiny cases of the tests that passed, as of this commit.
           if [ "$RECORD" = true ]; then
             profiles="$profiles,recording"
             export UITESTS_Recording__Publish=true
@@ -264,12 +268,13 @@ jobs:
             export UITESTS_Recording__Branch="$GITHUB_REF_NAME"
             set_if UITESTS_Reporting__Testiny__ProjectId "$CI_TESTINY_PROJECT_ID"
             set_if UITESTS_Reporting__Testiny__ApiKey "$CI_TESTINY_API_KEY"
+            set_if UITESTS_Recording__Review__Anthropic__ApiKey "$CI_ANTHROPIC_API_KEY"
           fi
           export UITESTS_PROFILE="$profiles"
 
           # The test process gets the secrets only as the UITESTS_* settings set above.
           unset CI_USER_0_PASSWORD CI_USER_1_PASSWORD CI_USER_2_PASSWORD CI_USER_3_PASSWORD CI_USER_4_PASSWORD CI_USER_5_PASSWORD \
-            CI_USER_6_PASSWORD CI_USER_7_PASSWORD CI_MACHINE_APIKEY_API_KEY CI_TESTINY_API_KEY
+            CI_USER_6_PASSWORD CI_USER_7_PASSWORD CI_MACHINE_APIKEY_API_KEY CI_TESTINY_API_KEY CI_ANTHROPIC_API_KEY
 
           arguments=(--report-trx --results-directory "$results")
           if [ -n "$FILTER" ]; then
@@ -320,10 +325,15 @@ jobs:
           fi
           if [ "$RECORD" = true ]; then
             published=$(find "$results/artifacts" -name recordings.jsonl -exec cat {} + 2>/dev/null | wc -l)
+            reviews=$(find "$results/artifacts" -name reviews.jsonl -exec cat {} + 2>/dev/null || true)
+            reviewed=$(grep -c '"verdict"' <<< "$reviews" || true)
+            covered=$(grep -c '"verdict":"covered"' <<< "$reviews" || true)
+            gaps=$(grep -c '"verdict":"gaps"' <<< "$reviews" || true)
             {
               echo
               echo '### Recordings'
               echo "Published to $published Testiny case(s), as of ${GITHUB_SHA::7}."
+              echo "QA reviews: $reviewed case(s), $covered covered, $gaps with gaps (the gaps are in each case's review in Testiny)."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$code"
@@ -333,7 +343,7 @@ jobs:
         if: (failure() || cancelled()) && inputs.record
         run: |
           if [ -d "$RESULTS_DIR" ]; then
-            find "$RESULTS_DIR" -type f \( -name 'recording.*' -o -name 'chapters.vtt' -o -name 'timeline.json' \) -delete
+            find "$RESULTS_DIR" -type f \( -name 'recording.*' -o -name 'chapters.vtt' -o -name 'timeline.json' -o -name 'review.json' -o -name 'reviews.jsonl' \) -delete
           fi
 
       # The artifacts are the results.jsonl, the TRX report and each test's sform-<n>.txt runs, which the runner wrote
