@@ -17,6 +17,9 @@ public interface IUiAutomationSetup
     // The reporters Reporting:Systems may select.
     IReadOnlyList<ITestRunReporterProvider> ReporterProviders => [];
 
+    // The reviewers of recordings Recording:Review may use (Recording:Review:<Name>), e.g. Claude's.
+    IReadOnlyList<IRecordingReviewerProvider> RecordingReviewerProviders => [];
+
     // Handed to the reporter providers; an empty provider when null.
     IServiceProvider? Services => null;
 
