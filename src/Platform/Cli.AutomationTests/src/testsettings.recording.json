@@ -10,7 +10,16 @@
   // docs/Platform/Cli.AutomationTests/automation-tests.md, "Record a test".
   "Recording": {
     "Enabled": true,
-    "ChapterCards": false
+    "ChapterCards": false,
+    // The QA review of each recording (review.json, published with it): the checks of each case step, and Claude's
+    // verdict with Recording:Review:Anthropic:ApiKey (user secrets, or UITESTS_Recording__Review__Anthropic__ApiKey);
+    // without the key the reviews have the checks only.
+    "Review": {
+      "Enabled": true,
+      "Anthropic": {
+        "Model": "claude-sonnet-5-5"
+      }
+    }
   },
   "Reporting": {
     "Testiny": {
