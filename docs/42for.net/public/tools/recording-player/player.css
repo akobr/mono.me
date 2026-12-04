@@ -325,7 +325,8 @@ a.chip:hover {
     top: 1rem;
   }
 
-  .steps {
+  .steps,
+  .review {
     max-height: calc(100vh - 6rem);
     overflow-y: auto;
   }
@@ -660,6 +661,105 @@ video::cue {
   padding: 0.6rem 0.75rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The QA review: verdicts per case and step, with the evidence, the gaps and the checks */
+.review {
+  padding-right: 0.25rem;
+}
+
+.review-by,
+.review-counts,
+.review-extra {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0 0 0.5rem;
+}
+
+.review-case h3 {
+  font-size: 1rem;
+  margin: 0.25rem 0;
+}
+
+.review-summary {
+  margin: 0 0 0.75rem;
+}
+
+.review-error {
+  color: var(--warn);
+  font-size: 0.85rem;
+  margin: 0 0 0.75rem;
+}
+
+.review-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.review-step {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 0.5rem;
+  padding: 0.4rem 0.6rem 0.5rem;
+}
+
+.review-step.covered,
+.review-step.no-expectation {
+  border-left-color: var(--pass);
+}
+
+.review-step.partial,
+.review-step.uncovered,
+.review-step.not-narrated {
+  border-left-color: var(--warn);
+}
+
+.verdict {
+  border-radius: 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.05rem 0.5rem;
+  white-space: nowrap;
+}
+
+.verdict.covered,
+.verdict.no-expectation {
+  background: var(--pass-soft);
+  color: var(--pass);
+}
+
+.verdict.gaps,
+.verdict.partial,
+.verdict.uncovered,
+.verdict.not-narrated {
+  background: var(--fail-soft);
+  color: var(--warn);
+}
+
+.verdict.unreviewed {
+  background: var(--bg-mute);
+  color: var(--muted);
+}
+
+.findings {
+  font-size: 0.9rem;
+  list-style: none;
+  margin: 0.25rem 0 0 1.7rem;
+  padding: 0;
+}
+
+.findings.evidence .mark {
+  color: var(--pass);
+}
+
+.findings.gaps .mark {
+  color: var(--warn);
+}
+
+.findings.checks {
+  color: var(--muted);
 }
 
 /* Open from Testiny, through the local helper */
