@@ -264,13 +264,16 @@ The tests use these helpers of `PlatformTest` besides the page objects: `CreateD
    - a clean working tree;
    - a pushed commit, because a published recording names its commit;
    - the Testiny key: `Reporting:Testiny:ApiKey` of the user secrets, or `UITESTS_Reporting__Testiny__ApiKey`.
+
+   The Claude key of the QA reviews is optional: `Recording:Review:Anthropic:ApiKey` of the user secrets, or `UITESTS_Recording__Review__Anthropic__ApiKey`. Without it the reviews have the checks only (a warning).
 2. **Selects the tests** (`RecordingSelector`). By default it takes:
    - the tests the work since the merge base with `origin/main` changed, committed or not;
    - the tests that use the name of a changed page-object member.
 
    `-Selection All`, `Cases -Cases 2,18` or `Area -Area Annotations` select from the source as it is. More than 25 tests need `-Force`.
 3. **Builds the tests for Linux.** In Playwright's node image it builds the admin UI's e2e mock build of the working tree and serves it. It records the tests in Playwright's .NET image, which shares that container's network, so the UI is on `127.0.0.1:4174`. Every recording therefore comes from the same Linux Chromium and fonts, on any machine. It uses the profile `mock,recording`, and `mock,mobile,recording` for the `[PhoneOnly]` tests. Every case runs on the mock.
-4. **Publishes and reports.** Each recording of a test that passed goes to its Testiny case. The script prints a Markdown table of the cases for the pull request's description, and exits non-zero when a selected test did not pass or a recording was not published.
+4. **Reviews.** Each recording of a test that passed gets its QA review, `review.json`: for every step of its case, whether the recording's verifications back what the step promises. The checks need no model (a step the test does not narrate, a step without a verification); Claude (`claude-sonnet-5-5`, the `recording` profile) judges the rest, with the verifications that back each step and the gaps. See "QA review" in `docs/Libraries/Testing/UI.Automation/readme.md`.
+5. **Publishes and reports.** Each recording of a test that passed goes to its Testiny case with its review. The script prints a Markdown table of the cases for the pull request's description: the outcome, the published set and the review (`covered`, `3/5 backed · 2 gaps`, `not reviewed`; `(checks only)` without Claude), then the **Gaps of the QA reviews**, one line per gap (`TC-112 step 4 (partial): Nothing checks that the URL has q=type:exe has:config.`). It exits non-zero when a selected test did not pass or a recording was not published; a gap does not fail it.
 
 Its run folder is `.recordings/<time>/`, ignored by git: the selection, the artifacts with the videos, the results and `report.md`. It needs Docker.
 
@@ -287,16 +290,16 @@ pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Selection C
 1. Narrate the test (see "Narrate a test").
 2. Commit and push after the last change to the tests.
 3. Run the script.
-4. Put its table in the pull request's description.
+4. Put its table and the gaps in the pull request's description. A gap is a finding for QA, not a failure: close it with a verification when the case's promise matters, or leave it with a word in the description.
 
 The check `Platform.UI.Admin.Recordings-check` warns on a pull request about a changed test whose newest recording on its case is of an older source, or that has none.
 
-**The full refresh.** After a visual change of the UI that no test change triggered, run the pipeline `Platform.UI.Admin.Recordings` by hand from `main` with `selection` `all` (about 0.4 GB for all the cases; Testiny keeps the older sets).
+**The full refresh.** After a visual change of the UI that no test change triggered, run the pipeline `Platform.UI.Admin.Recordings` by hand from `main` with `selection` `all` (about 0.4 GB for all the cases; Testiny keeps the older sets). With the secret `UITESTS_ANTHROPIC_API_KEY` of the environment `ui-admin-automation`, each recording gets Claude's review (about $0.02–0.05 per test with Claude Sonnet 5.5, so $5–12 for all the cases); without it, the checks only.
 
 **Watching.**
 
-- **In Testiny:** the case's attachments: the video, `.vtt`, `.chapters.vtt`, `.srt` and `.timeline.json` of each set. The newest set is the reference.
-- **In the recording player:** download the `.webm`, `.vtt` and `.timeline.json` of one set and drop them on [42for.net/tools/recording-player](https://42for.net/tools/recording-player/). It plays the video with its captions next to the case's steps, each with its expected result and the verifications the test made, and follows the video. The files stay in the browser. It also opens a local run: drop the run's artifacts folder (`.recordings/<time>/artifacts`) and choose a test.
+- **In Testiny:** the case's attachments: the video, `.vtt`, `.chapters.vtt`, `.srt`, `.timeline.json` and `.review.json` of each set. The newest set is the reference.
+- **In the recording player:** download the `.webm`, `.vtt`, `.timeline.json` and `.review.json` of one set and drop them on [42for.net/tools/recording-player](https://42for.net/tools/recording-player/). It plays the video with its captions next to the case's steps, each with its expected result and the verifications the test made, and follows the video. Its **Review** tab shows the QA review: each step's verdict, the evidence and the gaps. The files stay in the browser. It also opens a local run: drop the run's artifacts folder (`.recordings/<time>/artifacts`) and choose a test.
 - **In the recording player, straight from Testiny:** run `npm run player` in `docs/42for.net` and open `http://localhost:4180/tools/recording-player/`. Its panel "Open from Testiny" finds a case (`TC-181` or words of its title), lists its recordings and opens one without a download by hand. The helper reads Testiny with the key of `TESTINY_API_KEY` or of the user secrets (`Reporting:Testiny:ApiKey`) of this project; the page never sees the key.
 - **On a desktop:** download the video and the `.srt` (or `.vtt`) of one set into one folder. VLC and mpv load the captions by the shared base name.
 
