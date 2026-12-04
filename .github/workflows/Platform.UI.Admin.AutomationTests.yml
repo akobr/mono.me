@@ -2,13 +2,14 @@ name: Platform.UI.Admin.AutomationTests
 run-name: Admin UI automation (${{ inputs.use_mock_ui && 'mock UI' || inputs.target_url || 'environment target' }}${{ inputs.profile && format(', {0}', inputs.profile) || '' }})
 
 # The TUnit + Playwright suite of src/Platform/UI.Admin.AutomationTests against a deployed admin UI (target_url, or the
-# environment ui-admin-automation), or against the admin UI's mock build served in the job (use_mock_ui), which needs
-# no secret and runs on any branch. Run by hand or called by another workflow; it has no push or pull request trigger
+# environment prod.42.Platform.UI.Admin.AutomationTests), or against the admin UI's mock build served in the job
+# (use_mock_ui), which needs no secret and runs on any branch; with report_testiny a mock run takes the Testiny key of the
+# environment mock.42.Platform.UI.Admin.AutomationTests. Run by hand or called by another workflow; it has no push or pull request trigger
 # (gating pull requests on the Elementary set is a follow-up). Spec: docs/Platform/UI.Admin.AutomationTests/specs/
 # 2026-10-31 UI Automation Testing Project.md, section 9; usage: docs/Platform/UI.Admin.AutomationTests/
-# automation-tests.md. Restrict the environment ui-admin-automation (Settings > Environments > Deployment branches and
-# tags) to main: its secrets are the pool users' passwords and the BrowserStack and Testiny keys, and a workflow run of
-# another branch could otherwise read them.
+# automation-tests.md. Restrict both environments (Settings > Environments > Deployment branches and tags) to main: the
+# prod one holds the pool users' passwords and the BrowserStack and Testiny keys, the mock one a Testiny key that may
+# write, and a workflow run of another branch could otherwise read them.
 on:
   workflow_dispatch:
     inputs:
@@ -59,7 +60,7 @@ on:
         required: false
         type: boolean
         default: false
-    # A secret of the environment ui-admin-automation wins over the one a caller passes.
+    # A secret of the environment (prod.42 or mock.42.Platform.UI.Admin.AutomationTests) wins over the one a caller passes.
     secrets:
       UITESTS_USER_0_PASSWORD:
         required: false
@@ -118,7 +119,7 @@ jobs:
     timeout-minutes: 60
     # The variables and secrets of a deployed target and of Testiny; a mock run without reporting needs none, so it gets
     # no environment (and none of its protection rules).
-    environment: ${{ (!inputs.use_mock_ui || inputs.report_testiny) && 'ui-admin-automation' || '' }}
+    environment: ${{ (!inputs.use_mock_ui && 'prod.42.Platform.UI.Admin.AutomationTests') || (inputs.report_testiny && 'mock.42.Platform.UI.Admin.AutomationTests') || '' }}
     # Playwright's .NET image of the pinned version: its browsers are the ones the client expects, and its .NET SDK
     # (10.0.4xx) satisfies global.json. As the runner's user (1001, Playwright's own CI setup): the image's default user
     # is root, and Firefox refuses to start as root with HOME (/github/home) owned by another user. The workspace, the
@@ -154,7 +155,7 @@ jobs:
               ;;
           esac
           if [ "$USE_MOCK_UI" != true ] && [ -z "$TARGET_URL" ] && [ -z "$CI_TARGET_BASE_URL" ]; then
-            echo "::error::No target: set the target_url input or the variable UITESTS_TARGET_BASE_URL of the environment ui-admin-automation, or run with use_mock_ui."
+            echo "::error::No target: set the target_url input or the variable UITESTS_TARGET_BASE_URL of the environment prod.42.Platform.UI.Admin.AutomationTests, or run with use_mock_ui."
             exit 1
           fi
 
