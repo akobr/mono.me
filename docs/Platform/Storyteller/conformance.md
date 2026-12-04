@@ -308,7 +308,7 @@ A change of the catalog also changes the SDK's generated module: run `npm run ge
    - the npm package `@42for.net/2splatform.sdk`.
 3. **Publish.** The publish jobs push exactly those files.
 
-Without the input `publish`, the run is a dry run that uploads the packages as an artifact. Publishing runs from `main` only, and it refuses an npm version that is already published. The registry secrets `NUGET_API_KEY` and `NPM_TOKEN` belong to the environment `storyteller-sdk`, which only the publish jobs use. The owner creates that environment, its secrets and its required reviewers.
+Without the input `publish`, the run is a dry run that uploads the packages as an artifact. Publishing runs from `main` only, and it refuses an npm version that is already published. The registry secrets `NUGET_API_KEY` and `NPM_TOKEN` belong to the environment `prod.42.Platform.Storyteller.Sdk`, which only the publish jobs use. The owner creates that environment, its secrets and its required reviewers.
 
 `prepublishOnly` of the TypeScript SDK type-checks and tests before the build. That is a local safeguard; the workflow is the gate.
 
