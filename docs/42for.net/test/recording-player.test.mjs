@@ -4,13 +4,16 @@ import { describe, it } from 'node:test'
 import {
   chaptersOf,
   classify,
+  countsText,
   detailsOf,
   formatTime,
   groupFiles,
   humanize,
   linksOf,
   parseVtt,
+  readReview,
   readTimeline,
+  reviewOf,
   rowAt,
   srtToVtt,
   stepsOf,
@@ -182,5 +185,67 @@ describe('text', () => {
     assert.equal(formatTime(723000), '12:03')
     assert.equal(formatTime(3723000), '1:02:03')
     assert.equal(formatTime(-5), '0:00')
+  })
+})
+
+describe('the QA review', () => {
+  const review = {
+    schema: '42.ui-automation.review.v1',
+    reviewer: { name: 'Anthropic', model: 'claude-sonnet-5-5', inputTokens: 3900 },
+    cases: [
+      {
+        system: 'testiny',
+        id: '112',
+        title: 'Filters build the query',
+        verdict: 'gaps',
+        summary: ' Step 2 never checks the URL. ',
+        counts: { steps: 3, covered: 1, partial: 1, uncovered: 0, notNarrated: 1, noExpectation: 0, unreviewed: 0 },
+        steps: [
+          { number: 1, action: 'Click "Filters"', expected: 'The sheet opens', narrated: true, verdict: 'covered', evidence: ['dialog "Filters" is visible'], gaps: [], checks: [] },
+          { number: 2, action: 'Pick a type', expected: 'The URL gets q=type:sbt', narrated: true, verdict: 'partial', evidence: [], gaps: ['Nothing checks the URL', 7, ''], checks: [] },
+          { number: 3, action: 'Apply', narrated: false, verdict: '<img src=x>', evidence: [], gaps: [], checks: ['The test does not narrate this step.'] },
+          { action: 'no number' },
+        ],
+        extraSteps: [{ caseStep: null, title: 'Clean up' }],
+      },
+    ],
+  }
+
+  it('reads a review and refuses other JSON', () => {
+    assert.equal(readReview(JSON.stringify(review)).cases.length, 1)
+    assert.throws(() => readReview('{'), /not JSON/)
+    assert.throws(() => readReview(JSON.stringify({ schema: '42.ui-automation.timeline.v1' })), /QA review/)
+  })
+
+  it('gives the rows of the Review tab, with known verdicts only', () => {
+    const view = reviewOf(review)
+
+    assert.deepEqual(view.reviewer, { name: 'Anthropic', model: 'claude-sonnet-5-5' })
+    assert.equal(view.error, null)
+    const [item] = view.cases
+    assert.equal(item.verdict, 'gaps')
+    assert.equal(item.summary, 'Step 2 never checks the URL.')
+    assert.deepEqual(item.steps.map(step => step.verdict), ['covered', 'partial', 'unreviewed'])
+    assert.deepEqual(item.steps[1].gaps, ['Nothing checks the URL'])
+    assert.equal(item.steps[2].expected, null)
+    assert.equal(item.steps[2].narrated, false)
+    assert.deepEqual(item.extraSteps, ['Clean up'])
+    assert.equal(countsText(item.counts), '1 of 3 steps backed · 2 gaps')
+  })
+
+  it('says why a review has the checks only', () => {
+    const view = reviewOf({ schema: '42.ui-automation.review.v1', error: 'No reviewer: configure Recording:Review:Anthropic.', cases: [{ id: 2, verdict: 'odd', counts: { steps: 1, unreviewed: 1 }, steps: [] }] })
+
+    assert.equal(view.reviewer, null)
+    assert.equal(view.error, 'No reviewer: configure Recording:Review:Anthropic.')
+    assert.equal(view.cases[0].verdict, 'unreviewed')
+    assert.equal(view.cases[0].id, '2')
+    assert.equal(countsText(view.cases[0].counts), '0 of 1 step backed · 1 not reviewed')
+  })
+
+  it('is part of a set, published or in the artifacts', () => {
+    assert.deepEqual(classify('case-112-20261204-3e00be6.review.json'), { kind: 'review', base: 'case-112-20261204-3e00be6' })
+    assert.deepEqual(classify('review.json', 'Tests/Filter'), { kind: 'review', base: 'Tests/Filter/recording' })
+    assert.equal(classify('case-112-20261204-3e00be6.timeline.json').kind, 'timeline')
   })
 })

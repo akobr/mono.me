@@ -1,8 +1,11 @@
 // The recording player's page: takes the files of a recording set from a file picker or a drop (files or folders),
-// plays the video with its captions, lists the steps with their expected results and verifications, and follows the
-// video. Everything stays in the browser: files become blob: URLs, and the page's CSP allows no connection.
+// plays the video with its captions, lists the steps with their expected results and verifications, shows the QA
+// review of the recording, and follows the video. Everything stays in the browser: files become blob: URLs, and the page's CSP allows no connection.
 import {
+  CaseVerdicts,
+  StepVerdicts,
   chaptersOf,
+  countsText,
   detailsOf,
   formatTime,
   groupFiles,
@@ -10,7 +13,9 @@ import {
   linksOf,
   parseVtt,
   partsOf,
+  readReview,
   readTimeline,
+  reviewOf,
   rowAt,
   srtToVtt,
   stepsOf,
@@ -103,9 +108,9 @@ function reset() {
   playhead = null
 }
 
-// The side panel: the steps, or the log of a terminal recording.
+// The side panel: the steps, the QA review, or the log of a terminal recording.
 function showTab(name) {
-  for (const tab of ['steps', 'log']) {
+  for (const tab of ['steps', 'review', 'log']) {
     byId(tab).hidden = tab !== name
     byId(`tab-${tab}`).setAttribute('aria-selected', String(tab === name))
   }
@@ -175,8 +180,21 @@ async function load(set) {
     }
   }
 
+  let review = null
+  if (set.review) {
+    try {
+      review = reviewOf(readReview(await read(set.review)))
+    } catch (error) {
+      if (error instanceof Overtaken) {
+        return
+      }
+
+      notices.push(`${set.review.name}: ${error.message}`)
+    }
+  }
+
   try {
-    await present(set, timeline, notices, read)
+    await present(set, timeline, review, notices, read)
   } catch (error) {
     if (!(error instanceof Overtaken)) {
       throw error
@@ -184,7 +202,7 @@ async function load(set) {
   }
 }
 
-async function present(set, timeline, notices, read) {
+async function present(set, timeline, review, notices, read) {
   if (timeline) {
     rows = stepsOf(timeline)
     durationMs = Number(timeline.video?.durationMs) || 0
@@ -228,6 +246,8 @@ async function present(set, timeline, notices, read) {
   renderSteps(Boolean(timeline))
   renderStrip()
   renderDetails(timeline)
+  renderReview(review)
+  byId('tab-review').hidden = !review
   byId('log').textContent = set.log ? await read(set.log) : ''
   byId('tab-log').hidden = !set.log
   showTab('steps')
@@ -317,6 +337,56 @@ function renderSteps(withTimeline) {
       actions > 0 ? element('p', { class: 'action-count' }, `${actions} action${actions === 1 ? '' : 's'}`) : null)
   }))
   list.classList.toggle('with-actions', byId('actions').checked)
+}
+
+// The QA review: per case its verdict, counts and summary, then each step with its verdict, what it promises, the
+// verifications that back it, the gaps and the checks. A step's head seeks the video to that step. The reviewer's words
+// are data: they go in as text only.
+function renderReview(review) {
+  const panel = byId('review')
+  if (!review) {
+    panel.replaceChildren()
+    return
+  }
+
+  const by = review.reviewer
+    ? element('p', { class: 'review-by' }, `Reviewed by ${review.reviewer.model}. A model's review: read it as a pointer, not a verdict.`)
+    : element('p', { class: 'review-by' }, `Checks only, no model reviewed the steps${review.error ? `: ${review.error}` : '.'}`)
+
+  const cases = review.cases.map(item => element('section', { class: 'review-case' },
+    element('h3', {},
+      element('span', { class: `verdict case ${item.verdict}` }, CaseVerdicts[item.verdict]),
+      ' ',
+      review.cases.length > 1 || item.title ? `TC-${item.id}${item.title ? ` · ${item.title}` : ''}` : ''),
+    element('p', { class: 'review-counts' }, countsText(item.counts)),
+    item.summary ? element('p', { class: 'review-summary' }, item.summary) : null,
+    item.error ? element('p', { class: 'review-error' }, item.error) : null,
+    element('ol', { class: 'review-steps' }, item.steps.map(step => element('li', { class: `review-step ${step.verdict}` },
+      element('button', { type: 'button', class: 'head', 'aria-label': `Step ${step.number}: ${StepVerdicts[step.verdict]}`, onclick: () => seekStep(step.number) },
+        element('span', { class: 'number' }, step.number),
+        element('span', { class: 'name' }, step.action),
+        element('span', { class: `verdict ${step.verdict}` }, StepVerdicts[step.verdict])),
+      step.expected ? element('p', { class: 'expected' }, element('span', { class: 'label' }, 'Expected'), ' ', step.expected) : null,
+      findings('evidence', '✔', step.evidence),
+      findings('gaps', '⚠', step.gaps),
+      findings('checks', '·', step.checks)))),
+    item.extraSteps.length > 0 ? element('p', { class: 'review-extra' }, `Test steps of no case step: ${item.extraSteps.join(', ')}.`) : null))
+
+  panel.replaceChildren(by, ...cases)
+}
+
+function findings(kind, mark, items) {
+  return items.length === 0
+    ? null
+    : element('ul', { class: `findings ${kind}` }, items.map(item => element('li', {}, element('span', { class: 'mark', 'aria-hidden': 'true' }, mark), ' ', item)))
+}
+
+// The first row of the case step, as the steps list has it.
+function seekStep(number) {
+  const row = rows.find(item => item.number === number)
+  if (row) {
+    seek(row.startMs)
+  }
 }
 
 function totalMs() {
@@ -535,6 +605,7 @@ window.addEventListener('drop', async event => {
 })
 
 byId('tab-steps').addEventListener('click', () => showTab('steps'))
+byId('tab-review').addEventListener('click', () => showTab('review'))
 byId('tab-log').addEventListener('click', () => showTab('log'))
 byId('choose').addEventListener('click', () => picker.click())
 byId('open').addEventListener('click', () => picker.click())
@@ -631,8 +702,11 @@ async function openSet(set) {
   }
 }
 
+// Only where the helper serves the page: it lets the page connect to itself (connect-src 'self'); any other server
+// keeps connect-src 'none', so the page does not try (and log a refused connection).
 async function startTestiny() {
-  if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
+  const policy = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') ?? ''
+  if (!['localhost', '127.0.0.1'].includes(location.hostname) || !policy.includes("connect-src 'self'")) {
     return
   }
 
