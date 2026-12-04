@@ -3,6 +3,7 @@ using _42.Platform.UI.Admin.AutomationTests;
 using _42.Platform.UI.Admin.AutomationTests.Access;
 using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Reporting.Testiny;
+using _42.Testing.UI.Automation.Review.Anthropic;
 using _42.Testing.UI.Automation.Runtime;
 using _42.Testing.UI.Automation.Runtime.Access;
 using _42.Testing.UI.Automation.Runtime.Settings;
@@ -28,6 +29,9 @@ public sealed partial class PlatformAutomationSetup : IUiAutomationSetup
     public IReadOnlyList<ISignInFlow> SignInFlows { get; } = [new AuthKitSignIn()];
 
     public IReadOnlyList<ITestRunReporterProvider> ReporterProviders { get; } = [TestinyReporterProvider.Instance];
+
+    // The QA review of the recordings (Recording:Review, the recording profile): Claude, with Recording:Review:Anthropic:ApiKey.
+    public IReadOnlyList<IRecordingReviewerProvider> RecordingReviewerProviders { get; } = [new AnthropicRecordingReviewerProvider()];
 
     public void Validate(UiAutomationSettings settings, ICollection<string> errors)
     {

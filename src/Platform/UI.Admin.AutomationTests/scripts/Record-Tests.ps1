@@ -19,9 +19,12 @@
        Chromium and fonts as CI): the profile mock,recording, plus mobile for the [PhoneOnly] tests. The UI is built
        from the working tree, and the tests' container shares its network, so the UI is on 127.0.0.1:4174, where its
        service worker (MSW) runs.
-    5. Each recording of a test that passed goes to its Testiny case (Recording:Publish), and the script prints a Markdown
-       list of the cases for the pull request's description. It exits non-zero when a selected test did not pass or a
-       recording was not published.
+    5. Each recording of a test that passed gets its QA review (review.json): the checks of each case step, and Claude's
+       verdict with the evidence and the gaps when the key is at hand (UITESTS_Recording__Review__Anthropic__ApiKey, or
+       Recording:Review:Anthropic:ApiKey of the project's user secrets; without it the reviews have the checks only).
+    6. Each recording of a test that passed goes to its Testiny case with its review (Recording:Publish), and the script
+       prints a Markdown table of the cases, with each review's verdict, and the gaps the reviews found, for the pull
+       request's description. It exits non-zero when a selected test did not pass or a recording was not published.
 
     -Preview records without publishing (uncommitted work allowed). -NoContainer runs on this machine against a mock UI
     on 127.0.0.1:4174 (npm run build:e2e and vite preview, or the CI job's): a preview only, never published.
@@ -119,6 +122,18 @@ if (-not $env:UITESTS_Reporting__Testiny__ApiKey) {
     }
 }
 
+# The Claude key of the QA reviews: optional; without it the reviews have the checks only.
+if (-not $env:UITESTS_Recording__Review__Anthropic__ApiKey) {
+    $prefix = 'Recording:Review:Anthropic:ApiKey = '
+    $line = dotnet user-secrets list --project $project 2>$null | Where-Object { $_.StartsWith($prefix) }
+    if ($line) {
+        $env:UITESTS_Recording__Review__Anthropic__ApiKey = $line.Substring($prefix.Length).Trim()
+    }
+    else {
+        Write-Warning 'No Claude API key (Recording:Review:Anthropic:ApiKey): the QA reviews have the checks only.'
+    }
+}
+
 New-Item -ItemType Directory -Force -Path $run | Out-Null
 
 # 2. Selection, from the sources of the working tree (the explicit test needs no target)
@@ -165,6 +180,9 @@ $settings = @{
     UITESTS_Recording__Branch        = $branch
     UITESTS_Recording__PullRequest   = $PullRequest
     UITESTS_Reporting__Testiny__ApiKey = $env:UITESTS_Reporting__Testiny__ApiKey
+}
+if ($env:UITESTS_Recording__Review__Anthropic__ApiKey) {
+    $settings['UITESTS_Recording__Review__Anthropic__ApiKey'] = $env:UITESTS_Recording__Review__Anthropic__ApiKey
 }
 
 $failed = $false
@@ -256,13 +274,31 @@ finally {
     }
 }
 
-# 5. The report: the published cases, and what did not pass or was not published
+# 6. The report: the published cases with their reviews, what did not pass or was not published, and the gaps
 $results = Get-ChildItem -Path (Join-Path $run 'artifacts') -Filter 'results.jsonl' -Recurse -ErrorAction SilentlyContinue |
     ForEach-Object { Get-Content $_.FullName } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.kind -eq 'result' }
 $published = Get-ChildItem -Path (Join-Path $run 'artifacts') -Filter 'recordings.jsonl' -Recurse -ErrorAction SilentlyContinue |
     ForEach-Object { Get-Content $_.FullName } | ForEach-Object { $_ | ConvertFrom-Json }
+$reviews = Get-ChildItem -Path (Join-Path $run 'artifacts') -Filter 'reviews.jsonl' -Recurse -ErrorAction SilentlyContinue |
+    ForEach-Object { Get-Content $_.FullName } | ForEach-Object { $_ | ConvertFrom-Json }
 
-$lines = @('| Test | Case | Outcome | Recording |', '|---|---|---|---|')
+# A review's cell: "covered", "4/5 · 1 gap", or "checks only" when no reviewer judged the steps.
+function Format-Review($review) {
+    if (-not $review) { return '' }
+    $counts = $review.counts
+    $backed = [int] $counts.covered + [int] $counts.noExpectation
+    $gaps = [int] $counts.partial + [int] $counts.uncovered + [int] $counts.notNarrated
+    $text = switch ($review.verdict) {
+        'covered' { 'covered' }
+        'gaps' { "$backed/$($counts.steps) · $gaps gap$(if ($gaps -ne 1) { 's' })" }
+        default { "$backed/$($counts.steps)" }
+    }
+    if (-not $review.reviewer) { $text += ' (checks only)' }
+    return $text
+}
+
+$gapLines = @()
+$lines = @('| Test | Case | Outcome | Recording | Review |', '|---|---|---|---|---|')
 foreach ($test in $selected) {
     $method = $test.test.Split('.')[-1]
     $result = $results | Where-Object { $_.result.test.methodName -eq $method -and $_.result.outcome -ne 'Skipped' } | Select-Object -Last 1
@@ -271,8 +307,19 @@ foreach ($test in $selected) {
         $set = $published | Where-Object { $_.test -eq $test.test -and $_.case -eq $case } | Select-Object -Last 1
         $recording = if ($set) { "$($set.title)$(if ($set.alreadyPublished) { ' (there already)' })" } elseif ($publish) { 'not published' } else { 'preview' }
         if ($outcome -ne 'Passed' -or ($publish -and -not $set)) { $failed = $true }
-        $lines += "| ``$($test.test)`` | TC-$case | $outcome | $recording |"
+        $review = $reviews | Where-Object { $_.test -eq $test.test -and $_.case -eq $case } | Select-Object -Last 1
+        $lines += "| ``$($test.test)`` | TC-$case | $outcome | $recording | $(Format-Review $review) |"
+        foreach ($gap in @($review.gaps)) {
+            if (-not $gap) { continue }
+            foreach ($text in @($gap.gaps)) {
+                $gapLines += "- TC-$case step $($gap.step) ($($gap.verdict)): $text"
+            }
+        }
     }
+}
+
+if ($gapLines.Count -gt 0) {
+    $lines += @('', '**Gaps of the QA reviews**', '') + $gapLines
 }
 
 $report = $lines -join "`n"
