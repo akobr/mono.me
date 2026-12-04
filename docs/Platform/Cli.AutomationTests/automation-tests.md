@@ -474,7 +474,7 @@ The recording is in the test's artifacts folder. With `Reporting:Testiny:ApiKey`
 RECORDING_DEMO_OUTPUT=.recordings/cli-demo dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/*/*/TerminalRecordingDemo/*"
 ```
 
-**Publishing** runs in CI, where the target and the pool's passwords are. The pipeline `Platform.Cli.Recordings` runs by hand: an empty filter records every test, or a filter picks some. It calls `Platform.Cli.AutomationTests` with `record`, which adds the `recording` profile and publishes each recording of a passing test, with its review, to its case, named by its commit. Claude reviews with the secret `UITESTS_ANTHROPIC_API_KEY` of the environment `cli-automation` (given to the `Run` step only; about $0.02–0.05 per test with Claude Sonnet 5.5); without it the reviews have the checks only. The job summary counts the published cases and the reviews with gaps. A failed run's artifact has no recordings and no reviews.
+**Publishing** runs in CI, where the target and the pool's passwords are. The pipeline `Platform.Cli.Recordings` runs by hand: an empty filter records every test, or a filter picks some. It calls `Platform.Cli.AutomationTests` with `record`, which adds the `recording` profile and publishes each recording of a passing test, with its review, to its case, named by its commit. Claude reviews with the secret `UITESTS_ANTHROPIC_API_KEY` of the environment `prod.42.Platform.Cli.AutomationTests` (given to the `Run` step only; about $0.02–0.05 per test with Claude Sonnet 5.5); without it the reviews have the checks only. The job summary counts the published cases and the reviews with gaps. A failed run's artifact has no recordings and no reviews.
 
 ## The Elementary set
 
@@ -629,7 +629,7 @@ Project **`2SC`** (id 2), created by hand in the Testiny app. Its cases were cre
 
 The steps: check the inputs, check out the whole history (the versioning needs it), set up the SDK, build Release (sform and the fake editor too), install Playwright's **Chromium only** (`playwright.ps1 install --with-deps chromium`, for the device page; the terminal cases use util-linux `script` of the image), and run `dotnet run -c Release --no-build -- --treenode-filter <filter> --report-trx --results-directory TestResults/cli-automation` with its log in `run.log`.
 
-The target and its secrets come from the **`cli-automation` environment** (restrict it to `main`: its secrets are the pool's passwords, the machine key and the Testiny key). A variable that is empty or unset keeps the committed value:
+The target and its secrets come from the **`prod.42.Platform.Cli.AutomationTests` environment** (restrict it to `main`: its secrets are the pool's passwords, the machine key and the Testiny key). A variable that is empty or unset keeps the committed value:
 
 | Environment | Setting |
 |---|---|

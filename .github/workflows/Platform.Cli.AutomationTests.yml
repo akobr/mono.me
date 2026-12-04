@@ -2,11 +2,11 @@ name: Platform.Cli.AutomationTests
 run-name: CLI automation (${{ inputs.target_url || 'environment target' }}${{ inputs.profile && format(', {0}', inputs.profile) || '' }})
 
 # The TUnit suite of src/Platform/Cli.AutomationTests: the source build of sform, run out of process against a deployed
-# Storyteller API (target_url, or the environment cli-automation). Users sign in through the AuthKit device code, which
+# Storyteller API (target_url, or the environment prod.42.Platform.Cli.AutomationTests). Users sign in through the AuthKit device code, which
 # a local headless Chromium approves; machines through their STORYTELLER_* credentials. Run by hand or called by another
 # workflow; it has no push or pull request trigger (gating pull requests on the Elementary set is a follow-up). Spec:
 # docs/Platform/Cli.AutomationTests/specs/2026-11-08 CLI Automation Testing Project.md, section 5; usage:
-# docs/Platform/Cli.AutomationTests/automation-tests.md. Restrict the environment cli-automation (Settings >
+# docs/Platform/Cli.AutomationTests/automation-tests.md. Restrict the environment prod.42.Platform.Cli.AutomationTests (Settings >
 # Environments > Deployment branches and tags) to main: its secrets are the CLI pool users' passwords, the machine keys
 # and the Testiny key, and a workflow run of another branch could otherwise read them.
 on:
@@ -59,7 +59,7 @@ on:
         required: false
         type: boolean
         default: false
-    # A secret of the environment cli-automation wins over the one a caller passes.
+    # A secret of the environment prod.42.Platform.Cli.AutomationTests wins over the one a caller passes.
     secrets:
       UITESTS_USER_0_PASSWORD:
         required: false
@@ -109,7 +109,7 @@ jobs:
     name: CLI automation tests
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    environment: cli-automation
+    environment: prod.42.Platform.Cli.AutomationTests
     # Inputs and variables reach the scripts only through env:, never as ${{ }} in a script; only the Run step gets the
     # secrets (its env:), so no install script, action or build step sees them.
     env:
@@ -126,7 +126,7 @@ jobs:
       - name: Check the inputs
         run: |
           if [ -z "$TARGET_URL" ] && [ -z "$CI_TARGET_BASE_URL" ]; then
-            echo "::error::No target: set the target_url input or the variable UITESTS_TARGET_BASE_URL of the environment cli-automation."
+            echo "::error::No target: set the target_url input or the variable UITESTS_TARGET_BASE_URL of the environment prod.42.Platform.Cli.AutomationTests."
             exit 1
           fi
 

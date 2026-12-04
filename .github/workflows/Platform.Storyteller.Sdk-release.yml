@@ -29,7 +29,7 @@ concurrency:
   cancel-in-progress: false
 
 # The token of this run only reads this repository; the registries are written with the secrets NUGET_API_KEY and
-# NPM_TOKEN of the environment storyteller-sdk, which only the publish jobs use.
+# NPM_TOKEN of the environment prod.42.Platform.Storyteller.Sdk, which only the publish jobs use.
 permissions:
   contents: read
 
@@ -130,7 +130,7 @@ jobs:
     if: inputs.publish && inputs.packages != 'npm'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: storyteller-sdk
+    environment: prod.42.Platform.Storyteller.Sdk
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -147,7 +147,7 @@ jobs:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: |
           if [ -z "$NUGET_API_KEY" ]; then
-            echo "::error::Set the secret NUGET_API_KEY of the environment storyteller-sdk to a nuget.org API key that may push the 42.Platform.Storyteller.* packages."
+            echo "::error::Set the secret NUGET_API_KEY of the environment prod.42.Platform.Storyteller.Sdk to a nuget.org API key that may push the 42.Platform.Storyteller.* packages."
             exit 1
           fi
 
@@ -159,7 +159,7 @@ jobs:
     if: inputs.publish && inputs.packages != 'nuget'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: storyteller-sdk
+    environment: prod.42.Platform.Storyteller.Sdk
     steps:
       # Only for the Node version of the SDK; the package is the packed file.
       - uses: actions/checkout@v4
@@ -184,7 +184,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::error::Set the secret NPM_TOKEN of the environment storyteller-sdk to an npm token that may publish @42for.net/2splatform.sdk."
+            echo "::error::Set the secret NPM_TOKEN of the environment prod.42.Platform.Storyteller.Sdk to an npm token that may publish @42for.net/2splatform.sdk."
             exit 1
           fi
 

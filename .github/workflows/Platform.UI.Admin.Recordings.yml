@@ -6,7 +6,7 @@ run-name: Admin UI recordings (${{ inputs.selection }}${{ inputs.cases && format
 # script as a person or an agent runs: src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 (here with
 # -InImage: the job is the Playwright image). By hand only: the full refresh (selection all, after a visual change of the
 # UI that no test change triggered), or some cases or an area. The Testiny key and project come from the environment
-# ui-admin-automation, which is restricted to main, so run it from main; so does the Claude key of the QA reviews
+# mock.42.Platform.UI.Admin.AutomationTests (the job records the mock UI only), which is restricted to main, so run it from main; so does the Claude key of the QA reviews
 # (UITESTS_ANTHROPIC_API_KEY; without it each review has the checks only). Usage: docs/Platform/UI.Admin.AutomationTests/
 # automation-tests.md, "Record a test"; spec: docs/Libraries/Testing/UI.Automation/specs/2026-12-02 Recording Mode with
 # Narrated Test Videos.md. The recordings go to Testiny only: nothing is uploaded as an artifact of this public
@@ -60,7 +60,7 @@ jobs:
     name: Record and publish
     runs-on: ubuntu-latest
     timeout-minutes: 300
-    environment: ui-admin-automation
+    environment: mock.42.Platform.UI.Admin.AutomationTests
     # The image of the pinned Playwright, as in Platform.UI.Admin.AutomationTests.yml: the browsers the client expects,
     # the .NET SDK of global.json and PowerShell; as the runner's user.
     container:
