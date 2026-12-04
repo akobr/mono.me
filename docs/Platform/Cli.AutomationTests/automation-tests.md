@@ -453,6 +453,7 @@ A recording shows what a test ran and what it checked. It is a terminal recordin
 - **`recording.log`:** the whole record as text: each step and command, its working directory and its `SFORM_*`, `STORYTELLER_*`, `GITHUB_*` and editor variables (names only), what the test sent (`SformResult.Inputs`: the input of a run, the lines and keys of a terminal), every line with its real time and stream, the exit code and each check. The recording player shows it in its Log tab.
 - **`recording.webm`:** the same, rendered in the local Chromium, so it plays like a recording of the admin UI.
 - **`timeline.json`, `recording.vtt`, `chapters.vtt` and `recording.srt`.**
+- **`review.json`:** the QA review: for every step of the case, whether the test's checks back what the step promises, with the checks that need no model (a step the test does not narrate, a step without a check) and Claude's verdict, the checks that back the step and the gaps (`claude-sonnet-5-5`, with `Recording:Review:Anthropic:ApiKey`; without the key the checks only). Claude is told the test drives a command-line tool: a promise about the output needs a check of the output, not only of the exit code. The recording player shows it in its Review tab. See "QA review" in `docs/Libraries/Testing/UI.Automation/readme.md`.
 
 **What a test gives.**
 
@@ -467,13 +468,13 @@ A recording shows what a test ran and what it checked. It is a terminal recordin
 UITESTS_PROFILE=dev,recording dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/*/*/CommandLineTests/Parse_Unknown_Fails"
 ```
 
-The recording is in the test's artifacts folder. With `Reporting:Testiny:ApiKey` in the user secrets, the timeline has the expected results and the case's title and link. Without any target, the explicit `TerminalRecordingDemo` records the real sform (its version, its help, a mistyped command) into `RECORDING_DEMO_OUTPUT`, a look at what a recording becomes:
+The recording is in the test's artifacts folder. With `Reporting:Testiny:ApiKey` in the user secrets, the timeline has the expected results and the case's title and link, and the review compares the test with its case; with `Recording:Review:Anthropic:ApiKey` too, Claude judges each step. Without any target, the explicit `TerminalRecordingDemo` records the real sform (its version, its help, a mistyped command) into `RECORDING_DEMO_OUTPUT`, a look at what a recording becomes:
 
 ```bash
 RECORDING_DEMO_OUTPUT=.recordings/cli-demo dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/*/*/TerminalRecordingDemo/*"
 ```
 
-**Publishing** runs in CI, where the target and the pool's passwords are. The pipeline `Platform.Cli.Recordings` runs by hand: an empty filter records every test, or a filter picks some. It calls `Platform.Cli.AutomationTests` with `record`, which adds the `recording` profile and publishes each recording of a passing test to its case, named by its commit. The job summary counts the published cases. A failed run's artifact has no recordings.
+**Publishing** runs in CI, where the target and the pool's passwords are. The pipeline `Platform.Cli.Recordings` runs by hand: an empty filter records every test, or a filter picks some. It calls `Platform.Cli.AutomationTests` with `record`, which adds the `recording` profile and publishes each recording of a passing test, with its review, to its case, named by its commit. Claude reviews with the secret `UITESTS_ANTHROPIC_API_KEY` of the environment `cli-automation` (given to the `Run` step only; about $0.02–0.05 per test with Claude Sonnet 5.5); without it the reviews have the checks only. The job summary counts the published cases and the reviews with gaps. A failed run's artifact has no recordings and no reviews.
 
 ## The Elementary set
 
