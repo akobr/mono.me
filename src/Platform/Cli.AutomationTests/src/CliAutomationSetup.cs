@@ -3,6 +3,7 @@ using _42.Platform.Cli.AutomationTests.Access;
 using _42.Platform.Cli.AutomationTests.Running;
 using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Reporting.Testiny;
+using _42.Testing.UI.Automation.Review.Anthropic;
 using _42.Testing.UI.Automation.Runtime;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.TUnit;
@@ -25,6 +26,9 @@ public sealed class CliAutomationSetup : IUiAutomationSetup
     public string ReadmeHint => "docs/Platform/Cli.AutomationTests/automation-tests.md";
 
     public IReadOnlyList<ITestRunReporterProvider> ReporterProviders { get; } = [TestinyReporterProvider.Instance];
+
+    // The QA review of the recordings (Recording:Review, the recording profile): Claude, with Recording:Review:Anthropic:ApiKey.
+    public IReadOnlyList<IRecordingReviewerProvider> RecordingReviewerProviders { get; } = [new AnthropicRecordingReviewerProvider()];
 
     // The check signs its user in through sform and opens a browser only to approve the device code.
     public bool TargetCheckUsesBrowser => false;

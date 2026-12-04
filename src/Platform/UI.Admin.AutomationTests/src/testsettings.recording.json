@@ -21,7 +21,16 @@
     "ChapterCards": false,
     "Width": 1280,
     "Height": 800,
-    "Quality": 80
+    "Quality": 80,
+    // The QA review of each recording (review.json, published with it): the checks of each case step, and Claude's
+    // verdict with Recording:Review:Anthropic:ApiKey in the user secrets (Record-Tests.ps1 passes it on); without the key
+    // the reviews have the checks only.
+    "Review": {
+      "Enabled": true,
+      "Anthropic": {
+        "Model": "claude-sonnet-5-5"
+      }
+    }
   },
   "Reporting": {
     "Testiny": {
