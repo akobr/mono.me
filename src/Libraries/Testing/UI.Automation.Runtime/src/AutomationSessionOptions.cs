@@ -15,6 +15,9 @@ public sealed class AutomationSessionOptions
 
     public IReadOnlyList<ITestRunReporterProvider> ReporterProviders { get; set; } = [];
 
+    // The reviewers of recordings (Recording:Review); the first whose section Recording:Review:<Name> exists reviews.
+    public IReadOnlyList<IRecordingReviewerProvider> RecordingReviewerProviders { get; set; } = [];
+
     // Every test the engine is about to run, with its [TestCase] links.
     public IReadOnlyList<TestIdentity> PlannedTests { get; set; } = [];
 
@@ -55,7 +58,7 @@ public sealed class AutomationSessionOptions
     // its user only, and the check opens a browser when it needs one (TargetCheckContext.OpenBrowserAsync).
     public bool TargetCheckUsesBrowser { get; set; } = true;
 
-    // The setup's flows, reporters and services, and its target check when it implements one.
+    // The setup's flows, reporters, reviewers and services, and its target check when it implements one.
     public static AutomationSessionOptions FromSetup(IUiAutomationSetup setup)
     {
         ArgumentNullException.ThrowIfNull(setup);
@@ -64,6 +67,7 @@ public sealed class AutomationSessionOptions
         {
             SignInFlows = setup.SignInFlows,
             ReporterProviders = setup.ReporterProviders,
+            RecordingReviewerProviders = setup.RecordingReviewerProviders,
             Services = setup.Services,
             TargetCheck = ImplementsTargetCheck(setup) ? setup.CheckTargetAsync : null,
             TargetCheckUsesBrowser = setup.TargetCheckUsesBrowser,

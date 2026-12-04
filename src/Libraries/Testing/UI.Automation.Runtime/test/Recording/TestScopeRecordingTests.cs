@@ -12,8 +12,11 @@ using Moq;
 
 namespace _42.Testing.UI.Automation.Runtime.UnitTests.Recording;
 
-public sealed class TestScopeRecordingTests
+public sealed partial class TestScopeRecordingTests
 {
+    // A terminal recording on a quick clock: no lead, typing or pauses.
+    private const string QuickTerminal = "{ \"LeadMs\": 0, \"TypingMs\": 0, \"CommandPauseMs\": 0, \"RunPauseMs\": 0, \"VerificationMs\": 10 }";
+
     private static readonly string BaseDirectory = MockUnixSupport.Path(@"C:\suite\bin");
 
     private readonly MockFileSystem files = new();
@@ -331,14 +334,12 @@ public sealed class TestScopeRecordingTests
         exception.Message.ShouldContain("Recording:Publish needs a system that keeps recordings");
     }
 
-    // A terminal recording on a quick clock: no lead, typing or pauses.
-    private const string QuickTerminal = "{ \"LeadMs\": 0, \"TypingMs\": 0, \"CommandPauseMs\": 0, \"RunPauseMs\": 0, \"VerificationMs\": 10 }";
-
-    private static string Settings(bool recording, bool reporting = false, string signIn = "None", bool publish = false, string? tests = null, bool chapterCards = true, int stepHoldMs = 0, string? terminal = null)
+    private static string Settings(bool recording, bool reporting = false, string signIn = "None", bool publish = false, string? tests = null, bool chapterCards = true, int stepHoldMs = 0, string? terminal = null, string? review = null)
     {
         var publishing = publish ? ", \"Publish\": true, \"Commit\": \"3a6b6db6fa59593bbec879394eb853051bc2180f\", \"Branch\": \"feat/424-375\", \"PullRequest\": \"238\"" : string.Empty;
         var selection = tests is null ? string.Empty : $", \"Tests\": \"{tests}\"";
         selection += terminal is null ? string.Empty : $", \"Terminal\": {terminal}";
+        selection += review is null ? string.Empty : $", \"Review\": {review}";
         return $$"""
             {
               "Target": { "BaseUrl": "https://admin.example.test", "SignIn": "{{signIn}}" },
@@ -365,7 +366,7 @@ public sealed class TestScopeRecordingTests
         return fixture;
     }
 
-    private Task<AutomationSession> StartAsync(string settingsJson, ITestRunReporterProvider? provider = null, ISignInFlow? signInFlow = null)
+    private Task<AutomationSession> StartAsync(string settingsJson, ITestRunReporterProvider? provider = null, ISignInFlow? signInFlow = null, IRecordingReviewerProvider? reviewer = null)
     {
         files.AddFile(files.Path.Combine(BaseDirectory, "testsettings.json"), new MockFileData(settingsJson));
         var settings = UiAutomationSettingsLoader.Load(new UiAutomationSettingsOptions
@@ -380,6 +381,7 @@ public sealed class TestScopeRecordingTests
         {
             SignInFlows = signInFlow is null ? [] : [signInFlow],
             ReporterProviders = provider is null ? [] : [provider],
+            RecordingReviewerProviders = reviewer is null ? [] : [reviewer],
             FileSystem = files,
             TimeProvider = time,
             Logger = logger,

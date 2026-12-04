@@ -7,6 +7,7 @@ using _42.Testing.UI.Automation.Runtime.Artifacts;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Data;
 using _42.Testing.UI.Automation.Runtime.Recording;
+using _42.Testing.UI.Automation.Runtime.Recording.Review;
 using _42.Testing.UI.Automation.Runtime.Recording.Terminal;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.Users;
@@ -77,6 +78,7 @@ public sealed partial class TestScope : IAsyncDisposable
     private bool stepOpen;
     private ScopeRecorder? recorder;
     private TerminalRecorder? terminal;
+    private RecordingTimeline? writtenTimeline;
     private int begun;
     private int started;
     private int contextsClosed;
@@ -675,6 +677,11 @@ public sealed partial class TestScope : IAsyncDisposable
         {
             var timelineWritten = false;
             await TryAsync("the timeline of the recording", async () => timelineWritten = await WriteTimelineAsync(tracePath, videoPath, outcome));
+            if (timelineWritten && outcome == TestOutcome.Passed && Session.ReviewsRecordings)
+            {
+                await TryAsync("the QA review of the recording", () => ReviewRecordingAsync(RecordingMedium.Page));
+            }
+
             if (timelineWritten && outcome == TestOutcome.Passed && Session.RecordingPublishers.Count > 0)
             {
                 await TryAsync("publishing the recording", PublishRecordingAsync);
@@ -695,6 +702,11 @@ public sealed partial class TestScope : IAsyncDisposable
         {
             var written = false;
             await TryAsync("the terminal recording", async () => written = await WriteTerminalRecordingAsync(recordedTerminal, outcome));
+            if (written && outcome == TestOutcome.Passed && Session.ReviewsRecordings)
+            {
+                await TryAsync("the QA review of the recording", () => ReviewRecordingAsync(RecordingMedium.Terminal));
+            }
+
             if (written && outcome == TestOutcome.Passed && Session.RecordingPublishers.Count > 0)
             {
                 await TryAsync("publishing the recording", PublishRecordingAsync);
@@ -755,12 +767,12 @@ public sealed partial class TestScope : IAsyncDisposable
         return report with { Failure = failure with { Message = $"{last.Label}: {failure.Message}" } };
     }
 
-    // The video, captions, chapters, SRT and timeline of the recording to every publisher; the cases each published go
-    // to recordings.jsonl. A publisher that fails is logged and leaves the others.
+    // The video, captions, chapters, SRT, timeline and review of the recording to every publisher; the cases each
+    // published go to recordings.jsonl. A publisher that fails is logged and leaves the others.
     private async Task PublishRecordingAsync()
     {
         var files = Artifacts.Artifacts
-            .Where(artifact => artifact.Name is RecordingFileName or CastFileName or LogFileName || artifact.Kind is ArtifactKind.Subtitles or ArtifactKind.Timeline)
+            .Where(artifact => artifact.Name is RecordingFileName or CastFileName or LogFileName || artifact.Kind is ArtifactKind.Subtitles or ArtifactKind.Timeline or ArtifactKind.Review)
             .ToList();
         var submission = new RecordingSubmission(Test, Session.Settings.Recording.Commit ?? "local", StartedAt, files);
         foreach (var publisher in Session.RecordingPublishers)
@@ -827,8 +839,75 @@ public sealed partial class TestScope : IAsyncDisposable
         return new TimelineInput(Test, TimelineRunOf(), Session.FileSystem.Path.GetFileName(videoPath), new TimelineSize(settings.Width, settings.Height), Steps, outcome, selected?.SourceHash, source, cases);
     }
 
+    // review.json of a recorded test that passed, against each case it links: the checks, and the reviewer's verdicts
+    // when the session has a reviewer and a step needs judging; one line per case in reviews.jsonl of the run. A reviewer
+    // that fails leaves its error in the review and the checks; it never fails the test.
+    private async Task ReviewRecordingAsync(RecordingMedium medium)
+    {
+        if (writtenTimeline is not { } recorded || Test.Cases.Count == 0)
+        {
+            return;
+        }
+
+        var cases = new List<CaseReview>(Test.Cases.Count);
+        var usages = new List<ReviewUsage>();
+        foreach (var link in Test.Cases)
+        {
+            var timelineCase = recorded.Test.Cases.FirstOrDefault(item => item.Id == link.Id);
+            var details = Session.CaseSteps is { } catalog ? await catalog.FindCaseAsync(link) : null;
+            if (details is null || details.Steps.Count == 0)
+            {
+                cases.Add(RecordingReviewBuilder.Unreadable(link, timelineCase));
+                continue;
+            }
+
+            RecordingReview? reviewed = null;
+            var error = Session.ReviewerUnavailable;
+            if (Session.RecordingReviewer is { } reviewer && RecordingReviewBuilder.NeedsReviewer(details, recorded))
+            {
+                try
+                {
+                    reviewed = await reviewer.ReviewAsync(RecordingReviewBuilder.Request(Test, medium, details, recorded), CancellationToken.None);
+                    if (reviewed.Usage is { } usage)
+                    {
+                        usages.Add(usage);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    error = $"{reviewer.Name} did not review case {link.Id}: {exception.Message}";
+                    Session.Logger.LogWarning("{Test}: {Error}", Test.DisplayName, error);
+                }
+            }
+
+            cases.Add(RecordingReviewBuilder.Review(details, link, timelineCase, recorded, reviewed, error));
+        }
+
+        var reviewerRecord = Session.RecordingReviewer is { } used
+            ? new ReviewerRecord(
+                used.Name,
+                used.Model,
+                usages.Count == 0 ? null : usages.Sum(usage => usage.InputTokens),
+                usages.Count == 0 ? null : usages.Sum(usage => usage.OutputTokens),
+                usages.Count == 0 ? null : usages.Sum(usage => usage.CacheReadInputTokens),
+                usages.Count == 0 ? null : usages.Sum(usage => usage.CacheCreationInputTokens))
+            : null;
+        var review = new RecordingReviewFile(
+            RecordingReviewFile.SchemaName,
+            new ReviewedTest(recorded.Test.Id, recorded.Test.Class, recorded.Test.Method, recorded.Test.DisplayName),
+            recorded.Run.Commit,
+            Session.TimeProvider.GetUtcNow(),
+            reviewerRecord,
+            Session.RecordingReviewer is null ? Session.ReviewerUnavailable : null,
+            cases);
+
+        await Artifacts.WriteTextAsync(RecordingReviewFile.FileName, Redact(JsonSerializer.Serialize(review, TimelineJsonContext.Default.RecordingReviewFile)), ArtifactKind.Review);
+        Session.LogReview(Test, review);
+    }
+
     private async Task WriteTimelineFilesAsync(RecordingTimeline timeline)
     {
+        writtenTimeline = timeline;
         var settings = Session.Settings.Recording;
         await Artifacts.WriteTextAsync("timeline.json", JsonSerializer.Serialize(timeline, TimelineJsonContext.Default.RecordingTimeline), ArtifactKind.Timeline);
         await Artifacts.WriteTextAsync("recording.vtt", CaptionWriter.Captions(timeline, settings.MinCaptionMs), ArtifactKind.Subtitles);
