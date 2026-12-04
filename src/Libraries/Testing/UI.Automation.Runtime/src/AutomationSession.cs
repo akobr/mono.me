@@ -5,6 +5,7 @@ using _42.Testing.UI.Automation.Runtime.Artifacts;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Data;
 using _42.Testing.UI.Automation.Runtime.Recording;
+using _42.Testing.UI.Automation.Runtime.Recording.Review;
 using _42.Testing.UI.Automation.Runtime.Reporting;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.Users;
@@ -29,7 +30,12 @@ public sealed class AutomationSession : IAsyncDisposable
     // recordings.jsonl: the recordings a run published (Recording:Publish), one line per case.
     public const string RecordingLogFileName = "recordings.jsonl";
 
+    // reviews.jsonl: the QA reviews of a run's recordings (Recording:Review), one line per case.
+    public const string ReviewLogFileName = "reviews.jsonl";
+
     private const string RunIdCharacters = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+    private static readonly System.Text.Json.JsonSerializerOptions LogJsonOptions = new(System.Text.Json.JsonSerializerDefaults.Web);
 
     private readonly object stopGate = new();
     private readonly Func<string?, string> redact;
@@ -116,6 +122,30 @@ public sealed class AutomationSession : IAsyncDisposable
 
     // Recording:Publish: where each recording of a test that passed goes; empty otherwise.
     public IReadOnlyList<ITestRecordingPublisher> RecordingPublishers { get; private set; } = [];
+
+    // Recording:Review:Enabled: who reviews each recording of a test that passed (null: the checks only, see
+    // ReviewerUnavailable), and whether the run reviews at all.
+    public IRecordingReviewer? RecordingReviewer { get; private set; }
+
+    public bool ReviewsRecordings { get; private set; }
+
+    // Why no reviewer judges the recordings of a reviewing run; in each review's error.
+    public string? ReviewerUnavailable { get; private set; }
+
+    // Appends the review of a test to reviews.jsonl of the run directory, one line per case: the test, the case, its
+    // verdict, counts and summary, the steps with gaps, the reviewer and why it did not judge.
+    public void LogReview(TestIdentity test, RecordingReviewFile review)
+    {
+        ArgumentNullException.ThrowIfNull(test);
+        ArgumentNullException.ThrowIfNull(review);
+
+        var path = FileSystem.Path.Combine(RunDirectory, ReviewLogFileName);
+        var lines = review.Cases.Select(reviewed => ReviewLine(test, review, reviewed));
+        lock (stopGate)
+        {
+            FileSystem.File.AppendAllLines(path, lines);
+        }
+    }
 
     // Appends the recordings published for a test to recordings.jsonl of the run directory, one line per case: the test,
     // the system, the case, the title of the set, its files and whether it was there already.
@@ -214,6 +244,14 @@ public sealed class AutomationSession : IAsyncDisposable
                 if (settings.Recording.Publish)
                 {
                     session.RecordingPublishers = RecordingPublisherFactory.Create(settings, options.ReporterProviders, options.Services ?? EmptyServiceProvider.Instance, logger);
+                }
+
+                if (settings.Recording.Review.Enabled)
+                {
+                    var choice = RecordingReviewerFactory.Create(settings, options.RecordingReviewerProviders, options.Services ?? EmptyServiceProvider.Instance, logger);
+                    session.ReviewsRecordings = true;
+                    session.RecordingReviewer = choice.Reviewer;
+                    session.ReviewerUnavailable = choice.Reason;
                 }
             }
 
@@ -643,5 +681,24 @@ public sealed class AutomationSession : IAsyncDisposable
             summary.Warnings.Count);
         LogRunUrls(Logger, Reporting);
         return summary;
+    }
+
+    private static string ReviewLine(TestIdentity test, RecordingReviewFile review, CaseReview reviewed)
+    {
+        var line = new
+        {
+            test = RecordingSelection.NameOf(test),
+            system = reviewed.System,
+            @case = reviewed.Id,
+            verdict = reviewed.Verdict,
+            counts = reviewed.Counts,
+            summary = reviewed.Summary,
+            gaps = reviewed.Steps
+                .Where(step => StepVerdicts.IsGap(step.Verdict))
+                .Select(step => new { step = step.Number, verdict = step.Verdict, gaps = step.Gaps.Count > 0 ? step.Gaps : step.Checks }),
+            reviewer = review.Reviewer?.Model,
+            error = reviewed.Error,
+        };
+        return System.Text.Json.JsonSerializer.Serialize(line, LogJsonOptions);
     }
 }

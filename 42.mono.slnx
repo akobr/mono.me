@@ -75,6 +75,8 @@
     <Project Path="src/Libraries/Testing/UI.Automation.Abstractions/src/UI.Automation.Abstractions.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Reporting.Testiny/src/UI.Automation.Reporting.Testiny.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Reporting.Testiny/test/UI.Automation.Reporting.Testiny.UnitTests.csproj" />
+    <Project Path="src/Libraries/Testing/UI.Automation.Review.Anthropic/src/UI.Automation.Review.Anthropic.csproj" />
+    <Project Path="src/Libraries/Testing/UI.Automation.Review.Anthropic/test/UI.Automation.Review.Anthropic.UnitTests.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Runtime/src/UI.Automation.Runtime.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Runtime/test/UI.Automation.Runtime.UnitTests.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Runtime.TUnit/src/UI.Automation.Runtime.TUnit.csproj" />
