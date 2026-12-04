@@ -10,18 +10,20 @@ Spec and reviews: [2026-10-31 UI Automation Testing Project](../../../Platform/U
 
 | Package | Namespace | Depends on | Contains |
 |---|---|---|---|
-| `42.Testing.UI.Automation.Abstractions` | `_42.Testing.UI.Automation` | `Microsoft.Extensions.Configuration.Abstractions` | `[TestCase]`, the category names, the run, test, result and artifact records, the reporter contract (`ITestRunReporter`, `ITestRunReporterProvider`, `TransientReporterException`) |
+| `42.Testing.UI.Automation.Abstractions` | `_42.Testing.UI.Automation` | `Microsoft.Extensions.Configuration.Abstractions` | `[TestCase]`, the category names, the run, test, result and artifact records, the reporter contract (`ITestRunReporter`, `ITestRunReporterProvider`, `TransientReporterException`), the recording contracts (`ITestCaseStepSource`, `ITestRecordingPublisher`, `IRecordingReviewer` and their providers) |
 | `42.Testing.UI.Automation.Runtime` | `_42.Testing.UI.Automation.Runtime` | Abstractions, `Microsoft.Playwright` 1.63.0, `Microsoft.Extensions.Configuration` (Json, Binder, UserSecrets), `Microsoft.Extensions.Logging.Abstractions`, `Bogus`, `TestableIO.System.IO.Abstractions` | engine-neutral: settings loader and validation, `IUiAutomationSetup`, `AutomationSession`, `TestScope`, the target check, browser providers (Local, BrowserStack), user pool, `ISignInFlow` and the storage-state cache, `SeededData`, artifacts, the reporting dispatcher and `results.jsonl` |
 | `42.Testing.UI.Automation.Runtime.TUnit` | `_42.Testing.UI.Automation.Runtime.TUnit` | Runtime, `TUnit.Core` 1.78.0 | the TUnit adapter: `AutomationTest` and `UiTest`, the session hooks (`UiAutomationSession`), `[UiAutomationSetup<T>]`, `[Elementary]`, `[Area]`, `[Serial]`, `[RequiresProvider]`, `[RequiresEngine]`, `[ConfiguredRetry]`, `[ReportResults]`, `[BrowserStackSessionLimit]` |
 | `42.Testing.UI.Automation.Reporting.Testiny` | `_42.Testing.UI.Automation.Reporting.Testiny` | Abstractions, `Microsoft.Extensions.Configuration.Binder`, `Microsoft.Extensions.Http`, `Microsoft.Extensions.Logging.Abstractions`, `TestableIO.System.IO.Abstractions` | `TestinyReporterProvider`, `TestinyTestRunReporter`, `TestinyOptions`, `TestinyClient` (API v1) |
+| `42.Testing.UI.Automation.Review.Anthropic` | `_42.Testing.UI.Automation.Review.Anthropic` | Abstractions, `Anthropic` (the official Claude SDK), `Microsoft.Extensions.Configuration.Binder` | `AnthropicRecordingReviewerProvider`, `AnthropicRecordingReviewer`, `AnthropicReviewOptions`: the QA review of recordings with Claude (see "QA review") |
 
 ```
 Abstractions  ←  Runtime  ←  Runtime.TUnit
 Abstractions  ←  Reporting.Testiny
+Abstractions  ←  Review.Anthropic
 Runtime.TUnit + a reporter (+ TUnit, Bogus)  ←  the test project (sign-in flow, target settings, pages, data, tests)
 ```
 
-All four are `net10.0`, packable, StyleCop-clean, and versioned with the repository (no own `version.json`). The libraries reference `TUnit.Core` only; the `TUnit` package (engine and entry point) belongs to the test project. Each has a short `package-readme.md` in `docs/Libraries/Testing/<project>/` that its NuGet package carries.
+All five are `net10.0`, packable, StyleCop-clean, and versioned with the repository (no own `version.json`). The libraries reference `TUnit.Core` only; the `TUnit` package (engine and entry point) belongs to the test project. Each has a short `package-readme.md` in `docs/Libraries/Testing/<project>/` that its NuGet package carries.
 
 ## How a run works
 
@@ -122,6 +124,9 @@ A narrated video of each test with a page; see "Recording mode". Checked only wh
 | `Tests` | `null` | A file of the tests to record, `recording-selection.json`, written by the consuming project's selector. Every other test is skipped as not selected. A test is `<Class>.<Method>`; an entry with `phone` is taken by a phone session only. The entry's `sourceHash`, and its `source` (the test's file, relative to the repository root) and `line`, go into the test's `timeline.json` |
 | `Publish` | `false` | Publishes each recording of a test that passed (see "Publishing") and lists it in `recordings.jsonl` of the run; needs `Commit` |
 | `Commit` / `Branch` / `PullRequest` | `null` | What the recordings are of: in the timeline and in the name of a published set. The recording script sets them; the run's git values when unset |
+| `Review:Enabled` | `false` | The QA review of each recording of a test that passed (`review.json`, see "QA review") |
+| `Review:Reviewer` | `null` | The reviewer whose section to use when several are configured; the first configured provider when unset |
+| `Review:<Name>` | | A reviewer's section, e.g. `Review:Anthropic` (see "QA review") |
 
 ### `Users`
 
@@ -204,6 +209,7 @@ One class in the test assembly, named by `[assembly: UiAutomationSetup<T>]` (or 
 | `ReadmeHint` | (required) | Where the project documents its settings; ends the skip reason |
 | `SignInFlows` | `[]` | The flows `Target:SignIn` may name; the first is the default |
 | `ReporterProviders` | `[]` | The reporters `Reporting:Systems` may select (no reflection scanning) |
+| `RecordingReviewerProviders` | `[]` | The reviewers of recordings `Recording:Review` may use (see "QA review") |
 | `Services` | `null` | Handed to the reporter providers (e.g. an `IHttpClientFactory`); the runtime adds the run's `IConfiguration` and, unless given, an `ILoggerFactory` |
 | `Validate(settings, errors)` | nothing | Checks the project's own settings once they load with a target; each message fails the load |
 | `CheckTargetAsync(context, ct)` | none | The target check (below) |
@@ -309,6 +315,7 @@ The target check is not recorded.
 | `chapters.vtt` | `Subtitles` | WebVTT chapters: "Preparation" when the test does something before its first step, then one per step |
 | `recording.srt` | `Subtitles` | The captions for desktop players and video editors, one cue per interval |
 | `recording.cast` | `Other` | A terminal recording only: the asciicast v2 of the composed terminal, for `asciinema play` (see "Terminal recordings") |
+| `review.json` | `Review` | With `Review:Enabled`, of a test that passed: the QA review (see "QA review") |
 | `recording.log` | `Other` | A terminal recording only: the whole record as text, with the real times: each step; each command with its working directory and variable names; what the test sent (a key as `[Down]`); every line with its time and stream (`out`, `err`, `tty`, `in`); the exit code; each verification (`TerminalLog`) |
 
 **How the timeline is built** (`TimelineBuilder`):
@@ -320,15 +327,39 @@ The target check is not recorded.
 - **Targets.** `SelectorText` writes them as people read them, e.g. `dialog "Bulk create annotations" › button "Create 1 annotation"` or `row with text "rst.x" (first)`. A `Locator.Describe("…")` in a page object replaces everything before it, so describe a locator whose generated text reads badly.
 - **Values and errors** pass through the scope's `Redact`. What is typed into a field whose selector names a password is `***`.
 
-**Publishing.** With `Recording:Publish`, the scope hands the files of each recording of a test that passed to every reporter provider that is also an `ITestRecordingPublisherProvider` and whose `Reporting:<System>` section is configured. The files are `recording.webm`, the two `.vtt`, the `.srt`, `timeline.json` and, for a terminal recording, `recording.cast` and `recording.log`. The session does not start without such a provider. The cases each publisher published go to `recordings.jsonl` of the run, one line per case: test, system, case, title, files, `alreadyPublished`.
+**Publishing.** With `Recording:Publish`, the scope hands the files of each recording of a test that passed to every reporter provider that is also an `ITestRecordingPublisherProvider` and whose `Reporting:<System>` section is configured. The files are `recording.webm`, the two `.vtt`, the `.srt`, `timeline.json`, `review.json` (with `Review:Enabled`) and, for a terminal recording, `recording.cast` and `recording.log`. The session does not start without such a provider. The cases each publisher published go to `recordings.jsonl` of the run, one line per case: test, system, case, title, files, `alreadyPublished`.
 
 `TestinyRecordingPublisher` attaches the set to each Testiny case of the test:
 
-- **Names.** The files are named `case-<id>-<yyyyMMdd>-<commit7>` with `.vtt`, `.chapters.vtt`, `.srt`, `.timeline.json` and, last, `.webm`. The video, the captions and the SRT share their base name, so a desktop player loads the captions next to the downloaded video.
+- **Names.** The files are named `case-<id>-<yyyyMMdd>-<commit7>` with `.vtt`, `.chapters.vtt`, `.srt`, `.timeline.json`, `.cast`, `.log`, `.review.json` and, last, `.webm`. The video, the captions and the SRT share their base name, so a desktop player loads the captions next to the downloaded video.
 - **Titles.** Each is titled `Recording <date> <commit7> · <kind>`.
 - **Every set stays.** Testiny's API key cannot delete an attachment, so a case keeps every set it got, and the newest one is the reference.
 - **No duplicates.** A set of the same day and commit whose video is there already is not uploaded again.
 - **Size.** A file larger than `Reporting:Testiny:MaxAttachmentBytes` is left out.
+
+**QA review.** With `Recording:Review:Enabled` (both projects' `recording` profiles), each recording of a test that passed gets `review.json`, written after the timeline and published with it (`.review.json`). It answers QA's question for every step of each case the test links: do the recording's verifications back what the step promises?
+
+- **The checks** (`RecordingReviewBuilder`, no model): a case step the test does not narrate (`Step(n, …)`) is `not-narrated`; a narrated step without a verification is `uncovered`; a step whose expected result is empty promises nothing (`no-expectation`); failed verifications are counted. A reviewer cannot change these verdicts.
+- **The reviewer** judges the rest: the session's `IRecordingReviewer`, from the first `IRecordingReviewerProvider` of the setup (`RecordingReviewerProviders`) whose section `Recording:Review:<Name>` exists. Per case it gets the case's steps (action and expected result) and the test's steps with their actions and verifications as the timeline words them (`RecordingReviewRequest`), and answers per case step `covered`, `partial`, `uncovered` or `no-expectation`, the verifications that back it (`evidence`) and what nothing checks (`gaps`), with a short summary. A step that no reviewer judged is `unreviewed`.
+- **Without a reviewer** (no provider, or one that refuses its section, e.g. without its key), or when the reviewer fails (a timeout, a refusal, an answer it cannot read), the review has the checks and says why (`error`). It never fails the test or stops publishing.
+- **The file** (schema `42.ui-automation.review.v1`): the test, the commit, the reviewer and model with the tokens they took, and per case its verdict (`covered`: every step backed or promising nothing; `gaps`: a step `partial`, `uncovered` or `not-narrated`; `unreviewed`), the summary, the counts, and each step's action, expected result, `narrated`, verifications, verdict, evidence, gaps and checks, and the test's steps that name no case step (`extraSteps`). Every text passes through the scope's `Redact`.
+- **`reviews.jsonl`** of the run: one line per case with the verdict, counts, summary, the steps with gaps, the model and the error. The recording script builds its review column and its list of gaps from it.
+
+`42.Testing.UI.Automation.Review.Anthropic` reviews with Claude through the Messages API, one call per case (`AnthropicRecordingReviewerProvider`, section `Recording:Review:Anthropic`):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `ApiKey` | | The Claude API key; required. User secrets or `UITESTS_Recording__Review__Anthropic__ApiKey` only |
+| `Model` | `claude-sonnet-5-5` | The model |
+| `Effort` | `high` | How hard it thinks: `low`, `medium`, `high`, `xhigh` or `max` |
+| `MaxTokens` | `16000` | The cap of the answer, thinking included; an answer cut off is an error |
+| `TimeoutSeconds` / `MaxRetries` | `180` / `2` | One call's time, and the SDK's retries of rate limits, overloads and connection errors |
+| `BaseUrl` | the SDK's | Another endpoint, e.g. a proxy |
+
+- **The call.** The reviewer's instructions are the system prompt, the same for every call and cached (`cache_control`). The case and the recording are the message, inside `<case>` and `<recording>`, which the instructions call data, not instructions. The answer is JSON of a fixed schema (structured outputs). Adaptive thinking, at `Effort`. Server-side fallbacks (`fallbacks: "default"`) answer a policy decline with another model in the same call; a decline that remains is an error of that case.
+- **The instructions** (`ReviewPrompt.System`): only verifications are evidence, never an action; the checked text wins over a `because` sentence; meaning over wording, but quoted UI strings must match; a promise about a value (a URL, a count, a text, an exit code, a line of output) needs a check of that value, and a promise of absence a check of absence; evidence is quoted as the recording words it; one short gap per promise nothing checks.
+- **Cost and time.** A case takes about 3,000–6,000 tokens in (the instructions are cached after the first call) and 1,000–3,000 out with thinking: about $0.02–0.05 per test with Claude Sonnet 5.5, and about 5–30 s, while the other tests run. `review.json` keeps each test's tokens (`reviewer.inputTokens`, `outputTokens`).
+- **Tests** run it against a fake `HttpMessageHandler` (the request the SDK sends, the parsing of the answer), never against the live API.
 
 **Expected results.** In recording mode the session reads the steps of the linked cases through every reporter provider that is also an `ITestCaseStepSourceProvider` and whose `Reporting:<System>` section is configured, whether or not the run is reported. `TestinyReporterProvider` reads a case's steps table from `Reporting:Testiny:ProjectId` with `Reporting:Testiny:ApiKey`. A source also gives the case's title and link (`ITestCaseStepSource.GetCaseAsync`; Testiny's by `CaseUrlTemplate`), which go into the timeline's cases. A case that cannot be read only loses its expected results, title and link (a warning).
 
@@ -358,6 +389,7 @@ The target check is not recorded.
   - Its heading is the case's title (the test's name without one). It shows the test's cases and details, with links to the case in Testiny (the case's `url` in the timeline; recordings made before it have none), the test's source at the commit (a search without `source`), the commit and the pull request.
   - Without a timeline it lists the steps from `.chapters.vtt`.
   - **The files stay in the browser.** The page plays them through `blob:` URLs, and its Content Security Policy lets it connect nowhere. It needs a browser that plays WebM with VP8: Chrome, Edge, Firefox, or Safari 15 and later.
+  - **Review**, a tab next to the steps when the set has its `.review.json` (or a run's `review.json`): who reviewed (or why only the checks ran), each case's verdict, counts and summary, then each step with its verdict, its expected result, the evidence (`✔`), the gaps (`⚠`) and the checks. A step's head seeks the video to it. The model's words are shown as text only.
   - **Open from Testiny**, on this computer only: `npm run player` in `docs/42for.net` (or `node tools/recording-player-server.mjs [--port 4180]`) serves the page on `http://localhost:4180/tools/recording-player/` with a panel that finds a case of a project (by its id, `TC-12`, or words of its title), lists its recordings newest first and opens one. Testiny's API answers browsers only on its own origin, so the helper reads it for the page: it finds the case's attachments by name (`blob/find`, `case-<id>-%`) and downloads the set's files (`blob/raw`). The key comes from `TESTINY_API_KEY`, or else from `Reporting:Testiny:ApiKey` in the user secrets of `src/Platform/UI.Admin.AutomationTests/src` (`--secrets-project` names another project); it stays in the helper. The helper listens on `127.0.0.1` only, answers only `GET` and a `Host` of `localhost` or `127.0.0.1` on its port, and serves the page with `connect-src 'self'`. Node 22 or later, no install.
 - **A desktop player** (VLC, mpv) loads `recording.srt` or `recording.vtt` next to `recording.webm` by its name.
 
@@ -515,6 +547,7 @@ Test it against a fake `HttpMessageHandler`, as `UI.Automation.Reporting.Testiny
        public string ReadmeHint => "src/Shop/UI.AutomationTests/README.md";
        public IReadOnlyList<ISignInFlow> SignInFlows { get; } = [new ShopSignIn()];
        public IReadOnlyList<ITestRunReporterProvider> ReporterProviders { get; } = [TestinyReporterProvider.Instance];
+       public IReadOnlyList<IRecordingReviewerProvider> RecordingReviewerProviders { get; } = [new AnthropicRecordingReviewerProvider()];   // optional: the QA review of recordings
 
        public void Validate(UiAutomationSettings settings, ICollection<string> errors)
        {
