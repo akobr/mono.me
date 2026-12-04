@@ -54,18 +54,21 @@ public sealed class TestinyRecordingPublisherTests
             "case-2-20261203-3a6b6db.chapters.vtt",
             "case-2-20261203-3a6b6db.srt",
             "case-2-20261203-3a6b6db.timeline.json",
+            "case-2-20261203-3a6b6db.review.json",
             "case-2-20261203-3a6b6db.webm",
         ]);
 
         var uploads = testiny.Requests.Where(request => request.Path.StartsWith("testcase/upload-attachment/", StringComparison.Ordinal)).ToList();
-        uploads.Count.ShouldBe(10);
+        uploads.Count.ShouldBe(12);
         uploads[0].Path.ShouldBe("testcase/upload-attachment/2");
         uploads[0].Query["title"].ShouldBe("Recording 2026-12-03 3a6b6db · captions (WebVTT)");
         uploads[0].Query["mime_type"].ShouldBe("text/vtt");
         uploads[0].Text.ShouldBe("WEBVTT\n");
-        uploads[4].Query["title"].ShouldBe("Recording 2026-12-03 3a6b6db · video");
-        uploads[4].Query["mime_type"].ShouldBe("video/webm");
-        uploads[5].Path.ShouldBe("testcase/upload-attachment/18");
+        uploads[4].Query["title"].ShouldBe("Recording 2026-12-03 3a6b6db · QA review");
+        uploads[4].Query["mime_type"].ShouldBe("application/json");
+        uploads[5].Query["title"].ShouldBe("Recording 2026-12-03 3a6b6db · video");
+        uploads[5].Query["mime_type"].ShouldBe("video/webm");
+        uploads[6].Path.ShouldBe("testcase/upload-attachment/18");
 
         var find = testiny.Requests.First(request => request.Path == "blob/find");
         find.Json.GetProperty("filter").GetProperty("project_id").GetInt64().ShouldBe(42);
@@ -123,7 +126,7 @@ public sealed class TestinyRecordingPublisherTests
         var publications = await publisher.PublishAsync(Submission(new TestCaseLink("2", null)), TestContext.Current.CancellationToken);
 
         publications.ShouldHaveSingleItem().Files.ShouldNotContain("case-2-20261203-3a6b6db.webm");
-        publications[0].Files.Count.ShouldBe(4);
+        publications[0].Files.Count.ShouldBe(5);
     }
 
     [Fact]
@@ -150,7 +153,7 @@ public sealed class TestinyRecordingPublisherTests
 
     private RecordingSubmission Submission(params TestCaseLink[] cases)
     {
-        string[] names = ["recording.webm", "recording.vtt", "chapters.vtt", "recording.srt", "timeline.json", "console.log"];
+        string[] names = ["recording.webm", "recording.vtt", "chapters.vtt", "recording.srt", "timeline.json", "review.json", "console.log"];
         foreach (var name in names.Where(name => !files.FileExists($"/run/test/{name}")))
         {
             files.AddFile($"/run/test/{name}", new MockFileData(name.EndsWith(".vtt", StringComparison.Ordinal) ? "WEBVTT\n" : "content"));
@@ -162,7 +165,7 @@ public sealed class TestinyRecordingPublisherTests
             name switch
             {
                 "recording.webm" => "video/webm",
-                "timeline.json" => "application/json",
+                "timeline.json" or "review.json" => "application/json",
                 "recording.srt" => "application/x-subrip",
                 "console.log" => "text/plain",
                 _ => "text/vtt",
@@ -171,6 +174,7 @@ public sealed class TestinyRecordingPublisherTests
             {
                 "recording.webm" => ArtifactKind.Video,
                 "timeline.json" => ArtifactKind.Timeline,
+                "review.json" => ArtifactKind.Review,
                 "console.log" => ArtifactKind.ConsoleLog,
                 _ => ArtifactKind.Subtitles,
             },
