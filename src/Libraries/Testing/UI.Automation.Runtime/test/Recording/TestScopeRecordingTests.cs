@@ -180,7 +180,7 @@ public sealed class TestScopeRecordingTests
     public async Task Timeline_NamesEachCase_WithItsTitleAndLink()
     {
         var source = new FakeStepSource("Fake", new Dictionary<string, IReadOnlyList<TestCaseStep>> { ["2"] = [new TestCaseStep(1, "Open the form", null)] });
-        source.Details["2"] = ("Bulk create a responsibility", new Uri("https://cases.example/p/tcf/10/tc/2"));
+        source.Details["2"] = ("Bulk create a responsibility", new Uri("https://cases.example/p/tc/2"));
         await using var session = await StartAsync(Settings(recording: true, reporting: true), new FakeStepSource.Provider(source));
         var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("2", null), new TestCaseLink("7", "Other")));
         await scope.BeginAsync(TestContext.Current.CancellationToken);
@@ -192,7 +192,7 @@ public sealed class TestScopeRecordingTests
         using var timeline = JsonDocument.Parse(await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, "timeline.json"), TestContext.Current.CancellationToken));
         var cases = timeline.RootElement.GetProperty("test").GetProperty("cases");
         cases[0].GetProperty("title").GetString().ShouldBe("Bulk create a responsibility");
-        cases[0].GetProperty("url").GetString().ShouldBe("https://cases.example/p/tcf/10/tc/2");
+        cases[0].GetProperty("url").GetString().ShouldBe("https://cases.example/p/tc/2");
         cases[1].GetProperty("id").GetString().ShouldBe("7");
         cases[1].TryGetProperty("url", out _).ShouldBeFalse();
         source.Reads.ShouldBe(1);

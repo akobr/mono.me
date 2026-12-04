@@ -24,8 +24,4 @@ internal sealed record TestinyFindRequest
     // False to get the rich texts of a case (content_text and the other large values), which find leaves out by default.
     [JsonPropertyName("omitLargeValues")]
     public bool? OmitLargeValues { get; init; }
-
-    // Mappings to add to each result, e.g. the folder of a case.
-    [JsonPropertyName("map")]
-    public IReadOnlyList<TestinyMapJoin>? Map { get; init; }
 }

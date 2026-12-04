@@ -193,7 +193,7 @@ Used when `Browser:Provider` is `BrowserStack`; see "Browser providers".
 | `RequestTimeoutSeconds` | `30` | Per request; a timeout counts as a transient failure (see below for what is sent again) |
 | `MinUploadBytesPerSecond` | `262144` (256 KiB/s) | The slowest upload expected: an upload may take its size at this rate when that is longer than `RequestTimeoutSeconds` |
 | `RunUrlTemplate` | `{AppUrl}/{ProjectId}/testruns/{RunId}` | The browser link of the run printed at the end; `{AppUrl}` is `BaseUrl` without its `/api/…` path. **Not verified** against Testiny's app: set the form its "Copy link to test run" shows |
-| `CaseUrlTemplate` | `{AppUrl}/{ProjectKey}/testcases/tcf/{FolderId}/tc/{CaseId}` | The browser link of a case, in the timeline of its recordings: the form of Testiny's "Copy link to clipboard" of a case. `{ProjectKey}` is read once from the project (`GET project/{id}`), `{FolderId}` is the case's own folder (the map `testcase` and `testcase_folder` of `testcase/find`); also `{ProjectId}`. A link that needs a value that is unknown is left out; empty for none |
+| `CaseUrlTemplate` | `{AppUrl}/{ProjectKey}/testcases/tc/{CaseId}` | The browser link of a case, in the timeline of its recordings, e.g. `https://app.testiny.io/2SP/testcases/tc/181`. `{ProjectKey}` is read once from the project (`GET project/{id}`); also `{ProjectId}`. A link that needs a value that is unknown is left out; empty for none |
 
 ## The setup of a project: `IUiAutomationSetup`
 
@@ -358,6 +358,7 @@ The target check is not recorded.
   - Its heading is the case's title (the test's name without one). It shows the test's cases and details, with links to the case in Testiny (the case's `url` in the timeline; recordings made before it have none), the test's source at the commit (a search without `source`), the commit and the pull request.
   - Without a timeline it lists the steps from `.chapters.vtt`.
   - **The files stay in the browser.** The page plays them through `blob:` URLs, and its Content Security Policy lets it connect nowhere. It needs a browser that plays WebM with VP8: Chrome, Edge, Firefox, or Safari 15 and later.
+  - **Open from Testiny**, on this computer only: `npm run player` in `docs/42for.net` (or `node tools/recording-player-server.mjs [--port 4180]`) serves the page on `http://localhost:4180/tools/recording-player/` with a panel that finds a case of a project (by its id, `TC-12`, or words of its title), lists its recordings newest first and opens one. Testiny's API answers browsers only on its own origin, so the helper reads it for the page: it finds the case's attachments by name (`blob/find`, `case-<id>-%`) and downloads the set's files (`blob/raw`). The key comes from `TESTINY_API_KEY`, or else from `Reporting:Testiny:ApiKey` in the user secrets of `src/Platform/UI.Admin.AutomationTests/src` (`--secrets-project` names another project); it stays in the helper. The helper listens on `127.0.0.1` only, answers only `GET` and a `Host` of `localhost` or `127.0.0.1` on its port, and serves the page with `connect-src 'self'`. Node 22 or later, no install.
 - **A desktop player** (VLC, mpv) loads `recording.srt` or `recording.vtt` next to `recording.webm` by its name.
 
 ## Tests without a browser: `AutomationTest`

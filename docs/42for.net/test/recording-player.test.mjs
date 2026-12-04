@@ -21,7 +21,7 @@ const timeline = {
   test: {
     class: '_42.Platform.UI.Admin.AutomationTests.Tests.Annotations.AnnotationBulkCreateTests',
     method: 'Annotations_CreateResponsibility_AppearsInGrid',
-    cases: [{ id: '2' }, { id: 'TC-18', system: 'Testiny', title: 'Compact lines', url: 'https://app.testiny.io/2SP/testcases/tcf/10/tc/18' }, { id: 'X-1', system: 'TestRail' }],
+    cases: [{ id: '2' }, { id: 'TC-18', system: 'Testiny', title: 'Compact lines', url: 'https://app.testiny.io/2SP/testcases/tc/18' }, { id: 'X-1', system: 'TestRail' }],
     sourceHash: 'sha256:abc',
     source: { path: 'src/Platform/UI.Admin.AutomationTests/src/Tests/Annotations/AnnotationBulkCreateTests.cs', line: 30 },
   },
@@ -134,10 +134,10 @@ describe('the timeline', () => {
     assert.equal(links.pullRequest.url, 'https://github.com/akobr/mono.me/pull/239')
     assert.deepEqual(links.cases, [
       { label: 'TC-2', url: 'https://testiny.example/1/cases/2', title: null },
-      { label: 'TC-18', url: 'https://app.testiny.io/2SP/testcases/tcf/10/tc/18', title: 'Compact lines' },
+      { label: 'TC-18', url: 'https://app.testiny.io/2SP/testcases/tc/18', title: 'Compact lines' },
     ])
     assert.equal(linksOf(timeline).cases[0].url, null)
-    assert.equal(linksOf(timeline).cases[1].url, 'https://app.testiny.io/2SP/testcases/tcf/10/tc/18')
+    assert.equal(linksOf(timeline).cases[1].url, 'https://app.testiny.io/2SP/testcases/tc/18')
   })
 
   it('makes no link of values that are not what they claim', () => {

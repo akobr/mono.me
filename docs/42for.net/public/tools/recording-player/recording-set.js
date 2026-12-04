@@ -7,8 +7,8 @@ export const TimelineSchemaPrefix = '42.ui-automation.timeline.'
 // The repository the recorded tests live in: the source, commit and pull request links.
 export const RepositoryUrl = 'https://github.com/akobr/mono.me'
 
-// The web link of a Testiny case with {id}, for a timeline whose case has no url. Null: Testiny's links name the case's
-// folder (https://app.testiny.io/2SP/testcases/tcf/62/tc/181), which only the recording knows; such a case has no link.
+// The web link of a Testiny case with {id}, for a timeline whose case has no url. Null: a link names the case's project
+// (https://app.testiny.io/2SP/testcases/tc/181), which only the recording knows; such a case has no link.
 export const TestinyCaseUrl = null
 
 const Suffixes = [

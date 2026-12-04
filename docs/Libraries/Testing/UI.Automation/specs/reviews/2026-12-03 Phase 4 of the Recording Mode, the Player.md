@@ -21,7 +21,7 @@ It builds on [phase 3](2026-12-03%20Phase%203%20of%20the%20Recording%20Mode,%20P
 | `63d111b3` | The timeline: `TimelineSource` (`test.source`: path and line) from the selection's new `source` and `line`, written by `RecordingSelectionUpdate`; tests |
 | `414fa56e` | The player, `docs/42for.net/public/tools/recording-player/` (`index.html`, `player.css`, `player.js`, `recording-set.js`); `docs/42for.net/test/recording-player.test.mjs`; the `test` script and the `Test Job` of `Docs.42for.net.yml` |
 | `79b11358` | Docs: the library's readme ("Watching"), `automation-tests.md` ("Watching"), `docs/github/workflows.md`, `CLAUDE.md` |
-| `856a9c7c` | Each case's title and link: `TestCaseDetails` and `ITestCaseStepSource.GetCaseAsync`, `TestCaseStepCatalog.FindCaseAsync`, `TimelineCase.Title` and `Url`; Testiny's folder map, project key and `CaseUrlTemplate`; the player's case link and heading; a preview of `Record-Tests.ps1` with the Testiny key; tests and docs |
+| `856a9c7c` | Each case's title and link: `TestCaseDetails` and `ITestCaseStepSource.GetCaseAsync`, `TestCaseStepCatalog.FindCaseAsync`, `TimelineCase.Title` and `Url`; Testiny's project key and `CaseUrlTemplate` (first with the case's folder, then without it); the player's case link and heading; a preview of `Record-Tests.ps1` with the Testiny key; tests and docs |
 
 | Run | Result |
 |---|---|
@@ -107,7 +107,7 @@ The Playwright check covered:
 **Deviations from the spec.**
 
 - **A folder of four files, not one `recording-player.html`.** A single file would need inline script and style, which the CSP forbids, and the logic would not be testable on its own.
-- **The link to the Testiny case comes from the timeline, not from a template in the page.** Testiny's documentation gives no web link of a case, so the form was asked for: `https://app.testiny.io/2SP/testcases/tcf/10/tc/181`. It names the project's key and a folder of the case, which only Testiny knows, so the recording writes the link (section 3). `TestinyCaseUrl` in `recording-set.js` stays `null`: a case of a recording made before has no link.
+- **The link to the Testiny case comes from the timeline, not from a template in the page.** Testiny's documentation gives no web link of a case, so the form was asked for: `https://app.testiny.io/2SP/testcases/tc/181`. It names the project's key, which only Testiny knows, so the recording writes the link (section 3). `TestinyCaseUrl` in `recording-set.js` stays `null`: a case of a recording made before has no link.
 - **Opening a set straight from Testiny is not possible.** Phase 0 showed that a raw download needs the API key and refuses CORS, as section 7 expected. The viewer downloads the files.
 
 ### 2. The test's source in the timeline (spec sections 2 and 7)
@@ -126,10 +126,10 @@ The Playwright check covered:
   - `TestScope.WriteTimelineAsync` writes each case of the test with its title and link: `TimelineCase.Title` and `Url`, through `TimelineInput.Cases`. A case without them keeps its system and id.
 - **Testiny.**
   - `TestinyStepSource` takes the options.
-  - Its `GetCaseAsync` reads the case as before, with the map `testcase` and `testcase_folder`. The answer then has `testcase_folder_testcase_values` with `testcase_folder_id`, which `TestinyTestCase.FolderId()` reads.
-  - It reads the project's `project_key` once (`GET project/{id}`), and fills `CaseUrlTemplate` (default `{AppUrl}/{ProjectKey}/testcases/tcf/{FolderId}/tc/{CaseId}`, validated like `RunUrlTemplate`).
-  - Case 181 is in folder 62, so its link is `https://app.testiny.io/2SP/testcases/tcf/62/tc/181`. The link that was asked for named folder 10, which holds folder 62: Testiny's "Copy link" names the folder the viewer had open.
-  - A link that needs an unknown value (the project cannot be read, the case has no folder) is left out; it never fails the steps.
+  - Its `GetCaseAsync` reads the case as before, with its title.
+  - It reads the project's `project_key` once (`GET project/{id}`), and fills `CaseUrlTemplate` (default `{AppUrl}/{ProjectKey}/testcases/tc/{CaseId}`, validated like `RunUrlTemplate`): case 181's link is `https://app.testiny.io/2SP/testcases/tc/181`.
+  - The first version also put the case's folder in the link (`…/testcases/tcf/62/tc/181`, read through the map `testcase` and `testcase_folder` of `testcase/find`). A link of the case alone opens it too, so the folder lookup was removed: `{FolderId}`, the map and `TestinyTestCase.FolderId()` are gone.
+  - A link that needs an unknown value (the project cannot be read) is left out; it never fails the steps.
 - **The player** takes a case's `url` when it is an `https` link without quotes, spaces or angle brackets (tested with forged values), and its `title` for the heading and the chip's tooltip.
 - **The recording script** reads the Testiny key also for a preview (`-Preview`), when it is at hand: a preview then has the cases' expected results, titles and links too. Only publishing requires the key.
 
@@ -152,6 +152,22 @@ The Playwright check covered:
 - **The library's readme, "Watching":** the player, what it shows, the data-free promise and the browsers. The timeline row and `Recording:Tests` name `source` and `line`.
 - **`automation-tests.md`, "Watching":** the player between Testiny and the desktop players, including opening a local run's artifacts folder.
 - **`docs/github/workflows.md` and `CLAUDE.md`:** the docs workflow runs the player's tests.
+
+### 7. Open from Testiny (an addition after the review)
+
+The player can also find a case's recordings in Testiny and open one, without downloading the files by hand. It is not in the spec: it was asked for after the page was done.
+
+- **Why a local helper.** Testiny's API answers a browser only on its own origin: a request from any other origin gets `403` with no `Access-Control-Allow-Origin` (checked with `Origin: http://localhost:4180` and `https://42for.net`). The published page cannot call it, and a key typed into a public page would be a risk anyway. So a helper on the viewer's computer serves the page and reads Testiny for it.
+- **`docs/42for.net/tools/recording-player-server.mjs`** (Node 22 or later, no dependencies; `npm run player`). It serves `public/` on `127.0.0.1:4180` (`--port`), with the page's CSP changed from `connect-src 'none'` to `connect-src 'self'`, and four reads:
+  - `GET /testiny/status`: the projects the key sees (`project/find`);
+  - `GET /testiny/cases?project&q`: a case by its id (`12`, `TC-12`) or by words of its title (`testcase/find`, at most 50);
+  - `GET /testiny/sets?project&case`: the case's attachments by name (`blob/find`, `case-<id>-%`), grouped into sets by `case-<id>-<date>-<commit>`, newest first;
+  - `GET /testiny/raw/<id>/<blobId>?name`: a file's content (`blob/raw`).
+- **The key** comes from `TESTINY_API_KEY`, or else from `Reporting:Testiny:ApiKey` in the user secrets of the admin UI's automation tests (`dotnet user-secrets list`; `--secrets-project` names another project). It stays in the helper.
+- **Its guards.** It listens on `127.0.0.1` only, answers only `GET`, and refuses a `Host` other than `localhost` or `127.0.0.1` on its port (a DNS rebinding). Its routes only read.
+- **The page.** On `localhost` or `127.0.0.1` it asks `/testiny/status`; when the helper answers, the empty view shows the panel "Open from Testiny" (a project, a search, the cases, the case's sets) and the bar a button that returns to it. Opening a set downloads its files through the helper and hands them to the same code as a drop. On the docs site the panel stays hidden and the page connects nowhere, as before.
+- **Testing.** `docs/42for.net/test/recording-player-server.test.mjs` (4 tests: the sets, the `Host` check, the CSP, the case id); `node --test test/` passes 19. In a browser, against Testiny's project `2SP`: TC-181 found by its id, its two sets listed, the newest opened with its title, case link, commit, pull request and five steps.
+- **Docs.** The library's readme and `automation-tests.md` ("Watching").
 
 ## Findings for Later
 
