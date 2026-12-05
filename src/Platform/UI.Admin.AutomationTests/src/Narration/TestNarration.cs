@@ -91,7 +91,7 @@ public static class TestNarration
         var steps = new List<NarratedStep>();
         foreach (var invocation in method.DescendantNodes(node => node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)).OfType<InvocationExpressionSyntax>())
         {
-            if (invocation.Expression is not IdentifierNameSyntax { Identifier.Text: "Step" } || invocation.ArgumentList.Arguments.Count == 0)
+            if (!IsStep(invocation.Expression) || invocation.ArgumentList.Arguments.Count == 0)
             {
                 continue;
             }
@@ -107,7 +107,9 @@ public static class TestNarration
             var number = arguments[0].Expression switch
             {
                 LiteralExpressionSyntax { Token.Value: int literal } => literal,
-                IdentifierNameSyntax name => ConstantInScope(invocation, method, name.Identifier.Text) ?? (classConstants.TryGetValue(name.Identifier.Text, out var constant) ? (int?)constant : null),
+                IdentifierNameSyntax name => LocalBinding(invocation, method, name.Identifier.ValueText) is { Found: true } local
+                    ? local.Value
+                    : classConstants.TryGetValue(name.Identifier.ValueText, out var constant) ? (int?)constant : null,
                 _ => null,
             };
             steps.Add(new NarratedStep(number, Text(arguments[1].Expression), line, Unresolved: number is null));
@@ -116,8 +118,17 @@ public static class TestNarration
         return steps;
     }
 
-    // The value of a local constant visible at the call: declared before it in a block that encloses it, the nearest first.
-    private static int? ConstantInScope(SyntaxNode call, MethodDeclarationSyntax method, string name)
+    // Step(…) or this.Step(…): the narration methods of the test's base class.
+    private static bool IsStep(ExpressionSyntax expression)
+    {
+        return expression is IdentifierNameSyntax { Identifier.ValueText: "Step" }
+            or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name.Identifier.ValueText: "Step" };
+    }
+
+    // The nearest binding of a name at the call: a local declared before it in a block that encloses it (its value when
+    // it is an int constant, else none: a variable hides the class's constant of that name), or a parameter of the
+    // method (no value); not found when neither declares it, so the class's constant applies.
+    private static (bool Found, int? Value) LocalBinding(SyntaxNode call, MethodDeclarationSyntax method, string name)
     {
         for (var node = call.Parent; node is not null && node != method; node = node.Parent)
         {
@@ -126,26 +137,24 @@ public static class TestNarration
                 continue;
             }
 
-            var declared = Constants(block.Statements.OfType<LocalDeclarationStatementSyntax>()
-                    .Where(local => local.IsConst && local.SpanStart < call.SpanStart)
-                    .Select(local => local.Declaration))
-                .Where(item => item.Name == name)
-                .Select(item => (int?)item.Value)
-                .LastOrDefault();
-            if (declared is not null)
+            var declared = block.Statements.OfType<LocalDeclarationStatementSyntax>()
+                .Where(local => local.SpanStart < call.SpanStart)
+                .SelectMany(local => local.Declaration.Variables.Select(variable => (local.IsConst, Variable: variable)))
+                .LastOrDefault(item => item.Variable.Identifier.ValueText == name);
+            if (declared.Variable is not null)
             {
-                return declared;
+                return (true, declared.IsConst && declared.Variable.Initializer?.Value is LiteralExpressionSyntax { Token.Value: int value } ? value : null);
             }
         }
 
-        return null;
+        return (method.ParameterList.Parameters.Any(parameter => parameter.Identifier.ValueText == name), null);
     }
 
     private static IEnumerable<(string Name, int Value)> Constants(IEnumerable<VariableDeclarationSyntax> declarations)
     {
         return declarations.SelectMany(declaration => declaration.Variables)
             .Where(variable => variable.Initializer?.Value is LiteralExpressionSyntax { Token.Value: int })
-            .Select(variable => (variable.Identifier.Text, (int)((LiteralExpressionSyntax)variable.Initializer!.Value).Token.Value!));
+            .Select(variable => (variable.Identifier.ValueText, (int)((LiteralExpressionSyntax)variable.Initializer!.Value).Token.Value!));
     }
 
     private static string Text(ExpressionSyntax expression)

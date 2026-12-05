@@ -90,6 +90,31 @@ public sealed class TestNarrationTests
     }
 
     [Test]
+    public async Task Steps_ReadThisStep_AndAVariableHidesTheClassConstant()
+    {
+        const string source = """
+            public sealed class Sample
+            {
+                private const int First = 1;
+
+                [Test]
+                public async Task Narrated(int second)
+                {
+                    await this.Step(First, "Open");
+                    var First = 2;
+                    await Step(First, "Again");
+                    await Step(second, "Save");
+                }
+            }
+            """;
+
+        var steps = TestNarration.ReadSource("Annotations/Sample.cs", source)[0].Steps;
+
+        await Assert.That(steps.Select(step => step.Number)).IsEquivalentTo(new int?[] { 1, null, null });
+        await Assert.That(steps.Select(step => step.Unresolved)).IsEquivalentTo([false, true, true]);
+    }
+
+    [Test]
     public async Task Steps_InALambdaOrALocalFunction_AreNotTheTests()
     {
         const string source = """

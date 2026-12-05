@@ -5,7 +5,7 @@ namespace _42.Testing.UI.Automation.Runtime.TUnit;
 // The --test-parameter values for the settings loader. TUnit cuts a value at its second '=' (Target:BaseUrl=https://x/?a=b
 // arrives as https://x/?a), so the raw command line wins over TUnit's parsed values; those stay for hosts that pass the
 // parameters another way. A repeated key keeps its last value.
-internal static class TestParameters
+public static class TestParameters
 {
     public const string Option = "--test-parameter";
 
