@@ -12,7 +12,7 @@ public static class RecordingReviewBuilder
     public const string NoVerificationCheck = "The step makes no verification.";
 
     // Every text that leaves for the reviewer goes through redact (the scope's), so a registered secret in a step's
-    // title, the test's name or the case's text is masked before it is sent.
+    // title, the test's id and names, the case's id or its text is masked before it is sent.
     public static RecordingReviewRequest Request(TestIdentity test, RecordingMedium medium, TestCaseDetails details, RecordingTimeline timeline, Func<string?, string>? redact = null)
     {
         ArgumentNullException.ThrowIfNull(test);
@@ -24,10 +24,18 @@ public static class RecordingReviewBuilder
         ReviewedEvent EventOf(TimelineEvent item) => new(item.IsVerification, mask(item.Text), item.Passed, Optional(item.Because), Optional(item.Value), Optional(item.Error));
 
         return new RecordingReviewRequest(
-            test with { DisplayName = mask(test.DisplayName) },
+            test with
+            {
+                Id = mask(test.Id),
+                DisplayName = mask(test.DisplayName),
+                ClassName = mask(test.ClassName),
+                MethodName = mask(test.MethodName),
+                Cases = [.. test.Cases.Select(link => link with { Id = mask(link.Id) })],
+            },
             medium,
             details with
             {
+                Id = mask(details.Id),
                 Title = Optional(details.Title),
                 Steps = [.. details.Steps.Select(step => step with { Action = mask(step.Action), ExpectedResult = Optional(step.ExpectedResult) })],
             },
@@ -142,7 +150,8 @@ public static class RecordingReviewBuilder
     }
 
     // The checks decide first: a step the test does not narrate, a step that promises nothing, a step without a
-    // verification; the reviewer's verdict then, when it judged the step.
+    // verification; the reviewer's verdict then, when it judged the step. Only the checks decide that a step promises
+    // nothing (an empty expected result): a reviewer's no-expectation for a step that has one leaves it unreviewed.
     internal static string StepVerdictOf(bool narrated, bool hasExpected, int verifications, StepReview? judged)
     {
         if (!narrated)
@@ -160,7 +169,7 @@ public static class RecordingReviewBuilder
             return StepVerdicts.Uncovered;
         }
 
-        return judged is null ? StepVerdicts.Unreviewed : StepVerdicts.Of(judged.Verdict);
+        return judged is null || judged.Verdict == StepVerdict.NoExpectation ? StepVerdicts.Unreviewed : StepVerdicts.Of(judged.Verdict);
     }
 
     internal static string CaseVerdictOf(IReadOnlyList<CaseStepReview> steps)

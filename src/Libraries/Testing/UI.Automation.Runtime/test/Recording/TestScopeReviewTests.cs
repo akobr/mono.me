@@ -144,6 +144,25 @@ public sealed partial class TestScopeRecordingTests
     }
 
     [Fact]
+    public async Task ReviewsJsonl_MasksASecretTheTestRegistered_InTheReviewersWords()
+    {
+        var reviewer = new FakeRecordingReviewer();
+        reviewer.Review = request => new RecordingReview(
+            "The key machine-secret-123 is shown, but nothing checks the grid.",
+            [new StepReview(1, StepVerdict.Partial, ["a check"], ["Nothing checks machine-secret-123 in the grid"])]);
+        await using var session = await StartAsync(Settings(recording: true, review: Review), CaseSource(), reviewer: new FakeRecordingReviewer.Provider(reviewer));
+        var scope = await RecordedScopeAsync(session);
+        scope.AddSecret("machine-secret-123");
+
+        await scope.EndAsync(TestOutcome.Passed);
+
+        var line = (await files.File.ReadAllLinesAsync(files.Path.Combine(session.RunDirectory, AutomationSession.ReviewLogFileName), TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+        line.ShouldNotContain("machine-secret-123");
+        line.ShouldContain("The key *** is shown");
+        line.ShouldContain("Nothing checks *** in the grid");
+    }
+
+    [Fact]
     public async Task Terminal_Timeline_RedactsTheStepTitles()
     {
         await using var session = await StartAsync(Settings(recording: true, terminal: QuickTerminal));
