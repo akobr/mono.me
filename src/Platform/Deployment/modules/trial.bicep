@@ -10,7 +10,6 @@ param tags object
 
 param logAnalyticsName string
 param appInsightsName string
-param functionAppName string
 param keyVaultName string
 param cosmosAccountName string
 param storageAccountName string
@@ -39,10 +38,6 @@ resource workspace 'Microsoft.OperationalInsights/workspaces@2025-02-01' existin
 
 resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
   name: appInsightsName
-}
-
-resource site 'Microsoft.Web/sites@2025-03-01' existing = {
-  name: functionAppName
 }
 
 resource vault 'Microsoft.KeyVault/vaults@2025-05-01' existing = {
@@ -181,7 +176,8 @@ resource queueLogs 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = 
 }
 
 // 4. The alerts: one action group that emails the owner, and metric alert rules. Most fire on the first occurrence on
-// purpose, to learn during the trial which ones are noise. Each watches one time series; the first 10 are free.
+// purpose, to learn during the trial which ones are noise. Together they watch about 10 time series (one per
+// dimension value), the first 10 free, then 0.10 USD each a month.
 resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = if (alerts) {
   name: '${namePrefix}-owner-ag'
   location: 'Global'
@@ -201,19 +197,33 @@ resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = if (alerts) 
 
 var metricRules = [
   {
+    // From Application Insights, not the site's Http5xx: Microsoft doesn't list Http5xx among the metrics of a Flex
+    // Consumption app, and a rule on a metric the app doesn't have would fail the whole run. A 5xx of the platform's
+    // front end, before the worker, isn't seen here; the availability test is the check of that.
     name: '${namePrefix}-api-5xx-alert'
-    description: 'The API answered with 5xx (Http5xx of the Function App).'
+    description: 'The API answered with 500, 502, 503 or 504 (Application Insights requests).'
     severity: 2
-    scope: site.id
-    metricNamespace: 'Microsoft.Web/sites'
-    metricName: 'Http5xx'
-    timeAggregation: 'Total'
+    scope: appInsights.id
+    metricNamespace: 'microsoft.insights/components'
+    metricName: 'requests/count'
+    timeAggregation: 'Count'
     threshold: 0
-    dimensions: []
+    dimensions: [
+      {
+        name: 'request/resultCode'
+        operator: 'Include'
+        values: [
+          '500'
+          '502'
+          '503'
+          '504'
+        ]
+      }
+    ]
   }
   {
-    // Application Insights counts every request that ended unsuccessfully: failed executions, but also some client
-    // errors, hence the margin.
+    // Application Insights marks a request as failed when it ends with 400 or more (except 401) or throws: failed
+    // executions, but also clients' mistakes, hence the margin.
     name: '${namePrefix}-api-failures-alert'
     description: 'More than 5 failed requests (executions) of the API in 15 minutes (Application Insights).'
     severity: 3
