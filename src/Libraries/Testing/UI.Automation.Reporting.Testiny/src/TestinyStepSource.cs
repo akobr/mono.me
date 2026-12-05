@@ -58,7 +58,7 @@ public sealed class TestinyStepSource : ITestCaseStepSource
         {
             return (await client.GetProjectAsync(options.ProjectId, CancellationToken.None)).ProjectKey;
         }
-        catch (Exception exception) when (exception is TestinyApiException or TestinyTransientException or HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception exception) when (exception is TestinyApiException or TestinyTransientException or HttpRequestException or TaskCanceledException or JsonException or InvalidDataException)
         {
             return null;
         }

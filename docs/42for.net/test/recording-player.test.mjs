@@ -78,6 +78,13 @@ describe('classify and groupFiles', () => {
     })
     assert.deepEqual(groupFiles(files).map(set => set.base), ['B/recording', 'A/recording'])
   })
+
+  it('does not join the incomplete sets of separate folders', () => {
+    const sets = groupFiles([{ name: 'timeline.json', folder: 'A' }, { name: 'recording.webm', folder: 'B' }])
+    assert.deepEqual(sets.map(set => set.base), ['B/recording', 'A/recording'])
+    assert.equal(sets[0].timeline, undefined)
+    assert.equal(sets[1].video, undefined)
+  })
 })
 
 describe('captions', () => {

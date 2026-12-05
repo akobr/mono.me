@@ -13,7 +13,7 @@
 //   GET /testiny/status                           { ok, projects: [{ id, key, name }] }
 //   GET /testiny/cases?project=<id>&q=<text|id>   [{ id, title }] (a number or "TC-12" is a case id, else a title search)
 //   GET /testiny/sets?project=<id>&case=<id>      [{ base, date, commit, title, files: [{ id, blobId, name }] }], newest first
-//   GET /testiny/raw/<id>/<blobId>?name=<file>    the file's content
+//   GET /testiny/raw/<id>/<blobId>                the file's content, as an inert download
 import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -104,6 +104,16 @@ async function testiny(key, method, path, body) {
   return response
 }
 
+// The headers of a blob of Testiny: a download of bytes, never a document of the helper's origin (an attachment may be
+// anyone's HTML); the player reads it with fetch(…).blob().
+export const RawHeaders = Object.freeze({
+  'Content-Type': 'application/octet-stream',
+  'Content-Disposition': 'attachment',
+  'Content-Security-Policy': "sandbox; default-src 'none'",
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+})
+
 function send(response, status, type, body) {
   response.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
   response.end(body)
@@ -121,8 +131,8 @@ async function serveTestiny(key, url, response) {
   const raw = /^\/testiny\/raw\/(\d+)\/([A-Za-z0-9_-]+)$/.exec(url.pathname)
   if (raw) {
     const file = await testiny(key, 'GET', `blob/raw/${raw[1]}/${raw[2]}`)
-    const name = url.searchParams.get('name') ?? ''
-    return send(response, 200, Types[extname(name).toLowerCase()] ?? 'application/octet-stream', Buffer.from(await file.arrayBuffer()))
+    response.writeHead(200, RawHeaders)
+    return response.end(Buffer.from(await file.arrayBuffer()))
   }
 
   if (!Number.isInteger(project) || project < 1) {
