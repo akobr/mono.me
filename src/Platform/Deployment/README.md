@@ -8,7 +8,7 @@ Steps 16–17 (the code, DbCreator, the checks) stay in the cookbook. The MCP se
 
 | File | Cookbook step | What |
 | --- | --- | --- |
-| `scripts/Initialize-Subscription.ps1` | 1 | providers, Flex Consumption in the region, the Cosmos DB free tier still free |
+| `scripts/Initialize-Subscription.ps1` | 1 | providers (with `Microsoft.Security` for `trial.bicep`), Flex Consumption in the region, the Cosmos DB free tier still free |
 | `main.bicep` | 2–9, 11 (roles), 17a (the MCP server's budget) | subscription scope: the resource group, the budget, with `mcpEnabled` the MCP server's budget `prod-2s-mcp-budget` (the subscription's Container Apps cost), and every resource, through `modules/` |
 | `modules/identity.bicep` | 3 | the user-assigned managed identity `prod-2s-api-mi` |
 | `modules/monitoring.bicep` | 4 | Log Analytics `prod-2s-log` (0.15 GB a day, 30 days), Application Insights `prod-2s-api-appi` |
@@ -28,8 +28,9 @@ Steps 16–17 (the code, DbCreator, the checks) stay in the cookbook. The MCP se
 | — (outputs of `main.bicep`) | 12 | the DNS records |
 | — (by hand, cookbook) | 13, 14 | WorkOS production, Sentry (the projects `2s-admin-ui` and `2s-api`), PostHog |
 | `scripts/Set-GitHubEnvironment.ps1` | 15 | the GitHub environment `prod.42.Platform`, its variables and its one secret |
-| `naming.bicep` | — | the naming convention, imported by both entry points |
-| `parameters/prod.bicepparam`, `parameters/prod.domains.bicepparam` | — | production |
+| `trial.bicep`, `modules/trial.bicep` | — | the paid services tried during the credit period ([424-245](https://linear.app/424fun/issue/424-245/try-paid-monitoring-and-security-services-during-the-azure-credit)), deployed only as the deployment stack `prod-2s-trial`: the availability test `prod-2s-api-availability`, the Defender for Cloud plans Key Vault, Storage, App Service and Cosmos DB, the diagnostic settings `trial-log-analytics` of the vault, Cosmos DB and the storage account's blobs and queues, and the action group `prod-2s-owner-ag` with 7 metric alert rules; a switch per service and the master switch `enabled` ([runbook](../../../docs/Platform/Deployment/runbook-azure-production.md#the-paid-services-424-245)) |
+| `naming.bicep` | — | the naming convention, imported by the entry points |
+| `parameters/prod.bicepparam`, `parameters/prod.domains.bicepparam`, `parameters/prod.trial.bicepparam` | — | production |
 
 ## Before you start
 
@@ -159,6 +160,7 @@ Run `what-if`, then `create`, from an up-to-date checkout with the two owner var
 
 - **The app settings belong to the template.** A setting added by hand in the portal is removed by the next run; add it to `modules/functions.bicep`, and its value to the parameters file.
 - **The credit period (until 7 December 2026)** raises three settings of `prod.bicepparam` to use the free credit and to see what the platform costs: `budgetAmount = 50` (5 after), `functionAlwaysReadyInstances = 1` (one always-ready instance of the HTTP functions, no cold starts, billed all the time; 0 after) and `logDailyCapGb = '1'` (`'0.15'` after). On 7 December, set them back, commit, and run `main.bicep` (runbook, "The credit period").
+- **The paid services of the credit period** are `trial.bicep`'s, deployed as the stack `prod-2s-trial` with `az stack sub create … --action-on-unmanage deleteResources --deny-settings-mode none`, never with `az deployment sub create`, which would leave a switched-off service in place. `enabled = false` in `parameters/prod.trial.bicepparam` and the same command switch them all off: the stack deletes the web test, the alerts, the action group and the storage logs, the Defender plans go to `Free`, and the diagnostic settings of the vault and the Cosmos DB account, which their delete locks protect, get their category disabled (runbook, "The paid services (424-245)").
 - **The step-up of users** (secrets, roles and machine credentials need a sign-in of the last 10 minutes; on by default under AuthKit): `stepUpMaxAgeSeconds` changes the window and `stepUpEnabled = 'false'` turns it off, both in `prod.bicepparam`, never in the portal (the next run would remove them). The what-if shows the change of `Auth__StepUp__…` in `prod-2s-api-fa/appsettings`: `+` when the setting is new, `~` when an override changes, `-` when an override goes back to `''` or `null`; changing the app settings restarts the Function App. Deploy the admin UI with the API that brings the step-up, or before it: an older admin UI cannot satisfy it ([rollout](../../../docs/Platform/Storyteller/authentication.md#rollout-of-the-step-up)).
 - **The managed identity is never re-created**: its principal id is the subject of the BYOK federation.
 - **Rotating the Cosmos DB keys** (cookbook, step 7): switch `cosmosConnectionKey` to the other key, run `main.bicep`, restart the Function App (the app setting references the secret without a version, which the app refreshes only about once a day), then regenerate the key no longer in use.
@@ -173,7 +175,9 @@ Run `what-if`, then `create`, from an up-to-date checkout with the two owner var
 ```powershell
 az bicep build --file main.bicep --stdout > $null
 az bicep build --file domains.bicep --stdout > $null
+az bicep build --file trial.bicep --stdout > $null
 az bicep build-params --file parameters/prod.bicepparam --stdout > $null   # needs the two owner variables
+az bicep build-params --file parameters/prod.trial.bicepparam --stdout > $null
 
 az cosmosdb show -g prod-2s-eusec-rg -n prod-2s-42fornet-cdb --query "{freeTier:enableFreeTier, backup:backupPolicy.type}" -o table
 az keyvault show -n prod-2s-42fornet-kv --query "{purge:properties.enablePurgeProtection, rbac:properties.enableRbacAuthorization, sku:properties.sku.name}" -o table

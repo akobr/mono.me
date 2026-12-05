@@ -512,7 +512,91 @@ Then tick the acceptance criteria of [424-231](https://linear.app/424fun/issue/4
 
 While the free account's credit lasts, `parameters/prod.bicepparam` raises three settings, to use the credit and to see what the platform costs: `budgetAmount = 50`, `functionAlwaysReadyInstances = 1` (one always-ready instance of the API's HTTP functions: no cold starts, billed all the time, and no free grants of Flex Consumption while it is on) and `logDailyCapGb = '1'`. Each goes back without a rebuild.
 
-**On 7 December**: set `budgetAmount = 5`, `functionAlwaysReadyInstances = 0`, `logDailyCapGb = '0.15'`; commit through a pull request; what-if (expect `Modify` of the budget's amount, the site's `alwaysReady`, and the workspace's `dailyQuotaGb`, nothing else); create. Also remove what was added by hand for the period (the Application Insights availability test, the Azure Load Testing resource, the Defender for Cloud plans) and check Cost Management for the month.
+**On 7 December**: set `budgetAmount = 5`, `functionAlwaysReadyInstances = 0`, `logDailyCapGb = '0.15'`; commit through a pull request; what-if (expect `Modify` of the budget's amount, the site's `alwaysReady`, and the workspace's `dailyQuotaGb`, nothing else); create. Also switch off the paid services below (`enabled = false`), remove the Azure Load Testing resource of [424-244](https://linear.app/424fun/issue/424-244/load-test-the-production-api-with-azure-load-testing-during-the-credit) if it exists, and check Cost Management for the month.
+
+### The paid services (424-245)
+
+Four services that cost money but may be worth keeping are tried during the credit period ([424-245](https://linear.app/424fun/issue/424-245/try-paid-monitoring-and-security-services-during-the-azure-credit), [spec](specs/2026-12-05%20Paid%20Monitoring%20and%20Security%20Services%20for%20the%20Credit%20Period.md)). They are not in `main.bicep` but in `trial.bicep`, deployed as the **deployment stack** `prod-2s-trial`: the same command turns them on and off, and the stack deletes what a run no longer declares. A plain `az deployment sub create` of `trial.bicep` would leave a switched-off service in place, so never run it that way.
+
+| Service | What | List price (Sweden Central) |
+| --- | --- | --- |
+| Availability test | `prod-2s-api-availability` on `prod-2s-api-appi`: `GET https://api.2s.42for.net/api/v1/auth/configuration` expects `200` and a certificate valid for 7 more days, every 5 minutes from West Europe, North Europe and East US | 0.000645 USD a run: about 16.70 USD a month |
+| Defender for Cloud | the plans Key Vault, Storage (without malware scanning), App Service and Cosmos DB of `prod-42fornet-sub` | free for the first 30 days of each plan, then about 0.25 (Key Vault) + 9.80 (Storage) + 8.75 (Cosmos DB at 1000 RU/s) USD a month, and 14.60 USD per App Service instance, which a Flex Consumption app probably isn't |
+| Diagnostic logs | `trial-log-analytics` on the vault (`AuditEvent`), the Cosmos DB account (`DataPlaneRequests`) and the storage account's blob and queue services, into `prod-2s-log` | 2.99 USD per GB above the free 5 GB a month; the daily cap bounds it (1 GB now, 0.15 GB after the period) |
+| Alerts | the action group `prod-2s-owner-ag` (emails the owner) and 7 metric alert rules: availability (2 locations failing), API `5xx`, failed requests (> 5 in 15 minutes), Cosmos DB `429`, Key Vault `429`, `5xx` and `403` | 0.10 USD per monitored time series a month, the first 10 free: 0 USD |
+
+Each has its switch in `parameters/prod.trial.bicepparam` (`availabilityTestEnabled`, `defenderEnabled`, `keyVaultAuditLogsEnabled`, `cosmosRequestLogsEnabled`, `storageLogsEnabled`, `alertsEnabled`), and `enabled` is the master switch over all of them.
+
+**Turning them on.** From `src/Platform/Deployment`, Azure CLI 2.61 or newer:
+
+```powershell
+$env:PLATFORM_OWNER_EMAIL = '<owner email>'   # the receiver of the alerts
+
+az deployment sub what-if --name prod-2s-trial --location swedencentral `
+  --template-file trial.bicep --parameters parameters/prod.trial.bicepparam --exclude-change-types NoChange Ignore
+az stack sub create --name prod-2s-trial --location swedencentral `
+  --template-file trial.bicep --parameters parameters/prod.trial.bicepparam `
+  --action-on-unmanage deleteResources --deny-settings-mode none --yes
+```
+
+The what-if previews the template as a plain deployment: what is created and changed, not what the stack deletes. Expect `Create` of the web test, 4 diagnostic settings, the action group and 7 alert rules, and `Create` or `Modify` (`pricingTier` → `Standard`) of the 4 pricings; nothing of the platform's resources. If ARM answers `MissingSubscriptionRegistration` for `Microsoft.Security`, run `az provider register --namespace Microsoft.Security --wait` (or `scripts/Initialize-Subscription.ps1`, which now registers it) and run the stack again. The action group sends an email "You've been added to an Azure Monitor action group" right away.
+
+**Where to look.**
+
+- **Availability**: `prod-2s-api-appi` → **Availability**, and in **Logs**:
+
+  ```kusto
+  AppAvailabilityResults
+  | where TimeGenerated > ago(2d)
+  | summarize runs = count(), availability = round(100.0 * countif(Success) / count(), 2), p50 = percentile(DurationMs, 50), p95 = percentile(DurationMs, 95), max = max(DurationMs) by Location
+  ```
+
+  A run every 100 seconds on average keeps the API warm, so with no always-ready instance the test hides most of the cold starts users would see.
+- **Defender for Cloud**: **Environment settings → prod-42fornet-sub → Defender plans** (each plan's resource count: App Service probably shows 0 for the Flex Consumption app), **Recommendations**, **Security alerts**.
+- **Logs** (`prod-2s-log` → **Logs**):
+
+  ```kusto
+  // The vault's audit trail: who used which secret or key.
+  AzureDiagnostics
+  | where ResourceProvider == "MICROSOFT.KEYVAULT" and Category == "AuditEvent"
+  | summarize count() by OperationName, ResultSignature, CallerIPAddress
+
+  // Cosmos DB: the real request charge per operation.
+  CDBDataPlaneRequests
+  | summarize requests = count(), totalRU = sum(RequestCharge), avgRU = avg(RequestCharge), maxRU = max(RequestCharge) by OperationName, CollectionName, StatusCode
+  | order by totalRU desc
+
+  // Storage: what the API's host does with its blobs and queues.
+  union StorageBlobLogs, StorageQueueLogs
+  | summarize count() by Type, OperationName, StatusText, AuthenticationType
+
+  // The volume of each log, for its cost.
+  Usage
+  | where TimeGenerated > ago(7d) and IsBillable
+  | where DataType in ("AzureDiagnostics", "CDBDataPlaneRequests", "StorageBlobLogs", "StorageQueueLogs", "AppAvailabilityResults")
+  | summarize GB = round(sum(Quantity) / 1024, 3) by DataType
+  ```
+
+- **Alerts**: **Monitor → Alerts** (`prod-2s-eusec-rg`): what fired and how often; the emails.
+- **Cost**: **Cost Management → Cost analysis**, the period, filter `product=2s-platform`, group by **Meter**: `Standard Web Test Execution`, the `Microsoft Defender for …` meters (0 during the trial; charged to the protected resources), `Analytics Logs Data Ingestion`, `Alerts Metric Monitored`. The trial's own resources also carry the tag `trial: credit-period`. The share of each log is the `Usage` query above.
+
+Write the results into 424-245 (or a table here): per service what it showed, the measured cost, and keep or switch back.
+
+**Turning them off** (7 December, or any service sooner): in `parameters/prod.trial.bicepparam` set `enabled = false` (or one service's switch to `false`), commit through a pull request, and run the same `az stack sub create` command; `PLATFORM_OWNER_EMAIL` is needed only while the alerts stay on. The stack deletes the web test, the alert rules, the action group and the storage account's two diagnostic settings, and the template sets the four Defender plans to `Free` and disables the category of the vault's and the Cosmos DB account's settings. Those two stay as resources: the delete locks `do-not-delete` of the vault and the account also protect their diagnostic settings, and the trial doesn't touch the locks. A disabled setting sends nothing. Check:
+
+```powershell
+az stack sub show --name prod-2s-trial --query "resources[].id" -o tsv          # the 4 pricings and the 2 locked settings only
+az security pricing list --query "value[?pricingTier=='Standard'].name" -o tsv    # none of KeyVaults, StorageAccounts, AppServices, CosmosDbs
+az monitor diagnostic-settings list --resource "$(az keyvault show -n prod-2s-42fornet-kv --query id -o tsv)" --query "[].logs[].enabled"   # false
+```
+
+Defender's trial runs 30 days from the first run, so `defenderEnabled` alone may stay on after the credit period, for free, until about 4 January 2027.
+
+If ARM refuses a diagnostic setting with no enabled category, the run fails on `trial-log-analytics` of the vault or the account. Then: run the stack once more with `enabled = true` and only those two log switches `true` (every other service goes off), delete the two settings by hand with the locks lifted (`az lock delete --name do-not-delete -g prod-2s-eusec-rg --resource-type Microsoft.KeyVault/vaults --resource prod-2s-42fornet-kv`, the same with `Microsoft.DocumentDB/databaseAccounts` and `prod-2s-42fornet-cdb`, then `az monitor diagnostic-settings delete --name trial-log-analytics --resource <id>` for each), release the stack with `az stack sub delete --name prod-2s-trial --action-on-unmanage detachAll --yes`, set the Defender plans to Free by hand if they still are `Standard` (`az security pricing create -n <plan> --tier free`), and restore the locks with a run of `main.bicep` (what-if: `Create` of the two locks only).
+
+**Keeping a service** for good means adding it to `main.bicep` (a follow-up issue), for example the vault's audit log as a diagnostic setting named `log-analytics` in `modules/keyvault.bicep`. A resource accepts only one setting that sends a category to the same workspace, so switch the trial's setting off first, then run `main.bicep` with its own; the gap is a few minutes. A kept alert rule or web test moves the same way: off in the trial, then on in `main.bicep`.
+
+The stack can stay as it is after the trial (Free plans and disabled settings cost nothing). To drop it, release it, never delete with `deleteResources` (ARM can't delete a pricing): `az stack sub delete --name prod-2s-trial --action-on-unmanage detachAll --yes`.
 
 ## Adding the custom AuthKit domain (before the first customer)
 
