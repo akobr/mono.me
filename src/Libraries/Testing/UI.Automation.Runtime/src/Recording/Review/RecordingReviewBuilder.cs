@@ -11,18 +11,28 @@ public static class RecordingReviewBuilder
     public const string NotNarratedCheck = "The test does not narrate this step.";
     public const string NoVerificationCheck = "The step makes no verification.";
 
-    public static RecordingReviewRequest Request(TestIdentity test, RecordingMedium medium, TestCaseDetails details, RecordingTimeline timeline)
+    // Every text that leaves for the reviewer goes through redact (the scope's), so a registered secret in a step's
+    // title, the test's name or the case's text is masked before it is sent.
+    public static RecordingReviewRequest Request(TestIdentity test, RecordingMedium medium, TestCaseDetails details, RecordingTimeline timeline, Func<string?, string>? redact = null)
     {
         ArgumentNullException.ThrowIfNull(test);
         ArgumentNullException.ThrowIfNull(details);
         ArgumentNullException.ThrowIfNull(timeline);
 
+        var mask = redact ?? (text => text ?? string.Empty);
+        string? Optional(string? text) => text is null ? null : mask(text);
+        ReviewedEvent EventOf(TimelineEvent item) => new(item.IsVerification, mask(item.Text), item.Passed, Optional(item.Because), Optional(item.Value), Optional(item.Error));
+
         return new RecordingReviewRequest(
-            test,
+            test with { DisplayName = mask(test.DisplayName) },
             medium,
-            details,
+            details with
+            {
+                Title = Optional(details.Title),
+                Steps = [.. details.Steps.Select(step => step with { Action = mask(step.Action), ExpectedResult = Optional(step.ExpectedResult) })],
+            },
             [.. timeline.Events.Select(EventOf)],
-            [.. timeline.Steps.Select(step => new ReviewedStep(step.CaseStep, step.Title, step.Outcome, [.. step.Events.Select(EventOf)]))]);
+            [.. timeline.Steps.Select(step => new ReviewedStep(step.CaseStep, mask(step.Title), step.Outcome, [.. step.Events.Select(EventOf)]))]);
     }
 
     // Whether a reviewer has anything to judge: a narrated step with an expected result and a verification.
@@ -109,7 +119,8 @@ public static class RecordingReviewBuilder
             counts,
             steps,
             extra,
-            reviewed is null ? error : null);
+            reviewed is null ? error : null,
+            reviewed?.Model);
     }
 
     // The review of a case whose steps could not be read: nothing to compare.
@@ -219,10 +230,5 @@ public static class RecordingReviewBuilder
         return numbers.Count == 1
             ? string.Create(CultureInfo.InvariantCulture, $"step {numbers[0]}")
             : $"steps {string.Join(", ", numbers.Take(numbers.Count - 1).Select(number => number.ToString(CultureInfo.InvariantCulture)))} and {numbers[^1].ToString(CultureInfo.InvariantCulture)}";
-    }
-
-    private static ReviewedEvent EventOf(TimelineEvent item)
-    {
-        return new ReviewedEvent(item.IsVerification, item.Text, item.Passed, item.Because, item.Value, item.Error);
     }
 }

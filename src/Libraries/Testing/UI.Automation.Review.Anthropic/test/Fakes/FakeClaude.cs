@@ -14,6 +14,12 @@ internal sealed class FakeClaude : HttpMessageHandler
 
     public string StopReason { get; set; } = "end_turn";
 
+    // The model of the answer; a fallback answers with another.
+    public string Model { get; set; } = "claude-sonnet-5-5";
+
+    // usage.iterations of a call with fallbacks, each attempt's tokens; none when null.
+    public JsonArray? Iterations { get; set; }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var body = request.Content is null ? "{}" : await request.Content.ReadAsStringAsync(cancellationToken);
@@ -24,7 +30,7 @@ internal sealed class FakeClaude : HttpMessageHandler
             ["id"] = "msg_test",
             ["type"] = "message",
             ["role"] = "assistant",
-            ["model"] = "claude-sonnet-5-5",
+            ["model"] = Model,
             ["content"] = new JsonArray
             {
                 new JsonObject { ["type"] = "thinking", ["thinking"] = string.Empty, ["signature"] = "sig" },
@@ -40,6 +46,11 @@ internal sealed class FakeClaude : HttpMessageHandler
                 ["cache_creation_input_tokens"] = 0,
             },
         };
+
+        if (Iterations is { } iterations)
+        {
+            message["usage"]!["iterations"] = iterations.DeepClone();
+        }
 
         if (StopReason == "refusal")
         {
