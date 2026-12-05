@@ -37,6 +37,8 @@ public sealed partial class AnnotationDeleteTests : PlatformTest
         await annotations.BulkCreateAsync(execution);
         await annotations.WaitForCatalogAsync();
 
+        await Step(1, "Open the responsibility, choose \"Delete\" in \"More actions\"");
+
         // The confirmation counts the descendants in the loaded catalog: its exact count shows once it loaded.
         await detail.OpenFormAsync(responsibility);
         await Expect(detail.RelationsBlock.GetByRole(AriaRole.Link, new() { Name = "All descendants (2)", Exact = true })).ToBeVisibleAsync();
@@ -49,21 +51,26 @@ public sealed partial class AnnotationDeleteTests : PlatformTest
         await Expect(confirm.CancelButton).ToBeVisibleAsync();
         await Expect(confirm.Button("Delete")).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Delete\"");
         var deleted = $"{responsibility} deleted";
         await confirm.ConfirmAsync("Delete");
         await Expect(App.Toast(deleted)).ToBeVisibleAsync();
+        await Because("the toast names the 2 descendants and the last day to restore them");
         await Expect(App.ToastItem(deleted)).ToContainTextAsync(DeletionDescription());
         await Expect(App.ToastAction(deleted, "Undo")).ToBeVisibleAsync();
         await App.ExpectAtAsync(Routes.Annotations);
 
+        await Step(3, "Filter by the responsibility");
         await annotations.FilterAsync(filter);
         await Expect(annotations.NoMatchingAnnotations).ToBeVisibleAsync();
 
+        await Step(4, "Click \"Undo\" in the toast");
         await App.ToastAction(deleted, "Undo").ClickAsync();
         await Expect(App.Toast($"{responsibility} restored")).ToBeVisibleAsync();
         await App.ExpectAtAsync(Routes.Annotation(responsibility));
         await Expect(detail.Identity).ToHaveTextAsync(responsibility);
 
+        await Step(5, "Close the page and filter by the responsibility");
         await detail.CloseAsync();
         await annotations.FilterAsync(filter);
         await Expect(annotations.AnnotationRows).ToHaveCountAsync(3);
@@ -72,8 +79,10 @@ public sealed partial class AnnotationDeleteTests : PlatformTest
             await Expect(annotations.Item(key)).ToBeVisibleAsync();
         }
 
+        await Step(6, "Open the responsibility's history");
         await App.GotoAsync(Routes.AnnotationHistory(responsibility));
         await history.WaitForEntryAsync(Routes.AnnotationHistory(responsibility), "Restored");
+        await Because("the history also records the deletion");
         await Expect(AnnotationHistory.ActionBadge(history.Region, "Deleted")).ToBeVisibleAsync();
     }
 
@@ -99,40 +108,49 @@ public sealed partial class AnnotationDeleteTests : PlatformTest
         await detail.OpenFormAsync(subject);
         await detail.DeleteAsync(subject);
 
+        await Step(1, "Open the deleted subject's page");
         await detail.OpenAsync(subject);
         await banner.WaitForAsync();
         await Expect(banner.Title(subject)).ToBeVisibleAsync();
         await Expect(detail.DeletedBadge).ToBeVisibleAsync();
+        await Because("the banner says who deleted it, with 1 descendant, and when it is purged");
         await Expect(banner.Description).ToHaveTextAsync(
             new Regex($@"^\s*Deleted on {DatePattern} by {user}\s+with 1 descendant\.\s+Purged automatically on {DatePattern}\.\s*$"));
         await Expect(detail.AnnotationTabLink).ToHaveCountAsync(0);
         await Expect(detail.HistoryTabLink).ToHaveCountAsync(0);
         await detail.MoreActionsButton.ClickAsync();
         await Expect(detail.MenuItem("Copy link")).ToBeVisibleAsync();
+        await Because("\"More actions\" has no \"Delete\"");
         await Expect(detail.MenuItem("Delete")).ToHaveCountAsync(0);
         await Page.Keyboard.PressAsync("Escape");
         await Expect(detail.MenuItem("Copy link")).ToHaveCountAsync(0);
 
+        await Step(2, "Open the deleted context's page");
         await detail.OpenAsync(context);
         await banner.WaitForAsync();
         await Expect(banner.Title(context)).ToBeVisibleAsync();
         await Expect(banner.Description).ToHaveTextAsync(
             new Regex($@"^\s*Deleted on {DatePattern} by {user}\s+together with {Regex.Escape(subject)}\.\s+Purged automatically on {DatePattern}\.\s*$"));
 
+        await Step(3, "Open the subject and choose \"Restore without descendants\"");
         await detail.OpenAsync(subject);
         await banner.WaitForAsync();
         await Expect(banner.Title(subject)).ToBeVisibleAsync();
         await banner.RestoreWithoutDescendantsAsync(subject);
         await Expect(detail.Identity).ToHaveTextAsync(subject);
 
+        await Step(4, "Open the context's page again");
         await detail.OpenAsync(context);
         await banner.WaitForAsync();
         await Expect(banner.Title(context)).ToBeVisibleAsync();
         await Expect(banner.Description).Not.ToContainTextAsync("together with");
         await Expect(banner.Description).ToHaveTextAsync(new Regex($@"^\s*Deleted on {DatePattern} by {user}\.\s+Purged automatically on {DatePattern}\.\s*$"));
+
+        await Step(5, "Click \"Restore\"");
         await banner.RestoreAsync(context);
         await Expect(detail.Identity).ToHaveTextAsync(context);
 
+        await Step(6, "Open the page of a key that does not exist");
         await detail.OpenAsync(missing);
         await Expect(detail.NotFound).ToBeVisibleAsync();
         await Expect(detail.NotFoundDescription(missing)).ToBeVisibleAsync();

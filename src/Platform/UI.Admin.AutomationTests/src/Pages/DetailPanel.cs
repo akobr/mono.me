@@ -26,7 +26,8 @@ public sealed partial class DetailPanel(App app, string id)
     public const string PinnedMode = "pinned";
     public const string FullMode = "full";
 
-    public ILocator Root => app.Page.Locator($"section#{id}");
+    // Described for the captions of recordings ("the detail › button \"Save\"").
+    public ILocator Root => app.Page.Locator($"section#{id}").Describe("the detail");
 
     // The page once the detail is gone (Close, Back to the list): the body while no section#<id> is in it. Unlike
     // ToBeHiddenAsync of Root it combines with Or, e.g. as the outcome of DiscardChangesDialog.DiscardIfShownAsync; a

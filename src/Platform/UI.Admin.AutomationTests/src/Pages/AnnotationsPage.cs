@@ -63,7 +63,7 @@ public sealed partial class AnnotationsPage(App app, AppRoutes routes)
     // "The catalog could not be refreshed" enables "Reload the catalog" too, so it throws with the error's text.
     public async Task WaitForCatalogAsync()
     {
-        await Expect(CatalogLoaded.Or(CatalogError).Or(CatalogRefreshError).First).ToBeAttachedAsync(new() { Timeout = app.ApiTimeoutMs });
+        await Expect(CatalogLoaded.Or(CatalogError).Or(CatalogRefreshError).First.Describe("the loaded catalog or its error")).ToBeAttachedAsync(new() { Timeout = app.ApiTimeoutMs });
 
         foreach (var error in new[] { CatalogError, CatalogRefreshError })
         {

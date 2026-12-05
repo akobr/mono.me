@@ -100,6 +100,29 @@ public sealed class CaptionWriterTests
             """.Replace("\r\n", "\n", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void ThePreparationBeforeTheFirstStep_IsAChapter_WhenTheTestDidSomethingThere()
+    {
+        var timeline = Timeline(Step(1, 1, "Open the form", 2000, 4000)) with
+        {
+            Events = [new TimelineEvent(CallText.ActionKind, "click", "button \"Go\"", "click button \"Go\"", 500, 600, true)],
+        };
+        var withoutPreparation = Timeline(Step(1, 1, "Open the form", 2000, 4000));
+
+        CaptionWriter.Chapters(timeline).ShouldBe("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nPreparation\n\n00:00:02.000 --> 00:00:04.000\nStep 1 · Open the form\n\n");
+        CaptionWriter.Captions(timeline, 1200).ShouldContain("00:00:00.000 --> 00:00:02.000 line:0 align:center\nPreparation\n");
+        CaptionWriter.Srt(timeline, 1200).ShouldStartWith("1\n00:00:00,000 --> 00:00:02,000\nPreparation\n");
+        CaptionWriter.Chapters(withoutPreparation).ShouldNotContain("Preparation");
+    }
+
+    [Theory]
+    [InlineData("✔ grid \"Annotations\" is visible", "✔ grid \"Annotations\" is visible")]
+    [InlineData("✔ row with text \"uxe.at-20261203-002929-l3ak-4a1f-neque-exped.at-20261203-002929-l3ak-7a25-et-ut\" is visible", "✔ row with text \"uxe.at-20261203-002…929-l3ak-7a25-et-ut\" is visible")]
+    public void Shorten_KeepsTheStartAndTheEndOfALongQuotedValue(string caption, string expected)
+    {
+        CaptionWriter.Shorten(caption).ShouldBe(expected);
+    }
+
     private static RecordingTimeline Timeline(params TimelineStep[] steps)
     {
         var run = new TimelineRun("run", null, null, null, null, "chromium", null, null, TestData.Start, 1);

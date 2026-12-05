@@ -18,10 +18,10 @@ public sealed partial class BulkCreateDialog(App app)
     public ILocator Keys => Root.GetByRole(AriaRole.Textbox, new() { Name = "Keys" });
 
     // The live summary under the keys, empty until the first key is reviewed.
-    public ILocator Summary => Root.Locator("p[aria-live=polite]");
+    public ILocator Summary => Root.Locator("p[aria-live=polite]").Describe("the review's summary");
 
     // The title of the result ("Created …" or "No annotations were created.").
-    public ILocator Result => Root.GetByText(ResultTitle());
+    public ILocator Result => Root.GetByText(ResultTitle()).Describe("the result");
 
     // The alert of a failed run (role alert; the result's alert has none).
     public ILocator FailureAlert => Root.GetByRole(AriaRole.Alert).First;
@@ -63,7 +63,7 @@ public sealed partial class BulkCreateDialog(App app)
     public async Task CreateAsync(int count)
     {
         await CreateButton(count).ClickAsync();
-        await Expect(Result.Or(FailureAlert).First).ToBeVisibleAsync(new() { Timeout = 2 * app.ApiWriteTimeoutMs });
+        await Expect(Result.Or(FailureAlert).First.Describe("the result or its error")).ToBeVisibleAsync(new() { Timeout = 2 * app.ApiWriteTimeoutMs });
         if (!await Result.IsVisibleAsync())
         {
             throw new PlaywrightException($"Bulk create failed: {await ErrorStates.TextAsync(FailureAlert)}");

@@ -103,7 +103,7 @@ public sealed partial class AnnotationForm(App app, string section = AnnotationD
     public ILocator RevertButton => Panel.Root.GetByRole(AriaRole.Button, new() { Name = "Revert", Exact = true });
 
     // "Save" with its shortcut (⌘/Ctrl S) in the name.
-    public ILocator SaveButton => Panel.Root.GetByRole(AriaRole.Button, new() { NameRegex = SaveName() });
+    public ILocator SaveButton => Panel.Root.GetByRole(AriaRole.Button, new() { NameRegex = SaveName() }).Describe("button \"Save\"");
 
     // The alerts under the text editor: a syntax error, the key fields that changed ("<field> is part of the key and
     // cannot change."), and the form's messages ("<field> <message>").

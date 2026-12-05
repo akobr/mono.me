@@ -248,13 +248,43 @@ The tests use these helpers of `PlatformTest` besides the page objects: `CreateD
 
 - Derive from `PlatformTest` (`Page`, `App`, `Target`, `Routes`, `PlatformData`, `User`, `Data`); mark it `[Test]`, `[Area(Area.<area>)]` (`Access`, `Annotations`, `Configurations`, `Graph`, `KeyValues`, `Modeling`, `Monitoring`, `Navigation`, `Projects`, `Settings`), `[Elementary]` for the PR gate set, `[Serial]` for a test that must run alone (after the parallel ones, restoring what it changes), and `[TestCase(<id>)]` with its Testiny case id (a number; a string such as `"TC-1234"` works too).
 - Mark the role a test acts as with `[UserRole(Role.<role>)]` on the method (or the class; the method wins): `Editor` for anything that creates or edits, `Admin`, `Secrets`, `Owner`, or exactly `Contributor` or `Reader`, which act in the project `Target:RoleProjects` maps them to (on the mock `acme/shipping` and `northwind/portal`); `Routes` follows the role. Overriding `RequiredUser` still works for a whole class. `[DesktopOnly]` and `[PhoneOnly]` skip a test before its lease on the other layout, `[MockOnly("<why>")]` skips it on a deployed target, and `[DisposableProject]` marks a test that creates its own project (`CreateDisposableProjectAsync`). `[CertificateKinds]` marks a test that needs the credential kind `Certificate` or `CertificateAndApiKey` (4: the three Machine Certificates cases and the machine policy case of Settings); a deployment that turns these kinds off (`MachineAuth:DisabledCredentialKinds`, e.g. one without mTLS) refuses them, so leave them out there with `--treenode-filter "/**[Category!=CertificateKinds]"`.
-- Narrate the test with its case's steps: `await Step(n, "<the step's action>");` at the start of each step of the Testiny case, in order, and `await Because("<sentence>");` before a verification whose generated caption reads badly. The steps name a failure in the report and become the chapters of a recording (`UITESTS_PROFILE=mock,recording`; docs/Libraries/Testing/UI.Automation/readme.md, "Recording mode"). `AnnotationBulkCreateTests.Annotations_CreateResponsibility_AppearsInGrid` (ANN-BLK-01) is narrated so far.
+- Narrate the test with its case's steps; see "Narrate a test".
 - Restore what a test changed in an override of `CleanUpAsync`, not in an own `[After(Test)]` hook.
 - Navigate with `App.GotoAsync(Routes.<page>)` or a page object's `OpenAsync`, relative to `Target:BaseUrl` (the first navigation carries the mock scenario); follow links with `App.NavigateAsync("<link>")`; locate by role, label and text.
 - The page objects in `Pages/` follow the app's layouts: `App` (the shell: ready state, the no-access state, navigation in the sidebar or the slideover, the user menu, the command palette, toasts and their actions), `AppRoutes`, `LoginPage`, `OnboardingPage` (the wizard: its step list, the steps and its ends), `AccountPage`, `OrganizationsPage` (the cards, New organization and the offer of the exhibition), `OrganizationOverview`, `ProjectSettingsPage` (its cards and Leave project), `ViewsPage`, `AnnotationsPage` with `BulkCreateDialog` and `NewAnnotationDialog`, `AnnotationDetail`, `ConfigurationsPage`, `ConfigurationDetail`, `KeyValuesPage`, and Modeling's `ModelingPage`, `ModelingSchemaPage` and `ModelingTemplatePage`. The parts several pages share have their own: `ConfirmDialog` (a confirmation by its title, also the typed one), `DiscardChangesDialog`, `CodeEditor` (a CodeMirror editor by its name), `DetailPanel` (the detail's modes, Close and Back), `VersionsView` (the history of a configuration, a template or a schema), `TimeZoneSelect` and `ContextSwitcher`. Every one is `partial`: a section adds its members in `<Type>.<Section>.cs`. They branch on the viewport like the app: the phone layout below 640 px (sm), the list instead of the grid below 768 px (md), the slideover instead of the docked sidebar below 1024 px (lg), and the docked sidebar as the icon rail, whose links have no name until "Expand sidebar" widens it, from 1024 to 1279 px (below xl). An action returns once its effect shows (the page it opens, its dialog closed, the editor in place of the empty state, or its toast); the test asserts the exact text it cares about.
 - The grids and lists of annotations and configurations are virtualized: look for a row only in a filtered result (`key:<key>`), or open the detail's URL.
 - Assert a toast (`App.Toast("<title>")`) right after its action: it closes after about 5 s and covers the bottom right while open.
 - No `Task.Delay`: Playwright's `Expect` waits up to `Execution:ExpectTimeoutMs`. A wait for the answer to a read (a loaded catalog, a history, the deleted banner, the list of deleted annotations, a template) waits up to `App.ApiTimeoutMs` (`Target:ApiTimeoutMs`), a wait for the answer to a write (a save's toast, Bulk create's result) up to `App.ApiWriteTimeoutMs` (`Target:ApiWriteTimeoutMs`), and both also end on the UI's failure (its error state with Retry, the "not saved" toast, the dialog's alert), which they throw with its text: `AnnotationsPage.WaitForCatalogAsync` and `GraphPage.WaitForCatalogAsync`, `AnnotationHistory.WaitForLoadAsync` (also `AnnotationDetail.OpenHistoryTabAsync`) and `WaitForEntryAsync`, `DeletedAnnotationBanner.WaitForAsync`, `ModelingDeletedPage.WaitForListAsync`, `ModelingTemplatePage.OpenAsync`, `ConfigurationDetail.OpenAsync` and `SetDocumentAsync` with the read timeout; `ConfigurationDetail.SaveAsync`, `CreateEmptyAsync` and `StartFromTemplateAsync` and `ModelingTemplatePage`'s saves with the write timeout, `BulkCreateDialog.CreateAsync` with twice the write timeout.
+
+## Narrate a test
+
+**What narration is.** A test starts each step of its Testiny case with one line, `await Step(n, "<the step's action>");`, in the case's order. The steps then:
+
+- name a failure in the report (`Step 4 · Click "Create": …`);
+- become groups in the trace;
+- become the chapters of a recording, whose title cards show the case step's expected result (`UITESTS_PROFILE=mock,recording`; docs/Libraries/Testing/UI.Automation/readme.md, "Recording mode").
+
+**How to write it** (`AnnotationBulkCreateTests.Annotations_CreateResponsibility_AppearsInGrid`, ANN-BLK-01, is the model):
+
+- Put `Step(n, …)` right before the first statement of step `n`'s action, in the `[Test]` method itself (not in a helper). Variables that several steps use may be declared above step 1.
+- The title is a short imperative summary of the action, with the UI's strings: `await Step(2, "Click \"Bulk create\"");`. It holds no placeholders and no expected result; the card takes that from the case.
+- Do not reorder the test to fit the case. A step without code of its own gets its line where its action starts, next to the following one if need be.
+- `await Because("<sentence>");` before an `Expect` gives its caption a sentence, where the generated one reads badly: a count of 0 that means "no toast is shown", a regular expression, a locator without a name. Better still, a page object names such a locator with `Locator.Describe("…")`.
+- `Step("<title>")` without a number marks a step that is not one of the case's.
+
+**The checks.** `Narration/case-steps.json` is a snapshot of the steps of every case the tests link, as Testiny had them: action and expected result, one line per step. The narration checks compare the tests' `Step(…)` calls with it. They are plain tests without a target, run in the solution, and form the category `Narration`:
+
+- `NarrationTests.NarratedTests_StartEveryStepOfTheirCase_InOrder`: a narrated test links one case, and its numbers are 1 to the case's step count, in order, each once.
+- `NarrationTests.TheTestsOfANarratedArea_AreNarrated`: every test of an area in `NarrationTests.NarratedAreas` is narrated. Add an area once all its tests are.
+- `NarrationTests.TheSnapshot_HasEveryCaseOfTheTests_AndNoOther`: the snapshot is current, with every linked case and its test.
+
+```bash
+dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[Category=Narration]"
+# after a case or its steps changed in Testiny: read the snapshot again (Reporting:Testiny of the recording profile, the API key of the user secrets)
+UITESTS_PROFILE=recording dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter "/*/*/CaseStepsSnapshotUpdate/*"
+```
+
+`CaseStepsSnapshotUpdate` is `[Explicit]`: only a filter that names it runs it.
 
 ## Testiny
 

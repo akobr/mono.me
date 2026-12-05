@@ -1,0 +1,9 @@
+namespace _42.Platform.UI.Admin.AutomationTests.Narration;
+
+// A test of Tests/ as TestNarration read it: its file (below Tests/) and line, area, class, method, case ids and steps.
+public sealed record NarratedTest(string File, int Line, string Area, string Class, string Method, IReadOnlyList<string> Cases, IReadOnlyList<NarratedStep> Steps)
+{
+    public string Name => $"{Class}.{Method}";
+
+    public bool IsNarrated => Steps.Count > 0;
+}
