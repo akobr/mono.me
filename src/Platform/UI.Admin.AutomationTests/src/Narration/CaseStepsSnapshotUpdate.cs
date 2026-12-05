@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Abstractions;
 using _42.Testing.UI.Automation.Reporting.Testiny;
 using _42.Testing.UI.Automation.Runtime.Settings;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 
@@ -11,6 +12,7 @@ namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 // UITESTS_PROFILE=recording dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter "/*/*/CaseStepsSnapshotUpdate/*"
 [Explicit]
 [Category(PlatformCategories.Narration)]
+[Unreported]
 public sealed class CaseStepsSnapshotUpdate
 {
     private const string TestsFolder = "src/Platform/UI.Admin.AutomationTests/src/Tests";

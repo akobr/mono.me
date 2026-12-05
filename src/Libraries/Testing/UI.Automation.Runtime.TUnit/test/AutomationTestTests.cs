@@ -79,6 +79,14 @@ public sealed class AutomationTestTests
     }
 
     [Fact]
+    public void TheSession_LeavesAnUnreportedClass_OutOfThePlanAndTheReports()
+    {
+        UiAutomationSession.IsReported(typeof(UnreportedCheck)).ShouldBeFalse();
+        UiAutomationSession.IsReported(typeof(PlainTest)).ShouldBeTrue();
+        UiAutomationSession.IsReported(typeof(PageTest)).ShouldBeTrue();
+    }
+
+    [Fact]
     public void TheEndReceiversReport_NamesTheBrowser_OfAUiTest_NotOfAnAutomationTest_AndOfAPlainTestAsTheRun()
     {
         UiAutomationSession.ReportsBrowser(typeof(PageTest)).ShouldBe(true);
@@ -120,4 +128,7 @@ public sealed class AutomationTestTests
     }
 
     private sealed class PlainTest;
+
+    [Unreported]
+    private sealed class UnreportedCheck;
 }

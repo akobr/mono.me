@@ -168,7 +168,15 @@ public static partial class CaptionWriter
         return QuotedValue().Replace(caption, match =>
         {
             var value = match.Groups["value"].Value;
-            return value.Length <= MaxQuotedLength ? match.Value : $"\"{value[..kept]}…{value[^kept..]}\"";
+            if (value.Length <= MaxQuotedLength)
+            {
+                return match.Value;
+            }
+
+            // Cut between characters, never inside a surrogate pair (an emoji keeps both halves or neither).
+            var head = char.IsHighSurrogate(value[kept - 1]) ? kept - 1 : kept;
+            var tail = char.IsLowSurrogate(value[^kept]) ? kept - 1 : kept;
+            return $"\"{value[..head]}…{value[^tail..]}\"";
         });
     }
 
