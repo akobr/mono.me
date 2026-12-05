@@ -181,6 +181,17 @@ describe('text', () => {
   })
 })
 
+describe('case steps of the rows', () => {
+  it('keeps the case step apart from the number shown', () => {
+    const rows = stepsOf({ video: { durationMs: 9000 }, steps: [
+      { index: 1, caseStep: null, title: 'Prepare the data', startMs: 0, endMs: 1000, events: [] },
+      { index: 2, caseStep: 1, title: 'Open settings', startMs: 1000, endMs: 9000, events: [] },
+    ] })
+
+    assert.deepEqual(rows.map(row => [row.number, row.caseStep]), [[1, null], [1, 1]])
+  })
+})
+
 describe('the QA review', () => {
   const review = {
     schema: '42.ui-automation.review.v1',

@@ -696,7 +696,7 @@ public sealed class AutomationSession : IAsyncDisposable
             gaps = reviewed.Steps
                 .Where(step => StepVerdicts.IsGap(step.Verdict))
                 .Select(step => new { step = step.Number, verdict = step.Verdict, gaps = step.Gaps.Count > 0 ? step.Gaps : step.Checks }),
-            reviewer = review.Reviewer?.Model,
+            reviewer = reviewed.Model ?? review.Reviewer?.Model,
             error = reviewed.Error,
         };
         return System.Text.Json.JsonSerializer.Serialize(line, LogJsonOptions);

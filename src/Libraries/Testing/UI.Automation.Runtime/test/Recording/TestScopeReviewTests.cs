@@ -123,6 +123,43 @@ public sealed partial class TestScopeRecordingTests
     }
 
     [Fact]
+    public async Task Review_SendsTheReviewerRedactedTexts_AndRecordsTheModelThatAnswered()
+    {
+        var reviewer = new FakeRecordingReviewer();
+        reviewer.Review = request => new RecordingReview("Backed.", [new StepReview(1, StepVerdict.Covered, ["a check"], [])], new ReviewUsage(10, 5), "fallback-model-2");
+        await using var session = await StartAsync(Settings(recording: true, review: Review), CaseSource(), reviewer: new FakeRecordingReviewer.Provider(reviewer));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("2", null)));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Open the form as pw-1", 1, TestContext.Current.CancellationToken);
+        await scope.StepAsync("Type the key", 3, TestContext.Current.CancellationToken);
+        trace = Trace();
+
+        await scope.EndAsync(TestOutcome.Passed);
+
+        reviewer.Requests.ShouldHaveSingleItem().Steps[0].Title.ShouldBe("Open the form as ***");
+        using var review = await ReviewOfAsync(scope);
+        review.RootElement.GetProperty("cases")[0].GetProperty("model").GetString().ShouldBe("fallback-model-2");
+        var line = (await files.File.ReadAllLinesAsync(files.Path.Combine(session.RunDirectory, AutomationSession.ReviewLogFileName), TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+        line.ShouldContain("\"reviewer\":\"fallback-model-2\"");
+    }
+
+    [Fact]
+    public async Task Terminal_Timeline_RedactsTheStepTitles()
+    {
+        await using var session = await StartAsync(Settings(recording: true, terminal: QuickTerminal));
+        var scope = TestScope.Create(session, TestData.Identity("Version", new TestCaseLink("2", null)), new TestScopeOptions { Browser = false, LeaseUser = false });
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Sign in as pw-1", 1, TestContext.Current.CancellationToken);
+        scope.Terminal!.Run(new TerminalRun("sform --version", [], 0, TimeSpan.Zero));
+
+        await scope.EndAsync(TestOutcome.Passed);
+
+        var timeline = await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, "timeline.json"), TestContext.Current.CancellationToken);
+        timeline.ShouldContain("Sign in as ***");
+        timeline.ShouldNotContain("pw-1");
+    }
+
+    [Fact]
     public async Task Review_IsPublishedWithTheRecording()
     {
         var publisher = new FakeRecordingPublisher();

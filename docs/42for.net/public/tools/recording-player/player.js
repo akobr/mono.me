@@ -391,9 +391,9 @@ function findings(kind, mark, items) {
     : element('ul', { class: `findings ${kind}` }, items.map(item => element('li', {}, element('span', { class: 'mark', 'aria-hidden': 'true' }, mark), ' ', item)))
 }
 
-// The first row of the case step, as the steps list has it.
+// The first row that narrates the case step (not one that only shows the same index).
 function seekStep(number) {
-  const row = rows.find(item => item.number === number)
+  const row = rows.find(item => item.caseStep === number)
   if (row) {
     seek(row.startMs)
   }
