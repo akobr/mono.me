@@ -94,7 +94,7 @@ public sealed class RecordingReviewBuilderTests
         var review = RecordingReviewBuilder.Review(Case, Link, null, Timeline(steps), null, null);
 
         review.Verdict.ShouldBe(CaseVerdicts.Unreviewed);
-        review.Summary.ShouldBe("Every narrated step makes verifications; no reviewer judged whether they back the expected results.");
+        review.Summary.ShouldBe("No reviewer judged whether the verifications of steps 1, 2, 4 and 5 back their expected results.");
     }
 
     [Fact]
@@ -118,13 +118,13 @@ public sealed class RecordingReviewBuilderTests
 
         review.Steps.ShouldHaveSingleItem().Verdict.ShouldBe(StepVerdicts.Unreviewed);
         review.Verdict.ShouldBe(CaseVerdicts.Unreviewed);
-        review.Summary.ShouldBe("Every narrated step makes verifications; no reviewer judged whether they back the expected results.");
+        review.Summary.ShouldBe("No reviewer judged whether the verifications of step 1 back its expected result.");
     }
 
     [Fact]
     public void Request_MasksTheIdsToo()
     {
-        var secret = new TestCaseDetails("2-s3cr3t", "Bulk s3cr3t", null, [new TestCaseStep(1, "Open s3cr3t", "s3cr3t is shown")]);
+        var secret = new TestCaseDetails("2-s3cr3t", "Bulk s3cr3t", new Uri("https://cases.example/s3cr3t/tc/2"), [new TestCaseStep(1, "Open s3cr3t", "s3cr3t is shown")]);
         var test = TestData.Identity("Bulk_s3cr3t", new TestCaseLink("2-s3cr3t", "testiny"));
 
         var request = RecordingReviewBuilder.Request(test, RecordingMedium.Page, secret, Timeline(Step(1, Verification("a check"))), text => (text ?? string.Empty).Replace("s3cr3t", "***", StringComparison.Ordinal));
@@ -135,7 +135,19 @@ public sealed class RecordingReviewBuilderTests
         request.Test.Cases.ShouldHaveSingleItem().Id.ShouldBe("2-***");
         request.Case.Id.ShouldBe("2-***");
         request.Case.Title.ShouldBe("Bulk ***");
+        request.Case.Url.ShouldBeNull();
         request.Case.Steps.ShouldHaveSingleItem().ShouldBe(new TestCaseStep(1, "Open ***", "*** is shown"));
+    }
+
+    [Fact]
+    public void Summary_NamesOnlyTheStepsWithVerifications_NoReviewerJudged()
+    {
+        var two = new TestCaseDetails("2", "Two steps", null, [new TestCaseStep(1, "Open the form", null), new TestCaseStep(2, "Save", "Saved")]);
+
+        var review = RecordingReviewBuilder.Review(two, Link, null, Timeline(Step(1, Action("click")), Step(2, Verification("toast"))), null, null);
+
+        review.Steps.Select(step => step.Verdict).ShouldBe([StepVerdicts.NoExpectation, StepVerdicts.Unreviewed]);
+        review.Summary.ShouldBe("No reviewer judged whether the verifications of step 2 back its expected result.");
     }
 
     [Fact]
