@@ -52,7 +52,7 @@ jobs:
           node-version: 24
       - name: Recording player
         working-directory: docs/42for.net
-        run: node --test test/
+        run: node --test "test/*.test.mjs"
 
   close_pull_request_job:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'

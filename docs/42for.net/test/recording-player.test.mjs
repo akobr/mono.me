@@ -1,4 +1,4 @@
-// The logic of the recording player (public/tools/recording-player/recording-set.js): node --test test/
+// The logic of the recording player (public/tools/recording-player/recording-set.js): npm test (node --test "test/*.test.mjs")
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
