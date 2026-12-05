@@ -35,7 +35,7 @@ public static class TerminalComposer
                 case TerminalEntryKind.Step when entry.Step is { } started:
                     starts.Add(time);
                     step = starts.Count - 1;
-                    cast.Add(new CastEvent(time, "m", started.Label));
+                    cast.Add(new CastEvent(time, "m", redact(started.Label)));
                     break;
 
                 case TerminalEntryKind.Run when entry.Run is { } run:

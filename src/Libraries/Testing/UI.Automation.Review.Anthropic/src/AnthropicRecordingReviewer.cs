@@ -50,24 +50,27 @@ public sealed class AnthropicRecordingReviewer : IRecordingReviewer
         ArgumentNullException.ThrowIfNull(request);
 
         var message = await client.Beta.Messages.Create(CreateParams(request), cancellationToken);
+        var spent = new ReviewUsage(message.Usage.InputTokens, message.Usage.OutputTokens, message.Usage.CacheReadInputTokens ?? 0, message.Usage.CacheCreationInputTokens ?? 0);
         var stop = message.StopReason?.Raw();
         if (string.Equals(stop, "refusal", StringComparison.Ordinal))
         {
-            throw new RecordingReviewException($"{Model} declined to review the recording{(message.StopDetails is { } details ? $" ({details.Category}: {details.Explanation})" : string.Empty)}.");
+            throw new RecordingReviewException($"{Model} declined to review the recording{(message.StopDetails is { } details ? $" ({details.Category}: {details.Explanation})" : string.Empty)}.", spent);
         }
 
         if (string.Equals(stop, "max_tokens", StringComparison.Ordinal))
         {
-            throw new RecordingReviewException($"The answer of {Model} was cut off at MaxTokens ({options.MaxTokens}); raise Recording:Review:Anthropic:MaxTokens or lower Effort.");
+            throw new RecordingReviewException($"The answer of {Model} was cut off at MaxTokens ({options.MaxTokens}); raise Recording:Review:Anthropic:MaxTokens or lower Effort.", spent);
         }
 
         var text = string.Concat(message.Content.Select(block => block.Value).OfType<BetaTextBlock>().Select(block => block.Text));
-        var review = ReviewPrompt.Parse(text, request.Case);
-        var usage = message.Usage;
-        return review with
+        try
         {
-            Usage = new ReviewUsage(usage.InputTokens, usage.OutputTokens, usage.CacheReadInputTokens ?? 0, usage.CacheCreationInputTokens ?? 0),
-        };
+            return ReviewPrompt.Parse(text, request.Case) with { Usage = spent };
+        }
+        catch (RecordingReviewException exception)
+        {
+            throw new RecordingReviewException(exception.Message, spent, exception.InnerException);
+        }
     }
 
     internal MessageCreateParams CreateParams(RecordingReviewRequest request)

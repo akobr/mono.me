@@ -113,7 +113,24 @@ function showTab(name) {
   for (const tab of ['steps', 'review', 'log']) {
     byId(tab).hidden = tab !== name
     byId(`tab-${tab}`).setAttribute('aria-selected', String(tab === name))
+    // Only the selected tab is in the tab order; the arrow keys move between the tabs shown.
+    byId(`tab-${tab}`).tabIndex = tab === name ? 0 : -1
   }
+}
+
+const tabs = ['steps', 'review', 'log']
+
+function moveTab(event, name) {
+  const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+  if (!direction) {
+    return
+  }
+
+  event.preventDefault()
+  const shown = tabs.filter(tab => !byId(`tab-${tab}`).hidden)
+  const next = shown[(shown.indexOf(name) + direction + shown.length) % shown.length]
+  showTab(next)
+  byId(`tab-${next}`).focus()
 }
 
 function problem(text) {
@@ -362,7 +379,7 @@ function renderReview(review) {
     item.summary ? element('p', { class: 'review-summary' }, item.summary) : null,
     item.error ? element('p', { class: 'review-error' }, item.error) : null,
     element('ol', { class: 'review-steps' }, item.steps.map(step => element('li', { class: `review-step ${step.verdict}` },
-      element('button', { type: 'button', class: 'head', 'aria-label': `Step ${step.number}: ${StepVerdicts[step.verdict]}`, onclick: () => seekStep(step.number) },
+      element('button', { type: 'button', class: 'head', 'aria-label': `Step ${step.number}: ${step.action}, ${StepVerdicts[step.verdict]}`, onclick: () => seekStep(step.number) },
         element('span', { class: 'number' }, step.number),
         element('span', { class: 'name' }, step.action),
         element('span', { class: `verdict ${step.verdict}` }, StepVerdicts[step.verdict])),
@@ -607,6 +624,9 @@ window.addEventListener('drop', async event => {
 byId('tab-steps').addEventListener('click', () => showTab('steps'))
 byId('tab-review').addEventListener('click', () => showTab('review'))
 byId('tab-log').addEventListener('click', () => showTab('log'))
+for (const tab of tabs) {
+  byId(`tab-${tab}`).addEventListener('keydown', event => moveTab(event, tab))
+}
 byId('choose').addEventListener('click', () => picker.click())
 byId('open').addEventListener('click', () => picker.click())
 

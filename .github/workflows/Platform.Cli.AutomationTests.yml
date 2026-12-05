@@ -339,8 +339,9 @@ jobs:
           exit "$code"
 
       # The repository is public: the recordings go to Testiny only, never into an artifact.
+      # Whatever turned the recording mode on (record, or the recording profile given by hand).
       - name: Keep the recordings out of the artifact
-        if: (failure() || cancelled()) && inputs.record
+        if: failure() || cancelled()
         run: |
           if [ -d "$RESULTS_DIR" ]; then
             find "$RESULTS_DIR" -type f \( -name 'recording.*' -o -name 'chapters.vtt' -o -name 'timeline.json' -o -name 'review.json' -o -name 'reviews.jsonl' \) -delete

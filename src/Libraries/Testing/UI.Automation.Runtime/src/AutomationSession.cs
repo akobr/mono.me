@@ -134,13 +134,14 @@ public sealed class AutomationSession : IAsyncDisposable
 
     // Appends the review of a test to reviews.jsonl of the run directory, one line per case: the test, the case, its
     // verdict, counts and summary, the steps with gaps, the reviewer and why it did not judge.
-    public void LogReview(TestIdentity test, RecordingReviewFile review)
+    // Each line passes through redact (the scope's, so its AddSecret values are masked too).
+    public void LogReview(TestIdentity test, RecordingReviewFile review, Func<string?, string>? redact = null)
     {
         ArgumentNullException.ThrowIfNull(test);
         ArgumentNullException.ThrowIfNull(review);
 
         var path = FileSystem.Path.Combine(RunDirectory, ReviewLogFileName);
-        var lines = review.Cases.Select(reviewed => ReviewLine(test, review, reviewed));
+        var lines = review.Cases.Select(reviewed => ReviewLine(test, review, reviewed)).Select(line => redact is null ? Redact(line) : redact(line)).ToList();
         lock (stopGate)
         {
             FileSystem.File.AppendAllLines(path, lines);
