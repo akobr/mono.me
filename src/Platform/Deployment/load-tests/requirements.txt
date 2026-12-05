@@ -1,0 +1,2 @@
+# Local runs only (README.md, "Local dry run"); Azure Load Testing brings its own Locust. requests comes with it.
+locust==2.48.0
