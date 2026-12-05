@@ -564,21 +564,29 @@ async function findSets(project, testCase) {
   }
 }
 
+// A later selection wins: a download that was overtaken (by another set, a file or the way back to Testiny) is dropped.
 async function openSet(set) {
+  const token = ++loading
   testinyStatus(`Downloading ${set.base}…`)
   try {
     const items = await Promise.all(set.files.map(async item => {
-      const response = await fetch(`/testiny/raw/${item.id}/${encodeURIComponent(item.blobId)}?name=${encodeURIComponent(item.name)}`)
+      const response = await fetch(`/testiny/raw/${item.id}/${encodeURIComponent(item.blobId)}`)
       if (!response.ok) {
         throw new Error(`${item.name} could not be downloaded (${response.status}).`)
       }
 
       return { name: item.name, folder: '', file: new File([await response.blob()], item.name) }
     }))
+    if (token !== loading) {
+      return
+    }
+
     testinyStatus('')
     await open(items)
   } catch (error) {
-    testinyStatus(error.message)
+    if (token === loading) {
+      testinyStatus(error.message)
+    }
   }
 }
 
@@ -598,6 +606,7 @@ async function startTestiny() {
 
 byId('testiny-search').addEventListener('submit', findCases)
 byId('to-testiny').addEventListener('click', () => {
+  loading++
   reset()
   show('empty')
 })

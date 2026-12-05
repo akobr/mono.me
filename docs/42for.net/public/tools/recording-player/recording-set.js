@@ -53,7 +53,8 @@ export function classify(name, folder = '') {
 }
 
 // The recording sets in the given files ({ name, folder? } and anything else, kept as the set's parts), newest name
-// first. Files of one kind each, whatever their names, are one set: the viewer dropped one recording.
+// first. Files of one folder and of one kind each, whatever their names, are one set: the viewer dropped one recording.
+// Files of separate folders stay separate sets.
 export function groupFiles(files) {
   const sets = new Map()
   const known = []
@@ -63,7 +64,7 @@ export function groupFiles(files) {
       continue
     }
 
-    known.push({ file, ...kind })
+    known.push({ file, folder: file.folder ?? '', ...kind })
     const set = sets.get(kind.base) ?? { base: kind.base }
     if (!set[kind.kind]) {
       set[kind.kind] = file
@@ -74,7 +75,7 @@ export function groupFiles(files) {
 
   if (sets.size > 1) {
     const kinds = known.map(item => item.kind)
-    if (new Set(kinds).size === kinds.length) {
+    if (new Set(kinds).size === kinds.length && new Set(known.map(item => item.folder)).size === 1) {
       const merged = { base: (known.find(item => item.kind === 'video') ?? known[0]).base }
       for (const item of known) {
         merged[item.kind] = item.file

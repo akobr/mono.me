@@ -104,13 +104,15 @@ public sealed class TestinyStepsTests
         testiny.Requests.First(request => request.Path == "testcase/find").Json.TryGetProperty("map", out _).ShouldBeFalse();
     }
 
-    [Fact]
-    public async Task GetCaseAsync_LeavesOutTheLink_WithoutTheProjectKey()
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "{}")]
+    [InlineData(HttpStatusCode.OK, "{ not json")]
+    public async Task GetCaseAsync_LeavesOutTheLink_WithoutTheProjectKey(HttpStatusCode status, string project)
     {
         testiny.Intercept = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path switch
         {
             "testcase/find" => Json(new JsonObject { ["data"] = new JsonArray(new JsonObject { ["id"] = 2, ["title"] = "Bulk create", ["template"] = "STEPS", ["content_text"] = StepsTable }) }),
-            "project/42" => new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{}", Encoding.UTF8, "application/json") },
+            "project/42" => new HttpResponseMessage(status) { Content = new StringContent(project, Encoding.UTF8, "application/json") },
             _ => null,
         });
         var source = Source(new TestinyOptions { BaseUrl = FakeTestiny.BaseUrl, ApiKey = "secret-key", ProjectId = 42 });

@@ -1,7 +1,7 @@
 // The local helper of the recording player (tools/recording-player-server.mjs): its logic, without a server or Testiny.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { caseIdOf, isLocalHost, setsOf, withLocalConnect } from '../tools/recording-player-server.mjs'
+import { caseIdOf, isLocalHost, RawHeaders, setsOf, withLocalConnect } from '../tools/recording-player-server.mjs'
 
 describe('the recording player helper', () => {
   it('groups a case\'s blobs into sets, newest first, and leaves out other files', () => {
@@ -31,6 +31,13 @@ describe('the recording player helper', () => {
   it('lets the page it serves connect to itself only', () => {
     const csp = "default-src 'none'; connect-src 'none'; media-src blob:"
     assert.equal(withLocalConnect(csp), "default-src 'none'; connect-src 'self'; media-src blob:")
+  })
+
+  it('serves a blob of Testiny as an inert download, whatever its name', () => {
+    assert.equal(RawHeaders['Content-Type'], 'application/octet-stream')
+    assert.equal(RawHeaders['Content-Disposition'], 'attachment')
+    assert.match(RawHeaders['Content-Security-Policy'], /^sandbox;/)
+    assert.equal(RawHeaders['X-Content-Type-Options'], 'nosniff')
   })
 
   it('reads a case id from a query, or none from a text', () => {
