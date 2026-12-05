@@ -124,7 +124,7 @@ az monitor app-insights component create --app "$APPI" --resource-group "$RG" --
 APPI_CS=$(az monitor app-insights component show -g "$RG" -a "$APPI" --query connectionString -o tsv)
 ```
 
-`--quota 0.15` is the daily cap in GB, inside the 5 GB a month that Log Analytics gives for free. An availability test is **not** created (it is charged); Sentry's uptime monitor watches the API instead (step 14).
+`--quota 0.15` is the daily cap in GB, inside the 5 GB a month that Log Analytics gives for free. An availability test is **not** created (it is charged); Sentry's uptime monitor watches the API instead (step 14). During the credit period, `trial.bicep` tries one, with other paid services, and switches them off again ([runbook, "The paid services (424-245)"](runbook-azure-production.md#the-paid-services-424-245)).
 
 ## 5. Cosmos DB (once, irreversible)
 
