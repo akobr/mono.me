@@ -66,6 +66,18 @@ public sealed class AnthropicRecordingReviewerTests
         var exception = await Should.ThrowAsync<RecordingReviewException>(() => reviewer.ReviewAsync(Requests.Page(), TestContext.Current.CancellationToken));
 
         exception.Message.ShouldContain(message);
+        exception.Usage.ShouldBe(new ReviewUsage(1800, 640, 1100, 0));
+    }
+
+    [Fact]
+    public async Task Review_WhoseAnswerDoesNotParse_Throws_WithTheUsage()
+    {
+        var reviewer = new AnthropicRecordingReviewer(new AnthropicReviewOptions { ApiKey = "sk-test" }, new HttpClient(new FakeClaude { Answer = "not json" }));
+
+        var exception = await Should.ThrowAsync<RecordingReviewException>(() => reviewer.ReviewAsync(Requests.Page(), TestContext.Current.CancellationToken));
+
+        exception.Message.ShouldBe("The review is not JSON.");
+        exception.Usage.ShouldBe(new ReviewUsage(1800, 640, 1100, 0));
     }
 
     [Fact]

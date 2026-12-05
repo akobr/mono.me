@@ -527,6 +527,7 @@ Test it against a fake `HttpMessageHandler`, as `UI.Automation.Reporting.Testiny
    <ItemGroup>
      <ProjectReference Include="…\Libraries\Testing\UI.Automation.Runtime.TUnit\src\UI.Automation.Runtime.TUnit.csproj" />
      <ProjectReference Include="…\Libraries\Testing\UI.Automation.Reporting.Testiny\src\UI.Automation.Reporting.Testiny.csproj" />
+     <ProjectReference Include="…\Libraries\Testing\UI.Automation.Review.Anthropic\src\UI.Automation.Review.Anthropic.csproj" />   <!-- optional: the QA review of recordings -->
    </ItemGroup>
    <ItemGroup>
      <None Update="testsettings*.json" CopyToOutputDirectory="PreserveNewest" />

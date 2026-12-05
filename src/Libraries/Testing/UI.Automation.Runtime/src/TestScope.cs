@@ -875,7 +875,13 @@ public sealed partial class TestScope : IAsyncDisposable
                 }
                 catch (Exception exception)
                 {
-                    error = $"{reviewer.Name} did not review case {link.Id}: {exception.Message}";
+                    // A call the model answered still cost its tokens.
+                    if (exception is RecordingReviewException { Usage: { } spent })
+                    {
+                        usages.Add(spent);
+                    }
+
+                    error = Redact($"{reviewer.Name} did not review case {link.Id}: {exception.Message}");
                     Session.Logger.LogWarning("{Test}: {Error}", Test.DisplayName, error);
                 }
             }
@@ -902,7 +908,7 @@ public sealed partial class TestScope : IAsyncDisposable
             cases);
 
         await Artifacts.WriteTextAsync(RecordingReviewFile.FileName, Redact(JsonSerializer.Serialize(review, TimelineJsonContext.Default.RecordingReviewFile)), ArtifactKind.Review);
-        Session.LogReview(Test, review);
+        Session.LogReview(Test, review, Redact);
     }
 
     private async Task WriteTimelineFilesAsync(RecordingTimeline timeline)

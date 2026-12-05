@@ -98,6 +98,17 @@ public sealed class RecordingReviewBuilderTests
     }
 
     [Fact]
+    public void Summary_OfAReviewerWithoutOne_FollowsItsVerdicts()
+    {
+        var steps = Case.Steps.Select(step => Step(step.Number, Verification("a check"))).ToArray();
+        var covered = new RecordingReview(string.Empty, [.. Case.Steps.Select(step => new StepReview(step.Number, StepVerdict.Covered, [], []))]);
+        var mixed = new RecordingReview(string.Empty, [new StepReview(1, StepVerdict.Partial, [], ["x"]), new StepReview(2, StepVerdict.Uncovered, [], ["y"]), new StepReview(4, StepVerdict.Covered, [], [])]);
+
+        RecordingReviewBuilder.Review(Case, Link, null, Timeline(steps), covered, null).Summary.ShouldBe("Every step that promises something is backed by its verifications.");
+        RecordingReviewBuilder.Review(Case, Link, null, Timeline(steps), mixed, null).Summary.ShouldBe("The verifications of step 2 do not back its expected result; step 1 is only partly backed.");
+    }
+
+    [Fact]
     public void NeedsReviewer_OnlyWithANarratedStepThatPromisesAndVerifies()
     {
         RecordingReviewBuilder.NeedsReviewer(Case, Timeline(Step(1, Verification("a check")))).ShouldBeTrue();

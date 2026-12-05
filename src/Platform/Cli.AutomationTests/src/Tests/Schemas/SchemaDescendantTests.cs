@@ -169,7 +169,7 @@ public sealed class SchemaDescendantTests : CliTest
             .ShouldContain($"Schema for {subject} has been saved (version 2).");
         SchemaChecks.ShouldEqualJson(saved, editor.ReadLog(added).Single().OriginalJson(), original, "to the editor the document");
 
-        await Step(2, "Run sform story schema descendant edit -y -f with a breaking edit");
+        await Step(2, "Run sform story schema descendant edit -y with a breaking edit, then with -y -f");
         var refused = editor.With(EditorChange.Merge("""{ "required": [ "req" ] }"""));
         (await Sform(refused, InProject("story", "schema", "descendant", "edit", rst, "unt", "-y"))).ShouldRefuseForConfiguration(unt, View);
 

@@ -42,7 +42,7 @@ public static class TerminalLog
                     }
 
                     var lines = run.Lines.Select(line => (line.At, Stream: line.Stream ?? "out", line.Text))
-                        .Concat((run.Input ?? []).Select(input => (input.At, Stream: "in", Text: Visible(input.Text))))
+                        .Concat((run.Input ?? []).Select(input => (input.At, Stream: "in", Text: Visible(redact(input.Text)))))
                         .OrderBy(line => line.At)
                         .ThenBy(line => line.Stream == "in" ? 0 : 1);
                     foreach (var (at, stream, text) in lines)
@@ -70,11 +70,12 @@ public static class TerminalLog
         return builder.ToString();
     }
 
-    // Sent text with its line ends and controls shown: "my-app⏎", "\u0003" as "^C".
+    // Sent text with its line ends and controls shown: "my-app⏎", "\u0003" as "^C"; a CRLF is one Enter, two line ends
+    // are two. Called on redacted text, so a secret with a control character is masked before it is rewritten.
     private static string Visible(string text)
     {
         var builder = new StringBuilder();
-        foreach (var character in text)
+        foreach (var character in text.Replace("\r\n", "\n", StringComparison.Ordinal))
         {
             builder.Append(character switch
             {
@@ -85,6 +86,6 @@ public static class TerminalLog
             });
         }
 
-        return builder.ToString().Replace("⏎⏎", "⏎", StringComparison.Ordinal);
+        return builder.ToString();
     }
 }
