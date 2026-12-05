@@ -1,0 +1,13 @@
+{
+  "Title": "Service 12 worker",
+  "Labels": [
+    "load-test",
+    "unit-worker"
+  ],
+  "Values": {
+    "replicas": 3,
+    "language": "python"
+  },
+  "UnitType": "time",
+  "UnitDefinition": "0 */7 * * * *"
+}

@@ -1,0 +1,11 @@
+{
+  "Title": "Tenant 25 production",
+  "Labels": [
+    "load-test",
+    "context-production"
+  ],
+  "Values": {
+    "region": "swedencentral",
+    "critical": true
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "Title": "Service 22 worker for tenant 22 in production",
+  "Labels": [
+    "load-test",
+    "unit-worker"
+  ],
+  "Values": {
+    "enabled": true,
+    "batchSize": 50
+  }
+}

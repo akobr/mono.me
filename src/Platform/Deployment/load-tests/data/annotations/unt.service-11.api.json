@@ -1,0 +1,13 @@
+{
+  "Title": "Service 11 api",
+  "Labels": [
+    "load-test",
+    "unit-api"
+  ],
+  "Values": {
+    "replicas": 5,
+    "language": "csharp"
+  },
+  "UnitType": "message",
+  "UnitDefinition": "requests of service-11"
+}

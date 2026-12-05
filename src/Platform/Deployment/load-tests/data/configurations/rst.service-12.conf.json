@@ -1,0 +1,101 @@
+{
+  "service": {
+    "name": "service-12",
+    "team": "identity",
+    "description": "The configuration of the generated service 12 of the load test."
+  },
+  "logging": {
+    "level": "Information",
+    "categories": {
+      "Microsoft": "Warning",
+      "System.Net.Http": "Warning",
+      "LoadTest.service-12": "Information"
+    },
+    "sampling": {
+      "enabled": true,
+      "percentage": 22
+    }
+  },
+  "http": {
+    "timeoutSeconds": 22,
+    "retry": {
+      "maxAttempts": 3,
+      "backoff": "exponential",
+      "baseDelayMs": 200,
+      "maxDelayMs": 5000
+    },
+    "circuitBreaker": {
+      "failureRatio": 0.5,
+      "minimumThroughput": 20,
+      "breakSeconds": 30
+    },
+    "endpoints": {
+      "identity": "https://identity.load-test.internal/v2",
+      "billing": "https://billing.load-test.internal/v1",
+      "search": "https://search.load-test.internal/v3",
+      "notifications": "https://notifications.load-test.internal/v1"
+    }
+  },
+  "db": {
+    "host": "@service_12.db.host",
+    "password": "@service_12.db.password",
+    "database": "service-12-db",
+    "pool": {
+      "min": 2,
+      "max": 32,
+      "idleSeconds": 300
+    },
+    "commandTimeoutSeconds": 30
+  },
+  "cache": {
+    "provider": "redis",
+    "ttlSeconds": 180,
+    "keyPrefix": "service-12:",
+    "regions": [
+      "westeurope",
+      "germanywestcentral",
+      "francecentral"
+    ]
+  },
+  "queues": [
+    {
+      "name": "service-12-commands",
+      "maxDeliveryCount": 5,
+      "lockSeconds": 60
+    },
+    {
+      "name": "service-12-events",
+      "maxDeliveryCount": 10,
+      "lockSeconds": 30
+    },
+    {
+      "name": "service-12-dead-letters",
+      "maxDeliveryCount": 1,
+      "lockSeconds": 30
+    }
+  ],
+  "features": {
+    "audit": true,
+    "bulkExport": false,
+    "caching": false,
+    "darkLaunch": true,
+    "fastPath": false,
+    "newPricing": false,
+    "rateLimits": true,
+    "webhooks": false
+  },
+  "limits": {
+    "requestsPerMinute": 1800,
+    "payloadKb": 256,
+    "concurrency": 12,
+    "burst": {
+      "size": 50,
+      "refillPerSecond": 10
+    }
+  },
+  "tags": [
+    "load-test",
+    "team-identity",
+    "tier-bronze"
+  ]
+}

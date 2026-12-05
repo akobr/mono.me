@@ -1,0 +1,13 @@
+{
+  "Title": "Tenant 23",
+  "Labels": [
+    "load-test",
+    "tier-platinum"
+  ],
+  "Values": {
+    "tier": "platinum",
+    "region": "germanywestcentral",
+    "seats": 30,
+    "contact": "ops@tenant-23.example.com"
+  }
+}

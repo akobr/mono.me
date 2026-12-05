@@ -1,0 +1,6 @@
+# Staged test files, machine ids, local results and the virtual environment (README.md)
+.staging/
+.state/
+results/
+.venv/
+__pycache__/

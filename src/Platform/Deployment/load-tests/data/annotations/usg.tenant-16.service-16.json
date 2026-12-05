@@ -1,0 +1,10 @@
+{
+  "Title": "Tenant 16 uses service 16",
+  "Labels": [
+    "load-test"
+  ],
+  "Values": {
+    "plan": "bronze",
+    "since": "2026-09-01"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "Title": "Write target 16",
+  "Description": "Written by the S4 scenario of the load test (PUT); its Values change on every write.",
+  "Labels": [
+    "load-test",
+    "write-target"
+  ],
+  "Values": {
+    "run": "seed",
+    "counter": 0
+  }
+}
