@@ -61,6 +61,19 @@ export function setsOf(blobs) {
 
 // A Host header of this server: localhost or 127.0.0.1 on its port (a page of another name that resolves here, a DNS
 // rebinding, is refused).
+// Every item of a paged find: the pages one after another until one comes back short, so a case with many recordings
+// keeps its oldest sets.
+export async function everyPage(page, limit = 500) {
+  const items = []
+  for (let offset = 0; ; offset += limit) {
+    const found = (await page(offset, limit)) ?? []
+    items.push(...found)
+    if (found.length < limit) {
+      return items
+    }
+  }
+}
+
 export function isLocalHost(host, port) {
   return host === `localhost:${port}` || host === `127.0.0.1:${port}`
 }
@@ -153,12 +166,12 @@ async function serveTestiny(key, url, response) {
       return json(response, { error: 'case is not a case id' }, 400)
     }
 
-    const found = await (await testiny(key, 'POST', 'blob/find', {
+    const blobs = await everyPage(async (offset, limit) => (await (await testiny(key, 'POST', 'blob/find', {
       filter: { project_id: project, filename: { op: 'like', value: `case-${id}-%` } },
       order: [{ column: 'id', order: 'desc' }],
-      pagination: { limit: 500 },
-    })).json()
-    return json(response, setsOf(found.data))
+      pagination: { offset, limit },
+    })).json()).data)
+    return json(response, setsOf(blobs))
   }
 
   return json(response, { error: 'not found' }, 404)
