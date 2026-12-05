@@ -38,13 +38,14 @@ public sealed class CaseStepsSnapshotUpdate
             cases.Add(new CaseStepsSnapshot.Case(id, test.Name, [.. steps.Select(step => new CaseStepsSnapshot.Step(step.Number, step.Action, step.ExpectedResult))]));
         }
 
+        // A case without steps (or one Testiny did not answer for) keeps the last usable snapshot: nothing is written.
+        await Assert.That(cases.Where(item => item.Steps.Count == 0).Select(item => $"{item.Id} ({item.Test})")).IsEmpty();
+
         var snapshot = new CaseStepsSnapshot(
             projectId,
             DateTimeOffset.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             [.. cases.OrderBy(item => long.TryParse(item.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : long.MaxValue).ThenBy(item => item.Id, StringComparer.Ordinal)]);
         snapshot.Write(fileSystem, fileSystem.Path.Combine(repository, CaseStepsSnapshot.RepositoryPath));
-
-        await Assert.That(cases.Where(item => item.Steps.Count == 0).Select(item => $"{item.Id} ({item.Test})")).IsEmpty();
     }
 
     private sealed class NoServices : IServiceProvider
