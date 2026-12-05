@@ -146,7 +146,6 @@ module services 'modules/trial.bicep' = {
     tags: tags
     logAnalyticsName: names.logAnalytics
     appInsightsName: names.appInsights
-    functionAppName: names.functionApp
     keyVaultName: names.keyVault
     cosmosAccountName: names.cosmos
     storageAccountName: names.storage
