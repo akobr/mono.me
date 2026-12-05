@@ -8,7 +8,8 @@
     steps:
 
     1. Checks: when publishing, the working tree is clean, the commit is pushed, and the Testiny API key is at hand. The
-       key comes from UITESTS_Reporting__Testiny__ApiKey, or from Reporting:Testiny:ApiKey of the project's user secrets.
+       key comes from UITESTS_Reporting__Testiny__ApiKey, or from Reporting:Testiny:ApiKey of the project's user secrets;
+       a preview uses it when it is there, for the cases' expected results, titles and links.
     2. Selects the tests (the explicit test RecordingSelectionUpdate, see RecordingSelector):
        - Changed (the default): the tests the work since the merge base with -Base changed, and the tests that use a
          changed page-object member;
@@ -27,6 +28,9 @@
     -InImage is for a run that is already inside the Playwright image with that mock UI, such as the pipeline
     Platform.UI.Admin.Recordings.yml; it publishes. -PullRequest names the pull request the recordings are of, in their
     timeline.json; by default the open pull request of the branch, when the GitHub CLI (gh) knows one.
+
+    Settings: every UITESTS_* variable of the caller reaches the tests (also in the container), unless the script sets it
+    itself; e.g. UITESTS_Recording__ChapterCards=false records the videos without the step cards.
 
 .EXAMPLE
     pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Preview
@@ -77,6 +81,9 @@ if ($NoContainer -and -not $InImage -and $publish) {
     $publish = $false
 }
 
+# The caller's settings for the tests (UITESTS_*), passed on to the container.
+$callerSettings = @(Get-ChildItem Env: | Where-Object { $_.Name -like 'UITESTS_*' } | ForEach-Object Name)
+
 $commit = (git rev-parse HEAD).Trim()
 $branch = (git rev-parse --abbrev-ref HEAD).Trim()
 if (-not $PullRequest -and (Get-Command gh -ErrorAction SilentlyContinue)) {
@@ -94,15 +101,21 @@ if ($publish) {
     if (-not (git branch -r --contains $commit)) {
         throw "Push $branch first: a published recording names its commit, which must be one anyone can open."
     }
+}
 
-    if (-not $env:UITESTS_Reporting__Testiny__ApiKey) {
-        $prefix = 'Reporting:Testiny:ApiKey = '
-        $line = dotnet user-secrets list --project $project | Where-Object { $_.StartsWith($prefix) }
-        if (-not $line) {
-            throw 'No Testiny API key: set Reporting:Testiny:ApiKey in the user secrets of the project or UITESTS_Reporting__Testiny__ApiKey.'
-        }
-
+# The Testiny key: publishing needs it; a preview uses it when it is at hand, for the cases' expected results, titles
+# and links.
+if (-not $env:UITESTS_Reporting__Testiny__ApiKey) {
+    $prefix = 'Reporting:Testiny:ApiKey = '
+    $line = dotnet user-secrets list --project $project 2>$null | Where-Object { $_.StartsWith($prefix) }
+    if ($line) {
         $env:UITESTS_Reporting__Testiny__ApiKey = $line.Substring($prefix.Length).Trim()
+    }
+    elseif ($publish) {
+        throw 'No Testiny API key: set Reporting:Testiny:ApiKey in the user secrets of the project or UITESTS_Reporting__Testiny__ApiKey.'
+    }
+    else {
+        Write-Warning 'No Testiny API key: the preview shows no expected results.'
     }
 }
 
@@ -221,6 +234,10 @@ try {
             foreach ($pair in $environment.GetEnumerator()) {
                 Set-Item "Env:$($pair.Key)" $pair.Value
                 $arguments += @('-e', $pair.Key)
+            }
+
+            foreach ($name in $callerSettings | Where-Object { -not $environment.ContainsKey($_) }) {
+                $arguments += @('-e', $name)
             }
 
             $arguments += @($DotnetImage, 'dotnet', "/app/$Assembly", '--results-directory', "/out/results-$($layout.Name)")

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- The page loads only its own files and plays the dropped ones (blob:); it may not connect anywhere. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Plays a recording of an automated UI test with its captions, steps and verifications. The files stay on your computer.">
+  <title>Recording player · 42for.net</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="stylesheet" href="player.css">
+  <script type="module" src="player.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <a class="home" href="/">42for.net</a>
+    <span class="tool">Recording player</span>
+    <button type="button" id="to-testiny" class="button" hidden>Open from Testiny</button>
+    <button type="button" id="open" class="button" hidden>Open other files</button>
+  </header>
+
+  <main id="main">
+    <section id="empty" class="empty" aria-labelledby="empty-title">
+      <div class="drop">
+        <h1 id="empty-title">Watch a test recording</h1>
+        <p>Drop the files of one recording here, or choose them together. These are the files of a set on its Testiny case, which share a name such as <code>case-2-20261203-6eeca7d</code>:</p>
+        <ul class="files">
+          <li><code>.webm</code>: the video</li>
+          <li><code>.vtt</code>: the captions (or the <code>.srt</code>)</li>
+          <li><code>.timeline.json</code>: the steps, expected results and verifications</li>
+          <li><code>.chapters.vtt</code>: the steps alone, when there is no timeline</li>
+        </ul>
+        <p class="actions">
+          <button type="button" id="choose" class="button primary">Choose files</button>
+          <span class="or">or drop files or a folder of a test run's artifacts</span>
+        </p>
+        <p id="problem" class="problem" role="alert" hidden></p>
+        <p class="privacy">The files stay on this computer: the page plays them in the browser and sends nothing anywhere.</p>
+      </div>
+
+      <!-- Only when the local helper serves the page (tools/recording-player-server.mjs), which reads Testiny for it. -->
+      <div id="testiny" class="drop testiny" hidden>
+        <h2>Open from Testiny</h2>
+        <p class="privacy">Through the helper on this computer, with its API key; the page never sees the key.</p>
+        <form id="testiny-search" class="testiny-search">
+          <label>Project <select id="testiny-project"></select></label>
+          <label class="grow">Case <input id="testiny-query" type="search" placeholder="TC-2 or words of its title" autocomplete="off"></label>
+          <button type="submit" class="button primary">Find</button>
+        </form>
+        <p id="testiny-status" class="testiny-status" role="status"></p>
+        <ul id="testiny-cases" class="sets"></ul>
+        <ul id="testiny-sets" class="sets"></ul>
+      </div>
+    </section>
+
+    <section id="chooser" class="chooser" hidden aria-labelledby="chooser-title">
+      <h1 id="chooser-title">Several recordings</h1>
+      <p>The files hold more than one recording. Choose one:</p>
+      <ul id="sets" class="sets"></ul>
+    </section>
+
+    <section id="player" class="player" hidden>
+      <div class="heading">
+        <h1 id="title"></h1>
+        <p id="subtitle" class="subtitle"></p>
+        <p id="chips" class="chips"></p>
+      </div>
+      <p id="notice" class="notice" role="status" hidden></p>
+
+      <div class="layout">
+        <div class="stage">
+          <video id="video" controls playsinline preload="metadata"></video>
+          <div id="strip" class="strip" aria-label="Steps on the video's time line"></div>
+          <div class="controls">
+            <label>Speed
+              <select id="speed">
+                <option value="0.5">0.5×</option>
+                <option value="0.75">0.75×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
+            </label>
+            <label><input type="checkbox" id="captions" checked> Captions</label>
+            <label><input type="checkbox" id="actions"> Actions in the steps</label>
+            <label><input type="checkbox" id="follow" checked> Follow the video</label>
+            <span class="keys">Keys: <kbd>Space</kbd> play or pause, <kbd>N</kbd> next step, <kbd>P</kbd> previous step</span>
+          </div>
+        </div>
+
+        <aside class="side">
+          <h2>Steps</h2>
+          <ol id="steps" class="steps"></ol>
+        </aside>
+      </div>
+
+      <details id="details" class="details">
+        <summary>Details of the recording</summary>
+        <dl id="facts"></dl>
+      </details>
+    </section>
+  </main>
+
+  <input type="file" id="files" multiple accept=".webm,.mp4,.vtt,.srt,.json" hidden>
+  <div id="dropping" class="dropping" hidden>Drop the files of the recording</div>
+</body>
+</html>

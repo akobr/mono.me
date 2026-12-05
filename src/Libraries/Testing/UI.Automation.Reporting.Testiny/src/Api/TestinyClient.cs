@@ -177,6 +177,12 @@ public sealed class TestinyClient
         return result.Data;
     }
 
+    // GET /project/{id}: the project's key, which names it in the web app's links.
+    internal Task<TestinyProject> GetProjectAsync(long id, CancellationToken cancellationToken = default)
+    {
+        return SendAsync(HttpMethod.Get, Invariant($"project/{id}"), null, TestinyJsonContext.Default.TestinyProject, cancellationToken);
+    }
+
     // GET /blob/raw/{id}/{blobId}: the content of a blob as text (e.g. a recording's timeline.json).
     public Task<string> DownloadBlobTextAsync(long id, string blobId, CancellationToken cancellationToken = default)
     {

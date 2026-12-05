@@ -16,12 +16,18 @@ public sealed partial class TestinyOptions
     // differs; {AppUrl} is BaseUrl without its /api/... path.
     public const string DefaultRunUrlTemplate = "{AppUrl}/{ProjectId}/testruns/{RunId}";
 
+    // The web link of a case: https://app.testiny.io/2SP/testcases/tc/181 (the case alone; the app's "Copy link" adds the
+    // folder the viewer had open, which the link does not need). {ProjectKey} is read from the API.
+    public const string DefaultCaseUrlTemplate = "{AppUrl}/{ProjectKey}/testcases/tc/{CaseId}";
+
     public const long DefaultMaxAttachmentBytes = 25L * 1024 * 1024;
 
     // 256 KiB/s (about 2 Mbit/s): a file of DefaultMaxAttachmentBytes may take 100 s.
     public const long DefaultMinUploadBytesPerSecond = 256L * 1024;
 
     private static readonly string[] RunUrlPlaceholders = ["AppUrl", "ProjectId", "RunId"];
+
+    private static readonly string[] CaseUrlPlaceholders = ["AppUrl", "ProjectId", "ProjectKey", "CaseId"];
 
     // The API root, e.g. https://app.testiny.io/api/v1/.
     public string BaseUrl { get; set; } = DefaultBaseUrl;
@@ -78,6 +84,10 @@ public sealed partial class TestinyOptions
     // The browser link of a run (ITestRunReporter.RunUrl) with {AppUrl}, {ProjectId} and {RunId}; empty for none.
     public string? RunUrlTemplate { get; set; } = DefaultRunUrlTemplate;
 
+    // The browser link of a case, in the timeline of its recordings, with {AppUrl}, {ProjectId}, {ProjectKey}
+    // and {CaseId}; empty for none.
+    public string? CaseUrlTemplate { get; set; } = DefaultCaseUrlTemplate;
+
     // The scheme and host of BaseUrl, without the API path: https://app.testiny.io.
     public string AppUrl
     {
@@ -119,6 +129,33 @@ public sealed partial class TestinyOptions
         });
 
         return Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri : null;
+    }
+
+    // Null without a template, or when it needs the project's key and that is unknown.
+    public Uri? FormatCaseUrl(long caseId, string? projectKey)
+    {
+        if (string.IsNullOrWhiteSpace(CaseUrlTemplate))
+        {
+            return null;
+        }
+
+        var complete = true;
+        var url = PlaceholderPattern().Replace(CaseUrlTemplate.Trim(), match =>
+        {
+            var value = match.Groups["name"].Value.ToLowerInvariant() switch
+            {
+                "appurl" => AppUrl,
+                "projectid" => ProjectId.ToString(CultureInfo.InvariantCulture),
+                "projectkey" => string.IsNullOrWhiteSpace(projectKey) ? null : Uri.EscapeDataString(projectKey.Trim()),
+                "caseid" => caseId.ToString(CultureInfo.InvariantCulture),
+                _ => match.Value,
+            };
+
+            complete &= value is not null;
+            return value ?? string.Empty;
+        });
+
+        return complete && Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri : null;
     }
 
     // The messages start with the key below section (the runtime puts "Reporting:Testiny: " in front) and name the
@@ -189,6 +226,18 @@ public sealed partial class TestinyOptions
                 if (!RunUrlPlaceholders.Contains(name, StringComparer.OrdinalIgnoreCase))
                 {
                     errors.Add($"RunUrlTemplate has the unknown placeholder {{{name}}}; use {string.Join(", ", RunUrlPlaceholders.Select(placeholder => $"{{{placeholder}}}"))}.");
+                }
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(CaseUrlTemplate))
+        {
+            foreach (Match match in PlaceholderPattern().Matches(CaseUrlTemplate))
+            {
+                var name = match.Groups["name"].Value;
+                if (!CaseUrlPlaceholders.Contains(name, StringComparer.OrdinalIgnoreCase))
+                {
+                    errors.Add($"CaseUrlTemplate has the unknown placeholder {{{name}}}; use {string.Join(", ", CaseUrlPlaceholders.Select(placeholder => $"{{{placeholder}}}"))}.");
                 }
             }
         }

@@ -107,12 +107,12 @@ A narrated video of each test with a page; see "Recording mode". Checked only wh
 | `Quality` | `80` | The quality of the frames, 0–100 |
 | `ShowActions` | `true` | A cursor, a dot at the action point and the action's label (written as code) on every action; off for a test that signs in itself |
 | `ActionPosition` / `ActionDurationMs` | `Bottom` / `800` | Where the action's label shows (`TopLeft`, `Top`, `TopRight`, `BottomLeft`, `Bottom`, `BottomRight`) and how long |
-| `ChapterCards` | `true` | A title card at the start of each step, with the case step's expected result |
+| `ChapterCards` | `true` | A title card at the start of each step, with the case step's expected result; the test waits while it shows. `false`: no card and no `StepHoldMs`, so the video is shorter; the steps stay in the captions, the chapters and the timeline, and the expected results in the timeline (the recording player shows them) |
 | `ChapterDurationMs` / `ChapterDurationPerCharacterMs` / `MaxChapterDurationMs` | `1200` / `30` / `4000` | How long a card shows: the base, plus per character of the expected result, at most the maximum; the test waits while it shows |
-| `StepHoldMs` | `700` | The pause before the next step's card, so the captions of a step's last verifications show over the step |
+| `StepHoldMs` | `700` | The pause before the next step's card, so the captions of a step's last verifications show over the step; only with `ChapterCards` |
 | `EndHoldMs` | `1500` | The pause on the last frame |
 | `MinCaptionMs` | `1200` | The least time a verification's caption stays; at most three show at once, a burst waits for a free line |
-| `Tests` | `null` | A file of the tests to record, `recording-selection.json`, written by the consuming project's selector. Every other test is skipped as not selected. A test is `<Class>.<Method>`; an entry with `phone` is taken by a phone session only. The entry's `sourceHash` goes into the test's `timeline.json` |
+| `Tests` | `null` | A file of the tests to record, `recording-selection.json`, written by the consuming project's selector. Every other test is skipped as not selected. A test is `<Class>.<Method>`; an entry with `phone` is taken by a phone session only. The entry's `sourceHash`, and its `source` (the test's file, relative to the repository root) and `line`, go into the test's `timeline.json` |
 | `Publish` | `false` | Publishes each recording of a test that passed (see "Publishing") and lists it in `recordings.jsonl` of the run; needs `Commit` |
 | `Commit` / `Branch` / `PullRequest` | `null` | What the recordings are of: in the timeline and in the name of a published set. The recording script sets them; the run's git values when unset |
 
@@ -186,6 +186,7 @@ Used when `Browser:Provider` is `BrowserStack`; see "Browser providers".
 | `RequestTimeoutSeconds` | `30` | Per request; a timeout counts as a transient failure (see below for what is sent again) |
 | `MinUploadBytesPerSecond` | `262144` (256 KiB/s) | The slowest upload expected: an upload may take its size at this rate when that is longer than `RequestTimeoutSeconds` |
 | `RunUrlTemplate` | `{AppUrl}/{ProjectId}/testruns/{RunId}` | The browser link of the run printed at the end; `{AppUrl}` is `BaseUrl` without its `/api/…` path. **Not verified** against Testiny's app: set the form its "Copy link to test run" shows |
+| `CaseUrlTemplate` | `{AppUrl}/{ProjectKey}/testcases/tc/{CaseId}` | The browser link of a case, in the timeline of its recordings, e.g. `https://app.testiny.io/2SP/testcases/tc/181`. `{ProjectKey}` is read once from the project (`GET project/{id}`); also `{ProjectId}`. A link that needs a value that is unknown is left out; empty for none |
 
 ## The setup of a project: `IUiAutomationSetup`
 
@@ -296,7 +297,7 @@ The target check is not recorded.
 | File | Kind | Content |
 |---|---|---|
 | `recording.webm` | `Video` | The video (VP8, 25 fps, at most `Width`×`Height`) |
-| `timeline.json` | `Timeline` | Schema `42.ui-automation.timeline.v1`: the test and its cases (with the `sourceHash` of the recording's selection), the run (commit, branch, pull request, target, profile, browser, device, OS, viewport), the video, and the steps with their actions and verifications, each with its text, target, value or expected text, `because`, `passed` and error, in milliseconds from the video's first frame |
+| `timeline.json` | `Timeline` | Schema `42.ui-automation.timeline.v1`: the test and its cases (each with its title and link from the step source; with the `sourceHash` and the `source` path and line of the recording's selection), the run (commit, branch, pull request, target, profile, browser, device, OS, viewport), the video, and the steps with their actions and verifications, each with its text, target, value or expected text, `because`, `passed` and error, in milliseconds from the video's first frame |
 | `recording.vtt` | `Subtitles` | WebVTT captions: the step on the top line for its whole time, each verification at the bottom from the moment it was decided (`✔` or `✘` and its text). What the test does before its first step is the chapter "Preparation". A quoted value longer than 40 characters, such as a generated key, is shortened in the middle; `timeline.json` keeps it whole |
 | `chapters.vtt` | `Subtitles` | WebVTT chapters: "Preparation" when the test does something before its first step, then one per step |
 | `recording.srt` | `Subtitles` | The captions for desktop players and video editors, one cue per interval |
@@ -320,11 +321,21 @@ The target check is not recorded.
 - **No duplicates.** A set of the same day and commit whose video is there already is not uploaded again.
 - **Size.** A file larger than `Reporting:Testiny:MaxAttachmentBytes` is left out.
 
-**Expected results.** In recording mode the session reads the steps of the linked cases through every reporter provider that is also an `ITestCaseStepSourceProvider` and whose `Reporting:<System>` section is configured, whether or not the run is reported. `TestinyReporterProvider` reads a case's steps table from `Reporting:Testiny:ProjectId` with `Reporting:Testiny:ApiKey`. A case that cannot be read only loses its expected results (a warning).
+**Expected results.** In recording mode the session reads the steps of the linked cases through every reporter provider that is also an `ITestCaseStepSourceProvider` and whose `Reporting:<System>` section is configured, whether or not the run is reported. `TestinyReporterProvider` reads a case's steps table from `Reporting:Testiny:ProjectId` with `Reporting:Testiny:ApiKey`. A source also gives the case's title and link (`ITestCaseStepSource.GetCaseAsync`; Testiny's by `CaseUrlTemplate`), which go into the timeline's cases. A case that cannot be read only loses its expected results, title and link (a warning).
 
-**Size.** A narrated test of seven steps on the mock UI makes about 40 s and 4 MB.
+**Size.** A narrated test of seven steps on the mock UI makes about 40 s and 4 MB with the cards, and about 11 s and 1.2 MB without them (`ChapterCards` `false`).
 
-**Watching.** A browser shows the captions only in a page that pairs `<video>` with `<track>`, and a desktop player (VLC, mpv) loads `recording.srt` or `recording.vtt` next to `recording.webm` by its name. Browsers show no menu for the chapters track.
+**Watching.** A browser shows the captions only in a page that pairs `<video>` with `<track>`, and browsers show no menu for the chapters track. There are two ways to watch a recording with its narration:
+
+- **The recording player**, [`/tools/recording-player/`](https://42for.net/tools/recording-player/) on the docs site (`docs/42for.net/public/tools/recording-player/`, a static page without a build). Drop the files of one set on it, or choose them together: a published set (`case-<id>-…`), the files of a test's artifacts folder, or the folder of a whole run (it offers each test it finds).
+  - It plays the video with its captions (the `.vtt`, or the `.srt` converted).
+  - Next to the video it lists the steps from `timeline.json`: each step with its time, the case's expected result, and its verifications passed or failed (its actions on demand). A step without a verification says so.
+  - Clicking a step, a verification or a part of the step strip below the video seeks to it. The current step follows the video, and `N` and `P` move between steps.
+  - Its heading is the case's title (the test's name without one). It shows the test's cases and details, with links to the case in Testiny (the case's `url` in the timeline; recordings made before it have none), the test's source at the commit (a search without `source`), the commit and the pull request.
+  - Without a timeline it lists the steps from `.chapters.vtt`.
+  - **The files stay in the browser.** The page plays them through `blob:` URLs, and its Content Security Policy lets it connect nowhere. It needs a browser that plays WebM with VP8: Chrome, Edge, Firefox, or Safari 15 and later.
+  - **Open from Testiny**, on this computer only: `npm run player` in `docs/42for.net` (or `node tools/recording-player-server.mjs [--port 4180]`) serves the page on `http://localhost:4180/tools/recording-player/` with a panel that finds a case of a project (by its id, `TC-12`, or words of its title), lists its recordings newest first and opens one. Testiny's API answers browsers only on its own origin, so the helper reads it for the page: it finds the case's attachments by name (`blob/find`, `case-<id>-%`) and downloads the set's files (`blob/raw`). The key comes from `TESTINY_API_KEY`, or else from `Reporting:Testiny:ApiKey` in the user secrets of `src/Platform/UI.Admin.AutomationTests/src` (`--secrets-project` names another project); it stays in the helper. The helper listens on `127.0.0.1` only, answers only `GET` and a `Host` of `localhost` or `127.0.0.1` on its port, and serves the page with `connect-src 'self'`. Node 22 or later, no install.
+- **A desktop player** (VLC, mpv) loads `recording.srt` or `recording.vtt` next to `recording.webm` by its name.
 
 ## Tests without a browser: `AutomationTest`
 

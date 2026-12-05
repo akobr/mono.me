@@ -51,12 +51,12 @@ public sealed class TestinyStepsTests
     [Fact]
     public async Task GetStepsAsync_FindsTheCaseWithItsValues_InTheProject()
     {
-        testiny.Intercept = (request, _) =>
+        testiny.Intercept = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path switch
         {
-            var answer = new JsonObject { ["data"] = new JsonArray(new JsonObject { ["id"] = 2, ["template"] = "STEPS", ["content_text"] = StepsTable }) };
-            return Task.FromResult<HttpResponseMessage?>(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer.ToJsonString(), Encoding.UTF8, "application/json") });
-        };
-        var source = new TestinyStepSource(new TestinyClient(new HttpClient(testiny), new TestinyOptions { BaseUrl = FakeTestiny.BaseUrl, ApiKey = "secret-key", ProjectId = 42 }), 42);
+            "testcase/find" => Json(new JsonObject { ["data"] = new JsonArray(new JsonObject { ["id"] = 2, ["template"] = "STEPS", ["content_text"] = StepsTable }) }),
+            _ => null,
+        });
+        var source = Source(new TestinyOptions { BaseUrl = FakeTestiny.BaseUrl, ApiKey = "secret-key", ProjectId = 42, CaseUrlTemplate = string.Empty });
 
         var steps = await source.GetStepsAsync("2", TestContext.Current.CancellationToken);
         var none = await source.GetStepsAsync("TC-x", TestContext.Current.CancellationToken);
@@ -69,6 +69,70 @@ public sealed class TestinyStepsTests
         request.Json.GetProperty("ids")[0].GetInt64().ShouldBe(2);
         request.Json.GetProperty("filter").GetProperty("project_id").GetInt64().ShouldBe(42);
         request.Json.GetProperty("omitLargeValues").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task GetCaseAsync_GivesTheTitle_AndTheLinkWithTheProjectKey()
+    {
+        testiny.Intercept = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path switch
+        {
+            "testcase/find" => Json(new JsonObject
+            {
+                ["data"] = new JsonArray(new JsonObject
+                {
+                    ["id"] = 181,
+                    ["title"] = "Title and Markdown description save",
+                    ["template"] = "STEPS",
+                    ["content_text"] = StepsTable,
+                }),
+            }),
+            "project/42" => Json(new JsonObject { ["id"] = 42, ["project_key"] = "2SP" }),
+            _ => null,
+        });
+        var source = Source(new TestinyOptions { BaseUrl = "https://app.testiny.io/api/v1/", ApiKey = "secret-key", ProjectId = 42 }, FakeTestiny.BaseUrl);
+
+        var first = await source.GetCaseAsync("TC-181", TestContext.Current.CancellationToken);
+        var second = await source.GetCaseAsync("181", TestContext.Current.CancellationToken);
+
+        first.ShouldNotBeNull();
+        first.Title.ShouldBe("Title and Markdown description save");
+        first.Url.ShouldBe(new Uri("https://app.testiny.io/2SP/testcases/tc/181"));
+        first.Steps.Count.ShouldBe(3);
+        second!.Url.ShouldBe(first.Url);
+        testiny.Requests.Count(request => request.Path == "project/42").ShouldBe(1);
+        testiny.Requests.First(request => request.Path == "testcase/find").Json.TryGetProperty("map", out _).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task GetCaseAsync_LeavesOutTheLink_WithoutTheProjectKey()
+    {
+        testiny.Intercept = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path switch
+        {
+            "testcase/find" => Json(new JsonObject { ["data"] = new JsonArray(new JsonObject { ["id"] = 2, ["title"] = "Bulk create", ["template"] = "STEPS", ["content_text"] = StepsTable }) }),
+            "project/42" => new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{}", Encoding.UTF8, "application/json") },
+            _ => null,
+        });
+        var source = Source(new TestinyOptions { BaseUrl = FakeTestiny.BaseUrl, ApiKey = "secret-key", ProjectId = 42 });
+
+        var details = await source.GetCaseAsync("2", TestContext.Current.CancellationToken);
+
+        details.ShouldNotBeNull();
+        details.Title.ShouldBe("Bulk create");
+        details.Url.ShouldBeNull();
+        details.Steps.Count.ShouldBe(3);
+    }
+
+    [Theory]
+    [InlineData(TestinyOptions.DefaultCaseUrlTemplate, "2SP", "https://app.testiny.io/2SP/testcases/tc/181")]
+    [InlineData("{AppUrl}/{ProjectId}/testcases/tc/{CaseId}", null, "https://app.testiny.io/42/testcases/tc/181")]
+    [InlineData(TestinyOptions.DefaultCaseUrlTemplate, null, null)]
+    [InlineData("", "2SP", null)]
+    public void FormatCaseUrl_FillsTheTemplate_OrGivesNoLink(string template, string? key, string? expected)
+    {
+        var options = new TestinyOptions { ProjectId = 42, CaseUrlTemplate = template };
+
+        options.FormatCaseUrl(181, key)?.AbsoluteUri.ShouldBe(expected);
+        (options.FormatCaseUrl(181, key) is null).ShouldBe(expected is null);
     }
 
     [Fact]
@@ -121,5 +185,16 @@ public sealed class TestinyStepsTests
         {
             return null;
         }
+    }
+
+    private TestinyStepSource Source(TestinyOptions options, string? clientBaseUrl = null)
+    {
+        var clientOptions = new TestinyOptions { BaseUrl = clientBaseUrl ?? options.BaseUrl, ApiKey = options.ApiKey, ProjectId = options.ProjectId };
+        return new TestinyStepSource(new TestinyClient(new HttpClient(testiny), clientOptions), options);
+    }
+
+    private static HttpResponseMessage Json(JsonNode node)
+    {
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(node.ToJsonString(), Encoding.UTF8, "application/json") };
     }
 }

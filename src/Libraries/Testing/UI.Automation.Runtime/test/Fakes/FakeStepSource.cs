@@ -13,6 +13,9 @@ internal sealed class FakeStepSource(string system, IReadOnlyDictionary<string, 
 
     public Exception? Fail { get; set; }
 
+    // The title and link of a case for GetCaseAsync; a case without them gives its steps alone.
+    public Dictionary<string, (string Title, Uri Url)> Details { get; } = [];
+
     public Task<IReadOnlyList<TestCaseStep>> GetStepsAsync(string testCaseId, CancellationToken cancellationToken = default)
     {
         Interlocked.Increment(ref reads);
@@ -22,6 +25,14 @@ internal sealed class FakeStepSource(string system, IReadOnlyDictionary<string, 
         }
 
         return Task.FromResult(cases.TryGetValue(testCaseId, out var steps) ? steps : (IReadOnlyList<TestCaseStep>)[]);
+    }
+
+    public async Task<TestCaseDetails?> GetCaseAsync(string testCaseId, CancellationToken cancellationToken = default)
+    {
+        var steps = await GetStepsAsync(testCaseId, cancellationToken);
+        return Details.TryGetValue(testCaseId, out var details)
+            ? new TestCaseDetails(testCaseId, details.Title, details.Url, steps)
+            : new TestCaseDetails(testCaseId, null, null, steps);
     }
 
     // A reporter provider of the system that also reads its steps; Refuse makes CreateStepSource throw.

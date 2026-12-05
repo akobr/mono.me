@@ -1,0 +1,177 @@
+// The logic of the recording player (public/tools/recording-player/recording-set.js): node --test test/
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import {
+  chaptersOf,
+  classify,
+  detailsOf,
+  formatTime,
+  groupFiles,
+  humanize,
+  linksOf,
+  parseVtt,
+  readTimeline,
+  rowAt,
+  srtToVtt,
+  stepsOf,
+} from '../public/tools/recording-player/recording-set.js'
+
+const timeline = {
+  schema: '42.ui-automation.timeline.v1',
+  test: {
+    class: '_42.Platform.UI.Admin.AutomationTests.Tests.Annotations.AnnotationBulkCreateTests',
+    method: 'Annotations_CreateResponsibility_AppearsInGrid',
+    cases: [{ id: '2' }, { id: 'TC-18', system: 'Testiny', title: 'Compact lines', url: 'https://app.testiny.io/2SP/testcases/tc/18' }, { id: 'X-1', system: 'TestRail' }],
+    sourceHash: 'sha256:abc',
+    source: { path: 'src/Platform/UI.Admin.AutomationTests/src/Tests/Annotations/AnnotationBulkCreateTests.cs', line: 30 },
+  },
+  run: {
+    runId: '20261203-003310-bhbk',
+    commit: '6eeca7dd4a05b2cc708c1d9cfb850b3ecd3bcd50',
+    branch: 'feat/424-375-publishing',
+    pullRequest: '239',
+    target: 'http://127.0.0.1:4174',
+    viewport: { width: 1440, height: 900 },
+    startedAt: '2026-12-03T00:33:14.2189045+00:00',
+    attempt: 1,
+  },
+  video: { file: 'recording.webm', durationMs: 37510.1, size: { width: 1280, height: 800 } },
+  outcome: 'Passed',
+  events: [{ kind: 'action', name: 'goto', text: 'open the page', startMs: 100, endMs: 200, passed: true }],
+  steps: [
+    {
+      index: 1, caseStep: 1, title: 'Open the Annotations page', expected: 'The grid is shown', startMs: 547.6, endMs: 7264.2, outcome: 'Passed',
+      events: [{ kind: 'verification', name: 'toBeVisible', text: 'the grid is visible', startMs: 6000, endMs: 6010, passed: true, isVerification: true }],
+    },
+    { index: 2, caseStep: 3, title: 'Click "Bulk create"', startMs: 7264.6, endMs: 12528.7, outcome: 'Failed', events: [] },
+  ],
+}
+
+describe('classify and groupFiles', () => {
+  it('reads the kind and the set from a published name, also of a second download', () => {
+    assert.deepEqual(classify('case-2-20261203-6eeca7d.chapters.vtt'), { kind: 'chapters', base: 'case-2-20261203-6eeca7d' })
+    assert.deepEqual(classify('case-2-20261203-6eeca7d.timeline.json'), { kind: 'timeline', base: 'case-2-20261203-6eeca7d' })
+    assert.deepEqual(classify('case-2-20261203-6eeca7d (1).webm'), { kind: 'video', base: 'case-2-20261203-6eeca7d' })
+    assert.deepEqual(classify('chapters.vtt', 'run/Bulk'), { kind: 'chapters', base: 'run/Bulk/recording' })
+    assert.equal(classify('trace.zip'), null)
+    assert.equal(classify('recording-selection.json'), null)
+    assert.equal(classify('.vtt'), null)
+  })
+
+  it('groups the files of each set, newest name first', () => {
+    const names = ['case-2-20261202-aaaaaaa.webm', 'case-2-20261203-bbbbbbb.webm', 'case-2-20261203-bbbbbbb.vtt', 'case-2-20261202-aaaaaaa.vtt', 'notes.txt']
+    const sets = groupFiles(names.map(name => ({ name })))
+    assert.deepEqual(sets.map(set => set.base), ['case-2-20261203-bbbbbbb', 'case-2-20261202-aaaaaaa'])
+    assert.equal(sets[0].captions.name, 'case-2-20261203-bbbbbbb.vtt')
+  })
+
+  it('takes files of one kind each as one set, whatever their names', () => {
+    const sets = groupFiles([{ name: 'video.webm' }, { name: 'case-2-x.timeline.json' }, { name: 'subtitles.srt' }])
+    assert.equal(sets.length, 1)
+    assert.deepEqual(Object.keys(sets[0]).sort(), ['base', 'srt', 'timeline', 'video'])
+  })
+
+  it('keeps the tests of a dropped run apart by their folders', () => {
+    const files = ['A/recording.webm', 'A/timeline.json', 'B/recording.webm', 'B/timeline.json'].map(path => {
+      const [folder, name] = path.split('/')
+      return { name, folder }
+    })
+    assert.deepEqual(groupFiles(files).map(set => set.base), ['B/recording', 'A/recording'])
+  })
+})
+
+describe('captions', () => {
+  it('turns an SRT into WebVTT', () => {
+    assert.equal(srtToVtt('﻿1\r\n00:00:01,500 --> 00:00:02,000\r\nStep 1\r\n'), 'WEBVTT\n\n1\n00:00:01.500 --> 00:00:02.000\nStep 1\n')
+  })
+
+  it('reads the cues of a WebVTT, without notes and settings', () => {
+    const cues = parseVtt('WEBVTT\n\nNOTE a note\n\n00:00:00.548 --> 00:00:07.264 line:0 align:center\nStep 1 · Open the page\n\n01:02.000 --> 01:03.500\nTwo\nlines\n')
+    assert.deepEqual(cues, [
+      { startMs: 548, endMs: 7264, text: 'Step 1 · Open the page' },
+      { startMs: 62000, endMs: 63500, text: 'Two\nlines' },
+    ])
+  })
+
+  it('makes steps of chapters', () => {
+    const rows = chaptersOf([{ startMs: 0, endMs: 10, text: 'Step 2 · Click "Done"' }, { startMs: 10, endMs: 20, text: 'Free text' }])
+    assert.deepEqual(rows.map(row => [row.number, row.title]), [[2, 'Click "Done"'], [null, 'Free text']])
+  })
+})
+
+describe('the timeline', () => {
+  it('refuses a JSON that is not a timeline', () => {
+    assert.throws(() => readTimeline('{"schema":"other"}'), /not a recording's timeline/)
+    assert.throws(() => readTimeline('not json'), /not JSON/)
+    assert.equal(readTimeline(JSON.stringify(timeline)).outcome, 'Passed')
+  })
+
+  it('lists the preparation and the steps with their case step numbers', () => {
+    const rows = stepsOf(timeline)
+    assert.deepEqual(rows.map(row => [row.title, row.number, row.startMs, row.outcome]), [
+      ['Preparation', null, 0, 'Passed'],
+      ['Open the Annotations page', 1, 547.6, 'Passed'],
+      ['Click "Bulk create"', 3, 7264.6, 'Failed'],
+    ])
+    assert.equal(rows[1].expected, 'The grid is shown')
+    assert.equal(rows[0].events.length, 1)
+  })
+
+  it('finds the step at a time', () => {
+    const rows = stepsOf(timeline)
+    assert.equal(rowAt(rows, 0), 0)
+    assert.equal(rowAt(rows, 600), 1)
+    assert.equal(rowAt(rows, 40000), 2)
+    assert.equal(rowAt([], 10), -1)
+  })
+
+  it('links the source at the commit, the pull request and the Testiny cases only', () => {
+    const links = linksOf(timeline, { caseUrl: 'https://testiny.example/1/cases/{id}' })
+    assert.equal(links.source.url, 'https://github.com/akobr/mono.me/blob/6eeca7dd4a05b2cc708c1d9cfb850b3ecd3bcd50/src/Platform/UI.Admin.AutomationTests/src/Tests/Annotations/AnnotationBulkCreateTests.cs#L30')
+    assert.equal(links.commit.label, '6eeca7d')
+    assert.equal(links.pullRequest.url, 'https://github.com/akobr/mono.me/pull/239')
+    assert.deepEqual(links.cases, [
+      { label: 'TC-2', url: 'https://testiny.example/1/cases/2', title: null },
+      { label: 'TC-18', url: 'https://app.testiny.io/2SP/testcases/tc/18', title: 'Compact lines' },
+    ])
+    assert.equal(linksOf(timeline).cases[0].url, null)
+    assert.equal(linksOf(timeline).cases[1].url, 'https://app.testiny.io/2SP/testcases/tc/18')
+  })
+
+  it('makes no link of values that are not what they claim', () => {
+    const forged = {
+      ...timeline,
+      run: { commit: 'javascript:alert(1)', pullRequest: '1/../../x' },
+      test: { method: 'A_B', cases: [{ id: '<b>' }, { id: '3', url: 'javascript:alert(1)' }, { id: '4', url: 'https://x.example/"><script>' }], source: { path: '../../etc/passwd', line: 'x' } },
+    }
+    const links = linksOf(forged)
+    assert.equal(links.commit, null)
+    assert.equal(links.pullRequest, null)
+    assert.equal(links.source.url, 'https://github.com/akobr/mono.me/search?q=A_B&type=code')
+    assert.deepEqual(links.cases.map(item => [item.label, item.url]), [['<b>', null], ['TC-3', null], ['TC-4', null]])
+  })
+
+  it('describes the run without empty values', () => {
+    const details = Object.fromEntries(detailsOf(timeline))
+    assert.equal(details.Test, 'AnnotationBulkCreateTests.Annotations_CreateResponsibility_AppearsInGrid')
+    assert.equal(details.Viewport, '1440 × 900')
+    assert.equal(details['Pull request'], '#239')
+    assert.equal(details.Video, '0:37, 1280 × 800')
+    assert.equal(details.Device, undefined)
+  })
+})
+
+describe('text', () => {
+  it('humanizes a test method', () => {
+    assert.equal(humanize('Annotations_CreateResponsibility_AppearsInGrid'), 'Annotations · Create responsibility · Appears in grid')
+    assert.equal(humanize('AnnotationForm_JsonAndYaml_EditAndGuardKeyFields'), 'Annotation form · Json and yaml · Edit and guard key fields')
+    assert.equal(humanize('SignIn_ShowsURLParts'), 'Sign in · Shows URL parts')
+  })
+
+  it('formats times', () => {
+    assert.equal(formatTime(7264), '0:07')
+    assert.equal(formatTime(723000), '12:03')
+    assert.equal(formatTime(3723000), '1:02:03')
+    assert.equal(formatTime(-5), '0:00')
+  })
+})

@@ -96,6 +96,44 @@ public sealed class TestScopeRecordingTests
     }
 
     [Fact]
+    public async Task Recording_WithoutChapterCards_ShowsNoCard_AndDoesNotHoldBetweenSteps()
+    {
+        await using var session = await StartAsync(Settings(recording: true, chapterCards: false, stepHoldMs: 60000));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk"));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+
+        await scope.StepAsync("Open the form", 1, TestContext.Current.CancellationToken);
+        await scope.StepAsync("Type the key", 2, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await scope.EndAsync(TestOutcome.Passed);
+
+        calls.ShouldNotContain(call => call.StartsWith("chapter ", StringComparison.Ordinal));
+        calls.ShouldContain("group Step 2 · Type the key");
+        scope.Steps.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Timeline_NamesEachCase_WithItsTitleAndLink()
+    {
+        var source = new FakeStepSource("Fake", new Dictionary<string, IReadOnlyList<TestCaseStep>> { ["2"] = [new TestCaseStep(1, "Open the form", null)] });
+        source.Details["2"] = ("Bulk create a responsibility", new Uri("https://cases.example/p/tc/2"));
+        await using var session = await StartAsync(Settings(recording: true, reporting: true), new FakeStepSource.Provider(source));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("2", null), new TestCaseLink("7", "Other")));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Open the form", 1, TestContext.Current.CancellationToken);
+        trace = Trace();
+
+        await scope.EndAsync(TestOutcome.Passed);
+
+        using var timeline = JsonDocument.Parse(await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, "timeline.json"), TestContext.Current.CancellationToken));
+        var cases = timeline.RootElement.GetProperty("test").GetProperty("cases");
+        cases[0].GetProperty("title").GetString().ShouldBe("Bulk create a responsibility");
+        cases[0].GetProperty("url").GetString().ShouldBe("https://cases.example/p/tc/2");
+        cases[1].GetProperty("id").GetString().ShouldBe("7");
+        cases[1].TryGetProperty("url", out _).ShouldBeFalse();
+        source.Reads.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Recording_HidesTheActionLabels_AroundASecret()
     {
         await using var session = await StartAsync(Settings(recording: true));
@@ -176,7 +214,7 @@ public sealed class TestScopeRecordingTests
     public async Task Publish_SendsTheRecordingOfAPassedTest_AndListsItInRecordingsJsonl()
     {
         var publisher = new FakeRecordingPublisher();
-        files.AddFile(files.Path.Combine(BaseDirectory, "recording-selection.json"), new MockFileData("""{ "base": "origin/main", "tests": [ { "test": "SampleTests.Bulk", "cases": [ "2" ], "area": "Annotations", "sourceHash": "sha256:abc" } ] }"""));
+        files.AddFile(files.Path.Combine(BaseDirectory, "recording-selection.json"), new MockFileData("""{ "base": "origin/main", "tests": [ { "test": "SampleTests.Bulk", "cases": [ "2" ], "area": "Annotations", "sourceHash": "sha256:abc", "source": "src/Tests/SampleTests.cs", "line": 12 } ] }"""));
         await using var session = await StartAsync(Settings(recording: true, publish: true, tests: "recording-selection.json"), new FakeRecordingPublisher.Provider(publisher));
         var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("2", null)));
         await scope.BeginAsync(TestContext.Current.CancellationToken);
@@ -195,6 +233,8 @@ public sealed class TestScopeRecordingTests
 
         using var timeline = JsonDocument.Parse(await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, "timeline.json"), TestContext.Current.CancellationToken));
         timeline.RootElement.GetProperty("test").GetProperty("sourceHash").GetString().ShouldBe("sha256:abc");
+        timeline.RootElement.GetProperty("test").GetProperty("source").GetProperty("path").GetString().ShouldBe("src/Tests/SampleTests.cs");
+        timeline.RootElement.GetProperty("test").GetProperty("source").GetProperty("line").GetInt32().ShouldBe(12);
         timeline.RootElement.GetProperty("run").GetProperty("commit").GetString().ShouldBe("3a6b6db6fa59593bbec879394eb853051bc2180f");
         timeline.RootElement.GetProperty("run").GetProperty("branch").GetString().ShouldBe("feat/424-375");
         timeline.RootElement.GetProperty("run").GetProperty("pullRequest").GetString().ShouldBe("238");
@@ -226,7 +266,7 @@ public sealed class TestScopeRecordingTests
         exception.Message.ShouldContain("Recording:Publish needs a system that keeps recordings");
     }
 
-    private static string Settings(bool recording, bool reporting = false, string signIn = "None", bool publish = false, string? tests = null)
+    private static string Settings(bool recording, bool reporting = false, string signIn = "None", bool publish = false, string? tests = null, bool chapterCards = true, int stepHoldMs = 0)
     {
         var publishing = publish ? ", \"Publish\": true, \"Commit\": \"3a6b6db6fa59593bbec879394eb853051bc2180f\", \"Branch\": \"feat/424-375\", \"PullRequest\": \"238\"" : string.Empty;
         var selection = tests is null ? string.Empty : $", \"Tests\": \"{tests}\"";
@@ -235,7 +275,7 @@ public sealed class TestScopeRecordingTests
               "Target": { "BaseUrl": "https://admin.example.test", "SignIn": "{{signIn}}" },
               "Execution": { "Trace": "Off", "Screenshot": "Off" },
               "Users": { "Pool": [ { "Email": "ada@example.test", "Password": "pw-1" } ] },
-              "Recording": { "Enabled": {{(recording ? "true" : "false")}}, "StepHoldMs": 0, "EndHoldMs": 0{{publishing}}{{selection}} },
+              "Recording": { "Enabled": {{(recording ? "true" : "false")}}, "ChapterCards": {{(chapterCards ? "true" : "false")}}, "StepHoldMs": {{stepHoldMs}}, "EndHoldMs": 0{{publishing}}{{selection}} },
               "Reporting": { "Fake": { "ProjectId": {{(reporting ? "1" : "0")}} } }
             }
             """;

@@ -110,7 +110,7 @@ public static class TimelineBuilder
         var test = input.Test;
         return new RecordingTimeline(
             RecordingTimeline.SchemaName,
-            new TimelineTest(test.Id, test.ClassName, test.MethodName, test.DisplayName, [.. test.Cases.Select(link => new TimelineCase(link.System, link.Id))], input.SourceHash),
+            new TimelineTest(test.Id, test.ClassName, test.MethodName, test.DisplayName, input.Cases ?? [.. test.Cases.Select(link => new TimelineCase(link.System, link.Id))], input.SourceHash, input.Source),
             input.Run,
             new TimelineVideo(input.VideoFile, Math.Round(duration, 1), input.Size),
             input.Outcome.ToString(),

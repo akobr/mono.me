@@ -1,0 +1,672 @@
+// The recording player's page: takes the files of a recording set from a file picker or a drop (files or folders),
+// plays the video with its captions, lists the steps with their expected results and verifications, and follows the
+// video. Everything stays in the browser: files become blob: URLs, and the page's CSP allows no connection.
+import {
+  chaptersOf,
+  detailsOf,
+  formatTime,
+  groupFiles,
+  humanize,
+  linksOf,
+  parseVtt,
+  partsOf,
+  readTimeline,
+  rowAt,
+  srtToVtt,
+  stepsOf,
+} from './recording-set.js'
+
+const byId = id => document.getElementById(id)
+const views = { empty: byId('empty'), chooser: byId('chooser'), player: byId('player') }
+const video = byId('video')
+const list = byId('steps')
+const strip = byId('strip')
+const picker = byId('files')
+
+// Folders of a dropped run: deep enough for <run>/<class>/<method>/attempt-n, bounded for a wrong drop.
+const MaxDepth = 5
+const MaxFiles = 5000
+
+let urls = []
+let loading = 0
+let rows = []
+let current = -1
+let durationMs = 0
+let playhead = null
+let frame = 0
+
+function element(tag, props = {}, ...children) {
+  const node = document.createElement(tag)
+  for (const [key, value] of Object.entries(props)) {
+    if (value == null || value === false) {
+      continue
+    }
+
+    if (key === 'class') {
+      node.className = value
+    } else if (key.startsWith('on')) {
+      node.addEventListener(key.slice(2), value)
+    } else {
+      node.setAttribute(key, value === true ? '' : String(value))
+    }
+  }
+
+  for (const child of children.flat()) {
+    if (child != null && child !== false) {
+      node.append(child instanceof Node ? child : document.createTextNode(String(child)))
+    }
+  }
+
+  return node
+}
+
+function show(name) {
+  for (const [key, node] of Object.entries(views)) {
+    node.hidden = key !== name
+  }
+
+  byId('open').hidden = name === 'empty'
+  byId('to-testiny').hidden = name === 'empty' || byId('testiny').hidden
+}
+
+function link(item, className) {
+  return item.url
+    ? element('a', { class: className, href: item.url, target: '_blank', rel: 'noopener noreferrer' }, item.label)
+    : element('span', { class: className }, item.label)
+}
+
+function objectUrl(blob) {
+  const url = URL.createObjectURL(blob)
+  urls.push(url)
+  return url
+}
+
+function reset() {
+  cancelAnimationFrame(frame)
+  video.pause()
+  video.removeAttribute('src')
+  for (const track of video.querySelectorAll('track')) {
+    track.remove()
+  }
+
+  video.load()
+  for (const url of urls) {
+    URL.revokeObjectURL(url)
+  }
+
+  urls = []
+  rows = []
+  current = -1
+  durationMs = 0
+  playhead = null
+}
+
+function problem(text) {
+  const node = byId('problem')
+  node.textContent = text
+  node.hidden = !text
+}
+
+async function open(items) {
+  loading++
+  problem('')
+  const sets = groupFiles(items)
+  if (sets.length === 0) {
+    reset()
+    show('empty')
+    problem('None of the files is part of a recording: drop its .webm, .vtt, .srt or .timeline.json.')
+    return
+  }
+
+  if (sets.length === 1) {
+    await load(sets[0])
+    return
+  }
+
+  reset()
+  byId('sets').replaceChildren(...sets.map(set => element('li', {},
+    element('button', { type: 'button', class: 'set', onclick: () => load(set) },
+      element('span', { class: 'base' }, set.base),
+      element('span', { class: 'parts' }, partsOf(set))))))
+  show('chooser')
+}
+
+class Overtaken extends Error {}
+
+// A later open or load wins: a load that was overtaken while it read its files stops.
+async function load(set) {
+  const token = ++loading
+  reset()
+  const notices = []
+  const read = async item => {
+    const text = await item.file.text()
+    if (token !== loading) {
+      throw new Overtaken()
+    }
+
+    return text
+  }
+
+  let timeline = null
+  if (set.timeline) {
+    try {
+      timeline = readTimeline(await read(set.timeline))
+    } catch (error) {
+      if (error instanceof Overtaken) {
+        return
+      }
+
+      notices.push(`${set.timeline.name}: ${error.message}`)
+    }
+  }
+
+  try {
+    await present(set, timeline, notices, read)
+  } catch (error) {
+    if (!(error instanceof Overtaken)) {
+      throw error
+    }
+  }
+}
+
+async function present(set, timeline, notices, read) {
+  if (timeline) {
+    rows = stepsOf(timeline)
+    durationMs = Number(timeline.video?.durationMs) || 0
+  } else if (set.chapters) {
+    rows = chaptersOf(parseVtt(await read(set.chapters)))
+    notices.push('No timeline: the steps show without their expected results and verifications.')
+  } else {
+    notices.push('No timeline or chapters: the video plays without its steps.')
+  }
+
+  const size = timeline?.video?.size
+  video.style.aspectRatio = size?.width > 0 && size?.height > 0 ? `${size.width} / ${size.height}` : ''
+  if (set.video) {
+    video.hidden = false
+    video.src = objectUrl(set.video.file)
+  } else {
+    video.hidden = true
+    notices.push('No video: the steps and verifications only.')
+  }
+
+  // A track needs text/vtt, whatever type the browser gave the file.
+  let captions = null
+  if (set.captions) {
+    captions = new Blob([await read(set.captions)], { type: 'text/vtt' })
+  } else if (set.srt) {
+    captions = new Blob([srtToVtt(await read(set.srt))], { type: 'text/vtt' })
+  }
+
+  if (captions) {
+    video.append(element('track', { kind: 'captions', label: 'Steps and verifications', srclang: 'en', src: objectUrl(captions), default: true }))
+  }
+
+  if (set.chapters) {
+    video.append(element('track', { kind: 'chapters', label: 'Steps', srclang: 'en', src: objectUrl(new Blob([await read(set.chapters)], { type: 'text/vtt' })) }))
+  }
+
+  byId('captions').disabled = !captions
+  setCaptions()
+
+  renderHeading(set, timeline)
+  renderSteps(Boolean(timeline))
+  renderStrip()
+  renderDetails(timeline)
+
+  const notice = byId('notice')
+  notice.textContent = notices.join(' ')
+  notice.hidden = notices.length === 0
+  show('player')
+  highlight(0)
+}
+
+function renderHeading(set, timeline) {
+  const test = timeline?.test ?? {}
+  const links = timeline ? linksOf(timeline) : null
+  const caseTitle = links?.cases.find(item => item.title)?.title
+  const title = caseTitle ?? (test.method ? humanize(test.method) : set.base)
+  byId('title').textContent = title
+  document.title = `${title} · Recording player`
+
+  const className = typeof test.class === 'string' ? test.class.split('.').pop() : ''
+  byId('subtitle').textContent = className && test.method ? `${className}.${test.method}` : ''
+
+  const chips = []
+  if (timeline) {
+    const failed = timeline.outcome && timeline.outcome !== 'Passed'
+    chips.push(element('span', { class: `chip outcome ${failed ? 'failed' : 'passed'}` }, timeline.outcome ?? 'Unknown'))
+    for (const item of links.cases) {
+      const chip = link(item, 'chip case')
+      if (item.title) {
+        chip.title = item.title
+      }
+
+      chips.push(chip)
+    }
+
+    if (links.source) {
+      chips.push(link(links.source, 'chip'))
+    }
+
+    if (links.commit) {
+      chips.push(link({ ...links.commit, label: `Commit ${links.commit.label}` }, 'chip'))
+    }
+
+    if (links.pullRequest) {
+      chips.push(link({ ...links.pullRequest, label: `Pull request ${links.pullRequest.label}` }, 'chip'))
+    }
+
+    const recorded = new Date(timeline.run?.startedAt ?? '')
+    if (!Number.isNaN(recorded.getTime())) {
+      chips.push(element('span', { class: 'chip quiet' }, `Recorded ${recorded.toLocaleString()}`))
+    }
+  }
+
+  byId('chips').replaceChildren(...chips)
+}
+
+const isVerification = event => event.isVerification ?? event.kind === 'verification'
+
+function eventItem(event) {
+  const verification = isVerification(event)
+  const passed = event.passed !== false
+  const mark = verification ? (passed ? '✔' : '✘') : (passed ? '›' : '✘')
+  return element('li', { class: `event ${verification ? 'verification' : 'action'} ${passed ? 'passed' : 'failed'}` },
+    element('button', { type: 'button', onclick: () => seek(event.startMs) },
+      element('span', { class: 'mark', 'aria-hidden': 'true' }, mark),
+      element('span', { class: 'text' }, event.because || event.text || event.name || ''),
+      element('time', {}, formatTime(event.startMs))),
+    event.because && event.text ? element('p', { class: 'generated' }, event.text) : null,
+    event.error ? element('pre', { class: 'error' }, event.error) : null)
+}
+
+function renderSteps(withTimeline) {
+  list.replaceChildren(...rows.map((row, index) => {
+    const outcome = row.outcome === 'Failed' ? 'failed' : row.outcome === 'Passed' ? 'passed' : ''
+    const verifications = row.events.filter(isVerification)
+    const actions = row.events.length - verifications.length
+    const label = row.number != null ? `Step ${row.number}: ${row.title}` : row.title
+    return element('li', { class: `step ${outcome} ${row.key === 'preparation' ? 'preparation' : ''}`, 'data-index': index },
+      element('button', { type: 'button', class: 'head', 'aria-label': `${label}, at ${formatTime(row.startMs)}`, onclick: () => seek(row.startMs) },
+        element('span', { class: 'number' }, row.number ?? '·'),
+        element('span', { class: 'name' }, row.title),
+        element('time', {}, formatTime(row.startMs)),
+        outcome === 'failed' ? element('span', { class: 'mark', 'aria-hidden': 'true' }, '✘') : null),
+      row.expected ? element('p', { class: 'expected' }, element('span', { class: 'label' }, 'Expected'), ' ', row.expected) : null,
+      withTimeline && row.key !== 'preparation' && verifications.length === 0 ? element('p', { class: 'unverified' }, 'No verification in this step.') : null,
+      row.events.length > 0 ? element('ul', { class: 'events' }, row.events.map(eventItem)) : null,
+      actions > 0 ? element('p', { class: 'action-count' }, `${actions} action${actions === 1 ? '' : 's'}`) : null)
+  }))
+  list.classList.toggle('with-actions', byId('actions').checked)
+}
+
+function totalMs() {
+  return durationMs || (rows.length > 0 ? rows[rows.length - 1].endMs : 0)
+}
+
+function renderStrip() {
+  const total = totalMs()
+  strip.replaceChildren()
+  strip.hidden = !total || rows.length === 0
+  if (strip.hidden) {
+    return
+  }
+
+  rows.forEach((row, index) => {
+    const label = row.number != null ? `Step ${row.number} · ${row.title}` : row.title
+    const segment = element('button', {
+      type: 'button',
+      class: `segment ${row.outcome === 'Failed' ? 'failed' : ''} ${row.key === 'preparation' ? 'preparation' : ''}`,
+      title: `${formatTime(row.startMs)} ${label}`,
+      'aria-label': `${label}, at ${formatTime(row.startMs)}`,
+      'data-index': index,
+      onclick: () => seek(row.startMs),
+    })
+    segment.style.left = `${(row.startMs / total) * 100}%`
+    segment.style.width = `${Math.max(0.5, ((row.endMs - row.startMs) / total) * 100)}%`
+    strip.append(segment)
+  })
+
+  playhead = element('span', { class: 'playhead', 'aria-hidden': 'true' })
+  strip.append(playhead)
+}
+
+function renderDetails(timeline) {
+  const facts = timeline ? detailsOf(timeline) : []
+  byId('details').hidden = facts.length === 0
+  byId('facts').replaceChildren(...facts.flatMap(([label, value]) => {
+    const recorded = label === 'Recorded' ? new Date(value) : null
+    const text = recorded && !Number.isNaN(recorded.getTime()) ? `${recorded.toLocaleString()} (${value})` : value
+    return [element('dt', {}, label), element('dd', {}, text)]
+  }))
+}
+
+function seek(ms) {
+  const target = Math.max(0, Number(ms) || 0)
+  if (!video.hidden && video.src) {
+    video.currentTime = target / 1000 + 0.01
+  }
+
+  highlight(target)
+}
+
+// Keeps the row in view inside the list, never by scrolling the page.
+function reveal(item) {
+  if (!byId('follow').checked || list.scrollHeight <= list.clientHeight + 1) {
+    return
+  }
+
+  const top = item.offsetTop
+  const bottom = top + item.offsetHeight
+  if (top < list.scrollTop || bottom > list.scrollTop + list.clientHeight) {
+    list.scrollTo({ top: Math.max(0, top - 8), behavior: 'smooth' })
+  }
+}
+
+function highlight(ms) {
+  const total = totalMs()
+  if (playhead && total) {
+    playhead.style.left = `${Math.min(100, (ms / total) * 100)}%`
+  }
+
+  const index = rowAt(rows, ms)
+  if (index === current) {
+    return
+  }
+
+  for (const node of document.querySelectorAll('[data-index].current')) {
+    node.classList.remove('current')
+    node.removeAttribute('aria-current')
+  }
+
+  current = index
+  if (index < 0) {
+    return
+  }
+
+  for (const node of document.querySelectorAll(`[data-index="${index}"]`)) {
+    node.classList.add('current')
+    node.setAttribute('aria-current', 'step')
+  }
+
+  const item = list.querySelector(`[data-index="${index}"]`)
+  if (item) {
+    reveal(item)
+  }
+}
+
+function follow() {
+  highlight(video.currentTime * 1000)
+  if (!video.paused && !video.ended) {
+    frame = requestAnimationFrame(follow)
+  }
+}
+
+function setCaptions() {
+  for (const track of video.textTracks) {
+    if (track.kind === 'captions' || track.kind === 'subtitles') {
+      track.mode = byId('captions').checked ? 'showing' : 'hidden'
+    }
+  }
+}
+
+function step(delta) {
+  if (rows.length === 0) {
+    return
+  }
+
+  const from = current < 0 ? (delta > 0 ? -1 : 0) : current
+  const index = Math.min(rows.length - 1, Math.max(0, from + delta))
+  seek(rows[index].startMs)
+}
+
+// The files of a drop: dropped files as they are, the files of dropped folders with their folder's path.
+async function droppedItems(transfer) {
+  const entries = Array.from(transfer.items ?? [])
+    .filter(item => item.kind === 'file')
+    .map(item => item.webkitGetAsEntry?.())
+    .filter(Boolean)
+  if (entries.length === 0) {
+    return Array.from(transfer.files ?? []).map(file => ({ name: file.name, folder: '', file }))
+  }
+
+  const items = []
+  for (const entry of entries) {
+    await collect(entry, '', items, 0)
+  }
+
+  return items
+}
+
+async function collect(entry, folder, items, depth) {
+  if (items.length >= MaxFiles) {
+    return
+  }
+
+  if (entry.isFile) {
+    const file = await new Promise((resolve, reject) => entry.file(resolve, reject))
+    items.push({ name: file.name, folder, file })
+    return
+  }
+
+  if (!entry.isDirectory || depth >= MaxDepth) {
+    return
+  }
+
+  const path = folder ? `${folder}/${entry.name}` : entry.name
+  const reader = entry.createReader()
+  for (;;) {
+    const batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject))
+    if (batch.length === 0) {
+      break
+    }
+
+    for (const child of batch) {
+      await collect(child, path, items, depth + 1)
+    }
+  }
+}
+
+const hasFiles = event => Array.from(event.dataTransfer?.types ?? []).includes('Files')
+let dragDepth = 0
+
+window.addEventListener('dragenter', event => {
+  if (hasFiles(event)) {
+    event.preventDefault()
+    dragDepth++
+    byId('dropping').hidden = false
+  }
+})
+
+window.addEventListener('dragleave', event => {
+  if (hasFiles(event) && --dragDepth <= 0) {
+    dragDepth = 0
+    byId('dropping').hidden = true
+  }
+})
+
+window.addEventListener('dragover', event => {
+  if (hasFiles(event)) {
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+  }
+})
+
+window.addEventListener('drop', async event => {
+  if (!hasFiles(event)) {
+    return
+  }
+
+  event.preventDefault()
+  dragDepth = 0
+  byId('dropping').hidden = true
+  try {
+    await open(await droppedItems(event.dataTransfer))
+  } catch (error) {
+    show('empty')
+    problem(`The files could not be read: ${error.message}`)
+  }
+})
+
+byId('choose').addEventListener('click', () => picker.click())
+byId('open').addEventListener('click', () => picker.click())
+
+// Testiny through the local helper (tools/recording-player-server.mjs): only on localhost, where the helper serves the
+// page and its Content Security Policy lets the page reach it. The public page never asks.
+const testinyStatus = text => {
+  byId('testiny-status').textContent = text
+}
+
+async function helper(path) {
+  const response = await fetch(path, { headers: { Accept: 'application/json' } })
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(body.error ?? `The helper answered ${response.status}.`)
+  }
+
+  return body
+}
+
+function listOf(id, items) {
+  byId(id).replaceChildren(...items)
+}
+
+async function findCases(event) {
+  event?.preventDefault()
+  const project = byId('testiny-project').value
+  const query = byId('testiny-query').value.trim()
+  listOf('testiny-sets', [])
+  testinyStatus('Finding the cases…')
+  try {
+    const cases = await helper(`/testiny/cases?project=${encodeURIComponent(project)}&q=${encodeURIComponent(query)}`)
+    testinyStatus(cases.length === 0 ? 'No case matches.' : `${cases.length} case(s). Choose one to see its recordings.`)
+    listOf('testiny-cases', cases.map(item => element('li', {},
+      element('button', { type: 'button', class: 'set', onclick: () => findSets(project, item) },
+        element('span', { class: 'base' }, `TC-${item.id}`),
+        element('span', { class: 'parts' }, item.title)))))
+  } catch (error) {
+    testinyStatus(error.message)
+  }
+}
+
+async function findSets(project, testCase) {
+  testinyStatus(`Finding the recordings of TC-${testCase.id}…`)
+  try {
+    const sets = await helper(`/testiny/sets?project=${encodeURIComponent(project)}&case=${testCase.id}`)
+    testinyStatus(sets.length === 0 ? `TC-${testCase.id} has no recording.` : `TC-${testCase.id} · ${testCase.title}: ${sets.length} recording(s), the newest first.`)
+    listOf('testiny-sets', sets.map(set => element('li', {},
+      element('button', { type: 'button', class: 'set', onclick: () => openSet(set) },
+        element('span', { class: 'base' }, `${set.date} · ${set.commit}`),
+        element('span', { class: 'parts' }, `${set.files.length} file(s)`)))))
+  } catch (error) {
+    testinyStatus(error.message)
+  }
+}
+
+async function openSet(set) {
+  testinyStatus(`Downloading ${set.base}…`)
+  try {
+    const items = await Promise.all(set.files.map(async item => {
+      const response = await fetch(`/testiny/raw/${item.id}/${encodeURIComponent(item.blobId)}?name=${encodeURIComponent(item.name)}`)
+      if (!response.ok) {
+        throw new Error(`${item.name} could not be downloaded (${response.status}).`)
+      }
+
+      return { name: item.name, folder: '', file: new File([await response.blob()], item.name) }
+    }))
+    testinyStatus('')
+    await open(items)
+  } catch (error) {
+    testinyStatus(error.message)
+  }
+}
+
+async function startTestiny() {
+  if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
+    return
+  }
+
+  try {
+    const status = await helper('/testiny/status')
+    listOf('testiny-project', status.projects.map(project => element('option', { value: project.id }, `${project.key} · ${project.name}`)))
+    byId('testiny').hidden = false
+  } catch {
+    // no helper: the page was served some other way
+  }
+}
+
+byId('testiny-search').addEventListener('submit', findCases)
+byId('to-testiny').addEventListener('click', () => {
+  reset()
+  show('empty')
+})
+startTestiny()
+picker.addEventListener('change', async () => {
+  const items = Array.from(picker.files ?? []).map(file => ({ name: file.name, folder: '', file }))
+  picker.value = ''
+  if (items.length > 0) {
+    await open(items)
+  }
+})
+
+byId('speed').addEventListener('change', event => {
+  video.playbackRate = Number(event.target.value) || 1
+})
+byId('captions').addEventListener('change', setCaptions)
+byId('actions').addEventListener('change', event => list.classList.toggle('with-actions', event.target.checked))
+
+video.addEventListener('play', () => {
+  cancelAnimationFrame(frame)
+  frame = requestAnimationFrame(follow)
+})
+video.addEventListener('seeked', () => highlight(video.currentTime * 1000))
+video.addEventListener('timeupdate', () => {
+  if (video.paused) {
+    highlight(video.currentTime * 1000)
+  }
+})
+video.addEventListener('ratechange', () => {
+  byId('speed').value = String(video.playbackRate)
+})
+video.addEventListener('loadedmetadata', () => {
+  video.playbackRate = Number(byId('speed').value) || 1
+  if (!video.style.aspectRatio && video.videoWidth > 0 && video.videoHeight > 0) {
+    video.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`
+  }
+
+  setCaptions()
+  if (!durationMs && Number.isFinite(video.duration) && video.duration > 0) {
+    durationMs = video.duration * 1000
+    renderStrip()
+  }
+})
+video.addEventListener('error', () => {
+  if (video.src) {
+    const notice = byId('notice')
+    notice.textContent = `${notice.textContent} The video cannot be played in this browser (a WebM with VP8: Chrome, Edge, Firefox or Safari 15 and later).`.trim()
+    notice.hidden = false
+  }
+})
+
+document.addEventListener('keydown', event => {
+  if (views.player.hidden || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('input, select, textarea')) {
+    return
+  }
+
+  const key = event.key.toLowerCase()
+  if (key === 'n') {
+    step(1)
+  } else if (key === 'p') {
+    step(-1)
+  } else if (key === ' ' && event.target !== video && !event.target.closest?.('button, a, summary')) {
+    event.preventDefault()
+    if (!video.hidden && video.src) {
+      if (video.paused) {
+        video.play()
+      } else {
+        video.pause()
+      }
+    }
+  }
+})

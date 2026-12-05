@@ -30,7 +30,8 @@ public sealed class RecordingSettings
 
     // A title card at the start of each step: its title and, when the case's system has it, the step's expected result.
     // The test waits while the card shows: ChapterDurationMs, plus ChapterDurationPerCharacterMs per character of the
-    // expected result, at most MaxChapterDurationMs.
+    // expected result, at most MaxChapterDurationMs. Off, the video shows no card and no StepHoldMs, so it is shorter;
+    // the steps stay in the captions, the chapters and the timeline, the expected results in the timeline.
     public bool ChapterCards { get; set; } = true;
 
     public int ChapterDurationMs { get; set; } = 1200;
@@ -39,7 +40,8 @@ public sealed class RecordingSettings
 
     public int MaxChapterDurationMs { get; set; } = 4000;
 
-    // The pause before the next step's card, so the captions of a step's last verifications show over the step itself.
+    // The pause before the next step's card, so the captions of a step's last verifications show over the step itself;
+    // only with ChapterCards.
     public int StepHoldMs { get; set; } = 700;
 
     // The pause on the last frame before the recording stops.

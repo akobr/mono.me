@@ -7,7 +7,9 @@
 	"scripts": {
 		"dev": "vitepress dev",
 		"build": "vitepress build",
-		"preview": "vitepress preview"
+		"preview": "vitepress preview",
+		"test": "node --test test/",
+		"player": "node tools/recording-player-server.mjs"
 	},
 	"dependencies": {
 		"posthog-js": "^1.450.0"

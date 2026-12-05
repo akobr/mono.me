@@ -754,8 +754,10 @@ public sealed partial class TestScope : IAsyncDisposable
 
         var log = await TraceReader.ReadAsync(Session.FileSystem, tracePath);
         var settings = Session.Settings.Recording;
-        var sourceHash = Session.RecordingSelection?.Find(Test, Session.ContextOptions.IsMobile)?.SourceHash;
-        var input = new TimelineInput(Test, TimelineRunOf(), Session.FileSystem.Path.GetFileName(videoPath), new TimelineSize(settings.Width, settings.Height), Steps, outcome, sourceHash);
+        var selected = Session.RecordingSelection?.Find(Test, Session.ContextOptions.IsMobile);
+        var source = selected?.Source is { Length: > 0 } path ? new TimelineSource(path, selected.Line) : null;
+        var cases = await TimelineCasesAsync();
+        var input = new TimelineInput(Test, TimelineRunOf(), Session.FileSystem.Path.GetFileName(videoPath), new TimelineSize(settings.Width, settings.Height), Steps, outcome, selected?.SourceHash, source, cases);
         if (TimelineBuilder.Build(log, input, Redact) is not { } timeline)
         {
             Session.Logger.LogWarning("{Test}: the trace of the recording has no screencast start, so it gets no timeline or captions.", Test.DisplayName);
@@ -767,6 +769,19 @@ public sealed partial class TestScope : IAsyncDisposable
         await Artifacts.WriteTextAsync("chapters.vtt", CaptionWriter.Chapters(timeline), ArtifactKind.Subtitles);
         await Artifacts.WriteTextAsync("recording.srt", CaptionWriter.Srt(timeline, settings.MinCaptionMs), ArtifactKind.Subtitles);
         return true;
+    }
+
+    // The test's cases with their titles and links from the session's step sources (read once per case).
+    private async Task<IReadOnlyList<TimelineCase>> TimelineCasesAsync()
+    {
+        var cases = new List<TimelineCase>();
+        foreach (var link in Test.Cases)
+        {
+            var details = Session.CaseSteps is { } catalog ? await catalog.FindCaseAsync(link) : null;
+            cases.Add(new TimelineCase(link.System, link.Id, details?.Title, details?.Url?.AbsoluteUri));
+        }
+
+        return cases;
     }
 
     private TimelineRun TimelineRunOf()
