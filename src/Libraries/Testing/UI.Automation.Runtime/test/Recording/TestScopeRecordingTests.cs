@@ -243,6 +243,7 @@ public sealed class TestScopeRecordingTests
 
         await scope.EndAsync(TestOutcome.Passed);
 
+        calls.ShouldContain("context.close");
         calls.IndexOf("publish").ShouldBeGreaterThan(calls.IndexOf("context.close"));
         var log = await files.File.ReadAllLinesAsync(files.Path.Combine(session.RunDirectory, AutomationSession.RecordingLogFileName), TestContext.Current.CancellationToken);
         log.Length.ShouldBe(2);

@@ -105,11 +105,11 @@ public static class TestNarration
     {
         return member switch
         {
-            MethodDeclarationSyntax method => [method.Identifier.Text],
-            PropertyDeclarationSyntax property => [property.Identifier.Text],
-            BaseFieldDeclarationSyntax field => field.Declaration.Variables.Select(variable => variable.Identifier.Text),
-            ConstructorDeclarationSyntax constructor => [constructor.Identifier.Text],
-            EventDeclarationSyntax @event => [@event.Identifier.Text],
+            MethodDeclarationSyntax method => [method.Identifier.ValueText],
+            PropertyDeclarationSyntax property => [property.Identifier.ValueText],
+            BaseFieldDeclarationSyntax field => field.Declaration.Variables.Select(variable => variable.Identifier.ValueText),
+            ConstructorDeclarationSyntax constructor => [constructor.Identifier.ValueText],
+            EventDeclarationSyntax @event => [@event.Identifier.ValueText],
             IndexerDeclarationSyntax => ["this[]"],
             _ => [],
         };
@@ -120,15 +120,38 @@ public static class TestNarration
     // any of them keeps the method's hash.
     private static string SourceHashOf(MethodDeclarationSyntax method, ClassDeclarationSyntax type)
     {
-        var used = method.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText).ToHashSet(StringComparer.Ordinal);
         var context = type.AttributeLists.SelectMany(list => list.Attributes)
             .Where(attribute => Name(attribute) is "TestCase" or "PhoneOnly")
             .Select(attribute => Tokens(attribute))
-            .Concat(type.Members.OfType<FieldDeclarationSyntax>()
-                .Where(field => field.Modifiers.Any(SyntaxKind.ConstKeyword) && field.Declaration.Variables.Any(variable => used.Contains(variable.Identifier.Text)))
-                .Select(field => Tokens(field)))
+            .Concat(UsedConstants(method, type).Select(field => Tokens(field)))
             .ToList();
         return context.Count == 0 ? HashOf(method) : Hash(string.Join('\n', context.Append(Tokens(method))));
+    }
+
+    // The class's constants the method uses, and the constants those use in turn (Title = Prefix + "…"), in source order.
+    private static IEnumerable<FieldDeclarationSyntax> UsedConstants(MethodDeclarationSyntax method, ClassDeclarationSyntax type)
+    {
+        var used = Identifiers(method);
+        var remaining = type.Members.OfType<FieldDeclarationSyntax>().Where(field => field.Modifiers.Any(SyntaxKind.ConstKeyword)).ToList();
+        var included = new List<FieldDeclarationSyntax>();
+        for (var found = true; found;)
+        {
+            var next = remaining.Where(field => field.Declaration.Variables.Any(variable => used.Contains(variable.Identifier.ValueText))).ToList();
+            found = next.Count > 0;
+            foreach (var field in next)
+            {
+                remaining.Remove(field);
+                included.Add(field);
+                used.UnionWith(Identifiers(field.Declaration));
+            }
+        }
+
+        return included.OrderBy(field => field.SpanStart);
+    }
+
+    private static HashSet<string> Identifiers(SyntaxNode node)
+    {
+        return node.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText).ToHashSet(StringComparer.Ordinal);
     }
 
     private static bool HasAttribute(SyntaxList<AttributeListSyntax> lists, string name)
@@ -164,7 +187,7 @@ public static class TestNarration
         var steps = new List<NarratedStep>();
         foreach (var invocation in method.DescendantNodes(node => node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)).OfType<InvocationExpressionSyntax>())
         {
-            if (invocation.Expression is not IdentifierNameSyntax { Identifier.Text: "Step" } || invocation.ArgumentList.Arguments.Count == 0)
+            if (!IsStep(invocation.Expression) || invocation.ArgumentList.Arguments.Count == 0)
             {
                 continue;
             }
@@ -180,7 +203,9 @@ public static class TestNarration
             var number = arguments[0].Expression switch
             {
                 LiteralExpressionSyntax { Token.Value: int literal } => literal,
-                IdentifierNameSyntax name => ConstantInScope(invocation, method, name.Identifier.Text) ?? (classConstants.TryGetValue(name.Identifier.Text, out var constant) ? (int?)constant : null),
+                IdentifierNameSyntax name => LocalBinding(invocation, method, name.Identifier.ValueText) is { Found: true } local
+                    ? local.Value
+                    : classConstants.TryGetValue(name.Identifier.ValueText, out var constant) ? (int?)constant : null,
                 _ => null,
             };
             steps.Add(new NarratedStep(number, Text(arguments[1].Expression), line, Unresolved: number is null));
@@ -189,8 +214,17 @@ public static class TestNarration
         return steps;
     }
 
-    // The value of a local constant visible at the call: declared before it in a block that encloses it, the nearest first.
-    private static int? ConstantInScope(SyntaxNode call, MethodDeclarationSyntax method, string name)
+    // Step(…) or this.Step(…): the narration methods of the test's base class.
+    private static bool IsStep(ExpressionSyntax expression)
+    {
+        return expression is IdentifierNameSyntax { Identifier.ValueText: "Step" }
+            or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name.Identifier.ValueText: "Step" };
+    }
+
+    // The nearest binding of a name at the call: a local declared before it in a block that encloses it (its value when
+    // it is an int constant, else none: a variable hides the class's constant of that name), or a parameter of the
+    // method (no value); not found when neither declares it, so the class's constant applies.
+    private static (bool Found, int? Value) LocalBinding(SyntaxNode call, MethodDeclarationSyntax method, string name)
     {
         for (var node = call.Parent; node is not null && node != method; node = node.Parent)
         {
@@ -199,26 +233,24 @@ public static class TestNarration
                 continue;
             }
 
-            var declared = Constants(block.Statements.OfType<LocalDeclarationStatementSyntax>()
-                    .Where(local => local.IsConst && local.SpanStart < call.SpanStart)
-                    .Select(local => local.Declaration))
-                .Where(item => item.Name == name)
-                .Select(item => (int?)item.Value)
-                .LastOrDefault();
-            if (declared is not null)
+            var declared = block.Statements.OfType<LocalDeclarationStatementSyntax>()
+                .Where(local => local.SpanStart < call.SpanStart)
+                .SelectMany(local => local.Declaration.Variables.Select(variable => (local.IsConst, Variable: variable)))
+                .LastOrDefault(item => item.Variable.Identifier.ValueText == name);
+            if (declared.Variable is not null)
             {
-                return declared;
+                return (true, declared.IsConst && declared.Variable.Initializer?.Value is LiteralExpressionSyntax { Token.Value: int value } ? value : null);
             }
         }
 
-        return null;
+        return (method.ParameterList.Parameters.Any(parameter => parameter.Identifier.ValueText == name), null);
     }
 
     private static IEnumerable<(string Name, int Value)> Constants(IEnumerable<VariableDeclarationSyntax> declarations)
     {
         return declarations.SelectMany(declaration => declaration.Variables)
             .Where(variable => variable.Initializer?.Value is LiteralExpressionSyntax { Token.Value: int })
-            .Select(variable => (variable.Identifier.Text, (int)((LiteralExpressionSyntax)variable.Initializer!.Value).Token.Value!));
+            .Select(variable => (variable.Identifier.ValueText, (int)((LiteralExpressionSyntax)variable.Initializer!.Value).Token.Value!));
     }
 
     private static string Text(ExpressionSyntax expression)
