@@ -12,7 +12,8 @@ public static class RecordingReviewBuilder
     public const string NoVerificationCheck = "The step makes no verification.";
 
     // Every text that leaves for the reviewer goes through redact (the scope's), so a registered secret in a step's
-    // title, the test's id and names, the case's id or its text is masked before it is sent.
+    // title, the test's id and names, the case's id or its text is masked before it is sent; the case's link is left
+    // out (no reviewer needs it, and a configured template may hold anything).
     public static RecordingReviewRequest Request(TestIdentity test, RecordingMedium medium, TestCaseDetails details, RecordingTimeline timeline, Func<string?, string>? redact = null)
     {
         ArgumentNullException.ThrowIfNull(test);
@@ -37,6 +38,7 @@ public static class RecordingReviewBuilder
             {
                 Id = mask(details.Id),
                 Title = Optional(details.Title),
+                Url = null,
                 Steps = [.. details.Steps.Select(step => step with { Action = mask(step.Action), ExpectedResult = Optional(step.ExpectedResult) })],
             },
             [.. timeline.Events.Select(EventOf)],
@@ -229,9 +231,11 @@ public static class RecordingReviewBuilder
                 : "Every step of the case is narrated, and no step promises anything to check.";
         }
 
-        return steps.Any(step => step.Verdict == StepVerdicts.Covered)
-            ? "The steps a reviewer judged are backed; the others were not judged."
-            : "Every narrated step makes verifications; no reviewer judged whether they back the expected results.";
+        // No gap and not covered: some steps make verifications that no reviewer judged; name those, not every step.
+        var unjudged = steps.Where(step => step.Verdict == StepVerdicts.Unreviewed).Select(step => step.Number).ToList();
+        var judgedPart = steps.Any(step => step.Verdict == StepVerdicts.Covered) ? "The steps a reviewer judged are backed; " : string.Empty;
+        var unjudgedPart = $"no reviewer judged whether the verifications of {StepList(unjudged)} back {(unjudged.Count == 1 ? "its expected result" : "their expected results")}.";
+        return judgedPart.Length > 0 ? judgedPart + unjudgedPart : char.ToUpperInvariant(unjudgedPart[0]) + unjudgedPart[1..];
     }
 
     private static string StepList(IReadOnlyList<int> numbers)
