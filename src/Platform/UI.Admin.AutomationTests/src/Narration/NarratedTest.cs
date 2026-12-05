@@ -14,4 +14,7 @@ public sealed record NarratedTest(string File, int Line, string Area, string Cla
     public bool Phone { get; init; }
 
     public IReadOnlySet<string> Identifiers { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    // The [TestCase] links of the test without an id ([TestCase("")]): not in Cases, reported by the check.
+    public int BlankCases { get; init; }
 }

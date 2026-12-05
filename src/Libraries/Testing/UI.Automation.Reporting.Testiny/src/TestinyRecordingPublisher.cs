@@ -61,40 +61,14 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
         var title = string.Create(CultureInfo.InvariantCulture, $"Recording {submission.RecordedAt:yyyy-MM-dd} {Short(submission.Commit)}");
         foreach (var caseId in caseIds)
         {
-            var baseName = BaseName(caseId, submission.RecordedAt, submission.Commit);
-            var existing = await client.FindBlobsAsync(options.ProjectId, $"{baseName}.%", cancellationToken: cancellationToken);
-            if (existing.Any(blob => string.Equals(blob.FileName, $"{baseName}.webm", StringComparison.Ordinal)))
+            try
             {
-                publications.Add(new RecordingPublication(System, caseId.ToString(CultureInfo.InvariantCulture), title, [.. existing.Select(blob => blob.FileName ?? string.Empty)], AlreadyPublished: true));
-                continue;
+                publications.Add(await PublishCaseAsync(caseId, title, submission, cancellationToken));
             }
-
-            // A set without its video (e.g. one larger than the limit) is completed, not uploaded again: the files of the set
-            // there already are skipped.
-            var present = existing.Select(blob => blob.FileName).OfType<string>().ToHashSet(StringComparer.Ordinal);
-            var uploaded = new List<string>();
-            foreach (var (artifactName, suffix, label) in Files)
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                if (submission.Files.FirstOrDefault(file => string.Equals(file.Name, artifactName, StringComparison.Ordinal)) is not { } artifact
-                    || !fileSystem.File.Exists(artifact.Path)
-                    || fileSystem.FileInfo.New(artifact.Path).Length > options.MaxAttachmentBytes)
-                {
-                    continue;
-                }
-
-                var fileName = baseName + suffix;
-                if (present.Contains(fileName))
-                {
-                    uploaded.Add(fileName);
-                    continue;
-                }
-
-                await using var content = fileSystem.File.OpenRead(artifact.Path);
-                await client.UploadCaseAttachmentAsync(caseId, content, $"{title} · {label}", fileName, artifact.MimeType, cancellationToken);
-                uploaded.Add(fileName);
+                publications.Add(new RecordingPublication(System, caseId.ToString(CultureInfo.InvariantCulture), title, [], AlreadyPublished: false, Error: exception.Message));
             }
-
-            publications.Add(new RecordingPublication(System, caseId.ToString(CultureInfo.InvariantCulture), title, uploaded, AlreadyPublished: false));
         }
 
         return publications;
@@ -104,5 +78,51 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
     {
         var trimmed = commit.Trim();
         return trimmed.Length > 7 ? trimmed[..7] : trimmed;
+    }
+
+    // One case's set: nothing when its video is there, else the files of the set it lacks, the video last.
+    private async Task<RecordingPublication> PublishCaseAsync(long caseId, string title, RecordingSubmission submission, CancellationToken cancellationToken)
+    {
+        var baseName = BaseName(caseId, submission.RecordedAt, submission.Commit);
+        var existing = await client.FindBlobsAsync(options.ProjectId, $"{baseName}.%", cancellationToken: cancellationToken);
+        if (existing.Any(blob => string.Equals(blob.FileName, $"{baseName}.webm", StringComparison.Ordinal)))
+        {
+            return new RecordingPublication(System, caseId.ToString(CultureInfo.InvariantCulture), title, [.. existing.Select(blob => blob.FileName ?? string.Empty)], AlreadyPublished: true);
+        }
+
+        // A set without its video (e.g. one larger than the limit) is completed, not uploaded again: the files of the set
+        // there already are skipped.
+        var present = existing.Select(blob => blob.FileName).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var uploaded = new List<string>();
+        foreach (var (artifactName, suffix, label) in Files)
+        {
+            if (submission.Files.FirstOrDefault(file => string.Equals(file.Name, artifactName, StringComparison.Ordinal)) is not { } artifact
+                || !fileSystem.File.Exists(artifact.Path)
+                || fileSystem.FileInfo.New(artifact.Path).Length > options.MaxAttachmentBytes)
+            {
+                continue;
+            }
+
+            var fileName = baseName + suffix;
+            if (present.Contains(fileName))
+            {
+                uploaded.Add(fileName);
+                continue;
+            }
+
+            try
+            {
+                await using var content = fileSystem.File.OpenRead(artifact.Path);
+                await client.UploadCaseAttachmentAsync(caseId, content, $"{title} · {label}", fileName, artifact.MimeType, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                return new RecordingPublication(System, caseId.ToString(CultureInfo.InvariantCulture), title, uploaded, AlreadyPublished: false, Error: $"{fileName}: {exception.Message}");
+            }
+
+            uploaded.Add(fileName);
+        }
+
+        return new RecordingPublication(System, caseId.ToString(CultureInfo.InvariantCulture), title, uploaded, AlreadyPublished: false);
     }
 }

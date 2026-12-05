@@ -133,6 +133,7 @@ public sealed class AutomationSession : IAsyncDisposable
             title = publication.Title,
             files = publication.Files,
             alreadyPublished = publication.AlreadyPublished,
+            error = publication.Error,
         }));
         lock (stopGate)
         {

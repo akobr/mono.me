@@ -240,6 +240,11 @@ try {
                 $arguments += @('-e', $pair.Key)
             }
 
+            # The caller's other Testiny settings (e.g. ProjectId, MaxAttachmentBytes) reach the container too, as they
+            # reach a run outside it; the script's own settings above take precedence.
+            Get-ChildItem Env: | Where-Object { $_.Name -like 'UITESTS_Reporting__Testiny__*' -and -not $environment.ContainsKey($_.Name) } |
+                ForEach-Object { $arguments += @('-e', $_.Name) }
+
             $arguments += @($DotnetImage, 'dotnet', "/app/$Assembly", '--results-directory', "/out/results-$($layout.Name)")
             docker @arguments | Out-Host
             if ($LASTEXITCODE -ne 0) { $failed = $true }
@@ -268,7 +273,8 @@ foreach ($test in $selected) {
     foreach ($case in $test.cases) {
         # Published means its video is there: the publisher leaves out a file larger than Testiny's limit.
         $set = $published | Where-Object { $_.test -eq $test.test -and $_.case -eq $case -and (@($_.files) | Where-Object { $_ -like '*.webm' }) } | Select-Object -Last 1
-        $recording = if ($set) { "$($set.title)$(if ($set.alreadyPublished) { ' (there already)' })" } elseif ($publish) { 'not published' } else { 'preview' }
+        $uploadFailure = $published | Where-Object { $_.test -eq $test.test -and $_.case -eq $case -and $_.error } | Select-Object -Last 1
+        $recording = if ($set) { "$($set.title)$(if ($set.alreadyPublished) { ' (there already)' })" } elseif ($uploadFailure) { "not published: $($uploadFailure.error -replace '\|', '\|')" } elseif ($publish) { 'not published' } else { 'preview' }
         if ($outcome -ne 'Passed' -or ($publish -and -not $set)) { $failed = $true }
         $lines += "| ``$($test.test)`` | TC-$case | $outcome | $recording |"
     }

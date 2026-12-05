@@ -2,8 +2,9 @@ using Microsoft.Extensions.Configuration;
 
 namespace _42.Testing.UI.Automation.Runtime.UnitTests.Fakes;
 
-// A publisher that keeps what it got and answers one publication per case link.
-internal sealed class FakeRecordingPublisher(string system = "Fake") : ITestRecordingPublisher
+// A publisher that keeps what it got and answers one publication per case link (with an error for a case of
+// failingCase); onPublish runs on each call.
+internal sealed class FakeRecordingPublisher(string system = "Fake", Action? onPublish = null, string? failingCase = null) : ITestRecordingPublisher
 {
     private readonly List<RecordingSubmission> submissions = [];
 
@@ -27,7 +28,10 @@ internal sealed class FakeRecordingPublisher(string system = "Fake") : ITestReco
             submissions.Add(submission);
         }
 
-        IReadOnlyList<RecordingPublication> publications = [.. submission.Test.Cases.Select(link => new RecordingPublication(System, link.Id, $"Recording {submission.Commit}", [.. submission.Files.Select(file => file.Name)], false))];
+        onPublish?.Invoke();
+        IReadOnlyList<RecordingPublication> publications = [.. submission.Test.Cases.Select(link => link.Id == failingCase
+            ? new RecordingPublication(System, link.Id, $"Recording {submission.Commit}", [], false, Error: "Testiny answered 500")
+            : new RecordingPublication(System, link.Id, $"Recording {submission.Commit}", [.. submission.Files.Select(file => file.Name)], false))];
         return Task.FromResult(publications);
     }
 

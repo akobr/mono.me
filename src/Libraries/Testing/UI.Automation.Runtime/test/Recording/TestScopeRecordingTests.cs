@@ -232,6 +232,25 @@ public sealed class TestScopeRecordingTests
     }
 
     [Fact]
+    public async Task Publish_RunsAfterTheBrowserIsReleased_AndLogsTheCaseThatFailed()
+    {
+        var publisher = new FakeRecordingPublisher(onPublish: () => calls.Add("publish"), failingCase: "18");
+        await using var session = await StartAsync(Settings(recording: true, publish: true), new FakeRecordingPublisher.Provider(publisher));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("2", null), new TestCaseLink("18", null)));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Open the form", 1, TestContext.Current.CancellationToken);
+        trace = Trace();
+
+        await scope.EndAsync(TestOutcome.Passed);
+
+        calls.IndexOf("publish").ShouldBeGreaterThan(calls.IndexOf("context.close"));
+        var log = await files.File.ReadAllLinesAsync(files.Path.Combine(session.RunDirectory, AutomationSession.RecordingLogFileName), TestContext.Current.CancellationToken);
+        log.Length.ShouldBe(2);
+        log[0].ShouldContain("\"error\":null");
+        log[1].ShouldContain("\"error\":\"Testiny answered 500\"");
+    }
+
+    [Fact]
     public async Task Publish_LeavesOutATestThatDidNotPass()
     {
         var publisher = new FakeRecordingPublisher();

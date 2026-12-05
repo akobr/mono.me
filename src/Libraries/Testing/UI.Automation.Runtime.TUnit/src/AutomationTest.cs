@@ -139,7 +139,7 @@ public abstract class AutomationTest
     // GetSkipReason, when it has one.
     internal void SkipWhenAsked(TestContext context, AutomationSession session)
     {
-        if (session.RecordingSelection is { } selection && selection.Find(TestIdentityFactory.Create(context), session.ContextOptions.IsMobile) is null)
+        if (session is { RecordingSelection: { } selection } && selection.Find(TestIdentityFactory.Create(context), session.ContextOptions.IsMobile) is null)
         {
             Skip.Test("Not selected for recording (Recording:Tests).");
         }
