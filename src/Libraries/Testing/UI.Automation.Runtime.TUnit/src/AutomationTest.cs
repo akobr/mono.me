@@ -133,9 +133,15 @@ public abstract class AutomationTest
         }
     }
 
-    // Skips the test (Skip.Test) with the reason of GetSkipReason, when it has one.
+    // Skips the test (Skip.Test) when a recording run does not record it (Recording:Tests), or with the reason of
+    // GetSkipReason, when it has one.
     internal void SkipWhenAsked(TestContext context, AutomationSession session)
     {
+        if (session.RecordingSelection is { } selection && selection.Find(TestIdentityFactory.Create(context), session.ContextOptions.IsMobile) is null)
+        {
+            Skip.Test("Not selected for recording (Recording:Tests).");
+        }
+
         if (GetSkipReason(context, session) is { } reason)
         {
             Skip.Test(reason);

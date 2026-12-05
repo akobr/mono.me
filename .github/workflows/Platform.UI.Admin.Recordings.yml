@@ -1,0 +1,132 @@
+name: Platform.UI.Admin.Recordings
+run-name: Admin UI recordings (${{ inputs.selection }}${{ inputs.cases && format(' {0}', inputs.cases) || '' }}${{ inputs.area && format(' {0}', inputs.area) || '' }})
+
+# Records the narrated tests of src/Platform/UI.Admin.AutomationTests against the admin UI's mock build served in the
+# job, and publishes each recording of a test that passed to its Testiny case (Recording:Publish), through the same
+# script as a person or an agent runs: src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 (here with
+# -InImage: the job is the Playwright image). By hand only: the full refresh (selection all, after a visual change of the
+# UI that no test change triggered), or some cases or an area. The Testiny key and project come from the environment
+# ui-admin-automation, which is restricted to main, so run it from main. Usage: docs/Platform/UI.Admin.AutomationTests/
+# automation-tests.md, "Record a test"; spec: docs/Libraries/Testing/UI.Automation/specs/2026-12-02 Recording Mode with
+# Narrated Test Videos.md. The recordings go to Testiny only: nothing is uploaded as an artifact of this public
+# repository; the job summary lists the published cases.
+on:
+  workflow_dispatch:
+    inputs:
+      selection:
+        description: Which tests to record
+        required: true
+        type: choice
+        options: [all, cases, area, changed]
+        default: all
+      cases:
+        description: Testiny case ids, comma-separated (selection cases)
+        required: false
+        type: string
+        default: ''
+      area:
+        description: A folder of Tests/, e.g. Annotations (selection area)
+        required: false
+        type: string
+        default: ''
+      base:
+        description: The base of selection changed
+        required: false
+        type: string
+        default: origin/main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-admin-recordings
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  PLAYWRIGHT_VERSION: 1.63.0
+  SDK_DIR: src/Platform/Storyteller/sdk.typescript/src
+  UI_DIR: src/Platform/ui.admin/src
+  MOCK_UI_URL: http://127.0.0.1:4174
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  record:
+    name: Record and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    environment: ui-admin-automation
+    # The image of the pinned Playwright, as in Platform.UI.Admin.AutomationTests.yml: the browsers the client expects,
+    # the .NET SDK of global.json and PowerShell; as the runner's user.
+    container:
+      image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble
+      options: --ipc=host --user 1001
+    steps:
+      # The whole history: the versioning needs it, and the script checks that the commit is on the remote.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Playwright version matches the image
+        run: |
+          pinned=$(grep -o '<PackageVersion Include="Microsoft.Playwright" Version="[^"]*"' Directory.Packages.props | sed 's/.*Version="\([^"]*\)"/\1/')
+          image=$(grep -E '^[[:space:]]*image:[[:space:]]*mcr\.microsoft\.com/playwright/dotnet:' .github/workflows/Platform.UI.Admin.Recordings.yml | grep -oE 'mcr\.microsoft\.com/playwright/dotnet:[^[:space:]]+' | head -n 1)
+          if [ "$pinned" != "$PLAYWRIGHT_VERSION" ] || [ "$image" != "mcr.microsoft.com/playwright/dotnet:v$PLAYWRIGHT_VERSION-noble" ]; then
+            echo "::error::Directory.Packages.props pins Microsoft.Playwright $pinned, PLAYWRIGHT_VERSION is $PLAYWRIGHT_VERSION and the job's image is $image; set all three to the same version."
+            exit 1
+          fi
+          dotnet --version
+          pwsh --version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: src/Platform/ui.admin/src/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            src/Platform/Storyteller/sdk.typescript/src/package-lock.json
+            src/Platform/ui.admin/src/package-lock.json
+
+      - name: Mock UI – install and build
+        env:
+          VITE_MOCK_DATASET: default
+        run: |
+          npm install --global npm@11
+          (cd "$SDK_DIR" && npm ci && npm run build)
+          (cd "$UI_DIR" && npm ci && npm run build:e2e)
+
+      - name: Mock UI – serve
+        working-directory: ${{ env.UI_DIR }}
+        run: |
+          nohup npx vite preview --host 127.0.0.1 --port 4174 --strictPort > "$RUNNER_TEMP/vite-preview.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl --silent --fail --output /dev/null "$MOCK_UI_URL"; then
+              echo "The mock UI answers at $MOCK_UI_URL."
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/vite-preview.log"
+          echo "::error::The mock UI did not start at $MOCK_UI_URL."
+          exit 1
+
+      # The only step with the Testiny key. Inputs reach the script through env:, never as ${{ }} in a script.
+      - name: Record and publish
+        env:
+          SELECTION: ${{ inputs.selection }}
+          CASES: ${{ inputs.cases }}
+          AREA: ${{ inputs.area }}
+          BASE: ${{ inputs.base }}
+          UITESTS_Reporting__Testiny__ProjectId: ${{ vars.UITESTS_TESTINY_PROJECT_ID }}
+          UITESTS_Reporting__Testiny__ApiKey: ${{ secrets.UITESTS_TESTINY_API_KEY }}
+        shell: pwsh
+        run: |
+          $arguments = @('-InImage', '-Force', '-Selection', (Get-Culture).TextInfo.ToTitleCase($env:SELECTION), '-Base', $env:BASE)
+          if ($env:CASES) { $arguments += @('-Cases', ($env:CASES -split ',' | ForEach-Object { $_.Trim() })) }
+          if ($env:AREA) { $arguments += @('-Area', $env:AREA) }
+          if (-not $env:UITESTS_Reporting__Testiny__ProjectId) { Remove-Item Env:UITESTS_Reporting__Testiny__ProjectId }
+          ./src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 @arguments

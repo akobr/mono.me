@@ -31,24 +31,29 @@ public sealed class ConfigurationCreateTests : PlatformTest
         await annotations.BulkCreateAsync(key);
 
         var configuration = new ConfigurationDetail(App, Routes);
+        await Step(1, "Open the key's configuration");
         await configuration.OpenAsync(key);
         await Expect(configuration.NoConfigurationHeading).ToBeVisibleAsync();
         await Expect(configuration.CreateEmptyButton).ToBeVisibleAsync();
         await Expect(configuration.StartFromTemplateButton).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Create empty\"");
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
         await configuration.Document.ExpectTextAsync("{}");
         await Expect(configuration.VersionBadge(1)).ToBeVisibleAsync();
 
+        await Step(3, "Replace the editor text with the document");
         await configuration.SetDocumentAsync(document);
         await Expect(configuration.Changes(3)).ToBeVisibleAsync();
         await Expect(configuration.SaveButton).ToBeEnabledAsync();
 
+        await Step(4, "Press Ctrl/Cmd+S in the editor");
         await configuration.SaveAsync(2);
         await Expect(configuration.VersionBadge(2)).ToBeVisibleAsync();
         await Expect(configuration.ChangeCounter).ToHaveCountAsync(0);
 
+        await Step(5, "Click the tab \"Effective\"");
         var effective = await configuration.OpenEffectiveAsync();
         foreach (var (name, value) in JsonNode.Parse(document)!.AsObject())
         {
@@ -73,22 +78,27 @@ public sealed class ConfigurationCreateTests : PlatformTest
         await annotations.BulkCreateAsync(key);
 
         var list = new ConfigurationsPage(App, Routes);
+        await Step(1, "Open the configurations filtered by the key");
         await list.OpenFilteredAsync(filter);
         await Expect(list.NoMatchHeading).ToBeVisibleAsync();
         await Expect(list.EmptyStateDescription).ToBeVisibleAsync();
         await Expect(list.NewConfigurationButtons).ToHaveCountAsync(2);
 
+        await Step(2, "Click the empty state's \"New configuration\"");
         var dialog = await list.OpenNewConfigurationAsync(list.EmptyStateNewConfigurationButton);
         await Expect(dialog.Description).ToHaveTextAsync($"In {Routes.Organization}/{Routes.Project}, view {Routes.View}.");
         await Expect(dialog.OpenEditorButton).ToBeDisabledAsync();
 
+        await Step(3, "Click \"Annotation\" and search the key");
         await dialog.SearchAsync(key);
         await Expect(dialog.Option(key)).ToBeVisibleAsync();
+        await Step(4, "Click the option");
         await dialog.Option(key).ClickAsync();
         await Expect(dialog.AnnotationTrigger).ToHaveTextAsync(key);
         await Expect(dialog.OpenEditorButton).ToBeEnabledAsync();
         await Expect(dialog.OpenEditorButton).ToBeFocusedAsync();
 
+        await Step(5, "Press Enter");
         await App.Page.Keyboard.PressAsync("Enter");
         await Expect(dialog.Root).ToBeHiddenAsync();
         await App.ExpectAtAsync(Routes.Configuration(key));
@@ -96,10 +106,12 @@ public sealed class ConfigurationCreateTests : PlatformTest
         var configuration = new ConfigurationDetail(App, Routes);
         await Expect(configuration.NoConfigurationHeading).ToBeVisibleAsync();
 
+        await Step(6, "Click \"Create empty\"");
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
         await Expect(configuration.VersionBadge(1)).ToBeVisibleAsync();
 
+        await Step(7, "Close the detail");
         await configuration.ConfigurationPanel.CloseAsync();
         await App.ExpectAtAsync(Routes.Configurations);
         await App.ExpectQueryAsync("q", filter);
@@ -112,6 +124,7 @@ public sealed class ConfigurationCreateTests : PlatformTest
             await Expect(list.Item(key).GetByText("v1", new() { Exact = true })).ToBeVisibleAsync();
         }
 
+        await Step(8, "Click \"New configuration\" and search the key again, then cancel");
         dialog = await list.OpenNewConfigurationAsync(list.NewConfigurationButton);
         await dialog.SearchAsync(key);
         await Expect(dialog.Option(key)).ToHaveCountAsync(0);
@@ -132,16 +145,19 @@ public sealed class ConfigurationCreateTests : PlatformTest
     [DisposableProject]
     public async Task Configurations_StartFromTemplate_CopiesTypeTemplate()
     {
+        await Step(1, "Create the project");
         var project = await CreateDisposableProjectAsync();
         var template = PlatformData.TemplateDocument();
         var values = JsonNode.Parse(template)!.AsObject();
         var first = PlatformData.AnnotationKey(PlatformData.Responsibility);
         var second = PlatformData.AnnotationKey(PlatformData.Responsibility);
 
+        await Step(2, "Create the responsibility template");
         var templates = new ModelingTemplatePage(App, project);
         await templates.OpenAsync(PlatformData.Responsibility);
         await templates.CreateAsync(template);
 
+        await Step(3, "Bulk create A and B");
         var annotations = new AnnotationsPage(App, project);
         await annotations.OpenAsync();
         var bulk = await annotations.OpenBulkCreateAsync();
@@ -151,15 +167,18 @@ public sealed class ConfigurationCreateTests : PlatformTest
         await bulk.CloseAsync();
 
         var configuration = new ConfigurationDetail(App, project);
+        await Step(4, "Open A's configuration");
         await configuration.OpenAsync(first);
         await Expect(configuration.NoConfigurationHeading).ToBeVisibleAsync();
         await Expect(configuration.CreateEmptyButton).ToBeVisibleAsync();
         await Expect(configuration.StartFromTemplateButton).ToBeVisibleAsync();
 
+        await Step(5, "Click \"Start from template\"");
         await configuration.StartFromTemplateAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
         await Expect(configuration.VersionBadge(1)).ToBeVisibleAsync();
 
+        await Step(6, "Click \"JSON\"");
         await configuration.JsonMode.ClickAsync();
         await App.ExpectQueryAsync("format", "json");
         foreach (var (name, value) in values)
@@ -167,11 +186,13 @@ public sealed class ConfigurationCreateTests : PlatformTest
             await Expect(configuration.Editor).ToContainTextAsync($"\"{name}\": {value!.ToJsonString()}");
         }
 
+        await Step(7, "Open B's configuration and click \"Create empty\"");
         await configuration.OpenAsync(second);
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
         await configuration.Document.ExpectTextAsync("{}");
 
+        await Step(8, "Click the tab \"Effective\"");
         var effective = await configuration.OpenEffectiveAsync();
         foreach (var (name, value) in values)
         {
@@ -203,28 +224,35 @@ public sealed class ConfigurationCreateTests : PlatformTest
         await configuration.SaveAsync(2);
 
         var confirmation = configuration.DeleteOwnDialog(key);
+        await Step(1, "Click \"Delete own\"");
         await configuration.DeleteOwnButton.ClickAsync();
         await confirmation.ExpectOpenAsync();
         await Expect(confirmation.Description).ToHaveTextAsync("Only the own content is deleted; values inherited from ancestors and the template remain.");
         await Expect(confirmation.Button("Delete")).ToBeDisabledAsync();
 
+        await Step(2, "Click \"Cancel\"");
         await confirmation.CancelAsync();
         await Expect(configuration.Editor).ToBeVisibleAsync();
         await Expect(configuration.VersionBadge(2)).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Delete own\" again and type x");
         await configuration.DeleteOwnButton.ClickAsync();
         await confirmation.ExpectOpenAsync();
         var typed = confirmation.Root.GetByRole(AriaRole.Textbox, new() { Name = $"Type {key} to confirm", Exact = true });
         await typed.FillAsync("x");
         await Expect(confirmation.Button("Delete")).ToBeDisabledAsync();
 
+        await Step(4, "Type the key");
         await typed.FillAsync(key);
         await Expect(confirmation.Button("Delete")).ToBeEnabledAsync();
 
+        await Step(5, "Click \"Delete\"");
         await confirmation.ConfirmAsync("Delete");
         await Expect(App.Toast("Own configuration deleted; inherited values remain")).ToBeVisibleAsync();
         await Expect(configuration.NoConfigurationHeading).ToBeVisibleAsync();
         await Expect(configuration.CreateEmptyButton).ToBeVisibleAsync();
+
+        await Step(6, "Close the detail");
 
         // Nothing was edited, so leaving asks nothing: the editor no longer takes the echo of the {} it shows after the
         // delete for an edit (424-158).

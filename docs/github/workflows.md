@@ -18,11 +18,18 @@ environments is described in [naming-convention.md](naming-convention.md).
 | **Platform.Deployment** (`Platform.Deployment.yml`) | Runs `bicep build` / `build-params` on the Azure templates and PSScriptAnalyzer on the scripts. Does not sign in to Azure | On a PR, or a push to `main`, that touches `src/Platform/Deployment/**` |
 | **Platform.Storyteller.Mcp** (`Platform.Storyteller.Mcp.yml`) | `test`: the MCP server's unit tests. `image`: builds the server's container image with the .NET SDK (`PublishContainer`, no Dockerfile) and pushes it to `ghcr.io/akobr/2s-platform-mcp` with the commit as its tag; a commit that has an image already reuses it. `deploy`: after the approval of `prod.42.Platform`, runs that image by its digest on the Container App `prod-2s-mcp-ca` (`az containerapp update --image … --no-wait`), waits for the new revision and checks the server's resource metadata, and puts the previous image back when the check fails; one deployment at a time ([runbook](../Platform/Deployment/runbook-mcp-server.md)) | On a PR, or a push to `main`, that touches the MCP server, a project it builds on (`Sdk.NSwag`, `Abstractions.Annotations`, `KeyValues.ClientEncryption`, the catalog of project settings, `Aspire.ServiceDefaults`), the StyleCop files or the root build files `Directory.Build.props`, `Directory.Packages.props`, `global.json` and `nuget.config` (not the version files: a version bump alone deploys nothing). Also by hand. Only `main` (a push or a manual run) builds an image and deploys |
 
+## Recordings check (pull requests)
+
+| Workflow | What it does | When it runs |
+|---|---|---|
+| **Platform.UI.Admin.Recordings-check** (`Platform.UI.Admin.Recordings-check.yml`) | For each admin UI test that the pull request changed, checks that the newest recording on its Testiny case is of the test's current source (`RecordingFreshnessCheck`). A missing or older recording is a warning annotation, never a failure | Pull requests that touch `src/Platform/UI.Admin.AutomationTests/src/Tests/**`, `Pages/**` or `PlatformTest*.cs`. It needs a Testiny key that may only read, in the environment `test.42.Platform.UI.Admin.Recordings` (open to every branch); without the key it passes with a notice |
+
 ## Automation test runs (by hand or called)
 
 | Workflow | What it does | When it runs |
 |---|---|---|
 | **Platform.UI.Admin.AutomationTests** (`Platform.UI.Admin.AutomationTests.yml`) | Runs the TUnit and Playwright tests of the admin UI (locally or on BrowserStack) against a deployed target, or against the mock build served inside the job (`use_mock_ui`). Can report results to Testiny | Only `workflow_dispatch` or `workflow_call`. Runs against deployed targets queue one at a time because they share the test users |
+| **Platform.UI.Admin.Recordings** (`Platform.UI.Admin.Recordings.yml`) | Records the narrated admin UI tests on the mock build served inside the job, with `scripts/Record-Tests.ps1`. It publishes each recording of a passing test to its Testiny case. The job summary lists the cases; nothing is uploaded as an artifact | Only `workflow_dispatch`, from `main` (environment `ui-admin-automation`). Inputs: `selection` (`all` for the full refresh, `cases`, `area`, `changed`), `cases`, `area`, `base` |
 | **Platform.Cli.AutomationTests** (`Platform.Cli.AutomationTests.yml`) | Runs the real `sform` against a deployed API, with device-code sign-ins approved through Chromium. Can report results to Testiny | Only `workflow_dispatch` or `workflow_call`. Runs queue one at a time because they share the CLI test users |
 
 ## Releases (by hand)

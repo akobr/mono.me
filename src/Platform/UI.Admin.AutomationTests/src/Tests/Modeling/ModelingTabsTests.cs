@@ -27,37 +27,45 @@ public sealed class ModelingTabsTests : PlatformTest
         var exportImport = new ModelingExportImportPage(App, Routes);
         var deleted = new ModelingDeletedPage(App, Routes);
 
+        await Step(1, "Open Modeling");
         await App.GotoAsync(Routes.Modeling);
         await App.WaitForReadyAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("schemas"));
         await Expect(schemas.SchemaListSection("Type schemas")).ToBeVisibleAsync();
         await modeling.ExpectSelectedAsync("Schemas");
+        await Step(2, "Read the tabs of the Modeling toolbar");
         await Expect(modeling.HeaderTabs).ToHaveTextAsync(["Schemas", "Templates", "Export & Import", "Deleted", "Compare views"]);
 
+        await Step(3, "Click the tab \"Templates\"");
         await modeling.SelectTabAsync("Templates");
         await App.ExpectAtAsync(Routes.ModelingTab("templates"));
 
+        await Step(4, "Click the tab \"Export & Import\"");
         await modeling.SelectTabAsync("Export & Import");
         await App.ExpectAtAsync(Routes.ModelingTab("export-import"));
         await Expect(exportImport.ExportRegion).ToBeVisibleAsync();
         await Expect(exportImport.ImportRegion).ToBeVisibleAsync();
 
+        await Step(5, "Click the tab \"Deleted\"");
         await modeling.SelectTabAsync("Deleted");
         await App.ExpectAtAsync(Routes.ModelingTab("deleted"));
         await Expect(deleted.ShowCascaded).ToBeVisibleAsync();
 
+        await Step(6, "Click the tab \"Schemas\", then go Back");
         await modeling.SelectTabAsync("Schemas");
         await App.ExpectAtAsync(Routes.ModelingTab("schemas"));
         await Page.GoBackAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("deleted"));
         await modeling.ExpectSelectedAsync("Deleted");
 
+        await Step(7, "Focus the tab \"Deleted\" and press ArrowLeft");
         await modeling.Tab("Deleted").FocusAsync();
         await Page.Keyboard.PressAsync("ArrowLeft");
         await Expect(modeling.Tab("Export & Import")).ToBeFocusedAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("deleted"));
         await modeling.ExpectSelectedAsync("Deleted");
 
+        await Step(8, "Press Enter");
         await Page.Keyboard.PressAsync("Enter");
         await App.ExpectAtAsync(Routes.ModelingTab("export-import"));
         await modeling.ExpectSelectedAsync("Export & Import");
@@ -79,23 +87,28 @@ public sealed class ModelingTabsTests : PlatformTest
         var deleted = new ModelingDeletedPage(App, Routes);
         var exportImport = new ModelingExportImportPage(App, Routes);
 
+        await Step(1, "Open the old Schemas page");
         await App.GotoAsync(Routes.OldViewPage("schemas"));
         await App.WaitForReadyAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("schemas"));
         await modeling.ExpectSelectedAsync("Schemas");
         await Expect(schemas.SchemaListSection("Type schemas")).ToBeVisibleAsync();
 
+        await Step(2, "Open the old template page of the responsibility type");
+
         // A detail is full screen on a phone and hides the navbar and the tabs, so these two wait for the detail only.
         await App.GotoAsync(Routes.OldViewPage("templates", "rst"));
         await App.ExpectAtAsync(Routes.Template("rst"));
         await Expect(templates.Panel.Root).ToBeVisibleAsync();
 
+        await Step(3, "Open the old versions of the responsibility type schema");
         await App.GotoAsync(AppRoutes.WithQuery(Routes.OldViewPage("schemas", "type/rst"), ("tab", "versions")));
         await App.ExpectAtAsync(Routes.TypeSchema("rst"));
         await App.ExpectQueryAsync("tab", "versions");
         await Expect(schemas.Panel.Root).ToBeVisibleAsync();
         await Expect(schemas.VersionsTab).ToHaveAttributeAsync("aria-selected", "true");
 
+        await Step(4, "Open the old Deleted page");
         await App.GotoAsync(Routes.OldViewPage("deleted"));
         await App.WaitForReadyAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("deleted"));
@@ -103,12 +116,14 @@ public sealed class ModelingTabsTests : PlatformTest
         await modeling.ExpectSelectedAsync("Deleted");
         await Expect(deleted.ShowCascaded).Not.ToBeCheckedAsync();
 
+        await Step(5, "Open the old Deleted page with Show cascaded");
         await App.GotoAsync(AppRoutes.WithQuery(Routes.OldViewPage("deleted"), ("cascaded", "1")));
         await App.WaitForReadyAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("deleted"));
         await App.ExpectQueryAsync("cascaded", "1");
         await Expect(deleted.ShowCascaded).ToBeCheckedAsync();
 
+        await Step(6, "Open the old Export & Import page");
         await App.GotoAsync(Routes.OldViewPage("export-import"));
         await App.WaitForReadyAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("export-import"));
@@ -123,12 +138,15 @@ public sealed class ModelingTabsTests : PlatformTest
             await Expect(exportImport.AdministratorsOnly).ToBeVisibleAsync();
         }
 
+        await Step(7, "Open the old Compare page");
+
         // Selected also where it is disabled: a project with one view.
         await App.GotoAsync(Routes.OldViewPage("compare"));
         await App.WaitForReadyAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("compare"));
         await modeling.ExpectSelectedAsync("Compare views");
 
+        await Step(8, "Open the template of an unknown type");
         await App.GotoAsync(Routes.Template("foo"));
         await Expect(templates.UnknownType).ToBeVisibleAsync();
     }
@@ -155,6 +173,7 @@ public sealed class ModelingTabsTests : PlatformTest
         var compare = new ModelingComparePage(App, Routes);
         string[] readerTabs = ["Schemas", "Templates", "Deleted", "Compare views"];
 
+        await Step(1, "Open Modeling");
         await App.GotoAsync(Routes.Modeling);
         await App.WaitForReadyAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("schemas"));
@@ -165,6 +184,8 @@ public sealed class ModelingTabsTests : PlatformTest
 
         // The lock that closed the whole of Modeling below Contributor until 424-272.
         await Expect(Page.GetByText("Contributors only", new() { Exact = true })).ToHaveCountAsync(0);
+
+        await Step("Open the execution type schema");
 
         // Every type has a schema detail, so this step checks a read-only state on any target, whether the schema
         // exists or not; the mock's northwind/portal has the execution schema.
@@ -183,6 +204,8 @@ public sealed class ModelingTabsTests : PlatformTest
             await Expect(schemas.Document.Content).Not.ToBeEditableAsync();
         }
 
+        await Step(2, "Open the execution template");
+
         // A deployed Reader project may have no execution template; the mock's northwind/portal has one.
         await templates.OpenAsync("exe");
         if (await templates.NoTemplate.IsVisibleAsync())
@@ -199,6 +222,7 @@ public sealed class ModelingTabsTests : PlatformTest
             await Expect(templates.DeleteButton).ToHaveCountAsync(0);
         }
 
+        await Step(3, "Open the Export & Import tab");
         await exportImport.OpenAsync();
         await Expect(exportImport.AdministratorsOnly).ToBeVisibleAsync();
         await Expect(exportImport.AdministratorsOnlyDescription).ToBeVisibleAsync();
@@ -206,6 +230,8 @@ public sealed class ModelingTabsTests : PlatformTest
         await Expect(modeling.SelectedTabs).ToHaveCountAsync(0);
         await Expect(exportImport.ExportRegion).ToHaveCountAsync(0);
         await Expect(exportImport.ImportRegion).ToHaveCountAsync(0);
+
+        await Step(4, "Open the Deleted tab and wait for the list");
 
         // The selection only serves the bulk Restore and Delete permanently, so a Reader has none. Without deletions
         // (the mock) the page has no rows, so the row checks need a target with deletions.
@@ -223,6 +249,7 @@ public sealed class ModelingTabsTests : PlatformTest
             await Expect(deleted.MenuItems).ToHaveTextAsync(["Show details"]);
         }
 
+        await Step(5, "Open the Compare views tab");
         await compare.OpenAsync();
         await modeling.ExpectSelectedAsync("Compare views");
         await Expect(compare.KeyPicker).ToBeVisibleAsync();
@@ -247,11 +274,13 @@ public sealed class ModelingTabsTests : PlatformTest
 
         var modeling = new ModelingPage(App, Routes);
         var schemas = new ModelingSchemaPage(App, Routes);
+        await Step(1, "Open the Schemas tab");
         await modeling.OpenAsync("schemas");
         await Expect(modeling.HeaderTabs).ToHaveTextAsync(["Schemas", "Templates", "Deleted", "Compare views"]);
         await modeling.ExpectSelectedAsync("Schemas");
         await Expect(schemas.NewSchemaButton).ToBeVisibleAsync();
 
+        await Step(2, "Open the Export & Import tab");
         var exportImport = new ModelingExportImportPage(App, Routes);
         await exportImport.OpenAsync();
         await Expect(exportImport.AdministratorsOnly).ToBeVisibleAsync();
@@ -261,15 +290,18 @@ public sealed class ModelingTabsTests : PlatformTest
         await Expect(exportImport.ExportRegion).ToHaveCountAsync(0);
         await Expect(exportImport.ImportRegion).ToHaveCountAsync(0);
 
+        await Step(3, "Click the tab \"Deleted\"");
         var deleted = new ModelingDeletedPage(App, Routes);
         await modeling.SelectTabAsync("Deleted");
         await App.ExpectAtAsync(Routes.ModelingTab("deleted"));
         await Expect(deleted.Row(subject)).ToBeVisibleAsync();
 
+        await Step(4, "Open the subject's actions");
         await deleted.OpenActionsAsync(subject);
         await Expect(deleted.MenuItems).ToHaveTextAsync(["Show details", "Restore", "Restore without descendants"]);
         await Expect(deleted.MenuItem("Delete permanently")).ToHaveCountAsync(0);
 
+        await Step(5, "Close the menu and select the subject");
         await Page.Keyboard.PressAsync("Escape");
         await Expect(deleted.MenuItems).ToHaveCountAsync(0);
         await deleted.SelectCheckbox(subject).CheckAsync();
@@ -277,6 +309,7 @@ public sealed class ModelingTabsTests : PlatformTest
         await Expect(deleted.BulkRestoreButton).ToBeVisibleAsync();
         await Expect(deleted.BulkDeletePermanentlyButton).ToHaveCountAsync(0);
 
+        await Step(6, "Click \"Restore\" in \"Bulk actions\"");
         await deleted.BulkRestoreButton.ClickAsync();
         await Expect(App.Toast($"{subject} restored")).ToBeVisibleAsync();
         await Expect(deleted.Row(subject)).ToHaveCountAsync(0);
@@ -296,15 +329,18 @@ public sealed class ModelingTabsTests : PlatformTest
         var deleted = new ModelingDeletedPage(App, Routes);
         var templates = new ModelingTemplatePage(App, Routes);
 
+        await Step(1, "Open the Deleted tab and turn on \"Show cascaded\"");
         await deleted.OpenAsync();
         await deleted.ShowCascaded.ClickAsync();
         await App.ExpectQueryAsync("cascaded", "1");
         await Expect(deleted.ShowCascaded).ToBeCheckedAsync();
 
+        await Step(2, "Go to \"Annotations\"");
         await App.NavigateAsync("Annotations");
         await App.ExpectAtAsync(Routes.Annotations);
         await Expect(new AnnotationsPage(App, Routes).Filter).ToBeVisibleAsync();
 
+        await Step(3, "Go to \"Modeling\"");
         await App.NavigateAsync("Modeling");
         await App.ExpectAtAsync(Routes.ModelingTab("deleted"));
         await App.ExpectQueryAsync("cascaded", "1");
@@ -313,11 +349,13 @@ public sealed class ModelingTabsTests : PlatformTest
 
         if (App.HasDockedSidebar)
         {
+            await Step(4, "Click the tab \"Templates\" and open the Responsibility row");
             await modeling.SelectTabAsync("Templates");
             await templates.ListRow("rst").ClickAsync();
             await App.ExpectAtAsync(Routes.Template("rst"));
             await Expect(templates.Panel.Root).ToBeVisibleAsync();
 
+            await Step(5, "Go to \"Configurations\", then to \"Modeling\"");
             await App.NavigateAsync("Configurations");
             await App.ExpectAtAsync(Routes.Configurations);
             await App.NavigateAsync("Modeling");
@@ -326,6 +364,7 @@ public sealed class ModelingTabsTests : PlatformTest
             await modeling.ExpectSelectedAsync("Templates");
         }
 
+        await Step(6, "Go to \"Modeling\" again");
         await App.NavigateAsync("Modeling");
         await App.ExpectAtAsync(Routes.ModelingTab("schemas"));
         await modeling.ExpectSelectedAsync("Schemas");
@@ -348,31 +387,37 @@ public sealed class ModelingTabsTests : PlatformTest
 
         var modeling = new ModelingPage(App, Routes);
         var schema = new ModelingSchemaPage(App, Routes);
+        await Step(1, "Open the schema, replace the document and press Ctrl+S");
         await schema.OpenAnnotationAsync(key);
         await schema.CreateAsync("""{"type":"object","properties":{"note":{"type":"string"}}}""");
         await Expect(schema.SaveButton).ToBeDisabledAsync();
         await Expect(Page).Not.ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
 
+        await Step(2, "Change \"string\" to \"number\" in the editor");
         await schema.ReplaceInDocumentAsync("\"string\"", "\"number\"");
         await Expect(Page).ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
         await Expect(schema.SaveButton).ToBeEnabledAsync();
 
         var discard = new DiscardChangesDialog(App);
+        await Step(3, "Click the tab \"Templates\"");
         await modeling.Tab("Templates").ClickAsync();
         await discard.ExpectOpenAsync();
         await Expect(discard.Description).ToHaveTextAsync(DiscardChangesDialog.DescriptionText);
 
+        await Step(4, "Click \"Keep editing\"");
         await discard.KeepEditingAsync();
         await App.ExpectAtAsync(Routes.AnnotationSchema(key));
         await modeling.ExpectSelectedAsync("Schemas");
         await Expect(schema.Document.Content).ToContainTextAsync("\"number\"");
 
+        await Step(5, "Click the tab \"Templates\", then \"Discard\"");
         await modeling.Tab("Templates").ClickAsync();
         await discard.DiscardAsync();
         await App.ExpectAtAsync(Routes.ModelingTab("templates"));
         await modeling.ExpectSelectedAsync("Templates");
         await Expect(Page).Not.ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
 
+        await Step(6, "Open the schema again");
         await schema.OpenAnnotationAsync(key);
         await Expect(schema.Document.Content).ToContainTextAsync("\"string\"");
         await Expect(schema.Document.Content).Not.ToContainTextAsync("\"number\"");

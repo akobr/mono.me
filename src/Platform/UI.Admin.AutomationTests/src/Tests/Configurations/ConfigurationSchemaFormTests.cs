@@ -44,6 +44,7 @@ public sealed partial class ConfigurationSchemaFormTests : PlatformTest
         await ConfigurationSteps.CreateAnnotationSchemaAsync(App, Routes, key, RetriesAndEnabledSchema);
 
         var configuration = new ConfigurationDetail(App, Routes);
+        await Step(1, "Open the key's configuration and click \"Create empty\"");
         await configuration.OpenAsync(key);
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
@@ -55,21 +56,26 @@ public sealed partial class ConfigurationSchemaFormTests : PlatformTest
         await Expect(form.Label("/enabled")).ToHaveTextAsync("Enabled");
         await Expect(configuration.FormErrors).ToBeVisibleAsync();
 
+        await Step(2, "Enter 4 in \"Retries\" and leave the field");
         var retries = form.NumberInput("/retries");
         await form.FillAsync(retries, "4");
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
         await Expect(configuration.FormErrors).ToHaveCountAsync(0);
 
+        await Step(3, "Switch \"Enabled\" on");
         await form.Switch("/enabled").ClickAsync();
         await Expect(form.Switch("/enabled")).ToBeCheckedAsync();
         await Expect(configuration.Changes(2)).ToBeVisibleAsync();
 
+        await Step(4, "Press Ctrl/Cmd+S");
         await configuration.SaveWithShortcutAsync(retries, 2);
 
+        await Step(5, "Click \"JSON\"");
         await configuration.JsonMode.ClickAsync();
         await Expect(configuration.Editor).ToContainTextAsync("\"retries\": 4");
         await Expect(configuration.Editor).ToContainTextAsync("\"enabled\": true");
 
+        await Step(6, "Click the tab \"Schema\"");
         await configuration.OpenTabAsync("Schema");
         var schema = configuration.CombinedSchema;
         await Expect(schema.AppliedSchemasHeading).ToBeVisibleAsync();
@@ -95,25 +101,30 @@ public sealed partial class ConfigurationSchemaFormTests : PlatformTest
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
 
+        await Step(1, "Click \"JSON\" and replace the text with a value over the maximum");
         await configuration.SetDocumentAsync("""{"retries": 42}""");
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
         await Expect(configuration.SaveButton).ToBeEnabledAsync();
 
+        await Step(2, "Press Ctrl/Cmd+S");
         await configuration.Document.PressSaveAsync();
         await Expect(configuration.SchemaErrors).ToBeVisibleAsync();
         await Expect(configuration.SchemaErrors.GetByText("/retries", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(App.Toast(SavedToast())).ToHaveCountAsync(0);
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Save anyway\" in the alert");
         var confirmation = configuration.SaveAnywayDialog;
         await configuration.SaveAnywayButton.ClickAsync();
         await confirmation.ExpectOpenAsync();
         await Expect(confirmation.Description).ToHaveTextAsync(OneViolation());
 
+        await Step(4, "Click \"Cancel\"");
         await confirmation.CancelAsync();
         await Expect(configuration.SchemaErrors).ToBeVisibleAsync();
         await Expect(configuration.VersionBadge(1)).ToBeVisibleAsync();
 
+        await Step(5, "Click \"Save anyway\" in the alert, then in the dialog");
         await configuration.SaveAnywayButton.ClickAsync();
         await confirmation.ConfirmAsync("Save anyway");
         await Expect(App.Toast("Configuration saved (v2)")).ToBeVisibleAsync();
@@ -137,6 +148,7 @@ public sealed partial class ConfigurationSchemaFormTests : PlatformTest
         await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"retries": 2}""");
         await ConfigurationSteps.CreateAnnotationSchemaAsync(App, Routes, unit, RetriesSchema);
 
+        await Step(1, "Open the unit's configuration");
         await configuration.OpenAsync(unit);
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
@@ -148,12 +160,14 @@ public sealed partial class ConfigurationSchemaFormTests : PlatformTest
         await Expect(retries).ToHaveAttributeAsync("placeholder", "2");
         await Expect(form.OverrideButton("/retries")).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Override\"");
         await form.OverrideButton("/retries").ClickAsync();
         await Expect(retries).ToHaveValueAsync("2");
         await Expect(form.ResetToInheritedButton("/retries")).ToBeVisibleAsync();
         await Expect(form.InheritedBadge("/retries")).ToHaveCountAsync(0);
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Reset to inherited\"");
         await form.ResetToInheritedButton("/retries").ClickAsync();
         await Expect(form.InheritedBadge("/retries")).ToBeVisibleAsync();
         await Expect(form.OverrideButton("/retries")).ToBeVisibleAsync();
@@ -161,12 +175,14 @@ public sealed partial class ConfigurationSchemaFormTests : PlatformTest
         await Expect(retries).ToHaveAttributeAsync("placeholder", "2");
         await Expect(configuration.ChangeCounter).ToHaveCountAsync(0);
 
+        await Step(4, "Click \"Override\" and press Ctrl/Cmd+S");
         await form.OverrideButton("/retries").ClickAsync();
         await configuration.SaveWithShortcutAsync(retries, 2);
         await Expect(form.InheritedBadge("/retries")).ToHaveCountAsync(0);
         await Expect(form.OverrideButton("/retries")).ToHaveCountAsync(0);
         await Expect(form.ResetToInheritedButton("/retries")).ToHaveCountAsync(0);
 
+        await Step(5, "Click \"JSON\"");
         await configuration.JsonMode.ClickAsync();
         await Expect(configuration.Editor).ToContainTextAsync("\"retries\": 2");
     }
@@ -183,6 +199,7 @@ public sealed partial class ConfigurationSchemaFormTests : PlatformTest
         await ConfigurationSteps.CreateAnnotationSchemaAsync(App, Routes, key, TiersAndHeadersSchema);
 
         var configuration = new ConfigurationDetail(App, Routes);
+        await Step(1, "Open the configuration");
         await configuration.OpenAsync(key);
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
@@ -196,6 +213,7 @@ public sealed partial class ConfigurationSchemaFormTests : PlatformTest
         await Expect(newKey).ToBeVisibleAsync();
         await Expect(form.Button("/headers", "Add")).ToBeDisabledAsync();
 
+        await Step(2, "Click \"Add item\"");
         await form.Button("/tiers", "Add item").ClickAsync();
         await Expect(form.Button("/tiers", "Item 1")).ToBeVisibleAsync();
         await Expect(form.Label("/tiers/0/name")).ToHaveTextAsync("Name");
@@ -204,10 +222,12 @@ public sealed partial class ConfigurationSchemaFormTests : PlatformTest
         await Expect(form.Button("/tiers", "Move down")).ToBeVisibleAsync();
         await Expect(form.Button("/tiers", "Remove")).ToBeVisibleAsync();
 
+        await Step(3, "Type gold into \"Name\" and leave the field");
         await form.FillAsync(form.TextInput("/tiers/0/name"), "gold");
         await Expect(form.Button("/tiers", "gold")).ToBeVisibleAsync();
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
 
+        await Step(4, "Type x-run into \"New key\" and click \"Add\"");
         await newKey.FillAsync("x-run");
         await form.Button("/headers", "Add").ClickAsync();
         await Expect(form.Field("/headers").GetByRole(AriaRole.Textbox, new() { Name = "Key", Exact = true })).ToHaveValueAsync("x-run");
@@ -215,10 +235,12 @@ public sealed partial class ConfigurationSchemaFormTests : PlatformTest
         await Expect(form.Button("/headers", "Remove x-run")).ToBeVisibleAsync();
         await Expect(configuration.Changes(2)).ToBeVisibleAsync();
 
+        await Step(5, "Type the value of x-run and press Ctrl/Cmd+S");
         var value = form.TextInput("/headers/x-run");
         await form.FillAsync(value, PlatformData.RunSlug);
         await configuration.SaveWithShortcutAsync(value, 2);
 
+        await Step(6, "Click \"JSON\"");
         await configuration.JsonMode.ClickAsync();
         await Expect(configuration.Editor).ToContainTextAsync("\"name\": \"gold\"");
         await Expect(configuration.Editor).ToContainTextAsync($"\"x-run\": \"{PlatformData.RunSlug}\"");

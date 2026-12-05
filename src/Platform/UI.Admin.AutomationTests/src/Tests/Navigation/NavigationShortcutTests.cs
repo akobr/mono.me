@@ -19,6 +19,7 @@ public sealed class NavigationShortcutTests : PlatformTest
     public async Task Shortcuts_Help_OpensFromKeyUserMenuAndPalette()
     {
         var annotations = new AnnotationsPage(App, Routes);
+        await Step(1, "Open the annotations of the target view and press \"?\"");
         await annotations.OpenAsync();
 
         var help = new ShortcutsHelpDialog(App);
@@ -28,18 +29,23 @@ public sealed class NavigationShortcutTests : PlatformTest
             await Expect(help.Group(group)).ToBeVisibleAsync();
         }
 
+        await Step(2, "Read the dialog");
         foreach (var shortcut in new[] { "Command palette", "Toggle the sidebar", "Show this help", "Export & Import", "Close the detail" })
         {
             await Expect(help.Shortcut(shortcut)).ToBeVisibleAsync();
         }
 
+        await Step(3, "Press Escape");
         await help.CloseAsync();
 
+        await Step(4, "Open the user menu");
         var userMenu = await App.OpenUserMenuAsync();
         foreach (var item in new[] { "Account", "Organizations", "Sign out" })
         {
             await Expect(userMenu.GetByRole(AriaRole.Menuitem, new() { Name = item, Exact = true })).ToBeVisibleAsync();
         }
+
+        await Step(5, "Pick \"Keyboard shortcuts\"");
 
         // Its name ends in its key, "?".
         var shortcutsItem = App.UserMenuItem("Keyboard shortcuts");
@@ -47,6 +53,8 @@ public sealed class NavigationShortcutTests : PlatformTest
         await shortcutsItem.ClickAsync();
         await Expect(help.Root).ToBeVisibleAsync();
         await help.CloseAsync();
+
+        await Step(6, "Follow \"Organizations\" and run \"Keyboard shortcuts\" in the palette");
 
         // On /orgs, without a catalog, no annotation ranks before the action.
         await App.NavigateAsync("Organizations");
@@ -63,14 +71,19 @@ public sealed class NavigationShortcutTests : PlatformTest
     public async Task Shortcuts_GoTo_OpenSectionsOfLastView()
     {
         var annotations = new AnnotationsPage(App, Routes);
+        await Step(1, "Open the annotations of the target view and press g, then c");
         await annotations.OpenAsync();
 
         await App.PressShortcutAsync("g", "c");
         await App.ExpectAtAsync(Routes.Configurations);
+        await Step(2, "Press g, then g");
         await App.PressShortcutAsync("g", "g");
         await App.ExpectAtAsync(Routes.Graph);
+        await Step(3, "Press g, then a");
         await App.PressShortcutAsync("g", "a");
         await App.ExpectAtAsync(Routes.Annotations);
+
+        await Step(4, "Click \"Filter annotations\" and type \"gc\"");
 
         // Once the filter applied (?q=gc, debounced), a navigation of the chain would have happened already.
         await annotations.Filter.ClickAsync();
@@ -79,16 +92,20 @@ public sealed class NavigationShortcutTests : PlatformTest
         await App.ExpectQueryAsync("q", "gc");
         await App.ExpectAtAsync(Routes.Annotations);
 
+        await Step(5, "Clear the filter, leave the text box and press g, then o");
         await annotations.FilterAsync(string.Empty);
         await App.PressShortcutAsync("g", "o");
         await App.ExpectAtAsync(Routes.Organizations);
 
         // A Reader or a Contributor of a live target sees the lock of Export & Import; the URLs hold.
-        (string Key, string Tab)[] tabs = [("s", "schemas"), ("t", "templates"), ("e", "export-import")];
-        foreach (var (key, tab) in tabs)
-        {
-            await App.PressShortcutAsync("g", key);
-            await App.ExpectAtAsync(Routes.ModelingTab(tab));
-        }
+        await Step(6, "Press g, then s");
+        await App.PressShortcutAsync("g", "s");
+        await App.ExpectAtAsync(Routes.ModelingTab("schemas"));
+
+        await Step(7, "Press g, then t, then g, then e");
+        await App.PressShortcutAsync("g", "t");
+        await App.ExpectAtAsync(Routes.ModelingTab("templates"));
+        await App.PressShortcutAsync("g", "e");
+        await App.ExpectAtAsync(Routes.ModelingTab("export-import"));
     }
 }

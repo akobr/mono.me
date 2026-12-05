@@ -26,26 +26,32 @@ public sealed partial class ConfigurationEditTests : PlatformTest
         await configuration.OpenFilteredAsync(key, $"key:{key}");
         await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"count": 1}""");
 
+        await Step(1, "Replace the editor text");
         await configuration.Document.ReplaceAsync("""{"count": 2, "extra": true}""");
         await Expect(configuration.Changes(2)).ToBeVisibleAsync();
         await Expect(configuration.RevertButton).ToBeEnabledAsync();
         await Expect(configuration.SaveButton).ToBeEnabledAsync();
         await Expect(App.Page).ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
 
+        await Step(2, "Click the tab \"Effective\"");
         await configuration.EffectiveTab.ClickAsync();
         var discard = new DiscardChangesDialog(App);
         await discard.ExpectOpenAsync();
         await Expect(discard.Description).ToHaveTextAsync(DiscardChangesDialog.DescriptionText);
         await App.ExpectAtAsync(Routes.Configuration(key));
 
+        await Step(3, "Click \"Keep editing\"");
         await discard.KeepEditingAsync();
         await Expect(configuration.Editor).ToContainTextAsync("\"extra\": true");
 
+        await Step(4, "Click \"YAML\"");
         await configuration.YamlMode.ClickAsync();
         await App.ExpectQueryAsync("format", "yaml");
         await Expect(discard.Root).ToHaveCountAsync(0);
         await Expect(configuration.Editor).ToContainTextAsync("extra: true");
         await Expect(configuration.Changes(2)).ToBeVisibleAsync();
+
+        await Step(5, "Press Enter on \"Revert\"");
 
         // By the keyboard: the save's toast can still cover the footer's buttons at the bottom right, and a pointer on
         // a toast keeps it open.
@@ -57,6 +63,7 @@ public sealed partial class ConfigurationEditTests : PlatformTest
         await Expect(configuration.SaveButton).ToBeDisabledAsync();
         await Expect(App.Page).Not.ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
 
+        await Step(6, "Replace the text, click \"Annotation\", then \"Discard\"");
         await configuration.Document.ReplaceAsync("count: 3");
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
         await configuration.AnnotationLink.ClickAsync();
@@ -81,19 +88,23 @@ public sealed partial class ConfigurationEditTests : PlatformTest
         await configuration.CreateEmptyAsync();
         await Expect(App.Toast("Configuration created")).ToBeVisibleAsync();
 
+        await Step(1, "Click \"JSON\" and type an incomplete document");
         await configuration.SetDocumentAsync("""{"count": }""");
         await Expect(configuration.ParseError).ToHaveTextAsync("Line 1: Value expected");
         await Expect(configuration.SaveButton).ToBeDisabledAsync();
 
+        await Step(2, "Click \"YAML\"");
         await configuration.YamlMode.ClickAsync();
         await Expect(App.Toast("Fix the syntax error first")).ToBeVisibleAsync();
         await Expect(configuration.JsonMode).ToBeCheckedAsync();
         await App.ExpectQueryAsync("format", "json");
 
+        await Step(3, "Select all and press Delete");
         await configuration.Document.ReplaceAsync(string.Empty);
         await Expect(configuration.ParseError).ToHaveTextAsync("Line 1: The document is empty.");
         await Expect(configuration.SaveButton).ToBeDisabledAsync();
 
+        await Step(4, "Insert a document with a big number");
         await configuration.Document.ReplaceAsync("""{"big": 12345678901234567890}""");
         await Expect(configuration.ParseError).ToHaveCountAsync(0);
         await Expect(configuration.UnsafeNumberWarning).ToBeVisibleAsync();
@@ -114,20 +125,25 @@ public sealed partial class ConfigurationEditTests : PlatformTest
         await configuration.OpenAsync(key);
         await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"count": 1}""");
 
+        await Step(1, "Click \"YAML\"");
         await configuration.YamlMode.ClickAsync();
         await App.ExpectQueryAsync("format", "yaml");
         await Expect(configuration.Editor).ToContainTextAsync("count: 1");
 
+        await Step(2, "Replace the text with two lines of YAML");
         await configuration.Document.ReplaceAsync("count: 2\nlabel: from-yaml");
         await Expect(configuration.Changes(2)).ToBeVisibleAsync();
 
+        await Step(3, "Press Ctrl/Cmd+S");
         await configuration.SaveAsync(3);
 
+        await Step(4, "Click \"JSON\"");
         await configuration.JsonMode.ClickAsync();
         await App.ExpectQueryAsync("format", "json");
         await Expect(configuration.Editor).ToContainTextAsync("\"count\": 2");
         await Expect(configuration.Editor).ToContainTextAsync("\"label\": \"from-yaml\"");
 
+        await Step(5, "Load the configuration in YAML again");
         await App.GotoAsync(AppRoutes.WithQuery(Routes.Configuration(key), ("format", "yaml")));
         await Expect(configuration.YamlMode).ToBeCheckedAsync();
         await Expect(configuration.Editor).ToContainTextAsync("count: 2");
@@ -147,6 +163,7 @@ public sealed partial class ConfigurationEditTests : PlatformTest
         await configuration.OpenAsync(key);
         await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"count": 1}""", """{"count": 2}""");
 
+        await Step(1, "Click the tab \"Versions\"");
         await configuration.OpenTabAsync("Versions");
         var versions = configuration.Versions;
         await versions.WaitForTimelineAsync();
@@ -164,6 +181,7 @@ public sealed partial class ConfigurationEditTests : PlatformTest
         await Expect(versions.CurrentBadge(2)).ToHaveCountAsync(0);
         await Expect(versions.CurrentBadge(1)).ToHaveCountAsync(0);
 
+        await Step(2, "Click \"Compare with previous\" on v3");
         await versions.CompareWithPreviousAsync(3);
         await App.ExpectQueryAsync("from", "2");
         await Expect(versions.CompareHeader(2, 3)).ToBeVisibleAsync();
@@ -180,6 +198,7 @@ public sealed partial class ConfigurationEditTests : PlatformTest
             await Expect(versions.CompareSideLabel(2)).ToHaveCountAsync(0);
         }
 
+        await Step(3, "Click \"Back to history\"");
         await versions.BackToHistoryAsync();
         await Expect(versions.CompareHeader(2, 3)).ToHaveCountAsync(0);
         await Expect(versions.BackToHistoryButton).ToHaveCountAsync(0);
@@ -187,14 +206,17 @@ public sealed partial class ConfigurationEditTests : PlatformTest
         await Expect(versions.ToSelect).ToBeVisibleAsync();
         await Expect(versions.Timeline).ToBeVisibleAsync();
 
+        await Step(4, "Click \"View\" on v1");
         var first = await versions.ViewAsync(1);
         await Expect(versions.ShownVersionTitle(1)).ToBeVisibleAsync();
         await first.ExpectTextAsync("{}");
 
+        await Step(5, "Pick \"v1\" in \"Compare\"");
         await Expect(versions.ToSelect).ToContainTextAsync("v1");
         await versions.PickVersionAsync(versions.FromSelect, 1);
         await Expect(versions.CompareButton).ToBeDisabledAsync();
 
+        await Step(6, "Pick \"v3\" in \"with\" and click \"Compare\"");
         await versions.PickVersionAsync(versions.ToSelect, 3);
         await versions.CompareButton.ClickAsync();
         await App.ExpectQueryAsync("v", "3");

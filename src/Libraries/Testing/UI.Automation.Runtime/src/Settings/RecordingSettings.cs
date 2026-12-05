@@ -48,6 +48,22 @@ public sealed class RecordingSettings
     // The least time a caption of a verification stays on screen; a burst of them is stacked, not cut short.
     public int MinCaptionMs { get; set; } = 1200;
 
+    // A file of the tests to record (recording-selection.json, written by the consuming project's selector); every other
+    // test is skipped as not selected. Relative paths are resolved against the settings' directory. Null records all.
+    public string? Tests { get; set; }
+
+    // Publishes each recording of a test that passed to the cases it links, through the reporter providers that keep
+    // recordings (ITestRecordingPublisherProvider), and lists them in recordings.jsonl of the run. Needs Commit.
+    public bool Publish { get; set; }
+
+    // The commit, branch and pull request the recordings are of: in the timeline and the name of a published set. The
+    // recording script sets them; the run's git values (GITHUB_SHA, …) when unset.
+    public string? Commit { get; set; }
+
+    public string? Branch { get; set; }
+
+    public string? PullRequest { get; set; }
+
     // The chapter duration of a card whose expected result has the given length.
     public int ChapterDuration(int expectedLength)
     {

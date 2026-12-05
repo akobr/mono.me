@@ -1,0 +1,40 @@
+using System.IO.Abstractions;
+using _42.Testing.UI.Automation.Runtime.Recording;
+
+namespace _42.Platform.UI.Admin.AutomationTests.Narration;
+
+// Writes recording-selection.json, the tests a recording run records (Recording:Tests), for the recording script
+// (scripts/Record-Tests.ps1). Explicit: it runs only when a filter selects it, with the selection in variables:
+// RECORDING_SELECTION Changed (the default; against RECORDING_BASE, origin/main by default), All, Cases (RECORDING_CASES,
+// Testiny ids separated by commas) or Area (RECORDING_AREA, a folder of Tests/); RECORDING_OUTPUT the file (by default
+// recording-selection.json in the current directory). A [PhoneOnly] test is marked for the phone layout.
+[Explicit]
+[Category(PlatformCategories.Narration)]
+public sealed class RecordingSelectionUpdate
+{
+    [Test]
+    public async Task WriteRecordingSelection()
+    {
+        var fileSystem = new FileSystem();
+        var repository = NarrationTests.FindRepository(fileSystem) ?? throw new InvalidOperationException("The test assembly runs outside the repository.");
+        var selector = new RecordingSelector(fileSystem, repository);
+        var mode = Environment.GetEnvironmentVariable("RECORDING_SELECTION") ?? "Changed";
+        var baseRef = Environment.GetEnvironmentVariable("RECORDING_BASE") ?? "origin/main";
+        var selected = mode.ToLowerInvariant() switch
+        {
+            "changed" => selector.Changed(baseRef),
+            "all" => selector.All(),
+            "cases" => selector.Cases([.. (Environment.GetEnvironmentVariable("RECORDING_CASES") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]),
+            "area" => selector.Area(Environment.GetEnvironmentVariable("RECORDING_AREA") ?? throw new InvalidOperationException("RECORDING_AREA names no area.")),
+            _ => throw new InvalidOperationException($"RECORDING_SELECTION '{mode}' is not Changed, All, Cases or Area."),
+        };
+
+        var selection = new RecordingSelection(
+            mode.Equals("changed", StringComparison.OrdinalIgnoreCase) ? baseRef : null,
+            [.. selected.Select(item => new RecordingSelection.Entry(item.Test.Name, item.Test.Cases, item.Test.Area, item.Test.SourceHash, item.Test.Phone, item.Reason))]);
+        var output = Environment.GetEnvironmentVariable("RECORDING_OUTPUT") ?? fileSystem.Path.GetFullPath("recording-selection.json");
+        selection.Write(fileSystem, output);
+
+        await Assert.That(fileSystem.File.Exists(output)).IsTrue();
+    }
+}

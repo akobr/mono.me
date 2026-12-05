@@ -42,24 +42,30 @@ public sealed partial class KeyValueLifecycleTests : PlatformTest
         var detail = new KeyValueDetail(App, project, key);
         await detail.CloseAsync();
 
+        await Step(1, "Click \"Actions for\" the key, then \"Delete\"");
         await keyValues.RowActionAsync(key, "Delete");
         var delete = keyValues.DeleteDialog(key);
         await delete.ExpectOpenAsync();
         await Expect(delete.Description).ToHaveTextAsync("The key can be restored for 90 days with every version; after that it is removed for good.");
+
+        await Step(2, "Click \"Cancel\"");
         await delete.CancelAsync();
         await Expect(keyValues.Item(key)).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Actions for\" the key, \"Delete\", and confirm \"Delete\"");
         await keyValues.RowActionAsync(key, "Delete");
         await delete.ConfirmAsync("Delete");
         await Expect(App.Toast($"'{detail.Key}' deleted")).ToBeVisibleAsync();
         await Expect(App.ToastDescriptionOf($"'{detail.Key}' deleted")).ToHaveTextAsync(DeletedToastDescription);
         await Expect(keyValues.EmptyState(EmptyActive)).ToBeVisibleAsync();
 
+        await Step(4, "Click \"Deleted\"");
         await keyValues.DeletedButton.ClickAsync();
         await App.ExpectQueryAsync("state", "Deleted");
         await Expect(Page.GetByRole(AriaRole.Columnheader, new() { Name = "Expires", Exact = true })).ToBeVisibleAsync();
         await Expect(keyValues.ItemCell(key, "Updated")).ToHaveTextAsync("in 90 days");
 
+        await Step(5, "Click the key's row");
         await keyValues.OpenItemAsync(key);
         await Expect(detail.DeletedBadge).ToBeVisibleAsync();
         await Expect(detail.DeletedAlert).ToBeVisibleAsync();
@@ -67,6 +73,7 @@ public sealed partial class KeyValueLifecycleTests : PlatformTest
         await Expect(detail.Value).ToBeDisabledAsync();
         await Expect(detail.SaveButton).ToHaveCountAsync(0);
 
+        await Step(6, "Click \"Restore\"");
         await detail.RestoreButton.ClickAsync();
         await Expect(App.Toast($"'{detail.Key}' restored")).ToBeVisibleAsync();
         await Expect(detail.DeletedAlert).ToHaveCountAsync(0);
@@ -75,10 +82,12 @@ public sealed partial class KeyValueLifecycleTests : PlatformTest
         await Expect(detail.Value).ToHaveValueAsync(value);
         await Expect(detail.Version).ToHaveTextAsync("v1");
 
+        await Step(7, "Close the detail");
         await detail.CloseAsync();
         await Expect(keyValues.EmptyState(EmptyDeleted)).ToBeVisibleAsync();
         await Expect(Page.GetByText(EmptyDeletedDescription, new() { Exact = true })).ToBeVisibleAsync();
 
+        await Step(8, "Click \"Active\"");
         await keyValues.ActiveButton.ClickAsync();
         await App.ExpectQueryAsync("state", null);
         await Expect(keyValues.Item(key)).ToBeVisibleAsync();
@@ -105,6 +114,7 @@ public sealed partial class KeyValueLifecycleTests : PlatformTest
         await keyValues.CreateAsync(second, PlatformData.Slug("value"));
         await new KeyValueDetail(App, project, second).CloseAsync();
 
+        await Step(1, "Click \"Actions for\" the first key, then \"Delete permanently\"");
         await keyValues.RowActionAsync(first, "Delete permanently");
         var permanent = keyValues.DeletePermanentlyDialog;
         await permanent.ExpectOpenAsync();
@@ -112,17 +122,21 @@ public sealed partial class KeyValueLifecycleTests : PlatformTest
         await Expect(permanent.ConfirmationInput).ToHaveAccessibleNameAsync($"Type {first} to confirm");
         await Expect(permanent.Button("Delete permanently")).ToBeDisabledAsync();
 
+        await Step(2, "Type a wrong text, then the key");
         await permanent.TypeConfirmationAsync(first[..^1]);
         await Expect(permanent.Button("Delete permanently")).ToBeDisabledAsync();
         await permanent.TypeConfirmationAsync(first);
         await Expect(permanent.Button("Delete permanently")).ToBeEnabledAsync();
 
+        await Step(3, "Click \"Delete permanently\"");
         await permanent.ConfirmAsync("Delete permanently");
         await Expect(App.Toast($"'{first}' removed for good")).ToBeVisibleAsync();
         await Expect(keyValues.Item(first)).ToHaveCountAsync(0);
 
+        await Step(4, "Click \"Actions for\" the second key, \"Delete\", and confirm \"Delete\"");
         await keyValues.DeleteFromRowMenuAsync(second);
 
+        await Step(5, "Click \"Deleted\", check the second key");
         await keyValues.DeletedButton.ClickAsync();
         await App.ExpectQueryAsync("state", "Deleted");
         await keyValues.SelectKey(second).CheckAsync();
@@ -132,6 +146,7 @@ public sealed partial class KeyValueLifecycleTests : PlatformTest
         await Expect(keyValues.BulkActionButton("Purge")).ToBeVisibleAsync();
         await Expect(keyValues.BulkActionButton("Clear selection")).ToBeVisibleAsync();
 
+        await Step(6, "Click \"Purge\", type the view's name, click \"Purge\"");
         await keyValues.BulkActionButton("Purge").ClickAsync();
         var purge = keyValues.PurgeDialog;
         await purge.ExpectOpenAsync();
@@ -142,6 +157,7 @@ public sealed partial class KeyValueLifecycleTests : PlatformTest
         await Expect(App.Toast("1 key(s) purged")).ToBeVisibleAsync();
         await Expect(keyValues.EmptyState(EmptyDeleted)).ToBeVisibleAsync();
 
+        await Step(7, "Open both keys by URL");
         foreach (var key in new[] { first, second })
         {
             var detail = new KeyValueDetail(App, project, key);
@@ -172,30 +188,38 @@ public sealed partial class KeyValueLifecycleTests : PlatformTest
         await keyValues.CreateAsync(second, PlatformData.Slug("value"));
         await new KeyValueDetail(App, project, second).CloseAsync();
 
+        await Step(1, "Check both keys");
         await keyValues.SelectKey(first).CheckAsync();
         await keyValues.SelectKey(second).CheckAsync();
         await Expect(keyValues.BulkSelected(2)).ToBeVisibleAsync();
         await Expect(keyValues.BulkActionButton("Delete")).ToBeVisibleAsync();
         await Expect(keyValues.BulkActionButton("Clear selection")).ToBeVisibleAsync();
 
+        await Step(2, "Click \"Clear selection\"");
         await keyValues.BulkActionButton("Clear selection").ClickAsync();
         await Expect(keyValues.BulkActions).ToBeHiddenAsync();
         await Expect(keyValues.SelectKey(first)).Not.ToBeCheckedAsync();
         await Expect(keyValues.SelectKey(second)).Not.ToBeCheckedAsync();
 
+        await Step(3, "Check \"Select all\"");
+
         // Select all is safe here only: the disposable project holds just the test's keys.
         await keyValues.SelectAll.CheckAsync();
         await Expect(keyValues.BulkSelected(2)).ToBeVisibleAsync();
 
+        await Step(4, "Click \"Delete\"");
         await keyValues.BulkActionButton("Delete").ClickAsync();
         var delete = keyValues.BulkDeleteDialog(2);
         await delete.ExpectOpenAsync();
         await Expect(delete.Description).ToHaveTextAsync("Deleted keys can be restored for 90 days, with every version; after that they are removed for good.");
+
+        await Step(5, "Confirm \"Delete\"");
         await delete.ConfirmAsync("Delete");
         await Expect(App.Toast("2 key(s) deleted")).ToBeVisibleAsync();
         await Expect(keyValues.BulkActions).ToBeHiddenAsync();
         await Expect(keyValues.EmptyState(EmptyActive)).ToBeVisibleAsync();
 
+        await Step(6, "Click \"Deleted\", check \"Select all\"");
         await keyValues.DeletedButton.ClickAsync();
         await App.ExpectQueryAsync("state", "Deleted");
         await keyValues.SelectAll.CheckAsync();
@@ -203,11 +227,13 @@ public sealed partial class KeyValueLifecycleTests : PlatformTest
         await Expect(keyValues.BulkActionButton("Restore")).ToBeVisibleAsync();
         await Expect(keyValues.BulkActionButton("Purge")).ToBeVisibleAsync();
 
+        await Step(7, "Click \"Restore\"");
         await keyValues.BulkActionButton("Restore").ClickAsync();
         await Expect(App.Toast("2 key(s) restored")).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
         await Expect(keyValues.EmptyState(EmptyDeleted)).ToBeVisibleAsync();
 
+        await Step(8, "Click \"Active\"");
         await keyValues.ActiveButton.ClickAsync();
         await App.ExpectQueryAsync("state", null);
         await Expect(keyValues.Item(first)).ToBeVisibleAsync();
@@ -236,10 +262,12 @@ public sealed partial class KeyValueLifecycleTests : PlatformTest
         var detail = new KeyValueDetail(App, project, key);
         await detail.CloseAsync();
 
+        await Step(1, "Click \"Actions for\" the key, \"Delete\", and confirm \"Delete\"");
         await keyValues.DeleteFromRowMenuAsync(key);
         await Expect(App.ToastDescriptionOf($"'{detail.Key}' deleted")).ToHaveTextAsync(DeletedToastDescription);
         await Expect(keyValues.EmptyState(EmptyActive)).ToBeVisibleAsync();
 
+        await Step(2, "Click \"New key\", fill the same key and a new value, click \"Create\"");
         await keyValues.CreateAsync(key, second);
         await Expect(detail.Region).ToBeVisibleAsync();
         await Expect(detail.LevelBadge).ToHaveTextAsync("Public");
@@ -248,6 +276,7 @@ public sealed partial class KeyValueLifecycleTests : PlatformTest
         await Expect(detail.Value).ToHaveValueAsync(second);
         await Expect(detail.Value).ToBeEnabledAsync();
 
+        await Step(3, "Click \"Versions\"");
         await detail.OpenVersionsAsync();
         var versions = detail.Versions;
         await Expect(versions.VersionCells).ToHaveTextAsync(["v2(current)", "v1"]);
@@ -256,13 +285,16 @@ public sealed partial class KeyValueLifecycleTests : PlatformTest
         await Expect(versions.Cell(1, "Level")).ToHaveTextAsync("Public");
         await Expect(versions.Cell(1, "Expires")).ToHaveTextAsync(Digit());
 
+        await Step(4, "Click \"View\" on v1");
         await versions.ViewButton(1).ClickAsync();
         await Expect(versions.VersionCard(1)).ToBeVisibleAsync();
         await Expect(versions.VersionValue(1)).ToHaveTextAsync(first);
 
+        await Step(5, "Close the detail");
         await detail.CloseAsync();
         await Expect(keyValues.ItemCell(key, "Version")).ToHaveTextAsync("v2");
 
+        await Step(6, "Click \"Deleted\"");
         await keyValues.DeletedButton.ClickAsync();
         await Expect(keyValues.EmptyState(EmptyDeleted)).ToBeVisibleAsync();
         await Expect(Page.GetByText(EmptyDeletedDescription, new() { Exact = true })).ToBeVisibleAsync();

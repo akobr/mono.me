@@ -10,8 +10,9 @@ namespace _42.Testing.UI.Automation.Reporting.Testiny;
 // when there: IHttpClientFactory (the named client "Testiny"; else an own HttpClient that the reporter disposes),
 // IFileSystem for the artifacts, ILoggerFactory, and the run's IConfiguration, whose Reporting:UnmappedTests turns the
 // check of the linked ids on when it is not Ignore. It also reads the steps of the project's cases for recordings
-// (CreateStepSource), from the same section, whether or not the run is reported.
-public sealed class TestinyReporterProvider : ITestRunReporterProvider, ITestCaseStepSourceProvider
+// (CreateStepSource) and publishes recordings to the cases (CreateRecordingPublisher), from the same section, whether or
+// not the run is reported.
+public sealed class TestinyReporterProvider : ITestRunReporterProvider, ITestCaseStepSourceProvider, ITestRecordingPublisherProvider
 {
     public const string HttpClientName = "Testiny";
 
@@ -66,19 +67,32 @@ public sealed class TestinyReporterProvider : ITestRunReporterProvider, ITestCas
         ArgumentNullException.ThrowIfNull(services);
 
         var options = BindOptions(section);
-        HttpClient httpClient;
+        return new TestinyStepSource(new TestinyClient(SessionClient(services), options), options.ProjectId);
+    }
+
+    // Publishes recordings as attachments of the cases of Reporting:Testiny:ProjectId; throws InvalidOperationException
+    // with every validation error of the section, as Create does.
+    public ITestRecordingPublisher CreateRecordingPublisher(IServiceProvider services, IConfiguration section)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        var options = BindOptions(section);
+        var fileSystem = services.GetService(typeof(System.IO.Abstractions.IFileSystem)) as System.IO.Abstractions.IFileSystem;
+        return new TestinyRecordingPublisher(new TestinyClient(SessionClient(services), options), options, fileSystem);
+    }
+
+    // The named client of IHttpClientFactory, or an own one that lives as long as the session (the step source and the
+    // publisher make a few requests per test, so they do not share the reporter's client).
+    private static HttpClient SessionClient(IServiceProvider services)
+    {
         if (services.GetService(typeof(IHttpClientFactory)) is IHttpClientFactory factory)
         {
-            httpClient = factory.CreateClient(HttpClientName);
-            httpClient.Timeout = Timeout.InfiniteTimeSpan;
-        }
-        else
-        {
-            // Lives as long as the session; a few reads of cases, so it is not shared with the reporter's client.
-            httpClient = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan };
+            var shared = factory.CreateClient(HttpClientName);
+            shared.Timeout = Timeout.InfiniteTimeSpan;
+            return shared;
         }
 
-        return new TestinyStepSource(new TestinyClient(httpClient, options), options.ProjectId);
+        return new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
     // Reporting:UnmappedTests (the parent of the section) Warn or Fail; Ignore, the default, saves the request.

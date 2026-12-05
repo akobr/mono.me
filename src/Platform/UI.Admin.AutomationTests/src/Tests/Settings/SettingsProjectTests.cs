@@ -29,17 +29,20 @@ public sealed partial class SettingsProjectTests : PlatformTest
     public async Task Settings_OpenAsAdministrator_ShowsEverySection()
     {
         var settings = new ProjectSettingsPage(App, Routes);
+        await Step(1, "Open the project's Settings");
         await settings.OpenAsync();
 
         await Expect(settings.ProjectValue("Access point")).ToHaveTextAsync($"{Routes.Organization}.{Routes.Project}");
         await Expect(settings.ProjectValue("Your role")).ToHaveTextAsync(AdministratorRole());
         await Expect(settings.ProjectValue("Members")).ToHaveTextAsync(MemberCount());
 
+        await Step(2, "Look at the cards");
         foreach (var heading in new[] { "Annotations", "Dates", "Annotation types", "Machine authentication", "Certificate authority", "Secrets" })
         {
             await Expect(settings.CardHeading(heading)).ToBeVisibleAsync();
         }
 
+        await Step(3, "Look at the administrator controls");
         await Expect(settings.Description).ToBeVisibleAsync();
         await Expect(settings.SaveDescriptionButton).ToBeDisabledAsync();
 
@@ -55,6 +58,7 @@ public sealed partial class SettingsProjectTests : PlatformTest
         await Expect(settings.SaveMachinePolicyButton).ToBeVisibleAsync();
         await Expect(settings.DownloadCaButton).ToBeVisibleAsync();
 
+        await Step(4, "Look at the Secrets section");
         foreach (var heading in new[] { "Allowed levels", "Key-encryption keys", "Bring your own key", "Recipients (HYOK)" })
         {
             await Expect(settings.CardHeading(heading, 3)).ToBeVisibleAsync();
@@ -77,13 +81,17 @@ public sealed partial class SettingsProjectTests : PlatformTest
     {
         var project = await CreateDisposableProjectAsync();
         var settings = new ProjectSettingsPage(App, project);
+        await Step(1, "Open the new project's Settings");
         await settings.OpenAsync();
         await Expect(settings.Description).ToHaveValueAsync(string.Empty);
         await Expect(settings.SaveDescriptionButton).ToBeDisabledAsync();
 
+        await Step(2, "Fill \"Description\" with 501 characters");
         await settings.Description.FillAsync(PlatformData.Text(501));
         await Expect(settings.DescriptionError).ToBeVisibleAsync();
         await Expect(settings.SaveDescriptionButton).ToBeDisabledAsync();
+
+        await Step(3, "Fill a description of 500 characters and click \"Save description\"");
 
         // Ends with " (at-<runId>)".
         var description = PlatformData.Text(500);
@@ -93,16 +101,20 @@ public sealed partial class SettingsProjectTests : PlatformTest
         await Expect(App.Toast("Description saved")).ToBeVisibleAsync();
         await Expect(settings.SaveDescriptionButton).ToBeDisabledAsync();
 
+        await Step(4, "Reload Settings");
         await settings.OpenAsync();
         await Expect(settings.Description).ToHaveValueAsync(description);
         await Expect(settings.SaveDescriptionButton).ToBeDisabledAsync();
 
+        await Step(5, "Open the organization overview");
         var overview = new OrganizationOverview(App, project);
         await overview.OpenAsync();
 
         // The card clamps the text to two lines by CSS only, so its text is the whole description.
         await Expect(overview.ProjectCardDescription(project.Project)).ToHaveTextAsync(description);
         await Expect(overview.ProjectCardDescription(project.Project)).ToHaveAttributeAsync("title", description);
+
+        await Step(6, "Clear \"Description\" on Settings, click \"Save description\" and reload");
 
         // A page load in between, so the toast of the first save is gone.
         await settings.OpenAsync();
@@ -127,6 +139,7 @@ public sealed partial class SettingsProjectTests : PlatformTest
     public async Task Settings_OpenAsReader_ShowsEverythingReadOnly()
     {
         var settings = new ProjectSettingsPage(App, Routes);
+        await Step(1, "Open the project's Settings");
         await settings.OpenAsync();
 
         await Expect(settings.ProjectValue("Your role")).ToHaveTextAsync("Reader");
@@ -135,13 +148,16 @@ public sealed partial class SettingsProjectTests : PlatformTest
         await Expect(settings.Description).ToHaveCountAsync(0);
         await Expect(settings.SaveDescriptionButton).ToHaveCountAsync(0);
 
+        await Step(2, "Look at the Annotations, Dates and Annotation types cards");
         await ExpectProjectSettingsReadOnlyAsync(settings);
 
+        await Step(3, "Look at Machine authentication and Certificate authority");
         await Expect(settings.MachinePolicyAdministratorBadge).ToBeVisibleAsync();
         await Expect(settings.MachinePolicyAdministratorsOnly).ToBeVisibleAsync();
         await Expect(settings.SaveMachinePolicyButton).ToHaveCountAsync(0);
         await Expect(settings.DownloadCaButton).ToBeVisibleAsync();
 
+        await Step(4, "Open Settings#secrets");
         await settings.OpenAsync("secrets");
         await Expect(settings.SecretsSection).ToBeInViewportAsync();
         await Expect(settings.SecretsSection).ToBeFocusedAsync();
@@ -150,6 +166,7 @@ public sealed partial class SettingsProjectTests : PlatformTest
         await Expect(settings.DefaultSecretLevel).ToBeDisabledAsync();
         await Expect(settings.CustomerKeyUri).ToBeDisabledAsync();
 
+        await Step(5, "Look for the administrator actions of the Secrets section");
         foreach (var action in new[] { "Save secrets policy", "Rotate now", "Save key", "Verify", "Add recipient" })
         {
             await Expect(settings.SecretsButton(action)).ToHaveCountAsync(0);
@@ -167,6 +184,7 @@ public sealed partial class SettingsProjectTests : PlatformTest
     public async Task Settings_OpenAsContributor_ShowsProjectSettingsReadOnly()
     {
         var settings = new ProjectSettingsPage(App, Routes);
+        await Step(1, "Open the project's Settings");
         await settings.OpenAsync();
 
         await Expect(settings.ProjectValue("Your role")).ToHaveTextAsync("Contributor");
@@ -174,8 +192,11 @@ public sealed partial class SettingsProjectTests : PlatformTest
         await Expect(settings.ProjectValue("Description")).ToHaveTextAsync(NotBlank());
         await Expect(settings.SaveDescriptionButton).ToHaveCountAsync(0);
 
+        await Step(2, "Look at the Annotations, Dates and Annotation types cards");
+        await Step(3, "Look for the actions of the project settings");
         await ExpectProjectSettingsReadOnlyAsync(settings);
 
+        await Step(4, "Look at Machine authentication and the Secrets section");
         await Expect(settings.MachinePolicyAdministratorBadge).ToBeVisibleAsync();
         await Expect(settings.MachinePolicyAdministratorsOnly).ToBeVisibleAsync();
         await Expect(settings.AllowLevel("Standard")).ToBeDisabledAsync();

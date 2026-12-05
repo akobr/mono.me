@@ -26,6 +26,8 @@ public sealed partial class KeyValueVersionTests : PlatformTest
         await InstallRequestRecorderAsync();
 
         var keyValues = new KeyValuesPage(App, Routes);
+
+        await Step(1, "Open the values store, create a key with the content type \"JSON\"");
         await keyValues.OpenAsync();
         await keyValues.CreateWithContentTypeAsync(key, disabled, "JSON");
 
@@ -34,12 +36,16 @@ public sealed partial class KeyValueVersionTests : PlatformTest
         await detail.JsonEditor.ExpectTextAsync(disabled);
         await Expect(detail.Value).ToHaveCountAsync(0);
 
+        await Step(2, "Replace the editor's text");
         await detail.JsonEditor.ReplaceAsync(enabled);
         await Expect(detail.UnsavedChanges).ToBeVisibleAsync();
+
+        await Step(3, "Press Ctrl+S in the editor");
         await detail.JsonEditor.PressSaveAsync();
         await Expect(App.Toast("Saved as version 2")).ToBeVisibleAsync();
         await ExpectVersionListRequestsAsync(detail.Key, 0);
 
+        await Step(4, "Click \"Versions\"");
         await detail.OpenVersionsAsync();
         var versions = detail.Versions;
         await Expect(versions.Table).ToBeVisibleAsync();
@@ -50,19 +56,23 @@ public sealed partial class KeyValueVersionTests : PlatformTest
         await Expect(versions.Cell(1, "Version")).ToHaveTextAsync("v1");
         await Expect(versions.Cell(1, "Expires")).ToHaveTextAsync(Digit());
 
+        await Step(5, "Click \"View\" on v1");
         await versions.ViewButton(1).ClickAsync();
         await Expect(versions.VersionValue(1)).ToHaveTextAsync(disabled);
 
+        await Step(6, "Click \"Compare\" on v2");
         await versions.CompareButton(2).ClickAsync();
         await Expect(versions.VersionCard(1)).ToBeHiddenAsync();
         await Expect(versions.CompareCard(1, 2)).ToBeVisibleAsync();
         await Expect(versions.DiffLine(1, 2, '−', disabled)).ToBeVisibleAsync();
         await Expect(versions.DiffLine(1, 2, '+', enabled)).ToBeVisibleAsync();
 
+        await Step(7, "Click \"Compare\" on v1");
         await versions.CompareButton(1).ClickAsync();
         await Expect(versions.CompareCard(0, 1)).ToBeVisibleAsync();
         await Expect(versions.DiffLine(0, 1, '+', disabled)).ToBeVisibleAsync();
 
+        await Step(8, "Click \"Close the comparison\", then \"Value\"");
         await versions.CloseComparisonButton.ClickAsync();
         await Expect(versions.CompareCard(0, 1)).ToBeHiddenAsync();
         await detail.OpenValueAsync();
@@ -88,6 +98,7 @@ public sealed partial class KeyValueVersionTests : PlatformTest
         var detail = new KeyValueDetail(App, Routes, key);
         await detail.SetNewValueAsync(second, 2);
 
+        await Step(1, "Click \"Versions\"");
         await detail.OpenVersionsAsync();
         var versions = detail.Versions;
         await Expect(versions.Cell(2, "Version")).ToHaveTextAsync("v2(current)");
@@ -102,17 +113,21 @@ public sealed partial class KeyValueVersionTests : PlatformTest
         await Expect(detail.Containing(first)).ToHaveCountAsync(0);
         await Expect(detail.Containing(second)).ToHaveCountAsync(0);
 
+        await Step(2, "Click \"Reveal\" on v1");
         await versions.RevealButton(1).ClickAsync();
         await Expect(versions.VersionValue(1)).ToHaveTextAsync(first);
 
+        await Step(3, "Click \"Close the version\"");
         await versions.CloseVersionButton.ClickAsync();
         await Expect(versions.VersionCard(1)).ToBeHiddenAsync();
 
+        await Step(4, "Click \"Compare\" on v2");
         await versions.CompareButton(2).ClickAsync();
         await Expect(versions.CompareCard(1, 2)).ToBeVisibleAsync();
         await Expect(versions.DiffLine(1, 2, '−', first)).ToBeVisibleAsync();
         await Expect(versions.DiffLine(1, 2, '+', second)).ToBeVisibleAsync();
 
+        await Step(5, "Click \"Close the comparison\", then \"Value\"");
         await versions.CloseComparisonButton.ClickAsync();
         await Expect(versions.CompareCard(1, 2)).ToBeHiddenAsync();
         await detail.OpenValueAsync();

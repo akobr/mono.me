@@ -28,6 +28,7 @@ public sealed class GraphNodeDetailTests : PlatformTest
 
         var graph = new GraphPage(App, Routes);
         var detail = new GraphNodeDetail(App, Routes);
+        await Step(1, "Open the execution's graph detail");
         await detail.OpenAsync(tree.Execution, ("focus", tree.Subject), ("layout", "force"));
         await Expect(detail.Identity).ToHaveTextAsync(tree.Execution);
         await Expect(detail.AnnotationTab).ToBeVisibleAsync();
@@ -43,20 +44,24 @@ public sealed class GraphNodeDetailTests : PlatformTest
             await Expect(detail.Detail.CloseButton).ToBeVisibleAsync();
         }
 
+        await Step(2, "Look at the breadcrumb \"Annotation ancestors\"");
         await Expect(detail.BreadcrumbLink($"Subject {tree.SubjectName}")).ToBeVisibleAsync();
         await Expect(detail.BreadcrumbLink($"Context {tree.ContextName}")).ToBeVisibleAsync();
         await Expect(detail.BreadcrumbCurrent).ToHaveTextAsync($"Execution {tree.ContextName}");
 
+        await Step(3, "Click \"History\"");
         await detail.HistoryTab.ClickAsync();
         await App.ExpectAtAsync(Routes.GraphNodeHistory(tree.Execution));
         await ExpectGraphQueryAsync(tree.Subject, "force");
         await Expect(detail.HistoryRegion).ToBeVisibleAsync();
 
+        await Step(4, "Click the context in the breadcrumb");
         await detail.BreadcrumbLink($"Context {tree.ContextName}").ClickAsync();
         await App.ExpectAtAsync(Routes.GraphNode(tree.Context));
         await ExpectGraphQueryAsync(tree.Subject, "force");
         await Expect(detail.Identity).ToHaveTextAsync(tree.Context);
 
+        await Step(5, "Click \"Close the detail\"");
         await detail.CloseAsync();
         await ExpectGraphQueryAsync(tree.Subject, "force");
         await Expect(detail.Panel.Root).ToHaveCountAsync(0);
@@ -75,34 +80,41 @@ public sealed class GraphNodeDetailTests : PlatformTest
         var tree = await CreateGraphTreeAsync();
 
         var detail = new GraphNodeDetail(App, Routes);
+        await Step(1, "Open the execution's graph detail");
         await detail.OpenAsync(tree.Execution);
         await Expect(detail.Identity).ToHaveTextAsync(tree.Execution);
 
+        await Step(2, "Click \"Lineage\"");
         await detail.OpenLineageAsync();
         foreach (var ancestor in tree.Ancestors)
         {
             await Expect(detail.LineageLink(ancestor)).ToBeVisibleAsync();
         }
 
+        await Step(3, "Click the subject link");
         await detail.LineageLink(tree.Subject).ClickAsync();
         await App.ExpectAtAsync(Routes.GraphNode(tree.Subject));
         await Expect(detail.Identity).ToHaveTextAsync(tree.Subject);
 
+        await Step(4, "Click \"More actions\"");
         await detail.Detail.MoreActionsButton.ClickAsync();
         foreach (var item in new[] { "Show in list", "Copy link", "Copy key", "Delete" })
         {
             await Expect(detail.Detail.MenuItem(item)).ToBeVisibleAsync();
         }
 
+        await Step(5, "Choose \"Show in list\"");
         await detail.Detail.MenuItem("Show in list").ClickAsync();
         await App.ExpectAtAsync(Routes.Annotation(tree.Subject));
         await Expect(detail.Identity).ToHaveTextAsync(tree.Subject);
 
+        await Step(6, "Click \"More actions\" and choose \"Show in graph\"");
         await new AnnotationDetail(App, Routes).MoreActionsAsync("Show in graph");
         await App.ExpectAtAsync(Routes.GraphNode(tree.Subject));
         await App.ExpectQueryAsync("focus", tree.Subject);
         await Expect(detail.Identity).ToHaveTextAsync(tree.Subject);
 
+        await Step(7, "Click \"Close the detail\"");
         await detail.CloseAsync();
         await App.ExpectQueryAsync("focus", tree.Subject);
         await new GraphPage(App, Routes).ExpectFocusSummaryAsync(5, tree.Subject);
@@ -124,16 +136,19 @@ public sealed class GraphNodeDetailTests : PlatformTest
         var graph = new GraphPage(App, Routes);
         var legend = graph.Legend;
         var detail = new GraphNodeDetail(App, Routes);
+        await Step(1, "Open the context's graph detail");
         await detail.OpenAsync(context, ("focus", subject));
         await Expect(detail.Identity).ToHaveTextAsync(context);
         await graph.WaitForCatalogAsync();
 
+        await Step(2, "Click \"More actions\" and choose \"Delete\"");
         var deleteDialog = detail.Detail.DeleteDialog(context);
         await detail.Detail.MoreActionsAsync("Delete");
         await deleteDialog.ExpectOpenAsync();
         await Expect(deleteDialog.CancelButton).ToBeVisibleAsync();
         await Expect(deleteDialog.Button("Delete")).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Delete\" in the dialog");
         await deleteDialog.ConfirmAsync("Delete");
         await Expect(App.Toast($"{context} deleted")).ToBeVisibleAsync();
         await Expect(App.ToastAction($"{context} deleted", "Undo")).ToBeVisibleAsync();
@@ -141,16 +156,19 @@ public sealed class GraphNodeDetailTests : PlatformTest
         await App.ExpectQueryAsync("focus", subject);
         await graph.ExpectFocusSummaryAsync(1, subject);
 
+        await Step(4, "Look at the legend");
         await legend.OpenAsync();
         await Expect(legend.Count(PlatformData.Context)).ToHaveTextAsync("0");
         await Expect(legend.Count(PlatformData.Subject)).ToHaveTextAsync("1");
         await legend.CloseAsync(withEscape: false);
 
+        await Step(5, "Click \"Undo\" in the toast");
         await App.ToastAction($"{context} deleted", "Undo").ClickAsync();
         await App.ExpectAtAsync(Routes.GraphNode(context));
         await App.ExpectQueryAsync("focus", subject);
         await Expect(detail.Identity).ToHaveTextAsync(context);
 
+        await Step(6, "Click \"Close the detail\"");
         await detail.CloseAsync();
         await App.ExpectQueryAsync("focus", subject);
         await graph.ExpectFocusSummaryAsync(2, subject);
@@ -171,27 +189,33 @@ public sealed class GraphNodeDetailTests : PlatformTest
         var missing = PlatformData.AnnotationKey(PlatformData.Subject);
 
         var detail = new GraphNodeDetail(App, Routes);
+        await Step(1, "Open the graph detail of a missing key");
         await detail.OpenAsync(missing);
         await Expect(detail.Detail.NotFound).ToBeVisibleAsync();
         await Expect(detail.NotFoundDescription(missing)).ToBeVisibleAsync();
 
+        await Step(2, "Open the old configuration tab with a layout");
         await App.GotoAsync(AppRoutes.WithQuery(Routes.OldGraphTab(missing, "configuration"), ("layout", "force")));
         await App.ExpectAtAsync(Routes.Configuration(missing));
         await App.ExpectQueryAsync("layout", null);
 
+        await Step(3, "Open the old configuration tab of the effective configuration");
         await App.GotoAsync(AppRoutes.WithQuery(Routes.OldGraphTab(missing, "configuration"), ("cfg", "effective"), ("q", "type:sbt")));
         await App.ExpectAtAsync(Routes.ConfigurationTab(missing, "effective"));
         await App.ExpectQueryAsync("q", "type:sbt");
         await App.ExpectQueryAsync("cfg", null);
 
+        await Step(4, "Open the old configuration tab of the resolved configuration");
         await App.GotoAsync(AppRoutes.WithQuery(Routes.OldGraphTab(missing, "configuration"), ("cfg", "resolved")));
         await App.ExpectAtAsync(Routes.ConfigurationTab(missing, "resolved"));
         await App.ExpectQueryAsync("cfg", null);
 
+        await Step(5, "Open the old schema tab");
         await App.GotoAsync(AppRoutes.WithQuery(Routes.OldGraphTab(missing, "schema"), ("q", "type:sbt")));
         await App.ExpectAtAsync(Routes.ConfigurationTab(missing, "schema"));
         await App.ExpectQueryAsync("q", "type:sbt");
 
+        await Step(6, "Open the old versions tab");
         await App.GotoAsync(AppRoutes.WithQuery(Routes.OldGraphTab(missing, "versions"), ("v", "2"), ("from", "1")));
         await App.ExpectAtAsync(Routes.ConfigurationTab(missing, "versions"));
         await App.ExpectQueryAsync("v", "2");

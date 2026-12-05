@@ -30,26 +30,33 @@ public sealed partial class KeyValueDetailTests : PlatformTest
         await keyValues.CreateAsync(key, first);
 
         var detail = new KeyValueDetail(App, Routes, key);
+
+        await Step(1, "Look at the save row of the \"Value\" tab");
         await Expect(detail.SaveButton).ToBeDisabledAsync();
         await Expect(detail.UnsavedChanges).ToBeHiddenAsync();
 
+        await Step(2, "Change \"Value\"");
         await detail.Value.FillAsync(second);
         await Expect(detail.UnsavedChanges).ToBeVisibleAsync();
         await Expect(detail.SaveButton).ToBeEnabledAsync();
 
+        await Step(3, "Click \"Save\"");
         await detail.SaveAsync(2);
         await Expect(detail.UnsavedChanges).ToBeHiddenAsync();
         await Expect(detail.SaveButton).ToBeDisabledAsync();
         await Expect(detail.Version).ToHaveTextAsync("v2");
 
+        await Step(4, "Change the value and press Ctrl+S");
         await detail.Value.FillAsync(third);
         await detail.SaveWithKeyboardAsync(detail.Value, 3);
         await Expect(detail.Version).ToHaveTextAsync("v3");
 
+        await Step(5, "Reload the page");
         await detail.OpenAsync();
         await Expect(detail.Value).ToHaveValueAsync(third);
         await Expect(detail.Version).ToHaveTextAsync("v3");
 
+        await Step(6, "Click \"Versions\"");
         await detail.OpenVersionsAsync();
         await Expect(detail.Versions.VersionCells).ToHaveTextAsync(["v3(current)", "v2", "v1"]);
         await Expect(detail.Versions.Cell(3, "Expires")).ToHaveTextAsync("—");
@@ -76,26 +83,34 @@ public sealed partial class KeyValueDetailTests : PlatformTest
 
         var detail = new KeyValueDetail(App, Routes, key);
         var author = await App.SignedInNameAsync();
+
+        await Step(1, "Look at the metadata");
         await Expect(detail.LevelBadge).ToHaveTextAsync("Public");
         await Expect(detail.Version).ToHaveTextAsync("v1");
         await Expect(detail.Author).ToHaveTextAsync(author);
         await Expect(detail.Created).ToHaveTextAsync(new Regex($@"^\s*{Regex.Escape(author)},\s+\S"));
         await Expect(detail.ContentType).ToHaveTextAsync("text/plain");
 
+        await Step(2, "Look at the binding");
         await Expect(detail.BindingSource).ToHaveTextAsync("default source");
         await Expect(detail.Binding).ToHaveTextAsync($"@{detail.Key}");
 
+        await Step(3, "Pick \"public only\" in \"Binding source\"");
         await detail.PickBindingSourceAsync("public only");
         await Expect(detail.Binding).ToHaveTextAsync($"@public({detail.Key})");
+
+        await Step(4, "Click the binding's \"Copy to clipboard\"");
         await detail.BindingCopyButton.ClickAsync();
         await WaitForCopiedTextAsync($"@public({detail.Key})");
         await Expect(App.Toast("The clipboard contains a secret")).ToBeHiddenAsync();
 
+        await Step(5, "Pick \"secret only\", then \"default source\"");
         await detail.PickBindingSourceAsync("secret only");
         await Expect(detail.Binding).ToHaveTextAsync($"@secret({detail.Key})");
         await detail.PickBindingSourceAsync("default source");
         await Expect(detail.Binding).ToHaveTextAsync($"@{detail.Key}");
 
+        await Step(6, "Click \"Copy to clipboard\" next to the key's heading");
         await detail.KeyCopyButton.ClickAsync();
         await WaitForCopiedTextAsync(detail.Key);
     }
@@ -117,27 +132,34 @@ public sealed partial class KeyValueDetailTests : PlatformTest
         await keyValues.CreateAsync(key, saved);
 
         var detail = new KeyValueDetail(App, Routes, key);
+
+        await Step(1, "Change \"Value\" without saving");
         await detail.Value.FillAsync(draft);
         await Expect(detail.UnsavedChanges).ToBeVisibleAsync();
         await Expect(App.Page).ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
 
         var discard = new DiscardChangesDialog(App);
+
+        await Step(2, "Click \"Versions\"");
         await detail.VersionsTab.ClickAsync();
         await discard.ExpectOpenAsync();
         await Expect(discard.Description).ToHaveTextAsync(DiscardChangesDialog.DescriptionText);
         await Expect(discard.KeepEditingButton).ToBeVisibleAsync();
         await Expect(discard.DiscardButton).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Keep editing\"");
         await discard.KeepEditingAsync();
         await App.ExpectAtAsync(Routes.KeyValue(key));
         await Expect(detail.Value).ToHaveValueAsync(draft);
         await Expect(detail.UnsavedChanges).ToBeVisibleAsync();
 
+        await Step(4, "Click \"Versions\", then \"Discard\"");
         await detail.VersionsTab.ClickAsync();
         await discard.DiscardAsync();
         await App.ExpectAtAsync(Routes.KeyValueVersions(key));
         await Expect(App.Page).Not.ToHaveTitleAsync(DiscardChangesDialog.DirtyTitle());
 
+        await Step(5, "Click \"Value\"");
         await detail.OpenValueAsync();
         await Expect(detail.Value).ToHaveValueAsync(saved);
         await Expect(detail.UnsavedChanges).ToBeHiddenAsync();
@@ -165,13 +187,17 @@ public sealed partial class KeyValueDetailTests : PlatformTest
 
         var detail = new KeyValueDetail(App, Routes, key);
         var author = await App.SignedInNameAsync();
+
+        await Step(1, "Change \"Value\" without saving");
         await detail.Value.FillAsync(draft);
         await Expect(detail.UnsavedChanges).ToBeVisibleAsync();
 
+        await Step(2, "Let another writer save a new value");
         await WriteConcurrentlyAsync(detail.Key, theirs, 2);
         await Expect(detail.Value).ToHaveValueAsync(draft);
         await Expect(detail.Version).ToHaveTextAsync("v1");
 
+        await Step(3, "Click \"Save\"");
         await detail.SaveButton.ClickAsync();
         await Expect(detail.ConflictAlert).ToBeVisibleAsync();
         await Expect(detail.ConflictDescription).ToHaveTextAsync($"It is at version 2 now ({author}). Reload to see it, or overwrite with your value.");
@@ -179,24 +205,29 @@ public sealed partial class KeyValueDetailTests : PlatformTest
         await Expect(detail.OverwriteButton).ToBeVisibleAsync();
         await Expect(App.Toast(SavedToast())).ToBeHiddenAsync();
 
+        await Step(4, "Click \"Reload\"");
         await detail.ReloadButton.ClickAsync();
         await Expect(detail.Value).ToHaveValueAsync(theirs);
         await Expect(detail.ConflictAlert).ToBeHiddenAsync();
         await Expect(detail.SaveButton).ToBeDisabledAsync();
 
+        await Step(5, "Change \"Value\" while another writer saves a new value");
         await detail.Value.FillAsync(draft);
         await WriteConcurrentlyAsync(detail.Key, theirsAgain, 3);
         await Expect(detail.Value).ToHaveValueAsync(draft);
 
+        await Step(6, "Click \"Save\"");
         await detail.SaveButton.ClickAsync();
         await Expect(detail.ConflictDescription).ToContainTextAsync("It is at version 3 now");
 
+        await Step(7, "Click \"Overwrite\"");
         await detail.OverwriteButton.ClickAsync();
         await Expect(App.Toast("Saved as version 4")).ToBeVisibleAsync();
         await Expect(detail.ConflictAlert).ToBeHiddenAsync();
         await Expect(detail.Value).ToHaveValueAsync(draft);
         await Expect(detail.Version).ToHaveTextAsync("v4");
 
+        await Step(8, "Click \"Versions\"");
         await detail.OpenVersionsAsync();
         await Expect(detail.Versions.VersionCells).ToHaveTextAsync(["v4(current)", "v3", "v2", "v1"]);
     }

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using _42.Testing.UI.Automation.Runtime.Artifacts;
@@ -652,7 +653,13 @@ public sealed partial class TestScope : IAsyncDisposable
 
         if (recorder?.VideoPath is { } videoPath)
         {
-            await TryAsync("the timeline of the recording", () => WriteTimelineAsync(tracePath, videoPath, outcome));
+            var timelineWritten = false;
+            await TryAsync("the timeline of the recording", async () => timelineWritten = await WriteTimelineAsync(tracePath, videoPath, outcome));
+            if (timelineWritten && outcome == TestOutcome.Passed && Session.RecordingPublishers.Count > 0)
+            {
+                await TryAsync("publishing the recording", PublishRecordingAsync);
+            }
+
             if (tracePath is { } readTrace && !keepsTrace)
             {
                 await TryAsync("removing the trace of the recording", () =>
@@ -717,42 +724,66 @@ public sealed partial class TestScope : IAsyncDisposable
         return report with { Failure = failure with { Message = $"{last.Label}: {failure.Message}" } };
     }
 
-    // timeline.json, recording.vtt, chapters.vtt and recording.srt from the trace of the recording.
-    private async Task WriteTimelineAsync(string? tracePath, string videoPath, TestOutcome outcome)
+    // The video, captions, chapters, SRT and timeline of the recording to every publisher; the cases each published go
+    // to recordings.jsonl. A publisher that fails is logged and leaves the others.
+    private async Task PublishRecordingAsync()
+    {
+        var files = Artifacts.Artifacts
+            .Where(artifact => artifact.Name == RecordingFileName || artifact.Kind is ArtifactKind.Subtitles or ArtifactKind.Timeline)
+            .ToList();
+        var submission = new RecordingSubmission(Test, Session.Settings.Recording.Commit ?? "local", StartedAt, files);
+        foreach (var publisher in Session.RecordingPublishers)
+        {
+            await TryAsync($"publishing the recording to {publisher.System}", async () =>
+            {
+                var publications = await publisher.PublishAsync(submission, CancellationToken.None);
+                Session.LogPublications(Test, publications);
+            });
+        }
+    }
+
+    // timeline.json, recording.vtt, chapters.vtt and recording.srt from the trace of the recording; false when there is
+    // nothing to build them from.
+    private async Task<bool> WriteTimelineAsync(string? tracePath, string videoPath, TestOutcome outcome)
     {
         if (tracePath is null || !Session.FileSystem.File.Exists(tracePath))
         {
             Session.Logger.LogWarning("{Test}: the recording has no trace, so it gets no timeline or captions.", Test.DisplayName);
-            return;
+            return false;
         }
 
         var log = await TraceReader.ReadAsync(Session.FileSystem, tracePath);
         var settings = Session.Settings.Recording;
-        var input = new TimelineInput(Test, TimelineRunOf(), Session.FileSystem.Path.GetFileName(videoPath), new TimelineSize(settings.Width, settings.Height), Steps, outcome);
+        var sourceHash = Session.RecordingSelection?.Find(Test, Session.ContextOptions.IsMobile)?.SourceHash;
+        var input = new TimelineInput(Test, TimelineRunOf(), Session.FileSystem.Path.GetFileName(videoPath), new TimelineSize(settings.Width, settings.Height), Steps, outcome, sourceHash);
         if (TimelineBuilder.Build(log, input, Redact) is not { } timeline)
         {
             Session.Logger.LogWarning("{Test}: the trace of the recording has no screencast start, so it gets no timeline or captions.", Test.DisplayName);
-            return;
+            return false;
         }
 
         await Artifacts.WriteTextAsync("timeline.json", JsonSerializer.Serialize(timeline, TimelineJsonContext.Default.RecordingTimeline), ArtifactKind.Timeline);
         await Artifacts.WriteTextAsync("recording.vtt", CaptionWriter.Captions(timeline, settings.MinCaptionMs), ArtifactKind.Subtitles);
         await Artifacts.WriteTextAsync("chapters.vtt", CaptionWriter.Chapters(timeline), ArtifactKind.Subtitles);
         await Artifacts.WriteTextAsync("recording.srt", CaptionWriter.Srt(timeline, settings.MinCaptionMs), ArtifactKind.Subtitles);
+        return true;
     }
 
     private TimelineRun TimelineRunOf()
     {
         var run = Session.Run.Properties;
         var viewport = Session.ContextOptions.Viewport;
+        var recording = Session.Settings.Recording;
         return new TimelineRun(
             Session.RunId,
-            run.GetValueOrDefault(TestRunProperties.Sha),
-            run.GetValueOrDefault(TestRunProperties.Branch),
+            recording.Commit ?? run.GetValueOrDefault(TestRunProperties.Sha),
+            recording.Branch ?? run.GetValueOrDefault(TestRunProperties.Branch),
+            recording.PullRequest,
             run.GetValueOrDefault(TestRunProperties.Target),
             run.GetValueOrDefault(TestRunProperties.Profile),
             run.GetValueOrDefault(TestRunProperties.Engine),
             Session.ContextOptions.Device,
+            RuntimeInformation.OSDescription,
             viewport is null ? null : new TimelineSize(viewport.Width, viewport.Height),
             StartedAt,
             Attempt);

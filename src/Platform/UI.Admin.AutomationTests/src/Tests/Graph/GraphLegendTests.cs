@@ -25,11 +25,13 @@ public sealed class GraphLegendTests : PlatformTest
 
         var graph = new GraphPage(App, Routes);
         var legend = graph.Legend;
+        await Step(1, "Open the graph focused on the subject");
         await graph.OpenAsync(("focus", tree.Subject));
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
         await legend.OpenAsync();
         await Expect(legend.PressedChips).ToHaveCountAsync(7);
 
+        await Step(2, "Click \"Hide executions\"");
         await legend.ChipTitled("Hide executions").ClickAsync();
         await legend.ExpectShownAsync(PlatformData.Execution, "Executions", shown: false);
         await Expect(legend.Count(PlatformData.Execution)).ToHaveTextAsync("1");
@@ -38,6 +40,7 @@ public sealed class GraphLegendTests : PlatformTest
         await graph.ExpectFocusSummaryAsync(4, tree.Subject);
         await ExpectTypesButtonOnPhoneAsync(legend, 6);
 
+        await Step(3, "Click \"Reload the catalog\"");
         await graph.ReloadCatalogAsync();
         await legend.OpenAsync();
         await legend.ExpectShownAsync(PlatformData.Execution, "Executions", shown: false);
@@ -45,12 +48,15 @@ public sealed class GraphLegendTests : PlatformTest
         await ExpectTypesButtonOnPhoneAsync(legend, 6);
         await graph.ExpectFocusSummaryAsync(4, tree.Subject);
 
+        await Step(4, "Click every chip that is still pressed");
         await legend.HideAllAsync();
         await legend.CloseAsync();
         await Expect(graph.AllHiddenState).ToBeVisibleAsync();
         await Expect(graph.AllHiddenDescription).ToBeVisibleAsync();
         await graph.ExpectFocusSummaryAsync(0, tree.Subject);
         await ExpectTypesButtonOnPhoneAsync(legend, 0);
+
+        await Step(5, "Click \"Show contexts\"");
 
         // The click would fail its actionability check if the state covered the legend (or the Types button).
         await legend.OpenAsync();
@@ -60,6 +66,7 @@ public sealed class GraphLegendTests : PlatformTest
         await Expect(graph.AllHiddenState).ToHaveCountAsync(0);
         await graph.ExpectFocusSummaryAsync(1, tree.Subject);
 
+        await Step(6, "Click \"All types\"");
         await legend.OpenAsync();
         await legend.AllTypesButton.ClickAsync();
         await Expect(legend.PressedChips).ToHaveCountAsync(7);
@@ -82,11 +89,14 @@ public sealed class GraphLegendTests : PlatformTest
 
         var graph = new GraphPage(App, Routes);
         var detail = new GraphNodeDetail(App, Routes);
+        await Step(1, "Open the subject's graph detail");
         await detail.OpenAsync(tree.Subject, ("focus", tree.Subject));
         await Expect(detail.Identity).ToHaveTextAsync(tree.Subject);
         await graph.WaitForCatalogAsync();
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);
         await graph.Legend.ExpectShownAsync(PlatformData.Subject, "Subjects", shown: true);
+
+        await Step(2, "Focus the chip \"Hide subjects\" and press Enter");
 
         // The chip stays the same element (keyed by its type), so it keeps the focus across the toggle.
         await graph.Legend.ChipTitled("Hide subjects").FocusAsync();
@@ -97,6 +107,7 @@ public sealed class GraphLegendTests : PlatformTest
         await App.ExpectQueryAsync("focus", tree.Subject);
         await Expect(detail.Identity).ToHaveTextAsync(tree.Subject);
 
+        await Step(3, "Press Enter again");
         await Page.Keyboard.PressAsync("Enter");
         await graph.Legend.ExpectShownAsync(PlatformData.Subject, "Subjects", shown: true);
         await graph.ExpectFocusSummaryAsync(5, tree.Subject);

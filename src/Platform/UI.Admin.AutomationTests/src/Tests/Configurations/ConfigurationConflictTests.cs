@@ -29,22 +29,27 @@ public sealed class ConfigurationConflictTests : PlatformTest
         await configuration.OpenAsync(key);
         await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"count": 1}""");
 
+        await Step(1, "Replace the editor text without saving");
         await configuration.Document.ReplaceAsync("""{"count": 2}""");
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
 
+        await Step(2, "Let another writer save count 7");
         await ChangeAsAnotherWriterAsync(key, new Dictionary<string, object> { ["count"] = 7 }, 3);
         await Expect(configuration.Editor).ToContainTextAsync("\"count\": 2");
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
 
+        await Step(3, "Press Ctrl/Cmd+S");
         await configuration.Document.PressSaveAsync();
         var conflict = configuration.ConflictDialog;
         await conflict.ExpectOpenAsync();
         await Expect(conflict.Description).ToBeVisibleAsync();
         await ExpectSideLabelsAsync(conflict);
 
+        await Step(4, "Click \"Overwrite\"");
         await conflict.OverwriteAsync();
         await Expect(App.Toast("Configuration saved (v4)")).ToBeVisibleAsync();
 
+        await Step(5, "Click the tab \"Effective\"");
         var effective = await configuration.OpenEffectiveAsync();
         await Expect(effective).ToContainTextAsync("\"count\": 2");
         await Expect(effective).Not.ToContainTextAsync("\"count\": 7");
@@ -64,20 +69,25 @@ public sealed class ConfigurationConflictTests : PlatformTest
         await configuration.OpenAsync(key);
         await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"count": 1}""");
 
+        await Step(1, "Replace the text, let another writer save count 7 and press Ctrl/Cmd+S");
         await configuration.Document.ReplaceAsync("""{"count": 2}""");
         await ChangeAsAnotherWriterAsync(key, new Dictionary<string, object> { ["count"] = 7 }, 3);
         await configuration.Document.PressSaveAsync();
         var conflict = configuration.ConflictDialog;
         await conflict.ExpectOpenAsync();
 
+        await Step(2, "Click \"Copy mine\"");
         await conflict.CopyMineButton.ClickAsync();
         await Expect(conflict.CopiedButton).ToBeVisibleAsync();
         await WaitForCopiedTextAsync("{\n  \"count\": 2\n}");
 
+        await Step(3, "Click \"Reload, discard mine\"");
         await conflict.ReloadAsync();
         await Expect(configuration.Editor).ToContainTextAsync("\"count\": 7");
         await Expect(configuration.ChangeCounter).ToHaveCountAsync(0);
         await Expect(configuration.SaveButton).ToBeDisabledAsync();
+
+        await Step(4, "Look at the version badge");
         await Expect(configuration.VersionBadge(3)).ToBeVisibleAsync();
     }
 
@@ -94,17 +104,21 @@ public sealed class ConfigurationConflictTests : PlatformTest
         await configuration.OpenAsync(key);
         await ConfigurationSteps.StoreVersionsAsync(App, configuration, """{"count": 1}""");
 
+        await Step(1, "Replace the editor text");
         await configuration.Document.ReplaceAsync("""{"count": 2}""");
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
 
+        await Step(2, "Let another writer add a note");
         await ChangeAsAnotherWriterAsync(key, new Dictionary<string, object> { ["note"] = "theirs" }, 3);
         await Expect(configuration.Editor).ToContainTextAsync("\"count\": 2");
         await Expect(configuration.Editor).Not.ToContainTextAsync("\"note\"");
         await Expect(configuration.Changes(1)).ToBeVisibleAsync();
 
+        await Step(3, "Press Ctrl/Cmd+S");
         await configuration.SaveAsync(4);
         await Expect(configuration.ConflictDialog.Root).ToHaveCountAsync(0);
 
+        await Step(4, "Click the tab \"Effective\"");
         var effective = await configuration.OpenEffectiveAsync();
         await Expect(effective).ToContainTextAsync("\"count\": 2");
         await Expect(effective).ToContainTextAsync("\"note\": \"theirs\"");

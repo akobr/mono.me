@@ -25,38 +25,45 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
     public async Task SecretsPolicy_TurnOffMtls_AsksFirstAndIsKept()
     {
         var project = await CreateDisposableProjectAsync();
+        await Step(1, "Open Settings#secrets");
         var settings = new ProjectSettingsPage(App, project);
         var levels = new AllowedLevelsCard(App, project);
         await settings.OpenAsync("secrets");
         await Expect(levels.MtlsSwitch).ToBeCheckedAsync();
         await Expect(levels.SaveButton).ToBeDisabledAsync();
 
+        await Step(2, "Turn the mTLS switch off and click \"Save secrets policy\"");
         await levels.MtlsSwitch.SetCheckedAsync(false);
         await levels.SaveButton.ClickAsync();
         var dialog = levels.MtlsDialog;
         await dialog.ExpectOpenAsync();
         await Expect(dialog.Description).ToHaveTextAsync(AllowedLevelsCard.MtlsDialogDescription);
 
+        await Step(3, "Click \"Cancel\"");
         await dialog.CancelAsync();
         await Expect(levels.MtlsSwitch).ToBeCheckedAsync();
         await Expect(levels.SaveButton).ToBeDisabledAsync();
         await Expect(App.ShownToasts).ToHaveCountAsync(0);
 
+        await Step(4, "Turn the switch off, click \"Save secrets policy\" and \"Turn off the mTLS rule\"");
         await levels.MtlsSwitch.SetCheckedAsync(false);
         await levels.SaveButton.ClickAsync();
         await dialog.ConfirmAsync("Turn off the mTLS rule");
         await Expect(App.Toast("Secrets policy saved")).ToBeVisibleAsync();
         await Expect(levels.SaveButton).ToBeDisabledAsync();
 
+        await Step(5, "Reload Settings#secrets");
         await OpenUntilPolicyShowsAsync(
             () => settings.ReloadAsync("secrets"),
             async () => await Expect(levels.MtlsSwitch).Not.ToBeCheckedAsync());
 
+        await Step(6, "Turn the switch on and click \"Save secrets policy\"");
         await levels.MtlsSwitch.SetCheckedAsync(true);
         await levels.SaveButton.ClickAsync();
         await Expect(App.Toast("Secrets policy saved")).ToBeVisibleAsync();
         await Expect(dialog.Root).ToHaveCountAsync(0);
 
+        await Step(7, "Reload Settings#secrets");
         await OpenUntilPolicyShowsAsync(
             () => settings.ReloadAsync("secrets"),
             async () => await Expect(levels.MtlsSwitch).ToBeCheckedAsync());
@@ -75,11 +82,13 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         var project = await CreateDisposableProjectAsync();
         var key = PlatformData.KeyValueKey();
 
+        await Step(1, "Create the secret in the Values store");
         var keyValues = new KeyValuesPage(App, project);
         await keyValues.OpenAsync();
         await keyValues.CreateSecretAsync(key, PlatformData.Slug("secret"));
         await Expect(keyValues.LevelBadge(key)).ToHaveTextAsync("Standard");
 
+        await Step(2, "Open Settings#secrets and turn \"Allow Standard\" off");
         var settings = new ProjectSettingsPage(App, project);
         var levels = new AllowedLevelsCard(App, project);
         await settings.OpenAsync("secrets");
@@ -87,11 +96,14 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         await settings.AllowLevelAsync("Standard", allowed: false);
         await Expect(levels.SaveButton).ToBeEnabledAsync();
 
+        await Step(3, "Click \"Save secrets policy\"");
         await levels.SaveButton.ClickAsync();
         await Expect(levels.InUseTitle("Standard")).ToBeVisibleAsync();
         await Expect(levels.InUseIntro).ToBeVisibleAsync();
         await Expect(levels.InUseLink(1, AppRoutes.DefaultView)).ToBeVisibleAsync();
         await Expect(App.ShownToasts).ToHaveCountAsync(0);
+
+        await Step(4, "Click \"1 in default\"");
 
         // Admin UI bug (424-152 review): key-values.vue reads ?state=All as the Deleted keys, like ?state=Deleted, so
         // the link (?level=<API level>&state=All) shows "No deleted keys" until Active is picked; once fixed, the link
@@ -112,6 +124,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
 
         await Expect(keyValues.Item(key)).ToBeVisibleAsync();
 
+        await Step(5, "Open Settings#secrets again");
         await settings.OpenAsync("secrets");
         await Expect(levels.Allow("Standard")).ToBeCheckedAsync();
         await Expect(levels.SaveButton).ToBeDisabledAsync();
@@ -131,6 +144,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         var tenantId = PlatformData.TenantId();
         var refusal = TargetMessage("Set and verify the customer key before allowing Byok.", "Set and verify the customer key before enabling the Byok level.");
 
+        await Step(1, "Open Settings#secrets");
         var settings = new ProjectSettingsPage(App, project);
         var levels = new AllowedLevelsCard(App, project);
         var byok = new ByokCard(App, project);
@@ -140,16 +154,19 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         await Expect(byok.SaveTheKeyFirst).ToBeVisibleAsync();
         await Expect(byok.SaveKeyButton).ToBeDisabledAsync();
 
+        await Step(2, "Turn \"Allow BYOK\" on and click \"Save secrets policy\"");
         await settings.AllowLevelAsync("BYOK");
         await levels.SaveButton.ClickAsync();
         await Expect(levels.ErrorText).ToHaveTextAsync(refusal);
         await Expect(App.ShownToasts).ToHaveCountAsync(0);
 
+        await Step(3, "Reload and fill \"Key URI (versionless)\" and \"Tenant id\"");
         await settings.ReloadAsync("secrets");
         await byok.KeyUri.FillAsync(keyUri);
         await byok.TenantId.FillAsync(tenantId);
         await Expect(byok.SaveKeyButton).ToBeEnabledAsync();
 
+        await Step(4, "Click \"Save key\"");
         await byok.SaveKeyButton.ClickAsync();
         await Expect(App.Toast("Customer key saved; verify it next")).ToBeVisibleAsync();
         await Expect(byok.HealthBadge).ToHaveTextAsync("Unknown");
@@ -157,6 +174,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         await Expect(byok.Verification("Verified")).ToHaveTextAsync("not yet");
         await Expect(byok.VerifyButton).ToBeVisibleAsync();
 
+        await Step(5, "Reload Settings#secrets");
         await OpenUntilPolicyShowsAsync(
             () => settings.ReloadAsync("secrets"),
             async () =>
@@ -166,6 +184,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
             });
         await Expect(byok.SaveKeyButton).ToBeDisabledAsync();
 
+        await Step(6, "Turn \"Allow BYOK\" on and click \"Save secrets policy\"");
         await settings.AllowLevelAsync("BYOK");
         await levels.SaveButton.ClickAsync();
         await Expect(levels.ErrorText).ToHaveTextAsync(refusal);
@@ -190,6 +209,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         var refusal = TargetMessage("Add an enabled recipient before allowing Hyok.", "Add at least one enabled recipient before enabling client-side encryption (Hyok).");
         const string liveLastRecipient = "Client-side encryption (Hyok) is allowed and needs at least one enabled recipient; disable the level first.";
 
+        await Step(1, "Open Settings#secrets");
         var settings = new ProjectSettingsPage(App, project);
         var levels = new AllowedLevelsCard(App, project);
         var recipients = new RecipientsCard(App, project);
@@ -198,20 +218,24 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         await Expect(levels.Requirement("HYOK")).ToHaveTextAsync("Needs: At least one enabled recipient.");
         await Expect(recipients.NoRecipients).ToBeVisibleAsync();
 
+        await Step(2, "Turn \"Allow HYOK\" on and click \"Save secrets policy\"");
         await settings.AllowLevelAsync("HYOK");
         await levels.SaveButton.ClickAsync();
         await Expect(levels.ErrorText).ToHaveTextAsync(refusal);
         await Expect(App.ShownToasts).ToHaveCountAsync(0);
 
+        await Step(3, "Reload and add a recipient");
         await settings.ReloadAsync("secrets");
         await settings.AddRecipientAsync(name, id, PlatformData.RsaPublicKeyPem());
         await Expect(recipients.Cell(id, "Key")).ToHaveTextAsync("RSA 3072 bits");
         await Expect(recipients.Cell(id, "State")).ToHaveTextAsync("enabled");
 
+        await Step(4, "Turn \"Allow HYOK\" on, pick \"HYOK\" as the default and click \"Save secrets policy\"");
         await settings.AllowLevelAsync("HYOK");
         await levels.SelectDefaultSecretLevelAsync("HYOK");
         await levels.SaveAsync();
 
+        await Step(5, "Reload Settings#secrets");
         await OpenUntilPolicyShowsAsync(
             () => settings.ReloadAsync("secrets"),
             async () =>
@@ -220,12 +244,14 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
                 await Expect(levels.DefaultSecretLevel).ToHaveTextAsync("HYOK");
             });
 
+        await Step(6, "Click \"Disable\" in the recipient's row");
         await recipients.RowButton(id, "Disable").ClickAsync();
         await Expect(App.Toast("The recipient was not changed")).ToBeVisibleAsync();
         await Expect(App.ToastDescriptionOf("The recipient was not changed"))
             .ToHaveTextAsync(TargetMessage("The last enabled recipient cannot be disabled while Hyok is allowed.", liveLastRecipient));
         await Expect(recipients.Cell(id, "State")).ToHaveTextAsync("enabled");
 
+        await Step(7, "Click \"Remove\", then \"Remove\"");
         await recipients.RowButton(id, "Remove").ClickAsync();
         await recipients.RemoveDialog(name).ConfirmAsync("Remove");
         await Expect(App.Toast("The recipient was not removed")).ToBeVisibleAsync();
@@ -250,6 +276,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         var otherName = PlatformData.Title();
         var publicKey = PlatformData.RsaPublicKeyPem();
 
+        await Step(1, "Open Settings#secrets");
         var settings = new ProjectSettingsPage(App, project);
         var levels = new AllowedLevelsCard(App, project);
         var recipients = new RecipientsCard(App, project);
@@ -257,6 +284,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         await Expect(levels.MtlsSwitch).ToBeCheckedAsync();
         await Expect(recipients.NoRecipients).ToBeVisibleAsync();
 
+        await Step(2, "Add a recipient as another writer");
         if (Target.IsMock)
         {
             // The mock's database is this tab's: the other writer's request goes from this page, unseen by the app.
@@ -275,6 +303,8 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
 
         await Expect(recipients.NoRecipients).ToBeVisibleAsync();
 
+        await Step(3, "Turn the mTLS switch off, click \"Save secrets policy\" and \"Turn off the mTLS rule\"");
+
         // The page still holds the policy with the rule on, so Save asks first.
         await levels.MtlsSwitch.SetCheckedAsync(false);
         await levels.SaveButton.ClickAsync();
@@ -283,6 +313,7 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         await Expect(levels.ErrorText).ToHaveTextAsync(AllowedLevelsCard.PolicyChangedMeanwhile);
         await Expect(App.Toast("Secrets policy saved")).ToHaveCountAsync(0);
 
+        await Step(4, "Reload Settings#secrets");
         await OpenUntilPolicyShowsAsync(
             () => settings.ReloadAsync("secrets"),
             async () => await Expect(recipients.Row(otherId)).ToBeVisibleAsync());
