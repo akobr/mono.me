@@ -832,7 +832,7 @@ public sealed partial class TestScope : IAsyncDisposable
         var rendering = await TerminalRenderer.RenderAsync(Browser.Browser, composition, settings, Test.DisplayName, videoPath);
         Artifacts.Add(videoPath, ArtifactKind.Video);
 
-        var timeline = TerminalTimeline.Build(composition, await TimelineInputAsync(videoPath, outcome), rendering.OffsetMs, rendering.DurationMs);
+        var timeline = TerminalTimeline.Build(composition, await TimelineInputAsync(videoPath, outcome), rendering.OffsetMs, rendering.DurationMs, Redact);
         await WriteTimelineFilesAsync(timeline);
         return true;
     }
@@ -874,7 +874,7 @@ public sealed partial class TestScope : IAsyncDisposable
             {
                 try
                 {
-                    reviewed = await reviewer.ReviewAsync(RecordingReviewBuilder.Request(Test, medium, details, recorded), CancellationToken.None);
+                    reviewed = await reviewer.ReviewAsync(RecordingReviewBuilder.Request(Test, medium, details, recorded, Redact), CancellationToken.None);
                     if (reviewed.Usage is { } usage)
                     {
                         usages.Add(usage);

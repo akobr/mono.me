@@ -50,7 +50,7 @@ public sealed class AnthropicRecordingReviewer : IRecordingReviewer
         ArgumentNullException.ThrowIfNull(request);
 
         var message = await client.Beta.Messages.Create(CreateParams(request), cancellationToken);
-        var spent = new ReviewUsage(message.Usage.InputTokens, message.Usage.OutputTokens, message.Usage.CacheReadInputTokens ?? 0, message.Usage.CacheCreationInputTokens ?? 0);
+        var spent = UsageOf(message.Usage);
         var stop = message.StopReason?.Raw();
         if (string.Equals(stop, "refusal", StringComparison.Ordinal))
         {
@@ -65,12 +65,34 @@ public sealed class AnthropicRecordingReviewer : IRecordingReviewer
         var text = string.Concat(message.Content.Select(block => block.Value).OfType<BetaTextBlock>().Select(block => block.Text));
         try
         {
-            return ReviewPrompt.Parse(text, request.Case) with { Usage = spent };
+            var answered = message.Model.Raw();
+            return ReviewPrompt.Parse(text, request.Case) with { Usage = spent, Model = string.Equals(answered, Model, StringComparison.Ordinal) ? null : answered };
         }
         catch (RecordingReviewException exception)
         {
             throw new RecordingReviewException(exception.Message, spent, exception.InnerException);
         }
+    }
+
+    // The tokens of the call: with server-side fallbacks every attempt is an iteration and each is billed, so the
+    // iterations' sum when there are any; the top-level usage (the answering attempt) otherwise.
+    internal static ReviewUsage UsageOf(BetaUsage usage)
+    {
+        if (usage.Iterations is { Count: > 0 } iterations)
+        {
+            var parts = iterations.Select(iteration => iteration.Match(
+                message => (message.InputTokens, message.OutputTokens, message.CacheReadInputTokens, message.CacheCreationInputTokens),
+                compaction => (compaction.InputTokens, compaction.OutputTokens, compaction.CacheReadInputTokens, compaction.CacheCreationInputTokens),
+                advisor => (advisor.InputTokens, advisor.OutputTokens, advisor.CacheReadInputTokens, advisor.CacheCreationInputTokens),
+                fallback => (fallback.InputTokens, fallback.OutputTokens, fallback.CacheReadInputTokens, fallback.CacheCreationInputTokens))).ToList();
+            return new ReviewUsage(
+                parts.Sum(part => part.InputTokens),
+                parts.Sum(part => part.OutputTokens),
+                parts.Sum(part => part.CacheReadInputTokens),
+                parts.Sum(part => part.CacheCreationInputTokens));
+        }
+
+        return new ReviewUsage(usage.InputTokens, usage.OutputTokens, usage.CacheReadInputTokens ?? 0, usage.CacheCreationInputTokens ?? 0);
     }
 
     internal MessageCreateParams CreateParams(RecordingReviewRequest request)

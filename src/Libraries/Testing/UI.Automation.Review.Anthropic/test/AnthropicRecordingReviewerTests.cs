@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using _42.Testing.UI.Automation.Review.Anthropic.UnitTests.Fakes;
 using Microsoft.Extensions.Configuration;
 
@@ -67,6 +68,35 @@ public sealed class AnthropicRecordingReviewerTests
 
         exception.Message.ShouldContain(message);
         exception.Usage.ShouldBe(new ReviewUsage(1800, 640, 1100, 0));
+    }
+
+    [Fact]
+    public async Task Review_AnsweredByAFallback_NamesItsModel_AndCountsEveryAttempt()
+    {
+        var claude = new FakeClaude
+        {
+            Answer = Answer,
+            Model = "claude-sonnet-5",
+            Iterations =
+            [
+                new JsonObject { ["type"] = "message", ["model"] = "claude-sonnet-5-5", ["input_tokens"] = 1800, ["output_tokens"] = 40, ["cache_read_input_tokens"] = 1100, ["cache_creation_input_tokens"] = 0 },
+                new JsonObject { ["type"] = "fallback_message", ["model"] = "claude-sonnet-5", ["input_tokens"] = 2900, ["output_tokens"] = 600, ["cache_read_input_tokens"] = 0, ["cache_creation_input_tokens"] = 0 },
+            ],
+        };
+        var reviewer = new AnthropicRecordingReviewer(new AnthropicReviewOptions { ApiKey = "sk-test" }, new HttpClient(claude));
+
+        var review = await reviewer.ReviewAsync(Requests.Page(), TestContext.Current.CancellationToken);
+
+        review.Model.ShouldBe("claude-sonnet-5");
+        review.Usage.ShouldBe(new ReviewUsage(4700, 640, 1100, 0));
+    }
+
+    [Fact]
+    public async Task Review_AnsweredByTheRequestedModel_NamesNoOther()
+    {
+        var reviewer = new AnthropicRecordingReviewer(new AnthropicReviewOptions { ApiKey = "sk-test" }, new HttpClient(new FakeClaude { Answer = Answer }));
+
+        (await reviewer.ReviewAsync(Requests.Page(), TestContext.Current.CancellationToken)).Model.ShouldBeNull();
     }
 
     [Fact]

@@ -264,6 +264,7 @@ export function stepsOf(timeline) {
     rows.push({
       key: 'preparation',
       number: null,
+      caseStep: null,
       title: 'Preparation',
       expected: null,
       startMs: 0,
@@ -277,6 +278,8 @@ export function stepsOf(timeline) {
     rows.push({
       key: `step-${step.index}`,
       number: step.caseStep ?? step.index ?? null,
+      // The case step the row narrates; a step without one shows its index as number, but matches no case step.
+      caseStep: Number.isInteger(step.caseStep) ? step.caseStep : null,
       title: String(step.title ?? ''),
       expected: step.expected ?? null,
       startMs: number(step.startMs),
@@ -296,6 +299,7 @@ export function chaptersOf(cues) {
     return {
       key: `chapter-${index}`,
       number: match ? Number(match[1]) : null,
+      caseStep: match ? Number(match[1]) : null,
       title: match ? match[2] : cue.text,
       expected: null,
       startMs: cue.startMs,
