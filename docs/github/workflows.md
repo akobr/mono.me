@@ -37,5 +37,5 @@ environments is described in [naming-convention.md](naming-convention.md).
 
 | Workflow | What it does | When it runs |
 |---|---|---|
-| **Platform.Storyteller.Sdk-release** (`Platform.Storyteller.Sdk-release.yml`) | Releases the Storyteller NuGet and npm packages after the conformance workflow passes. A dry run unless `publish` is set; the publish jobs take the NuGet and npm tokens of the environment `prod.42.Platform.Storyteller.Sdk` | `workflow_dispatch` only (inputs `packages`, `publish`) |
+| **Platform.Storyteller.Sdk-release** (`Platform.Storyteller.Sdk-release.yml`) | Releases the Storyteller NuGet and npm packages after the conformance workflow passes. A dry run unless `publish` is set; nuget.org through trusted publishing (OIDC, `NuGet/login`, the variable `NUGET_USER`), npm with the secret `NPM_TOKEN`, both from the environment `prod.42.Platform.Storyteller.Sdk` | `workflow_dispatch` only (inputs `packages`, `publish`) |
 | **Platform.GitHubAction-release** (`Platform.GitHubAction-release.yml`) | Releases `src/Platform/GitHubAction` to its own Marketplace repository: one commit, the tag `vX.Y.Z`, the major tag `vX` moved to it, and a draft release that the owner publishes from the release form | `workflow_dispatch` only (input `version`) |
