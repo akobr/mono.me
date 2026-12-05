@@ -99,8 +99,8 @@ if (-not $PullRequest -and (Get-Command gh -ErrorAction SilentlyContinue)) {
 $scriptVariables = @(
     'UITESTS_PROFILE', 'UITESTS_Target__BaseUrl', 'UITESTS_Reporting__Testiny__ApiKey', 'UITESTS_Recording__Publish',
     'UITESTS_Recording__Commit', 'UITESTS_Recording__Branch', 'UITESTS_Recording__PullRequest', 'UITESTS_Recording__Tests',
-    'UITESTS_Execution__ArtifactsPath', 'RECORDING_SELECTION', 'RECORDING_BASE', 'RECORDING_CASES', 'RECORDING_AREA',
-    'RECORDING_OUTPUT')
+    'UITESTS_Execution__ArtifactsPath', 'UITESTS_Recording__Review__Anthropic__ApiKey', 'RECORDING_SELECTION', 'RECORDING_BASE',
+    'RECORDING_CASES', 'RECORDING_AREA', 'RECORDING_OUTPUT')
 $callerEnvironment = @{}
 foreach ($name in $scriptVariables) { $callerEnvironment[$name] = [Environment]::GetEnvironmentVariable($name) }
 
@@ -140,11 +140,12 @@ if (-not $testinyKey) {
 }
 
 # The Claude key of the QA reviews: optional; without it the reviews have the checks only.
-if (-not $env:UITESTS_Recording__Review__Anthropic__ApiKey) {
+$anthropicKey = $env:UITESTS_Recording__Review__Anthropic__ApiKey
+if (-not $anthropicKey) {
     $prefix = 'Recording:Review:Anthropic:ApiKey = '
     $line = dotnet user-secrets list --project $project 2>$null | Where-Object { $_.StartsWith($prefix) }
     if ($line) {
-        $env:UITESTS_Recording__Review__Anthropic__ApiKey = $line.Substring($prefix.Length).Trim()
+        $anthropicKey = $line.Substring($prefix.Length).Trim()
     }
     else {
         Write-Warning 'No Claude API key (Recording:Review:Anthropic:ApiKey): the QA reviews have the checks only.'
@@ -198,8 +199,8 @@ $settings = @{
     UITESTS_Recording__PullRequest   = $PullRequest
     UITESTS_Reporting__Testiny__ApiKey = $testinyKey
 }
-if ($env:UITESTS_Recording__Review__Anthropic__ApiKey) {
-    $settings['UITESTS_Recording__Review__Anthropic__ApiKey'] = $env:UITESTS_Recording__Review__Anthropic__ApiKey
+if ($anthropicKey) {
+    $settings['UITESTS_Recording__Review__Anthropic__ApiKey'] = $anthropicKey
 }
 
 $failed = $false

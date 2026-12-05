@@ -95,10 +95,10 @@ public sealed class TestinyRecordingPublisherTests
         var publications = await Publisher().PublishAsync(Submission(new TestCaseLink("2", null)), TestContext.Current.CancellationToken);
 
         publications.ShouldHaveSingleItem().AlreadyPublished.ShouldBeFalse();
-        publications[0].Files.Count.ShouldBe(5);
+        publications[0].Files.Count.ShouldBe(6);
         testiny.Requests.Where(request => request.Path.StartsWith("testcase/upload-attachment/", StringComparison.Ordinal))
             .Select(request => request.Query["filename"])
-            .ShouldBe(["case-2-20261203-3a6b6db.chapters.vtt", "case-2-20261203-3a6b6db.timeline.json", "case-2-20261203-3a6b6db.webm"]);
+            .ShouldBe(["case-2-20261203-3a6b6db.chapters.vtt", "case-2-20261203-3a6b6db.timeline.json", "case-2-20261203-3a6b6db.review.json", "case-2-20261203-3a6b6db.webm"]);
     }
 
     [Fact]
