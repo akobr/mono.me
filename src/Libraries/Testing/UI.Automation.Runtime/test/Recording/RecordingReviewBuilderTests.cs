@@ -109,6 +109,36 @@ public sealed class RecordingReviewBuilderTests
     }
 
     [Fact]
+    public void Review_OfAReviewersNoExpectation_ForAStepThatPromises_IsUnreviewed()
+    {
+        var single = new TestCaseDetails("2", "One step", null, [new TestCaseStep(1, "Open the form", "The form is shown")]);
+        var reviewed = new RecordingReview(string.Empty, [new StepReview(1, StepVerdict.NoExpectation, [], [])]);
+
+        var review = RecordingReviewBuilder.Review(single, Link, null, Timeline(Step(1, Verification("the form is visible"))), reviewed, null);
+
+        review.Steps.ShouldHaveSingleItem().Verdict.ShouldBe(StepVerdicts.Unreviewed);
+        review.Verdict.ShouldBe(CaseVerdicts.Unreviewed);
+        review.Summary.ShouldBe("Every narrated step makes verifications; no reviewer judged whether they back the expected results.");
+    }
+
+    [Fact]
+    public void Request_MasksTheIdsToo()
+    {
+        var secret = new TestCaseDetails("2-s3cr3t", "Bulk s3cr3t", null, [new TestCaseStep(1, "Open s3cr3t", "s3cr3t is shown")]);
+        var test = TestData.Identity("Bulk_s3cr3t", new TestCaseLink("2-s3cr3t", "testiny"));
+
+        var request = RecordingReviewBuilder.Request(test, RecordingMedium.Page, secret, Timeline(Step(1, Verification("a check"))), text => (text ?? string.Empty).Replace("s3cr3t", "***", StringComparison.Ordinal));
+
+        request.Test.Id.ShouldNotContain("s3cr3t");
+        request.Test.DisplayName.ShouldBe("Bulk_***");
+        request.Test.MethodName.ShouldBe("Bulk_***");
+        request.Test.Cases.ShouldHaveSingleItem().Id.ShouldBe("2-***");
+        request.Case.Id.ShouldBe("2-***");
+        request.Case.Title.ShouldBe("Bulk ***");
+        request.Case.Steps.ShouldHaveSingleItem().ShouldBe(new TestCaseStep(1, "Open ***", "*** is shown"));
+    }
+
+    [Fact]
     public void NeedsReviewer_OnlyWithANarratedStepThatPromisesAndVerifies()
     {
         RecordingReviewBuilder.NeedsReviewer(Case, Timeline(Step(1, Verification("a check")))).ShouldBeTrue();
