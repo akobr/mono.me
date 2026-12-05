@@ -652,14 +652,12 @@ public sealed partial class TestScope : IAsyncDisposable
             });
         }
 
+        var publishes = false;
         if (recorder?.VideoPath is { } videoPath)
         {
             var timelineWritten = false;
             await TryAsync("the timeline of the recording", async () => timelineWritten = await WriteTimelineAsync(tracePath, videoPath, outcome));
-            if (timelineWritten && outcome == TestOutcome.Passed && Session.RecordingPublishers.Count > 0)
-            {
-                await TryAsync("publishing the recording", PublishRecordingAsync);
-            }
+            publishes = timelineWritten && outcome == TestOutcome.Passed && Session.RecordingPublishers.Count > 0;
 
             if (tracePath is { } readTrace && !keepsTrace)
             {
@@ -700,6 +698,13 @@ public sealed partial class TestScope : IAsyncDisposable
 
         var report = WithStep(WithoutScopeSecrets(Session.CreateReport(Test, outcome, StartedAt, duration, Attempt, exception, output, Artifacts.Artifacts, values, browser: options.Browser || lease is not null)));
         await ReleaseAsync(report);
+
+        // After the release: the upload needs the files only, so the browser and the user are free for the next test.
+        if (publishes)
+        {
+            await TryAsync("publishing the recording", PublishRecordingAsync);
+        }
+
         if (reportResult)
         {
             Session.Report(report);
@@ -739,6 +744,10 @@ public sealed partial class TestScope : IAsyncDisposable
             {
                 var publications = await publisher.PublishAsync(submission, CancellationToken.None);
                 Session.LogPublications(Test, publications);
+                foreach (var failed in publications.Where(publication => publication.Error is not null))
+                {
+                    Session.Logger.LogWarning("{Test}: publishing the recording to {System} case {Case} failed: {Error}", Test.DisplayName, failed.System, failed.CaseId, failed.Error);
+                }
             });
         }
     }

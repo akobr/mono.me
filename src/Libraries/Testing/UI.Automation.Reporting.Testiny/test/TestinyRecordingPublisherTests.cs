@@ -99,6 +99,22 @@ public sealed class TestinyRecordingPublisherTests
     }
 
     [Fact]
+    public async Task PublishAsync_KeepsTheCasesThatWerePublished_WhenALaterCaseFails()
+    {
+        var upload = testiny.Intercept!;
+        testiny.Intercept = (request, token) => request.Path == "testcase/upload-attachment/18"
+            ? Task.FromResult<HttpResponseMessage?>(new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("{}", Encoding.UTF8, "application/json") })
+            : upload(request, token);
+
+        var publications = await Publisher().PublishAsync(Submission(new TestCaseLink("2", null), new TestCaseLink("18", null)), TestContext.Current.CancellationToken);
+
+        publications.Select(item => (item.CaseId, item.Error is null)).ShouldBe([("2", true), ("18", false)]);
+        publications[0].Files.Count.ShouldBe(5);
+        publications[1].Files.ShouldBeEmpty();
+        publications[1].Error.ShouldStartWith("case-18-20261203-3a6b6db.vtt: ");
+    }
+
+    [Fact]
     public async Task PublishAsync_LeavesOutAFileLargerThanTheLimit()
     {
         var publisher = Publisher(maxBytes: 100);
