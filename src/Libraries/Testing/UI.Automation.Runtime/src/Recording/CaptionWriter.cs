@@ -107,16 +107,17 @@ public static class CaptionWriter
     }
 
     // The caption of each verification, from the moment it was decided (its end), at least minCaptionMs long, with at
-    // most maxLines on screen at a time.
+    // most maxLines on screen at a time; a caption never starts before the one before it (one that waited for a line).
     internal static IReadOnlyList<Cue> VerificationCues(RecordingTimeline timeline, int minCaptionMs, int maxLines = DefaultMaxLines)
     {
         maxLines = Math.Max(1, maxLines);
         var duration = timeline.Video.DurationMs;
         var cues = new List<Cue>();
         var active = new List<double>();
+        var previousStart = double.NegativeInfinity;
         foreach (var item in timeline.AllEvents.Where(item => item.IsVerification).OrderBy(item => item.EndMs))
         {
-            var start = item.EndMs;
+            var start = Math.Max(item.EndMs, previousStart);
             active.RemoveAll(end => end <= start);
             while (active.Count >= maxLines)
             {
@@ -133,6 +134,7 @@ public static class CaptionWriter
             }
 
             active.Add(end);
+            previousStart = start;
             cues.Add(new Cue(start, end, item.Caption));
         }
 

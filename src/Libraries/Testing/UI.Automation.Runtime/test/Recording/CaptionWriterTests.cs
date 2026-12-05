@@ -74,6 +74,37 @@ public sealed class CaptionWriterTests
     }
 
     [Fact]
+    public void VerificationCues_AfterABurst_NeverStartBeforeTheCueBefore_NorShowMoreThanTheLines()
+    {
+        var timeline = Timeline(Step(
+            1,
+            1,
+            "Check everything",
+            0,
+            10000,
+            Verification("a", 900, 1000),
+            Verification("b", 900, 1000),
+            Verification("c", 900, 1000),
+            Verification("d", 900, 1000),
+            Verification("e", 900, 1001)));
+
+        var cues = CaptionWriter.VerificationCues(timeline, minCaptionMs: 1200, maxLines: 3);
+
+        cues.Select(cue => (cue.Text, cue.StartMs, cue.EndMs)).ShouldBe(
+        [
+            ("✔ a", 1000, 2200),
+            ("✔ b", 1000, 2200),
+            ("✔ c", 1000, 2200),
+            ("✔ d", 2200, 3400),
+            ("✔ e", 2200, 3400),
+        ]);
+        for (var at = 0; at < 10000; at += 50)
+        {
+            cues.Count(cue => cue.StartMs <= at && at < cue.EndMs).ShouldBeLessThanOrEqualTo(3);
+        }
+    }
+
+    [Fact]
     public void Srt_HasOneCuePerInterval_WithTheStepAndItsVerifications_AndSnapsNearBoundaries()
     {
         var timeline = Timeline(

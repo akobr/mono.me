@@ -309,7 +309,8 @@ public sealed partial class TestScope : IAsyncDisposable
 
         if (recorder is { } current)
         {
-            await current.ShowChapterAsync(step.Label, expected);
+            // The card is part of the video: the secrets of the scope are hidden in it, as in the report and the timeline.
+            await current.ShowChapterAsync(Redact(step.Label), expected is null ? null : Redact(expected));
         }
     }
 
