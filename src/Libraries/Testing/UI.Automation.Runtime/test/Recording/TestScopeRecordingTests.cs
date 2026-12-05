@@ -96,6 +96,22 @@ public sealed class TestScopeRecordingTests
     }
 
     [Fact]
+    public async Task Recording_HidesTheSecrets_OnTheStepCard()
+    {
+        var source = new FakeStepSource("Fake", new Dictionary<string, IReadOnlyList<TestCaseStep>> { ["2"] = [new TestCaseStep(1, "Use the token", "tok-123456 is accepted")] });
+        await using var session = await StartAsync(Settings(recording: true, reporting: true), new FakeStepSource.Provider(source));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("2", null)));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        scope.AddSecret("tok-123456");
+
+        await scope.StepAsync("Use tok-123456", 1, TestContext.Current.CancellationToken);
+        await scope.EndAsync(TestOutcome.Passed);
+
+        calls.ShouldContain("chapter Step 1 · Use *** | Expected: *** is accepted");
+        calls.ShouldNotContain(call => call.StartsWith("chapter", StringComparison.Ordinal) && call.Contains("tok-123456", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Recording_HidesTheActionLabels_AroundASecret()
     {
         await using var session = await StartAsync(Settings(recording: true));
