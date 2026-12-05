@@ -1,5 +1,6 @@
 // Cookbook, step 4: Log Analytics with a daily cap inside the free 5 GB a month, and workspace-based Application
-// Insights. No availability test (it is charged); Sentry's uptime monitor watches the API instead.
+// Insights. No availability test (it is charged); Sentry's uptime monitor watches the API instead. The paid services
+// tried during the credit period (an availability test, diagnostic logs, alerts) are trial.bicep's, not this module's.
 
 param logAnalyticsName string
 param appInsightsName string
