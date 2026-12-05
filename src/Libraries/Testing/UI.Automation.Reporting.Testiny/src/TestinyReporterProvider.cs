@@ -15,6 +15,10 @@ public sealed class TestinyReporterProvider : ITestRunReporterProvider, ITestCas
 {
     public const string HttpClientName = "Testiny";
 
+    // The fallback client of the step sources without an IHttpClientFactory, shared by every session of the process; its
+    // timeout is RequestTimeoutSeconds per request (the client's own is infinite), and connections are renewed for DNS.
+    private static readonly Lazy<HttpClient> SharedStepClient = new(() => new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan });
+
     public static TestinyReporterProvider Instance { get; } = new();
 
     public string System => TestinyTestRunReporter.SystemName;
@@ -74,8 +78,8 @@ public sealed class TestinyReporterProvider : ITestRunReporterProvider, ITestCas
         }
         else
         {
-            // Lives as long as the session; a few reads of cases, so it is not shared with the reporter's client.
-            httpClient = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan };
+            // One client for the process: a few reads of cases per session, and nothing owns a client per session.
+            httpClient = SharedStepClient.Value;
         }
 
         return new TestinyStepSource(new TestinyClient(httpClient, options), options.ProjectId);

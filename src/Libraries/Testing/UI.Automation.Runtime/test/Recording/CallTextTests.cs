@@ -41,6 +41,15 @@ public sealed class CallTextTests
     }
 
     [Fact]
+    public void Describe_RedactsTheSelectedOptions()
+    {
+        var selected = CallText.Describe(Call("Frame", "selectOption", new { selector = "internal:label=\"Token\"i", options = new[] { new { valueOrLabel = "tok-123456" } } }), text => text!.Replace("tok-123456", "***", StringComparison.Ordinal))!;
+
+        selected.Value.ShouldBe("\"***\"");
+        selected.Text.ShouldBe("select \"***\" in field \"Token\"");
+    }
+
+    [Fact]
     public void Describe_AGoto_OpensTheAddressWithoutItsQuery()
     {
         var open = Action("goto", new { url = "acme/billing/default/annotations?mock-scenario=default#top" });

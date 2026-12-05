@@ -60,7 +60,8 @@ public static class TimelineBuilder
         var outside = new List<TimelineEvent>();
         foreach (var (call, description) in described)
         {
-            // A selector may hold a secret too (a locator by a value the test typed).
+            // A selector may hold a secret too (a locator by a value the test typed). A call the trace never saw finish (no
+            // after record) did not pass, even without an error.
             var item = new TimelineEvent(
                 description!.Kind,
                 description.Name,
@@ -68,7 +69,7 @@ public static class TimelineBuilder
                 redact(description.Text),
                 Time(call.StartTime),
                 Time(call.EndTime ?? call.StartTime),
-                !call.Failed,
+                call.EndTime is not null && !call.Failed,
                 description.Value,
                 description.Expected,
                 description.Negated,
@@ -99,7 +100,7 @@ public static class TimelineBuilder
             steps.Add(new TimelineStep(
                 recorded.Index,
                 recorded.CaseStep,
-                recorded.Title,
+                redact(recorded.Title),
                 recorded.Expected is null ? null : redact(recorded.Expected),
                 stepStart,
                 Math.Max(stepStart, stepEnd),
