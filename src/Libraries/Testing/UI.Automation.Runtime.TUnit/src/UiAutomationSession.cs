@@ -141,7 +141,7 @@ public static class UiAutomationSession
         }
 
         var options = CreateOptions();
-        options.PlannedTests = context.AllTests.Select(TestIdentityFactory.Create).ToArray();
+        options.PlannedTests = context.AllTests.Where(test => IsReported(test.Metadata.TestDetails.ClassType)).Select(TestIdentityFactory.Create).ToArray();
         options.BrowserProviderStart = ChooseBrowserProviderStart(context.AllTests.Select(test => test.Metadata.TestDetails.ClassType));
         browserRun = options.BrowserProviderStart == BrowserProviderStart.WithSession;
         options.TestEngine = EngineVersion;
@@ -256,7 +256,8 @@ public static class UiAutomationSession
     // attempt and a run without a session (skip mode, a failed start) report nothing.
     internal static async ValueTask ReportFromEngineAsync(TestContext context)
     {
-        if (settings is not { IsConfigured: true, IsReplay: false } || failure is not null || await RetryPolicy.WillRetryAsync(context))
+        if (settings is not { IsConfigured: true, IsReplay: false } || failure is not null || !IsReported(context.Metadata.TestDetails.ClassType)
+            || await RetryPolicy.WillRetryAsync(context))
         {
             return;
         }
@@ -306,6 +307,13 @@ public static class UiAutomationSession
     {
         ArgumentNullException.ThrowIfNull(testClasses);
         return testClasses.Any(type => typeof(UiTest).IsAssignableFrom(type)) ? BrowserProviderStart.WithSession : BrowserProviderStart.OnFirstLease;
+    }
+
+    // Whether the tests of testClass are planned and reported: all but an [Unreported] class's.
+    internal static bool IsReported(Type testClass)
+    {
+        ArgumentNullException.ThrowIfNull(testClass);
+        return !testClass.IsDefined(typeof(UnreportedAttribute), inherit: true);
     }
 
     // Whether the end receiver's report of a test of testClass names the browser (provider, engine and device): true for

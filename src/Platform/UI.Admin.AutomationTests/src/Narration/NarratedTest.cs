@@ -6,4 +6,7 @@ public sealed record NarratedTest(string File, int Line, string Area, string Cla
     public string Name => $"{Class}.{Method}";
 
     public bool IsNarrated => Steps.Count > 0;
+
+    // The [TestCase] links of the test without an id ([TestCase("")]): not in Cases, reported by the check.
+    public int BlankCases { get; init; }
 }

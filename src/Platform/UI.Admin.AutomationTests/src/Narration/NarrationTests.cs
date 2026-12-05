@@ -1,14 +1,16 @@
 using System.IO.Abstractions;
+using _42.Testing.UI.Automation.Runtime.TUnit;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 
 // The narration of the tests (Step(n, "…") per step of the Testiny case; docs/Platform/UI.Admin.AutomationTests/
 // automation-tests.md, "Narrate a test") against case-steps.json, the snapshot of the cases' steps:
 // - a narrated test starts every step of its one case, in order, once (Step("…") without a number may come between);
-// - every test of a narrated area (NarratedAreas) is narrated;
-// - the snapshot has every case of the tests, with the test that automates it, and no other.
+// - every test of a narrated area (NarratedAreas) links its case and is narrated;
+// - every [TestCase] has an id, and the snapshot has every case of the tests, with the test that automates it, and no other.
 // Plain TUnit tests, no target; skipped when the test assembly runs outside the repository (the sources are not at hand).
 [Category(PlatformCategories.Narration)]
+[Unreported]
 public sealed class NarrationTests
 {
     // The folders of Tests/ whose every test is narrated; an area joins when it is.
@@ -63,8 +65,10 @@ public sealed class NarrationTests
     {
         var (tests, _) = Current();
         var problems = tests
-            .Where(test => NarratedAreas.Contains(test.Area) && test.Cases.Count > 0 && !test.IsNarrated)
-            .Select(test => $"{Where(test)}: Tests/{test.Area} is narrated, so its case {string.Join(", ", test.Cases)} needs Step(n, \"…\") per step.")
+            .Where(test => NarratedAreas.Contains(test.Area) && !test.IsNarrated)
+            .Select(test => test.Cases.Count == 0
+                ? $"{Where(test)}: Tests/{test.Area} is narrated, so the test links its case with [TestCase(id)] and narrates it with Step(n, \"…\") per step."
+                : $"{Where(test)}: Tests/{test.Area} is narrated, so its case {string.Join(", ", test.Cases)} needs Step(n, \"…\") per step.")
             .ToList();
 
         await Assert.That(problems).IsEmpty().Because(string.Join(Environment.NewLine, problems));
@@ -97,6 +101,8 @@ public sealed class NarrationTests
         {
             problems.Add("Update the snapshot: UITESTS_PROFILE=recording dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter \"/*/*/CaseStepsSnapshotUpdate/*\"");
         }
+
+        problems.AddRange(tests.Where(test => test.BlankCases > 0).Select(test => $"{Where(test)}: a [TestCase] has no id."));
 
         await Assert.That(problems).IsEmpty().Because(string.Join(Environment.NewLine, problems));
     }

@@ -10,7 +10,8 @@ namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 // The tests of Tests/ and their narration, read from the source (Roslyn's syntax, no compilation): each [Test] method
 // with the [TestCase] ids of the method and its class (as the runtime links them: both, once each; a Testiny id in its
 // canonical form, so "TC-2" is "2"), its area (the folder below Tests/) and its Step(…) calls in order: Step(n, "title")
-// with the case step n (a literal or a constant of the method or class), or Step("title").
+// with the case step n (a literal or a constant in scope at the call), or Step("title"); a call in a lambda or a local
+// function is not one of them.
 public static class TestNarration
 {
     public static IReadOnlyList<NarratedTest> Read(IFileSystem fileSystem, string testsFolder)
@@ -39,14 +40,18 @@ public static class TestNarration
             var classCases = CaseIds(type.AttributeLists);
             foreach (var method in type.Members.OfType<MethodDeclarationSyntax>().Where(HasTest))
             {
+                var cases = CaseIds(method.AttributeLists).Concat(classCases).ToList();
                 tests.Add(new NarratedTest(
                     relative,
                     method.GetLocation().GetLineSpan().StartLinePosition.Line + 1,
                     area,
                     type.Identifier.Text,
                     method.Identifier.Text,
-                    [.. CaseIds(method.AttributeLists).Concat(classCases).Distinct(StringComparer.Ordinal)],
-                    Steps(method, type)));
+                    [.. cases.Where(id => id.Length > 0).Distinct(StringComparer.Ordinal)],
+                    Steps(method, type))
+                {
+                    BlankCases = cases.Count(id => id.Length == 0),
+                });
             }
         }
 
@@ -58,6 +63,7 @@ public static class TestNarration
         return method.AttributeLists.SelectMany(list => list.Attributes).Any(attribute => Name(attribute) is "Test");
     }
 
+    // The [TestCase] ids, canonical; a blank one is kept as "" so the check can report it.
     private static List<string> CaseIds(SyntaxList<AttributeListSyntax> lists)
     {
         return lists.SelectMany(list => list.Attributes)
@@ -68,22 +74,22 @@ public static class TestNarration
                 LiteralExpressionSyntax literal => literal.Token.ValueText,
                 _ => expression?.ToString(),
             })
-            .Where(id => !string.IsNullOrWhiteSpace(id))
-            .Select(id => TestinyCaseIds.TryParse(id, out var number) ? number.ToString(CultureInfo.InvariantCulture) : id!.Trim())
+            .Select(id => string.IsNullOrWhiteSpace(id) ? string.Empty
+                : TestinyCaseIds.TryParse(id, out var number) ? number.ToString(CultureInfo.InvariantCulture) : id.Trim())
             .ToList();
     }
 
-    // The Step(…) calls of the method's body, in the order of the source. A call whose first argument is a number, or whose
-    // second argument is a text (so the first is its number), is numbered; its number is resolved from a literal or a
-    // constant of the method or its class, and marked unresolved otherwise.
+    // The Step(…) calls of the method's own body, in the order of the source; a call inside a lambda, an anonymous method
+    // or a local function is not the test's step. A call with two arguments, Step(n, "title"), is numbered (as the
+    // runtime's overload is): its number is a literal or a constant in scope at the call (the nearest enclosing block's,
+    // then the class's), and it is marked unresolved otherwise. Step("title") is unnumbered.
     private static List<NarratedStep> Steps(MethodDeclarationSyntax method, ClassDeclarationSyntax type)
     {
-        var constants = Constants(type.Members.OfType<FieldDeclarationSyntax>().Where(field => field.Modifiers.Any(SyntaxKind.ConstKeyword)).Select(field => field.Declaration))
-            .Concat(Constants(method.DescendantNodes().OfType<LocalDeclarationStatementSyntax>().Where(local => local.IsConst).Select(local => local.Declaration)))
+        var classConstants = Constants(type.Members.OfType<FieldDeclarationSyntax>().Where(field => field.Modifiers.Any(SyntaxKind.ConstKeyword)).Select(field => field.Declaration))
             .GroupBy(item => item.Name)
             .ToDictionary(group => group.Key, group => group.Last().Value, StringComparer.Ordinal);
         var steps = new List<NarratedStep>();
-        foreach (var invocation in method.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        foreach (var invocation in method.DescendantNodes(node => node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)).OfType<InvocationExpressionSyntax>())
         {
             if (invocation.Expression is not IdentifierNameSyntax { Identifier.Text: "Step" } || invocation.ArgumentList.Arguments.Count == 0)
             {
@@ -92,22 +98,47 @@ public static class TestNarration
 
             var arguments = invocation.ArgumentList.Arguments;
             var line = invocation.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-            if (arguments.Count >= 2 && arguments[0].Expression is LiteralExpressionSyntax { Token.Value: int number })
-            {
-                steps.Add(new NarratedStep(number, Text(arguments[1].Expression), line));
-            }
-            else if (arguments.Count >= 2 && arguments[1].Expression is LiteralExpressionSyntax { Token.Value: string } or InterpolatedStringExpressionSyntax)
-            {
-                var resolved = arguments[0].Expression is IdentifierNameSyntax name && constants.TryGetValue(name.Identifier.Text, out var constant) ? constant : (int?)null;
-                steps.Add(new NarratedStep(resolved, Text(arguments[1].Expression), line, Unresolved: resolved is null));
-            }
-            else
+            if (arguments.Count == 1)
             {
                 steps.Add(new NarratedStep(null, Text(arguments[0].Expression), line));
+                continue;
             }
+
+            var number = arguments[0].Expression switch
+            {
+                LiteralExpressionSyntax { Token.Value: int literal } => literal,
+                IdentifierNameSyntax name => ConstantInScope(invocation, method, name.Identifier.Text) ?? (classConstants.TryGetValue(name.Identifier.Text, out var constant) ? (int?)constant : null),
+                _ => null,
+            };
+            steps.Add(new NarratedStep(number, Text(arguments[1].Expression), line, Unresolved: number is null));
         }
 
         return steps;
+    }
+
+    // The value of a local constant visible at the call: declared before it in a block that encloses it, the nearest first.
+    private static int? ConstantInScope(SyntaxNode call, MethodDeclarationSyntax method, string name)
+    {
+        for (var node = call.Parent; node is not null && node != method; node = node.Parent)
+        {
+            if (node is not BlockSyntax block)
+            {
+                continue;
+            }
+
+            var declared = Constants(block.Statements.OfType<LocalDeclarationStatementSyntax>()
+                    .Where(local => local.IsConst && local.SpanStart < call.SpanStart)
+                    .Select(local => local.Declaration))
+                .Where(item => item.Name == name)
+                .Select(item => (int?)item.Value)
+                .LastOrDefault();
+            if (declared is not null)
+            {
+                return declared;
+            }
+        }
+
+        return null;
     }
 
     private static IEnumerable<(string Name, int Value)> Constants(IEnumerable<VariableDeclarationSyntax> declarations)

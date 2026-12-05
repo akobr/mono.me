@@ -1,6 +1,9 @@
+using _42.Testing.UI.Automation.Runtime.TUnit;
+
 namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 
 // The source reader of the narration check (TestNarration), on sources written here: no target, no Testiny.
+[Unreported]
 public sealed class TestNarrationTests
 {
     [Test]
@@ -52,5 +55,77 @@ public sealed class TestNarrationTests
 
         await Assert.That(steps.Select(step => step.Number)).IsEquivalentTo(new int?[] { null, 1, 2, 3, null });
         await Assert.That(steps.Select(step => step.Unresolved)).IsEquivalentTo([false, false, false, false, true]);
+    }
+
+    [Test]
+    public async Task Steps_WithATextInAVariable_AreNumbered_AndConstantsResolveByScope()
+    {
+        const string source = """
+            public sealed class Sample
+            {
+                private const int First = 2;
+
+                [Test]
+                public async Task Narrated()
+                {
+                    const string Title = "Repeat";
+                    const int Repeat = 1;
+                    await Step(Repeat, Title);
+                    if (true)
+                    {
+                        const int First = 1;
+                        await Step(First, "Inside");
+                    }
+
+                    await Step(First, "Outside");
+                    await Step(Unknown, Title);
+                }
+            }
+            """;
+
+        var steps = TestNarration.ReadSource("Annotations/Sample.cs", source)[0].Steps;
+
+        await Assert.That(steps.Select(step => step.Number)).IsEquivalentTo(new int?[] { 1, 1, 2, null });
+        await Assert.That(steps.Select(step => step.Unresolved)).IsEquivalentTo([false, false, false, true]);
+    }
+
+    [Test]
+    public async Task Steps_InALambdaOrALocalFunction_AreNotTheTests()
+    {
+        const string source = """
+            public sealed class Sample
+            {
+                [Test]
+                public async Task Narrated()
+                {
+                    Func<Task> later = async () => await Step(1, "Open");
+                    async Task Local() => await Step(2, "Save");
+                    await Step(3, "Check");
+                }
+            }
+            """;
+
+        var steps = TestNarration.ReadSource("Annotations/Sample.cs", source)[0].Steps;
+
+        await Assert.That(steps.Select(step => step.Number)).IsEquivalentTo(new int?[] { 3 });
+    }
+
+    [Test]
+    public async Task Cases_KeepABlankLink_OutOfTheCases_AndCountIt()
+    {
+        const string source = """
+            public sealed class Sample
+            {
+                [Test]
+                [TestCase("")]
+                [TestCase("TC-2")]
+                public async Task Linked() { }
+            }
+            """;
+
+        var test = TestNarration.ReadSource("Annotations/Sample.cs", source)[0];
+
+        await Assert.That(test.Cases).IsEquivalentTo(["2"]);
+        await Assert.That(test.BlankCases).IsEqualTo(1);
     }
 }

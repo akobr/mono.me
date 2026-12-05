@@ -272,11 +272,11 @@ The tests use these helpers of `PlatformTest` besides the page objects: `CreateD
 - `await Because("<sentence>");` before an `Expect` gives its caption a sentence, where the generated one reads badly: a count of 0 that means "no toast is shown", a regular expression, a locator without a name. Better still, a page object names such a locator with `Locator.Describe("…")`.
 - `Step("<title>")` without a number marks a step that is not one of the case's.
 
-**The checks.** `Narration/case-steps.json` is a snapshot of the steps of every case the tests link, as Testiny had them: action and expected result, one line per step. The narration checks compare the tests' `Step(…)` calls with it. They are plain tests without a target, run in the solution, and form the category `Narration`:
+**The checks.** `Narration/case-steps.json` is a snapshot of the steps of every case the tests link, as Testiny had them: action and expected result, one line per step. The narration checks compare the tests' `Step(…)` calls with it. They are plain tests without a target, run in the solution, form the category `Narration`, and are `[Unreported]`: a run with a test run reporter neither plans nor reports them, so `Reporting:UnmappedTests` does not count them.
 
-- `NarrationTests.NarratedTests_StartEveryStepOfTheirCase_InOrder`: a narrated test links one case, and its numbers are 1 to the case's step count, in order, each once.
-- `NarrationTests.TheTestsOfANarratedArea_AreNarrated`: every test of an area in `NarrationTests.NarratedAreas` is narrated. Add an area once all its tests are.
-- `NarrationTests.TheSnapshot_HasEveryCaseOfTheTests_AndNoOther`: the snapshot is current, with every linked case and its test.
+- `NarrationTests.NarratedTests_StartEveryStepOfTheirCase_InOrder`: a narrated test links one case, and its numbers are 1 to the case's step count, in order, each once. A call with two arguments is numbered; its number is a literal or a constant in scope at the call, else the check reports it. Calls in a lambda or a local function are not the test's steps.
+- `NarrationTests.TheTestsOfANarratedArea_AreNarrated`: every test of an area in `NarrationTests.NarratedAreas` links its case and is narrated. Add an area once all its tests are.
+- `NarrationTests.TheSnapshot_HasEveryCaseOfTheTests_AndNoOther`: the snapshot is current, with every linked case and its test, and no `[TestCase]` is blank.
 
 ```bash
 dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[Category=Narration]"

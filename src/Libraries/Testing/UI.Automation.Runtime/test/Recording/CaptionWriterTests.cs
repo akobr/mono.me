@@ -154,6 +154,17 @@ public sealed class CaptionWriterTests
         CaptionWriter.Shorten(caption).ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData("abcdefghijklmnopqr😀abcdefghijklmnopqrstu", "abcdefghijklmnopqr…cdefghijklmnopqrstu")]
+    [InlineData("abcdefghijklmnopqrstu😀abcdefghijklmnopqr", "abcdefghijklmnopqrs…abcdefghijklmnopqr")]
+    public void Shorten_NeverCutsASurrogatePair(string value, string expected)
+    {
+        var shortened = CaptionWriter.Shorten($"✔ text \"{value}\" is visible");
+
+        shortened.ShouldBe($"✔ text \"{expected}\" is visible");
+        shortened.ShouldNotContain(character => char.IsSurrogate(character));
+    }
+
     private static RecordingTimeline Timeline(params TimelineStep[] steps)
     {
         var run = new TimelineRun("run", null, null, null, null, "chromium", null, null, TestData.Start, 1);
