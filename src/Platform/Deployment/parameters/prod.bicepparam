@@ -66,6 +66,11 @@ param budgetAmount = 50
 param functionAlwaysReadyInstances = 1
 param logDailyCapGb = '1'
 
+// The size of the API's instances and their number (the templates' defaults, written out): the load test switches them
+// for its runs with inline overrides and sets them back (load-tests/scripts/Set-LoadTestSizing.ps1, 424-244).
+param functionInstanceMemoryMB = 512
+param functionMaximumInstanceCount = 10
+
 // The month of the first run; if that is a later month, set its first day before the run, then never change it.
 param budgetStartDate = '2026-11-01'
 

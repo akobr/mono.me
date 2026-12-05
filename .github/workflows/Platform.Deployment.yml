@@ -2,7 +2,8 @@ name: Platform.Deployment
 
 # The checks of the Bicep templates and scripts of src/Platform/Deployment, on every pull request and push to main that
 # touches them: the three entry points and their parameter files build with the linter of bicepconfig.json (an error
-# fails, a warning is an annotation), and PSScriptAnalyzer finds no error in the scripts. Nothing is deployed and no Azure
+# fails, a warning is an annotation), PSScriptAnalyzer finds no error in the scripts (scripts/ and load-tests/scripts/),
+# and the Python scripts of the load test compile and its data set matches its generator. Nothing is deployed and no Azure
 # sign-in or secret is used.
 on:
   pull_request:
@@ -63,9 +64,20 @@ jobs:
         run: |
           Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
           Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force
-          $results = @(Invoke-ScriptAnalyzer -Path scripts -Recurse -Severity Warning, Error `
-            -ExcludeRule PSAvoidUsingWriteHost)
+          $results = @('scripts', 'load-tests/scripts' | ForEach-Object {
+              Invoke-ScriptAnalyzer -Path $_ -Recurse -Severity Warning, Error -ExcludeRule PSAvoidUsingWriteHost
+            })
           $results | Format-Table -AutoSize -Property Severity, RuleName, ScriptName, Line, Message | Out-String -Width 240
           if ($results | Where-Object Severity -eq 'Error') {
             throw "PSScriptAnalyzer found $(@($results | Where-Object Severity -eq 'Error').Count) error(s)."
           }
+
+      # The load test (424-244): the scripts compile with the runner's Python (no Locust needed) and data/ is what
+      # generate_data.py writes, so a change of the generator comes with its data.
+      - name: Load test scripts and data set
+        shell: bash
+        working-directory: src/Platform/Deployment/load-tests
+        run: |
+          set -euo pipefail
+          python3 -m py_compile locustfile.py coldstart.py generate_data.py
+          python3 generate_data.py --check
