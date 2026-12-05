@@ -29,6 +29,8 @@ const MaxFiles = 5000
 
 let urls = []
 let loading = 0
+// The newest search or case selection of Testiny: an older one's answer is dropped.
+let discovering = 0
 let rows = []
 let current = -1
 let durationMs = 0
@@ -138,13 +140,18 @@ async function load(set) {
   const token = ++loading
   reset()
   const notices = []
+  // A read that ends after a later selection, read or failed, is overtaken: its error is not this load's.
   const read = async item => {
-    const text = await item.file.text()
-    if (token !== loading) {
-      throw new Overtaken()
-    }
+    try {
+      const text = await item.file.text()
+      if (token !== loading) {
+        throw new Overtaken()
+      }
 
-    return text
+      return text
+    } catch (error) {
+      throw token !== loading ? new Overtaken() : error
+    }
   }
 
   let timeline = null
@@ -501,11 +508,18 @@ window.addEventListener('drop', async event => {
   event.preventDefault()
   dragDepth = 0
   byId('dropping').hidden = true
+  // A selection made while the dropped folder is read wins over it.
+  const token = ++loading
   try {
-    await open(await droppedItems(event.dataTransfer))
+    const items = await droppedItems(event.dataTransfer)
+    if (token === loading) {
+      await open(items)
+    }
   } catch (error) {
-    show('empty')
-    problem(`The files could not be read: ${error.message}`)
+    if (token === loading) {
+      show('empty')
+      problem(`The files could not be read: ${error.message}`)
+    }
   }
 })
 
@@ -537,30 +551,44 @@ async function findCases(event) {
   const project = byId('testiny-project').value
   const query = byId('testiny-query').value.trim()
   listOf('testiny-sets', [])
+  const token = ++discovering
   testinyStatus('Finding the cases…')
   try {
     const cases = await helper(`/testiny/cases?project=${encodeURIComponent(project)}&q=${encodeURIComponent(query)}`)
+    if (token !== discovering) {
+      return
+    }
+
     testinyStatus(cases.length === 0 ? 'No case matches.' : `${cases.length} case(s). Choose one to see its recordings.`)
     listOf('testiny-cases', cases.map(item => element('li', {},
       element('button', { type: 'button', class: 'set', onclick: () => findSets(project, item) },
         element('span', { class: 'base' }, `TC-${item.id}`),
         element('span', { class: 'parts' }, item.title)))))
   } catch (error) {
-    testinyStatus(error.message)
+    if (token === discovering) {
+      testinyStatus(error.message)
+    }
   }
 }
 
 async function findSets(project, testCase) {
+  const token = ++discovering
   testinyStatus(`Finding the recordings of TC-${testCase.id}…`)
   try {
     const sets = await helper(`/testiny/sets?project=${encodeURIComponent(project)}&case=${testCase.id}`)
+    if (token !== discovering) {
+      return
+    }
+
     testinyStatus(sets.length === 0 ? `TC-${testCase.id} has no recording.` : `TC-${testCase.id} · ${testCase.title}: ${sets.length} recording(s), the newest first.`)
     listOf('testiny-sets', sets.map(set => element('li', {},
       element('button', { type: 'button', class: 'set', onclick: () => openSet(set) },
         element('span', { class: 'base' }, `${set.date} · ${set.commit}`),
         element('span', { class: 'parts' }, `${set.files.length} file(s)`)))))
   } catch (error) {
-    testinyStatus(error.message)
+    if (token === discovering) {
+      testinyStatus(error.message)
+    }
   }
 }
 

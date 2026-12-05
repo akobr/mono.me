@@ -1,7 +1,7 @@
 // The local helper of the recording player (tools/recording-player-server.mjs): its logic, without a server or Testiny.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { caseIdOf, isLocalHost, RawHeaders, setsOf, withLocalConnect } from '../tools/recording-player-server.mjs'
+import { caseIdOf, everyPage, isLocalHost, RawHeaders, setsOf, withLocalConnect } from '../tools/recording-player-server.mjs'
 
 describe('the recording player helper', () => {
   it('groups a case\'s blobs into sets, newest first, and leaves out other files', () => {
@@ -38,6 +38,16 @@ describe('the recording player helper', () => {
     assert.equal(RawHeaders['Content-Disposition'], 'attachment')
     assert.match(RawHeaders['Content-Security-Policy'], /^sandbox;/)
     assert.equal(RawHeaders['X-Content-Type-Options'], 'nosniff')
+  })
+
+  it('reads every page of a find, until a page comes back short', async () => {
+    const asked = []
+    const items = await everyPage(async (offset, limit) => {
+      asked.push(offset)
+      return Array.from({ length: offset < 4 ? limit : 1 }, (_, index) => offset + index)
+    }, 2)
+    assert.deepEqual(asked, [0, 2, 4])
+    assert.deepEqual(items, [0, 1, 2, 3, 4])
   })
 
   it('reads a case id from a query, or none from a text', () => {
