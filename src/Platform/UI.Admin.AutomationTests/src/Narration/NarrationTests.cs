@@ -42,6 +42,11 @@ public sealed class NarrationTests
                 continue;
             }
 
+            foreach (var unresolved in test.Steps.Where(step => step.Unresolved))
+            {
+                problems.Add($"{test.File}:{unresolved.Line}: Step(…, \"{unresolved.Title}\") has a number the check cannot read; give it as a literal or a constant.");
+            }
+
             var numbers = test.Steps.Where(step => step.Number is not null).Select(step => step.Number!.Value).ToList();
             var expected = Enumerable.Range(1, testCase.Steps.Count).ToList();
             if (!numbers.SequenceEqual(expected))
