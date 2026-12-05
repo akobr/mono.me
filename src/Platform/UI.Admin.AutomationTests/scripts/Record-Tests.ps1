@@ -84,7 +84,24 @@ if (-not $PullRequest -and (Get-Command gh -ErrorAction SilentlyContinue)) {
     if ($LASTEXITCODE -ne 0) { $PullRequest = $null }
 }
 
+# The caller's values of the variables the script sets, put back as they were when it ends (also after an early exit),
+# so a run in the caller's own session leaves its environment unchanged.
+$scriptVariables = @(
+    'UITESTS_PROFILE', 'UITESTS_Target__BaseUrl', 'UITESTS_Reporting__Testiny__ApiKey', 'UITESTS_Recording__Publish',
+    'UITESTS_Recording__Commit', 'UITESTS_Recording__Branch', 'UITESTS_Recording__PullRequest', 'UITESTS_Recording__Tests',
+    'UITESTS_Execution__ArtifactsPath', 'RECORDING_SELECTION', 'RECORDING_BASE', 'RECORDING_CASES', 'RECORDING_AREA',
+    'RECORDING_OUTPUT')
+$callerEnvironment = @{}
+foreach ($name in $scriptVariables) { $callerEnvironment[$name] = [Environment]::GetEnvironmentVariable($name) }
+
+function Restore-CallerEnvironment([string[]] $Names = $scriptVariables) {
+    foreach ($name in $Names) {
+        [Environment]::SetEnvironmentVariable($name, $callerEnvironment[$name])
+    }
+}
+
 # 1. Checks
+$testinyKey = $env:UITESTS_Reporting__Testiny__ApiKey
 if ($publish) {
     # A job of the pipeline (-InImage) records the commit it checked out; its builds may touch generated files.
     if (-not $InImage -and (git status --porcelain)) {
@@ -95,14 +112,14 @@ if ($publish) {
         throw "Push $branch first: a published recording names its commit, which must be one anyone can open."
     }
 
-    if (-not $env:UITESTS_Reporting__Testiny__ApiKey) {
+    if (-not $testinyKey) {
         $prefix = 'Reporting:Testiny:ApiKey = '
         $line = dotnet user-secrets list --project $project | Where-Object { $_.StartsWith($prefix) }
         if (-not $line) {
             throw 'No Testiny API key: set Reporting:Testiny:ApiKey in the user secrets of the project or UITESTS_Reporting__Testiny__ApiKey.'
         }
 
-        $env:UITESTS_Reporting__Testiny__ApiKey = $line.Substring($prefix.Length).Trim()
+        $testinyKey = $line.Substring($prefix.Length).Trim()
     }
 }
 
@@ -124,7 +141,7 @@ try {
     Assert-Success 'Selecting the tests'
 }
 finally {
-    Remove-Item Env:RECORDING_SELECTION, Env:RECORDING_BASE, Env:RECORDING_CASES, Env:RECORDING_AREA, Env:RECORDING_OUTPUT -ErrorAction SilentlyContinue
+    Restore-CallerEnvironment @('UITESTS_PROFILE', 'RECORDING_SELECTION', 'RECORDING_BASE', 'RECORDING_CASES', 'RECORDING_AREA', 'RECORDING_OUTPUT')
 }
 
 $selected = (Get-Content $selectionFile -Raw | ConvertFrom-Json).tests
@@ -151,7 +168,7 @@ $settings = @{
     UITESTS_Recording__Commit        = $commit
     UITESTS_Recording__Branch        = $branch
     UITESTS_Recording__PullRequest   = $PullRequest
-    UITESTS_Reporting__Testiny__ApiKey = $env:UITESTS_Reporting__Testiny__ApiKey
+    UITESTS_Reporting__Testiny__ApiKey = $testinyKey
 }
 
 $failed = $false
@@ -230,9 +247,7 @@ try {
     }
 }
 finally {
-    foreach ($name in $settings.Keys + @('UITESTS_PROFILE', 'UITESTS_Recording__Tests', 'UITESTS_Execution__ArtifactsPath')) {
-        Remove-Item "Env:$name" -ErrorAction SilentlyContinue
-    }
+    Restore-CallerEnvironment
 
     if ($uiContainer) {
         docker rm -f $uiContainer 2>$null | Out-Null
@@ -251,7 +266,8 @@ foreach ($test in $selected) {
     $result = $results | Where-Object { $_.result.test.methodName -eq $method -and $_.result.outcome -ne 'Skipped' } | Select-Object -Last 1
     $outcome = if ($result) { $result.result.outcome } else { 'not run' }
     foreach ($case in $test.cases) {
-        $set = $published | Where-Object { $_.test -eq $test.test -and $_.case -eq $case } | Select-Object -Last 1
+        # Published means its video is there: the publisher leaves out a file larger than Testiny's limit.
+        $set = $published | Where-Object { $_.test -eq $test.test -and $_.case -eq $case -and (@($_.files) | Where-Object { $_ -like '*.webm' }) } | Select-Object -Last 1
         $recording = if ($set) { "$($set.title)$(if ($set.alreadyPublished) { ' (there already)' })" } elseif ($publish) { 'not published' } else { 'preview' }
         if ($outcome -ne 'Passed' -or ($publish -and -not $set)) { $failed = $true }
         $lines += "| ``$($test.test)`` | TC-$case | $outcome | $recording |"

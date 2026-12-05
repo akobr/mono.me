@@ -149,7 +149,8 @@ public sealed partial class SettingsProjectTests : PlatformTest
         await Expect(settings.SaveDescriptionButton).ToHaveCountAsync(0);
 
         await Step(2, "Look at the Annotations, Dates and Annotation types cards");
-        await ExpectProjectSettingsReadOnlyAsync(settings);
+        await ExpectProjectSettingsCardsReadOnlyAsync(settings);
+        await ExpectProjectSettingsActionsHiddenAsync(settings);
 
         await Step(3, "Look at Machine authentication and Certificate authority");
         await Expect(settings.MachinePolicyAdministratorBadge).ToBeVisibleAsync();
@@ -193,8 +194,10 @@ public sealed partial class SettingsProjectTests : PlatformTest
         await Expect(settings.SaveDescriptionButton).ToHaveCountAsync(0);
 
         await Step(2, "Look at the Annotations, Dates and Annotation types cards");
+        await ExpectProjectSettingsCardsReadOnlyAsync(settings);
+
         await Step(3, "Look for the actions of the project settings");
-        await ExpectProjectSettingsReadOnlyAsync(settings);
+        await ExpectProjectSettingsActionsHiddenAsync(settings);
 
         await Step(4, "Look at Machine authentication and the Secrets section");
         await Expect(settings.MachinePolicyAdministratorBadge).ToBeVisibleAsync();
@@ -207,9 +210,9 @@ public sealed partial class SettingsProjectTests : PlatformTest
         }
     }
 
-    // Below Administrator: the fields of the project settings disabled, each card with the badge "Administrator" and
-    // its text, and none of the actions of an Administrator (Save, the resets, "Use the default").
-    private static async Task ExpectProjectSettingsReadOnlyAsync(ProjectSettingsPage settings)
+    // Below Administrator, the cards: the fields of the project settings disabled, each card with the badge
+    // "Administrator" and its text.
+    private static async Task ExpectProjectSettingsCardsReadOnlyAsync(ProjectSettingsPage settings)
     {
         var types = settings.ProjectTypes;
         foreach (var card in ProjectSettingsCards)
@@ -222,6 +225,12 @@ public sealed partial class SettingsProjectTests : PlatformTest
         await Expect(settings.DateFormat.Combobox).ToBeDisabledAsync();
         await Expect(types.Name(PlatformData.Execution)).ToBeDisabledAsync();
         await Expect(types.Color(PlatformData.Execution)).ToBeDisabledAsync();
+    }
+
+    // Below Administrator, the actions: none of an Administrator's (Save, the resets, "Use the default").
+    private static async Task ExpectProjectSettingsActionsHiddenAsync(ProjectSettingsPage settings)
+    {
+        var types = settings.ProjectTypes;
         await Expect(settings.SaveSettingsButton).ToHaveCountAsync(0);
         await Expect(settings.ResetToBuiltInButton).ToHaveCountAsync(0);
         await Expect(types.Reset(PlatformData.Execution)).ToHaveCountAsync(0);

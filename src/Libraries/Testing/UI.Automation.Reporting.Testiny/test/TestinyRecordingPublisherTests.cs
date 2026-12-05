@@ -85,6 +85,20 @@ public sealed class TestinyRecordingPublisherTests
     }
 
     [Fact]
+    public async Task PublishAsync_CompletesASetWithoutItsVideo_SkippingTheFilesThereAlready()
+    {
+        existing.AddRange(["case-2-20261203-3a6b6db.vtt", "case-2-20261203-3a6b6db.srt"]);
+
+        var publications = await Publisher().PublishAsync(Submission(new TestCaseLink("2", null)), TestContext.Current.CancellationToken);
+
+        publications.ShouldHaveSingleItem().AlreadyPublished.ShouldBeFalse();
+        publications[0].Files.Count.ShouldBe(5);
+        testiny.Requests.Where(request => request.Path.StartsWith("testcase/upload-attachment/", StringComparison.Ordinal))
+            .Select(request => request.Query["filename"])
+            .ShouldBe(["case-2-20261203-3a6b6db.chapters.vtt", "case-2-20261203-3a6b6db.timeline.json", "case-2-20261203-3a6b6db.webm"]);
+    }
+
+    [Fact]
     public async Task PublishAsync_LeavesOutAFileLargerThanTheLimit()
     {
         var publisher = Publisher(maxBytes: 100);

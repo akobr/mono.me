@@ -235,11 +235,11 @@ public sealed class NavigationMenuTests : PlatformTest
 
         await App.CloseMenuAsync();
 
-        await Step(3, "Hover the Annotations entry, then the Modeling entry, in the icon rail");
-
-        // The lock's tooltip shows only in the icon rail and only on a mouse hover, which a phone does not have.
+        // The lock's tooltip shows only in the icon rail and only on a mouse hover, which a phone does not have: the step is
+        // a desktop's only.
         if (!App.IsPhone)
         {
+            await Step(3, "Hover the Annotations entry, then the Modeling entry, in the icon rail");
             await Page.SetViewportSizeAsync(1100, 900);
             await Expect(App.ExpandSidebarButton).ToBeVisibleAsync();
             var rail = App.DockedNavigationMenu;

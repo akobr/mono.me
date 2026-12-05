@@ -41,8 +41,10 @@ public sealed partial class InvitationTests : PlatformTest
 
         await Step(2, "Type the email and press Enter");
         projectInvitations.Add(email);
+        await invite.AddEmailAsync(email);
+
         await Step(3, "Click \"Send invitations\"");
-        await invite.InviteAsync(email);
+        await invite.SendAsync();
 
         await Step(4, "Find the email's row in the Invitations section");
         var invitations = members.Invitations;
