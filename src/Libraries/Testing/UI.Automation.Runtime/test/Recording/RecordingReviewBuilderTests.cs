@@ -151,6 +151,17 @@ public sealed class RecordingReviewBuilderTests
     }
 
     [Fact]
+    public void Review_OfACaseWithoutSteps_HasASummary()
+    {
+        var none = new TestCaseDetails("2", "No steps", null, []);
+
+        var review = RecordingReviewBuilder.Review(none, Link, null, Timeline(Step(null, Action("click"))), null, null);
+
+        review.Steps.ShouldBeEmpty();
+        review.Summary.ShouldBe("The case has no steps to review.");
+    }
+
+    [Fact]
     public void NeedsReviewer_OnlyWithANarratedStepThatPromisesAndVerifies()
     {
         RecordingReviewBuilder.NeedsReviewer(Case, Timeline(Step(1, Verification("a check")))).ShouldBeTrue();
