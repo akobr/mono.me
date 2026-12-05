@@ -1,0 +1,15 @@
+{
+  "Title": "Service 17",
+  "Description": "A generated service of the load test, owned by the team identity.",
+  "Labels": [
+    "load-test",
+    "team-identity"
+  ],
+  "Values": {
+    "team": "identity",
+    "tier": "silver",
+    "region": "westeurope",
+    "repository": "https://example.com/load-test/service-17",
+    "onCall": "identity-on-call"
+  }
+}

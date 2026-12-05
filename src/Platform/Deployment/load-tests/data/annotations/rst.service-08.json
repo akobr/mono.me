@@ -1,0 +1,15 @@
+{
+  "Title": "Service 08",
+  "Description": "A generated service of the load test, owned by the team search.",
+  "Labels": [
+    "load-test",
+    "team-search"
+  ],
+  "Values": {
+    "team": "search",
+    "tier": "bronze",
+    "region": "germanywestcentral",
+    "repository": "https://example.com/load-test/service-08",
+    "onCall": "search-on-call"
+  }
+}

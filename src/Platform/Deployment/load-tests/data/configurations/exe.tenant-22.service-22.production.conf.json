@@ -1,0 +1,35 @@
+{
+  "tenant": {
+    "name": "tenant-22",
+    "tier": "gold",
+    "region": "westeurope"
+  },
+  "apiToken": "@tenant_22.api.token",
+  "db": {
+    "pool": {
+      "max": 62
+    },
+    "readReplica": true
+  },
+  "logging": {
+    "level": "Warning"
+  },
+  "features": {
+    "rateLimits": true,
+    "bulkExport": false
+  },
+  "limits": {
+    "requestsPerMinute": 3400,
+    "concurrency": 16
+  },
+  "schedule": {
+    "maintenanceWindow": "Sun 02:00-03:00",
+    "timeZone": "Europe/Stockholm"
+  },
+  "notifications": {
+    "email": "ops@tenant-22.example.com",
+    "webhook": "https://hooks.tenant-22.example.com/2s/service-22",
+    "onFailure": true,
+    "onRecovery": false
+  }
+}

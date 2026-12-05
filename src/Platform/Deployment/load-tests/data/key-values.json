@@ -1,0 +1,405 @@
+{
+  "Format": "2s.key-values.v1",
+  "Items": [
+    {
+      "Key": "service_01.db.host",
+      "Protection": "Public",
+      "Value": "service-01.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_01.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-01-db-password-0000000000"
+    },
+    {
+      "Key": "service_02.db.host",
+      "Protection": "Public",
+      "Value": "service-02.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_02.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-02-db-password-0000000000"
+    },
+    {
+      "Key": "service_03.db.host",
+      "Protection": "Public",
+      "Value": "service-03.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_03.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-03-db-password-0000000000"
+    },
+    {
+      "Key": "service_04.db.host",
+      "Protection": "Public",
+      "Value": "service-04.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_04.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-04-db-password-0000000000"
+    },
+    {
+      "Key": "service_05.db.host",
+      "Protection": "Public",
+      "Value": "service-05.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_05.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-05-db-password-0000000000"
+    },
+    {
+      "Key": "service_06.db.host",
+      "Protection": "Public",
+      "Value": "service-06.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_06.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-06-db-password-0000000000"
+    },
+    {
+      "Key": "service_07.db.host",
+      "Protection": "Public",
+      "Value": "service-07.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_07.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-07-db-password-0000000000"
+    },
+    {
+      "Key": "service_08.db.host",
+      "Protection": "Public",
+      "Value": "service-08.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_08.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-08-db-password-0000000000"
+    },
+    {
+      "Key": "service_09.db.host",
+      "Protection": "Public",
+      "Value": "service-09.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_09.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-09-db-password-0000000000"
+    },
+    {
+      "Key": "service_10.db.host",
+      "Protection": "Public",
+      "Value": "service-10.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_10.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-10-db-password-0000000000"
+    },
+    {
+      "Key": "service_11.db.host",
+      "Protection": "Public",
+      "Value": "service-11.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_11.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-11-db-password-0000000000"
+    },
+    {
+      "Key": "service_12.db.host",
+      "Protection": "Public",
+      "Value": "service-12.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_12.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-12-db-password-0000000000"
+    },
+    {
+      "Key": "service_13.db.host",
+      "Protection": "Public",
+      "Value": "service-13.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_13.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-13-db-password-0000000000"
+    },
+    {
+      "Key": "service_14.db.host",
+      "Protection": "Public",
+      "Value": "service-14.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_14.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-14-db-password-0000000000"
+    },
+    {
+      "Key": "service_15.db.host",
+      "Protection": "Public",
+      "Value": "service-15.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_15.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-15-db-password-0000000000"
+    },
+    {
+      "Key": "service_16.db.host",
+      "Protection": "Public",
+      "Value": "service-16.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_16.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-16-db-password-0000000000"
+    },
+    {
+      "Key": "service_17.db.host",
+      "Protection": "Public",
+      "Value": "service-17.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_17.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-17-db-password-0000000000"
+    },
+    {
+      "Key": "service_18.db.host",
+      "Protection": "Public",
+      "Value": "service-18.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_18.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-18-db-password-0000000000"
+    },
+    {
+      "Key": "service_19.db.host",
+      "Protection": "Public",
+      "Value": "service-19.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_19.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-19-db-password-0000000000"
+    },
+    {
+      "Key": "service_20.db.host",
+      "Protection": "Public",
+      "Value": "service-20.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_20.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-20-db-password-0000000000"
+    },
+    {
+      "Key": "service_21.db.host",
+      "Protection": "Public",
+      "Value": "service-21.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_21.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-21-db-password-0000000000"
+    },
+    {
+      "Key": "service_22.db.host",
+      "Protection": "Public",
+      "Value": "service-22.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_22.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-22-db-password-0000000000"
+    },
+    {
+      "Key": "service_23.db.host",
+      "Protection": "Public",
+      "Value": "service-23.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_23.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-23-db-password-0000000000"
+    },
+    {
+      "Key": "service_24.db.host",
+      "Protection": "Public",
+      "Value": "service-24.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_24.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-24-db-password-0000000000"
+    },
+    {
+      "Key": "service_25.db.host",
+      "Protection": "Public",
+      "Value": "service-25.db.load-test.internal",
+      "ContentType": "text/plain"
+    },
+    {
+      "Key": "service_25.db.password",
+      "Protection": "Standard",
+      "Value": "not-a-secret-service-25-db-password-0000000000"
+    },
+    {
+      "Key": "tenant_01.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-01-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_02.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-02-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_03.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-03-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_04.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-04-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_05.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-05-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_06.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-06-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_07.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-07-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_08.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-08-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_09.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-09-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_10.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-10-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_11.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-11-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_12.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-12-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_13.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-13-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_14.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-14-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_15.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-15-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_16.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-16-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_17.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-17-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_18.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-18-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_19.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-19-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_20.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-20-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_21.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-21-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_22.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-22-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_23.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-23-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_24.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-24-api-token-00000000000000"
+    },
+    {
+      "Key": "tenant_25.api.token",
+      "Protection": "Standard",
+      "Value": "not-a-secret-tenant-25-api-token-00000000000000"
+    }
+  ]
+}

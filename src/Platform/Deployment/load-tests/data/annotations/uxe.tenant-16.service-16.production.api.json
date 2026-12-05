@@ -1,0 +1,11 @@
+{
+  "Title": "Service 16 api for tenant 16 in production",
+  "Labels": [
+    "load-test",
+    "unit-api"
+  ],
+  "Values": {
+    "enabled": true,
+    "batchSize": 30
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "Title": "Tenant 09 staging",
+  "Labels": [
+    "load-test",
+    "context-staging"
+  ],
+  "Values": {
+    "region": "swedencentral",
+    "critical": false
+  }
+}

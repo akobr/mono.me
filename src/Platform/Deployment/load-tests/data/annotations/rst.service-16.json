@@ -1,0 +1,15 @@
+{
+  "Title": "Service 16",
+  "Description": "A generated service of the load test, owned by the team billing.",
+  "Labels": [
+    "load-test",
+    "team-billing"
+  ],
+  "Values": {
+    "team": "billing",
+    "tier": "bronze",
+    "region": "northeurope",
+    "repository": "https://example.com/load-test/service-16",
+    "onCall": "billing-on-call"
+  }
+}

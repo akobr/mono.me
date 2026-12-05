@@ -1,0 +1,15 @@
+{
+  "Title": "Service 05",
+  "Description": "A generated service of the load test, owned by the team core.",
+  "Labels": [
+    "load-test",
+    "team-core"
+  ],
+  "Values": {
+    "team": "core",
+    "tier": "silver",
+    "region": "swedencentral",
+    "repository": "https://example.com/load-test/service-05",
+    "onCall": "core-on-call"
+  }
+}

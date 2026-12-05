@@ -1,0 +1,11 @@
+{
+  "Title": "Service 17 for tenant 17 in staging",
+  "Labels": [
+    "load-test",
+    "context-staging"
+  ],
+  "Values": {
+    "instances": 2,
+    "version": "1.17.17"
+  }
+}

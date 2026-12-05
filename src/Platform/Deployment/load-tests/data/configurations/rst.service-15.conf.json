@@ -1,0 +1,101 @@
+{
+  "service": {
+    "name": "service-15",
+    "team": "core",
+    "description": "The configuration of the generated service 15 of the load test."
+  },
+  "logging": {
+    "level": "Information",
+    "categories": {
+      "Microsoft": "Warning",
+      "System.Net.Http": "Warning",
+      "LoadTest.service-15": "Information"
+    },
+    "sampling": {
+      "enabled": true,
+      "percentage": 25
+    }
+  },
+  "http": {
+    "timeoutSeconds": 25,
+    "retry": {
+      "maxAttempts": 3,
+      "backoff": "exponential",
+      "baseDelayMs": 200,
+      "maxDelayMs": 5000
+    },
+    "circuitBreaker": {
+      "failureRatio": 0.5,
+      "minimumThroughput": 20,
+      "breakSeconds": 30
+    },
+    "endpoints": {
+      "identity": "https://identity.load-test.internal/v2",
+      "billing": "https://billing.load-test.internal/v1",
+      "search": "https://search.load-test.internal/v3",
+      "notifications": "https://notifications.load-test.internal/v1"
+    }
+  },
+  "db": {
+    "host": "@service_15.db.host",
+    "password": "@service_15.db.password",
+    "database": "service-15-db",
+    "pool": {
+      "min": 2,
+      "max": 35,
+      "idleSeconds": 300
+    },
+    "commandTimeoutSeconds": 30
+  },
+  "cache": {
+    "provider": "redis",
+    "ttlSeconds": 360,
+    "keyPrefix": "service-15:",
+    "regions": [
+      "swedencentral",
+      "northeurope",
+      "westeurope"
+    ]
+  },
+  "queues": [
+    {
+      "name": "service-15-commands",
+      "maxDeliveryCount": 5,
+      "lockSeconds": 60
+    },
+    {
+      "name": "service-15-events",
+      "maxDeliveryCount": 10,
+      "lockSeconds": 30
+    },
+    {
+      "name": "service-15-dead-letters",
+      "maxDeliveryCount": 1,
+      "lockSeconds": 30
+    }
+  ],
+  "features": {
+    "audit": true,
+    "bulkExport": false,
+    "caching": false,
+    "darkLaunch": true,
+    "fastPath": false,
+    "newPricing": false,
+    "rateLimits": true,
+    "webhooks": false
+  },
+  "limits": {
+    "requestsPerMinute": 600,
+    "payloadKb": 256,
+    "concurrency": 15,
+    "burst": {
+      "size": 50,
+      "refillPerSecond": 10
+    }
+  },
+  "tags": [
+    "load-test",
+    "team-core",
+    "tier-platinum"
+  ]
+}

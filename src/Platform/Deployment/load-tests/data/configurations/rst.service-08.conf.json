@@ -1,0 +1,101 @@
+{
+  "service": {
+    "name": "service-08",
+    "team": "search",
+    "description": "The configuration of the generated service 08 of the load test."
+  },
+  "logging": {
+    "level": "Debug",
+    "categories": {
+      "Microsoft": "Warning",
+      "System.Net.Http": "Warning",
+      "LoadTest.service-08": "Information"
+    },
+    "sampling": {
+      "enabled": true,
+      "percentage": 18
+    }
+  },
+  "http": {
+    "timeoutSeconds": 18,
+    "retry": {
+      "maxAttempts": 3,
+      "backoff": "exponential",
+      "baseDelayMs": 200,
+      "maxDelayMs": 5000
+    },
+    "circuitBreaker": {
+      "failureRatio": 0.5,
+      "minimumThroughput": 20,
+      "breakSeconds": 30
+    },
+    "endpoints": {
+      "identity": "https://identity.load-test.internal/v2",
+      "billing": "https://billing.load-test.internal/v1",
+      "search": "https://search.load-test.internal/v3",
+      "notifications": "https://notifications.load-test.internal/v1"
+    }
+  },
+  "db": {
+    "host": "@service_08.db.host",
+    "password": "@service_08.db.password",
+    "database": "service-08-db",
+    "pool": {
+      "min": 2,
+      "max": 28,
+      "idleSeconds": 300
+    },
+    "commandTimeoutSeconds": 30
+  },
+  "cache": {
+    "provider": "redis",
+    "ttlSeconds": 540,
+    "keyPrefix": "service-08:",
+    "regions": [
+      "germanywestcentral",
+      "francecentral",
+      "swedencentral"
+    ]
+  },
+  "queues": [
+    {
+      "name": "service-08-commands",
+      "maxDeliveryCount": 5,
+      "lockSeconds": 60
+    },
+    {
+      "name": "service-08-events",
+      "maxDeliveryCount": 10,
+      "lockSeconds": 30
+    },
+    {
+      "name": "service-08-dead-letters",
+      "maxDeliveryCount": 1,
+      "lockSeconds": 30
+    }
+  ],
+  "features": {
+    "audit": false,
+    "bulkExport": true,
+    "caching": false,
+    "darkLaunch": false,
+    "fastPath": true,
+    "newPricing": false,
+    "rateLimits": false,
+    "webhooks": true
+  },
+  "limits": {
+    "requestsPerMinute": 2400,
+    "payloadKb": 256,
+    "concurrency": 8,
+    "burst": {
+      "size": 50,
+      "refillPerSecond": 10
+    }
+  },
+  "tags": [
+    "load-test",
+    "team-search",
+    "tier-bronze"
+  ]
+}
