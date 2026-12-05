@@ -28,8 +28,8 @@ internal static class ReviewPrompt
         - covered: the step's verifications check everything its expected result promises.
         - partial: they check some of it; at least one promise is not checked.
         - uncovered: they check none of it.
-        - no-expectation: the expected result promises nothing that could be checked (it is empty, or only restates
-          the action).
+        - no-expectation: the step's expected result is empty ("(nothing)"). An expected result that only restates
+          the action still promises that the action works: judge it like any other.
 
         How to judge:
         - Only verifications are evidence. An action (a click, a fill, a navigation, a command the test ran) is not a
