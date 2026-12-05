@@ -193,6 +193,11 @@ public static class RecordingReviewBuilder
     // check, or not judged).
     internal static string SummaryOf(IReadOnlyList<CaseStepReview> steps, string verdict)
     {
+        if (steps.Count == 0)
+        {
+            return "The case has no steps to review.";
+        }
+
         var notNarrated = steps.Where(step => step.Verdict == StepVerdicts.NotNarrated).Select(step => step.Number).ToList();
         var noVerification = steps.Where(step => step.Verdict == StepVerdicts.Uncovered && step.Verifications == 0).Select(step => step.Number).ToList();
         var notBacked = steps.Where(step => step.Verdict == StepVerdicts.Uncovered && step.Verifications > 0).Select(step => step.Number).ToList();
@@ -233,6 +238,11 @@ public static class RecordingReviewBuilder
 
         // No gap and not covered: some steps make verifications that no reviewer judged; name those, not every step.
         var unjudged = steps.Where(step => step.Verdict == StepVerdicts.Unreviewed).Select(step => step.Number).ToList();
+        if (unjudged.Count == 0)
+        {
+            return "No step has a gap.";
+        }
+
         var judgedPart = steps.Any(step => step.Verdict == StepVerdicts.Covered) ? "The steps a reviewer judged are backed; " : string.Empty;
         var unjudgedPart = $"no reviewer judged whether the verifications of {StepList(unjudged)} back {(unjudged.Count == 1 ? "its expected result" : "their expected results")}.";
         return judgedPart.Length > 0 ? judgedPart + unjudgedPart : char.ToUpperInvariant(unjudgedPart[0]) + unjudgedPart[1..];

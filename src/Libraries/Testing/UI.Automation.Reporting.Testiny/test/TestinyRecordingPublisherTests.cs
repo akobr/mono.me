@@ -112,7 +112,7 @@ public sealed class TestinyRecordingPublisherTests
         var publications = await Publisher().PublishAsync(Submission(new TestCaseLink("2", null), new TestCaseLink("18", null)), TestContext.Current.CancellationToken);
 
         publications.Select(item => (item.CaseId, item.Error is null)).ShouldBe([("2", true), ("18", false)]);
-        publications[0].Files.Count.ShouldBe(5);
+        publications[0].Files.Count.ShouldBe(6);
         publications[1].Files.ShouldBeEmpty();
         publications[1].Error.ShouldStartWith("case-18-20261203-3a6b6db.vtt: ");
     }
