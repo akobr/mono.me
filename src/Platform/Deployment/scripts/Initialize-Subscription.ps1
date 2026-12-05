@@ -38,6 +38,8 @@ $providers = @(
     'Microsoft.Consumption'
     # the smart detection alert rules that Application Insights creates
     'Microsoft.AlertsManagement'
+    # the Defender for Cloud plans of trial.bicep (registration costs nothing; the plans do)
+    'Microsoft.Security'
 )
 
 az account set --subscription $Subscription
