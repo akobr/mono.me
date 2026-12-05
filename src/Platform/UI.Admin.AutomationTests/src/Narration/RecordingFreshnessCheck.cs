@@ -68,10 +68,13 @@ public sealed class RecordingFreshnessCheck
             return null;
         }
 
-        var timelines = await client.FindBlobsAsync(projectId, $"case-{id}-%.timeline.json", 5, cancellationToken);
-        if (timelines.FirstOrDefault(blob => blob.Id is not null && blob.BlobId is not null) is not { } newest)
+        // A set is complete when its video is there (the publisher uploads it last), so only such a set's timeline counts.
+        var blobs = await client.FindBlobsAsync(projectId, $"case-{id}-%", 200, cancellationToken);
+        var videos = blobs.Select(blob => blob.FileName).OfType<string>().Where(name => name.EndsWith(".webm", StringComparison.Ordinal)).Select(name => name[..^".webm".Length]).ToHashSet(StringComparer.Ordinal);
+        if (blobs.FirstOrDefault(blob => blob.Id is not null && blob.BlobId is not null
+            && blob.FileName is { } name && name.EndsWith(".timeline.json", StringComparison.Ordinal) && videos.Contains(name[..^".timeline.json".Length])) is not { } newest)
         {
-            return $"Testiny case {id} has no recording yet.";
+            return $"Testiny case {id} has no complete recording yet.";
         }
 
         var text = await client.DownloadBlobTextAsync(newest.Id!.Value, newest.BlobId!, cancellationToken);

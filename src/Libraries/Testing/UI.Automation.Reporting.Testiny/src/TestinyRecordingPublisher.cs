@@ -69,6 +69,9 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
                 continue;
             }
 
+            // A set without its video (e.g. one larger than the limit) is completed, not uploaded again: the files of the set
+            // there already are skipped.
+            var present = existing.Select(blob => blob.FileName).OfType<string>().ToHashSet(StringComparer.Ordinal);
             var uploaded = new List<string>();
             foreach (var (artifactName, suffix, label) in Files)
             {
@@ -80,6 +83,12 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
                 }
 
                 var fileName = baseName + suffix;
+                if (present.Contains(fileName))
+                {
+                    uploaded.Add(fileName);
+                    continue;
+                }
+
                 await using var content = fileSystem.File.OpenRead(artifact.Path);
                 await client.UploadCaseAttachmentAsync(caseId, content, $"{title} · {label}", fileName, artifact.MimeType, cancellationToken);
                 uploaded.Add(fileName);

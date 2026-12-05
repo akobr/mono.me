@@ -50,7 +50,7 @@ public sealed partial class SignInTests
         await Expect(onboarding.Intro).ToBeVisibleAsync();
         await Expect(onboarding.CreateAndContinueButton).ToBeVisibleAsync();
 
-        await Step(3, "Choose \"As a business\" and check \"I am at least 18 years old.\"");
+        await Step(3, "Read the agreements and their links under the form");
 
         // Both ways to end create the account, so the agreements stand under the form.
         await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsText);

@@ -57,7 +57,7 @@ public static class TestNarration
                     [.. cases.Concat(classCases).Distinct(StringComparer.Ordinal)],
                     Steps(method, type))
                 {
-                    SourceHash = HashOf(method),
+                    SourceHash = SourceHashOf(method, type),
                     Phone = classPhone || HasAttribute(method.AttributeLists, "PhoneOnly"),
                     Identifiers = method.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText).ToHashSet(StringComparer.Ordinal),
                 });
@@ -76,9 +76,8 @@ public static class TestNarration
         var root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();
         return root.DescendantNodes().OfType<MemberDeclarationSyntax>()
             .Where(member => member is not BaseNamespaceDeclarationSyntax and not TypeDeclarationSyntax)
-            .Select(member => (Name: NameOf(member), Member: member))
-            .Where(item => item.Name is not null)
-            .GroupBy(item => item.Name!, StringComparer.Ordinal)
+            .SelectMany(member => NamesOf(member).Select(name => (Name: name, Member: member)))
+            .GroupBy(item => item.Name, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => Hash(string.Join('\n', group.Select(item => Tokens(item.Member)))), StringComparer.Ordinal);
     }
 
@@ -99,18 +98,30 @@ public static class TestNarration
         return "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 
-    private static string? NameOf(MemberDeclarationSyntax member)
+    // The names a member declares: one, or each variable of a field or event field ("private string a, b;").
+    private static IEnumerable<string> NamesOf(MemberDeclarationSyntax member)
     {
         return member switch
         {
-            MethodDeclarationSyntax method => method.Identifier.Text,
-            PropertyDeclarationSyntax property => property.Identifier.Text,
-            FieldDeclarationSyntax field => field.Declaration.Variables.FirstOrDefault()?.Identifier.Text,
-            ConstructorDeclarationSyntax constructor => constructor.Identifier.Text,
-            EventDeclarationSyntax @event => @event.Identifier.Text,
-            IndexerDeclarationSyntax => "this[]",
-            _ => null,
+            MethodDeclarationSyntax method => [method.Identifier.Text],
+            PropertyDeclarationSyntax property => [property.Identifier.Text],
+            BaseFieldDeclarationSyntax field => field.Declaration.Variables.Select(variable => variable.Identifier.Text),
+            ConstructorDeclarationSyntax constructor => [constructor.Identifier.Text],
+            EventDeclarationSyntax @event => [@event.Identifier.Text],
+            IndexerDeclarationSyntax => ["this[]"],
+            _ => [],
         };
+    }
+
+    // The hash of a test: its method's tokens, and the [TestCase] and [PhoneOnly] attributes of its class when it has
+    // any, as they change what the test records; a class without them keeps the method's hash.
+    private static string SourceHashOf(MethodDeclarationSyntax method, ClassDeclarationSyntax type)
+    {
+        var classAttributes = type.AttributeLists.SelectMany(list => list.Attributes)
+            .Where(attribute => Name(attribute) is "TestCase" or "PhoneOnly")
+            .Select(attribute => Tokens(attribute))
+            .ToList();
+        return classAttributes.Count == 0 ? HashOf(method) : Hash(string.Join('\n', classAttributes.Append(Tokens(method))));
     }
 
     private static bool HasAttribute(SyntaxList<AttributeListSyntax> lists, string name)
