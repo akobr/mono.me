@@ -93,6 +93,22 @@ public sealed class TimelineBuilderTests
     }
 
     [Fact]
+    public void Build_RedactsTheStepTitles_AndDoesNotPassAnUnfinishedVerification()
+    {
+        var fixture = new TraceFixture();
+        fixture.Call("Page", "screencastStart", 990, 1000, new { size = new { width = 1280, height = 800 }, quality = 80 });
+        var first = fixture.Group("Step 1 · Open the form", 1010);
+        fixture.Call("Frame", "expect", 1100, null, new { selector = "internal:role=status", expression = "to.be.visible", isNot = false }, "Expect \"ToBeVisibleAsync\"", first);
+        fixture.Call("Page", "screencastStop", 3000, 3100);
+        RecordedStep[] steps = [new(1, 1, "Open the form as tok-123456", null)];
+
+        var timeline = TimelineBuilder.Build(TraceReader.Parse(fixture.Lines), Input(steps, TestOutcome.Failed), text => text!.Replace("tok-123456", "***", StringComparison.Ordinal)).ShouldNotBeNull();
+
+        timeline.Steps[0].Title.ShouldBe("Open the form as ***");
+        timeline.Steps[0].Events.ShouldHaveSingleItem().Passed.ShouldBeFalse();
+    }
+
+    [Fact]
     public void Build_IsNull_WithoutAScreencastStartToAlignTo()
     {
         var fixture = new TraceFixture();

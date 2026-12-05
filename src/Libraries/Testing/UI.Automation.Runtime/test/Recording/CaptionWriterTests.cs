@@ -22,11 +22,11 @@ public sealed class CaptionWriterTests
             00:00:00.000 --> 00:00:03.000 line:0 align:center
             Step 1 · Open the form
 
-            00:00:03.000 --> 00:00:08.000 line:0 align:center
-            Step 3 · Type &lt;the&gt; key &amp; save
-
             00:00:01.300 --> 00:00:02.500
             ✔ field "Keys" is visible
+
+            00:00:03.000 --> 00:00:08.000 line:0 align:center
+            Step 3 · Type &lt;the&gt; key &amp; save
 
             00:00:05.900 --> 00:00:07.100
             ✔ the summary counts 1 new key

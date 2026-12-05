@@ -111,6 +111,8 @@ public sealed class SettingsLoaderTests
         settings.Recording.ChapterDuration(0).ShouldBe(1200);
         settings.Recording.ChapterDuration(20).ShouldBe(1800);
         settings.Recording.ChapterDuration(500).ShouldBe(4000);
+        settings.Recording.MaxChapterDurationMs = 500;
+        settings.Recording.ChapterDuration(0).ShouldBe(500);
         settings.Warnings.ShouldContain("Recording:Enabled records recording.webm with the screencast; Execution:Video Always is not used.");
         settings.Describe().ShouldContain("Recording:Enabled = true");
     }

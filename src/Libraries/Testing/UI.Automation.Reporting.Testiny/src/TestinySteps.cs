@@ -63,7 +63,7 @@ internal static class TestinySteps
         {
             using var document = JsonDocument.Parse(value);
             var root = document.RootElement;
-            return root.ValueKind == JsonValueKind.Object && root.TryGetProperty("t", out var type) && type.GetString() == "slate"
+            return root.ValueKind == JsonValueKind.Object && root.TryGetProperty("t", out var type) && type.ValueKind == JsonValueKind.String && type.GetString() == "slate"
                 ? root.Clone()
                 : null;
         }

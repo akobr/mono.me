@@ -161,6 +161,20 @@ public sealed class TestScopeRecordingTests
     }
 
     [Fact]
+    public async Task Report_RedactsTheStepItNames()
+    {
+        await using var session = await StartAsync(Settings(recording: false));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk"));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        scope.AddSecret("tok-123456");
+
+        await scope.StepAsync("Use tok-123456", 1, TestContext.Current.CancellationToken);
+        var report = await scope.EndAsync(TestOutcome.Failed, new InvalidOperationException("Boom"));
+
+        report.Failure.ShouldNotBeNull().Message.ShouldBe("Step 1 · Use ***: Boom");
+    }
+
+    [Fact]
     public async Task Step_RefusesAStepNumberBelowOne_AndAScopeThatHasNotBegun()
     {
         await using var session = await StartAsync(Settings(recording: false));

@@ -208,6 +208,23 @@ public static class SelectorText
                 position++;
             }
         }
+        else if (position < value.Length && value[position] == '/')
+        {
+            // A regular expression: its closing slash, past escapes and character classes ([12] holds a ']').
+            var end = RegexEnd(value, position);
+            if (end < 0)
+            {
+                return null;
+            }
+
+            position = end + 1;
+            while (position < value.Length && char.IsAsciiLetter(value[position]))
+            {
+                position++;
+            }
+
+            shown = value[(equals + 1)..position];
+        }
         else
         {
             var close = value.IndexOf(']', position);
@@ -333,5 +350,30 @@ public static class SelectorText
         }
 
         yield return selector[start..];
+    }
+
+    // The index of the slash that closes the regular expression opening at start; -1 when there is none.
+    private static int RegexEnd(string value, int start)
+    {
+        var inClass = false;
+        for (var index = start + 1; index < value.Length; index++)
+        {
+            switch (value[index])
+            {
+                case '\\':
+                    index++;
+                    break;
+                case '[':
+                    inClass = true;
+                    break;
+                case ']' when inClass:
+                    inClass = false;
+                    break;
+                case '/' when !inClass:
+                    return index;
+            }
+        }
+
+        return -1;
     }
 }

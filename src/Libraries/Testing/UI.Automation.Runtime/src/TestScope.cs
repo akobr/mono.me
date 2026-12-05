@@ -714,7 +714,7 @@ public sealed partial class TestScope : IAsyncDisposable
             return report;
         }
 
-        return report with { Failure = failure with { Message = $"{last.Label}: {failure.Message}" } };
+        return report with { Failure = failure with { Message = $"{Redact(last.Label)}: {failure.Message}" } };
     }
 
     // timeline.json, recording.vtt, chapters.vtt and recording.srt from the trace of the recording.

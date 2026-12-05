@@ -52,6 +52,8 @@ public sealed class RecordingSettings
     public int ChapterDuration(int expectedLength)
     {
         var duration = (long)ChapterDurationMs + ((long)Math.Max(expectedLength, 0) * ChapterDurationPerCharacterMs);
-        return (int)Math.Clamp(duration, 0, Math.Max(MaxChapterDurationMs, ChapterDurationMs));
+
+        // MaxChapterDurationMs is the documented ceiling, also below the base duration.
+        return (int)Math.Clamp(duration, 0, Math.Max(MaxChapterDurationMs, 0));
     }
 }

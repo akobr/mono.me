@@ -59,7 +59,7 @@ public static partial class CallText
                 : ("fill", string.Empty, $"clear {target}"),
             "type" => ("type", Value("text"), $"type {Quote(Value("text"))} into {target}"),
             "press" => ("press", call.Param("key"), $"press {call.Param("key")} in {target}"),
-            "selectOption" => ("selectOption", Options(call.Params), $"select {Options(call.Params)} in {target}"),
+            "selectOption" => ("selectOption", Options(call.Params, redact), $"select {Options(call.Params, redact)} in {target}"),
             "setInputFiles" => ("setInputFiles", null, $"upload files to {target}"),
             "dragAndDrop" => ("dragAndDrop", null, $"drag {SelectorText.Describe(call.Param("source"))} to {SelectorText.Describe(call.Param("target"))}"),
             _ => (null, null, null),
@@ -189,7 +189,8 @@ public static partial class CallText
         return texts.EnumerateArray().Any(text => text.ValueKind == JsonValueKind.Object && text.TryGetProperty(name, out var flag) && flag.ValueKind == JsonValueKind.True);
     }
 
-    private static string? Options(JsonElement parameters)
+    // The selected labels or values, each through redact (the value of the timeline is not redacted afterwards).
+    private static string? Options(JsonElement parameters, Func<string?, string> redact)
     {
         if (parameters.ValueKind != JsonValueKind.Object || !parameters.TryGetProperty("options", out var options) || options.ValueKind != JsonValueKind.Array)
         {
@@ -201,7 +202,7 @@ public static partial class CallText
                 ? new[] { "valueOrLabel", "label", "value" }.Select(name => option.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null).FirstOrDefault(value => value is not null)
                 : null)
             .Where(value => value is not null)
-            .Select(value => Quote(value))
+            .Select(value => Quote(redact(value)))
             .ToList();
         return values.Count == 0 ? null : string.Join(", ", values);
     }

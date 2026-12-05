@@ -21,15 +21,16 @@ public static class CaptionWriter
 
         var builder = new StringBuilder("WEBVTT\n\n");
         builder.Append("NOTE Steps and verifications of ").Append(Clean(timeline.Test.DisplayName)).Append(", from timeline.json (").Append(timeline.Schema).Append(")\n\n");
-        foreach (var step in timeline.Steps)
-        {
-            builder.Append(Vtt(step.StartMs)).Append(" --> ").Append(Vtt(step.EndMs)).Append(" line:0 align:center\n")
-                .Append(Escape(step.Label)).Append("\n\n");
-        }
 
-        foreach (var cue in VerificationCues(timeline, minCaptionMs, maxLines))
+        // WebVTT needs the cues in the order of their start: the steps (on the top line) and the verifications together,
+        // a step first when both start at once.
+        var cues = timeline.Steps.Select(step => (step.StartMs, step.EndMs, Settings: " line:0 align:center", Text: step.Label, Order: 0))
+            .Concat(VerificationCues(timeline, minCaptionMs, maxLines).Select(cue => (cue.StartMs, cue.EndMs, Settings: string.Empty, cue.Text, Order: 1)))
+            .OrderBy(cue => cue.StartMs)
+            .ThenBy(cue => cue.Order);
+        foreach (var cue in cues)
         {
-            builder.Append(Vtt(cue.StartMs)).Append(" --> ").Append(Vtt(cue.EndMs)).Append('\n')
+            builder.Append(Vtt(cue.StartMs)).Append(" --> ").Append(Vtt(cue.EndMs)).Append(cue.Settings).Append('\n')
                 .Append(Escape(cue.Text)).Append("\n\n");
         }
 

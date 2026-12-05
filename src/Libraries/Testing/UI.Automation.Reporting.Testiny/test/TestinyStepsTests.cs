@@ -46,6 +46,7 @@ public sealed class TestinyStepsTests
         text.ShouldBe([new TestCaseStep(1, "Sign in", "The organizations are listed")]);
         empty.ShouldBeEmpty();
         TestinySteps.PlainText("{ not json").ShouldBe("{ not json");
+        TestinySteps.PlainText("{\"t\":123}").ShouldBe("{\"t\":123}");
     }
 
     [Fact]
