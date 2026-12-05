@@ -167,20 +167,33 @@ public static class RecordingReviewBuilder
         return steps.All(step => step.Verdict is StepVerdicts.Covered or StepVerdicts.NoExpectation) ? CaseVerdicts.Covered : CaseVerdicts.Unreviewed;
     }
 
-    // The summary of the checks alone: the steps with gaps, or that no reviewer judged the verifications.
+    // The summary when no reviewer wrote one: the steps with gaps by kind, else what the verdicts say (backed, nothing to
+    // check, or not judged).
     internal static string SummaryOf(IReadOnlyList<CaseStepReview> steps, string verdict)
     {
         var notNarrated = steps.Where(step => step.Verdict == StepVerdicts.NotNarrated).Select(step => step.Number).ToList();
-        var uncovered = steps.Where(step => step.Verdict == StepVerdicts.Uncovered).Select(step => step.Number).ToList();
+        var noVerification = steps.Where(step => step.Verdict == StepVerdicts.Uncovered && step.Verifications == 0).Select(step => step.Number).ToList();
+        var notBacked = steps.Where(step => step.Verdict == StepVerdicts.Uncovered && step.Verifications > 0).Select(step => step.Number).ToList();
+        var partial = steps.Where(step => step.Verdict == StepVerdicts.Partial).Select(step => step.Number).ToList();
         var parts = new List<string>();
         if (notNarrated.Count > 0)
         {
             parts.Add($"the test does not narrate {StepList(notNarrated)}");
         }
 
-        if (uncovered.Count > 0)
+        if (noVerification.Count > 0)
         {
-            parts.Add($"{StepList(uncovered)} {(uncovered.Count == 1 ? "makes" : "make")} no verification");
+            parts.Add($"{StepList(noVerification)} {(noVerification.Count == 1 ? "makes" : "make")} no verification");
+        }
+
+        if (notBacked.Count > 0)
+        {
+            parts.Add($"the verifications of {StepList(notBacked)} do not back {(notBacked.Count == 1 ? "its" : "their")} expected result");
+        }
+
+        if (partial.Count > 0)
+        {
+            parts.Add($"{StepList(partial)} {(partial.Count == 1 ? "is" : "are")} only partly backed");
         }
 
         if (parts.Count > 0)
@@ -189,8 +202,15 @@ public static class RecordingReviewBuilder
             return char.ToUpperInvariant(text[0]) + text[1..] + ".";
         }
 
-        return verdict == CaseVerdicts.Covered
-            ? "Every step of the case is narrated, and no step promises anything to check."
+        if (verdict == CaseVerdicts.Covered)
+        {
+            return steps.Any(step => step.Verdict == StepVerdicts.Covered)
+                ? "Every step that promises something is backed by its verifications."
+                : "Every step of the case is narrated, and no step promises anything to check.";
+        }
+
+        return steps.Any(step => step.Verdict == StepVerdicts.Covered)
+            ? "The steps a reviewer judged are backed; the others were not judged."
             : "Every narrated step makes verifications; no reviewer judged whether they back the expected results.";
     }
 

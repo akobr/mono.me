@@ -306,7 +306,7 @@ public sealed class MachineFederationTests : MachineAccessTest
         var wrongSubject = await FederatedAsync(machine.Id, signer, "repo:x:other", Claim("repo", "a"));
         var missingClaim = await FederatedAsync(machine.Id, signer, "repo:x:main");
         var tooLong = await FederatedAsync(machine.Id, signer, "repo:x:main", Claim("repo", "a"), TimeSpan.FromSeconds(900));
-        var refusals = new[] { (wrongSubject, "a wrong sub"), (missingClaim, "no repo claim"), (tooLong, "a lifetime of 900 seconds") };
+        var refusals = new[] { (wrongSubject, "a wrong sub"), (missingClaim, "no repo claim"), (tooLong, "a lifetime of 900 seconds, then with a valid one") };
         for (var i = 0; i < refusals.Length; i++)
         {
             var (refused, reason) = refusals[i];

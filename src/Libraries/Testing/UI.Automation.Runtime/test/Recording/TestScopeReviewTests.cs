@@ -107,6 +107,22 @@ public sealed partial class TestScopeRecordingTests
     }
 
     [Fact]
+    public async Task Review_ThatFailsAfterTheModelAnswered_CountsItsTokens_AndRedactsItsError()
+    {
+        var reviewer = new FakeRecordingReviewer { Fail = new RecordingReviewException("The answer named pw-1.", new ReviewUsage(900, 300)) };
+        await using var session = await StartAsync(Settings(recording: true, review: Review), CaseSource(), reviewer: new FakeRecordingReviewer.Provider(reviewer));
+        var scope = await RecordedScopeAsync(session);
+
+        await scope.EndAsync(TestOutcome.Passed);
+
+        using var review = await ReviewOfAsync(scope);
+        review.RootElement.GetProperty("reviewer").GetProperty("inputTokens").GetInt64().ShouldBe(900);
+        review.RootElement.GetProperty("cases")[0].GetProperty("error").GetString().ShouldBe("FakeReview did not review case 2: The answer named ***.");
+        logger.Entries.ShouldNotContain(entry => entry.Text.Contains("pw-1"));
+        (await files.File.ReadAllTextAsync(files.Path.Combine(session.RunDirectory, AutomationSession.ReviewLogFileName), TestContext.Current.CancellationToken)).ShouldNotContain("pw-1");
+    }
+
+    [Fact]
     public async Task Review_IsPublishedWithTheRecording()
     {
         var publisher = new FakeRecordingPublisher();

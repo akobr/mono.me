@@ -456,11 +456,12 @@ public sealed partial class ProjectSettingsTests : CliTest
             (await Sform(ProjectSettings(["set", "--time-zone", "Central Europe Standard Time", .. mode])))
                 .ShouldExitWith(CliExit.WrongInput)
                 .ShouldContain(zoneProblem);
-            if (dry)
-            {
-                await Step(4, "Set an invalid color with and without --dry-run");
-            }
+        }
 
+        await Step(4, "Set an invalid color with and without --dry-run");
+        foreach (var dry in new[] { true, false })
+        {
+            string[] mode = dry ? ["--dry-run"] : [];
             (await Sform(ProjectSettings(["set", "--type", "sbt", "--color", "chartreuse", .. mode])))
                 .ShouldExitWith(CliExit.WrongInput)
                 .ShouldContain(colorProblem);

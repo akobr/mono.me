@@ -161,7 +161,7 @@ public sealed class SchemaAnnotationTests : CliTest
             .ShouldContain($"Schema for '{rst}' has been saved (version 2).");
         SchemaChecks.ShouldEqualJson(saved, editor.ReadLog(added).Single().OriginalJson(), original, "to the editor the document");
 
-        await Step(2, "Run sform story schema annotation edit -y -f with a breaking edit");
+        await Step(2, "Run sform story schema annotation edit -y with a breaking edit, then with -y -f");
         var refused = editor.With(EditorChange.Merge("""{ "required": [ "req" ] }"""));
         (await Sform(refused, InProject("story", "schema", "annotation", "edit", rst, "-y"))).ShouldRefuseForConfiguration(rst, View);
 

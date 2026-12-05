@@ -110,12 +110,28 @@
 
   const sleep = ms => new Promise(resolve => setTimeout(resolve, Math.max(0, ms)));
 
+  // Waits only for an event still ahead; every event already due is written at once and drawn once, so a burst of
+  // output keeps the composition's clock (a timer per line would add at least 4 ms each).
   window.play = async events => {
     const start = performance.now();
-    for (const [ms, kind, data] of events) {
-      await sleep(start + ms - performance.now());
-      if (kind === 'o') {
-        write(data);
+    let index = 0;
+    while (index < events.length) {
+      const wait = start + events[index][0] - performance.now();
+      if (wait > 0) {
+        await sleep(wait);
+      }
+
+      const now = performance.now() - start;
+      let text = '';
+      while (index < events.length && events[index][0] <= now) {
+        const [, kind, data] = events[index++];
+        if (kind === 'o') {
+          text += data;
+        }
+      }
+
+      if (text) {
+        write(text);
       }
     }
   };
