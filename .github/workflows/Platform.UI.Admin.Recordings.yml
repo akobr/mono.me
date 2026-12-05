@@ -6,7 +6,8 @@ run-name: Admin UI recordings (${{ inputs.selection }}${{ inputs.cases && format
 # script as a person or an agent runs: src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 (here with
 # -InImage: the job is the Playwright image). By hand only: the full refresh (selection all, after a visual change of the
 # UI that no test change triggered), or some cases or an area. The Testiny key and project come from the environment
-# ui-admin-automation, which is restricted to main, so run it from main. Usage: docs/Platform/UI.Admin.AutomationTests/
+# mock.42.Platform.UI.Admin.AutomationTests (the job records the mock UI only), which is restricted to main, so run it from main; so does the Claude key of the QA reviews
+# (UITESTS_ANTHROPIC_API_KEY; without it each review has the checks only). Usage: docs/Platform/UI.Admin.AutomationTests/
 # automation-tests.md, "Record a test"; spec: docs/Libraries/Testing/UI.Automation/specs/2026-12-02 Recording Mode with
 # Narrated Test Videos.md. The recordings go to Testiny only: nothing is uploaded as an artifact of this public
 # repository; the job summary lists the published cases.
@@ -59,7 +60,7 @@ jobs:
     name: Record and publish
     runs-on: ubuntu-latest
     timeout-minutes: 300
-    environment: ui-admin-automation
+    environment: mock.42.Platform.UI.Admin.AutomationTests
     # The image of the pinned Playwright, as in Platform.UI.Admin.AutomationTests.yml: the browsers the client expects,
     # the .NET SDK of global.json and PowerShell; as the runner's user.
     container:
@@ -114,7 +115,7 @@ jobs:
           echo "::error::The mock UI did not start at $MOCK_UI_URL."
           exit 1
 
-      # The only step with the Testiny key. Inputs reach the script through env:, never as ${{ }} in a script.
+      # The only step with the Testiny and Claude keys. Inputs reach the script through env:, never as ${{ }} in a script.
       - name: Record and publish
         env:
           SELECTION: ${{ inputs.selection }}
@@ -123,10 +124,12 @@ jobs:
           BASE: ${{ inputs.base }}
           UITESTS_Reporting__Testiny__ProjectId: ${{ vars.UITESTS_TESTINY_PROJECT_ID }}
           UITESTS_Reporting__Testiny__ApiKey: ${{ secrets.UITESTS_TESTINY_API_KEY }}
+          UITESTS_Recording__Review__Anthropic__ApiKey: ${{ secrets.UITESTS_ANTHROPIC_API_KEY }}
         shell: pwsh
         run: |
           $arguments = @('-InImage', '-Force', '-Selection', (Get-Culture).TextInfo.ToTitleCase($env:SELECTION), '-Base', $env:BASE)
           if ($env:CASES) { $arguments += @('-Cases', ($env:CASES -split ',' | ForEach-Object { $_.Trim() })) }
           if ($env:AREA) { $arguments += @('-Area', $env:AREA) }
           if (-not $env:UITESTS_Reporting__Testiny__ProjectId) { Remove-Item Env:UITESTS_Reporting__Testiny__ProjectId }
+          if (-not $env:UITESTS_Recording__Review__Anthropic__ApiKey) { Remove-Item Env:UITESTS_Recording__Review__Anthropic__ApiKey -ErrorAction SilentlyContinue }
           ./src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 @arguments

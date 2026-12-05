@@ -27,9 +27,12 @@ public sealed class DeviceCodeSignInTests : CliTest
     [Covers("account")]
     public async Task DeviceCode_SignIn_ShowsAccount()
     {
+        await Step(1, "Run sform account -o with the organization");
         var signIn = await SignInAsync();
 
-        await Assert.That(signIn.Prompt).IsNotNull();
+        await Step(2, "Read the JSON prompt");
+        Verify("the first line of the standard error is the JSON prompt", () => _ = signIn.Prompt ?? throw signIn.Result.Fail("printed no JSON prompt"));
+        await Step(3, "Approve the code in the browser");
         var email = Regex.Escape(User.Email);
         signIn.Result.ShouldExitWith(CliExit.InteractionNeeded)
             .ShouldContain($"You have been logged in as {User.Email}", comparison: StringComparison.OrdinalIgnoreCase)
@@ -43,6 +46,7 @@ public sealed class DeviceCodeSignInTests : CliTest
         string[] again = organization is null ? ["account"] : ["account", "-o", organization];
 
         // A session that is not reused would start a device code and wait for it; a shorter timeout ends that sooner.
+        await Step(4, "Run sform account again");
         var second = await Sform(
             new SformRunOptions { Environment = { [SformProcessEnvironment.DeviceCodeOutput] = "json" }, Timeout = TimeSpan.FromSeconds(60) },
             again);
@@ -66,8 +70,9 @@ public sealed class DeviceCodeSignInTests : CliTest
     {
         var accountId = await AccountIdAsync();
 
-        foreach (var alias in new[] { "access", "login" })
+        foreach (var (alias, number) in new[] { ("access", 1), ("login", 2) })
         {
+            await Step(number, $"Run sform {alias}");
             var result = await Sform(
                 new SformRunOptions { Environment = { [SformProcessEnvironment.DeviceCodeOutput] = "json" }, Timeout = NoPromptTimeout },
                 alias);
@@ -93,6 +98,7 @@ public sealed class DeviceCodeSignInTests : CliTest
     [Covers("account")]
     public async Task DeviceCode_TextPrompt_ShowsCodeAndExpiry()
     {
+        await Step(1, "Run sform account -o and read the text prompt");
         var signIn = await SignInAsync(options: new DeviceCodeOptions { JsonPrompt = false });
 
         var prompt = signIn.Prompt ?? throw signIn.Result.Fail("printed no text prompt with a code");
@@ -100,9 +106,10 @@ public sealed class DeviceCodeSignInTests : CliTest
         signIn.Result.ShouldExitWith(CliExit.InteractionNeeded)
             .ShouldContain($"To sign in, open {prompt.VerificationUri.AbsoluteUri} and enter the code {prompt.UserCode}.")
             .ShouldContain($"Or open {complete.AbsoluteUri} with the code filled in.")
-            .ShouldMatch(new Regex(@"The code expires in \d+ minute\(s\)\."))
-            .ShouldContain($"You have been logged in as {User.Email}", comparison: StringComparison.OrdinalIgnoreCase);
+            .ShouldMatch(new Regex(@"The code expires in \d+ minute\(s\)\."));
         await Assert.That(signIn.Result.ErrorLines.Any(DeviceCodePrompt.IsPrompt)).IsFalse();
+        await Step(2, "Approve the code");
+        signIn.Result.ShouldContain($"You have been logged in as {User.Email}", comparison: StringComparison.OrdinalIgnoreCase);
         await Assert.That(Home.HasSession).IsTrue();
     }
 
@@ -125,6 +132,7 @@ public sealed class DeviceCodeSignInTests : CliTest
             [SformProcessEnvironment.Browser] = browser.Command,
         };
 
+        await Step(1, "Run sform account -b with a browser and approve the code");
         var opened = await SignInAsync(options: new DeviceCodeOptions { Arguments = ["-b"], Environment = environment });
 
         var prompt = opened.Prompt ?? throw opened.Result.Fail("printed no device code");
@@ -133,6 +141,7 @@ public sealed class DeviceCodeSignInTests : CliTest
         var launch = browser.ReadLog(recording).Single();
         await Assert.That(launch.Arguments).IsEquivalentTo(new[] { prompt.Address.AbsoluteUri });
 
+        await Step(2, "Run sform account --browser without a browser and approve the code");
         var missing = FileSystem.Path.Combine(WorkingDirectory, $"no-browser-{CliData.Data.Hex(8)}");
         var notOpened = await SignInAsync(
             FreshHome(),
@@ -154,13 +163,17 @@ public sealed class DeviceCodeSignInTests : CliTest
     [Covers("account")]
     public async Task DeviceCode_Declined_StoresNoSession()
     {
+        await Step(1, "Run sform account -o with the organization");
         var declined = await SignInAsync(options: new DeviceCodeOptions { Decline = true });
 
         var prompt = declined.Prompt ?? throw declined.Result.Fail("printed no device code");
+        await Step(2, "Decline the request on the device page");
+
         declined.Result.ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain("The sign-in was declined.");
         await Assert.That(Home.HasSession).IsFalse();
 
+        await Step(3, "Run sform account again");
         await using var again = await StartSform(
             new SformRunOptions { Environment = { [SformProcessEnvironment.DeviceCodeOutput] = "json" }, Label = "after the declined sign-in" },
             AccountArguments());
@@ -188,6 +201,7 @@ public sealed class DeviceCodeSignInTests : CliTest
     [Covers("account", "-o")]
     public async Task DeviceCode_SeveralOrganizations_RequiresOrganization()
     {
+        await Step(1, "Run sform account without -o with the input redirected");
         var redirected = await SignInAsync(options: new DeviceCodeOptions { Organization = string.Empty, ExpectSignedIn = false });
 
         redirected.Result.ShouldExitWith(CliExit.WrongInput)
@@ -201,6 +215,7 @@ public sealed class DeviceCodeSignInTests : CliTest
 
         await Assert.That(Home.HasSession).IsFalse();
 
+        await Step(2, "Run sform account -o with the second organization");
         var second = organizations[1].Id;
         var signIn = await SignInAsync(options: new DeviceCodeOptions { Organization = second });
 
@@ -229,8 +244,9 @@ public sealed class DeviceCodeSignInTests : CliTest
             $@"You are not a member of the organization '{Regex.Escape(generated)}'(\. Your organizations: .+\.|: WorkOS signed you in to your only organization, '[^']+'\.|: WorkOS signed you in without an organization\.)",
             RegexOptions.CultureInvariant);
 
-        foreach (var option in new[] { "-o", "--organization" })
+        foreach (var (option, number) in new[] { ("-o", 1), ("--organization", 2) })
         {
+            await Step(number, $"Run sform account {option} with an unknown organization");
             var refused = await SignInAsync(options: new DeviceCodeOptions { Organization = generated, OrganizationOption = option, ExpectSignedIn = false });
 
             refused.Result.ShouldExitWith(CliExit.WrongInput).ShouldMatch(notMember);
@@ -238,8 +254,10 @@ public sealed class DeviceCodeSignInTests : CliTest
             await Assert.That(Home.HasSession).IsFalse();
         }
 
+        await Step(3, "Sign in with the organization");
         (await SignInAsync()).Result.ShouldExitWith(CliExit.InteractionNeeded);
 
+        await Step(4, "Run sform account --organization with the unknown organization against the session");
         var stored = await Sform(new SformRunOptions { Timeout = NoPromptTimeout }, "account", "--organization", generated);
 
         stored.ShouldExitWith(CliExit.WrongInput)

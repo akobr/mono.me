@@ -24,15 +24,18 @@ public sealed class LogoutTests : CliTest
     [Covers("account logout")]
     public async Task Logout_SignedIn_RemovesSession()
     {
+        await Step(1, "Sign in with the organization");
         var signIn = await SignInAsync();
         var name = SignInOutput.AccountNameOf(signIn.Result, User.Email);
         await Assert.That(Home.HasSession).IsTrue();
 
+        await Step(2, "Run sform account logout");
         (await Sform("account", "logout"))
             .ShouldSucceed()
             .ShouldContain($"You have been logged out from account: {name}");
         await Assert.That(StoredSession()).IsNull();
 
+        await Step(3, "Run sform story");
         (await Sform(InProject("story")))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain(GeneralRefusal);
@@ -50,6 +53,7 @@ public sealed class LogoutTests : CliTest
     [Covers("account logout")]
     public async Task Logout_NoSessionOrMachine_NothingToDo()
     {
+        await Step(1, "Run sform account logout in an empty home");
         (await Sform("account", "logout"))
             .ShouldSucceed()
             .ShouldContain("No account is logged in this CLI instance.");
@@ -58,6 +62,7 @@ public sealed class LogoutTests : CliTest
         var apiKey = SignInOutput.MadeUpApiKey(Target.ProjectKey, CliData.MachineName(), CliData.SecretValue());
         var machine = MachineCredentials.ForApiKey(apiKey, Target.BaseUrl ?? string.Empty, Target.ProjectKey, name: "a made-up API key machine");
 
+        await Step(2, "Run sform account logout as a machine");
         (await Sform(AsMachine(machine), "account", "logout"))
             .ShouldSucceed()
             .ShouldContain($"sform uses the machine credentials in {MachineCredentials.ApiKeyVariable}. Nothing is stored, so there is nothing to log out; unset the variables to sign in as a user.")
@@ -78,14 +83,17 @@ public sealed class LogoutTests : CliTest
     [Covers("account register")]
     public async Task Register_RegisteredOrSignedOut_Reports()
     {
+        await Step(1, "Sign in with the organization");
         var signIn = await SignInAsync();
         var accountId = AccountOutput.AccountIdOf(signIn.Result);
 
+        await Step(2, "Run sform account register");
         (await Sform("account", "register"))
             .ShouldSucceed()
             .ShouldContain($"You are already registered as {User.Email} #{accountId}", comparison: StringComparison.OrdinalIgnoreCase)
             .ShouldNotContain("cannot ask for", SformStream.StdErr);
 
+        await Step(3, "Run sform account register in an empty home");
         var signedOut = FreshHome();
         (await Sform(new SformRunOptions { Home = signedOut, Label = "in an empty home" }, "account", "register"))
             .ShouldExitWith(CliExit.Unauthorized)
@@ -114,6 +122,7 @@ public sealed class LogoutTests : CliTest
         signIn.Result.ShouldExitWith(CliExit.InteractionNeeded)
             .ShouldContain("You account is not registered, to create a registration call sform account register command.");
 
+        await Step(1, "Run sform account register with the input redirected");
         (await Sform("account", "register"))
             .ShouldExitWith(CliExit.InteractionNeeded)
             .ShouldContain("! sform cannot ask for the organization and the project of the new account: the input is redirected.", SformStream.StdErr)
@@ -121,6 +130,7 @@ public sealed class LogoutTests : CliTest
             .ShouldNotContain("has been created");
         await Assert.That(Home.HasDefaultProject).IsFalse();
 
+        await Step(2, "Run sform account register in a terminal and answer the prompts");
         var organization = CliData.Slug("org");
         var project = CliData.ProjectName();
         await using var terminal = await StartSformInTerminal("account", "register");

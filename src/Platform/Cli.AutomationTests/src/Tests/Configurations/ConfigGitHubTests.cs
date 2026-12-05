@@ -37,6 +37,7 @@ public sealed class ConfigGitHubTests : CliTest
         (await Sform(InProject("story", "config", "set", key, "-x", $"plain={plain}", "-x", $"token=@{pair}"))).ShouldSucceed();
         var githubEnv = await WriteFileAsync("github_env", string.Empty);
 
+        await Step(1, "Run config export --github-env --prefix APP_");
         var export = await Sform(
             new SformRunOptions { Environment = { [SformProcessEnvironment.GitHubEnv] = githubEnv } },
             InProject("story", "config", "export", key, "--github-env", "--prefix", "APP_"));
@@ -51,6 +52,7 @@ public sealed class ConfigGitHubTests : CliTest
         await Assert.That(OnlyMasks(export)).IsTrue().Because(export.PlainStdOut);
         await Assert.That(export.PlainStdOut.Replace($"{AddMask}{secret}", string.Empty, StringComparison.Ordinal)).DoesNotContain(secret);
 
+        await Step(2, "Read the file of GITHUB_ENV");
         var written = await ReadFileAsync(githubEnv);
         await Assert.That(written).Matches(@"(?m)^APP_PLAIN<<ghadelimiter_[0-9a-f]{32}$");
         await Assert.That(written).Matches(@"(?m)^APP_TOKEN<<ghadelimiter_[0-9a-f]{32}$");
@@ -77,12 +79,14 @@ public sealed class ConfigGitHubTests : CliTest
         var githubEnv = await WriteFileAsync("github_env", string.Empty);
         var options = new SformRunOptions { Environment = { [SformProcessEnvironment.GitHubEnv] = githubEnv } };
 
+        await Step(1, "Run config export --github-env without --prefix");
         var refused = (await Sform(options, InProject("story", "config", "export", key, "--github-env")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("--github-env needs --prefix, for example APP_, or --allow-unprefixed:", SformStream.StdErr);
         await Assert.That(refused.PlainStdOut.Trim()).IsEmpty();
         await Assert.That(await ReadFileAsync(githubEnv)).IsEmpty();
 
+        await Step(2, "Run config export --github-env --allow-unprefixed");
         (await Sform(options, InProject("story", "config", "export", key, "--github-env", "--allow-unprefixed")))
             .ShouldSucceed()
             .ShouldContain("to GITHUB_ENV:", SformStream.StdErr)
@@ -113,6 +117,7 @@ public sealed class ConfigGitHubTests : CliTest
         (await Sform(new SformRunOptions { Secrets = [secret] }, InProject("story", "kv", "set", pair, secret, "--secret"))).ShouldSucceed();
         (await Sform(InProject("story", "config", "set", key, "-x", $"plain={plain}", "-x", "count=12345", "-x", "flag=true", "-x", $"token=@{pair}"))).ShouldSucceed();
 
+        await Step(1, "Run config export --mask bound");
         var bound = (await Sform(InProject("story", "config", "export", key, "--mask", "bound")))
             .ShouldSucceed()
             .ShouldContain($"{AddMask}{secret}")
@@ -124,6 +129,7 @@ public sealed class ConfigGitHubTests : CliTest
             .ShouldNotContain("Wrote the configuration", SformStream.StdErr);
         await Assert.That(OnlyMasks(bound)).IsTrue().Because(bound.PlainStdOut);
 
+        await Step(2, "Run config export --mask all");
         var all = (await Sform(InProject("story", "config", "export", key, "--mask", "all")))
             .ShouldSucceed()
             .ShouldContain($"{AddMask}{secret}")
@@ -155,6 +161,7 @@ public sealed class ConfigGitHubTests : CliTest
         var githubEnv = await WriteFileAsync("github_env", string.Empty);
         var options = new SformRunOptions { Environment = { [SformProcessEnvironment.GitHubEnv] = githubEnv } };
 
+        await Step(1, "Run config export --github-env --prefix A_ with an unresolved binding");
         (await Sform(options, InProject("story", "config", "export", key, "--github-env", "--prefix", "A_")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("These values are binding expressions that were not resolved:", SformStream.StdErr)
@@ -162,6 +169,7 @@ public sealed class ConfigGitHubTests : CliTest
             .ShouldContain("--allow-unresolved", SformStream.StdErr);
         await Assert.That(await ReadFileAsync(githubEnv)).IsEmpty();
 
+        await Step(2, "Run config export --github-env --prefix A_ --allow-unresolved");
         (await Sform(options, InProject("story", "config", "export", key, "--github-env", "--prefix", "A_", "--allow-unresolved")))
             .ShouldSucceed()
             .ShouldContain("Binding expressions that were not resolved, exported as they are:", SformStream.StdErr)
@@ -185,10 +193,12 @@ public sealed class ConfigGitHubTests : CliTest
     {
         var key = CliData.ResponsibilityKey();
 
+        await Step(1, "Run config --github-env --env-prefix A_");
         (await Sform(InProject("story", "config", key, "--github-env", "--env-prefix", "A_")))
             .ShouldExitWith(CliExit.InputParsing)
             .ShouldContain("Unrecognized option '--github-env'");
 
+        await Step(2, "Run config export without a target");
         var refused = (await Sform(InProject("story", "config", "export", key)))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("Nothing to export: add --github-env, --export <file> or both, or --mask alone to print only the masks.", SformStream.StdErr);
@@ -221,21 +231,27 @@ public sealed class ConfigGitHubTests : CliTest
         var file = await WriteFileAsync("c.json", $$"""{ "db": { "host": "{{host}}", "port": 5432 }, "token": "@{{pair}}" }""");
         (await Sform(At("story", "config", "set", key, "-i", file))).ShouldSucceed();
 
+        await Step(1, "Run config export -e app.env");
         await Assert.That(await ExportAsync("app.env", "-e", "app.env")).IsEqualTo($"DB__HOST={host}\nDB__PORT=5432\nTOKEN={secret}");
+        await Step(2, "Run config export --export prefixed.env -f env --prefix APP_");
         await Assert.That(await ExportAsync("prefixed.env", "--export", "prefixed.env", "-f", "env", "--prefix", "APP_"))
             .IsEqualTo($"APP_DB__HOST={host}\nAPP_DB__PORT=5432\nAPP_TOKEN={secret}");
 
+        await Step(3, "Run config export -e app.flat --format flat");
         var flat = JsonNode.Parse(await ExportAsync("app.flat", "-e", "app.flat", "--format", "flat"))!.AsObject();
         await Assert.That(flat.Count).IsEqualTo(3);
         await Assert.That(flat["db:host"]?.GetValue<string>()).IsEqualTo(host);
         await Assert.That(flat["db:port"]?.GetValue<string>()).IsEqualTo("5432");
         await Assert.That(flat["token"]?.GetValue<string>()).IsEqualTo(secret);
 
+        await Step(4, "Run config export -e app.properties -f properties");
         await Assert.That(await ExportAsync("app.properties", "-e", "app.properties", "-f", "properties"))
             .IsEqualTo($"db.host={host}\ndb.port=5432\ntoken={secret}");
+        await Step(5, "Run config export -e app.yaml -f yaml");
         await Assert.That(await ExportAsync("app.yaml", "-e", "app.yaml", "-f", "yaml"))
             .IsEqualTo($"db:\n  host: \"{host}\"\n  port: 5432\ntoken: \"{secret}\"");
 
+        await Step(6, "Run config export -e app.json -f json");
         var json = JsonNode.Parse(await ExportAsync("app.json", "-e", "app.json", "-f", "json"))!;
         await Assert.That(json["Content"]).IsNull();
         await Assert.That(json["Version"]).IsNull();

@@ -23,9 +23,12 @@ public sealed class MachineCredentialTests : MachineAccessTest
     public async Task Machine_Certificate_SignsInWithPfx()
     {
         var key = await CreateAnnotationAsync();
+        await Step(1, "Create a machine with -k Certificate -l 7 -o m.pfx");
         var shortLived = await CreateMachineAsync("-r", "-k", "Certificate", "-l", "7", "-o", "m.pfx");
-        var longLived = await CreateMachineAsync("-r", "--credential-kind", "Certificate", "--lifetime-days", "30", "--output", "m2.pfx");
+        await Step(2, "Create a machine with --credential-kind Certificate --lifetime-days 30 --output m2.pfx");
+        var longLived =await CreateMachineAsync("-r", "--credential-kind", "Certificate", "--lifetime-days", "30", "--output", "m2.pfx");
 
+        await Step(3, "Check each .pfx and read with story get as each machine");
         foreach (var (machine, file, days) in new[] { (shortLived, "m.pfx", 7), (longLived, "m2.pfx", 30) })
         {
             await Assert.That(machine.CredentialKind).IsEqualTo("Certificate");
@@ -61,6 +64,7 @@ public sealed class MachineCredentialTests : MachineAccessTest
         var shared = await IssueSharedCertificateAsync(CliData.LabelName(), "s.pfx");
         var key = await CreateAnnotationAsync();
 
+        await Step(1, "Create a machine with -k CertificateAndApiKey -o m.pfx and read as it");
         var own = await CreateMachineAsync("-k", "CertificateAndApiKey", "-o", "m.pfx");
         await Assert.That(own.CredentialKind).IsEqualTo("CertificateAndApiKey");
         await Assert.That(own.AccessKey).IsNotNull();
@@ -68,9 +72,11 @@ public sealed class MachineCredentialTests : MachineAccessTest
         own.Result.ShouldContain("Certificate written to m.pfx");
         (await Sform(AsMachine(InView(own.SignInCredentials)), "story", "get", key)).ShouldSucceed();
 
+        var number = 2;
         foreach (var options in new[] { new[] { "-s" }, new[] { "-k", "CertificateAndApiKey", "--shared-certificate" } })
         {
-            var machine = await CreateMachineAsync(options);
+            await Step(number++, $"Create a machine with {string.Join(' ', options)} and read as it with s.pfx");
+            var machine =await CreateMachineAsync(options);
             await Assert.That(machine.CredentialKind).IsEqualTo("CertificateAndApiKey");
             await Assert.That(machine.AccessKey).IsNotNull();
             await Assert.That(machine.CertificatePath).IsNull();
@@ -80,6 +86,7 @@ public sealed class MachineCredentialTests : MachineAccessTest
             (await Sform(AsMachine(InView(WithSharedCertificate(machine.SignInCredentials, shared))), "story", "get", key)).ShouldSucceed();
         }
 
+        await Step(4, "Create a machine with -k ApiKey -s");
         var apiKey = (await RunCreatingMachineAsync(ProjectKey, InProject("account", "machine", "create", "-k", "ApiKey", "-s")))
             .ShouldExitWith(CliExit.InputParsing)
             .ShouldContain("A shared certificate is used only by certificate-and-api-key machines, not ApiKey.");
@@ -97,6 +104,7 @@ public sealed class MachineCredentialTests : MachineAccessTest
     public async Task Machine_ClientCredentials_SignsIn()
     {
         var key = await CreateAnnotationAsync();
+        await Step(1, "Create a machine with -k ClientCredentials");
         var machine = await CreateMachineAsync("-r", "-k", "ClientCredentials");
 
         await Assert.That(machine.CredentialKind).IsEqualTo("ClientCredentials");
@@ -107,10 +115,12 @@ public sealed class MachineCredentialTests : MachineAccessTest
             .ShouldContain("Token URL:")
             .ShouldContain("Make sure to copy the client secret, it is not stored anywhere.");
 
+        await Step(2, "Run sform account with the client credentials");
         var asMachine = AsMachine(InView(machine.SignInCredentials));
         (await Sform(asMachine, "account"))
             .ShouldSucceed()
             .ShouldContain("with client credentials");
+        await Step(3, "Read with story get as the machine");
         (await Sform(asMachine, "story", "get", key)).ShouldSucceed();
     }
 
@@ -130,16 +140,19 @@ public sealed class MachineCredentialTests : MachineAccessTest
         await CreateDisposableProjectAsync();
         await EnableCredentialKindsAsync("ApiKey");
 
+        await Step(1, "Create a machine with -k ApiKey");
         var machine = await CreateMachineAsync("-k", "ApiKey");
         await Assert.That(machine.CredentialKind).IsEqualTo("ApiKey");
         await Assert.That(machine.AccessKey).IsNotNull();
 
-        var disabled = (await RunCreatingMachineAsync(ProjectKey, InProject("account", "machine", "create", "-k", "Certificate")))
+        await Step(2, "Create a machine with -k Certificate");
+        var disabled =(await RunCreatingMachineAsync(ProjectKey, InProject("account", "machine", "create", "-k", "Certificate")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"The credential kind Certificate is not enabled in the project {ProjectKey}.");
         await Assert.That(TryMachineIdOf(disabled)).IsNull();
 
-        var unknown = (await RunCreatingMachineAsync(ProjectKey, InProject("account", "machine", "create", "-k", "Password")))
+        await Step(3, "Create a machine with -k Password");
+        var unknown =(await RunCreatingMachineAsync(ProjectKey, InProject("account", "machine", "create", "-k", "Password")))
             .ShouldExitWith(CliExit.InputParsing)
             .ShouldContain("Unknown credential kind 'Password'. Use ApiKey, Certificate, CertificateAndApiKey, ClientCredentials, or Federated.");
         await Assert.That(TryMachineIdOf(unknown)).IsNull();
@@ -161,10 +174,12 @@ public sealed class MachineCredentialTests : MachineAccessTest
     public async Task Machine_Renew_WritesNewPfx()
     {
         var key = await CreateAnnotationAsync();
+        await Step(1, "Create a machine with -k Certificate -l 7 -o m.pfx");
         var machine = await CreateMachineAsync("-r", "-k", "Certificate", "-l", "7", "-o", "m.pfx");
         var password = machine.CertificatePassword ?? throw machine.Result.Fail("printed no certificate password");
 
-        var renewed = (await Sform(new SformRunOptions { Input = password + "\n" }, InProject("account", "machine", "renew", machine.Id, "-c", "m.pfx", "--password-stdin", "-o", "renewed.pfx")))
+        await Step(2, "Run machine renew -c m.pfx --password-stdin -o renewed.pfx");
+        var renewed =(await Sform(new SformRunOptions { Input = password + "\n" }, InProject("account", "machine", "renew", machine.Id, "-c", "m.pfx", "--password-stdin", "-o", "renewed.pfx")))
             .ShouldSucceed()
             .ShouldContain("Renewed certificate written to renewed.pfx")
             .ShouldContain("Make sure to copy the password, it is not stored anywhere.");
@@ -174,6 +189,7 @@ public sealed class MachineCredentialTests : MachineAccessTest
             await Assert.That(certificate.HasPrivateKey).IsTrue();
         }
 
+        await Step(3, "Run machine renew --certificate m.pfx --password-stdin --output r2.pfx again");
         (await Sform(new SformRunOptions { Input = password + "\n" }, InProject("account", "machine", "renew", machine.Id, "--certificate", "m.pfx", "--password-stdin", "--output", "r2.pfx")))
             .ShouldSucceed()
             .ShouldContain("The certificate for this machine access was already renewed at ")
@@ -181,6 +197,7 @@ public sealed class MachineCredentialTests : MachineAccessTest
             .ShouldNotContain("Renewed certificate written to");
         await Assert.That(FileExists("r2.pfx")).IsFalse();
 
+        await Step(4, "Read with story get as the machine with m.pfx");
         (await Sform(AsMachine(InView(machine.SignInCredentials)), "story", "get", key)).ShouldSucceed();
     }
 }

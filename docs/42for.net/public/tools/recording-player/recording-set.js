@@ -1,8 +1,11 @@
 // The recording player's logic, without the page: which file of a recording set is what, the steps of a timeline
-// (42.ui-automation.timeline.v1), WebVTT and SRT, and the links of a recording. No DOM and no network, so Node's test
+// (42.ui-automation.timeline.v1), its QA review (42.ui-automation.review.v1), WebVTT and SRT, and the links of a
+// recording. No DOM and no network, so Node's test
 // runner checks it (docs/42for.net/test/recording-player.test.mjs).
 
 export const TimelineSchemaPrefix = '42.ui-automation.timeline.'
+
+export const ReviewSchemaPrefix = '42.ui-automation.review.'
 
 // The repository the recorded tests live in: the source, commit and pull request links.
 export const RepositoryUrl = 'https://github.com/akobr/mono.me'
@@ -14,10 +17,12 @@ export const TestinyCaseUrl = null
 const Suffixes = [
   ['.chapters.vtt', 'chapters'],
   ['.timeline.json', 'timeline'],
+  ['.review.json', 'review'],
   ['.vtt', 'captions'],
   ['.srt', 'srt'],
   ['.webm', 'video'],
   ['.mp4', 'video'],
+  ['.log', 'log'],
 ]
 
 // The names of a test's files in a run's artifacts (not published): one set per folder.
@@ -26,7 +31,9 @@ const ArtifactNames = {
   'recording.vtt': 'captions',
   'chapters.vtt': 'chapters',
   'recording.srt': 'srt',
+  'recording.log': 'log',
   'timeline.json': 'timeline',
+  'review.json': 'review',
 }
 
 // A second download of a file gets " (1)" before its extension.
@@ -89,7 +96,7 @@ export function groupFiles(files) {
 
 // What a set has, for the chooser: "video, captions, timeline".
 export function partsOf(set) {
-  return ['video', 'captions', 'srt', 'chapters', 'timeline'].filter(kind => set[kind]).join(', ')
+  return ['video', 'captions', 'srt', 'chapters', 'timeline', 'review', 'log'].filter(kind => set[kind]).join(', ')
 }
 
 // An SRT file as WebVTT: the header, and a dot before the milliseconds.
@@ -149,6 +156,101 @@ export function readTimeline(text) {
 
 const number = value => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
 
+// The QA review in the text of a review.json; throws when the text is not one.
+export function readReview(text) {
+  let review
+  try {
+    review = JSON.parse(String(text).replace(/^﻿/, ''))
+  } catch {
+    throw new Error('The review is not JSON.')
+  }
+
+  if (!review || typeof review !== 'object' || typeof review.schema !== 'string' || !review.schema.startsWith(ReviewSchemaPrefix)) {
+    throw new Error(`The review is not a recording's QA review (schema ${ReviewSchemaPrefix}*).`)
+  }
+
+  return review
+}
+
+// The verdicts of a case step and of a case, as the review names them, with their labels; any other value is unreviewed.
+export const StepVerdicts = {
+  covered: 'Covered',
+  partial: 'Partly covered',
+  uncovered: 'Not covered',
+  'not-narrated': 'Not narrated',
+  'no-expectation': 'Nothing to check',
+  unreviewed: 'Not reviewed',
+}
+
+export const CaseVerdicts = {
+  covered: 'Covered',
+  gaps: 'Gaps',
+  unreviewed: 'Not reviewed',
+}
+
+const text = value => (typeof value === 'string' ? value.trim() : '')
+const texts = value => (Array.isArray(value) ? value.map(text).filter(Boolean) : [])
+const count = value => (Number.isInteger(value) && value >= 0 ? value : 0)
+const known = (value, verdicts) => (Object.hasOwn(verdicts, value) ? value : 'unreviewed')
+
+// What the Review tab shows of a review: who reviewed (or why no one did), and per case its verdict, summary, counts
+// and steps with their verdicts, expected results, evidence, gaps and checks. Every value is text or a number; a verdict
+// is one of StepVerdicts or CaseVerdicts.
+export function reviewOf(review) {
+  const reviewer = review.reviewer && typeof review.reviewer === 'object' && text(review.reviewer.model)
+    ? { name: text(review.reviewer.name), model: text(review.reviewer.model) }
+    : null
+  const cases = (Array.isArray(review.cases) ? review.cases : []).filter(item => item && typeof item === 'object').map(item => {
+    const counts = item.counts ?? {}
+    const steps = (Array.isArray(item.steps) ? item.steps : []).filter(step => step && Number.isInteger(step.number)).map(step => ({
+      number: step.number,
+      action: text(step.action),
+      expected: text(step.expected) || null,
+      narrated: step.narrated !== false,
+      verdict: known(step.verdict, StepVerdicts),
+      evidence: texts(step.evidence),
+      gaps: texts(step.gaps),
+      checks: texts(step.checks),
+    }))
+    return {
+      id: text(String(item.id ?? '')),
+      title: text(item.title) || null,
+      verdict: known(item.verdict, CaseVerdicts),
+      summary: text(item.summary),
+      error: text(item.error) || null,
+      counts: {
+        steps: count(counts.steps) || steps.length,
+        covered: count(counts.covered),
+        partial: count(counts.partial),
+        uncovered: count(counts.uncovered),
+        notNarrated: count(counts.notNarrated),
+        noExpectation: count(counts.noExpectation),
+        unreviewed: count(counts.unreviewed),
+      },
+      steps,
+      extraSteps: (Array.isArray(item.extraSteps) ? item.extraSteps : []).map(step => text(step?.title)).filter(Boolean),
+    }
+  })
+
+  return { reviewer, error: text(review.error) || null, cases }
+}
+
+// A case's counts in words: "4 of 5 steps backed · 1 gap".
+export function countsText(counts) {
+  const backed = counts.covered + counts.noExpectation
+  const gaps = counts.partial + counts.uncovered + counts.notNarrated
+  const parts = [`${backed} of ${counts.steps} step${counts.steps === 1 ? '' : 's'} backed`]
+  if (gaps > 0) {
+    parts.push(`${gaps} gap${gaps === 1 ? '' : 's'}`)
+  }
+
+  if (counts.unreviewed > 0) {
+    parts.push(`${counts.unreviewed} not reviewed`)
+  }
+
+  return parts.join(' · ')
+}
+
 // The rows of the step list: "Preparation" for what the test did before its first step, then each step with its
 // expected result, verifications and actions, on the video's clock.
 export function stepsOf(timeline) {
@@ -161,6 +263,7 @@ export function stepsOf(timeline) {
     rows.push({
       key: 'preparation',
       number: null,
+      caseStep: null,
       title: 'Preparation',
       expected: null,
       startMs: 0,
@@ -174,6 +277,8 @@ export function stepsOf(timeline) {
     rows.push({
       key: `step-${step.index}`,
       number: step.caseStep ?? step.index ?? null,
+      // The case step the row narrates; a step without one shows its index as number, but matches no case step.
+      caseStep: Number.isInteger(step.caseStep) ? step.caseStep : null,
       title: String(step.title ?? ''),
       expected: step.expected ?? null,
       startMs: number(step.startMs),
@@ -193,6 +298,7 @@ export function chaptersOf(cues) {
     return {
       key: `chapter-${index}`,
       number: match ? Number(match[1]) : null,
+      caseStep: match ? Number(match[1]) : null,
       title: match ? match[2] : cue.text,
       expected: null,
       startMs: cue.startMs,

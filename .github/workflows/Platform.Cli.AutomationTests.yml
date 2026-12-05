@@ -2,11 +2,11 @@ name: Platform.Cli.AutomationTests
 run-name: CLI automation (${{ inputs.target_url || 'environment target' }}${{ inputs.profile && format(', {0}', inputs.profile) || '' }})
 
 # The TUnit suite of src/Platform/Cli.AutomationTests: the source build of sform, run out of process against a deployed
-# Storyteller API (target_url, or the environment cli-automation). Users sign in through the AuthKit device code, which
+# Storyteller API (target_url, or the environment prod.42.Platform.Cli.AutomationTests). Users sign in through the AuthKit device code, which
 # a local headless Chromium approves; machines through their STORYTELLER_* credentials. Run by hand or called by another
 # workflow; it has no push or pull request trigger (gating pull requests on the Elementary set is a follow-up). Spec:
 # docs/Platform/Cli.AutomationTests/specs/2026-11-08 CLI Automation Testing Project.md, section 5; usage:
-# docs/Platform/Cli.AutomationTests/automation-tests.md. Restrict the environment cli-automation (Settings >
+# docs/Platform/Cli.AutomationTests/automation-tests.md. Restrict the environment prod.42.Platform.Cli.AutomationTests (Settings >
 # Environments > Deployment branches and tags) to main: its secrets are the CLI pool users' passwords, the machine keys
 # and the Testiny key, and a workflow run of another branch could otherwise read them.
 on:
@@ -32,6 +32,11 @@ on:
         required: false
         type: boolean
         default: false
+      record:
+        description: Record each test's terminal and publish the recordings of the passing tests to their Testiny cases (the recording profile)
+        required: false
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       profile:
@@ -50,7 +55,11 @@ on:
         required: false
         type: boolean
         default: false
-    # A secret of the environment cli-automation wins over the one a caller passes.
+      record:
+        required: false
+        type: boolean
+        default: false
+    # A secret of the environment prod.42.Platform.Cli.AutomationTests wins over the one a caller passes.
     secrets:
       UITESTS_USER_0_PASSWORD:
         required: false
@@ -71,6 +80,8 @@ on:
       UITESTS_MACHINE_APIKEY_API_KEY:
         required: false
       UITESTS_TESTINY_API_KEY:
+        required: false
+      UITESTS_ANTHROPIC_API_KEY:
         required: false
 
 # The runs share the CLI pool users (a user's sessions are not shared between two runs), so they share one group. One
@@ -98,7 +109,7 @@ jobs:
     name: CLI automation tests
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    environment: cli-automation
+    environment: prod.42.Platform.Cli.AutomationTests
     # Inputs and variables reach the scripts only through env:, never as ${{ }} in a script; only the Run step gets the
     # secrets (its env:), so no install script, action or build step sees them.
     env:
@@ -106,6 +117,7 @@ jobs:
       FILTER: ${{ inputs.filter }}
       TARGET_URL: ${{ inputs.target_url }}
       REPORT_TESTINY: ${{ inputs.report_testiny }}
+      RECORD: ${{ inputs.record }}
       TUNIT_GITHUB_REPORTER_STYLE: collapsible
       TUNIT_AGGREGATE_REPORTS: 'off'
       TUNIT_DISABLE_ARTIFACT_UPLOAD: 'true'
@@ -114,7 +126,7 @@ jobs:
       - name: Check the inputs
         run: |
           if [ -z "$TARGET_URL" ] && [ -z "$CI_TARGET_BASE_URL" ]; then
-            echo "::error::No target: set the target_url input or the variable UITESTS_TARGET_BASE_URL of the environment cli-automation."
+            echo "::error::No target: set the target_url input or the variable UITESTS_TARGET_BASE_URL of the environment prod.42.Platform.Cli.AutomationTests."
             exit 1
           fi
 
@@ -179,7 +191,8 @@ jobs:
           CI_KEYVALUES_BYOK_TENANT_ID: ${{ vars.UITESTS_KEYVALUES_BYOK_TENANT_ID }}
           CI_TESTINY_PROJECT_ID: ${{ vars.UITESTS_TESTINY_PROJECT_ID }}
           CI_TESTINY_TEST_PLAN_ID: ${{ vars.UITESTS_TESTINY_TEST_PLAN_ID }}
-          CI_TESTINY_API_KEY: ${{ inputs.report_testiny && secrets.UITESTS_TESTINY_API_KEY || '' }}
+          CI_TESTINY_API_KEY: ${{ (inputs.report_testiny || inputs.record) && secrets.UITESTS_TESTINY_API_KEY || '' }}
+          CI_ANTHROPIC_API_KEY: ${{ inputs.record && secrets.UITESTS_ANTHROPIC_API_KEY || '' }}
         run: |
           results="$GITHUB_WORKSPACE/$RESULTS_DIR"
           mkdir -p "$results"
@@ -245,11 +258,23 @@ jobs:
             set_if UITESTS_Reporting__Testiny__TestPlanId "$CI_TESTINY_TEST_PLAN_ID"
             set_if UITESTS_Reporting__Testiny__ApiKey "$CI_TESTINY_API_KEY"
           fi
+          # Recordings: each test's terminal (recording.cast and recording.webm, rendered in the installed Chromium), its
+          # timeline and captions, and its QA review (review.json, Claude's with UITESTS_ANTHROPIC_API_KEY, else the
+          # checks only), published to the Testiny cases of the tests that passed, as of this commit.
+          if [ "$RECORD" = true ]; then
+            profiles="$profiles,recording"
+            export UITESTS_Recording__Publish=true
+            export UITESTS_Recording__Commit="$GITHUB_SHA"
+            export UITESTS_Recording__Branch="$GITHUB_REF_NAME"
+            set_if UITESTS_Reporting__Testiny__ProjectId "$CI_TESTINY_PROJECT_ID"
+            set_if UITESTS_Reporting__Testiny__ApiKey "$CI_TESTINY_API_KEY"
+            set_if UITESTS_Recording__Review__Anthropic__ApiKey "$CI_ANTHROPIC_API_KEY"
+          fi
           export UITESTS_PROFILE="$profiles"
 
           # The test process gets the secrets only as the UITESTS_* settings set above.
           unset CI_USER_0_PASSWORD CI_USER_1_PASSWORD CI_USER_2_PASSWORD CI_USER_3_PASSWORD CI_USER_4_PASSWORD CI_USER_5_PASSWORD \
-            CI_USER_6_PASSWORD CI_USER_7_PASSWORD CI_MACHINE_APIKEY_API_KEY CI_TESTINY_API_KEY
+            CI_USER_6_PASSWORD CI_USER_7_PASSWORD CI_MACHINE_APIKEY_API_KEY CI_TESTINY_API_KEY CI_ANTHROPIC_API_KEY
 
           arguments=(--report-trx --results-directory "$results")
           if [ -n "$FILTER" ]; then
@@ -298,7 +323,29 @@ jobs:
               grep -E '^ui-automation: [A-Za-z]+ run: https?://' "$results/run.log" | sed -E 's|^ui-automation: ([A-Za-z]+) run: (https?://[^ ]+).*$|- \1: [\2](\2)|'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+          if [ "$RECORD" = true ]; then
+            published=$(find "$results/artifacts" -name recordings.jsonl -exec cat {} + 2>/dev/null | wc -l)
+            reviews=$(find "$results/artifacts" -name reviews.jsonl -exec cat {} + 2>/dev/null || true)
+            reviewed=$(grep -c '"verdict"' <<< "$reviews" || true)
+            covered=$(grep -c '"verdict":"covered"' <<< "$reviews" || true)
+            gaps=$(grep -c '"verdict":"gaps"' <<< "$reviews" || true)
+            {
+              echo
+              echo '### Recordings'
+              echo "Published to $published Testiny case(s), as of ${GITHUB_SHA::7}."
+              echo "QA reviews: $reviewed case(s), $covered covered, $gaps with gaps (the gaps are in each case's review in Testiny)."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           exit "$code"
+
+      # The repository is public: the recordings go to Testiny only, never into an artifact.
+      # Whatever turned the recording mode on (record, or the recording profile given by hand).
+      - name: Keep the recordings out of the artifact
+        if: failure() || cancelled()
+        run: |
+          if [ -d "$RESULTS_DIR" ]; then
+            find "$RESULTS_DIR" -type f \( -name 'recording.*' -o -name 'chapters.vtt' -o -name 'timeline.json' -o -name 'review.json' -o -name 'reviews.jsonl' \) -delete
+          fi
 
       # The artifacts are the results.jsonl, the TRX report and each test's sform-<n>.txt runs, which the runner wrote
       # with every known secret masked. The homes of sform, with the pool users' sessions, live in the runner's temporary

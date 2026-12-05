@@ -31,6 +31,7 @@ public sealed class ConfigHistoryTests : CliTest
         var key = CliData.ResponsibilityKey();
         var written = await WriteThreeVersionsAsync(editor, key);
 
+        await Step(1, "Run config versions");
         var listed = (await Sform(InProject("story", "config", "versions", key)))
             .ShouldSucceed()
             .ShouldContain($"Versions of the configuration for '{key}'")
@@ -59,12 +60,15 @@ public sealed class ConfigHistoryTests : CliTest
         var key = CliData.ResponsibilityKey();
         var written = await WriteThreeVersionsAsync(editor, key);
 
+        await Step(1, "Run config diff");
         var latest = (await Sform(InProject("story", "config", "diff", key))).ShouldSucceed();
         await AssertDiffAsync(latest, from: 2, to: 3, absent: 1);
 
+        await Step(2, "Run config diff with versions 3 and 1");
         var custom = (await Sform(InProject("story", "config", "diff", key, Text(written[2]), Text(written[0])))).ShouldSucceed();
         await AssertDiffAsync(custom, from: 1, to: 3, absent: 2);
 
+        await Step(3, "Run config diff with version 2");
         var previous = (await Sform(InProject("story", "config", "diff", key, Text(written[1])))).ShouldSucceed();
         await AssertDiffAsync(previous, from: 1, to: 2, absent: 3);
     }
@@ -86,6 +90,7 @@ public sealed class ConfigHistoryTests : CliTest
         (await editor.Sform(ConfigOutput.In(ProjectKey, other, "story", "set", key))).ShouldSucceed();
         (await editor.Sform(ConfigOutput.In(ProjectKey, other, "story", "config", "set", key, "-x", "a=2"))).ShouldSucceed();
 
+        await Step(1, "Run config diff --view-to-compare with another view");
         var diff = (await Sform(InProject("story", "config", "diff", key, "--view-to-compare", other))).ShouldSucceed();
         await Assert.That(ConfigOutput.HasDiffLine(diff, '-', "\"a\": 1")).IsTrue().Because(diff.PlainStdOut);
         await Assert.That(ConfigOutput.HasDiffLine(diff, '+', "\"a\": 2")).IsTrue().Because(diff.PlainStdOut);
@@ -117,6 +122,7 @@ public sealed class ConfigHistoryTests : CliTest
         (await editor.Sform(At("story", "config", "set", parent, "-x", $"inherited={inherited}"))).ShouldSucceed();
         (await editor.Sform(At("story", "config", "set", unit, "-x", $"own={own}"))).ShouldSucceed();
 
+        await Step(1, "Run config composition on the unit");
         (await Sform(At("story", "config", "composition", unit)))
             .ShouldSucceed()
             .ShouldContain($"Composition of the configuration for '{unit}'")
@@ -126,7 +132,9 @@ public sealed class ConfigHistoryTests : CliTest
             .ShouldContain(inherited)
             .ShouldContain(template);
 
+        await Step(2, "Run config composition -e comp.json");
         (await Sform(At("story", "config", "composition", unit, "-e", "comp.json"))).ShouldSucceed();
+        await Step(3, "Run config composition --export comp2.json");
         (await Sform(At("story", "config", "composition", unit, "--export", "comp2.json"))).ShouldSucceed();
         foreach (var file in new[] { "comp.json", "comp2.json" })
         {
@@ -169,6 +177,7 @@ public sealed class ConfigHistoryTests : CliTest
         var before = (await Sform(InProject("story", "config", "set", key, "-x", "a=1"))).ShouldSucceed().JsonNode()["Version"]!.GetValue<long>();
         var editor = await UseEditorAsync();
 
+        await Step(1, "Run config edit -y");
         var five = editor.With(EditorChange.Merge("""{ "a": 5 }"""));
         var first = (await Sform(five, InProject("story", "config", "edit", key, "-y")))
             .ShouldSucceed()
@@ -178,6 +187,7 @@ public sealed class ConfigHistoryTests : CliTest
         await Assert.That(editor.ReadLog(five).Single().OriginalJson()!["a"]!.GetValue<long>()).IsEqualTo(1L);
         await AssertStoredAsync(InProject("story", "config", key), fifth, 5);
 
+        await Step(2, "Run config edit --yes");
         var six = editor.With(EditorChange.Merge("""{ "a": 6 }"""));
         var second = (await Sform(six, InProject("story", "config", "edit", key, "--yes"))).ShouldSucceed();
         var sixth = ConfigOutput.SavedVersion(second);
@@ -206,18 +216,22 @@ public sealed class ConfigHistoryTests : CliTest
         var stored = (await Sform(At("story", "config", "set", key, "-x", "a=1"))).ShouldSucceed().JsonNode()["Version"]!.GetValue<long>();
         var editor = await UseEditorAsync();
 
+        await Step(1, "Run config edit -y without a change");
         (await Sform(editor.With(EditorChange.None), At("story", "config", "edit", key, "-y")))
             .ShouldExitWith(CliExit.NoWorkNeeded)
             .ShouldContain("No changes detected.");
         await AssertStoredAsync(At("story", "config", key), stored, 1);
 
+        await Step(2, "Run config edit -y with a schema-breaking value");
         (await Sform(editor.With(EditorChange.Merge("""{ "a": "text" }""")), At("story", "config", "edit", key, "-y")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"{key} ({view})");
         await AssertStoredAsync(At("story", "config", key), stored, 1);
 
+        await Step(3, "Run config edit -y -f");
         var forced = ConfigOutput.SavedVersion((await Sform(editor.With(EditorChange.Merge("""{ "a": "text" }""")), At("story", "config", "edit", key, "-y", "-f"))).ShouldSucceed());
         await Assert.That(forced).IsGreaterThan(stored);
+        await Step(4, "Run config edit --yes --force");
         var again = ConfigOutput.SavedVersion((await Sform(editor.With(EditorChange.Merge("""{ "a": "other" }""")), At("story", "config", "edit", key, "--yes", "--force"))).ShouldSucceed());
         await Assert.That(again).IsGreaterThan(forced);
 
@@ -245,9 +259,11 @@ public sealed class ConfigHistoryTests : CliTest
         var written = await WriteVersionsAsync(InProject, key, "1", "2", "3");
         var restored = written[2] + 1;
 
+        await Step(1, "Run config restore --version 1");
         (await Sform(InProject("story", "config", "restore", key, "--version", Text(written[0]))))
             .ShouldSucceed()
             .ShouldContain($"Restored v{written[0]} of the configuration for '{key}' as v{restored}.");
+        await Step(2, "Run config and config versions");
         await AssertStoredAsync(InProject("story", "config", key), restored, 1);
 
         var listed = (await Sform(InProject("story", "config", "versions", key))).ShouldSucceed();
@@ -256,17 +272,20 @@ public sealed class ConfigHistoryTests : CliTest
         await Assert.That(restoredFrom.GetValueOrDefault(restored)).IsEqualTo($"v{written[0]}").Because(listed.PlainStdOut);
         await Assert.That(restoredFrom.GetValueOrDefault(written[2]) ?? string.Empty).DoesNotStartWith("v").Because(listed.PlainStdOut);
 
+        await Step(3, "Run story history");
         var history = (await Sform(InProject("story", "history", key))).ShouldSucceed();
         var rows = AnnotationOutput.HistoryRows(history);
         var newest = rows.Count > 0 ? rows[0] : string.Empty;
         await Assert.That(newest).Contains("Config restored").Because(history.PlainStdOut);
         await Assert.That(newest).Contains($"config v{restored} from v{written[0]}").Because(history.PlainStdOut);
 
+        await Step(4, "Run config restore with the current version");
         (await Sform(InProject("story", "config", "restore", key, "--version", Text(restored))))
             .ShouldExitWith(CliExit.NoWorkNeeded)
             .ShouldContain($"v{restored} is already the current version of the configuration for '{key}'.");
         await AssertStoredAsync(InProject("story", "config", key), restored, 1);
 
+        await Step(5, "Run config restore with a version that does not exist");
         (await Sform(InProject("story", "config", "restore", key, "--version", Text(restored + 5))))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("Error code: VersionNotFound");
@@ -289,9 +308,11 @@ public sealed class ConfigHistoryTests : CliTest
             .ShouldContain($"The configuration for '{key}' has been deleted.");
         var restored = written[1] + 1;
 
+        await Step(1, "Run config restore --version 2 of the deleted configuration");
         (await Sform(InProject("story", "config", "restore", key, "--version", Text(written[1]))))
             .ShouldSucceed()
             .ShouldContain($"Restored v{written[1]} of the configuration for '{key}' as v{restored}.");
+        await Step(2, "Run config and config versions");
         await AssertStoredAsync(InProject("story", "config", key), restored, 2);
 
         var listed = (await Sform(InProject("story", "config", "versions", key))).ShouldSucceed();
@@ -316,15 +337,18 @@ public sealed class ConfigHistoryTests : CliTest
         await WriteFileAsync("a-number.json", ANumberSchema);
         (await Sform(At("story", "schema", "type", "set", "rst", "-i", "a-number.json"))).ShouldSucceed();
 
+        await Step(1, "Run config restore --version 1");
         (await Sform(At("story", "config", "restore", key, "--version", Text(written[0]))))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"{key} ({view})");
         await AssertStoredAsync(At("story", "config", key), written[1], 1);
 
+        await Step(2, "Run config restore --version 1 -f");
         (await Sform(At("story", "config", "restore", key, "--version", Text(written[0]), "-f")))
             .ShouldSucceed()
             .ShouldContain($"Restored v{written[0]} of the configuration for '{key}' as v{written[1] + 1}.");
 
+        await Step(3, "Run config set -x a=2, then config restore --version 1 --force");
         var set = (await Sform(At("story", "config", "set", key, "-x", "a=2"))).ShouldSucceed().JsonNode()["Version"]!.GetValue<long>();
         (await Sform(At("story", "config", "restore", key, "--version", Text(written[0]), "--force")))
             .ShouldSucceed()

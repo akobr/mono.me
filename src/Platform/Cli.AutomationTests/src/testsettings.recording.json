@@ -1,0 +1,30 @@
+{
+  // Recording mode of the CLI tests: each test's runs of sform and its checks (the assertions of SformResult and Verify)
+  // become a terminal recording, with its steps (Step(n, "…") in the test) in the captions and chapters and the case
+  // step's expected result in the timeline: recording.cast (asciicast v2), recording.webm (rendered in the local
+  // Chromium), recording.vtt, chapters.vtt, recording.srt and timeline.json in the test's artifacts. Combine it with a
+  // target profile, e.g. UITESTS_PROFILE=dev,recording or ci,recording. The expected results and the cases' titles and
+  // links come from the Testiny project below (2SC), with Reporting:Testiny:ApiKey of the user secrets or
+  // UITESTS_Reporting__Testiny__ApiKey. Reporting stays off unless reporting-testiny is combined too; publishing to the
+  // cases needs Recording:Publish and Recording:Commit (Platform.Cli.Recordings.yml sets them).
+  // docs/Platform/Cli.AutomationTests/automation-tests.md, "Record a test".
+  "Recording": {
+    "Enabled": true,
+    "ChapterCards": false,
+    // The QA review of each recording (review.json, published with it): the checks of each case step, and Claude's
+    // verdict with Recording:Review:Anthropic:ApiKey (user secrets, or UITESTS_Recording__Review__Anthropic__ApiKey);
+    // without the key the reviews have the checks only.
+    "Review": {
+      "Enabled": true,
+      "Anthropic": {
+        "Model": "claude-sonnet-5-5"
+      }
+    }
+  },
+  "Reporting": {
+    "Testiny": {
+      "BaseUrl": "https://app.testiny.io/api/v1/",
+      "ProjectId": 2
+    }
+  }
+}

@@ -39,9 +39,13 @@ public sealed class SchemaDescendantTests : CliTest
         await WriteFileAsync("s.json", first);
         await WriteFileAsync("s2.json", second);
 
+        await Step(1, "Run sform story schema descendant set -i");
         (await Sform(InProject("story", "schema", "descendant", "set", rst, "unt", "-i", "s.json"))).ShouldSucceed().ShouldPrintSchema(first, 1);
+
+        await Step(2, "Run sform story schema descendant set --import");
         (await Sform(InProject("story", "schema", "descendant", "set", rst, "unt", "--import", "s2.json"))).ShouldSucceed().ShouldPrintSchema(second, 2);
 
+        await Step(3, "Run sform story schema descendant get");
         var stored = (await Sform(InProject("story", "schema", "descendant", "get", rst, "unt"))).ShouldSucceed().ShouldPrintSchema(second, 2).JsonNode();
         await Assert.That(stored["AnnotationKey"]?.GetValue<string>()).IsEqualTo(rst);
         await Assert.That(stored["AnnotationType"]?.GetValue<string>()).IsEqualTo("unt");
@@ -65,6 +69,7 @@ public sealed class SchemaDescendantTests : CliTest
         (await Sform(InProject("story", "set", rst))).ShouldSucceed();
         await WriteFileAsync("s.json", SchemaChecks.ObjectSchema("base"));
 
+        await Step(1, "Run sform story schema descendant set with a type that cannot descend");
         (await Sform(InProject("story", "schema", "descendant", "set", rst, "sbt", "-i", "s.json")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"The type sbt cannot descend from {rst}")
@@ -100,19 +105,35 @@ public sealed class SchemaDescendantTests : CliTest
         await WriteFileAsync("requires-req2.json", SchemaChecks.RequiringSchema("req2"));
         await WriteFileAsync("s3.json", SchemaChecks.RequiringSchema("req2", "third"));
 
+        await Step(1, "Run sform story schema descendant create with a breaking schema");
         (await Sform(InProject("story", "schema", "descendant", "create", rst, "unt", "-i", "requires-req.json"))).ShouldRefuseForConfiguration(unt, View);
+
+        await Step(2, "Run sform story schema descendant set -f");
         (await Sform(InProject("story", "schema", "descendant", "set", rst, "unt", "-i", "requires-req.json", "-f"))).ShouldSucceed().ShouldPrintSchema(requiresReq, 1).ShouldBeForced(1);
+
+        await Step(3, "Run sform story schema descendant set --force with another breaking schema");
         (await Sform(InProject("story", "schema", "descendant", "set", rst, "unt", "-i", "requires-req2.json", "--force"))).ShouldSucceed().ShouldHaveVersion(2).ShouldBeForced(2);
+
+        await Step(4, "Run sform story schema descendant set -f with a third version");
         (await Sform(InProject("story", "schema", "descendant", "set", rst, "unt", "-i", "s3.json", "-f"))).ShouldSucceed().ShouldHaveVersion(3).ShouldBeForced(3);
 
+        await Step(5, "Run sform story schema descendant get --version 1");
         (await Sform(InProject("story", "schema", "descendant", "get", rst, "unt", "--version", "1"))).ShouldSucceed().ShouldPrintSchema(requiresReq, 1);
+
+        await Step(6, "Run sform story schema descendant versions");
         (await Sform(InProject("story", "schema", "descendant", "versions", rst, "unt")))
             .ShouldContain($"Versions of the schema for 'unt' under '{rst}'")
             .ShouldListVersions(3, 2, 1);
+
+        await Step(7, "Run sform story schema descendant diff");
         (await Sform(InProject("story", "schema", "descendant", "diff", rst, "unt"))).ShouldShowJsonDiff("third");
+
+        await Step(8, "Run sform story schema descendant diff 3 1 --format unified");
         var unified = await Sform(InProject("story", "schema", "descendant", "diff", rst, "unt", "3", "1", "--format", "unified"));
-        (await Sform(InProject("story", "schema", "descendant", "diff", rst, "unt", "2", "1", "--format", "json"))).ShouldShowJsonDiff("req2");
         unified.ShouldShowDiff("third");
+
+        await Step(9, "Run sform story schema descendant diff 2 1 --format json");
+        (await Sform(InProject("story", "schema", "descendant", "diff", rst, "unt", "2", "1", "--format", "json"))).ShouldShowJsonDiff("req2");
     }
 
     // SCH-DSC-04: edit -y with the fake editor, -f for a breaking change.
@@ -141,12 +162,14 @@ public sealed class SchemaDescendantTests : CliTest
         var editor = await UseEditorAsync();
         var subject = $"'unt' under '{rst}'";
 
+        await Step(1, "Run sform story schema descendant edit -y with the editor adding a property");
         var added = editor.With(EditorChange.Merge("""{ "properties": { "added": { "type": "string" } } }"""));
         var saved = (await Sform(added, InProject("story", "schema", "descendant", "edit", rst, "unt", "-y")))
             .ShouldSucceed()
             .ShouldContain($"Schema for {subject} has been saved (version 2).");
         SchemaChecks.ShouldEqualJson(saved, editor.ReadLog(added).Single().OriginalJson(), original, "to the editor the document");
 
+        await Step(2, "Run sform story schema descendant edit -y with a breaking edit, then with -y -f");
         var refused = editor.With(EditorChange.Merge("""{ "required": [ "req" ] }"""));
         (await Sform(refused, InProject("story", "schema", "descendant", "edit", rst, "unt", "-y"))).ShouldRefuseForConfiguration(unt, View);
 
@@ -156,6 +179,7 @@ public sealed class SchemaDescendantTests : CliTest
             .ShouldContain($"Schema for {subject} has been saved (version 3).")
             .ShouldContain("Existing configurations were not required to comply.");
 
+        await Step(3, "Run sform story schema descendant edit --yes --force with a breaking edit");
         var forcedAgain = editor.With(EditorChange.Merge("""{ "required": [ "req", "other" ] }"""));
         var last = (await Sform(forcedAgain, InProject("story", "schema", "descendant", "edit", rst, "unt", "--yes", "--force")))
             .ShouldSucceed()
@@ -188,9 +212,13 @@ public sealed class SchemaDescendantTests : CliTest
             (await Sform(InProject("story", "schema", "descendant", "set", rst, code, "-i", "s.json"))).ShouldSucceed();
         }
 
+        await Step(1, "Run sform story schema descendant delete");
         (await Sform(InProject("story", "schema", "descendant", "delete", rst, "unt"))).ShouldSucceed().ShouldContain($"The schema for 'unt' under '{rst}' has been deleted.");
+
+        await Step(2, "Run sform story schema descendant remove");
         (await Sform(InProject("story", "schema", "descendant", "remove", rst, "usg"))).ShouldSucceed().ShouldContain($"The schema for 'usg' under '{rst}' has been deleted.");
 
+        await Step(3, "Run sform story schema descendant get and versions");
         foreach (var code in new[] { "unt", "usg" })
         {
             (await Sform(InProject("story", "schema", "descendant", "get", rst, code)))
@@ -228,11 +256,17 @@ public sealed class SchemaDescendantTests : CliTest
         (await Sform(InProject("story", "config", "set", unt, "-x", "a=1"))).ShouldSucceed();
         var subject = $"the schema for 'unt' under '{rst}'";
 
+        await Step(1, "Run sform story schema descendant restore --version 1");
         (await Sform(Restore("1"))).ShouldRefuseForConfiguration(unt, View);
         (await Sform(InProject("story", "schema", "descendant", "get", rst, "unt"))).ShouldSucceed().ShouldHaveVersion(2);
 
+        await Step(2, "Run sform story schema descendant restore --version 1 -f");
         (await Sform(Restore("1", "-f"))).ShouldSucceed().ShouldContain($"Restored v1 of {subject} as v3.");
+
+        await Step(3, "Run sform story schema descendant restore --version 3");
         (await Sform(Restore("3"))).ShouldExitWith(CliExit.NoWorkNeeded).ShouldContain($"v3 is already the current version of {subject}.");
+
+        await Step(4, "Run sform story schema descendant restore --version 2, then --version 1 --force");
         (await Sform(Restore("2"))).ShouldSucceed().ShouldContain($"Restored v2 of {subject} as v4.");
         (await Sform(Restore("1", "--force"))).ShouldSucceed().ShouldContain($"Restored v1 of {subject} as v5.");
 

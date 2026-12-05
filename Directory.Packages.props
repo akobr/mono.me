@@ -6,6 +6,7 @@
     <PackageVersion Include="42.Monorepo.GitVersioning" Version="1.2.3" />
     <PackageVersion Include="42.Monorepo.GitVersioning.Core" Version="1.2.3" />
     <PackageVersion Include="Alba.CsConsoleFormat-NoXaml" Version="1.0.0" />
+    <PackageVersion Include="Anthropic" Version="13.17.0" />
     <PackageVersion Include="Asp.Versioning.Http" Version="10.2.3" />
     <PackageVersion Include="Aspire.Hosting" Version="13.6.4" />
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="13.6.4" />

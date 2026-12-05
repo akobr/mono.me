@@ -48,6 +48,7 @@ public sealed partial class AccountSettingsTests : CliTest
     [Covers("account settings", "--path", "--json")]
     public async Task Settings_EmptyHome_ListsDefaults()
     {
+        await Step(1, "Run sform account settings");
         var list = (await Sform("account", "settings"))
             .ShouldSucceed()
             .ShouldHaveLine("# Settings")
@@ -60,9 +61,11 @@ public sealed partial class AccountSettingsTests : CliTest
         await AssertRowAsync(list, "output.icons", "auto", Default);
         await AssertRowAsync(list, "output.projectSettings", "project", Default);
 
+        await Step(2, "Run sform account settings --path");
         var path = (await Sform("account", "settings", "--path")).ShouldSucceed();
         await Assert.That(path.PlainStdOut.Trim()).IsEqualTo(Home.SettingsFile);
 
+        await Step(3, "Run sform account settings --json");
         var json = (await Sform("account", "settings", "--json")).ShouldSucceed().JsonNode();
         await AssertJsonAsync(json, editorType: null, editorCommand: null, project: "house.main", view: "default");
         await Assert.That(json["output.icons"]?.GetValue<string>()).IsEqualTo("auto");
@@ -92,12 +95,15 @@ public sealed partial class AccountSettingsTests : CliTest
         var project = $"{Target.Organization}.{generated}";
         var view = CliData.ViewName();
 
+        await Step(1, "Set access.project and access.view");
         (await Sform("account", "settings", "set", AccessProject, project)).ShouldSucceed().ShouldHaveLine($"{AccessProject} = {project}");
         (await Sform("account", "settings", "set", AccessView, view)).ShouldSucceed().ShouldHaveLine($"{AccessView} = {view}");
+        await Step(2, "Set editor.command to \"code --wait\"");
         (await Sform("account", "settings", "set", EditorCommand, CodeWait))
             .ShouldSucceed()
             .ShouldHaveLine($"{EditorCommand} = {CodeWait}")
             .ShouldContain("sform uses it when editor.type is custom: sform account settings set editor.type custom.");
+        await Step(3, "Set editor.type to custom");
         (await Sform("account", "settings", "set", EditorType, "custom"))
             .ShouldSucceed()
             .ShouldHaveLine($"{EditorType} = custom")
@@ -111,6 +117,7 @@ public sealed partial class AccountSettingsTests : CliTest
         await Assert.That(editor?["editorType"]?.GetValue<string>()).IsEqualTo("Custom");
         await Assert.That(editor?["customCommand"]?.GetValue<string>()).IsEqualTo(CodeWait);
 
+        await Step(4, "Run sform account settings and --json");
         var list = (await Sform("account", "settings")).ShouldSucceed();
         await AssertRowAsync(list, EditorType, "custom", FromSettings);
         await AssertRowAsync(list, EditorCommand, CodeWait, FromSettings);
@@ -118,10 +125,12 @@ public sealed partial class AccountSettingsTests : CliTest
         await AssertRowAsync(list, AccessView, view, FromSettings);
         await AssertJsonAsync((await Sform("account", "settings", "--json")).ShouldSucceed().JsonNode(), "custom", CodeWait, project, view);
 
+        await Step(5, "Set access.view to the same view again");
         (await Sform("account", "settings", "set", AccessView, view))
             .ShouldExitWith(CliExit.NoWorkNeeded)
             .ShouldContain($"{AccessView} is already {view}.");
 
+        await Step(6, "Set editor.type to vim and list the settings");
         (await Sform("account", "settings", "set", EditorType, "vim")).ShouldSucceed().ShouldHaveLine($"{EditorType} = vim");
         var vim = (await Sform("account", "settings")).ShouldSucceed();
         await AssertRowAsync(vim, EditorType, "vim", FromSettings);
@@ -155,8 +164,24 @@ public sealed partial class AccountSettingsTests : CliTest
             ([EditorCommand, "\"\""], "'\"\"' is no value of editor.command; it takes a command line, e.g. \"code --wait\"."),
         ];
 
+        (int Number, string Title)[] steps =
+        [
+            (1, "Run sform account settings set with an unknown setting and without one"),
+            (1, string.Empty),
+            (2, "Run sform account settings set without a value and with an invalid project"),
+            (2, string.Empty),
+            (3, "Run sform account settings set with an invalid editor type and an empty command"),
+            (3, string.Empty),
+        ];
+        var index = 0;
         foreach (var (arguments, message) in refused)
         {
+            var (number, title) = steps[index++];
+            if (title.Length > 0)
+            {
+                await Step(number, title);
+            }
+
             (await Sform(["account", "settings", "set", .. arguments]))
                 .ShouldExitWith(CliExit.WrongInput)
                 .ShouldContain(message);
@@ -164,6 +189,7 @@ public sealed partial class AccountSettingsTests : CliTest
 
         await Assert.That(FileSystem.File.Exists(Home.SettingsFile)).IsFalse();
 
+        await Step(4, "Damage sform.settings.json and set access.view");
         const string damaged = """{ "access": """;
         Home.Ensure();
         await FileSystem.File.WriteAllTextAsync(Home.SettingsFile, damaged);
@@ -175,6 +201,7 @@ public sealed partial class AccountSettingsTests : CliTest
             .ShouldContain(DamagedNote, SformStream.StdErr);
         await Assert.That(Home.ReadText(SformHome.SettingsFileName)).IsEqualTo(damaged);
 
+        await Step(5, "Run sform account settings and --path");
         (await Sform("account", "settings"))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain(damagedFile)
@@ -205,12 +232,16 @@ public sealed partial class AccountSettingsTests : CliTest
         (await Sform("account", "settings", "set", EditorType, "custom")).ShouldSucceed();
         (await Sform("account", "settings", "set", EditorCommand, CodeWait)).ShouldSucceed();
 
+        await Step(1, "Unset access.view twice");
         (await Sform("account", "settings", "unset", AccessView)).ShouldSucceed().ShouldHaveLine("access.view is unset; sform uses default.");
         (await Sform("account", "settings", "unset", AccessView)).ShouldExitWith(CliExit.NoWorkNeeded).ShouldHaveLine("access.view is not set.");
+        await Step(2, "Unset access.project");
         (await Sform("account", "settings", "unset", AccessProject)).ShouldSucceed().ShouldHaveLine("access.project is unset; sform uses house.main.");
+        await Step(3, "Unset editor.command and editor.type");
         (await Sform("account", "settings", "unset", EditorCommand)).ShouldSucceed().ShouldHaveLine("editor.command is unset.");
         (await Sform("account", "settings", "unset", EditorType)).ShouldSucceed().ShouldHaveLine("editor.type is unset; the next edit uses $VISUAL or $EDITOR, or asks.");
 
+        await Step(4, "Unset an unknown setting and none");
         (await Sform("account", "settings", "unset", "nope"))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"'nope' is no setting sform knows; {KnownSettings}");
@@ -218,6 +249,7 @@ public sealed partial class AccountSettingsTests : CliTest
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"Name the setting; {KnownSettings}");
 
+        await Step(5, "Run sform account settings");
         var list = (await Sform("account", "settings")).ShouldSucceed();
         await AssertRowAsync(list, EditorType, "(ask on first use)", Default);
         await AssertRowAsync(list, EditorCommand, "(not set)", Default);
@@ -242,6 +274,7 @@ public sealed partial class AccountSettingsTests : CliTest
     [Covers("account settings editor", "arg0", "arg0=vscode", "arg0=neovim", "arg0=vim", "arg0=custom", "-c", "--command")]
     public async Task SettingsEditor_EachType_Stored()
     {
+        await Step(1, "Set the editor to vscode, neovim and vim");
         foreach (var (name, stored) in new[] { ("vscode", "VsCode"), ("neovim", "Neovim"), ("vim", "Vim") })
         {
             var set = (await Sform("account", "settings", "editor", name))
@@ -257,11 +290,13 @@ public sealed partial class AccountSettingsTests : CliTest
             await Assert.That(section?["customCommand"]).IsNull();
         }
 
+        await Step(2, "Set the editor to vim again");
         (await Sform("account", "settings", "editor", "vim"))
             .ShouldExitWith(CliExit.NoWorkNeeded)
             .ShouldContain("The editor is already vim.");
 
         var command = FakeEditor.ResolveCommand(FileSystem);
+        await Step(3, "Set a custom editor with -c");
         (await Sform("account", "settings", "editor", "custom", "-c", command))
             .ShouldSucceed()
             .ShouldContain($"Editor set to custom ({command}).")
@@ -270,6 +305,7 @@ public sealed partial class AccountSettingsTests : CliTest
         await Assert.That(custom?["editorType"]?.GetValue<string>()).IsEqualTo("Custom");
         await Assert.That(custom?["customCommand"]?.GetValue<string>()).IsEqualTo(command);
 
+        await Step(4, "Set a custom editor with --command, then the same with custom");
         var withArguments = $"{command} --wait";
         (await Sform("account", "settings", "editor", "--command", withArguments))
             .ShouldSucceed()
@@ -278,6 +314,7 @@ public sealed partial class AccountSettingsTests : CliTest
             .ShouldExitWith(CliExit.NoWorkNeeded)
             .ShouldContain($"The editor is already custom ({withArguments}).");
 
+        await Step(5, "Run sform account settings");
         var list = (await Sform("account", "settings")).ShouldSucceed();
         await AssertRowAsync(list, EditorType, "custom", FromSettings);
         await AssertRowAsync(list, EditorCommand, withArguments, FromSettings);
@@ -307,8 +344,23 @@ public sealed partial class AccountSettingsTests : CliTest
             ([], "Name the editor: sform account settings editor <vscode|neovim|vim|custom> [--command \"<command>\"]."),
         ];
 
+        (int Number, string Title)[] steps =
+        [
+            (1, "Run sform account settings editor nano"),
+            (2, "Run sform account settings editor custom without a command"),
+            (3, "Run sform account settings editor vim and neovim with a command"),
+            (3, string.Empty),
+            (4, "Run sform account settings editor with the input redirected"),
+        ];
+        var index = 0;
         foreach (var (arguments, message) in refused)
         {
+            var (number, title) = steps[index++];
+            if (title.Length > 0)
+            {
+                await Step(number, title);
+            }
+
             (await Sform(new SformRunOptions { Timeout = PromptTimeout }, ["account", "settings", "editor", .. arguments]))
                 .ShouldExitWith(CliExit.WrongInput)
                 .ShouldContain(message)
@@ -335,6 +387,7 @@ public sealed partial class AccountSettingsTests : CliTest
     {
         var command = FakeEditor.ResolveCommand(FileSystem);
 
+        await Step(1, "Run sform account settings editor in a terminal and enter a custom command");
         var saved = await PickCustomEditorAsync(command);
         saved.ShouldSucceed().ShouldContain($"Editor set to custom ({command}).");
         var section = SectionOf(Home, "editor");
@@ -342,6 +395,7 @@ public sealed partial class AccountSettingsTests : CliTest
         await Assert.That(section?["customCommand"]?.GetValue<string>()).IsEqualTo(command);
         var before = Home.ReadText(SformHome.SettingsFileName);
 
+        await Step(2, "Run it again with an empty command");
         var empty = await PickCustomEditorAsync(string.Empty);
         empty.ShouldExitWith(CliExit.Aborted).ShouldContain("No editor command was entered, nothing was saved.");
         await Assert.That(Home.ReadText(SformHome.SettingsFileName)).IsEqualTo(before);
@@ -370,12 +424,14 @@ public sealed partial class AccountSettingsTests : CliTest
         await WriteLegacyAccessAsync(Target.Organization, generated, view);
         await FileSystem.File.WriteAllTextAsync(Home.EditorConfigFile, """{ "editor": { "EditorType": "Vim" } }""");
 
+        await Step(1, "Run sform account settings and --json with the legacy files");
         var legacy = (await Sform("account", "settings")).ShouldSucceed();
         await AssertRowAsync(legacy, EditorType, "vim", "legacy editor.config.json");
         await AssertRowAsync(legacy, AccessProject, project, "legacy access.default.json");
         await AssertRowAsync(legacy, AccessView, view, "legacy access.default.json");
         await AssertJsonAsync((await Sform("account", "settings", "--json")).ShouldSucceed().JsonNode(), "vim", null, project, view);
 
+        await Step(2, "Set access.view and list the settings");
         (await Sform("account", "settings", "set", AccessView, view2)).ShouldSucceed();
         await Assert.That(FileSystem.File.Exists(Home.AccessDefaultFile)).IsFalse();
         await Assert.That(FileSystem.File.Exists(Home.EditorConfigFile)).IsFalse();
@@ -388,6 +444,7 @@ public sealed partial class AccountSettingsTests : CliTest
         await AssertRowAsync(moved, AccessProject, project, FromSettings);
         await AssertRowAsync(moved, AccessView, view2, FromSettings);
 
+        await Step(3, "Write access.default.json again and list the settings");
         await WriteLegacyAccessAsync(Target.Organization, CliData.ProjectName(), CliData.ViewName());
         var settingsWin = (await Sform("account", "settings")).ShouldSucceed();
         await AssertRowAsync(settingsWin, AccessProject, project, FromSettings);
@@ -417,6 +474,7 @@ public sealed partial class AccountSettingsTests : CliTest
         var project = $"{Target.Organization}.{CliData.ProjectName()}";
         var view = CliData.ViewName();
 
+        await Step(1, "Run sform account settings with $EDITOR, then with $VISUAL");
         var editor = (await Sform(With(("EDITOR", editorCommand)), "account", "settings")).ShouldSucceed();
         await AssertRowAsync(editor, EditorType, "custom", "$EDITOR");
         await AssertRowAsync(editor, EditorCommand, editorCommand, "$EDITOR");
@@ -426,24 +484,29 @@ public sealed partial class AccountSettingsTests : CliTest
         await AssertRowAsync(visual, EditorType, "custom", "$VISUAL");
         await AssertRowAsync(visual, EditorCommand, visualCommand, "$VISUAL");
 
+        await Step(2, "Set editor.type to vim and list the settings with $VISUAL");
         (await Sform("account", "settings", "set", EditorType, "vim")).ShouldSucceed();
         var configured = (await Sform(With(("VISUAL", visualCommand)), "account", "settings")).ShouldSucceed();
         await AssertRowAsync(configured, EditorType, "vim", FromSettings);
 
+        await Step(3, "Run sform account settings with STORYTELLER_PROJECT and STORYTELLER_VIEW");
         var target = (await Sform(With(("STORYTELLER_PROJECT", project), ("STORYTELLER_VIEW", view)), "account", "settings")).ShouldSucceed();
         await AssertRowAsync(target, AccessProject, project, "STORYTELLER_PROJECT");
         await AssertRowAsync(target, AccessView, view, "STORYTELLER_VIEW");
 
+        await Step(4, "Set access.view and list the settings with STORYTELLER_PROJECT");
         (await Sform("account", "settings", "set", AccessView, CliData.ViewName())).ShouldSucceed();
         var projectOnly = (await Sform(With(("STORYTELLER_PROJECT", project)), "account", "settings")).ShouldSucceed();
         await AssertRowAsync(projectOnly, AccessProject, project, "STORYTELLER_PROJECT");
         await AssertRowAsync(projectOnly, AccessView, "default", "default (STORYTELLER_PROJECT is set)");
 
+        await Step(5, "Run sform account settings and --json with an invalid STORYTELLER_PROJECT");
         var invalid = (await Sform(With(("STORYTELLER_PROJECT", "only-org")), "account", "settings")).ShouldSucceed();
         await AssertRowAsync(invalid, AccessProject, "only-org", "STORYTELLER_PROJECT (invalid, not <organization>.<project>)");
         var invalidJson = (await Sform(With(("STORYTELLER_PROJECT", "only-org")), "account", "settings", "--json")).ShouldSucceed().JsonNode();
         await Assert.That(invalidJson[AccessProject]).IsNull();
 
+        await Step(6, "Run sform account settings and --json with a machine sign-in");
         var secret = CliData.SecretValue();
         AddSecret(secret);
         var machine = With(("STORYTELLER_CLIENT_ID", CliData.Slug("client")), ("STORYTELLER_CLIENT_SECRET", secret));
@@ -476,20 +539,24 @@ public sealed partial class AccountSettingsTests : CliTest
         var editor = await ArrangeAsEditorAsync();
         (await editor.Sform("story", "set", key, "-p", ProjectKey, "-v", view)).ShouldSucceed();
 
+        await Step(1, "Set access.project and access.view, then run sform story and sform account");
         (await Sform("account", "settings", "set", AccessProject, ProjectKey)).ShouldSucceed();
         (await Sform("account", "settings", "set", AccessView, view)).ShouldSucceed();
         (await Sform("story")).ShouldSucceed().ShouldHaveLine($"- {key}");
         (await Sform("account")).ShouldSucceed().ShouldContain($"Default project set to {ProjectKey} with {view} view.");
 
+        await Step(2, "Unset access.view and run sform story");
         (await Sform("account", "settings", "unset", AccessView)).ShouldSucceed();
         (await Sform("story")).ShouldSucceed().ShouldNotContain(key);
 
+        await Step(3, "Set access.project to an unknown project and run sform story");
         var generated = $"{Organization}.{CliData.ProjectName()}";
         (await Sform("account", "settings", "set", AccessProject, generated)).ShouldSucceed();
         (await Sform("story"))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain($"No Reader access to '{generated}'.");
 
+        await Step(4, "Run sform story with STORYTELLER_PROJECT and STORYTELLER_VIEW");
         (await Sform(With(("STORYTELLER_PROJECT", ProjectKey), ("STORYTELLER_VIEW", view)), "story"))
             .ShouldSucceed()
             .ShouldHaveLine($"- {key}");
@@ -517,6 +584,7 @@ public sealed partial class AccountSettingsTests : CliTest
         (await Sform(InProject("story", "config", "set", key, "-x", "a=1"))).ShouldSucceed();
         var editor = new FakeEditor(WorkingDirectory, FileSystem);
 
+        await Step(1, "Set a custom editor and edit the configuration");
         (await Sform("account", "settings", "editor", "custom", "--command", editor.Command))
             .ShouldSucceed()
             .ShouldContain($"Editor set to custom ({editor.Command}).");
@@ -527,6 +595,7 @@ public sealed partial class AccountSettingsTests : CliTest
             .ShouldNotContain("Using $");
         await Assert.That(editor.ReadLog(configured).Single().OriginalJson()!["a"]!.GetValue<int>()).IsEqualTo(1);
 
+        await Step(2, "Unset editor.type and edit with $EDITOR");
         (await Sform("account", "settings", "unset", EditorType)).ShouldSucceed();
         var fromVariable = editor.With(EditorChange.Merge("""{ "a": 3 }"""), With(("EDITOR", editor.Command)));
         (await Sform(fromVariable, InProject("story", "config", "edit", key, "-y")))
@@ -535,6 +604,7 @@ public sealed partial class AccountSettingsTests : CliTest
             .ShouldContain($"Configuration for '{key}' has been saved (version");
         await Assert.That(editor.ReadLog(fromVariable).Single().OriginalJson()!["a"]!.GetValue<int>()).IsEqualTo(2);
 
+        await Step(3, "Set editor.type to custom and edit with $VISUAL");
         (await Sform("account", "settings", "set", EditorType, "custom")).ShouldSucceed();
         var overVisual = editor.With(EditorChange.Merge("""{ "a": 4 }"""), With(("VISUAL", CliData.Slug("no-such-editor"))));
         (await Sform(overVisual, InProject("story", "config", "edit", key, "-y")))
@@ -543,6 +613,7 @@ public sealed partial class AccountSettingsTests : CliTest
             .ShouldContain($"Configuration for '{key}' has been saved (version");
         await Assert.That(editor.ReadLog(overVisual).Single().OriginalJson()!["a"]!.GetValue<int>()).IsEqualTo(3);
 
+        await Step(4, "Read the configuration with --content-only");
         var content = (await Sform(InProject("story", "config", key, "--content-only"))).ShouldSucceed().JsonNode();
         await Assert.That(content["a"]?.GetValue<int>()).IsEqualTo(4);
     }

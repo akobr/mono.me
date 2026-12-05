@@ -43,12 +43,16 @@ public sealed partial class CommandLineTests : CliTest
     {
         var tree = ReadCommandTree();
 
+        await Step(1, "Run sform without a command");
         var usage = (await Sform([])).ShouldSucceed().ShouldContain("Usage: sform [command] [options]");
         AssertListsOptionsAndCommands(usage, tree.Root);
 
+        await Step(2, "Run sform --version");
         var version = (await Sform("--version")).ShouldSucceed().ShouldMatch(VersionLine());
+        await Step(3, "Run sform -v");
         (await Sform("-v")).ShouldSucceed().ShouldMatch(VersionLine()).ShouldContain(version.PlainStdOut.Trim());
 
+        await Step(4, "Run --help on every command");
         using var parallel = new SemaphoreSlim(4);
         var runs = tree.Commands.Select(async command =>
         {
@@ -79,12 +83,14 @@ public sealed partial class CommandLineTests : CliTest
     [Covers("sform")]
     public async Task Parse_Unknown_Fails()
     {
+        await Step(1, "Run sform storytelr");
         (await Sform("storytelr"))
             .ShouldExitWith(CliExit.InputParsing)
             .ShouldContain("Unrecognized command or argument 'storytelr'")
             .ShouldContain("The most similar commands/arguments are")
             .ShouldMatch(new Regex(@"(?m)^\s*>\s*storyteller\s*$"));
 
+        await Step(2, "Run sform story --nope");
         (await Sform("story", "--nope"))
             .ShouldExitWith(CliExit.InputParsing)
             .ShouldContain("Unrecognized option '--nope'");
@@ -150,8 +156,9 @@ public sealed partial class CommandLineTests : CliTest
             new(InProject("story", "config", "edit", key, "-y"), CliExit.InteractionNeeded, [NoEditorHint]),
         ];
 
-        foreach (var step in steps)
+        foreach (var (step, number) in steps.Select((step, index) => (step, index + 1)))
         {
+            await Step(number, $"Run sform {Narrated(step.Arguments)} with the input redirected");
             var result = (await Sform(new SformRunOptions { Timeout = RedirectedTimeout, Label = "input redirected" }, step.Arguments))
                 .ShouldExitWith(step.Exit)
                 .ShouldMatch(CannotAsk(), SformStream.StdErr);
@@ -184,6 +191,8 @@ public sealed partial class CommandLineTests : CliTest
     public async Task Api_Unreachable_ServiceFailure()
     {
         var baseUrl = $"http://127.0.0.1:{ClosedPort()}/api";
+
+        await Step(1, "Run sform story against a closed port");
 
         (await Sform(new SformRunOptions { BaseUrl = baseUrl, Timeout = QuickTimeout, Label = "against a closed port" }, InProject("story")))
             .ShouldExitWith(CliExit.ServiceFailure)
@@ -219,18 +228,23 @@ public sealed partial class CommandLineTests : CliTest
         var githubEnv = await WriteFileAsync("github_env", string.Empty);
         var tokens = SessionTokens();
 
+        await Step(1, "Reveal the secret with kv get --reveal");
         var revealed = (await Sform(InProject("story", "kv", "get", pair, "--reveal"))).ShouldSucceed();
         await Assert.That(revealed.JsonNode()["Value"]?.GetValue<string>()).IsEqualTo(secret);
+        await Step(2, "Export the configuration with --github-env");
         var exported = (await Sform(
                 new SformRunOptions { Environment = { [SformProcessEnvironment.GitHubEnv] = githubEnv } },
                 InProject("story", "config", "export", key, "--github-env", "--prefix", "APP_")))
             .ShouldSucceed()
             .ShouldContain($"::add-mask::{secret}");
         var asMachine = AsMachine(machine.ApiKeyCredentials);
+        await Step(3, "Sign the machine in with sform account");
         var account = (await Sform(asMachine, "account")).ShouldSucceed();
+        await Step(4, "Read the annotation as the machine");
         var read = (await Sform(asMachine, "story", "get", key)).ShouldSucceed();
         tokens.UnionWith(SessionTokens());
 
+        await Step(5, "Check the output, the log file and the artifacts");
         string[] hidden = [apiKey, .. tokens];
         foreach (var run in new[] { revealed, exported, account, read })
         {
@@ -278,12 +292,15 @@ public sealed partial class CommandLineTests : CliTest
         var cliBefore = GeneralChecks.Snapshot(FileSystem, cliFolder);
         var userBefore = GeneralChecks.Snapshot(FileSystem, userFolder);
 
+        await Step(1, "Sign in with sform account in SFORM_HOME");
         var signIn = await SignInAsync();
         signIn.Result.ShouldNotContain("is ignored");
+        await Step(2, "Set the default project");
         (await Sform("account", "set", "-p", ProjectKey))
             .ShouldSucceed()
             .ShouldNotContain(SformProcessEnvironment.TokenStore);
 
+        await Step(3, "List the CLI's folder and the user's folder");
         var files = Home.Files();
         await Assert.That(files).Contains(SformHome.SettingsFileName);
         await Assert.That(files).Contains(SformHome.AuthKitSessionFileName);
@@ -291,6 +308,7 @@ public sealed partial class CommandLineTests : CliTest
         await Assert.That(GeneralChecks.Changes(cliBefore, GeneralChecks.Snapshot(FileSystem, cliFolder))).IsEmpty();
         await Assert.That(GeneralChecks.Changes(userBefore, GeneralChecks.Snapshot(FileSystem, userFolder))).IsEmpty();
 
+        await Step(4, "Run sform account with SFORM_TOKEN_STORE=file and without SFORM_HOME");
         var withoutHome = new SformRunOptions
         {
             WithoutHome = true,
@@ -426,5 +444,23 @@ public sealed partial class CommandLineTests : CliTest
     private static partial Regex CannotAsk();
 
     // A command of GEN-CLI-03, the code it ends with on redirected input and what its standard error names.
+    // The command of a step without its context options (-p and -v and their values), as the case names it.
+    private static string Narrated(string[] arguments)
+    {
+        var words = new List<string>();
+        for (var index = 0; index < arguments.Length; index++)
+        {
+            if (arguments[index] is "-p" or "-v")
+            {
+                index++;
+                continue;
+            }
+
+            words.Add(arguments[index]);
+        }
+
+        return string.Join(' ', words);
+    }
+
     private sealed record RedirectedStep(string[] Arguments, CliExit Exit, string[] Hints);
 }

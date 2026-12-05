@@ -25,10 +25,12 @@ public sealed class KeyValuePairTests : CliTest
         var key = CliData.KeyValueKey();
         var value = CliData.Value();
 
+        await Step(1, "Run sform story kv set with --protection public");
         (await Sform(InProject("story", "kv", "set", key, value, "--protection", "public")))
             .ShouldSucceed()
             .ShouldContain($"'{key}' is at version 1 (Public).");
 
+        await Step(2, "Run sform story kv get");
         var pair = (await Sform(InProject("story", "kv", "get", key))).ShouldSucceed().JsonNode();
         await Assert.That(pair["Key"]?.GetValue<string>()).IsEqualTo(key);
         await Assert.That(pair["Value"]?.GetValue<string>()).IsEqualTo(value);
@@ -52,10 +54,12 @@ public sealed class KeyValuePairTests : CliTest
         AddSecret(first);
         AddSecret(second);
 
+        await Step(1, "Run sform story kv set with --protection standard");
         (await Sform(InProject("story", "kv", "set", key, first, "--protection", "standard")))
             .ShouldSucceed()
             .ShouldContain($"'{key}' is at version 1 (Standard).");
 
+        await Step(2, "Run sform story kv create without --protection");
         (await Sform(InProject("story", "kv", "create", key, second)))
             .ShouldSucceed()
             .ShouldContain($"'{key}' is at version 2 (Standard).")
@@ -77,6 +81,7 @@ public sealed class KeyValuePairTests : CliTest
     {
         var key = CliData.KeyValueKey();
 
+        await Step(1, "Run sform story kv set of a new key without a level");
         (await Sform(InProject("story", "kv", "set", key, CliData.Value())))
             .ShouldSucceed()
             .ShouldContain("New key, stored as Public; use --secret or --protection for a secret.")
@@ -103,18 +108,21 @@ public sealed class KeyValuePairTests : CliTest
         await WriteFileAsync("v.txt", fromFile);
         await WriteFileAsync("v2.txt", fromImport);
 
+        await Step(1, "Run sform story kv set --stdin with the value on stdin");
         var stdin = (await Sform(new SformRunOptions { Input = fromStdin + "\n" }, InProject("story", "kv", "set", key, "--protection", "public", "--stdin")))
             .ShouldSucceed()
             .ShouldContain($"'{key}' is at version 1 (Public).");
         await Assert.That(stdin.CommandLine).DoesNotContain(fromStdin);
         await Assert.That(await ValueOfAsync(key)).IsEqualTo(fromStdin);
 
+        await Step(2, "Run sform story kv set -i with a file");
         var file = (await Sform(InProject("story", "kv", "set", key, "-i", "v.txt")))
             .ShouldSucceed()
             .ShouldContain($"'{key}' is at version 2 (Public).");
         await Assert.That(file.CommandLine).DoesNotContain(fromFile);
         await Assert.That(await ValueOfAsync(key)).IsEqualTo(fromFile);
 
+        await Step(3, "Run sform story kv set --import with another file");
         var import = (await Sform(InProject("story", "kv", "set", key, "--import", "v2.txt")))
             .ShouldSucceed()
             .ShouldContain($"'{key}' is at version 3 (Public).");
@@ -134,8 +142,10 @@ public sealed class KeyValuePairTests : CliTest
         var key = CliData.KeyValueKey();
         const string json = """{"a":1}""";
 
+        await Step(1, "Run sform story kv set with --content-type application/json");
         (await Sform(InProject("story", "kv", "set", key, json, "--protection", "public", "--content-type", "application/json"))).ShouldSucceed();
 
+        await Step(2, "Run sform story kv get");
         var pair = (await Sform(InProject("story", "kv", "get", key))).ShouldSucceed().JsonNode();
         await Assert.That(pair["ContentType"]?.GetValue<string>()).IsEqualTo("application/json");
         await Assert.That(pair["Value"]?.GetValue<string>()).IsEqualTo(json);
@@ -155,15 +165,19 @@ public sealed class KeyValuePairTests : CliTest
         var first = CliData.Value();
         var second = CliData.Value();
 
+        await Step(1, "Run sform story kv set --expected-version 0");
         (await Sform(InProject("story", "kv", "set", key, first, "--protection", "public", "--expected-version", "0")))
             .ShouldSucceed()
             .ShouldContain($"'{key}' is at version 1 (Public).");
+        await Step(2, "Run sform story kv set --expected-version 0 again");
         (await Sform(InProject("story", "kv", "set", key, first, "--protection", "public", "--expected-version", "0")))
             .ShouldExitWith(CliExit.WrongInput);
 
+        await Step(3, "Run sform story kv set --expected-version 1");
         (await Sform(InProject("story", "kv", "set", key, second, "--expected-version", "1")))
             .ShouldSucceed()
             .ShouldContain($"'{key}' is at version 2 (Public).");
+        await Step(4, "Run sform story kv set --expected-version 1 again");
         (await Sform(InProject("story", "kv", "set", key, second, "--expected-version", "1")))
             .ShouldExitWith(CliExit.WrongInput);
 
@@ -186,11 +200,13 @@ public sealed class KeyValuePairTests : CliTest
         var value = CliData.Value();
         (await editor.Sform(InProject("story", "kv", "set", key, value, "--protection", "public"))).ShouldSucceed();
 
+        await Step(1, "Run sform story kv get --value-only");
         var valueOnly = (await Sform(InProject("story", "kv", "get", key, "--value-only"))).ShouldSucceed();
         await Assert.That(valueOnly.Lines.Select(line => line.Trim()).Where(line => line.Length > 0).ToArray()).IsEquivalentTo(new[] { value });
 
         foreach (var (option, file) in new[] { ("-e", "p.json"), ("--export", "p2.json") })
         {
+            await Step(option == "-e" ? 2 : 3, $"Run sform story kv get {option} {file}");
             (await Sform(InProject("story", "kv", "get", key, option, file))).ShouldSucceed();
             var exported = JsonNode.Parse(await ReadFileAsync(file))!;
             await Assert.That(exported["Key"]?.GetValue<string>()).IsEqualTo(key);
@@ -216,14 +232,18 @@ public sealed class KeyValuePairTests : CliTest
         (await editor.Sform(InProject("story", "kv", "set", key, first, "--protection", "public"))).ShouldSucceed();
         (await editor.Sform(InProject("story", "kv", "set", key, second))).ShouldSucceed();
 
+        await Step(1, "Run sform story kv get --version 1");
         var old = (await Sform(InProject("story", "kv", "get", key, "--version", "1"))).ShouldSucceed().JsonNode();
         await Assert.That(old["Value"]?.GetValue<string>()).IsEqualTo(first);
         await Assert.That(old["Version"]?.GetValue<int>()).IsEqualTo(1);
 
+        await Step(2, "Delete the key");
         (await editor.Sform(InProject("story", "kv", "delete", key))).ShouldSucceed();
 
+        await Step(3, "Run sform story kv get of the deleted key");
         (await Sform(InProject("story", "kv", "get", key))).ShouldExitWith(CliExit.WrongInput);
 
+        await Step(4, "Run sform story kv get --deleted");
         var deleted = (await Sform(InProject("story", "kv", "get", key, "--deleted"))).ShouldSucceed().JsonNode();
         await Assert.That(deleted["Key"]?.GetValue<string>()).IsEqualTo(key);
         await Assert.That(deleted["IsDeleted"]?.GetValue<bool>()).IsTrue();
@@ -246,21 +266,26 @@ public sealed class KeyValuePairTests : CliTest
         var secondKey = CliData.KeyValueKey();
         var reference = $"kv://cli-{CliData.Data.Hex(8)}/{CliData.Slug("ref")}";
 
+        await Step(1, "Run sform story kv set with a Key Vault reference");
         (await Sform(InProject("story", "kv", "set", key, reference, "--reference")))
             .ShouldSucceed()
             .ShouldContain($"'{key}' is at version 1 (Public).");
 
+        await Step(2, "Run sform story kv get");
         var pair = (await Sform(InProject("story", "kv", "get", key))).ShouldSucceed().JsonNode();
         await Assert.That(pair["Protection"]?.GetValue<string>()).IsEqualTo("Public");
         await Assert.That(pair["ContentType"]?.GetValue<string>()).IsEqualTo("application/vnd.2s.secret-reference");
         await Assert.That(pair["Value"]?.GetValue<string>()).IsEqualTo(reference);
 
+        await Step(3, "Save a configuration that binds the reference");
         var rst = CliData.ResponsibilityKey();
         (await Sform(InProject("story", "set", rst))).ShouldSucceed();
         (await Sform(InProject("story", "config", "set", rst, "-x", $"secret=@{key}"))).ShouldSucceed();
+        await Step(4, "Run sform story config -r");
         var resolved = (await Sform(InProject("story", "config", rst, "-r"))).ShouldSucceed().JsonNode()["Content"];
         await Assert.That(resolved?["secret"]?.GetValue<string>()).IsEqualTo(reference);
 
+        await Step(5, "Run sform story kv set --reference --secret");
         (await Sform(InProject("story", "kv", "set", secondKey, reference, "--reference", "--secret")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("A reference is a public pair; the platform never resolves it. Drop --protection or --secret.");
@@ -277,9 +302,11 @@ public sealed class KeyValuePairTests : CliTest
     {
         var key = CliData.KeyValueKey();
 
+        await Step(1, "Run sform story kv set as a Reader");
         (await Sform(InProject("story", "kv", "set", key, CliData.Value(), "--protection", "public")))
             .ShouldExitWith(CliExit.Unauthorized);
 
+        await Step(2, "Run sform story kv set as a read-only machine");
         var creator = await AsAnotherUserAsync(EditingUser);
         var reader = await CreateMachineAsync(new MachineCreation { As = creator, ProjectKey = Target.ProjectKey, View = Target.View }, "-k", "ApiKey", "-r");
         (await Sform(AsMachine(reader.ApiKeyCredentials), "story", "kv", "set", key, CliData.Value(), "--protection", "public"))

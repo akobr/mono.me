@@ -2,6 +2,7 @@ using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 using _42.Testing.UI.Automation.Runtime.Access;
 using _42.Testing.UI.Automation.Runtime.Browsers;
+using _42.Testing.UI.Automation.Runtime.Recording.Terminal;
 using _42.Testing.UI.Automation.Runtime.Reporting;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.UnitTests.Fakes;
@@ -11,8 +12,11 @@ using Moq;
 
 namespace _42.Testing.UI.Automation.Runtime.UnitTests.Recording;
 
-public sealed class TestScopeRecordingTests
+public sealed partial class TestScopeRecordingTests
 {
+    // A terminal recording on a quick clock: no lead, typing or pauses.
+    private const string QuickTerminal = "{ \"LeadMs\": 0, \"TypingMs\": 0, \"CommandPauseMs\": 0, \"RunPauseMs\": 0, \"VerificationMs\": 10 }";
+
     private static readonly string BaseDirectory = MockUnixSupport.Path(@"C:\suite\bin");
 
     private readonly MockFileSystem files = new();
@@ -109,6 +113,70 @@ public sealed class TestScopeRecordingTests
         calls.ShouldNotContain(call => call.StartsWith("chapter ", StringComparison.Ordinal));
         calls.ShouldContain("group Step 2 · Type the key");
         scope.Steps.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Terminal_OfAScopeWithoutABrowser_BecomesACastAVideoAndATimeline()
+    {
+        await using var session = await StartAsync(Settings(recording: true, terminal: QuickTerminal));
+        var scope = TestScope.Create(session, TestData.Identity("Version", new TestCaseLink("12", null)), new TestScopeOptions { Browser = false, LeaseUser = false });
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        var terminal = scope.Terminal.ShouldNotBeNull();
+        scope.IsRecording.ShouldBeTrue();
+
+        await scope.StepAsync("Show the version", 1, TestContext.Current.CancellationToken);
+        terminal.Run(new TerminalRun("sform --version", [new TerminalLine(TimeSpan.Zero, "1.2.3")], 0, TimeSpan.FromSeconds(1)));
+        terminal.Verification("sform succeeded (exit 0)", true);
+        await scope.EndAsync(TestOutcome.Passed);
+
+        calls.ShouldBe(
+        [
+            "content",
+            "evaluate options => window.setup(options)",
+            "screencast.start recording.webm 1280x800 q80",
+            "evaluate events => window.play(events)",
+            "screencast.stop",
+            "context.close",
+        ]);
+        var cast = await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, TestScope.CastFileName), TestContext.Current.CancellationToken);
+        cast.ShouldContain("\"m\", \"Step 1 · Show the version\"");
+        cast.ShouldContain("\"o\", \"1.2.3\\r\\n\"");
+        scope.Artifacts.Artifacts.Select(artifact => artifact.Name).ShouldBe(["recording.cast", "recording.log", "recording.webm", "timeline.json", "recording.vtt", "chapters.vtt", "recording.srt"], ignoreOrder: true);
+
+        using var timeline = JsonDocument.Parse(await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, "timeline.json"), TestContext.Current.CancellationToken));
+        var step = timeline.RootElement.GetProperty("steps")[0];
+        step.GetProperty("title").GetString().ShouldBe("Show the version");
+        step.GetProperty("events").EnumerateArray().Select(item => item.GetProperty("text").GetString()).ShouldBe(["sform --version", "sform succeeded (exit 0)"]);
+        timeline.RootElement.GetProperty("video").GetProperty("file").GetString().ShouldBe("recording.webm");
+        (await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, "recording.vtt"), TestContext.Current.CancellationToken)).ShouldContain("✔ sform succeeded (exit 0)");
+    }
+
+    [Fact]
+    public async Task Terminal_WithoutARun_RecordsNothing()
+    {
+        await using var session = await StartAsync(Settings(recording: true, terminal: QuickTerminal));
+        var scope = TestScope.Create(session, TestData.Identity("Plain"), new TestScopeOptions { Browser = false, LeaseUser = false });
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Check the catalogue", 1, TestContext.Current.CancellationToken);
+
+        await scope.EndAsync(TestOutcome.Passed);
+
+        calls.ShouldBeEmpty();
+        scope.Artifacts.Artifacts.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Terminal_IsPublishedWithItsCast()
+    {
+        var publisher = new FakeRecordingPublisher();
+        await using var session = await StartAsync(Settings(recording: true, publish: true, terminal: QuickTerminal), new FakeRecordingPublisher.Provider(publisher));
+        var scope = TestScope.Create(session, TestData.Identity("Version", new TestCaseLink("12", null)), new TestScopeOptions { Browser = false, LeaseUser = false });
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        scope.Terminal!.Run(new TerminalRun("sform --version", [], 0, TimeSpan.Zero));
+
+        await scope.EndAsync(TestOutcome.Passed);
+
+        publisher.Submissions.ShouldHaveSingleItem().Files.Select(file => file.Name).ShouldBe(["recording.cast", "recording.log", "recording.webm", "timeline.json", "recording.vtt", "chapters.vtt", "recording.srt"], ignoreOrder: true);
     }
 
     [Fact]
@@ -266,10 +334,12 @@ public sealed class TestScopeRecordingTests
         exception.Message.ShouldContain("Recording:Publish needs a system that keeps recordings");
     }
 
-    private static string Settings(bool recording, bool reporting = false, string signIn = "None", bool publish = false, string? tests = null, bool chapterCards = true, int stepHoldMs = 0)
+    private static string Settings(bool recording, bool reporting = false, string signIn = "None", bool publish = false, string? tests = null, bool chapterCards = true, int stepHoldMs = 0, string? terminal = null, string? review = null)
     {
         var publishing = publish ? ", \"Publish\": true, \"Commit\": \"3a6b6db6fa59593bbec879394eb853051bc2180f\", \"Branch\": \"feat/424-375\", \"PullRequest\": \"238\"" : string.Empty;
         var selection = tests is null ? string.Empty : $", \"Tests\": \"{tests}\"";
+        selection += terminal is null ? string.Empty : $", \"Terminal\": {terminal}";
+        selection += review is null ? string.Empty : $", \"Review\": {review}";
         return $$"""
             {
               "Target": { "BaseUrl": "https://admin.example.test", "SignIn": "{{signIn}}" },
@@ -296,7 +366,7 @@ public sealed class TestScopeRecordingTests
         return fixture;
     }
 
-    private Task<AutomationSession> StartAsync(string settingsJson, ITestRunReporterProvider? provider = null, ISignInFlow? signInFlow = null)
+    private Task<AutomationSession> StartAsync(string settingsJson, ITestRunReporterProvider? provider = null, ISignInFlow? signInFlow = null, IRecordingReviewerProvider? reviewer = null)
     {
         files.AddFile(files.Path.Combine(BaseDirectory, "testsettings.json"), new MockFileData(settingsJson));
         var settings = UiAutomationSettingsLoader.Load(new UiAutomationSettingsOptions
@@ -311,6 +381,7 @@ public sealed class TestScopeRecordingTests
         {
             SignInFlows = signInFlow is null ? [] : [signInFlow],
             ReporterProviders = provider is null ? [] : [provider],
+            RecordingReviewerProviders = reviewer is null ? [] : [reviewer],
             FileSystem = files,
             TimeProvider = time,
             Logger = logger,
@@ -360,6 +431,8 @@ public sealed class TestScopeRecordingTests
         var page = new Mock<IPage>();
         page.SetupGet(current => current.Screencast).Returns(screencast.Object);
         page.SetupGet(current => current.Url).Returns("https://admin.example.test/orgs");
+        page.Setup(current => current.SetContentAsync(It.IsAny<string>(), It.IsAny<PageSetContentOptions?>())).Callback(() => calls.Add("content")).Returns(Task.CompletedTask);
+        page.Setup(current => current.EvaluateAsync(It.IsAny<string>(), It.IsAny<object?>())).Callback((string expression, object? _) => calls.Add($"evaluate {expression}")).ReturnsAsync((JsonElement?)null);
 
         var context = new Mock<IBrowserContext>();
         context.SetupGet(current => current.Tracing).Returns(tracing.Object);

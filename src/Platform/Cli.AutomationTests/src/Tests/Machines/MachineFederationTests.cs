@@ -29,6 +29,7 @@ public sealed class MachineFederationTests : MachineAccessTest
         await CreateDisposableProjectAsync();
         await CreateSignerAsync();
 
+        await Step(1, "Run machine issuer set ci --jwks-file --max-lifetime 600 --require-claim --description");
         var set = (await Sform(InProject("account", "machine", "issuer", "set", "ci", "--issuer", TestIssuerUrl, "--jwks-file", JwksFile, "--max-lifetime", "600", "--require-claim", "repo=a", "--require-claim", "repo=b", "--description", "CLI tests")))
             .ShouldSucceed()
             .ShouldContain($"Trusted issuer ci of {ProjectKey}:");
@@ -39,8 +40,11 @@ public sealed class MachineFederationTests : MachineAccessTest
         LineWith(set, "Required claim:", "repo=a");
         LineWith(set, "Required claim:", "repo=b");
 
+        var number = 2;
         foreach (var list in new[] { InProject("account", "machine", "issuers", "list"), InProject("account", "machine", "issuer") })
         {
+            await Step(number, number == 2 ? "Run machine issuers list" : "Run machine issuer");
+            number++;
             var listed = (await EventuallyAsync(result => CellOf(result, "ci", 3) == "600 s", IssuerCacheWindow, list)).ShouldSucceed().ShouldContain("Trusted issuers");
             var row = RowOf(listed, "ci");
             await Assert.That(row.Count).IsEqualTo(5);
@@ -71,6 +75,7 @@ public sealed class MachineFederationTests : MachineAccessTest
         await CreateSignerAsync();
         await SetIssuerAsync("ci", TestIssuerUrl, null, "--description", "CLI tests", "--require-claim", "repo=a");
 
+        await Step(1, "Run machine issuer create ci --jwks-uri");
         var replaced = (await Sform(InProject("account", "machine", "issuer", "create", "ci", "--issuer", TestIssuerUrl, "--jwks-uri", jwksUri)))
             .ShouldSucceed()
             .ShouldContain($"Trusted issuer ci of {ProjectKey}:")
@@ -84,6 +89,7 @@ public sealed class MachineFederationTests : MachineAccessTest
         await Assert.That(replacedRow[2]).IsEqualTo($"JwksUri {jwksUri}");
         await Assert.That(replacedRow.Any(cell => cell.Contains("repo=a", StringComparison.Ordinal))).IsFalse();
 
+        await Step(2, "Run machine issuer create ci with another --issuer");
         (await Sform(InProject("account", "machine", "issuer", "create", "ci", "--issuer", "https://other.test/", "--jwks-uri", jwksUri)))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("The issuer of a trusted issuer cannot change; create a new one.");
@@ -103,10 +109,12 @@ public sealed class MachineFederationTests : MachineAccessTest
     [Covers("account machine issuer set")]
     public async Task Issuer_ContributorRights()
     {
+        await Step(1, "Run machine issuer list as a Contributor");
         (await Sform(InProject("account", "machine", "issuer", "list")))
             .ShouldSucceed()
             .ShouldContain("Trusted issuers");
 
+        await Step(2, "Run machine issuer set x as a Contributor");
         (await Sform(InProject("account", "machine", "issuer", "set", "x", "--issuer", TestIssuerUrl)))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain($"No Administrator access to '{ProjectKey}'.");
@@ -127,18 +135,24 @@ public sealed class MachineFederationTests : MachineAccessTest
         await CreateDisposableProjectAsync();
         await EnableCredentialKindsAsync("ApiKey,Federated");
         await CreateSignerAsync();
+        await Step(1, "Run machine issuer set a --jwks-file");
         await SetIssuerAsync("a", "https://a.test/");
+        await Step(2, "Run machine issuer set b --jwks-file");
         await SetIssuerAsync("b", "https://b.test/");
+        await Step(3, "Create a federated machine with a rule on a");
         var machine = await CreateMachineAsync("-r", "--issuer", "a", "--audience", TokenEndpointOf(ProjectKey), "--subject", "s");
         await Assert.That(machine.CredentialKind).IsEqualTo("Federated");
 
+        await Step(4, "Run machine issuer delete a");
         (await Sform(InProject("account", "machine", "issuer", "delete", "a")))
             .ShouldSucceed()
             .ShouldContain("The trusted issuer a has been deleted.");
+        await Step(5, "Run machine issuer remove b");
         (await Sform(InProject("account", "machine", "issuer", "remove", "b")))
             .ShouldSucceed()
             .ShouldContain("The trusted issuer b has been deleted.");
 
+        await Step(6, "Run machine issuer list");
         static bool Gone(SformResult result) => !result.PlainStdOut.Contains("https://a.test/", StringComparison.Ordinal) && !result.PlainStdOut.Contains("https://b.test/", StringComparison.Ordinal);
         (await EventuallyAsync(Gone, IssuerCacheWindow, InProject("account", "machine", "issuer", "list")))
             .ShouldSucceed()
@@ -164,6 +178,7 @@ public sealed class MachineFederationTests : MachineAccessTest
         await SetIssuerAsync("ci");
         var key = await CreateAnnotationAsync();
 
+        await Step(1, "Create a machine with --issuer ci --audience --subject repo:x:* --claim env=prod");
         var machine = await CreateMachineAsync("-r", "--issuer", "ci", "--audience", TokenEndpointOf(ProjectKey), "--subject", "repo:x:*", "--claim", "env=prod");
         await Assert.That(machine.CredentialKind).IsEqualTo("Federated");
         await Assert.That(machine.AccessKey).IsNull();
@@ -172,10 +187,13 @@ public sealed class MachineFederationTests : MachineAccessTest
             .ShouldContain("Subject:  repo:x:*")
             .ShouldContain("Claim:    env=prod");
 
+        await Step(2, "Sign a token with the matching claims");
         var asMachine = AsMachine(await FederatedAsync(machine.Id, signer, "repo:x:main", Claim("env", "prod")));
+        await Step(3, "Run sform account as the machine with the token");
         (await Sform(asMachine, "account"))
             .ShouldSucceed()
             .ShouldContain($"Signed in as machine {machine.Id} with workload identity federation");
+        await Step(4, "Read with story get as the machine");
         (await Sform(asMachine, "story", "get", key)).ShouldSucceed();
     }
 
@@ -195,8 +213,10 @@ public sealed class MachineFederationTests : MachineAccessTest
         var signer = await CreateSignerAsync();
         await SetIssuerAsync("ci");
         var audience = TokenEndpointOf(ProjectKey);
+        await Step(1, "Write rules.json with two rules on ci");
         await WriteFileAsync("rules.json", RulesFile(Rule("ci", audience, "sub-a"), Rule("ci", audience, "sub-b", ("env", "prod"))));
 
+        await Step(2, "Create a machine with -k Federated --rules-file rules.json");
         var machine = await CreateMachineAsync("-r", "-k", "Federated", "--rules-file", "rules.json");
         await Assert.That(machine.CredentialKind).IsEqualTo("Federated");
         machine.Result
@@ -205,6 +225,7 @@ public sealed class MachineFederationTests : MachineAccessTest
             .ShouldContain("Subject:  sub-a")
             .ShouldContain("Subject:  sub-b");
 
+        await Step(3, "Run sform account as the machine with a token of each rule");
         (await Sform(AsMachine(await FederatedAsync(machine.Id, signer, "sub-a")), "account")).ShouldSucceed();
         (await Sform(AsMachine(await FederatedAsync(machine.Id, signer, "sub-b", Claim("env", "prod"))), "account")).ShouldSucceed();
     }
@@ -232,11 +253,13 @@ public sealed class MachineFederationTests : MachineAccessTest
         var first = AsMachine(await FederatedAsync(machine.Id, signer, "repo:x:main", Claim("env", "prod")));
         (await Sform(first, "account")).ShouldSucceed();
 
+        await Step(1, "Run machine rules");
         var shown = (await Sform(InProject("account", "machine", "rules", machine.Id))).ShouldSucceed();
         LineWith(shown, "Machine ID:", machine.Id);
         await Assert.That(ValueOf(shown, "Subject")).IsEqualTo("repo:x:*");
         await Assert.That(ValueOf(shown, "Claim")).IsEqualTo("env=prod");
 
+        await Step(2, "Run machine rules --issuer ci --audience --subject sub-2 --claim k=v");
         var replaced = (await Sform(InProject("account", "machine", "rules", machine.Id, "--issuer", "ci", "--audience", audience, "--subject", "sub-2", "--claim", "k=v")))
             .ShouldSucceed()
             .ShouldContain($"The federation rules of {machine.Id} have been replaced; they apply to new token exchanges.")
@@ -247,6 +270,7 @@ public sealed class MachineFederationTests : MachineAccessTest
         var second = AsMachine(await FederatedAsync(machine.Id, signer, "sub-2", Claim("k", "v")));
         (await Sform(second, "account")).ShouldSucceed();
 
+        await Step(3, "Run machine rules --rules-file rules.json");
         await WriteFileAsync("rules.json", RulesFile(Rule("ci", audience, "sub-3")));
         var fromFile = (await Sform(InProject("account", "machine", "rules", machine.Id, "--rules-file", "rules.json")))
             .ShouldSucceed()
@@ -273,15 +297,20 @@ public sealed class MachineFederationTests : MachineAccessTest
         await CreateDisposableProjectAsync();
         await EnableCredentialKindsAsync("ApiKey,Federated");
         var signer = await CreateSignerAsync();
+        await Step(1, "Run machine issuer set ci --max-lifetime 600 --require-claim repo=a");
         (await Sform(InProject("account", "machine", "issuer", "set", "ci", "--issuer", TestIssuerUrl, "--jwks-file", JwksFile, "--max-lifetime", "600", "--require-claim", "repo=a")))
             .ShouldSucceed();
+        await Step(2, "Create a machine with --issuer ci --audience --subject repo:x:main");
         var machine = await CreateMachineAsync("-r", "--issuer", "ci", "--audience", TokenEndpointOf(ProjectKey), "--subject", "repo:x:main");
 
         var wrongSubject = await FederatedAsync(machine.Id, signer, "repo:x:other", Claim("repo", "a"));
         var missingClaim = await FederatedAsync(machine.Id, signer, "repo:x:main");
         var tooLong = await FederatedAsync(machine.Id, signer, "repo:x:main", Claim("repo", "a"), TimeSpan.FromSeconds(900));
-        foreach (var refused in new[] { wrongSubject, missingClaim, tooLong })
+        var refusals = new[] { (wrongSubject, "a wrong sub"), (missingClaim, "no repo claim"), (tooLong, "a lifetime of 900 seconds, then with a valid one") };
+        for (var i = 0; i < refusals.Length; i++)
         {
+            var (refused, reason) = refusals[i];
+            await Step(3 + i, $"Run sform account as the machine with a token with {reason}");
             (await Sform(AsMachine(refused), "account")).ShouldExitWith(CliExit.Unauthorized);
         }
 

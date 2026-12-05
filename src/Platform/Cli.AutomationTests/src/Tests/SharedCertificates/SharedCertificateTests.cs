@@ -24,10 +24,12 @@ public sealed class SharedCertificateTests : MachineAccessTest
     [CertificateKinds]
     public async Task SharedCert_List_ShowsCertificates()
     {
+        await Step(1, "Run sform account shared-cert issue with -o l.pfx");
         var certificate = await IssueSharedCertificateAsync(CliData.LabelName(), "l.pfx");
 
         foreach (var command in new[] { "shared-cert", "certificate" })
         {
+            await Step(command == "shared-cert" ? 2 : 3, $"Run sform account {command}");
             var list = (await EventuallyAsync(result => CellOf(result, certificate.Label, 3) == "Active", SharedCertificateCacheWindow, InProject("account", command)))
                 .ShouldSucceed()
                 .ShouldContain("Shared certificates");
@@ -56,7 +58,9 @@ public sealed class SharedCertificateTests : MachineAccessTest
         var firstLabel = CliData.LabelName();
         var secondLabel = CliData.LabelName();
 
+        await Step(1, "Run sform account shared-cert issue with -l 10 -o s.pfx");
         var first = await RunIssuingSharedCertificateAsync(ProjectKey, InProject("account", "shared-cert", "issue", firstLabel, "-l", "10", "-o", "s.pfx"));
+        await Step(2, "Run sform account shared-cert issue with --lifetime-days 20 --output s2.pfx");
         var second = await RunIssuingSharedCertificateAsync(ProjectKey, InProject("account", "shared-cert", "issue", secondLabel, "--lifetime-days", "20", "--output", "s2.pfx"));
 
         foreach (var (certificate, label, file, days) in new[] { (first, firstLabel, "s.pfx", 10), (second, secondLabel, "s2.pfx", 20) })
@@ -68,6 +72,7 @@ public sealed class SharedCertificateTests : MachineAccessTest
             await ShouldExpireInDaysAsync(file, certificate.Password, days);
         }
 
+        await Step(3, "Run sform account shared-cert");
         var list = (await EventuallyAsync(result => AllAre(result, "Active", firstLabel, secondLabel), SharedCertificateCacheWindow, InProject("account", "shared-cert"))).ShouldSucceed();
         await Assert.That(RowOf(list, firstLabel)[3]).IsEqualTo("Active");
         await Assert.That(RowOf(list, secondLabel)[3]).IsEqualTo("Active");
@@ -89,6 +94,7 @@ public sealed class SharedCertificateTests : MachineAccessTest
         await EnableCredentialKindsAsync("ApiKey,CertificateAndApiKey");
         var label = CliData.LabelName();
 
+        await Step(1, "Run sform account shared-cert create with -o s3.pfx");
         var certificate = await RunIssuingSharedCertificateAsync(ProjectKey, InProject("account", "shared-cert", "create", label, "-o", "s3.pfx"));
         await Assert.That(certificate.Label).IsEqualTo(label);
         certificate.Result.ShouldContain("Certificate written to s3.pfx");
@@ -97,6 +103,7 @@ public sealed class SharedCertificateTests : MachineAccessTest
             await Assert.That(pfx.HasPrivateKey).IsTrue();
         }
 
+        await Step(2, "Run sform account shared-cert");
         var list = (await EventuallyAsync(result => AllAre(result, "Active", label), SharedCertificateCacheWindow, InProject("account", "shared-cert"))).ShouldSucceed();
         await Assert.That(RowOf(list, label)[3]).IsEqualTo("Active");
     }
@@ -125,16 +132,19 @@ public sealed class SharedCertificateTests : MachineAccessTest
 
         // No read before the revocations: the API keeps a shared certificate it looked up in a cache of its instance for 5
         // minutes (CosmosSharedCertificateStore), so a read now could let another instance accept it after the revoke.
+        await Step(1, "Run sform account shared-cert revoke with the first thumbprint");
         (await Sform(InProject("account", "shared-cert", "revoke", first.Thumbprint)))
             .ShouldSucceed()
             .ShouldContain($"Shared certificate {first.Thumbprint} has been revoked.");
         MarkRevoked(first.Thumbprint);
+        await Step(2, "Run sform account shared-cert delete with the second thumbprint and list the certificates");
         (await Sform(InProject("account", "shared-cert", "delete", second.Thumbprint)))
             .ShouldSucceed()
             .ShouldContain($"Shared certificate {second.Thumbprint} has been revoked.");
         MarkRevoked(second.Thumbprint);
 
         var list = (await EventuallyAsync(result => AllAre(result, "REVOKED", first.Label, second.Label), SharedCertificateCacheWindow, InProject("account", "shared-cert"))).ShouldSucceed();
+        await Step(3, "Run sform story get as the machine with each revoked certificate and its key");
         foreach (var certificate in new[] { first, second })
         {
             await Assert.That(RowOf(list, certificate.Label)[3]).IsEqualTo("REVOKED");
@@ -152,6 +162,7 @@ public sealed class SharedCertificateTests : MachineAccessTest
     [Covers("account shared-cert issue")]
     public async Task SharedCert_IssueAsContributor_Refused()
     {
+        await Step(1, "Run sform account shared-cert issue as a Contributor");
         (await Sform(InProject("account", "shared-cert", "issue", CliData.LabelName())))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain($"No Administrator access to '{ProjectKey}'.")
@@ -185,27 +196,33 @@ public sealed class SharedCertificateTests : MachineAccessTest
         // The arguments with --projectKey <B> and --view <view> (longView) or -v <view>.
         string[] InB(bool longView, params string[] arguments) => [.. arguments, "--projectKey", projectB, longView ? "--view" : "-v", view];
 
+        await Step(1, "Run sform account shared-cert issue -o a.pfx with --projectKey and --view");
         var first = await RunIssuingSharedCertificateAsync(projectB, InB(true, "account", "shared-cert", "issue", CliData.LabelName(), "-o", "a.pfx"));
+        await Step(2, "Run sform account shared-cert issue -o b.pfx with --projectKey and -v");
         var second = await RunIssuingSharedCertificateAsync(projectB, InB(false, "account", "shared-cert", "issue", CliData.LabelName(), "-o", "b.pfx"));
         await Assert.That(FileExists("a.pfx")).IsTrue();
         await Assert.That(FileExists("b.pfx")).IsTrue();
 
         foreach (var longView in viewForms)
         {
+            await Step(longView ? 3 : 4, $"Run sform account shared-cert with --projectKey and {(longView ? "--view" : "-v")}");
             var list = (await EventuallyAsync(result => AllAre(result, "Active", first.Label, second.Label), SharedCertificateCacheWindow, InB(longView, "account", "shared-cert"))).ShouldSucceed();
             await Assert.That(RowOf(list, first.Label)[3]).IsEqualTo("Active");
             await Assert.That(RowOf(list, second.Label)[3]).IsEqualTo("Active");
         }
 
+        await Step(5, "Run sform account shared-cert in the default project A");
         (await Sform("account", "shared-cert"))
             .ShouldSucceed()
             .ShouldNotContain(first.Label)
             .ShouldNotContain(second.Label);
 
+        await Step(6, "Run sform account shared-cert revoke with the first thumbprint, --projectKey and --view");
         (await Sform(InB(true, "account", "shared-cert", "revoke", first.Thumbprint)))
             .ShouldSucceed()
             .ShouldContain($"Shared certificate {first.Thumbprint} has been revoked.");
         MarkRevoked(first.Thumbprint);
+        await Step(7, "Run sform account shared-cert revoke with the second thumbprint, --projectKey and -v");
         (await Sform(InB(false, "account", "shared-cert", "revoke", second.Thumbprint)))
             .ShouldSucceed()
             .ShouldContain($"Shared certificate {second.Thumbprint} has been revoked.");

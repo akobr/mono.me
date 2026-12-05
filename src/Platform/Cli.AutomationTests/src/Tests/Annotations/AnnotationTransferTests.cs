@@ -33,6 +33,7 @@ public sealed partial class AnnotationTransferTests : CliTest
         await CreateDisposableProjectAsync();
         var seeded = await SeedViewAsync();
 
+        await Step(1, "Run sform story export");
         var export = (await Sform(InProject("story", "export")))
             .ShouldSucceed()
             .ShouldContain($"Exporting the annotations, schemas, templates and configurations of {ProjectKey}.{View} (folder)")
@@ -42,6 +43,7 @@ public sealed partial class AnnotationTransferTests : CliTest
         await Assert.That(Regex.IsMatch(name, $"^export-{Regex.Escape(Organization)}-{Regex.Escape(Project)}-{Regex.Escape(View)}-\\d{{8}}-\\d{{6}}Z\\.zip$")).IsTrue();
         await Assert.That(FileSystem.File.Exists(FileSystem.Path.Combine(WorkingDirectory, name))).IsTrue();
 
+        await Step(2, "Open the zip");
         var entries = ViewArchive.Entries(FileSystem, zip);
         await AssertFolderExportAsync(entries, seeded);
         var manifest = JsonNode.Parse(ViewArchive.ReadEntry(FileSystem, zip, "export.json")!)!;
@@ -66,6 +68,7 @@ public sealed partial class AnnotationTransferTests : CliTest
         await CreateDisposableProjectAsync();
         var seeded = await SeedViewAsync();
 
+        await Step(1, "Run sform story export -f git");
         var git = DestinationOf((await Sform(InProject("story", "export", "-f", "git"))).ShouldSucceed().ShouldContain($"of {ProjectKey}.{View} (git)"));
         await Assert.That(FileSystem.Path.GetFileName(git)).Contains($"-{View}-git-");
         var entries = ViewArchive.Entries(FileSystem, git);
@@ -87,6 +90,7 @@ public sealed partial class AnnotationTransferTests : CliTest
         await Assert.That(subjects.Count(subject => subject.StartsWith("Update template rst to version ", StringComparison.Ordinal))).IsEqualTo(1);
         await Assert.That(subjects.Count(subject => subject.StartsWith("Add type schema rst (version ", StringComparison.Ordinal))).IsEqualTo(1);
 
+        await Step(2, "Run sform story export --format folder");
         var folder = DestinationOf((await Sform(InProject("story", "export", "--format", "folder"))).ShouldSucceed().ShouldContain($"of {ProjectKey}.{View} (folder)"));
         await Assert.That(FileSystem.Path.GetFileName(folder)).DoesNotContain("-git-");
         await AssertFolderExportAsync(ViewArchive.Entries(FileSystem, folder), seeded);
@@ -106,11 +110,13 @@ public sealed partial class AnnotationTransferTests : CliTest
         await CreateDisposableProjectAsync();
         await SeedViewAsync();
 
+        await Step(1, "Run sform story export -i annotations,schemas");
         var first = DestinationOf((await Sform(InProject("story", "export", "-i", "annotations,schemas")))
             .ShouldSucceed()
             .ShouldContain($"Exporting the annotations and schemas of {ProjectKey}.{View}"));
         await Assert.That(FoldersOf(ViewArchive.Entries(FileSystem, first))).IsEquivalentTo(new[] { "annotations", "schemas" });
 
+        await Step(2, "Run sform story export --include templates --include configurations");
         var second = DestinationOf((await Sform(InProject("story", "export", "--include", "templates", "--include", "configurations")))
             .ShouldSucceed()
             .ShouldContain($"Exporting the templates and configurations of {ProjectKey}.{View}"));
@@ -131,17 +137,21 @@ public sealed partial class AnnotationTransferTests : CliTest
         await CreateDisposableProjectAsync();
         var seeded = await SeedViewAsync();
 
+        await Step(1, "Run sform story export -o out.zip");
         var file = DestinationOf((await Sform(InProject("story", "export", "-o", "out.zip"))).ShouldSucceed());
         await Assert.That(FileSystem.Path.GetFileName(file)).IsEqualTo("out.zip");
         await Assert.That(ViewArchive.Entries(FileSystem, file)).Contains("export.json");
 
+        await Step(2, "Run sform story export --output dir/");
         var inFolder = DestinationOf((await Sform(InProject("story", "export", "--output", "dir/"))).ShouldSucceed());
         await Assert.That(FileSystem.Path.GetFileName(FileSystem.Path.GetDirectoryName(inFolder))).IsEqualTo("dir");
         await Assert.That(FileSystem.Path.GetFileName(inFolder)).StartsWith($"export-{Organization}-{Project}-{View}-");
         await Assert.That(ViewArchive.Entries(FileSystem, inFolder)).Contains("export.json");
 
+        var number = 3;
         foreach (var (options, folder) in new[] { (new[] { "-x", "-o" }, "unpacked"), (new[] { "--extract", "--output" }, "unpacked2") })
         {
+            await Step(number++, $"Run sform story export {options[0]} {options[1]} {folder}");
             var unpacked = (await Sform(InProject(["story", "export", options[0], options[1], folder]))).ShouldSucceed().ShouldContain($"into {folder}.");
             await Assert.That(DestinationOf(unpacked)).IsEqualTo(FileSystem.Path.GetFullPath(FileSystem.Path.Combine(WorkingDirectory, folder)));
             await Assert.That(FileSystem.File.Exists(FileSystem.Path.Combine(WorkingDirectory, folder, "export.json"))).IsTrue();
@@ -163,6 +173,7 @@ public sealed partial class AnnotationTransferTests : CliTest
         await CreateDisposableProjectAsync();
         await SeedViewAsync();
 
+        await Step(1, "Run sform story export --timeout 0");
         var stopped = (await Sform(InProject("story", "export", "--timeout", "0"))).ShouldExitWith(CliExit.Aborted);
         if (!StillRunningPattern().IsMatch(stopped.PlainStdOut))
         {
@@ -171,6 +182,7 @@ public sealed partial class AnnotationTransferTests : CliTest
 
         await Assert.That(FileSystem.Directory.EnumerateFiles(WorkingDirectory, "export-*.zip").Any()).IsFalse();
 
+        await Step(2, "Follow the export job with a later sform story export");
         var later = DestinationOf((await Sform(InProject("story", "export"))).ShouldSucceed());
         await Assert.That(FileSystem.File.Exists(later)).IsTrue();
     }
@@ -190,10 +202,13 @@ public sealed partial class AnnotationTransferTests : CliTest
     {
         await CreateDisposableProjectAsync();
         var seeded = await SeedViewAsync();
+
+        await Step(1, "Export view A into a.zip with sform story export");
         await ExportAsync("-o", "a.zip");
         var viewB = CliData.ViewName();
         var viewC = CliData.ViewName();
 
+        await Step(2, "Run sform story import a.zip into view B");
         var intoB = (await Sform("story", "import", "a.zip", "-p", ProjectKey, "-v", viewB))
             .ShouldSucceed()
             .ShouldContain($"Importing a.zip into {ProjectKey}.{viewB}")
@@ -204,6 +219,7 @@ public sealed partial class AnnotationTransferTests : CliTest
         await Assert.That(contentB["conf"]?.GetValue<string>()).IsEqualTo(seeded.ConfigurationValue);
         (await Sform("story", "template", "rst", "-p", ProjectKey, "-v", viewB)).ShouldSucceed().ShouldContain(seeded.TemplateValue);
 
+        await Step(3, "Run sform story import a.zip into view C -i annotations,templates");
         var intoC = (await Sform("story", "import", "a.zip", "-p", ProjectKey, "-v", viewC, "-i", "annotations,templates"))
             .ShouldSucceed()
             .ShouldContain($"Importing a.zip into {ProjectKey}.{viewC} (annotations and templates)")
@@ -234,6 +250,7 @@ public sealed partial class AnnotationTransferTests : CliTest
         await WriteFileAsync($"folder/.git/{hidden[0]}.json", "{}");
         await WriteFileAsync($"folder/._{hidden[1]}.json", "{}");
 
+        await Step(1, "Run sform story import folder/ with hidden files");
         (await Sform(InProject("story", "import", "folder/")))
             .ShouldSucceed()
             .ShouldContain($"Importing folder.zip into {ProjectKey}.{View}")
@@ -270,9 +287,12 @@ public sealed partial class AnnotationTransferTests : CliTest
         var viewB = CliData.ViewName();
         var changed = CliData.Value();
         (await Sform("story", "import", "a.zip", "-p", ProjectKey, "-v", viewB)).ShouldSucceed();
+
+        await Step(1, "Change the configuration in view B with sform story config set");
         (await Sform("story", "config", "set", seeded.Responsibility, "-x", $"conf={changed}", "-p", ProjectKey, "-v", viewB)).ShouldSucceed();
         var versions = (await Sform("story", "config", "versions", seeded.Responsibility, "-p", ProjectKey, "-v", viewB)).ShouldSucceed();
 
+        await Step(2, "Run sform story import a.zip -e skip into view B");
         var skip = (await Sform("story", "import", "a.zip", "-e", "skip", "-p", ProjectKey, "-v", viewB))
             .ShouldSucceed()
             .ShouldContain("skip existing");
@@ -280,6 +300,7 @@ public sealed partial class AnnotationTransferTests : CliTest
         await Assert.That(ConfigurationRowOf(skip, seeded.Responsibility)).Contains("DocumentExists");
         await Assert.That(await ConfigurationValueAsync(seeded.Responsibility, viewB)).IsEqualTo(changed);
 
+        await Step(3, "Run sform story import a.zip --existing overwrite into view B");
         var overwrite = (await Sform("story", "import", "a.zip", "--existing", "overwrite", "-p", ProjectKey, "-v", viewB)).ShouldSucceed();
         await Assert.That(ConfigurationRowOf(overwrite, seeded.Responsibility)).Contains("Updated");
         await Assert.That(await ConfigurationValueAsync(seeded.Responsibility, viewB)).IsEqualTo(seeded.ConfigurationValue);
@@ -311,6 +332,7 @@ public sealed partial class AnnotationTransferTests : CliTest
         var listBefore = (await Sform("story", "-p", ProjectKey, "-v", viewB)).ShouldSucceed();
         var versionsBefore = (await Sform("story", "config", "versions", seeded.Responsibility, "-p", ProjectKey, "-v", viewB)).ShouldSucceed();
 
+        await Step(1, "Run sform story import a.zip --dry-run");
         var dryRun = (await Sform("story", "import", "a.zip", "--dry-run", "-p", ProjectKey, "-v", viewB))
             .ShouldSucceed()
             .ShouldContain("dry run")
@@ -321,6 +343,7 @@ public sealed partial class AnnotationTransferTests : CliTest
         await Assert.That(AnnotationOutput.LinesWith(dryRun, seeded.Other).Any(line => line.Contains("Created", StringComparison.Ordinal))).IsTrue();
         await Assert.That(ConfigurationRowOf(dryRun, seeded.Responsibility)).Contains("Updated");
 
+        await Step(2, "Run sform story and sform story config versions of view B");
         var listAfter = (await Sform("story", "-p", ProjectKey, "-v", viewB)).ShouldSucceed();
         await Assert.That(AnnotationOutput.Keys(listAfter)).IsEquivalentTo(AnnotationOutput.Keys(listBefore));
         await Assert.That(AnnotationOutput.Keys(listAfter)).DoesNotContain(seeded.Other);
@@ -358,6 +381,7 @@ public sealed partial class AnnotationTransferTests : CliTest
             [$"configurations/{target}.conf.json"] = new JsonObject { ["c"] = value }.ToJsonString(),
         });
 
+        await Step(1, "Run sform story import x.zip -i schemas,configurations --timeout 10");
         var unforced = (await Sform(InProject("story", "import", "x.zip", "-i", "schemas,configurations", "--timeout", "10")))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("(schemas and configurations)");
@@ -368,6 +392,7 @@ public sealed partial class AnnotationTransferTests : CliTest
         var stored = (await Sform(InProject("story", "config", target, "--content-only"))).ShouldSucceed().JsonNode();
         await Assert.That(stored["c"]?.GetValue<string>()).IsEqualTo(value);
 
+        await Step(2, "Run sform story import x.zip --include schemas --force");
         var forced = (await Sform(InProject("story", "import", "x.zip", "--include", "schemas", "--force")))
             .ShouldSucceed()
             .ShouldContain("forced")
@@ -391,13 +416,17 @@ public sealed partial class AnnotationTransferTests : CliTest
     public async Task Transfer_RolesAndScopes()
     {
         await WriteFileAsync($"transfer/{CliData.ResponsibilityKey()}.json", "{}");
+
+        await Step(1, "Run sform story export as a Contributor");
         (await Sform(InProject("story", "export")))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain($"No Administrator access to '{ProjectKey}'.");
+        await Step(2, "Run sform story import as a Contributor");
         (await Sform(InProject("story", "import", "transfer")))
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain($"No Administrator access to '{ProjectKey}'.");
 
+        await Step(3, "Run sform story export and sform story import as a machine without ConfigurationTransfer");
         var admin = await AsAnotherUserAsync(AdminUser);
         var view = CliData.ViewName();
         var key = CliData.ResponsibilityKey();
@@ -411,6 +440,7 @@ public sealed partial class AnnotationTransferTests : CliTest
             .ShouldContain("Configuration.Transfer");
         (await Sform(AsMachine(reader.SignInCredentials), "story", "import", "transfer")).ShouldExitWith(CliExit.Unauthorized);
 
+        await Step(4, "Run sform story export as a machine with ConfigurationTransfer");
         (await Sform(AsMachine(transfer.SignInCredentials), "story", "export", "-o", "machine.zip")).ShouldSucceed();
         await Assert.That(ViewArchive.Entries(FileSystem, FileSystem.Path.Combine(WorkingDirectory, "machine.zip"))).Contains($"annotations/{key}.json");
     }

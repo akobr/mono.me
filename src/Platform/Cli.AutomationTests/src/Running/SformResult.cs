@@ -16,7 +16,9 @@ namespace _42.Platform.Cli.AutomationTests.Running;
 // settings' secrets, the pool e-mails and what the test registered). They return the result, so they chain:
 //   var get = (await Sform(InProject("story", "get", key))).ShouldSucceed();
 //   var json = (await Sform(InProject("story", "config", key, "--content-only")).ShouldSucceed()).Json<MyContent>();
-// ShouldSucceed, ShouldExitWith and ShouldFail also work on the task (SformResultTaskExtensions).
+// ShouldSucceed, ShouldExitWith and ShouldFail also work on the task (SformResultTaskExtensions). In recording mode each
+// assertion is also a verification of the recording (Verified, set by the runner): its sentence ("sform succeeded
+// (exit 0)", "the output contains \"rst.x\""), whether it held, and the first line of its failure.
 //
 // JSON (JsonNode, Json<T>): sform prints a whole document only with --content-only, --value-only, --format json/--json,
 // and into a file (-e/--export, -o, the kv export); the read commands (story get, story set, config, config set, kv get,
@@ -202,27 +204,45 @@ public sealed partial class SformResult
         }
     }
 
+    // What the test sent to the run, in order (SformProcess.SendAsync, SendLineAsync, SendKeyAsync, SformRunOptions.Input).
+    public IReadOnlyList<SformInput> Inputs { get; internal init; } = [];
+
+    // The names of the run's environment variables (never their values), set by the runner.
+    public IReadOnlyList<string> VariableNames { get; internal set; } = [];
+
+    // The variables that tell sform something (SFORM_*, STORYTELLER_*, GITHUB_*, the editor), for the recording's log;
+    // the machine's whitelist (PATH, TEMP, …) is left out.
+    public IReadOnlyList<string> SformVariableNames => [.. VariableNames.Where(name =>
+        name.StartsWith("SFORM_", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("STORYTELLER_", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("GITHUB_", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("VISUAL", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("EDITOR", StringComparison.OrdinalIgnoreCase))];
+
+    // The verifications of a recording (TerminalRecorder.Verification): set by the runner of a recorded test.
+    internal Action<string, bool, string?>? Verified { get; set; }
+
     public SformResult ShouldSucceed()
     {
-        return ExitCode == 0 ? this : throw Fail("did not succeed", expected: "0 (Success)");
+        return Check(ExitCode == 0, "sform succeeded (exit 0)", () => Fail("did not succeed", expected: "0 (Success)"));
     }
 
     public SformResult ShouldExitWith(CliExit expected)
     {
-        return ExitCode == (int)expected ? this : throw Fail("ended with another code", expected: $"{(int)expected} ({expected})");
+        var code = $"{(int)expected} ({expected})";
+        return Check(ExitCode == (int)expected, $"sform exited with {code}", () => Fail("ended with another code", expected: code));
     }
 
     public SformResult ShouldExitWith(int expected)
     {
-        return ExitCode == expected ? this : throw Fail("ended with another code", expected: Describe(expected));
+        return Check(ExitCode == expected, $"sform exited with {Describe(expected)}", () => Fail("ended with another code", expected: Describe(expected)));
     }
 
     public SformResult ShouldExitWithAnyOf(params CliExit[] expected)
     {
         ArgumentNullException.ThrowIfNull(expected);
-        return expected.Any(code => (int)code == ExitCode)
-            ? this
-            : throw Fail("ended with another code", expected: string.Join(" or ", expected.Select(code => $"{(int)code} ({code})")));
+        var codes = string.Join(" or ", expected.Select(code => $"{(int)code} ({code})"));
+        return Check(expected.Any(code => (int)code == ExitCode), $"sform exited with {codes}", () => Fail("ended with another code", expected: codes));
     }
 
     // sform's code from the code the operating system reported: on Linux and macOS an exit status is a byte, so the -1 of
@@ -236,32 +256,32 @@ public sealed partial class SformResult
     // A non-zero code that is not a crash: "fails" of the catalogue.
     public SformResult ShouldFail()
     {
-        return ExitCode is not (0 or 1) ? this : throw Fail(ExitCode == 0 ? "succeeded" : "crashed", expected: "a non-zero code other than 1 (Crash)");
+        return Check(ExitCode is not (0 or 1), "sform failed without crashing", () => Fail(ExitCode == 0 ? "succeeded" : "crashed", expected: "a non-zero code other than 1 (Crash)"));
     }
 
     public SformResult ShouldContain(string text, SformStream stream = SformStream.StdOut, StringComparison comparison = StringComparison.Ordinal)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return Text(stream).Contains(text, comparison) ? this : throw Fail($"did not write '{text}' to {Name(stream)}");
+        return Check(Text(stream).Contains(text, comparison), $"{Name(stream)} contains \"{text}\"", () => Fail($"did not write '{text}' to {Name(stream)}"));
     }
 
     public SformResult ShouldNotContain(string text, SformStream stream = SformStream.StdOut, StringComparison comparison = StringComparison.Ordinal)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return !Text(stream).Contains(text, comparison) ? this : throw Fail($"wrote '{text}' to {Name(stream)}, which it must not");
+        return Check(!Text(stream).Contains(text, comparison), $"{Name(stream)} does not contain \"{text}\"", () => Fail($"wrote '{text}' to {Name(stream)}, which it must not"));
     }
 
     public SformResult ShouldMatch(Regex pattern, SformStream stream = SformStream.StdOut)
     {
         ArgumentNullException.ThrowIfNull(pattern);
-        return pattern.IsMatch(Text(stream)) ? this : throw Fail($"wrote nothing that matches /{pattern}/ to {Name(stream)}");
+        return Check(pattern.IsMatch(Text(stream)), $"{Name(stream)} matches /{pattern}/", () => Fail($"wrote nothing that matches /{pattern}/ to {Name(stream)}"));
     }
 
     // The negative of ShouldMatch: nothing of the stream matches (e.g. no frame of a stack trace).
     public SformResult ShouldNotMatch(Regex pattern, SformStream stream = SformStream.StdOut)
     {
         ArgumentNullException.ThrowIfNull(pattern);
-        return !pattern.IsMatch(Text(stream)) ? this : throw Fail($"wrote what matches /{pattern}/ to {Name(stream)}, which it must not");
+        return Check(!pattern.IsMatch(Text(stream)), $"{Name(stream)} does not match /{pattern}/", () => Fail($"wrote what matches /{pattern}/ to {Name(stream)}, which it must not"));
     }
 
     // The version numbers of the table of a versions command (config, template and schema … versions:
@@ -291,9 +311,24 @@ public sealed partial class SformResult
     {
         ArgumentNullException.ThrowIfNull(text);
         var lines = AnsiText.Lines(Text(stream));
-        return lines.Any(line => string.Equals(line.Trim(), text.Trim(), StringComparison.Ordinal))
-            ? this
-            : throw Fail($"wrote no line '{text}' to {Name(stream)}");
+        return Check(
+            lines.Any(line => string.Equals(line.Trim(), text.Trim(), StringComparison.Ordinal)),
+            $"{Name(stream)} has the line \"{text.Trim()}\"",
+            () => Fail($"wrote no line '{text}' to {Name(stream)}"));
+    }
+
+    // The assertion's verdict: this when it held; the failure thrown when not. Either way a verification of a recording.
+    private SformResult Check(bool held, string sentence, Func<SformAssertionException> failure)
+    {
+        if (held)
+        {
+            Verified?.Invoke(sentence, true, null);
+            return this;
+        }
+
+        var exception = failure();
+        Verified?.Invoke(sentence, false, exception.Message.Split('\n', 2)[0]);
+        throw exception;
     }
 
     // An assertion failure about this run: "<command line> <what>[, expected <expected>]." and the run's output, all of it

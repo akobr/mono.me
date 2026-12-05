@@ -5,7 +5,7 @@ using _42.Testing.UI.Automation.Reporting.Testiny.Api;
 namespace _42.Testing.UI.Automation.Reporting.Testiny;
 
 // Publishes a recording as attachments of the Testiny cases the test links: the captions, the chapters, the SRT, the
-// timeline and, last, the video, named case-<id>-<yyyyMMdd>-<commit>.<kind> (the video, the captions and the SRT share
+// timeline, the terminal's cast and log, the QA review and, last, the video, named case-<id>-<yyyyMMdd>-<commit>.<kind> (the video, the captions and the SRT share
 // their base name, so a desktop player loads the captions next to the downloaded video) and titled "Recording <date>
 // <commit> · <kind>". Testiny keeps every set (its API key cannot delete an attachment), so the newest set is the
 // reference; a set of the same day and commit that is there already (its video is) is not uploaded again. A file larger
@@ -19,6 +19,9 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
         ("chapters.vtt", ".chapters.vtt", "chapters (WebVTT)"),
         ("recording.srt", ".srt", "captions (SRT)"),
         ("timeline.json", ".timeline.json", "timeline"),
+        ("recording.cast", ".cast", "terminal (asciicast)"),
+        ("recording.log", ".log", "log"),
+        ("review.json", ".review.json", "QA review"),
         ("recording.webm", ".webm", "video"),
     ];
 

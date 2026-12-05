@@ -50,6 +50,13 @@ public sealed class RecordingSettings
     // The least time a caption of a verification stays on screen; a burst of them is stacked, not cut short.
     public int MinCaptionMs { get; set; } = 1200;
 
+    // A test without a browser that records a terminal (a command-line tool's runs, TestScope.Terminal).
+    public TerminalRecordingSettings Terminal { get; set; } = new();
+
+    // A QA review of each recorded test that passed (review.json): the checks that need no model, and a reviewer's
+    // verdict per case step (Recording:Review:<Name>, e.g. Anthropic).
+    public RecordingReviewSettings Review { get; set; } = new();
+
     // A file of the tests to record (recording-selection.json, written by the consuming project's selector); every other
     // test is skipped as not selected. Relative paths are resolved against the settings' directory. Null records all.
     public string? Tests { get; set; }

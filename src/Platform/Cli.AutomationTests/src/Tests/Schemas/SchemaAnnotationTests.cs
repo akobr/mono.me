@@ -32,12 +32,17 @@ public sealed class SchemaAnnotationTests : CliTest
         await WriteFileAsync("s.json", first);
         await WriteFileAsync("s2.json", second);
 
+        await Step(1, "Run sform story schema annotation set -i");
         (await Sform(InProject("story", "schema", "annotation", "set", rst, "-i", "s.json"))).ShouldSucceed().ShouldPrintSchema(first, 1);
+
+        await Step(2, "Run sform story schema annotation set --import");
         (await Sform(InProject("story", "schema", "annotation", "set", rst, "--import", "s2.json"))).ShouldSucceed().ShouldPrintSchema(second, 2);
 
+        await Step(3, "Run sform story schema annotation get");
         var stored = (await Sform(InProject("story", "schema", "annotation", "get", rst))).ShouldSucceed().ShouldPrintSchema(second, 2).JsonNode();
         await Assert.That(stored["AnnotationKey"]?.GetValue<string>()).IsEqualTo(rst);
 
+        await Step(4, "Save a configuration of another responsibility that breaks the schema");
         (await Sform(InProject("story", "config", "set", other, "-x", "a=1"))).ShouldSucceed();
         (await Sform(InProject("story", "config", "set", rst, "-x", "a=1"))).ShouldRefuseForConfiguration(rst, View);
     }
@@ -63,15 +68,19 @@ public sealed class SchemaAnnotationTests : CliTest
         await WriteFileAsync("requires-req.json", requiresReq);
         await WriteFileAsync("requires-req2.json", requiresReq2);
 
+        await Step(1, "Run sform story schema annotation create with a breaking schema");
         (await Sform(InProject("story", "schema", "annotation", "create", rst, "-i", "requires-req.json"))).ShouldRefuseForConfiguration(rst, View);
         (await Sform(InProject("story", "schema", "annotation", "get", rst)))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain($"The schema for '{rst}' has not been found.");
 
+        await Step(2, "Run sform story schema annotation create -f");
         (await Sform(InProject("story", "schema", "annotation", "create", rst, "-i", "requires-req.json", "-f")))
             .ShouldSucceed()
             .ShouldPrintSchema(requiresReq, 1)
             .ShouldBeForced(1);
+
+        await Step(3, "Run sform story schema annotation create --force with another breaking schema");
         (await Sform(InProject("story", "schema", "annotation", "create", rst, "-i", "requires-req2.json", "--force")))
             .ShouldSucceed()
             .ShouldPrintSchema(requiresReq2, 2)
@@ -96,6 +105,7 @@ public sealed class SchemaAnnotationTests : CliTest
         var rst = CliData.ResponsibilityKey();
         (await Sform(InProject("story", "set", rst))).ShouldSucceed();
         string[] versions = [SchemaChecks.ObjectSchema("first"), SchemaChecks.ObjectSchema("first", "second"), SchemaChecks.ObjectSchema("first", "second", "third")];
+        await Step(1, "Store three versions of the annotation schema with sform story schema annotation set");
         for (var index = 0; index < versions.Length; index++)
         {
             var file = $"v{index + 1}.json";
@@ -103,14 +113,23 @@ public sealed class SchemaAnnotationTests : CliTest
             (await Sform(InProject("story", "schema", "annotation", "set", rst, "-i", file))).ShouldSucceed().ShouldHaveVersion(index + 1);
         }
 
+        await Step(2, "Run sform story schema annotation get --version 1");
         (await Sform(InProject("story", "schema", "annotation", "get", rst, "--version", "1"))).ShouldSucceed().ShouldPrintSchema(versions[0], 1);
+
+        await Step(3, "Run sform story schema annotation versions");
         (await Sform(InProject("story", "schema", "annotation", "versions", rst)))
             .ShouldContain($"Versions of the schema for '{rst}'")
             .ShouldListVersions(3, 2, 1);
+
+        await Step(4, "Run sform story schema annotation diff");
         (await Sform(InProject("story", "schema", "annotation", "diff", rst))).ShouldShowJsonDiff("third");
+
+        await Step(5, "Run sform story schema annotation diff 3 1 --format unified");
         var unified = await Sform(InProject("story", "schema", "annotation", "diff", rst, "3", "1", "--format", "unified"));
-        (await Sform(InProject("story", "schema", "annotation", "diff", rst, "2", "1", "--format", "json"))).ShouldShowJsonDiff("second");
         unified.ShouldShowDiff("third");
+
+        await Step(6, "Run sform story schema annotation diff 2 1 --format json");
+        (await Sform(InProject("story", "schema", "annotation", "diff", rst, "2", "1", "--format", "json"))).ShouldShowJsonDiff("second");
     }
 
     // SCH-ANN-04: edit -y with the fake editor, -f for a breaking change.
@@ -135,12 +154,14 @@ public sealed class SchemaAnnotationTests : CliTest
         (await Sform(InProject("story", "schema", "annotation", "set", rst, "-i", "s.json"))).ShouldSucceed().ShouldHaveVersion(1);
         var editor = await UseEditorAsync();
 
+        await Step(1, "Run sform story schema annotation edit -y with the editor adding a property");
         var added = editor.With(EditorChange.Merge("""{ "properties": { "added": { "type": "string" } } }"""));
         var saved = (await Sform(added, InProject("story", "schema", "annotation", "edit", rst, "-y")))
             .ShouldSucceed()
             .ShouldContain($"Schema for '{rst}' has been saved (version 2).");
         SchemaChecks.ShouldEqualJson(saved, editor.ReadLog(added).Single().OriginalJson(), original, "to the editor the document");
 
+        await Step(2, "Run sform story schema annotation edit -y with a breaking edit, then with -y -f");
         var refused = editor.With(EditorChange.Merge("""{ "required": [ "req" ] }"""));
         (await Sform(refused, InProject("story", "schema", "annotation", "edit", rst, "-y"))).ShouldRefuseForConfiguration(rst, View);
 
@@ -150,6 +171,7 @@ public sealed class SchemaAnnotationTests : CliTest
             .ShouldContain($"Schema for '{rst}' has been saved (version 3).")
             .ShouldContain("Existing configurations were not required to comply.");
 
+        await Step(3, "Run sform story schema annotation edit --yes --force with a breaking edit");
         var forcedAgain = editor.With(EditorChange.Merge("""{ "required": [ "req", "other" ] }"""));
         var last = (await Sform(forcedAgain, InProject("story", "schema", "annotation", "edit", rst, "--yes", "--force")))
             .ShouldSucceed()
@@ -183,9 +205,13 @@ public sealed class SchemaAnnotationTests : CliTest
             (await Sform(InProject("story", "schema", "annotation", "set", key, "-i", "s.json"))).ShouldSucceed();
         }
 
+        await Step(1, "Run sform story schema annotation delete");
         (await Sform(InProject("story", "schema", "annotation", "delete", rst))).ShouldSucceed().ShouldContain($"The schema for '{rst}' has been deleted.");
+
+        await Step(2, "Run sform story schema annotation remove");
         (await Sform(InProject("story", "schema", "annotation", "remove", rst2))).ShouldSucceed().ShouldContain($"The schema for '{rst2}' has been deleted.");
 
+        await Step(3, "Run sform story schema annotation get and versions");
         foreach (var key in new[] { rst, rst2 })
         {
             (await Sform(InProject("story", "schema", "annotation", "get", key)))
@@ -221,11 +247,17 @@ public sealed class SchemaAnnotationTests : CliTest
         (await Sform(InProject("story", "config", "set", rst, "-x", "a=1"))).ShouldSucceed();
         var subject = $"the schema for '{rst}'";
 
+        await Step(1, "Run sform story schema annotation restore --version 1");
         (await Sform(Restore("1"))).ShouldRefuseForConfiguration(rst, View);
         (await Sform(InProject("story", "schema", "annotation", "get", rst))).ShouldSucceed().ShouldHaveVersion(2);
 
+        await Step(2, "Run sform story schema annotation restore --version 1 -f");
         (await Sform(Restore("1", "-f"))).ShouldSucceed().ShouldContain($"Restored v1 of {subject} as v3.");
+
+        await Step(3, "Run sform story schema annotation restore --version 3");
         (await Sform(Restore("3"))).ShouldExitWith(CliExit.NoWorkNeeded).ShouldContain($"v3 is already the current version of {subject}.");
+
+        await Step(4, "Run sform story schema annotation restore --version 2, then --version 1 --force");
         (await Sform(Restore("2"))).ShouldSucceed().ShouldContain($"Restored v2 of {subject} as v4.");
         (await Sform(Restore("1", "--force"))).ShouldSucceed().ShouldContain($"Restored v1 of {subject} as v5.");
 

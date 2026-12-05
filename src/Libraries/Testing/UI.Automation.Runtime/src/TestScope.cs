@@ -7,6 +7,8 @@ using _42.Testing.UI.Automation.Runtime.Artifacts;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Data;
 using _42.Testing.UI.Automation.Runtime.Recording;
+using _42.Testing.UI.Automation.Runtime.Recording.Review;
+using _42.Testing.UI.Automation.Runtime.Recording.Terminal;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.Users;
 using Microsoft.Extensions.Logging;
@@ -49,6 +51,12 @@ public sealed partial class TestScope : IAsyncDisposable
 {
     public const string RecordingFileName = "recording.webm";
 
+    // The asciicast of a terminal recording (Terminal).
+    public const string CastFileName = "recording.cast";
+
+    // The whole record of a terminal recording: commands, input, output with real times, verifications (TerminalLog).
+    public const string LogFileName = "recording.log";
+
     private readonly TestScopeOptions options;
     private readonly ConcurrentQueue<string> consoleLines = new();
     private readonly ConcurrentDictionary<string, string> properties = new(StringComparer.Ordinal);
@@ -69,6 +77,8 @@ public sealed partial class TestScope : IAsyncDisposable
     private bool tracing;
     private bool stepOpen;
     private ScopeRecorder? recorder;
+    private TerminalRecorder? terminal;
+    private RecordingTimeline? writtenTimeline;
     private int begun;
     private int started;
     private int contextsClosed;
@@ -157,8 +167,14 @@ public sealed partial class TestScope : IAsyncDisposable
         }
     }
 
-    // Whether the page is being recorded (Recording:Enabled, after BeginAsync).
-    public bool IsRecording => recorder?.IsRecording == true;
+    // Whether the test is being recorded (Recording:Enabled, after BeginAsync): its page, or its terminal (Terminal).
+    public bool IsRecording => recorder?.IsRecording == true || terminal is not null;
+
+    // In recording mode, the terminal of a scope without a browser: the test's tool reports each run of a command
+    // (TerminalRecorder.Run) and each check (Verification) to it; at the end the scope composes them into recording.cast,
+    // renders recording.webm in the session's browser and writes the timeline and captions, as for a page. Null without
+    // Recording:Enabled, in a scope with a browser, and for a scope that is not recorded (TestScopeOptions.Record).
+    public TerminalRecorder? Terminal => terminal;
 
     public static TestScope Create(AutomationSession session, TestIdentity test, TestScopeOptions? options = null)
     {
@@ -246,6 +262,10 @@ public sealed partial class TestScope : IAsyncDisposable
                     recorder = started;
                 }
             }
+            else if (Session.Settings.Recording.Enabled && options.Record)
+            {
+                terminal = new TerminalRecorder();
+            }
 
             Volatile.Write(ref started, 1);
         }
@@ -312,6 +332,8 @@ public sealed partial class TestScope : IAsyncDisposable
         {
             await current.ShowChapterAsync(step.Label, expected);
         }
+
+        terminal?.Step(step);
     }
 
     // The sentence the recording shows for the next verification of the test instead of the generated one, e.g. "no toast
@@ -655,6 +677,11 @@ public sealed partial class TestScope : IAsyncDisposable
         {
             var timelineWritten = false;
             await TryAsync("the timeline of the recording", async () => timelineWritten = await WriteTimelineAsync(tracePath, videoPath, outcome));
+            if (timelineWritten && outcome == TestOutcome.Passed && Session.ReviewsRecordings)
+            {
+                await TryAsync("the QA review of the recording", () => ReviewRecordingAsync(RecordingMedium.Page));
+            }
+
             if (timelineWritten && outcome == TestOutcome.Passed && Session.RecordingPublishers.Count > 0)
             {
                 await TryAsync("publishing the recording", PublishRecordingAsync);
@@ -667,6 +694,22 @@ public sealed partial class TestScope : IAsyncDisposable
                     Session.FileSystem.File.Delete(readTrace);
                     return Task.CompletedTask;
                 });
+            }
+        }
+
+        // Before the browser is released: the terminal is rendered in it.
+        if (terminal is { HasRuns: true } recordedTerminal)
+        {
+            var written = false;
+            await TryAsync("the terminal recording", async () => written = await WriteTerminalRecordingAsync(recordedTerminal, outcome));
+            if (written && outcome == TestOutcome.Passed && Session.ReviewsRecordings)
+            {
+                await TryAsync("the QA review of the recording", () => ReviewRecordingAsync(RecordingMedium.Terminal));
+            }
+
+            if (written && outcome == TestOutcome.Passed && Session.RecordingPublishers.Count > 0)
+            {
+                await TryAsync("publishing the recording", PublishRecordingAsync);
             }
         }
 
@@ -724,12 +767,12 @@ public sealed partial class TestScope : IAsyncDisposable
         return report with { Failure = failure with { Message = $"{last.Label}: {failure.Message}" } };
     }
 
-    // The video, captions, chapters, SRT and timeline of the recording to every publisher; the cases each published go
-    // to recordings.jsonl. A publisher that fails is logged and leaves the others.
+    // The video, captions, chapters, SRT, timeline and review of the recording to every publisher; the cases each
+    // published go to recordings.jsonl. A publisher that fails is logged and leaves the others.
     private async Task PublishRecordingAsync()
     {
         var files = Artifacts.Artifacts
-            .Where(artifact => artifact.Name == RecordingFileName || artifact.Kind is ArtifactKind.Subtitles or ArtifactKind.Timeline)
+            .Where(artifact => artifact.Name is RecordingFileName or CastFileName or LogFileName || artifact.Kind is ArtifactKind.Subtitles or ArtifactKind.Timeline or ArtifactKind.Review)
             .ToList();
         var submission = new RecordingSubmission(Test, Session.Settings.Recording.Commit ?? "local", StartedAt, files);
         foreach (var publisher in Session.RecordingPublishers)
@@ -753,22 +796,129 @@ public sealed partial class TestScope : IAsyncDisposable
         }
 
         var log = await TraceReader.ReadAsync(Session.FileSystem, tracePath);
-        var settings = Session.Settings.Recording;
-        var selected = Session.RecordingSelection?.Find(Test, Session.ContextOptions.IsMobile);
-        var source = selected?.Source is { Length: > 0 } path ? new TimelineSource(path, selected.Line) : null;
-        var cases = await TimelineCasesAsync();
-        var input = new TimelineInput(Test, TimelineRunOf(), Session.FileSystem.Path.GetFileName(videoPath), new TimelineSize(settings.Width, settings.Height), Steps, outcome, selected?.SourceHash, source, cases);
+        var input = await TimelineInputAsync(videoPath, outcome);
         if (TimelineBuilder.Build(log, input, Redact) is not { } timeline)
         {
             Session.Logger.LogWarning("{Test}: the trace of the recording has no screencast start, so it gets no timeline or captions.", Test.DisplayName);
             return false;
         }
 
+        await WriteTimelineFilesAsync(timeline);
+        return true;
+    }
+
+    // recording.cast, recording.webm (rendered in the scope's browser, acquired for it) and the timeline and captions of
+    // a terminal recording.
+    private async Task<bool> WriteTerminalRecordingAsync(TerminalRecorder recorded, TestOutcome outcome)
+    {
+        var settings = Session.Settings.Recording;
+        var composition = TerminalComposer.Compose(recorded.Entries, settings.Terminal, Redact);
+        await Artifacts.WriteTextAsync(CastFileName, AsciicastWriter.Write(composition, settings.Terminal.Columns, settings.Terminal.Rows, Test.DisplayName, StartedAt), ArtifactKind.Other);
+        await Artifacts.WriteTextAsync(LogFileName, TerminalLog.Write(recorded.Entries, Test.DisplayName, StartedAt, Redact), ArtifactKind.Other);
+
+        if (lease is null)
+        {
+            await AcquireBrowserAsync(CancellationToken.None);
+        }
+
+        var videoPath = Artifacts.GetPath(RecordingFileName);
+        var rendering = await TerminalRenderer.RenderAsync(Browser.Browser, composition, settings, Test.DisplayName, videoPath);
+        Artifacts.Add(videoPath, ArtifactKind.Video);
+
+        var timeline = TerminalTimeline.Build(composition, await TimelineInputAsync(videoPath, outcome), rendering.OffsetMs, rendering.DurationMs, Redact);
+        await WriteTimelineFilesAsync(timeline);
+        return true;
+    }
+
+    private async Task<TimelineInput> TimelineInputAsync(string videoPath, TestOutcome outcome)
+    {
+        var settings = Session.Settings.Recording;
+        var selected = Session.RecordingSelection?.Find(Test, Session.ContextOptions.IsMobile);
+        var source = selected?.Source is { Length: > 0 } path ? new TimelineSource(path, selected.Line) : null;
+        var cases = await TimelineCasesAsync();
+        return new TimelineInput(Test, TimelineRunOf(), Session.FileSystem.Path.GetFileName(videoPath), new TimelineSize(settings.Width, settings.Height), Steps, outcome, selected?.SourceHash, source, cases);
+    }
+
+    // review.json of a recorded test that passed, against each case it links: the checks, and the reviewer's verdicts
+    // when the session has a reviewer and a step needs judging; one line per case in reviews.jsonl of the run. A reviewer
+    // that fails leaves its error in the review and the checks; it never fails the test.
+    private async Task ReviewRecordingAsync(RecordingMedium medium)
+    {
+        if (writtenTimeline is not { } recorded || Test.Cases.Count == 0)
+        {
+            return;
+        }
+
+        var cases = new List<CaseReview>(Test.Cases.Count);
+        var usages = new List<ReviewUsage>();
+        foreach (var link in Test.Cases)
+        {
+            var timelineCase = recorded.Test.Cases.FirstOrDefault(item => item.Id == link.Id);
+            var details = Session.CaseSteps is { } catalog ? await catalog.FindCaseAsync(link) : null;
+            if (details is null || details.Steps.Count == 0)
+            {
+                cases.Add(RecordingReviewBuilder.Unreadable(link, timelineCase));
+                continue;
+            }
+
+            RecordingReview? reviewed = null;
+            var error = Session.ReviewerUnavailable;
+            if (Session.RecordingReviewer is { } reviewer && RecordingReviewBuilder.NeedsReviewer(details, recorded))
+            {
+                try
+                {
+                    reviewed = await reviewer.ReviewAsync(RecordingReviewBuilder.Request(Test, medium, details, recorded, Redact), CancellationToken.None);
+                    if (reviewed.Usage is { } usage)
+                    {
+                        usages.Add(usage);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    // A call the model answered still cost its tokens.
+                    if (exception is RecordingReviewException { Usage: { } spent })
+                    {
+                        usages.Add(spent);
+                    }
+
+                    error = Redact($"{reviewer.Name} did not review case {link.Id}: {exception.Message}");
+                    Session.Logger.LogWarning("{Test}: {Error}", Test.DisplayName, error);
+                }
+            }
+
+            cases.Add(RecordingReviewBuilder.Review(details, link, timelineCase, recorded, reviewed, error));
+        }
+
+        var reviewerRecord = Session.RecordingReviewer is { } used
+            ? new ReviewerRecord(
+                used.Name,
+                used.Model,
+                usages.Count == 0 ? null : usages.Sum(usage => usage.InputTokens),
+                usages.Count == 0 ? null : usages.Sum(usage => usage.OutputTokens),
+                usages.Count == 0 ? null : usages.Sum(usage => usage.CacheReadInputTokens),
+                usages.Count == 0 ? null : usages.Sum(usage => usage.CacheCreationInputTokens))
+            : null;
+        var review = new RecordingReviewFile(
+            RecordingReviewFile.SchemaName,
+            new ReviewedTest(recorded.Test.Id, recorded.Test.Class, recorded.Test.Method, recorded.Test.DisplayName),
+            recorded.Run.Commit,
+            Session.TimeProvider.GetUtcNow(),
+            reviewerRecord,
+            Session.RecordingReviewer is null ? Session.ReviewerUnavailable : null,
+            cases);
+
+        await Artifacts.WriteTextAsync(RecordingReviewFile.FileName, Redact(JsonSerializer.Serialize(review, TimelineJsonContext.Default.RecordingReviewFile)), ArtifactKind.Review);
+        Session.LogReview(Test, review, Redact);
+    }
+
+    private async Task WriteTimelineFilesAsync(RecordingTimeline timeline)
+    {
+        writtenTimeline = timeline;
+        var settings = Session.Settings.Recording;
         await Artifacts.WriteTextAsync("timeline.json", JsonSerializer.Serialize(timeline, TimelineJsonContext.Default.RecordingTimeline), ArtifactKind.Timeline);
         await Artifacts.WriteTextAsync("recording.vtt", CaptionWriter.Captions(timeline, settings.MinCaptionMs), ArtifactKind.Subtitles);
         await Artifacts.WriteTextAsync("chapters.vtt", CaptionWriter.Chapters(timeline), ArtifactKind.Subtitles);
         await Artifacts.WriteTextAsync("recording.srt", CaptionWriter.Srt(timeline, settings.MinCaptionMs), ArtifactKind.Subtitles);
-        return true;
     }
 
     // The test's cases with their titles and links from the session's step sources (read once per case).
