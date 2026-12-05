@@ -123,6 +123,31 @@ public sealed class TestNarrationTests
     }
 
     [Test]
+    public async Task Steps_ReadThisStep_AndAVariableHidesTheClassConstant()
+    {
+        const string source = """
+            public sealed class Sample
+            {
+                private const int First = 1;
+
+                [Test]
+                public async Task Narrated(int second)
+                {
+                    await this.Step(First, "Open");
+                    var First = 2;
+                    await Step(First, "Again");
+                    await Step(second, "Save");
+                }
+            }
+            """;
+
+        var steps = TestNarration.Parse("Annotations/Sample.cs", source)[0].Steps;
+
+        await Assert.That(steps.Select(step => step.Number)).IsEquivalentTo(new int?[] { 1, null, null });
+        await Assert.That(steps.Select(step => step.Unresolved)).IsEquivalentTo([false, true, true]);
+    }
+
+    [Test]
     public async Task Steps_InALambdaOrALocalFunction_AreNotTheTests()
     {
         const string source = """
@@ -171,6 +196,39 @@ public sealed class TestNarrationTests
 
         await Assert.That(other.SourceHash).IsEqualTo(before.SourceHash);
         await Assert.That(after.SourceHash).IsNotEqualTo(before.SourceHash);
+    }
+
+    [Test]
+    public async Task SourceHash_ChangesWithAConstantThatAUsedConstantUses()
+    {
+        var before = TestNarration.Parse("Annotations/Sample.cs", WithPrefix("Open"))[0];
+        var after = TestNarration.Parse("Annotations/Sample.cs", WithPrefix("Show"))[0];
+
+        await Assert.That(after.SourceHash).IsNotEqualTo(before.SourceHash);
+    }
+
+    [Test]
+    public async Task MemberHashes_NameAnEscapedMember_AsATestUsesIt()
+    {
+        var hashes = TestNarration.MemberHashes("public sealed class Page { public string @default => \"x\"; }");
+        var test = TestNarration.Parse("Annotations/Sample.cs", "public sealed class Sample { [Test] public async Task Uses() { _ = Page.@default; } }")[0];
+
+        await Assert.That(hashes.Keys).IsEquivalentTo(["default"]);
+        await Assert.That(test.Identifiers.Contains("default")).IsTrue();
+    }
+
+    private static string WithPrefix(string prefix)
+    {
+        return $$"""
+            public sealed class Sample
+            {
+                private const string Prefix = "{{prefix}}";
+                private const string Title = Prefix + " settings";
+
+                [Test]
+                public async Task Narrated() { await Step(1, Title); }
+            }
+            """;
     }
 
     private static string WithConstants(int second, int other)
