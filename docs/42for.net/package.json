@@ -8,7 +8,7 @@
 		"dev": "vitepress dev",
 		"build": "vitepress build",
 		"preview": "vitepress preview",
-		"test": "node --test test/",
+		"test": "node --test \"test/*.test.mjs\"",
 		"player": "node tools/recording-player-server.mjs"
 	},
 	"dependencies": {
