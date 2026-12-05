@@ -116,7 +116,9 @@ public abstract class AutomationTest
             UiAutomationSession.Logger.LogWarning("{Test} (attempt {Attempt}) was reported already; this report is not sent.", current.Test.Id, current.Attempt);
         }
 
-        var report = await current.EndAsync(outcome, exception, UiAutomationSession.CapturedOutput(context), report: final && claimed);
+        // An [Unreported] class keeps its claim and its artifacts, but its result is not sent.
+        var reported = UiAutomationSession.IsReported(GetType());
+        var report = await current.EndAsync(outcome, exception, UiAutomationSession.CapturedOutput(context), report: final && claimed && reported);
 
         foreach (var artifact in report.Artifacts)
         {

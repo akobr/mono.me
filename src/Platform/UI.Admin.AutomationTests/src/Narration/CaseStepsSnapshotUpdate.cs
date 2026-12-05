@@ -26,6 +26,7 @@ public sealed class CaseStepsSnapshotUpdate
         {
             UserSecretsAssembly = System.Reflection.Assembly.GetExecutingAssembly(),
             Profile = Environment.GetEnvironmentVariable(UiAutomationSettingsLoader.ProfileVariable) ?? "recording",
+            Parameters = TestParameters.Read(),
         });
 
         var section = settings.Configuration.GetSection("Reporting:Testiny");
