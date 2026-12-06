@@ -15,6 +15,11 @@ public sealed partial class CatalogTests : IDisposable
 {
     private static readonly string[] DestructiveVerbs = ["delete", "purge", "reset"];
 
+    private static readonly string[] LifecycleVerbs = ["delete", "restore", "purge", "undelete", "remove", "drop", "destroy"];
+
+    private static readonly string[] Containers =
+        ["organization", "organizations", "org", "orgs", "project", "projects", "view", "views", "access", "point", "points", "tenant", "tenants"];
+
     private readonly McpTestHost _host = new(new Dictionary<string, string?> { ["Mcp:SecretTools:Enabled"] = "true" });
 
     public static IEnumerable<string> ReadVerbs => ["get", "list", "find", "search", "explain", "suggest", "diff"];
@@ -70,6 +75,22 @@ public sealed partial class CatalogTests : IDisposable
         {
             tool.Annotations!.ReadOnlyHint.ShouldBe(false, tool.Name);
             tool.Annotations.DestructiveHint.ShouldBe(true, tool.Name);
+        }
+    }
+
+    // 424-390: an organization, a project or a view is deleted, restored and purged only in the admin UI or with sform,
+    // never by an assistant.
+    [Fact]
+    public void NoTool_DeletesRestoresOrPurgesAnOrganizationProjectOrView()
+    {
+        foreach (var name in Tools().Select(tool => tool.ProtocolTool.Name))
+        {
+            var words = name.Split('_');
+
+            if (words.Any(word => LifecycleVerbs.Contains(word)))
+            {
+                words.ShouldNotContain(word => Containers.Contains(word), name);
+            }
         }
     }
 

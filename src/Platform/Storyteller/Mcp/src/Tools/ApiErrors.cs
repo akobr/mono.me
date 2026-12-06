@@ -9,10 +9,23 @@ namespace _42.Platform.Storyteller.Mcp.Tools;
 // only where they are safe: a 500 can carry a raw storage or vault message, and a 422 binding error can quote an
 // evaluated secret. A stack trace (ErrorResponse.Error), Details and the raw response are never copied. The step-up is
 // told by the SDK (StepUp.IsStepUpRequired), also from a body the client left as text; nothing of that text is copied.
+// Two other bodies are read from text, only their code, message and hint: a 400 (a name the route refuses), and a 404 or
+// 409 of a deleted organization, project or view.
 public static class ApiErrors
 {
     public const string BindingMessage = "A binding could not be evaluated.";
     public const string ServerMessage = "The Storyteller API failed. Try again later.";
+
+    // The API's ErrorCodes of a deleted organization, project or view: 404 to every route into it, 409 to a create of its
+    // name. The message names the target and until when it can be restored; Details (who deleted it) are not copied. The
+    // MCP server neither deletes nor restores them, so the person does that in the admin UI or with sform.
+    public const string OrganizationDeletedCode = "OrganizationDeleted";
+    public const string ProjectDeletedCode = "ProjectDeleted";
+    public const string ViewDeletedCode = "ViewDeleted";
+
+    // For an answer of a deleted target without a message.
+    public const string DeletedTargetMessage =
+        "The organization, project or view is deleted. It can be restored in the admin UI or with sform until it is purged.";
 
     public const string UnauthorizedMessage =
         "The Storyteller API did not accept the token the MCP server got for the person from its token exchange. Sign in "
@@ -119,7 +132,7 @@ public static class ApiErrors
         }
         else if (string.IsNullOrWhiteSpace(message))
         {
-            message = DefaultMessage(status);
+            message = IsDeletedTargetCode(errorCode) ? DeletedTargetMessage : DefaultMessage(status);
         }
 
         var details = new JObject { ["Status"] = status };
@@ -159,6 +172,29 @@ public static class ApiErrors
         return Sdk.StepUp.IsStepUpRequired(exception) ? StepUpRequiredCode : Read(exception).ErrorCode;
     }
 
+    // A 404 or 409 of a deleted organization, project or view. It is never an item that is missing: the tool answers it
+    // with ToResult, so the person learns that the target is deleted and until when it can be restored.
+    public static bool IsDeletedTarget(Sdk.ApiException exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+
+        return exception.StatusCode is 404 or 409 && IsDeletedTargetCode(Read(exception).ErrorCode);
+    }
+
+    // A 404 of an item that does not exist (or is not visible), which a tool may take as "missing"; not the 404 of a
+    // deleted organization, project or view.
+    public static bool IsNotFound(Sdk.ApiException exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+
+        return exception.StatusCode == 404 && !IsDeletedTarget(exception);
+    }
+
+    private static bool IsDeletedTargetCode(string? errorCode)
+    {
+        return errorCode is OrganizationDeletedCode or ProjectDeletedCode or ViewDeletedCode;
+    }
+
     private static (string? ErrorCode, string? Message, string? Hint, JArray? Errors) Read(Sdk.ApiException exception)
     {
         return exception switch
@@ -175,6 +211,7 @@ public static class ApiErrors
                 }))),
             Sdk.ApiException<Sdk.ErrorResponse> { Result: { } result } => (result.ErrorCode, result.Message, result.Hint, null),
             { StatusCode: 400 } => ReadBadRequestBody(exception),
+            { StatusCode: 404 or 409 } when ReadDeletedTarget(exception.Response) is { } deleted => (deleted.ErrorCode, deleted.Message, deleted.Hint, null),
             _ => (null, null, null, null),
         };
     }
@@ -184,25 +221,40 @@ public static class ApiErrors
     // Message and Hint are read, as from a typed body; never its Error or Details.
     private static (string? ErrorCode, string? Message, string? Hint, JArray? Errors) ReadBadRequestBody(Sdk.ApiException exception)
     {
-        if (string.IsNullOrWhiteSpace(exception.Response) || !exception.Response.TrimStart().StartsWith('{'))
+        return ParseBody(exception.Response) is { } body
+            ? (TextOf(body, "ErrorCode"), TextOf(body, "Message"), TextOf(body, "Hint"), null)
+            : (null, null, null, null);
+    }
+
+    // A route that does not declare its 404 (or 409) leaves the ErrorResponse as text. Only a deleted target's is read:
+    // its code, message and hint, never its Details; any other body stays unread.
+    private static (string ErrorCode, string? Message, string? Hint)? ReadDeletedTarget(string? response)
+    {
+        return ParseBody(response) is { } body && TextOf(body, "ErrorCode") is { } errorCode && IsDeletedTargetCode(errorCode)
+            ? (errorCode, TextOf(body, "Message"), TextOf(body, "Hint"))
+            : null;
+    }
+
+    private static JObject? ParseBody(string? response)
+    {
+        if (string.IsNullOrWhiteSpace(response) || !response.TrimStart().StartsWith('{'))
         {
-            return (null, null, null, null);
+            return null;
         }
 
         try
         {
-            var body = JObject.Parse(exception.Response);
-            return (Text(body, "ErrorCode"), Text(body, "Message"), Text(body, "Hint"), null);
+            return JObject.Parse(response);
         }
         catch (JsonReaderException)
         {
-            return (null, null, null, null);
+            return null;
         }
+    }
 
-        static string? Text(JObject body, string name)
-        {
-            return body.TryGetValue(name, StringComparison.Ordinal, out var value) && value.Type == JTokenType.String ? value.Value<string>() : null;
-        }
+    private static string? TextOf(JObject body, string property)
+    {
+        return body[property] is JValue { Type: JTokenType.String } value ? (string?)value : null;
     }
 
     private static string DefaultMessage(int status)
