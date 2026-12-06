@@ -93,6 +93,31 @@ public class MachineHttpTests
         access.Roles.ShouldBe(RoleLookups("org1.proj1", "org1.proj1", "org1.proj1"));
     }
 
+    // The machines' partition also holds certificate records, shared certificates and access audit records. Their ids
+    // are no machine ids, so the routes of one machine refuse them before any read, reset or delete (424-115).
+    [Theory]
+    [MemberData(nameof(AccessPartitionDocumentIds.All), MemberType = typeof(AccessPartitionDocumentIds))]
+    public async Task IdOfAnotherDocumentOfThePartition_GetResetAndDelete_AreBadRequestWithoutAnyCall(string id)
+    {
+        var access = new RecordingAccess(Machine());
+        var http = CreateHttp(access);
+
+        IActionResult[] results =
+        [
+            await http.GetMachine(ContributorRequest(), "org1", "proj1", id),
+            await http.PutMachine(ContributorRequest(), "org1", "proj1", id),
+            await http.DeleteMachine(ContributorRequest(), "org1", "proj1", id),
+        ];
+
+        foreach (var result in results)
+        {
+            result.ShouldBeOfType<BadRequestObjectResult>().Value.ShouldBeOfType<Models.ErrorResponse>().Message.ShouldBe(Definitions.Errors.InvalidMachineId);
+        }
+
+        access.Calls.ShouldBeEmpty();
+        access.Callers.ShouldBeEmpty();
+    }
+
     // The access audit records who created, reset and deleted a machine, and the request it came with.
     [Fact]
     public async Task CreateResetAndDelete_PassTheAccessCaller()
