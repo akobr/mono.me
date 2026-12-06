@@ -5,9 +5,10 @@ using _42.Testing.UI.Automation.Runtime.TUnit;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Checks;
 
-// The regex options of the test code are the ones Playwright takes (RegexOptionsCheck): the sources of this project
-// and of the shared Platform library, whose steps run in these tests too. Plain TUnit tests, no target; skipped when
-// the test assembly runs outside the repository (the sources are not at hand).
+// The regex options of the test code, as RegexOptions and as a pattern's leading inline group, are the ones Playwright
+// takes (RegexOptionsCheck): the sources of this project and of the shared Platform library, whose steps run in these
+// tests too. Plain TUnit tests, no target; skipped when the test assembly runs outside the repository (the sources are
+// not at hand).
 [Category(PlatformCategories.Checks)]
 [Unreported]
 public sealed class RegexOptionsTests
@@ -31,8 +32,14 @@ public sealed class RegexOptionsTests
             [GeneratedRegex("name", RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.ExplicitCapture)]
             public static partial Regex Name();
 
-            // RegexOptions.NonBacktracking in a comment, and "RegexOptions.RightToLeft" in a string, are no options.
+            public static Regex Inline() => new(@"(?nx)(a) b");
+
+            public static Regex Allowed(string text) => new($"(?im-x){text}|a(?n)b");
+
+            // RegexOptions.NonBacktracking in a comment, "RegexOptions.RightToLeft" in a string and a nameof are no options.
             public const string Text = "RegexOptions.RightToLeft";
+
+            public const string Name = nameof(RegexOptions.ECMAScript);
         }
         """;
 
@@ -48,7 +55,7 @@ public sealed class RegexOptionsTests
 
         var problems = Folders
             .SelectMany(folder => RegexOptionsCheck.Read(fileSystem, repository, folder))
-            .Select(item => $"{item.File}:{item.Line}: RegexOptions.{item.Option} is an option Playwright refuses (\"Unsupported RegularExpression flags\" when the call runs); use only {string.Join(", ", RegexOptionsCheck.PlaywrightOptions)}.")
+            .Select(item => $"{item.File}:{item.Line}: {item.Written} sets {item.Option}, an option Playwright refuses (\"Unsupported RegularExpression flags\" when the call runs); use only {string.Join(", ", RegexOptionsCheck.PlaywrightOptions)}.")
             .ToList();
 
         await Assert.That(problems).IsEmpty().Because(string.Join(Environment.NewLine, problems));
@@ -59,10 +66,12 @@ public sealed class RegexOptionsTests
     {
         var refused = RegexOptionsCheck.Parse("Sample.cs", Sample);
 
-        await Assert.That(refused.Select(item => $"{item.File}:{item.Line}: {item.Option}")).IsEquivalentTo(
+        await Assert.That(refused.Select(item => $"{item.File}:{item.Line}: {item.Option} ({item.Written})")).IsEquivalentTo(
         [
-            "Sample.cs:5: CultureInvariant",
-            "Sample.cs:9: ExplicitCapture",
+            "Sample.cs:5: CultureInvariant (RegexOptions.CultureInvariant)",
+            "Sample.cs:9: ExplicitCapture (RegexOptions.ExplicitCapture)",
+            "Sample.cs:12: ExplicitCapture (the inline group (?nx))",
+            "Sample.cs:12: IgnorePatternWhitespace (the inline group (?nx))",
         ]);
     }
 
@@ -83,6 +92,8 @@ public sealed class RegexOptionsTests
         [
             "project/src/Pages/Sample.cs:5: CultureInvariant",
             "project/src/Pages/Sample.cs:9: ExplicitCapture",
+            "project/src/Pages/Sample.cs:12: ExplicitCapture",
+            "project/src/Pages/Sample.cs:12: IgnorePatternWhitespace",
         ]);
     }
 }
