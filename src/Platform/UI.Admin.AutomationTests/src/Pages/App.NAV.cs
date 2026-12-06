@@ -66,19 +66,29 @@ public sealed partial class App
         await Page.EvaluateAsync("() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }");
     }
 
-    // Presses a shortcut of the app, a single key ("?", "[") or a chain ("g", "c"), with no text box focused: blurs the
-    // focused element first, because a page may focus its search after a navigation, then presses the keys one after
-    // the other, well within the app's 800 ms for a chain.
+    // Presses a shortcut of the app, a single key ("?", "[") or a chain of single characters ("g", "c"), with no text box
+    // focused: blurs the focused element first, because a page may focus its search after a navigation. A chain is typed
+    // in one keyboard call, a keydown and a keyup per key without a pause between them: the app drops a started chain
+    // 800 ms after its last key (chainDelay of defineShortcuts), and the recording profile paces every call of
+    // Playwright, by its SlowMo (300 ms) and by the screencast's action label (800 ms), so a press per key came 1.1 s
+    // after the one before (424-381).
     public async Task PressShortcutAsync(params string[] keys)
     {
         ArgumentNullException.ThrowIfNull(keys);
         ArgumentOutOfRangeException.ThrowIfZero(keys.Length);
+        if (keys.Length > 1 && keys.Any(key => key is not { Length: 1 }))
+        {
+            throw new ArgumentException($"A chain of shortcut keys is of single characters, not '{string.Join("', '", keys)}'.", nameof(keys));
+        }
 
         await BlurAsync();
-        foreach (var key in keys)
+        if (keys.Length == 1)
         {
-            await Page.Keyboard.PressAsync(key);
+            await Page.Keyboard.PressAsync(keys[0]);
+            return;
         }
+
+        await Page.Keyboard.TypeAsync(string.Concat(keys));
     }
 
     // A link of a navigation menu (MenuAsync) by its exact address below the base, e.g. "acme/billing/members": two
