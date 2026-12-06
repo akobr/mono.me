@@ -4,7 +4,7 @@ Linear: [424-390](https://linear.app/424fun/issue/424-390/delete-an-organization
 
 ## Overview
 
-Phase 4 (§18) of [2026-12-06 Delete an Organization, a Project or a View with a Restore Window and a Background Purge](../2026-12-06%20Delete%20an%20Organization,%20a%20Project%20or%20a%20View%20with%20a%20Restore%20Window%20and%20a%20Background%20Purge.md), together with the CLI part of Phase 6 (§20): the new `sform` commands, their unit tests, and the twelve new cases of Testiny `2SC` with their automation tests. **Deviation**: the automation cases ship with the commands, because `CommandCoverageTests` (run on every pull request) fails as soon as a command has no `[Covers]`. Commit `582938a03`. `Cli/test` passes (2717), and so do the self tests and coverage checks of `Cli.AutomationTests` (100); the case tests need a deployed API and were not run.
+Phase 4 (§18) of [2026-12-06 Delete an Organization, a Project or a View with a Restore Window and a Background Purge](../2026-12-06%20Delete%20an%20Organization,%20a%20Project%20or%20a%20View%20with%20a%20Restore%20Window%20and%20a%20Background%20Purge.md), together with the CLI part of Phase 6 (§20): the new `sform` commands, their unit tests, and the twelve new cases of Testiny `2SC` with their automation tests. **Deviation**: the automation cases ship with the commands, because `CommandCoverageTests` (run on every pull request) fails as soon as a command has no `[Covers]`. Commit `e0b9d1201`. `Cli/test` passes (2717), and so do the self tests and coverage checks of `Cli.AutomationTests` (100); the case tests need a deployed API and were not run.
 
 ## What Was Done
 
