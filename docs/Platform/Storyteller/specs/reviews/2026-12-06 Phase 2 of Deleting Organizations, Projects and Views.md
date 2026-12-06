@@ -4,7 +4,7 @@ Linear: [424-390](https://linear.app/424fun/issue/424-390/delete-an-organization
 
 ## Overview
 
-Phase 2 (§13 to §16) of [2026-12-06 Delete an Organization, a Project or a View with a Restore Window and a Background Purge](../2026-12-06%20Delete%20an%20Organization,%20a%20Project%20or%20a%20View%20with%20a%20Restore%20Window%20and%20a%20Background%20Purge.md): the eleven deletion routes of the API, the order of their checks, the deleted-target gate in every route, the routing and OpenAPI changes, and their tests. Commit `2ed1b1290` and the review fixes after it. The tests of `Api.Functions` pass in Debug (8916) and Release (8915, and the one test that skips itself in Release) after the review fixes.
+Phase 2 (§13 to §16) of [2026-12-06 Delete an Organization, a Project or a View with a Restore Window and a Background Purge](../2026-12-06%20Delete%20an%20Organization,%20a%20Project%20or%20a%20View%20with%20a%20Restore%20Window%20and%20a%20Background%20Purge.md): the eleven deletion routes of the API, the order of their checks, the deleted-target gate in every route, the routing and OpenAPI changes, and their tests. Commit `2a1e0c919` and the review fixes after it. The tests of `Api.Functions` pass in Debug (8916) and Release (8915, and the one test that skips itself in Release) after the review fixes.
 
 ## What Was Done
 
