@@ -26,7 +26,6 @@ Run it locally first (README.md, "Local dry run"):
     locust -f locustfile.py --headless -u 2 -r 2 -t 60s
 """
 
-from __future__ import annotations
 
 import collections
 import datetime
