@@ -11,6 +11,6 @@ public static partial class PlatformNames
         return name is not null && Pattern().IsMatch(name);
     }
 
-    [GeneratedRegex(@"^[a-z0-9][a-z0-9-]{1,62}\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9-]{1,62}\z")]
     public static partial Regex Pattern();
 }

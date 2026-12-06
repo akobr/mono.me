@@ -20,4 +20,8 @@ public static class PlatformCategories
 
     // The narration checks (Narration/NarrationTests.cs): plain tests that need no target.
     public const string Narration = "Narration";
+
+    // The checks of the test code itself (Checks/), such as the regex options Playwright takes: plain tests that need no
+    // target.
+    public const string Checks = "Checks";
 }

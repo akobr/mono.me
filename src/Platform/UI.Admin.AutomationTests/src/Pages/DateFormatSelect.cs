@@ -80,11 +80,12 @@ public sealed partial class DateFormatSelect(App app, ILocator combobox)
     }
 
     // Waits until the select shows the format's item, " (<pattern>)" after the date, then checks that date: today in the
-    // format, as the browser saw it before or after the wait (a wait across midnight sees both days).
+    // format, as the browser saw it before or after the wait (a wait across midnight sees both days). The regex has no
+    // options: Playwright refuses CultureInvariant (Checks/RegexOptionsCheck.cs).
     public async Task ExpectFormatAsync(string format)
     {
         var before = await TodayAsync();
-        await Expect(combobox).ToHaveTextAsync(new Regex(Regex.Escape($" ({format})") + @"\s*$", RegexOptions.CultureInvariant));
+        await Expect(combobox).ToHaveTextAsync(new Regex(Regex.Escape($" ({format})") + @"\s*$"));
         var after = await TodayAsync();
 
         var shown = (await combobox.InnerTextAsync()).Trim();
