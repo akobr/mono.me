@@ -96,10 +96,10 @@ Refuted: a smoke key without its view would throw before a result is written (it
 - `dotnet test --project src/Platform/Storyteller/Api.Functions/test/Api.Functions.UnitTests.csproj -c Release`: 4337 tests, 4336 passed, 1 skipped (Debug only); `-c Debug`: 4337 passed. After the surrogate fix, the `Health` namespace: 52 passed.
 - Pester 5.9.2 on Windows (pwsh 7.6.10): 86 passed, twice. PSScriptAnalyzer: no error; the three warnings are older (`EntraApplications.psm1`, `Set-GitHubEnvironment.ps1`'s two helper functions).
 - `dotnet publish -c Release` of the API: the package's layout and `functions.metadata`.
+- The pull request's CI ([#252](https://github.com/akobr/mono.me/pull/252)): `actionlint` 1.7.12 with shellcheck passes on the three workflows; Pester on `ubuntu-latest` passes 86 of 86 (11 s); the API unit tests pass in Release and Debug, and so do the Cosmos DB suites (vNext and classic).
 
 ### Not verified
 
-- **actionlint and shellcheck** did not run here (downloading and running the tool was not allowed in this session); they run in `Platform.Deployment.yml` on the pull request. The workflow was checked by reading, by a reviewer acting as both, and by the adversarial verification.
-- **Pester on Linux**: the suite ran on Windows only; the pull request runs it on `ubuntu-latest`.
+- actionlint and shellcheck did not run locally (downloading and running the tool was not allowed in that session); they ran in the pull request's CI, above.
 - **The workflow itself** and the Azure CLI's behaviour with the deployment identity (One Deploy with Website Contributor alone, the 50 s of the plan read, the post-deployment host check with the listed master key) are read from Microsoft's docs and the CLI's source, not run.
 - **The first run after the merge**, with the check and one deliberate rollback (runbook, phase 11.1, "A rollback drill"), is still to be done and recorded. It needs the smoke project and the environment entries first.
