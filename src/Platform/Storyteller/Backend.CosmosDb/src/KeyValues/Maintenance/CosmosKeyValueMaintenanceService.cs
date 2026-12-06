@@ -73,6 +73,10 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
             {
                 _logger.LogInformation("The key/value maintenance skipped {Organization}.{Project}: it was deleted during the run", organization, project);
             }
+            catch (NotFoundException)
+            {
+                _logger.LogInformation("The key/value maintenance skipped {Organization}.{Project}: it was purged during the run", organization, project);
+            }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 _logger.LogError(exception, "The key/value maintenance of {Organization}.{Project} failed", organization, project);
@@ -387,11 +391,17 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
     }
 
     // Read fresh, right before a key is created or a policy or an envelope is written: TargetDeletedException when the
-    // project, its organization or both are deleted.
+    // project, its organization or both are deleted, and NotFoundException when the project's point is gone (purged and
+    // its stub expired, alone or with its organization), so no key is created under a purged name that no policy records.
     private async Task EnsureActiveAsync(string organization, string project, CancellationToken cancellationToken)
     {
         var state = await _deletionState.GetStateAsync(organization, project, allowCached: false, cancellationToken);
         state.EnsureActive();
+
+        if (!state.ProjectExists)
+        {
+            throw new NotFoundException($"The project '{organization}.{project}' does not exist.");
+        }
     }
 
     private async Task AuditAsync(string organization, string project, KeyValueAuditOperation operation, string? detail, CancellationToken cancellationToken)

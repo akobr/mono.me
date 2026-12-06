@@ -85,6 +85,46 @@ public class DeletedTargetBackgroundTests(Startup startup)
     }
 
     [Fact]
+    public async Task MaintenanceRun_OfAProjectPurgedDuringTheRun_CreatesNoKeyUnderItsName()
+    {
+        var (_, organization, projectKey) = await CreateOrganizationAsync();
+        var (_, activeOrganization, activeKey) = await CreateOrganizationAsync();
+
+        // the defaults allow Standard, whose key the policy does not know yet: every run would make sure of it and save
+        foreach (var key in new[] { projectKey, activeKey })
+        {
+            var point = await ReadPointAsync(key);
+            await ReplacePointAsync(point with { KeyValues = KeyValuePolicyDefaults.Create() with { Version = 1 } });
+        }
+
+        var store = new CosmosKeyValuePolicyStore(Repositories, SystemOptions, new MemoryCache(new MemoryCacheOptions()));
+        var mine = new[] { projectKey, activeKey };
+        var listedBefore = (await store.ListAsync(TestContext.Current.CancellationToken))
+            .Where(entry => mine.Contains($"{entry.Organization}.{entry.Project}"))
+            .ToList();
+        listedBefore.Should().HaveCount(2);
+
+        // after the list, the project is purged and its stub expires: no point is left, and no stamp
+        await DeletePointAsync(projectKey);
+        var provider = new RecordingKeyProvider();
+        var maintenance = new CosmosKeyValueMaintenanceService(
+            new ListedPolicyStore(new CosmosKeyValuePolicyStore(Repositories, SystemOptions, new MemoryCache(new MemoryCacheOptions())), listedBefore),
+            [provider],
+            Repositories,
+            KeyValueOptions,
+            null,
+            Clock,
+            null,
+            new CosmosDeletionStateReader(Repositories, SystemOptions, new MemoryCache(new MemoryCacheOptions())));
+
+        await maintenance.RunAsync(TestContext.Current.CancellationToken);
+
+        provider.Organizations.Should().NotContain(organization, "no key is made for a project that no longer exists").And.Contain(activeOrganization);
+        (await ReadPointAsync(projectKey)).Should().BeNull();
+        (await ReadPointAsync(activeKey)).KeyValues.Standard.Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task BufferedUsageAndBindingReads_OfDeletedGoneOrRecreatedTargets_AreDropped()
     {
         var (ownerId, organization, _) = await CreateOrganizationAsync();

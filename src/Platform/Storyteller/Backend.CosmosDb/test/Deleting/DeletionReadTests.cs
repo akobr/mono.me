@@ -20,6 +20,8 @@ public class DeletionReadTests(Startup startup)
 {
     private IAnnotationService Annotations => Context.Services.GetRequiredService<IAnnotationService>();
 
+    private IViewService Views => Context.Services.GetRequiredService<IViewService>();
+
     [Fact]
     public async Task GetAccessPointDeletion_OwnersGetTheDetails_MembersOnlyTheNotice_StrangersNothing()
     {
@@ -185,6 +187,65 @@ public class DeletionReadTests(Startup startup)
         whole.Projects.Should().BeEquivalentTo(new[] { projectKey, hiddenKey }, "every project, members or not");
         whole.Members.Should().Be(2);
         whole.Annotations.Should().Be(2);
+    }
+
+    // A legacy project "web.v2", whose partitions start with "web." too: the purge of "web" skips them, so the preview, the
+    // lookup of a view and the discovery of views leave them out as well (an Owner of "web" learns nothing of "web.v2").
+    [Fact]
+    public async Task Preview_ViewLookupAndDiscovery_LeaveOutTheDataOfALegacyDottedSibling()
+    {
+        var (ownerId, organization, projectKey) = await CreateOrganizationAsync("web");
+        await Core.UpsertItemAsync(
+            new AccessPointEntity { Key = $"{organization}.web.v2", AccessMap = new() { [ownerId] = AccountRole.Owner } },
+            new Microsoft.Azure.Cosmos.PartitionKey(AccessPointEntity.Partition),
+            cancellationToken: TestContext.Current.CancellationToken);
+        await CreateResponsibilityAsync(organization, "web", "first");
+        await CreateResponsibilityAsync(organization, "web.v2", "first");
+        await CreateResponsibilityAsync(organization, "web.v2", "beta");
+        var service = CreateService();
+
+        var project = await service.PreviewAccessPointAsync(projectKey, TestContext.Current.CancellationToken);
+        var view = await service.PreviewViewAsync(organization, "web", "first", TestContext.Current.CancellationToken);
+        var whole = await service.PreviewAccessPointAsync(organization, TestContext.Current.CancellationToken);
+        var previewOfSiblingsView = () => service.PreviewViewAsync(organization, "web", "beta", TestContext.Current.CancellationToken);
+        var deleteOfSiblingsView = () => service.DeleteViewAsync(organization, "web", "beta", AccessCaller.Account(ownerId), TestContext.Current.CancellationToken);
+        var discovered = await Views.GetViewsAsync(organization, "web", discover: true);
+
+        project.Annotations.Should().Be(1, "the annotations of web.v2 are not web's");
+        project.Views.Should().Be(2, "default and first; beta is a view of web.v2 only");
+        view.Annotations.Should().Be(1);
+        whole.Projects.Should().BeEquivalentTo(new[] { projectKey, $"{organization}.web.v2" });
+        whole.Annotations.Should().Be(3);
+        whole.Views.Should().Be(2 + 3, "each project's views once: default and first of web, default, first and beta of web.v2");
+        await previewOfSiblingsView.Should().ThrowAsync<NotFoundException>();
+        await deleteOfSiblingsView.Should().ThrowAsync<NotFoundException>();
+        (await ReadPointAsync(projectKey)).DeletedViews.Should().BeNullOrEmpty();
+        discovered.Select(entry => entry.Name).Should().BeEquivalentTo(new[] { "default", "first" });
+    }
+
+    // An organization's name never holds a dot: "a.b" with "c" would read the points of "a" with "b.c" and share their
+    // copy in the cache, so a dotted organization reads as missing and is never cached.
+    [Fact]
+    public async Task StateReader_OfADottedOrganization_IsMissing_AndLeavesTheCopyOfTheLegacyProjectAlone()
+    {
+        var (ownerId, organization, _) = await CreateOrganizationAsync();
+        await Core.UpsertItemAsync(
+            new AccessPointEntity { Key = $"{organization}.legacy.v2", AccessMap = new() { [ownerId] = AccountRole.Owner } },
+            new Microsoft.Azure.Cosmos.PartitionKey(AccessPointEntity.Partition),
+            cancellationToken: TestContext.Current.CancellationToken);
+        var deletion = await CreateService().DeleteAccessPointAsync(organization, AccessCaller.Account(ownerId), TestContext.Current.CancellationToken);
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var reader = new CosmosDeletionStateReader(Repositories, Context.Services.GetRequiredService<IOptions<System.Text.Json.JsonSerializerOptions>>(), cache);
+
+        var dotted = await reader.GetStateAsync($"{organization}.legacy", "v2", allowCached: true, TestContext.Current.CancellationToken);
+        var cachedAfterDotted = cache.Count;
+        var legacy = await reader.GetStateAsync(organization, "legacy.v2", allowCached: true, TestContext.Current.CancellationToken);
+
+        dotted.OrganizationExists.Should().BeFalse();
+        dotted.ProjectExists.Should().BeFalse();
+        dotted.IsDeleted().Should().BeFalse();
+        cachedAfterDotted.Should().Be(0, "nothing is cached for a dotted organization");
+        legacy.Find()!.DeletionId.Should().Be(deletion.DeletionId, "the organization's stamp, not a copy the dotted read left");
     }
 
     [Fact]

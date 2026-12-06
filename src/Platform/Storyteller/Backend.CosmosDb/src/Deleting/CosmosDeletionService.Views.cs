@@ -308,8 +308,17 @@ public partial class CosmosDeletionService
     }
 
     // Whether the view exists: default always, a registered one by its registration in {project}.meta, an implicit one
-    // by any item of the project with its ViewName (one item is enough).
-    private async Task<(bool IsFound, ViewEntity? Registration)> FindViewAsync(ViewTarget target, CancellationToken cancellationToken)
+    // by any item of the project with its ViewName (one item is enough), never by an item of a legacy sibling project
+    // ("web.v2" of "web"), which the view's purge would not remove; the siblings are listed when not given.
+    private Task<(bool IsFound, ViewEntity? Registration)> FindViewAsync(ViewTarget target, CancellationToken cancellationToken)
+    {
+        return FindViewAsync(target, siblings: null, cancellationToken);
+    }
+
+    private async Task<(bool IsFound, ViewEntity? Registration)> FindViewAsync(
+        ViewTarget target,
+        IReadOnlyList<string>? siblings,
+        CancellationToken cancellationToken)
     {
         var repository = _repositoryProvider.GetOrganizationContainer(target.Organization);
         var registration = await repository.Container.TryReadItemAsync(
@@ -328,9 +337,12 @@ public partial class CosmosDeletionService
             return (true, null);
         }
 
-        var query = repository.WithOrganization(new QueryDefinition(
+        siblings ??= await ListDottedSiblingsAsync(target.Organization, target.Project, cancellationToken);
+        var query = repository.WithOrganization(DottedSiblings.Apply(
+            new QueryDefinition(
                 $"SELECT TOP 1 VALUE c.id FROM c WHERE c.Organization = {OrganizationContainer.OrganizationParameter} "
-                + "AND STARTSWITH(c.PartitionKey, @prefix) AND c.ViewName = @view")
+                + $"AND STARTSWITH(c.PartitionKey, @prefix) AND c.ViewName = @view{DottedSiblings.Conditions(siblings.Count)}"),
+            siblings)
             .WithParameter("@prefix", $"{target.Project}.")
             .WithParameter("@view", target.View));
 
