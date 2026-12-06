@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.82.46448
+ * OpenAPI spec version: 0.10.90.10793
  */
 
 export type AccessAuditEntryAction =
@@ -29,4 +29,10 @@ export const AccessAuditEntryAction = {
   SharedCertificateIssued: "SharedCertificateIssued",
   SharedCertificateRevoked: "SharedCertificateRevoked",
   MachineCertificateRenewed: "MachineCertificateRenewed",
+  AccessPointDeleted: "AccessPointDeleted",
+  AccessPointRestored: "AccessPointRestored",
+  AccessPointPurged: "AccessPointPurged",
+  ViewDeleted: "ViewDeleted",
+  ViewRestored: "ViewRestored",
+  ViewPurged: "ViewPurged",
 } as const;
