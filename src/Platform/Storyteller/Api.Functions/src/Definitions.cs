@@ -105,6 +105,15 @@ public static class Definitions
             }
         }
 
+        public static class Health
+        {
+            public static class V1
+            {
+                // Three literal segments: no route of a tenant is that short.
+                public const string Build = "v1/health/build";
+            }
+        }
+
         public static class Annotations
         {
             public static class V1
@@ -340,6 +349,11 @@ public static class Definitions
             public const string GetAuthConfiguration = nameof(GetAuthConfiguration);
         }
 
+        public static class Health
+        {
+            public const string GetBuild = nameof(GetBuild);
+        }
+
         public static class Bindings
         {
             public const string GetBindingCatalog = nameof(GetBindingCatalog);
@@ -548,6 +562,7 @@ public static class Definitions
         public const string Templates = nameof(Templates);
         public const string KeyValues = nameof(KeyValues);
         public const string Transfers = nameof(Transfers);
+        public const string Health = nameof(Health);
     }
 
     public static class Descriptions
