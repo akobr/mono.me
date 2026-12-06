@@ -112,10 +112,10 @@ internal sealed class DocumentReader
     }
 
     // The words of an answer to a configuration read; ReadFailures adds the status, the error code and the platform's
-    // message and hint.
+    // message and hint. A deleted organization, project or view comes before the generic 404.
     private static string Describe(string key, int status, string? errorCode)
     {
-        return status switch
+        return ReadFailures.DescribeDeletedTarget(key, status, errorCode) ?? status switch
         {
             404 when errorCode == "AnnotationDeleted" => $"The annotation of {key} is deleted",
             400 => $"The platform does not accept the key {key}",

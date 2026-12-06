@@ -98,7 +98,7 @@ public static class AnnotationGuards
         {
             annotation = await annotations.GetAnnotationAsync(organization, project, view, key, true, true, cancellationToken);
         }
-        catch (Sdk.ApiException exception) when (exception.StatusCode == 404)
+        catch (Sdk.ApiException exception) when (ApiErrors.IsNotFound(exception))
         {
             throw new ToolInputException(
                 $"The annotation '{key}' does not exist in the view '{view}'. Create it first with set_annotation (or "
@@ -126,7 +126,7 @@ public static class AnnotationGuards
             await annotations.GetAnnotationAsync(organization, project, view, key, true, true, cancellationToken);
             return true;
         }
-        catch (Sdk.ApiException exception) when (exception.StatusCode == 404)
+        catch (Sdk.ApiException exception) when (ApiErrors.IsNotFound(exception))
         {
             return false;
         }

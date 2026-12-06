@@ -21,7 +21,7 @@ public sealed class DiscoveryTools(Sdk.IAccessApiClient access, Sdk.IAnnotations
         {
             return ToolResults.Json(await access.GetAccountAsync(cancellationToken));
         }
-        catch (Sdk.ApiException exception) when (exception.StatusCode == 404)
+        catch (Sdk.ApiException exception) when (ApiErrors.IsNotFound(exception))
         {
             // With an exchanged token the API answers 401 for a missing account (BearerAuthenticationMiddleware) and the
             // exchange refuses a sign-in without one (NoAccount), so this 404 only guards a race in which the account
@@ -43,7 +43,7 @@ public sealed class DiscoveryTools(Sdk.IAccessApiClient access, Sdk.IAnnotations
     }
 
     [McpServerTool(Name = "list_views", Title = "List views", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Lists the registered views of a project, \"default\" first. Views are isolated catalogs: nothing is inherited between them. A view also exists implicitly once something is written into it.")]
+    [Description("Lists the registered views of a project, \"default\" first. Views are isolated catalogs: nothing is inherited between them. A view also exists implicitly once something is written into it. Deleted views are left out, and a call into one answers 404 ViewDeleted; a deleted view is restored in the admin UI or with sform, not here.")]
     public async Task<CallToolResult> ListViews(
         [Description(ToolText.Organization)] string organization,
         [Description(ToolText.Project)] string project,

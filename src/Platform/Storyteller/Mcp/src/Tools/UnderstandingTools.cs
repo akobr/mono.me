@@ -241,7 +241,7 @@ public sealed class UnderstandingTools(
             var stored = await configurations.GetConfigurationVersionAsync(organization, project, view, summary.AnnotationKey, checked((int)summary.Version), cancellationToken);
             return ToolResults.ToToken(stored.Content) as JObject;
         }
-        catch (Sdk.ApiException exception) when (exception.StatusCode == 404)
+        catch (Sdk.ApiException exception) when (ApiErrors.IsNotFound(exception))
         {
             // deleted between the listing and the read
             return null;
@@ -255,13 +255,13 @@ public sealed class UnderstandingTools(
             // reveal: false, so a secret's value never leaves the API
             return KeyValueMetadata.From(await keyValues.GetKeyValueAsync(organization, project, view, key, false, true, cancellationToken));
         }
-        catch (Sdk.ApiException exception) when (exception.StatusCode == 404)
+        catch (Sdk.ApiException exception) when (ApiErrors.IsNotFound(exception))
         {
             return KeyValueMetadata.Missing;
         }
-        catch (Sdk.ApiException exception)
+        catch (Sdk.ApiException exception) when (!ApiErrors.IsDeletedTarget(exception))
         {
-            // one pair that cannot be read does not stop the explanation
+            // one pair that cannot be read does not stop the explanation; a deleted view or project does
             return KeyValueMetadata.Failed(exception.StatusCode, ApiErrors.GetErrorCode(exception));
         }
     }
@@ -285,7 +285,7 @@ public sealed class UnderstandingTools(
         {
             return await configurations.GetConfigurationCompositionAsync(organization, project, view, key, cancellationToken: cancellationToken);
         }
-        catch (Sdk.ApiException exception) when (exception.StatusCode == 404)
+        catch (Sdk.ApiException exception) when (ApiErrors.IsNotFound(exception))
         {
             // the annotation does not exist yet (or is deleted, or inactive without a configuration)
             return null;
@@ -303,7 +303,7 @@ public sealed class UnderstandingTools(
                 await templates.GetTemplateAsync(organization, project, view, candidate.TemplateTypeCode!, cancellationToken);
                 return new PlacementEvidence { State = PlacementEvidence.Exists, Reach = reach };
             }
-            catch (Sdk.ApiException exception) when (exception.StatusCode == 404)
+            catch (Sdk.ApiException exception) when (ApiErrors.IsNotFound(exception))
             {
                 return new PlacementEvidence { State = PlacementEvidence.Missing, Next = "set_template creates the template.", Reach = reach };
             }
@@ -315,7 +315,7 @@ public sealed class UnderstandingTools(
         {
             await annotations.GetAnnotationAsync(organization, project, view, key, true, cancellationToken: cancellationToken);
         }
-        catch (Sdk.ApiException exception) when (exception.StatusCode == 404)
+        catch (Sdk.ApiException exception) when (ApiErrors.IsNotFound(exception))
         {
             var deleted = await annotations.FindDeletedAnnotationsAsync(organization, project, view, new Sdk.AnnotationKeysRequest { Keys = [key] }, cancellationToken);
 
@@ -369,7 +369,7 @@ public sealed class UnderstandingTools(
         {
             stored = await StoredConfigurations.GetOwnAsync(configurations, organization, project, view, key, cancellationToken);
         }
-        catch (Sdk.ApiException exception) when (exception.StatusCode == 404)
+        catch (Sdk.ApiException exception) when (ApiErrors.IsNotFound(exception))
         {
             stored = new StoredConfiguration(0, null);
         }
@@ -380,7 +380,7 @@ public sealed class UnderstandingTools(
         {
             combined = await schemas.GetCombinedConfigurationSchemaAsync(organization, project, view, key, cancellationToken);
         }
-        catch (Sdk.ApiException exception) when (exception.StatusCode == 404)
+        catch (Sdk.ApiException exception) when (ApiErrors.IsNotFound(exception))
         {
             return SchemaPreview.NotPreviewed(key, "No schema applies to this annotation, so the API does not check its configuration.");
         }

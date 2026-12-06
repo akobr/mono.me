@@ -46,6 +46,24 @@
       "error": { "status": 404, "errorCode": "AnnotationInactive", "transient": false }
     },
     {
+      "name": "404 OrganizationDeleted is definitive and keeps its code",
+      "read": "resolved",
+      "response": { "status": 404, "json": { "Message": "The organization is deleted.", "ErrorCode": "OrganizationDeleted" } },
+      "error": { "status": 404, "errorCode": "OrganizationDeleted", "transient": false }
+    },
+    {
+      "name": "404 ProjectDeleted is definitive and keeps its code",
+      "read": "resolved",
+      "response": { "status": 404, "json": { "Message": "The project is deleted.", "ErrorCode": "ProjectDeleted" } },
+      "error": { "status": 404, "errorCode": "ProjectDeleted", "transient": false }
+    },
+    {
+      "name": "404 ViewDeleted is definitive and keeps its code",
+      "read": "resolved",
+      "response": { "status": 404, "json": { "Message": "The view is deleted.", "ErrorCode": "ViewDeleted" } },
+      "error": { "status": 404, "errorCode": "ViewDeleted", "transient": false }
+    },
+    {
       "name": "400 InvalidKey is definitive and keeps its code",
       "read": "resolved",
       "response": { "status": 400, "json": { "Message": "The key is not valid.", "ErrorCode": "InvalidKey" } },

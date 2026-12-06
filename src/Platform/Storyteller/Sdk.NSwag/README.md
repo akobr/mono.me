@@ -19,7 +19,7 @@ Use the version that generated `src/ApiSdk.g.cs` (its header names it); another 
 
 ```powershell
 cd src/Platform/Storyteller/Sdk.NSwag/
-nswag openapi2csclient /input:open.api.v0.10.58.json /className:"{controller}ApiClient" /output:src/ApiSdk.g.cs /namespace:_42.Platform.Storyteller.Sdk /OperationGenerationMode:MultipleClientsFromFirstTagAndOperationId /GenerateClientInterfaces:true /GenerateOptionalParameters:true /ParameterDateTimeFormat:o
+nswag openapi2csclient /input:open.api.v0.10.67.json /className:"{controller}ApiClient" /output:src/ApiSdk.g.cs /namespace:_42.Platform.Storyteller.Sdk /OperationGenerationMode:MultipleClientsFromFirstTagAndOperationId /GenerateClientInterfaces:true /GenerateOptionalParameters:true /ParameterDateTimeFormat:o
 ```
 
 `/ParameterDateTimeFormat:o` writes a time of a query (`from` and `to` of the audits) in the round-trip format, with its offset and fractions of a second; the default `s` drops both, so a time with an offset other than zero was read as UTC. `/GenerateOptionalParameters:true` gives each operation one method: the parameters the document marks optional (query, header, and a body it does not mark `required`) come last with `= null`, and `cancellationToken` with `= default`. A required body therefore comes before the optional parameters (`ImportKeyValuesAsync(organization, project, view, body, mode, dryRun, keyPrefix)`, `StartViewImportAsync(organization, project, view, body, include, …)`). Leave out what you don't send, and pass a later argument by name: `GetConfigurationAsync(organization, project, view, key, cancellationToken: cancellationToken)`. The compiler also lets you leave out a body the document does not mark `required`, but the client then sends the JSON `null`, which most operations answer with `400`.
@@ -136,7 +136,7 @@ The generated `SetAnnotationAsync(organization, project, view, key, body, if_Mat
 
 ## Step-up
 
-The API needs a recent sign-in of a user for secret values, role and member changes and machine credentials ([Recent sign-in](../../../../docs/Platform/Storyteller/authentication.md#recent-sign-in-step-up)). A user whose sign-in is older than the window gets `401` with the `ErrorCode` `StepUpRequired`, the window in `Details.MaxAge` and `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age`. The operations that answer it document that `401` with an `ErrorResponse`, so the generated methods throw `ApiException<ErrorResponse>` for it; any other `401` has no body and stays a plain `ApiException`, whose message is the generated "Response was null which was not expected.": tell it by `StatusCode`, which it keeps with the headers. `StepUp.cs` tells them apart:
+The API needs a recent sign-in of a user for secret values, role and member changes, machine credentials, and the delete, restore and purge of an organization, a project or a view ([Recent sign-in](../../../../docs/Platform/Storyteller/authentication.md#recent-sign-in-step-up), [Deleting](#deleting-organizations-projects-and-views)). A user whose sign-in is older than the window gets `401` with the `ErrorCode` `StepUpRequired`, the window in `Details.MaxAge` and `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age`. The operations that answer it document that `401` with an `ErrorResponse`, so the generated methods throw `ApiException<ErrorResponse>` for it; any other `401` has no body and stays a plain `ApiException`, whose message is the generated "Response was null which was not expected.": tell it by `StatusCode`, which it keeps with the headers. `StepUp.cs` tells them apart:
 
 ```csharp
 catch (ApiException e) when (e.IsStepUpRequired(out var maxAge))
@@ -196,6 +196,25 @@ etag = patched.ETag;
 * Both writes return a `VersionedResponse<ProjectSettings>` with the stored settings and the `ETag` of their version, also for a write that changed nothing. `ifMatch` is `*` or the tags of earlier reads; `null` (the default) or an empty string sends none, and a tag is sent as it came. Without an `ETag` at hand, `"\"" + settings.Version + "\""` is the tag of a read.
 * The methods go through the client's `PrepareRequest` and `ProcessResponse` hooks and throw what the generated methods throw, with the same messages: `ApiException<ErrorResponse>` for a documented status with a body (a `400` `InvalidSettings` whose `Details` list every problem with its `Path`, `Rule` and `Message`, a `403` for a machine or a user without the Administrator role, `404`, `409`, `412`, `413`, a `415` of either write (a patch media type sent to the `PUT`, or a `PATCH` that is neither a merge patch nor JSON), `500`), and a plain `ApiException` for a `401`, a body-less status and anything else, a `304` of a write included.
 * Colors, icons, date formats and time zones are strings of the catalog of project settings (`src/Platform/Storyteller/conformance/project-settings.json`); `ProjectSettingsRules` and `ProjectSettingsJson` of `42.Platform.Storyteller.Abstractions.Annotations` check a document as the API does.
+
+## Deleting organizations, projects and views
+
+A delete hides an organization (with every project in it), a project or a view at once and keeps it restorable until `PurgeAfter`; then a background purge removes its data. `IAccessApiClient` handles organizations and projects by the key of their access point (`acme`, `acme.billing`), `IAnnotationsApiClient` the views of a project:
+
+```csharp
+var preview = await access.GetAccessPointDeletionPreviewAsync("acme.billing");   // DeletionPreview: what the delete would remove
+var deletion = await access.DeleteAccessPointAsync("acme.billing", confirm: "acme.billing");
+
+// Later: the state of the purge, or a restore while it has not started.
+deletion = await access.GetAccessPointDeletionAsync("acme.billing", deletion.DeletionId);
+var point = await access.RestoreAccessPointAsync("acme.billing", confirm: "acme.billing");
+```
+
+* `DeleteAccessPointAsync`, `RestoreAccessPointAsync` and `PurgeAccessPointAsync` (delete now, without waiting for `PurgeAfter`) take `confirm`, the key typed again in lower case; `DeleteViewAsync`, `RestoreViewAsync` and `PurgeViewAsync` the view's name. A wrong one answers `400` (`ConfirmationRequired`). They need a [recent sign-in](#step-up) and are refused through any actor (`403`, `ActorRestricted`).
+* `GetDeletionsAsync` lists the open deletions of the organizations and projects the caller owns; `GetAccessPointDeletionAsync` and `GetViewDeletionAsync` read one, the latest or the one with `id`, with `Status` and `CanRestore`. `GetViewsAsync(organization, project, includeDeleted: true)` lists the deleted views too, each with its `Deletion`.
+* A request into a deleted target answers `404` (`409` for a write that would create it again, such as `CreateViewAsync` and `UpdateViewAsync` of a deleted view) with the `ErrorCode` `OrganizationDeleted`, `ProjectDeleted` or `ViewDeleted` and the deletion in `Details`. An operation that documents that status with an `ErrorResponse` throws `ApiException<ErrorResponse>`; any other, such as `GetViewsAsync`, throws a plain `ApiException` whose `Response` holds the JSON body. A machine of a deleted organization or project gets `401` without a body.
+
+**A breaking change of 0.10.67:** the generated `GetViewsAsync` takes `includeDeleted` after `discover`. A call that passed its cancellation token by position, `GetViewsAsync(organization, project, discover, cancellationToken)`, no longer compiles: pass it by name (`cancellationToken: cancellationToken`). A test double that overrides the method or a Moq setup of it needs the new argument.
 
 ## Credentials
 

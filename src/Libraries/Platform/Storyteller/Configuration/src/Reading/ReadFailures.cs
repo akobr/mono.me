@@ -77,6 +77,25 @@ internal static class ReadFailures
         return status is >= 200 and < 300;
     }
 
+    // The words of a 404 of a deleted organization, project or view, the same for every kind of read: the platform's
+    // message that follows says until when it can be restored. Null for any other answer; the failure stays classified
+    // by its status alone.
+    public static string? DescribeDeletedTarget(string subject, int status, string? errorCode)
+    {
+        if (status != 404)
+        {
+            return null;
+        }
+
+        return errorCode switch
+        {
+            "OrganizationDeleted" => $"The organization of {subject} is deleted",
+            "ProjectDeleted" => $"The project of {subject} is deleted",
+            "ViewDeleted" => $"The view of {subject} is deleted",
+            _ => null,
+        };
+    }
+
     private static ReadOutcome.Failure ClassifyStatus(ApiException exception, string key, Func<string, int, string?, string> describeAnswer)
     {
         var status = exception.StatusCode;
