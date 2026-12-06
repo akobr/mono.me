@@ -105,9 +105,10 @@ internal sealed class BuildInfoProvider : IBuildInfoProvider
                 ? parsed
                 : null;
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
-            // The exception's message quotes a piece of the file, so it stays out of the log.
+            // A string with a lone surrogate (\uD800) parses, but GetString() throws InvalidOperationException. Either
+            // exception's message quotes a piece of the file, so it stays out of the log.
             Ignore(logger, "it is not valid JSON");
             return null;
         }
