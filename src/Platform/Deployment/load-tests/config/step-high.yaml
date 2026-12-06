@@ -5,7 +5,7 @@
 # subscription into ${SUBSCRIPTION_ID}; az load test create can't take it as it is.
 version: v0.1
 testId: 2s-api-step-high
-displayName: "2S API step-high: S2, S3, S4, 25-400 rps, 2 engines"
+displayName: "2S API step-high: S2-S4, 25-400 rps, 2 engines"
 description: "25, 50, 100, 200, 400 requests a second, 5 minutes each; S2, S3, S4"
 testType: Locust
 testPlan: locustfile.py
