@@ -356,6 +356,32 @@ public partial class RouteTableTests
         actionRoutes.SelectMany(trigger => trigger.Methods!).ShouldAllBe(method => string.Equals(method, "post", StringComparison.OrdinalIgnoreCase));
     }
 
+    // The lifecycle of an organization, a project (under v1/access/points/{key}) and a view (under its own route), and the
+    // caller's open deletions (424-390).
+    [Theory]
+    [InlineData("GET v1/access/points/{}/deletion-preview")]
+    [InlineData("DELETE v1/access/points/{}")]
+    [InlineData("GET v1/access/points/{}/deletion")]
+    [InlineData("GET v1/access/deletions")]
+    [InlineData("POST v1/access/points/{}/restore")]
+    [InlineData("POST v1/access/points/{}/purge")]
+    [InlineData("GET v1/{}/{}/views/{}/deletion-preview")]
+    [InlineData("DELETE v1/{}/{}/views/{}")]
+    [InlineData("GET v1/{}/{}/views/{}/deletion")]
+    [InlineData("POST v1/{}/{}/views/{}/restore")]
+    [InlineData("POST v1/{}/{}/views/{}/purge")]
+    public void DeletionRoutes_AreRegistered(string expected)
+    {
+        var routes = typeof(AccessHttp).Assembly
+            .GetTypes()
+            .SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly))
+            .SelectMany(method => method.GetParameters().Select(parameter => parameter.GetCustomAttribute<HttpTriggerAttribute>()))
+            .Where(trigger => trigger?.Route is not null)
+            .SelectMany(trigger => trigger!.Methods!.Select(verb => $"{verb.ToUpperInvariant()} {Parameter().Replace(trigger.Route!, "{}")}"));
+
+        routes.ShouldContain(expected);
+    }
+
     // Literal segments after the view: "views" is a reserved view name, so they never meet the view routes.
     [Theory]
     [InlineData("POST v1/{}/{}/{}/exports")]

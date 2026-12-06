@@ -706,13 +706,15 @@ public class ViewTransferHttpTests
             .Select(operation => $"{operation.Trigger.Methods!.Single().ToUpperInvariant()} {operation.Trigger.Route} {operation.Function} {operation.Operation.OperationId} {string.Join(',', operation.Operation.Tags)}")
             .ToList();
 
+        // The view is never "views", so an export or an import of an id doesn't take the lifecycle routes of a view.
+        const string view = $"{{view{Definitions.Routes.Constraints.View}}}";
         operations.ShouldBe(
             [
-                "POST v1/{organization}/{project}/{view}/exports StartViewExport StartViewExport Transfers",
-                "GET v1/{organization}/{project}/{view}/exports/{id} GetViewExport GetViewExport Transfers",
-                "GET v1/{organization}/{project}/{view}/exports/{id}/archive GetViewExportArchive GetViewExportArchive Transfers",
-                "POST v1/{organization}/{project}/{view}/imports StartViewImport StartViewImport Transfers",
-                "GET v1/{organization}/{project}/{view}/imports/{id} GetViewImport GetViewImport Transfers",
+                $"POST v1/{{organization}}/{{project}}/{view}/exports StartViewExport StartViewExport Transfers",
+                $"GET v1/{{organization}}/{{project}}/{view}/exports/{{id}} GetViewExport GetViewExport Transfers",
+                $"GET v1/{{organization}}/{{project}}/{view}/exports/{{id}}/archive GetViewExportArchive GetViewExportArchive Transfers",
+                $"POST v1/{{organization}}/{{project}}/{view}/imports StartViewImport StartViewImport Transfers",
+                $"GET v1/{{organization}}/{{project}}/{view}/imports/{{id}} GetViewImport GetViewImport Transfers",
             ],
             ignoreOrder: true);
     }
@@ -976,7 +978,7 @@ public class ViewTransferHttpTests
         bool isAnonymous = false,
         string machineManagementScopes = Scopes.Configuration.Transfer)
     {
-        var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var context = new TestFunctionContext(services);
         var request = new TestHttpRequestData(context, headers, "POST", bodyBytes: body, url: url is null ? null : new Uri(url));
         ((TestInvocationFeatures)context.Features).Set<IHttpRequestDataFeature>(new TestHttpRequestFeature(request));

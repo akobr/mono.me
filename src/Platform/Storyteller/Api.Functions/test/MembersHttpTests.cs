@@ -165,7 +165,7 @@ public class MembersHttpTests
     {
         var access = new RecordingAccess();
         var http = new MembersHttp(access, FunctionTestDoubles.ApiJsonOptions);
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var (_, request) = FunctionTestDoubles.CreateRequest(services, method: "DELETE");
 
         if (!DevAuth)
@@ -587,7 +587,7 @@ public class MembersHttpTests
     // call through an actor under NoSecretReveal.
     private static TestHttpRequestData UserRequest(string? body = null, bool contentType = true, string userId = "user-1", bool restricted = false)
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var headers = body is not null && contentType ? FunctionTestDoubles.JsonContentType() : null;
         var (context, request) = FunctionTestDoubles.CreateRequest(services, headers, body: body);
         context.Items[FunctionContextItemKeys.CachedClaims] = new List<Claim>

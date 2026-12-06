@@ -2,6 +2,7 @@ using System.Net;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.OpenApi;
+using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.KeyValues.Audit;
 using _42.Platform.Storyteller.KeyValues.Usage;
 using Microsoft.AspNetCore.Mvc;
@@ -56,9 +57,17 @@ public class KeyValueUsageHttp
     {
         await KeyValueAuthorization.CheckAdministratorAsync(request, _access, organization, project);
 
+        // The trail of one view: a deleted view answers 404 ViewDeleted, as its own routes do.
+        var view = request.Query[Definitions.Parameters.View];
+
+        if (!string.IsNullOrWhiteSpace(view))
+        {
+            await request.EnsureViewActiveAsync(organization, project, view);
+        }
+
         var query = new KeyValueAuditQuery
         {
-            View = request.Query[Definitions.Parameters.View],
+            View = view,
             Key = request.Query[Definitions.Parameters.Key],
             Operation = KeyValueQuery.GetEnum<KeyValueAuditOperation>(request, Definitions.Parameters.Operation),
             From = KeyValueQuery.GetTime(request, Definitions.Parameters.From),

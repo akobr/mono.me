@@ -270,7 +270,7 @@ public class PermissionHttpTests
     private static TestHttpRequestData UserRequest(string body, bool contentType = true, bool restricted = false, string[]? restrictions = null)
     {
         // Not disposed: the request reads it when it has no judged sign-in, as the host's services of a request.
-        var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var headers = contentType ? FunctionTestDoubles.JsonContentType() : null;
         var (context, request) = FunctionTestDoubles.CreateRequest(services, headers, "POST", body);
         context.Items[FunctionContextItemKeys.CachedClaims] = new List<Claim>

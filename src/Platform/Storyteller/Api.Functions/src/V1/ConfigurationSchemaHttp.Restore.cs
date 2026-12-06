@@ -47,6 +47,7 @@ public partial class ConfigurationSchemaHttp
             request,
             organization,
             project,
+            view,
             annotationType,
             null,
             () => _schemaService.RestoreSchemaVersionAsync(organization, project, view, annotationType, version, request.GetAuditActor(), IsForce(request)));
@@ -82,6 +83,7 @@ public partial class ConfigurationSchemaHttp
             request,
             organization,
             project,
+            view,
             null,
             key,
             () => _schemaService.RestoreAnnotationSchemaVersionAsync(organization, project, view, key, version, request.GetAuditActor(), IsForce(request)));
@@ -119,6 +121,7 @@ public partial class ConfigurationSchemaHttp
             request,
             organization,
             project,
+            view,
             annotationType,
             key,
             () => _schemaService.RestoreDescendantTypeSchemaVersionAsync(organization, project, view, key, annotationType, version, request.GetAuditActor(), IsForce(request)));
@@ -128,6 +131,7 @@ public partial class ConfigurationSchemaHttp
         HttpRequestData request,
         string organization,
         string project,
+        string view,
         string? annotationType,
         string? annotationKey,
         Func<Task<VersionRestoreResult>> restore)
@@ -141,6 +145,8 @@ public partial class ConfigurationSchemaHttp
         {
             await request.CheckAccessToAnnotationAsync(_access, organization, project, annotationKey, AccountRole.Contributor, MachineScope.ConfigurationWrite, MachineScope.SchemaWrite);
         }
+
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (annotationType is not null && !TryValidateAnnotationType(annotationType, out var rejected))
         {

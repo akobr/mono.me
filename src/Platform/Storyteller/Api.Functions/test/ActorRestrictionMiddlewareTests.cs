@@ -19,7 +19,8 @@ namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
 
 // The restriction ReadOnly (spec 424-302, 2.5): a person's token through a client app that may only read is refused
 // every method but GET, HEAD and OPTIONS with 403 ActorReadOnly, except the functions of ReadOnlyOperations; every other
-// caller passes unchanged.
+// caller passes unchanged. The functions no actor may call (ActorRefusedOperations, spec 424-390) are refused with
+// ActorRestricted, the code their handlers give every actor.
 public class ActorRestrictionMiddlewareTests
 {
     private static readonly string[] ReadMethods = ["GET", "HEAD", "OPTIONS"];
@@ -55,6 +56,45 @@ public class ActorRestrictionMiddlewareTests
         values["Method"].ShouldBe(method);
         values["ActorId"].ShouldBe(TestRequests.ActorId);
         values["ClientId"].ShouldBe(TestRequests.ClientId);
+    }
+
+    // Deleting, restoring and purging an organization, a project or a view: the same code for a ReadOnly actor as for any
+    // other actor, which the handlers refuse (EnsureNoActor), and the same warning.
+    [Theory]
+    [InlineData(nameof(DeletionHttp.DeleteAccessPoint), "DELETE")]
+    [InlineData(nameof(DeletionHttp.RestoreAccessPoint), "POST")]
+    [InlineData(nameof(DeletionHttp.PurgeAccessPoint), "POST")]
+    [InlineData(nameof(ViewDeletionHttp.DeleteView), "DELETE")]
+    [InlineData(nameof(ViewDeletionHttp.RestoreView), "POST")]
+    [InlineData(nameof(ViewDeletionHttp.PurgeView), "POST")]
+    public async Task ReadOnlyDelegation_OnAFunctionNoActorMayCall_IsActorRestricted(string functionName, string method)
+    {
+        var logger = new CapturingLogger<ActorRestrictionMiddleware>();
+        var called = false;
+
+        var act = () => new ActorRestrictionMiddleware(logger).Invoke(Delegated(functionName, method).FunctionContext, _ =>
+        {
+            called = true;
+            return Task.CompletedTask;
+        });
+
+        var exception = await act.ShouldThrowAsync<AccessDeniedException>();
+        exception.ErrorCode.ShouldBe(ErrorCodes.ActorRestricted);
+        exception.Message.ShouldBe(ActorRefusedOperations.Message);
+        called.ShouldBeFalse();
+        logger.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Warning);
+    }
+
+    // The reads of the lifecycle pass under ReadOnly, as every GET.
+    [Theory]
+    [InlineData(nameof(DeletionHttp.GetAccessPointDeletionPreview))]
+    [InlineData(nameof(DeletionHttp.GetAccessPointDeletion))]
+    [InlineData(nameof(DeletionHttp.GetDeletions))]
+    [InlineData(nameof(ViewDeletionHttp.GetViewDeletionPreview))]
+    [InlineData(nameof(ViewDeletionHttp.GetViewDeletion))]
+    public async Task ReadOnlyDelegation_PassesTheReadsOfTheLifecycle(string functionName)
+    {
+        (await PassesAsync(Delegated(functionName, "GET"))).ShouldBeTrue();
     }
 
     // A token that names no client is logged with (none).
@@ -141,7 +181,8 @@ public class ActorRestrictionMiddlewareTests
                 if (mayChange && !ReadOnlyOperations.All.Contains(name))
                 {
                     var act = () => new ActorRestrictionMiddleware(NullLogger<ActorRestrictionMiddleware>.Instance).Invoke(request.FunctionContext, _ => Task.CompletedTask);
-                    (await act.ShouldThrowAsync<AccessDeniedException>(customMessage: $"{method} {name}")).ErrorCode.ShouldBe(ErrorCodes.ActorReadOnly);
+                    var expected = ActorRefusedOperations.All.Contains(name) ? ErrorCodes.ActorRestricted : ErrorCodes.ActorReadOnly;
+                    (await act.ShouldThrowAsync<AccessDeniedException>(customMessage: $"{method} {name}")).ErrorCode.ShouldBe(expected, $"{method} {name}");
                     refused.Add(name);
                 }
                 else
@@ -171,6 +212,42 @@ public class ActorRestrictionMiddlewareTests
             trigger!.Kind.ShouldBe("http", name);
             trigger.Methods.ShouldBe(["POST"], name);
         }
+    }
+
+    // The functions no actor may call exist, take only methods that change (so ReadOnly refuses them as well) and are never
+    // in ReadOnlyOperations; their names are their operation ids, which the 403 of the document names them by.
+    [Fact]
+    public void ActorRefusedOperations_AreExistingFunctionsThatChange()
+    {
+        ActorRefusedOperations.All.ShouldBe(
+            [
+                nameof(DeletionHttp.DeleteAccessPoint),
+                nameof(DeletionHttp.RestoreAccessPoint),
+                nameof(DeletionHttp.PurgeAccessPoint),
+                nameof(ViewDeletionHttp.DeleteView),
+                nameof(ViewDeletionHttp.RestoreView),
+                nameof(ViewDeletionHttp.PurgeView),
+            ],
+            ignoreOrder: true);
+
+        foreach (var name in ActorRefusedOperations.All)
+        {
+            FunctionTransactionNames.All.TryGetValue(name, out var trigger).ShouldBeTrue(name);
+            trigger!.Kind.ShouldBe("http", name);
+            trigger.Methods.ShouldAllBe(method => !ReadMethods.Contains(method, StringComparer.Ordinal), name);
+            ReadOnlyOperations.All.ShouldNotContain(name);
+        }
+
+        ActorRefusedOperations.All.ShouldBe(
+            [
+                Definitions.RouteIds.Access.DeleteAccessPoint,
+                Definitions.RouteIds.Access.RestoreAccessPoint,
+                Definitions.RouteIds.Access.PurgeAccessPoint,
+                Definitions.RouteIds.Views.DeleteView,
+                Definitions.RouteIds.Views.RestoreView,
+                Definitions.RouteIds.Views.PurgeView,
+            ],
+            ignoreOrder: true);
     }
 
     // Inside ExceptionHandlingMiddleware, as Program.cs registers it: the refusal is a 403 with an ErrorResponse.

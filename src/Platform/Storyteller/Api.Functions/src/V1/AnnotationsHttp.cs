@@ -86,6 +86,7 @@ public partial class AnnotationsHttp
         [FromQuery] bool includeDeleted = false)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.AnnotationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var dataRequest = new AnnotationsRequest
         {
@@ -139,6 +140,7 @@ public partial class AnnotationsHttp
         [FromQuery] bool includeDeleted = false)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Reader, MachineScope.AnnotationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationKey.TryParse(key, out var annotationKey))
         {
@@ -220,6 +222,7 @@ public partial class AnnotationsHttp
         [FromQuery] bool includeDeleted = false)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Reader, MachineScope.AnnotationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationKey.TryParse(key, out var annotationKey))
         {
@@ -335,6 +338,7 @@ public partial class AnnotationsHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Contributor, MachineScope.AnnotationWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!WriteConditions.TryRead(request, out var condition, out var conditionError))
         {
@@ -449,6 +453,7 @@ public partial class AnnotationsHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Contributor, MachineScope.AnnotationWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationKey.TryParse(key, out var annotationKey))
         {
@@ -578,6 +583,7 @@ public partial class AnnotationsHttp
             ? annotations.Select(annotation => annotation.AnnotationKey)
             : (elements ?? []).Select(AnnotationKeyOf).Where(key => key is not null).Select(key => key!);
         var restriction = await request.CheckAccessToAnnotationsAsync(_access, organization, project, keys, AccountRole.Contributor, MachineScope.AnnotationWrite, MachineScope.AnnotationManage);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (invalidBody is not null)
         {
@@ -643,6 +649,7 @@ public partial class AnnotationsHttp
         string view)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Contributor, MachineScope.AnnotationWrite, MachineScope.AnnotationManage);
+        await request.EnsureViewActiveAsync(organization, project, view);
         var (annotations, invalidBody) = await request.ReadJsonBodyAsync<List<string>>(_bodyJsonOptions, "a list of annotation keys or lines", RequestBodyLimits.AnnotationKeys);
 
         if (invalidBody is not null)
@@ -689,6 +696,7 @@ public partial class AnnotationsHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Contributor, MachineScope.AnnotationWrite, MachineScope.AnnotationManage);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationKey.TryParse(key, out var annotationKey))
         {
@@ -736,6 +744,7 @@ public partial class AnnotationsHttp
         [FromQuery] bool includeDeleted = false)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.AnnotationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var conditions = new List<AnnotationsRequest.ICondition>();
         var dataRequest = new AnnotationsRequest
@@ -790,6 +799,7 @@ public partial class AnnotationsHttp
         [FromQuery] bool includeDeleted = false)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.AnnotationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var conditions = new List<AnnotationsRequest.ICondition>();
         var dataRequest = new AnnotationsRequest
@@ -846,6 +856,7 @@ public partial class AnnotationsHttp
         [FromQuery] bool includeDeleted = false)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.AnnotationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var conditions = new List<AnnotationsRequest.ICondition>();
         var dataRequest = new AnnotationsRequest
@@ -904,6 +915,7 @@ public partial class AnnotationsHttp
         [FromQuery] bool includeDeleted = false)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.AnnotationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var conditions = new List<AnnotationsRequest.ICondition>();
         var dataRequest = new AnnotationsRequest
@@ -964,6 +976,7 @@ public partial class AnnotationsHttp
         [FromQuery] bool includeDeleted = false)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.AnnotationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var conditions = new List<AnnotationsRequest.ICondition>();
         var dataRequest = new AnnotationsRequest
@@ -1021,6 +1034,7 @@ public partial class AnnotationsHttp
         [FromQuery] bool includeDeleted = false)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.AnnotationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var conditions = new List<AnnotationsRequest.ICondition>();
         var dataRequest = new AnnotationsRequest
@@ -1081,6 +1095,7 @@ public partial class AnnotationsHttp
         [FromQuery] bool includeDeleted = false)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.AnnotationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var conditions = new List<AnnotationsRequest.ICondition>();
         var dataRequest = new AnnotationsRequest

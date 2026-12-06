@@ -10,6 +10,9 @@ namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
 
 public class HttpRequestDataExtensionsTests
 {
+    // Debug builds (DEV_AUTH) skip the role check of users.
+    private static bool DevAuth => HttpRequestDataExtensions.IsDevelopmentAuthentication;
+
     [Fact]
     public void GetClaims_CachedClaims_IgnoresTheBearerHeader()
     {
@@ -292,5 +295,84 @@ public class HttpRequestDataExtensionsTests
     public void EnsureRole_SufficientRole_DoesNotThrow(AccountRole actual, AccountRole minimal)
     {
         Should.NotThrow(() => HttpRequestDataExtensions.EnsureRole(actual, minimal, "org.project"));
+    }
+
+    // Spec 424-390, decision 10: no actor deletes, restores or purges for the person, whatever its restrictions; a direct
+    // user and a machine pass (EnsureUser refuses the machine before).
+    [Fact]
+    public void EnsureNoActor_RefusesEveryActor_AndOnlyActors()
+    {
+        foreach (var restrictions in new[] { Array.Empty<string>(), [ActorRestrictions.NoSecretReveal], [ActorRestrictions.ReadOnly, ActorRestrictions.NoSecretReveal] })
+        {
+            var exception = Should.Throw<AccessDeniedException>(() => TestRequests.DelegatedUser(restrictions).EnsureNoActor());
+
+            exception.ErrorCode.ShouldBe(ErrorCodes.ActorRestricted);
+            exception.Message.ShouldBe(ActorRefusedOperations.Message);
+        }
+
+        Should.NotThrow(() => TestRequests.User().EnsureNoActor());
+        Should.NotThrow(() => TestRequests.Machine().EnsureNoActor());
+    }
+
+    // The Owner of an organization manages it and every project in it; the Owner of a project that project only. A key
+    // splits at its first dot, so a legacy dotted project belongs to its organization. The account is read once.
+    [Theory]
+    [InlineData("acme", "acme", true)]
+    [InlineData("acme.web", "acme", true)]
+    [InlineData("acme.web", "acme.web", true)]
+    [InlineData("acme.web.v2", "acme", true)]
+    [InlineData("acme.web.v2", "acme.web.v2", true)]
+    [InlineData("acme", "acme.web", false)]
+    [InlineData("acme.web.v2", "acme.web", false)]
+    [InlineData("acme.api", "acme.web", false)]
+    [InlineData("globex.web", "acme", false)]
+    public async Task CheckUserMayManageDeletion_NeedsTheOwnerOfTheTargetOrOfItsOrganization(string key, string ownerOf, bool allowed)
+    {
+        using var roleChecks = UserRoleChecks.Enforce();
+        var (access, reads) = MapAccess.Create(new Dictionary<string, AccountRole> { [ownerOf] = AccountRole.Owner, ["acme.other"] = AccountRole.Administrator });
+
+        if (allowed)
+        {
+            await TestRequests.User().CheckUserMayManageDeletionAsync(access, key);
+        }
+        else
+        {
+            var exception = await Should.ThrowAsync<AccessDeniedException>(() => TestRequests.User().CheckUserMayManageDeletionAsync(access, key));
+            exception.ErrorCode.ShouldBe(ErrorCodes.AccessDenied);
+            exception.Message.ShouldStartWith($"No Owner access to '{key}'", Case.Sensitive);
+        }
+
+        reads.AccountReads.ShouldBe(1);
+    }
+
+    // Administrator is not enough on either point, and a missing account owns nothing.
+    [Fact]
+    public async Task CheckUserMayManageDeletion_RefusesAnAdministrator_AndAMissingAccount()
+    {
+        using var roleChecks = UserRoleChecks.Enforce();
+        var (access, _) = MapAccess.Create(new Dictionary<string, AccountRole> { ["acme"] = AccountRole.Administrator, ["acme.web"] = AccountRole.Administrator });
+
+        await Should.ThrowAsync<AccessDeniedException>(() => TestRequests.User().CheckUserMayManageDeletionAsync(access, "acme.web"));
+        await Should.ThrowAsync<AccessDeniedException>(() => TestRequests.User().CheckUserMayManageDeletionAsync(access, "acme"));
+        await Should.ThrowAsync<AccessDeniedException>(() => TestRequests.User(userId: "someone-else").CheckUserMayManageDeletionAsync(access, "acme"));
+    }
+
+    // Debug builds (DEV_AUTH) skip the role, as every other check of a user; machines are refused in every build.
+    [Fact]
+    public async Task CheckUserMayManageDeletion_SkipsTheRoleInDebugBuilds_NeverTheMachine()
+    {
+        var (access, reads) = MapAccess.Create(new Dictionary<string, AccountRole>());
+
+        await UserOnlyRoutes.ShouldRefuseMachineAsync(() => TestRequests.Machine().CheckUserMayManageDeletionAsync(access, "acme"));
+
+        if (DevAuth)
+        {
+            await TestRequests.User().CheckUserMayManageDeletionAsync(access, "acme");
+            reads.AccountReads.ShouldBe(0);
+        }
+        else
+        {
+            await Should.ThrowAsync<AccessDeniedException>(() => TestRequests.User().CheckUserMayManageDeletionAsync(access, "acme"));
+        }
     }
 }

@@ -36,7 +36,7 @@ public partial class ConfigurationSchemaHttp
         string view,
         string annotationType)
     {
-        return ReadVersionsAsync(request, organization, project, annotationType, null, () => _schemaService.GetSchemaVersionsAsync(organization, project, view, annotationType));
+        return ReadVersionsAsync(request, organization, project, view, annotationType, null, () => _schemaService.GetSchemaVersionsAsync(organization, project, view, annotationType));
     }
 
     [Function(nameof(GetSchemaVersion))]
@@ -63,7 +63,7 @@ public partial class ConfigurationSchemaHttp
         string annotationType,
         uint version)
     {
-        return ReadVersionAsync(request, organization, project, annotationType, null, () => _schemaService.GetSchemaVersionContentAsync(organization, project, view, annotationType, version));
+        return ReadVersionAsync(request, organization, project, view, annotationType, null, () => _schemaService.GetSchemaVersionContentAsync(organization, project, view, annotationType, version));
     }
 
     [Function(nameof(GetSchemaVersionDiff))]
@@ -91,7 +91,7 @@ public partial class ConfigurationSchemaHttp
         string annotationType,
         uint version)
     {
-        return ReadDiffAsync(request, organization, project, annotationType, null, () => _schemaService.GetSchemaVersionChangesAsync(organization, project, view, annotationType, version));
+        return ReadDiffAsync(request, organization, project, view, annotationType, null, () => _schemaService.GetSchemaVersionChangesAsync(organization, project, view, annotationType, version));
     }
 
     [Function(nameof(GetSchemaVersionDiffCustom))]
@@ -121,7 +121,7 @@ public partial class ConfigurationSchemaHttp
         uint version,
         uint versionFrom)
     {
-        return ReadDiffAsync(request, organization, project, annotationType, null, () => _schemaService.GetSchemaVersionChangesAsync(organization, project, view, annotationType, versionFrom, version));
+        return ReadDiffAsync(request, organization, project, view, annotationType, null, () => _schemaService.GetSchemaVersionChangesAsync(organization, project, view, annotationType, versionFrom, version));
     }
 
     [Function(nameof(GetAnnotationSchemaVersions))]
@@ -145,7 +145,7 @@ public partial class ConfigurationSchemaHttp
         string view,
         string key)
     {
-        return ReadVersionsAsync(request, organization, project, null, key, () => _schemaService.GetAnnotationSchemaVersionsAsync(organization, project, view, key));
+        return ReadVersionsAsync(request, organization, project, view, null, key, () => _schemaService.GetAnnotationSchemaVersionsAsync(organization, project, view, key));
     }
 
     [Function(nameof(GetAnnotationSchemaVersion))]
@@ -172,7 +172,7 @@ public partial class ConfigurationSchemaHttp
         string key,
         uint version)
     {
-        return ReadVersionAsync(request, organization, project, null, key, () => _schemaService.GetAnnotationSchemaVersionContentAsync(organization, project, view, key, version));
+        return ReadVersionAsync(request, organization, project, view, null, key, () => _schemaService.GetAnnotationSchemaVersionContentAsync(organization, project, view, key, version));
     }
 
     [Function(nameof(GetAnnotationSchemaVersionDiff))]
@@ -200,7 +200,7 @@ public partial class ConfigurationSchemaHttp
         string key,
         uint version)
     {
-        return ReadDiffAsync(request, organization, project, null, key, () => _schemaService.GetAnnotationSchemaVersionChangesAsync(organization, project, view, key, version));
+        return ReadDiffAsync(request, organization, project, view, null, key, () => _schemaService.GetAnnotationSchemaVersionChangesAsync(organization, project, view, key, version));
     }
 
     [Function(nameof(GetAnnotationSchemaVersionDiffCustom))]
@@ -230,7 +230,7 @@ public partial class ConfigurationSchemaHttp
         uint version,
         uint versionFrom)
     {
-        return ReadDiffAsync(request, organization, project, null, key, () => _schemaService.GetAnnotationSchemaVersionChangesAsync(organization, project, view, key, versionFrom, version));
+        return ReadDiffAsync(request, organization, project, view, null, key, () => _schemaService.GetAnnotationSchemaVersionChangesAsync(organization, project, view, key, versionFrom, version));
     }
 
     [Function(nameof(GetDescendantTypeSchemaVersions))]
@@ -256,7 +256,7 @@ public partial class ConfigurationSchemaHttp
         string key,
         string annotationType)
     {
-        return ReadVersionsAsync(request, organization, project, annotationType, key, () => _schemaService.GetDescendantTypeSchemaVersionsAsync(organization, project, view, key, annotationType));
+        return ReadVersionsAsync(request, organization, project, view, annotationType, key, () => _schemaService.GetDescendantTypeSchemaVersionsAsync(organization, project, view, key, annotationType));
     }
 
     [Function(nameof(GetDescendantTypeSchemaVersion))]
@@ -285,7 +285,7 @@ public partial class ConfigurationSchemaHttp
         string annotationType,
         uint version)
     {
-        return ReadVersionAsync(request, organization, project, annotationType, key, () => _schemaService.GetDescendantTypeSchemaVersionContentAsync(organization, project, view, key, annotationType, version));
+        return ReadVersionAsync(request, organization, project, view, annotationType, key, () => _schemaService.GetDescendantTypeSchemaVersionContentAsync(organization, project, view, key, annotationType, version));
     }
 
     [Function(nameof(GetDescendantTypeSchemaVersionDiff))]
@@ -315,7 +315,7 @@ public partial class ConfigurationSchemaHttp
         string annotationType,
         uint version)
     {
-        return ReadDiffAsync(request, organization, project, annotationType, key, () => _schemaService.GetDescendantTypeSchemaVersionChangesAsync(organization, project, view, key, annotationType, version));
+        return ReadDiffAsync(request, organization, project, view, annotationType, key, () => _schemaService.GetDescendantTypeSchemaVersionChangesAsync(organization, project, view, key, annotationType, version));
     }
 
     [Function(nameof(GetDescendantTypeSchemaVersionDiffCustom))]
@@ -351,6 +351,7 @@ public partial class ConfigurationSchemaHttp
             request,
             organization,
             project,
+            view,
             annotationType,
             key,
             () => _schemaService.GetDescendantTypeSchemaVersionChangesAsync(organization, project, view, key, annotationType, versionFrom, version));
@@ -360,11 +361,12 @@ public partial class ConfigurationSchemaHttp
         HttpRequestData request,
         string organization,
         string project,
+        string view,
         string? annotationType,
         string? annotationKey,
         Func<Task<IReadOnlyCollection<ConfigurationVersion>>> read)
     {
-        var rejected = await PrepareSchemaReadAsync(request, organization, project, annotationType, annotationKey);
+        var rejected = await PrepareSchemaReadAsync(request, organization, project, view, annotationType, annotationKey);
         return rejected ?? new OkObjectResult(await read());
     }
 
@@ -372,11 +374,12 @@ public partial class ConfigurationSchemaHttp
         HttpRequestData request,
         string organization,
         string project,
+        string view,
         string? annotationType,
         string? annotationKey,
         Func<Task<ConfigurationSchema?>> read)
     {
-        var rejected = await PrepareSchemaReadAsync(request, organization, project, annotationType, annotationKey);
+        var rejected = await PrepareSchemaReadAsync(request, organization, project, view, annotationType, annotationKey);
 
         if (rejected is not null)
         {
@@ -391,11 +394,12 @@ public partial class ConfigurationSchemaHttp
         HttpRequestData request,
         string organization,
         string project,
+        string view,
         string? annotationType,
         string? annotationKey,
         Func<Task<DiffResult>> read)
     {
-        var rejected = await PrepareSchemaReadAsync(request, organization, project, annotationType, annotationKey);
+        var rejected = await PrepareSchemaReadAsync(request, organization, project, view, annotationType, annotationKey);
         return rejected ?? await read().ToDiffResponseAsync(request);
     }
 
@@ -403,6 +407,7 @@ public partial class ConfigurationSchemaHttp
         HttpRequestData request,
         string organization,
         string project,
+        string view,
         string? annotationType,
         string? annotationKey)
     {
@@ -415,6 +420,8 @@ public partial class ConfigurationSchemaHttp
         {
             await request.CheckAccessToAnnotationAsync(_access, organization, project, annotationKey, AccountRole.Reader, MachineScope.ConfigurationRead);
         }
+
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (annotationType is not null && !TryValidateAnnotationType(annotationType, out var rejected))
         {

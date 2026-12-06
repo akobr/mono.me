@@ -68,6 +68,7 @@ public class ViewTransferHttp
 
         EnsureCredentials(request);
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Administrator, MachineScope.ConfigurationTransfer);
+        await request.EnsureViewActiveAsync(organization, project, view);
         EnsureKindScopes(request, model.Include, ViewTransferKind.Export);
 
         var export = await _transfers.StartExportAsync(
@@ -105,6 +106,7 @@ public class ViewTransferHttp
     {
         EnsureCredentials(request);
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Administrator, MachineScope.ConfigurationTransfer);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var export = await GetExportAsync(request, organization, project, view, id);
         return new OkObjectResult(export);
@@ -134,6 +136,7 @@ public class ViewTransferHttp
     {
         EnsureCredentials(request);
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Administrator, MachineScope.ConfigurationTransfer);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         // the scopes of the export's kinds are checked before its state or archive tells anything
         await GetExportAsync(request, organization, project, view, id);
@@ -178,6 +181,7 @@ public class ViewTransferHttp
 
         EnsureCredentials(request);
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Administrator, MachineScope.ConfigurationTransfer);
+        await request.EnsureViewActiveAsync(organization, project, view);
         EnsureKindScopes(request, include, ViewTransferKind.Import);
 
         var cancellationToken = request.FunctionContext.CancellationToken;
@@ -233,6 +237,7 @@ public class ViewTransferHttp
     {
         EnsureCredentials(request);
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Administrator, MachineScope.ConfigurationTransfer);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var import = await _transfers.GetImportAsync(organization, project, view, id, request.FunctionContext.CancellationToken)
                      ?? throw new NotFoundException($"The import '{id}' does not exist or has expired.");

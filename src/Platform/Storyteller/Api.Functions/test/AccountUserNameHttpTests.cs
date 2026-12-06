@@ -100,7 +100,7 @@ public class AccountUserNameHttpTests
 
     private static TestHttpRequestData UserRequest(string userName)
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var (context, request) = FunctionTestDoubles.CreateRequest(services);
         context.Items[FunctionContextItemKeys.CachedClaims] = new List<Claim>
         {

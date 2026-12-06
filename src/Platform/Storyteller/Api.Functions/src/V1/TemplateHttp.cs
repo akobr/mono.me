@@ -52,6 +52,7 @@ public class TemplateHttp
         string view)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var templates = await _templates.ListTemplatesAsync(organization, project, view);
         return new OkObjectResult(templates);
@@ -80,6 +81,7 @@ public class TemplateHttp
         string annotationType)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationTypeValidation.TryValidate(annotationType, _logger, out var badRequestResult))
         {
@@ -121,6 +123,7 @@ public class TemplateHttp
         string annotationType)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Contributor, MachineScope.ConfigurationWrite, MachineScope.TemplateWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationTypeValidation.TryValidate(annotationType, _logger, out var badRequestResult))
         {
@@ -191,6 +194,7 @@ public class TemplateHttp
         string annotationType)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Contributor, MachineScope.ConfigurationWrite, MachineScope.TemplateWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationTypeValidation.TryValidate(annotationType, _logger, out var badRequestResult))
         {
@@ -263,6 +267,7 @@ public class TemplateHttp
         string annotationType)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Contributor, MachineScope.ConfigurationWrite, MachineScope.TemplateWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationTypeValidation.TryValidate(annotationType, _logger, out var badRequestResult))
         {
@@ -295,6 +300,7 @@ public class TemplateHttp
         string annotationType)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationTypeValidation.TryValidate(annotationType, _logger, out var badRequestResult))
         {
@@ -330,6 +336,7 @@ public class TemplateHttp
         uint version)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationTypeValidation.TryValidate(annotationType, _logger, out var badRequestResult))
         {
@@ -372,6 +379,7 @@ public class TemplateHttp
         uint version)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Contributor, MachineScope.ConfigurationWrite, MachineScope.TemplateWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationTypeValidation.TryValidate(annotationType, _logger, out var badRequestResult))
         {
@@ -416,6 +424,7 @@ public class TemplateHttp
         uint version)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationTypeValidation.TryValidate(annotationType, _logger, out var badRequestResult))
         {
@@ -455,6 +464,7 @@ public class TemplateHttp
         uint versionFrom)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationTypeValidation.TryValidate(annotationType, _logger, out var badRequestResult))
         {
