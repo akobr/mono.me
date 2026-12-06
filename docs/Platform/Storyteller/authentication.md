@@ -778,7 +778,7 @@ The exchange is off by default. To turn it on:
 3. For an actor that proves itself with a client assertion, set `MachineAuth:Federation:PublicBaseUrl`.
 4. Configure the actor. For the MCP server, see [MCP Server](mcp.md).
 
-The exchange shares the issuer, the audience and the signing key of Storyteller tokens with federated machines, and with them the [`MachineAuth:Federation` settings](#configuration). `Program.cs` registers it with `services.AddUserTokenExchange(context.Configuration)`, after `AddFederatedMachineAccess` and the user provider, which checks the subject tokens.
+The exchange shares the issuer, the audience and the signing key of Storyteller tokens with federated machines, and with them the [`MachineAuth:Federation` settings](#configuration). `ApiServices.Add` (`Api.Functions/src/ApiServices.cs`, called by `Program.cs`) registers it with `services.AddUserTokenExchange(configuration)`, after `AddFederatedMachineAccess` and the user provider, which checks the subject tokens.
 
 ### Actors and their proof
 
@@ -1205,7 +1205,7 @@ sform account machine create -w -m configuration-transfer   # Annotation.Read/Wr
 
 Storyteller API keys and mTLS certificates work under every user provider. In addition, a project can use **identity provider client credentials** (`ClientCredentials`): the machine exchanges a client ID and secret for a short-lived JWT at the identity provider and sends it as a bearer token.
 
-One identity provider issues machine credentials per deployment, independently of the user provider. `Program.cs` registers it with one of `AddAuthKitMachineAccess`, `AddAzureAdMachineAccess` or `AddKeycloakMachineAccess`. Registering a second one fails at startup. The registered provider then:
+One identity provider issues machine credentials per deployment, independently of the user provider. `ApiServices.Add` (`Api.Functions/src/ApiServices.cs`) registers it with one of `AddAuthKitMachineAccess`, `AddAzureAdMachineAccess` or `AddKeycloakMachineAccess`. Registering a second one fails at startup. The registered provider then:
 
 * creates, resets and deletes machine credentials for `ClientCredentials` projects;
 * validates its machine tokens. `BearerAuthenticationMiddleware` asks it when the user provider's validator rejects a token whose issuer belongs to it.
@@ -1319,7 +1319,7 @@ The scope string is the value of the Entra ID app role (an `App.` prefix is allo
    ```
 
    The host checks the map at startup (see [Scopes for users](#scopes-for-users)): a value that is not exactly one scope string, or two slugs for the same scope, stop it. A new M2M application gets exactly the permission of each of its scopes. When a requested scope has no permission, creation fails with `501` `MachineAccessNotConfigured` before WorkOS is called, for example "No WorkOS permission in Auth:AuthKit:PermissionMap maps to the scope Secrets.Write.". The description of the application names the scopes, for example `organization=acme|project=billing|scopes=AnnotationRead,ConfigurationRead`.
-3. Set `Auth:AuthKit:ClientId`, `Auth:AuthKit:AuthKitDomain`, `Auth:AuthKit:MachineOrganizationId` and `Auth:AuthKit:ApiKey` (from Key Vault). `Program.cs` registers AuthKit machine access when the domain and the organization are set. The host then refuses to start without the other two. AuthKit users are not required.
+3. Set `Auth:AuthKit:ClientId`, `Auth:AuthKit:AuthKitDomain`, `Auth:AuthKit:MachineOrganizationId` and `Auth:AuthKit:ApiKey` (from Key Vault). `ApiServices.Add` registers AuthKit machine access when the domain and the organization are set. The host then refuses to start without the other two. AuthKit users are not required.
 
 Tokens come from `{AuthKitDomain}/oauth2/token` and are checked as follows:
 
@@ -1337,7 +1337,7 @@ Reset mints a new secret and then revokes the old ones (WorkOS allows five per a
    Every key is optional. A key that is set must be a GUID, and no two keys may share one, or the host does not start. The keys `Auth:AppRoles:DefaultRead`, `Auth:AppRoles:DefaultReadWrite` and `Auth:AppRoles:SecretsReadWrite` stop the start too, with a message that names the keys to set instead. A machine gets one role per scope, and none is collapsed into another: the application lists them all in `RequiredResourceAccess`, and admin consent assigns each, in the order of the table. Creation answers `501` `MachineAccessNotConfigured` before anything is created in Graph when a requested scope has no role, for example "Machines with the scope Annotation.Write need the app role Auth:AppRoles:AnnotationWrite, which this deployment does not configure.", and when the machine tenant has no service principal of the API application, because then no role can be assigned. The `Notes` of the application name the scopes (`organization=acme|project=billing|scopes=AnnotationRead,ConfigurationRead`).
 2. Set `MachineAuth:AzureAd:TenantId` to the directory where machine app registrations are created. `Auth:TenantId` and `Auth:ClientId` must be set too, also when users sign in with AuthKit.
 3. The Functions identity (`DefaultAzureCredential`) needs Microsoft Graph permissions to create applications and service principals and to assign app roles.
-4. Use `services.AddAzureAdMachineAccess(context.Configuration)` in `Program.cs`.
+4. Use `services.AddAzureAdMachineAccess(configuration)` in `ApiServices.Add` (`Api.Functions/src/ApiServices.cs`).
 
 The machine ID is the appId. Tokens come from `https://login.microsoftonline.com/{MachineAuth:AzureAd:TenantId}/oauth2/v2.0/token` with `scope=api://{Auth:ClientId}/.default`. They are checked like Entra user tokens (audience `api://{ClientId}` or `{ClientId}`, a Microsoft issuer), and `azp` / `appid` must name a different application than the API. Reset removes the generated secrets and adds a new one.
 
@@ -1347,7 +1347,7 @@ The machine ID is the appId. Tokens come from `https://login.microsoftonline.com
    * `ServerUrl` and `Realm`, the realm where machine clients are created;
    * `Audience`, default `storyteller`;
    * admin access, either `AdminClientSecret` for a client in `AdminRealm` (default `master`, client `AdminClientId`, default `admin-cli`) or `AdminUsername` with `AdminPassword`.
-2. Use `services.AddKeycloakMachineAccess(context.Configuration)` in `Program.cs`.
+2. Use `services.AddKeycloakMachineAccess(configuration)` in `ApiServices.Add` (`Api.Functions/src/ApiServices.cs`).
 
 Each machine client has a service account and two protocol mappers:
 
@@ -1757,7 +1757,7 @@ Machine tokens already issued stay valid until they expire (`TokenLifetimeMinute
 
 ### Configuration
 
-`Program.cs` registers federation with `services.AddFederatedMachineAccess(context.Configuration)` after `AddCertificateMachineAccess`. It works next to the one `ClientCredentials` provider of the deployment. Without it, creating a `Federated` machine answers `501` `MachineAccessNotConfigured` with `"Federated machine access is not configured for this deployment."`. With Cosmos (`AddCosmosDbAnnotations`) the trusted issuers and the signing key are stored as described above; otherwise in-memory stores are used (tests).
+`ApiServices.Add` (`Api.Functions/src/ApiServices.cs`, called by `Program.cs`) registers federation with `services.AddFederatedMachineAccess(configuration)` after `AddCertificateMachineAccess`. It works next to the one `ClientCredentials` provider of the deployment. Without it, creating a `Federated` machine answers `501` `MachineAccessNotConfigured` with `"Federated machine access is not configured for this deployment."`. With Cosmos (`AddCosmosDbAnnotations`) the trusted issuers and the signing key are stored as described above; otherwise in-memory stores are used (tests).
 
 The settings live under `MachineAuth:Federation` and are validated at startup:
 

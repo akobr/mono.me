@@ -250,7 +250,7 @@ Both arguments must be quoted string literals (see the quoting note under "Funct
 
 `@annotation` requires a `ConfigurationBindingContext` (carrying the `FullKey` of the configuration being resolved) supplied via `BindingScope.Context`; used outside of `CosmosConfigurationService`'s resolution pipeline, it throws a `BindingEvaluationException`. Each read records the `_etag` of the target annotation's item, or `absent` without one (`IAnnotationService.GetAnnotationWithMarkerAsync`).
 
-Both functions are registered explicitly in `Api.Functions/Program.cs`:
+Both functions are registered explicitly in `ApiServices.Add` (`Api.Functions/src/ApiServices.cs`, called by `Program.cs`):
 
 ```csharp
 services.AddSingleton<ConfigBindingFunction>();

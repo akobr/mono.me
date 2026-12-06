@@ -36,7 +36,7 @@ public class ChangeEventMapperTests
         ViaClient = "vscode",
     };
 
-    // The JSON options of the API (Api.Functions/src/Program.cs): names as they are, enums as strings, nulls left out.
+    // The JSON options of the API (Api.Functions/src/ApiServices.cs): names as they are, enums as strings, nulls left out.
     private static readonly JsonSerializerOptions ApiOptions = CreateApiOptions();
 
     private readonly ChangeEventMapper _mapper = new();
