@@ -33,12 +33,13 @@ public class ViewsHttp
     }
 
     [Function(nameof(GetViews))]
-    [OpenApiOperation(Definitions.RouteIds.Views.GetViews, Definitions.Tags.Annotations, Description = "Registered views of the project and \"default\". With discover=true (Administrator), also views found in the project's data.")]
+    [OpenApiOperation(Definitions.RouteIds.Views.GetViews, Definitions.Tags.Annotations, Description = "Registered views of the project and \"default\". With discover=true (Administrator), also views found in the project's data; with includeDeleted=true (Administrator), also the deleted views with their Deletion.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
     [OpenApiParameter(Definitions.Parameters.Organization, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.Organization)]
     [OpenApiParameter(Definitions.Parameters.Project, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.Project)]
     [OpenApiParameter(Definitions.Parameters.Discover, In = ParameterLocation.Query, Required = false, Type = typeof(bool), Description = "Also scan the project's data for views that are not registered (IsRegistered = false). Needs Administrator.")]
+    [OpenApiParameter(Definitions.Parameters.IncludeDeleted, In = ParameterLocation.Query, Required = false, Type = typeof(bool), Description = Definitions.Descriptions.IncludeDeletedViews)]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(IEnumerable<View>), Description = "The views, \"default\" first.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorized)]
     [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenViews)]
@@ -48,11 +49,13 @@ public class ViewsHttp
         HttpRequestData request,
         string organization,
         string project,
-        [FromQuery] bool discover = false)
+        [FromQuery] bool discover = false,
+        [FromQuery] bool includeDeleted = false)
     {
-        if (discover)
+        if (discover || includeDeleted)
         {
-            // Discovery scans the project's data for views, an Administrator operation.
+            // Discovery scans the project's data for views, and the deleted views are for those who may restore them:
+            // Administrator operations.
             request.EnsureUser(ManagingViewsNeedsUser);
             await request.CheckUserAccessToProjectAsync(_access, organization, project, AccountRole.Administrator);
         }
@@ -63,7 +66,7 @@ public class ViewsHttp
             await request.CheckAccessToProjectMetadataAsync(_access, organization, project, AccountRole.Reader, MachineScope.AnnotationRead, MachineScope.ConfigurationRead);
         }
 
-        var views = await _views.GetViewsAsync(organization, project, discover);
+        var views = await _views.GetViewsAsync(organization, project, discover, includeDeleted);
         return new OkObjectResult(views);
     }
 
@@ -76,7 +79,7 @@ public class ViewsHttp
     [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(ViewCreate), Description = "The view name (2 to 63 lower-case letters, digits or hyphens) and an optional description.")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(View), Description = "The registered view.")]
     [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The name is not valid or reserved (InvalidName).")]
-    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The view is already registered, or is \"default\" (ViewExists).")]
+    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The view is already registered, or is \"default\" (ViewExists), or it is deleted (ViewDeleted; Details hold the deletion): restore it, or wait until it is purged.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorizedUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
@@ -114,6 +117,7 @@ public class ViewsHttp
     [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(ViewUpdate), Description = "The new description; empty clears it.")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(View), Description = "The registered view.")]
     [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The name is not valid or reserved (InvalidName).")]
+    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The view is deleted (ViewDeleted; Details hold the deletion): restore it, or wait until it is purged.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorizedUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]

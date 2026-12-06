@@ -158,7 +158,7 @@ public class SchemaCheckFailureHttpTests
 
     private static ServiceProvider Services()
     {
-        return new ServiceCollection()
+        return new ServiceCollection().WithNoDeletions()
             .AddSingleton(Options.Create(new WorkerOptions { Serializer = new JsonObjectSerializer() }))
             .BuildServiceProvider();
     }

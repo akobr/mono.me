@@ -84,7 +84,7 @@ public class IdentityProfileTests
 
     private static TestHttpRequestData Request(params Claim[] claims)
     {
-        var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var (context, request) = FunctionTestDoubles.CreateRequest(services);
         context.Items[FunctionContextItemKeys.CachedClaims] = claims.ToList();
         return request;

@@ -37,6 +37,7 @@ public class ExhibitionHttp
     private const string NotOwnedWarning = $"The exhibition is not offered: the account of {OwnerSetting} is not the Owner of the project of {OrganizationSetting} and {ProjectSetting}. Seed the exhibition with that owner, or correct the settings.";
     private const string InvalidSettingsWarning = $"The exhibition is not offered: {OrganizationSetting}, {ProjectSetting} and {OwnerSetting} are not valid, and the previous ones are being restored.";
     private const string NotAloneWarning = $"The exhibition is not offered: the account of {OwnerSetting} is not the only Administrator or Owner of the project of {OrganizationSetting} and {ProjectSetting}. Remove the other Administrators and Owners or lower their roles, or correct the settings.";
+    private const string DeletedWarning = $"The exhibition is not offered: the project of {OrganizationSetting} and {ProjectSetting}, or its organization, is deleted. Restore it, or correct the settings.";
 
     private readonly IAccessService _accessService;
     private readonly IUserProfileResolver? _profileResolver;
@@ -84,7 +85,7 @@ public class ExhibitionHttp
         HttpRequestData request)
     {
         request.EnsureUser();
-        var exhibition = await FindExhibitionAsync();
+        var exhibition = await FindExhibitionAsync(request);
 
         return exhibition is null
             ? new NotFoundResult()
@@ -110,7 +111,7 @@ public class ExhibitionHttp
         request.EnsureUser();
 
         // Before anything is written: nothing is created for an exhibition that cannot be joined.
-        if (await FindExhibitionAsync() is null)
+        if (await FindExhibitionAsync(request) is null)
         {
             return new NotFoundResult();
         }
@@ -129,24 +130,35 @@ public class ExhibitionHttp
         // second call joins and creates nothing.
         var accountId = request.GetRegistrationAccountId(_authOptions.Provider);
         await EnsureAccountAsync(request, accountId, acceptance);
-        await JoinAsync(accountId, request.GetAccessCaller(), request.FunctionContext.CancellationToken);
 
-        // The account with the membership.
+        try
+        {
+            await JoinAsync(accountId, request.GetAccessCaller(), request.FunctionContext.CancellationToken);
+        }
+        catch (TargetDeletedException)
+        {
+            // Deleted between the look-up and the join: no longer offered, the same answer as before the join.
+            _logger.LogWarning(DeletedWarning);
+            return new NotFoundResult();
+        }
+
+        // The account with the membership, without deleted targets, as GET v1/access/account answers it.
         var account = await _accessService.GetAccountAsync(accountId);
-        return new OkObjectResult(account);
+        return new OkObjectResult(account is null ? null : await request.WithoutDeletedTargetsAsync(account));
     }
 
     // The exhibition of a request, or null (404 without a body). A deployment without the settings has none, and nothing
-    // is logged: every newcomer of such a deployment asks. With the settings, the project must exist, Exhibition:Owner
-    // must be its Owner, and no other account may be its Administrator or Owner; otherwise the deployment is
-    // misconfigured, or not seeded yet, which a Warning says by the names of the settings.
+    // is logged: every newcomer of such a deployment asks. With the settings, the project must exist, neither it nor its
+    // organization may be deleted (the stamps are read fresh, as for every user), Exhibition:Owner must be its Owner, and
+    // no other account may be its Administrator or Owner; otherwise the deployment is misconfigured, or not seeded yet,
+    // which a Warning says by the names of the settings.
     //
     // Owning is not creating: an Owner makes any existing account an Owner without its consent (POST v1/access/grant).
     // Whoever registers the names before the seed could so add the configured account to a project of their own, and
     // by the owner's role alone that project would be offered while they manage it: they would list every joiner's
     // name and email, and change the description at will. They have to leave the project first. What they wrote before
     // (the description, the content) stays: the access map does not say who created a project.
-    private async Task<Models.Exhibition?> FindExhibitionAsync()
+    private async Task<Models.Exhibition?> FindExhibitionAsync(HttpRequestData request)
     {
         if (!_options.IsConfigured)
         {
@@ -158,6 +170,18 @@ public class ExhibitionHttp
         if (project is null)
         {
             _logger.LogWarning(ProjectMissingWarning);
+            return null;
+        }
+
+        var deletion = await request.GetDeletionStateReader().GetStateAsync(
+            _options.Organization!,
+            _options.Project,
+            allowCached: false,
+            request.FunctionContext.CancellationToken);
+
+        if (deletion.IsDeleted())
+        {
+            _logger.LogWarning(DeletedWarning);
             return null;
         }
 

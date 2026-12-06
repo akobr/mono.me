@@ -1266,7 +1266,7 @@ public partial class AnnotationsHttpTests
 
     private static TestHttpRequestData Request(string method, byte[]? body, Dictionary<string, string>? headers = null)
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var context = new TestFunctionContext(services);
         var request = new TestHttpRequestData(context, headers ?? (body is null ? null : FunctionTestDoubles.JsonContentType()), method, bodyBytes: body);
         ((TestInvocationFeatures)context.Features).Set<IHttpRequestDataFeature>(new TestHttpRequestFeature(request));

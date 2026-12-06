@@ -266,7 +266,7 @@ public class AccessPointHttpTests
     // A user's request; a body goes as JSON, with its content type.
     private static TestHttpRequestData UserRequest(string? body = null, string method = "POST")
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var headers = body is null ? null : FunctionTestDoubles.JsonContentType();
         var (context, request) = FunctionTestDoubles.CreateRequest(services, headers, method, body);
         context.Items[FunctionContextItemKeys.CachedClaims] = new List<Claim>
@@ -280,7 +280,7 @@ public class AccessPointHttpTests
     // A machine's request, with the scopes of a machine and no User.Impersonation.
     private static TestHttpRequestData MachineRequest(string? body = null, string method = "GET")
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var headers = body is null ? null : FunctionTestDoubles.JsonContentType();
         var (context, request) = FunctionTestDoubles.CreateRequest(services, headers, method, body);
         context.Items[FunctionContextItemKeys.CachedClaims] = new List<Claim>

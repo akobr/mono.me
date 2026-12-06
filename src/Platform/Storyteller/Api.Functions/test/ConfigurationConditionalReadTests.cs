@@ -554,7 +554,7 @@ public class ConfigurationConditionalReadTests
     {
         var executor = new BindingExecutor();
         var (http, configurations) = Create(() => Stored(), Resolve("db-1"));
-        using var provider = new ServiceCollection()
+        using var provider = new ServiceCollection().WithNoDeletions()
             .AddSingleton<IBindingCatalog>(executor)
             .AddConditionalReads(new ConfigurationBuilder().Build())
             .BuildServiceProvider();
@@ -865,7 +865,7 @@ public class ConfigurationConditionalReadTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { [$"ConditionalReads:{setting}"] = value })
             .Build();
-        using var services = new ServiceCollection().AddConditionalReads(configuration).BuildServiceProvider();
+        using var services = new ServiceCollection().WithNoDeletions().AddConditionalReads(configuration).BuildServiceProvider();
 
         var exception = Should.Throw<OptionsValidationException>(() => services.GetRequiredService<IOptions<ConditionalReadOptions>>().Value);
 
@@ -877,7 +877,7 @@ public class ConfigurationConditionalReadTests
     {
         var executor = new BindingExecutor();
         executor.RegisterSource("vault", new PlainSource());
-        using var services = new ServiceCollection()
+        using var services = new ServiceCollection().WithNoDeletions()
             .AddSingleton<IBindingCatalog>(executor)
             .AddConditionalReads(new ConfigurationBuilder().Build())
             .BuildServiceProvider();
@@ -899,7 +899,7 @@ public class ConfigurationConditionalReadTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ConditionalReads:EntityTagKey"] = key })
             .Build();
-        using var services = new ServiceCollection().AddConditionalReads(configuration).BuildServiceProvider();
+        using var services = new ServiceCollection().WithNoDeletions().AddConditionalReads(configuration).BuildServiceProvider();
 
         var read = () => services.GetRequiredService<IOptions<ConditionalReadOptions>>().Value;
 
@@ -1026,7 +1026,7 @@ public class ConfigurationConditionalReadTests
     // The services of one process with its manifests.
     internal static ServiceProvider Manifests()
     {
-        return new ServiceCollection().AddConditionalReads(new ConfigurationBuilder().Build()).BuildServiceProvider();
+        return new ServiceCollection().WithNoDeletions().AddConditionalReads(new ConfigurationBuilder().Build()).BuildServiceProvider();
     }
 
     internal static DependencyManifest Manifest(params string[] markers)
@@ -1055,7 +1055,7 @@ public class ConfigurationConditionalReadTests
     internal static async Task<string> ResolvedTagAsync(ConfigurationHttp http, string? entityTagKey)
     {
         var request = Machine(mtls: true);
-        var services = new ServiceCollection();
+        var services = new ServiceCollection().WithNoDeletions();
 
         if (entityTagKey is not null)
         {

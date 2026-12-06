@@ -83,6 +83,7 @@ public partial class ConfigurationHttp
         [FromQuery] string? continuationToken = null)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!string.IsNullOrWhiteSpace(annotationType)
             && !AnnotationTypeValidation.TryValidate(annotationType.Trim(), _logger, out var badRequestResult))
@@ -121,6 +122,7 @@ public partial class ConfigurationHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryParseAnnotationKey(key, out var annotationKey, out var badRequestResult))
         {
@@ -179,6 +181,7 @@ public partial class ConfigurationHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryParseAnnotationKey(key, out var annotationKey, out var badRequestResult))
         {
@@ -285,6 +288,7 @@ public partial class ConfigurationHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Contributor, MachineScope.ConfigurationWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryParseAnnotationKey(key, out var annotationKey, out var badRequestResult))
         {
@@ -374,6 +378,7 @@ public partial class ConfigurationHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Contributor, MachineScope.ConfigurationWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryParseAnnotationKey(key, out var annotationKey, out var badRequestResult))
         {
@@ -464,6 +469,7 @@ public partial class ConfigurationHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Contributor, MachineScope.ConfigurationWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryParseAnnotationKey(key, out var annotationKey, out var badRequestResult))
         {
@@ -508,6 +514,7 @@ public partial class ConfigurationHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryParseAnnotationKey(key, out var annotationKey, out var badRequestResult))
         {
@@ -548,6 +555,7 @@ public partial class ConfigurationHttp
         uint version)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryParseAnnotationKey(key, out var annotationKey, out var badRequestResult))
         {
@@ -592,6 +600,7 @@ public partial class ConfigurationHttp
         uint version)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Contributor, MachineScope.ConfigurationWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryParseAnnotationKey(key, out var annotationKey, out var badRequestResult))
         {
@@ -642,6 +651,7 @@ public partial class ConfigurationHttp
         uint version)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryParseAnnotationKey(key, out var annotationKey, out var badRequestResult))
         {
@@ -683,6 +693,7 @@ public partial class ConfigurationHttp
         uint versionFrom)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryParseAnnotationKey(key, out var annotationKey, out var badRequestResult))
         {
@@ -722,6 +733,10 @@ public partial class ConfigurationHttp
         string viewTo)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Reader, MachineScope.ConfigurationRead);
+
+        // both views of the diff: a deleted one answers 404 ViewDeleted, whichever side it is on
+        await request.EnsureViewActiveAsync(organization, project, view);
+        await request.EnsureViewActiveAsync(organization, project, viewTo);
 
         if (!TryParseAnnotationKey(key, out var annotationKey, out var badRequestResult))
         {

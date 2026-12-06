@@ -114,6 +114,10 @@ internal sealed class TenantWorld
 
         var services = FunctionTestDoubles.CreateServiceCollection(new ProviderTokens());
         services.AddLogging();
+
+        // The deletion stamps the access checks read: nothing is deleted, unless a test of deleted targets says otherwise in
+        // its own async flow (DeletedTargets.Current).
+        services.AddSingleton(DeletedTargets.Ambient);
         services.AddFederatedMachineAccess(configuration);
         services.AddSingleton(TenantAccess.Create());
         services.AddSingleton(Options.Create(new TokenExchangeOptions
