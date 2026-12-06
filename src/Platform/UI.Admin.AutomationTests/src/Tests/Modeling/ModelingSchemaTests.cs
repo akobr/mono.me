@@ -373,15 +373,16 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Expect(schema.NoHistory).ToBeVisibleAsync();
     }
 
-    // MOD-SCH-07: Schema versions show the history and a comparison, and a typed delete ends them.
+    // MOD-SCH-07: Schema versions show the history and a comparison, and a typed delete keeps them restorable.
     // An annotation schema saved twice (maximum 5, then 9) lists v2 as current above v1; v1 shows read-only, and v2
     // compared with v1 differs in one line. The typed delete stays disabled until "delete" is typed and confirms with
-    // Enter; then nothing is left: no history, and no row in "Annotation schemas". The editor of the deleted schema holds
-    // the unchanged starter document, so leaving it asks nothing (LeaveDeletedSchemaAsync).
+    // Enter. The deleted schema keeps its versions (424-221): its history says "The schema is deleted" and lists v2 above
+    // v1, neither current, each with Restore; "Annotation schemas" has no row for it. The editor of the deleted schema
+    // holds the unchanged starter document, so leaving it asks nothing (LeaveDeletedSchemaAsync).
     [Test]
     [TestCase(105)]
     [UserRole(Role.Editor)]
-    public async Task Schemas_VersionsAndDelete_ShowHistoryThenNone()
+    public async Task Schemas_VersionsAndDelete_KeepHistoryToRestore()
     {
         var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
         var annotations = new AnnotationsPage(App, Routes);
@@ -448,7 +449,15 @@ public sealed partial class ModelingSchemaTests : PlatformTest
 
         await Step(7, "Click the tab \"Versions\"");
         await schema.VersionsTab.ClickAsync();
-        await Expect(schema.NoHistory).ToBeVisibleAsync();
+        await versions.WaitForTimelineAsync();
+        await Expect(versions.DeletedAlert("schema")).ToBeVisibleAsync();
+        await Expect(versions.DeletedAlertDescription("schema")).ToHaveTextAsync("Restore one of its versions to bring it back.");
+        await Expect(versions.Rows).ToHaveCountAsync(2);
+        await Expect(versions.Rows.Nth(0)).ToContainTextAsync("v2");
+        await Expect(versions.Rows.Nth(1)).ToContainTextAsync("v1");
+        await Expect(versions.CurrentBadge(2)).ToHaveCountAsync(0);
+        await Expect(versions.RestoreButton(2)).ToBeVisibleAsync();
+        await Expect(versions.RestoreButton(1)).ToBeVisibleAsync();
 
         await Step(8, "Close the detail");
         await LeaveDeletedSchemaAsync(schema);
