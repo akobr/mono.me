@@ -30,6 +30,9 @@ internal sealed class TenantWorld
     public const string Project = "app";
     public const string View = "default";
 
+    // A legacy dotted project of A (424-241): its key acme.app.x is also what the route acme.app/x names.
+    public const string LegacyProject = "app.x";
+
     // Account ids in the form of Entra ID ({tid}:{oid}), the default provider.
     public const string UserA = "8a7b6c5d-4e3f-4a1b-8c9d-0e1f2a3b4c5d:3f2c6a8e-6c1d-4a59-9a47-0a2f4f4c1b2a";
     public const string UserB = "8a7b6c5d-4e3f-4a1b-8c9d-0e1f2a3b4c5d:3f2c6a8e-6c1d-4a59-9a47-0a2f4f4c1b2b";

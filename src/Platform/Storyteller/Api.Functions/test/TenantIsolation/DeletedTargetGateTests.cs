@@ -41,6 +41,16 @@ public partial class DeletedTargetGateTests
 
     private static readonly TenantTarget OrganizationA = new("organization A", TenantWorld.OrganizationA, TenantWorld.Project, TenantWorld.OrganizationA);
 
+    // A's legacy dotted project (424-241) as its route names it, and through a dotted organization (acme.app/x): both name
+    // its key acme.app.x, which A's user owns, and both are served from its access point.
+    private static readonly TenantTarget Legacy = new("A's legacy dotted project", TenantWorld.OrganizationA, TenantWorld.LegacyProject, $"{TenantWorld.OrganizationA}.{TenantWorld.LegacyProject}");
+
+    private static readonly TenantTarget LegacyThroughADottedOrganization = new(
+        "A's legacy dotted project through a dotted organization",
+        $"{TenantWorld.OrganizationA}.{TenantWorld.Project}",
+        TenantWorld.LegacyProject[(TenantWorld.Project.Length + 1)..],
+        Legacy.Key);
+
     // The functions the gate does not answer for at all, and why.
     private static readonly IReadOnlyDictionary<string, string> NotGated = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -112,6 +122,9 @@ public partial class DeletedTargetGateTests
             return data;
         }
     }
+
+    public static TheoryData<string, TenantCaller> GatedFunctionsOfARoute =>
+        Matrix(GatedRoutes().Where(route => route.Address == TenantAddress.Route));
 
     public static TheoryData<string, TenantCaller> FunctionsWithoutAView =>
         Matrix(GatedRoutes().Where(route => route.Address == TenantAddress.Route && ViewInputs(route.Function).Count == 0));
@@ -195,6 +208,54 @@ public partial class DeletedTargetGateTests
         var outcome = await InvokeAsync(world, deletions, route, caller, A, routeValues, queryValues);
 
         GateProblem(route, caller, outcome, ErrorCodes.ViewDeleted).ShouldBeNull($"{caller} on {function} with the deleted view as {input}: {outcome}");
+        ShouldReadFreshForUsersOnly(deletions, caller);
+    }
+
+    // A deleted legacy dotted project, or its deleted organization, through its own route and through a dotted organization
+    // (acme.app/x): the role check matches the key acme.app.x, so the gate reads that project's stamps (app.x of acme), never
+    // a missing organization acme.app; a machine of A, read in the project app, is refused by the project its route names.
+    [Theory]
+    [MemberData(nameof(GatedFunctionsOfARoute))]
+    public async Task DeletedLegacyDottedProject_ThroughItsDottedRoutes_IsNotFoundForUsersAndUnauthorizedForMachines(string function, TenantCaller caller)
+    {
+        var route = TenantRoutes.Get(function);
+        var failures = new List<string>();
+
+        foreach (var (deletions, errorCode) in new[]
+        {
+            (new DeletedTargets().Project(TenantWorld.OrganizationA, TenantWorld.LegacyProject), ErrorCodes.ProjectDeleted),
+            (new DeletedTargets().Organization(TenantWorld.OrganizationA), ErrorCodes.OrganizationDeleted),
+        })
+        {
+            failures.AddRange((await RunAsync(deletions, route, caller, [Legacy, LegacyThroughADottedOrganization], errorCode)).Select(failure => $"{errorCode}: {failure}"));
+            ShouldReadFreshForUsersOnly(deletions, caller);
+        }
+
+        failures.ShouldBeEmpty($"{caller} on {function} of a deleted legacy dotted project");
+    }
+
+    // A deleted view of a legacy dotted project, in every view the function names, through both of its routes.
+    [Theory]
+    [MemberData(nameof(ViewInputsOfFunctions))]
+    public async Task DeletedViewOfALegacyDottedProject_ThroughItsDottedRoutes_IsNotFound(string function, string input, TenantCaller caller)
+    {
+        var route = TenantRoutes.Get(function);
+        var deletions = new DeletedTargets().View(TenantWorld.OrganizationA, TenantWorld.LegacyProject, DeletedView);
+        var world = await TenantWorld.GetAsync();
+        var (routeValues, queryValues) = ViewValues(input);
+        var failures = new List<string>();
+
+        foreach (var target in new[] { Legacy, LegacyThroughADottedOrganization })
+        {
+            var outcome = await InvokeAsync(world, deletions, route, caller, target, routeValues, queryValues);
+
+            if (GateProblem(route, caller, outcome, ErrorCodes.ViewDeleted) is { } problem)
+            {
+                failures.Add($"{target}: {outcome} ({problem})");
+            }
+        }
+
+        failures.ShouldBeEmpty($"{caller} on {function} with the deleted view of a legacy dotted project as {input}");
         ShouldReadFreshForUsersOnly(deletions, caller);
     }
 
@@ -293,9 +354,11 @@ public partial class DeletedTargetGateTests
         var account = outcome.Answer.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<Account>();
         account.Id.ShouldBe(TenantWorld.UserA);
         account.AccessMap.ShouldBe(
-            organization ? new Dictionary<string, AccountRole>() : new Dictionary<string, AccountRole> { [TenantWorld.OrganizationA] = AccountRole.Owner },
+            organization
+                ? new Dictionary<string, AccountRole>()
+                : new Dictionary<string, AccountRole> { [TenantWorld.OrganizationA] = AccountRole.Owner, [Legacy.Key] = AccountRole.Owner },
             ignoreOrder: true);
-        deletions.KeyReads.ShouldBe([TenantWorld.OrganizationA, A.Key], ignoreOrder: true);
+        deletions.KeyReads.ShouldBe([TenantWorld.OrganizationA, A.Key, Legacy.Key], ignoreOrder: true);
     }
 
     [Fact]
@@ -308,7 +371,7 @@ public partial class DeletedTargetGateTests
         var outcome = await InvokeAsync(world, deletions, route, TenantCaller.User, A);
 
         outcome.Answer.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<Account>().AccessMap.ShouldBe(
-            new Dictionary<string, AccountRole> { [TenantWorld.OrganizationA] = AccountRole.Owner, [A.Key] = AccountRole.Owner },
+            new Dictionary<string, AccountRole> { [TenantWorld.OrganizationA] = AccountRole.Owner, [A.Key] = AccountRole.Owner, [Legacy.Key] = AccountRole.Owner },
             ignoreOrder: true);
     }
 

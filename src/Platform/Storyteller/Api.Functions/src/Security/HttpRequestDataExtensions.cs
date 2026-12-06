@@ -327,31 +327,34 @@ public static class HttpRequestDataExtensions
 
     // A route for users only, on an access point (an organization, or organization.project): EnsureUser, then the role
     // (403), which Debug builds (DEV_AUTH) skip, then the deleted-target gate (404 OrganizationDeleted or ProjectDeleted).
-    // A key splits at its first dot, as the deletion service splits it (a legacy dotted project keeps its dots).
+    // A key splits at its first dot, as the deletion service splits it (a legacy dotted project keeps its dots), so the
+    // gate reads the stamps of the access point the role check matched.
     public static async Task CheckUserAccessToAsync(this HttpRequestData @this, IAccessService accessService, string accessPointKey, AccountRole minimalRole)
     {
-        var segments = accessPointKey.Split('.', 2);
-        await CheckUserAccessAsync(@this, accessService, accessPointKey, segments[0], segments.Length == 2 ? segments[1] : null, minimalRole);
+        var (organization, project) = SplitAccessPointKey(accessPointKey);
+        await CheckUserAccessAsync(@this, accessService, accessPointKey, organization, project, minimalRole);
     }
 
     // The organization alone: its role, then its own stamp.
-    public static async Task CheckUserAccessToOrganizationAsync(
+    public static Task CheckUserAccessToOrganizationAsync(
         this HttpRequestData @this,
         IAccessService accessService,
         string organization,
         AccountRole minimalRole)
     {
-        await CheckUserAccessAsync(@this, accessService, organization, organization, project: null, minimalRole);
+        return CheckUserAccessToAsync(@this, accessService, organization, minimalRole);
     }
 
-    public static async Task CheckUserAccessToProjectAsync(
+    // A route's organization and project, as their key: a dotted route value ("acme.app" with "x") names the access point
+    // "acme.app.x", so its gate reads the project "app.x" of "acme", never a missing organization "acme.app".
+    public static Task CheckUserAccessToProjectAsync(
         this HttpRequestData @this,
         IAccessService accessService,
         string organization,
         string project,
         AccountRole minimalRole)
     {
-        await CheckUserAccessAsync(@this, accessService, $"{organization}.{project}", organization, project, minimalRole);
+        return CheckUserAccessToAsync(@this, accessService, $"{organization}.{project}", minimalRole);
     }
 
     // The gate of a view, for every view a handler names (the {view} of its route, the {viewTo} of a diff, the view of a
@@ -359,10 +362,14 @@ public static class HttpRequestDataExtensions
     // deletion in Details, to machines too but without who deleted it (a deleted view does not refuse the project's
     // machines, spec 424-390 D14). It uses the state the access check read; without one (no check ran for this project) it
     // reads it, and then a deleted organization or project answers as the access check would (404 for users, 401 for
-    // machines). The lifecycle routes of a view never call it: a deleted view is what they are about.
+    // machines). The lifecycle routes of a view never call it: a deleted view is what they are about. The project is the
+    // one the access check gated: the route's key split at its first dot.
     public static async Task EnsureViewActiveAsync(this HttpRequestData @this, string organization, string project, string view)
     {
         var isMachine = @this.IsApplicationIdentity();
+        var segments = $"{organization}.{project}".Split('.', 2);
+        organization = segments[0];
+        project = segments[1];
         var state = TryGetCheckedDeletionState(@this, organization, project)
             ?? await ReadDeletionStateAsync(@this, organization, project, isMachine);
 
@@ -644,10 +651,10 @@ public static class HttpRequestDataExtensions
 
     // Machines: the machine document of the project (401 without it; a federated machine also gets its project and
     // kind checked), the credential policy (401), the deleted-target gate (401: the machines of a deleted organization or
-    // project are refused as if they were gone, whatever their scopes), what the operation reaches against the annotation
-    // restriction of the machine (403 AnnotationRestricted), and then the scopes of the operation (403 AccessDenied).
-    // Machines have no role and are checked in every build, Debug (DEV_AUTH) too. Users: the checks of
-    // CheckUserAccessAsync.
+    // project are refused as if they were gone, whatever their scopes; of the project the machine was read in and of the
+    // one the route names), what the operation reaches against the annotation restriction of the machine (403
+    // AnnotationRestricted), and then the scopes of the operation (403 AccessDenied). Machines have no role and are
+    // checked in every build, Debug (DEV_AUTH) too. Users: the checks of CheckUserAccessToAsync.
     private static async Task<MachineAnnotationRestriction> CheckAccessAsync(
         HttpRequestData request,
         IAccessService accessService,
@@ -684,6 +691,15 @@ public static class HttpRequestDataExtensions
             // minute, as it takes its policies).
             await EnsureTargetActiveAsync(request, segments[0], segments[1], isMachine: true);
 
+            // A dotted route value (a legacy dotted project, 424-241) is served as routed, from the access point of the key
+            // split at its first dot, so that target is gated too. Last, so the views of the request reuse its state.
+            var (routeOrganization, routeProject) = SplitAccessPointKey(accessPointKey);
+
+            if (!string.Equals(routeProject, segments[1], StringComparison.Ordinal))
+            {
+                await EnsureTargetActiveAsync(request, routeOrganization, routeProject, isMachine: true);
+            }
+
             var restriction = MachineAnnotationRestriction.From(machine.AnnotationKey);
             ensureReach(restriction);
 
@@ -699,7 +715,7 @@ public static class HttpRequestDataExtensions
             return restriction;
         }
 
-        await CheckUserAccessAsync(request, accessService, accessPointKey, organization, project, minimalRole);
+        await CheckUserAccessToAsync(request, accessService, accessPointKey, minimalRole);
         return MachineAnnotationRestriction.None;
     }
 
@@ -766,6 +782,14 @@ public static class HttpRequestDataExtensions
         var state = await request.GetDeletionStateReader().GetStateAsync(organization, projectOrNone, allowCached: isMachine, request.FunctionContext.CancellationToken);
         request.FunctionContext.Items[FunctionContextItemKeys.DeletionState] = new CheckedDeletionState(organization, projectOrNone, state);
         return state;
+    }
+
+    // An access point key split at its first dot, as the deletion service and the deletion state reader split it: the
+    // organization and the project (null for an organization). A legacy dotted project keeps its dots.
+    private static (string Organization, string? Project) SplitAccessPointKey(string accessPointKey)
+    {
+        var segments = accessPointKey.Split('.', 2);
+        return (segments[0], segments.Length == 2 ? segments[1] : null);
     }
 
     // The state the access check of this request read for exactly this organization and project, or null.
