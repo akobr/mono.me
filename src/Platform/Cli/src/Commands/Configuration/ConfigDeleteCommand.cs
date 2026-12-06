@@ -1,6 +1,7 @@
 using System.Net;
 using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
+using _42.Platform.Cli.Output;
 using _42.Platform.Storyteller.Sdk;
 using McMaster.Extensions.CommandLineUtils;
 
@@ -33,7 +34,7 @@ public class ConfigDeleteCommand : BaseContextCommand
                 Context.ViewName,
                 AnnotationKey);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             Console.WriteLine($"The configuration for '{AnnotationKey}' has not been found.");
             return ExitCodes.ERROR_WRONG_INPUT;

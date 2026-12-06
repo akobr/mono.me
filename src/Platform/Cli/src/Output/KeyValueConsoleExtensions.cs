@@ -264,6 +264,12 @@ public static class KeyValueConsoleExtensions
             @this.WriteLine(SecretDeliveryConsoleExtensions.RefusedHint);
         }
 
+        // a deleted target, or a refused delete, restore or purge: what helps
+        if (DeletionErrors.HintOf(exception, errorCode) is { } hint)
+        {
+            @this.WriteLine(hint);
+        }
+
         return ExitCodeOf(status);
     }
 

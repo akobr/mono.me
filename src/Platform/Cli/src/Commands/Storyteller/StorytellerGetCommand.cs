@@ -57,7 +57,7 @@ public class StorytellerGetCommand : BaseContextCommand
                 AnnotationKey,
                 includeInactive: true);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             // a deleted annotation reads as missing; say so, with the way back
             Annotation? deleted;

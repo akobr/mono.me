@@ -13,6 +13,7 @@ using _42.Platform.Cli.Commands.KeyValues;
 using _42.Platform.Cli.Commands.MachineAccess;
 using _42.Platform.Cli.Commands.Storyteller;
 using _42.Platform.Cli.Commands.Templates;
+using _42.Platform.Cli.Commands.Views;
 using _42.Platform.Cli.Configuration;
 using _42.Platform.Cli.Output;
 using _42.Platform.Cli.Output.Exceptions;
@@ -24,6 +25,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Moq;
 using Newtonsoft.Json.Linq;
+using Sharprompt;
 using Shouldly;
 using Xunit;
 
@@ -88,6 +90,47 @@ public class ApiRefusalExitCodeTests
             []);
 
         exitCode.ShouldBe(expected);
+    }
+
+    // Program.Main prints what no command caught; the codes of a deleted target and of the lifecycle are 2.
+    [Theory]
+    [InlineData(404, DeletionErrors.OrganizationDeleted)]
+    [InlineData(404, DeletionErrors.ProjectDeleted)]
+    [InlineData(404, DeletionErrors.ViewDeleted)]
+    [InlineData(409, DeletionErrors.DeletionInProgress)]
+    [InlineData(409, DeletionErrors.ExhibitionInUse)]
+    [InlineData(409, DeletionErrors.DefaultViewProtected)]
+    [InlineData(409, DeletionErrors.TargetNotDeleted)]
+    [InlineData(400, DeletionErrors.ConfirmationRequired)]
+    public async Task RunAsync_OfADeletionRefusal_IsAWrongInput(int status, string errorCode)
+    {
+        (await Program.RunAsync(() => throw AnnotationCommandFixture.Error(status, errorCode, "Refused."), [])).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        (await Program.RunAsync(() => throw KeyValueTestContext.Error((HttpStatusCode)status, "Refused.", errorCode), [])).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+    }
+
+    // 424-390: the refusal of a delete, restore or purge before any question, by the role or the step-up, is 44.
+    [Fact]
+    public async Task PointsDelete_OfAnAdministrator_IsUnauthorizedBeforeAnyQuestion()
+    {
+        _access.Setup(api => api.GetAccessPointDeletionPreviewAsync("org1.proj1", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(AnnotationCommandFixture.Error(403, "AccessDenied", "Only an Owner of the project or of its organization can delete it."));
+        var command = new AccessPointDeleteCommand(_fixture.Console.Object, _access.Object, new UserSettingsStore(_fileSystem, Path(@"C:\state\sform.settings.json"), new Dictionary<string, string>()), Options.Create(new AccessDefaultOptions()), null, new DeletionPolling())
+        {
+            Key = "org1.proj1",
+        };
+
+        (await Program.RunAsync(command.OnExecuteAsync, [])).ShouldBe(ExitCodes.WARNING_UNAUTHORIZED_ACCESS);
+        _fixture.Console.Mock.Verify(console => console.Input(It.IsAny<InputOptions<string>>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ViewsRestore_WithAStaleSignIn_IsUnauthorized()
+    {
+        _fixture.Api.Setup(api => api.RestoreViewAsync("org1", "proj1", "preview", "preview", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(AnnotationCommandFixture.StepUpRequired());
+        var command = new ViewRestoreCommand(_fixture.Console.Object, _fixture.Context.Object, _fixture.Api.Object) { View = "preview" };
+
+        (await Program.RunAsync(command.OnExecuteAsync, [])).ShouldBe(ExitCodes.WARNING_UNAUTHORIZED_ACCESS);
     }
 
     // 424-264: a step-up that no command caught is a refusal of the caller, 44, like any other 401.

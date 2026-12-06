@@ -49,9 +49,10 @@ internal static class SformApplication
                 return SformEnvironment.FromEnvironment(_ => null, paths);
             }
 
-            if (serviceType == typeof(TransferPolling))
+            // The pollers of the jobs (transfers, deletions) are plain classes too.
+            if (typeof(JobPolling).IsAssignableFrom(serviceType) && !serviceType.IsAbstract)
             {
-                return new TransferPolling();
+                return Activator.CreateInstance(serviceType);
             }
 
             return serviceType.IsInterface || serviceType.IsAbstract

@@ -124,7 +124,7 @@ public class ConfigDiffCommand : BaseContextCommand
 
             Console.WriteDiffResult(diff);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             Console.WriteLine($"The configuration for '{AnnotationKey}' has not been found.");
             return ExitCodes.ERROR_WRONG_INPUT;

@@ -15,7 +15,7 @@ namespace _42.Platform.Cli.Automation.Data;
 //   - a key-value key: dot-separated segments of letters, digits and '_' that do not start with a digit, at most 128, no
 //     '-', so "cli_<runId>.<word>_<hex4>"; such a key is also a path of a binding (@cli_….word_1f2e).
 // With the test's placeholders, each generator names what it returns automatically, <kind-n> in the order of the calls
-// (PlaceholderMap.Next): prj, view, mach, the type code of a key (rst, unt, …), part (also the parts of a key), kv,
+// (PlaceholderMap.Next): prj, org, view, mach, the type code of a key (rst, unt, …), part (also the parts of a key), kv,
 // label, value and prefix. So the output model shows <rst-1> where the run printed the key, the same in every run of the
 // test's code. Naming draws nothing from the seed. A secret value is never named: it goes to AddSecret.
 public sealed class CliData
@@ -79,6 +79,12 @@ public sealed class CliData
     public string ProjectName()
     {
         return Named("prj", Slug("prj"));
+    }
+
+    // The name of a disposable organization (CliTest.CreateDisposableOrganizationAsync), "cli-<runId>-org-…".
+    public string OrganizationName()
+    {
+        return Named("org", Slug("org"));
     }
 
     public string ViewName()

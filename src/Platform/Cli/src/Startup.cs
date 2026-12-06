@@ -87,6 +87,7 @@ namespace _42.Platform.Cli
             services.AddSingleton<IBrowserLauncher, BrowserLauncher>();
             services.AddSingleton<IQrCodeWriter, QrCodeWriter>();
             services.AddSingleton<TransferPolling>();
+            services.AddSingleton<DeletionPolling>();
             ConfigurePlatformConfiguration(services);
 
             // McMaster's constructor injection ignores the default value of an optional parameter: every parameter of a

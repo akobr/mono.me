@@ -182,6 +182,11 @@ public abstract partial class CliTest
             return $"Terminal: {terminal}";
         }
 
+        if (categories.Contains(CliCategories.Maintenance) && !session.Settings.Bind<MaintenanceSettings>(MaintenanceSettings.Section).Purge)
+        {
+            return "Maintenance: nothing is deleted unless a run asks for it with --test-parameter Maintenance:Purge=true (or UITESTS_Maintenance__Purge=true).";
+        }
+
         var target = session.Settings.Bind<CliTarget>(PlatformTargetSettings.Section);
         foreach (var category in categories.Where(category => category.StartsWith(CliCategories.RequiresPrefix, StringComparison.Ordinal)))
         {

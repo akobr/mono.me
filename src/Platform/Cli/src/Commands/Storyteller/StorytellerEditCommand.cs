@@ -304,7 +304,7 @@ public class StorytellerEditCommand : BaseContextCommand
             var read = await _annotationsApi.GetAnnotationVersionedAsync(Context.OrganizationName, Context.ProjectName, Context.ViewName, key, includeInactive: true);
             return (read.Result, read.ETag);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             return (null, null);
         }

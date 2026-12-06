@@ -31,7 +31,8 @@ public sealed class OrganizationSteps
     }
 
     // A new project in Target:Organization for a test that changes project-wide state. The leased user must be an Owner
-    // of the organization. The project stays there (the data rules).
+    // of the organization. The step leaves it there: the test, or the maintenance purge,
+    // removes it (the data rules).
     //   - name: the bare name of the project, from the suite's generator, whose prefix its purge knows.
     //   - Without an Owner it throws an InvalidOperationException, and nothing is created. An exception of the surface
     //     passes through unchanged, because its message says what the surface showed.

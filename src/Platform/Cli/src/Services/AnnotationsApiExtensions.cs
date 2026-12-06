@@ -1,5 +1,6 @@
 using System.Net;
 using System.Threading.Tasks;
+using _42.Platform.Cli.Output;
 using _42.Platform.Storyteller.Sdk;
 
 namespace _42.Platform.Cli.Services;
@@ -21,7 +22,7 @@ public static class AnnotationsApiExtensions
         {
             return await @this.GetAnnotationAsync(organization, project, view, annotationKey, includeInactive: true);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             return null;
         }
@@ -42,7 +43,7 @@ public static class AnnotationsApiExtensions
         {
             return await @this.GetDeletedAnnotationAsync(organization, project, view, annotationKey);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             return null;
         }
