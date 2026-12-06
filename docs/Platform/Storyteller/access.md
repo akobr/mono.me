@@ -31,7 +31,7 @@ Every machine of the project lists the views, also one restricted to an annotati
 
 A `View` has `Name`, `Description`, `Created` (the [audit stamp](audit-stamps.md) of its registration, null for a view that is not registered), `IsDefault`, and `IsRegistered`. `default` is always listed, also when it is not registered. Registrations live in the organization container, partition `{project}.meta`, id `view.{name}`.
 
-`?discover=true` also lists every view that holds documents of the project (annotations, configurations, templates, schemas, and their history) with `IsRegistered = false`. It is a cross-partition `SELECT DISTINCT VALUE c.ViewName` over the organization's partitions of the shared container `organizations` (filtered by `c.Organization`, with the organization as the key prefix), so it is meant for an administrator's occasional check, not for every page load.
+`?discover=true` also lists every view that holds documents of the project (annotations, configurations, templates, schemas, and their history) with `IsRegistered = false`. It is a cross-partition `SELECT DISTINCT VALUE c.ViewName` over the organization's partitions of the shared container `organizations` (filtered by `c.Organization`, with the organization as the key prefix), so it is meant for an administrator's occasional check, not for every page load. The partitions of a legacy project whose name starts with the project's name and a dot (`web.v2` next to `web`) start with the same prefix and are left out, as a deletion of the project leaves them out.
 
 ## Projects
 

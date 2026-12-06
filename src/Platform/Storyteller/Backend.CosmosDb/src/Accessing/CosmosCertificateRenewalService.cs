@@ -46,13 +46,18 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
         var repository = _repositoryProvider.GetOrganizationContainer(organization);
         var partitionKey = repository.Key($"{project}.access");
 
-        // A machine of a deleted project, or of a project of a deleted organization, gets no new certificate: refused as a
-        // missing machine, as every other refusal of a machine, so it learns nothing of the deletion. The state may come
-        // from the instance's copy of up to a minute, as the machines' other checks.
+        // A machine of a deleted project, or of a project of a deleted organization, gets no new certificate: refused as an
+        // unauthorized machine (401 without a body), as the gate refuses the machines of deleted targets (spec 2026-12-06,
+        // sections 6 and 14), so it learns nothing of the deletion and keeps its identity for a restore. The state may
+        // come from the instance's copy of up to a minute, as the machines' other checks.
         if ((await _deletionState.GetStateAsync(organization, project, allowCached: true)).IsDeleted())
         {
             _logger.LogInformation("Certificate renewal of the machine {MachineAccessId} of a deleted target {Organization}.{Project} refused", machineAccessId, organization, project);
-            return NotFound(machineAccessId);
+            return new CertificateRenewalResult
+            {
+                Outcome = CertificateRenewalOutcome.Refused,
+                Message = $"Machine access '{machineAccessId}' was refused.",
+            };
         }
 
         var entity = await repository.Container.TryReadItemAsync(

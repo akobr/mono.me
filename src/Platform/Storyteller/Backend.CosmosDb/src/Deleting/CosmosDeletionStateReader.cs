@@ -41,6 +41,14 @@ public sealed class CosmosDeletionStateReader : IDeletionStateReader
         ArgumentException.ThrowIfNullOrWhiteSpace(organization);
 
         project = string.IsNullOrWhiteSpace(project) ? null : project;
+
+        // An organization's name never holds a dot. A dotted one (from a route) would read another target's points ("a.b"
+        // with "c" is "a" with "b.c") and share its cache key, so it is a missing organization, and nothing is cached.
+        if (IsDotted(organization))
+        {
+            return ToState(null, null, isProjectRead: project is not null);
+        }
+
         var cacheKey = GetCacheKey(organization, project);
 
         if (allowCached && _cache.TryGetValue(cacheKey, out DeletionState? cached) && cached is not null)
@@ -71,6 +79,13 @@ public sealed class CosmosDeletionStateReader : IDeletionStateReader
         CancellationToken cancellationToken)
     {
         var projectKey = string.IsNullOrWhiteSpace(project) ? null : $"{organization}.{project}";
+
+        // a dotted organization is missing (see GetStateAsync), never the points of another target
+        if (IsDotted(organization))
+        {
+            return ToState(null, null, isProjectRead: projectKey is not null);
+        }
+
         var points = await AccessPointDocuments.ReadManyAsync(
             core,
             projectKey is null ? [organization] : [organization, projectKey],
@@ -142,5 +157,10 @@ public sealed class CosmosDeletionStateReader : IDeletionStateReader
     {
         var separator = key.IndexOf('.', StringComparison.Ordinal);
         return separator < 0 ? key : key[..separator];
+    }
+
+    private static bool IsDotted(string organization)
+    {
+        return organization.Contains('.', StringComparison.Ordinal);
     }
 }

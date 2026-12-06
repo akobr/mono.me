@@ -38,7 +38,7 @@ public class CosmosViewService : IViewService
 
         if (discover)
         {
-            foreach (var name in await DiscoverAsync(repository, project))
+            foreach (var name in await DiscoverAsync(repository, organization, project))
             {
                 views.TryAdd(name, new View { Name = name });
             }
@@ -208,12 +208,22 @@ public class CosmosViewService : IViewService
 
     // Every view that holds any document of the project: annotations, configurations, templates, schemas and their history.
     // An organization-wide query over every partition of the organization (its key prefix, isolated by the predicate
-    // on Organization); meant for administrators, not for every page load.
-    private static async Task<List<string>> DiscoverAsync(OrganizationContainer repository, string project)
+    // on Organization); meant for administrators, not for every page load. The partitions of a legacy sibling project
+    // ("web.v2" of "web") start with the prefix too and are left out, as the deletion's lookup and purge leave them out.
+    private async Task<List<string>> DiscoverAsync(OrganizationContainer repository, string organization, string project)
     {
-        var query = repository.WithOrganization(new QueryDefinition(
+        var siblings = await DottedSiblings.ListAsync(
+            _repositoryProvider.GetCore().Container,
+            organization,
+            project,
+            _serializerOptions,
+            pacer: null,
+            CancellationToken.None);
+        var query = repository.WithOrganization(DottedSiblings.Apply(
+            new QueryDefinition(
                 $"SELECT DISTINCT VALUE c.ViewName FROM c WHERE c.Organization = {OrganizationContainer.OrganizationParameter} "
-                + "AND STARTSWITH(c.PartitionKey, @prefix) AND IS_DEFINED(c.ViewName)")
+                + $"AND STARTSWITH(c.PartitionKey, @prefix) AND IS_DEFINED(c.ViewName){DottedSiblings.Conditions(siblings.Count)}"),
+            siblings)
             .WithParameter("@prefix", $"{project}."));
         using var iterator = repository.Container.GetItemQueryIterator<string>(query, requestOptions: repository.QueryOptions());
         var names = new List<string>();

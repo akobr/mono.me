@@ -115,4 +115,32 @@ public class DeletedNameTests(Startup startup)
         refusal.Message.Should().Contain("not free yet");
         await restore.Should().ThrowAsync<NotFoundException>("a purged target is gone");
     }
+
+    [Fact]
+    public async Task ADottedOrganizationName_IsInvalid_EvenWhenItNamesTheStubOfAPurgedProject()
+    {
+        // the name of a project's stub ("acme.web") is no organization: a stranger gets 400 InvalidName, as for any
+        // dotted name, and never the stub's 409, which would tell that the project was purged just now
+        var (ownerId, _, projectKey) = await CreateOrganizationAsync();
+        await CreateService().DeleteAccessPointAsync(projectKey, AccessCaller.Account(ownerId), TestContext.Current.CancellationToken);
+        var point = await ReadPointAsync(projectKey);
+        await ReplacePointAsync(new AccessPointEntity
+        {
+            Key = projectKey,
+            AccessMap = new(),
+            Deletion = point.Deletion! with { PurgedAt = Clock.Now },
+            CreatedAt = point.CreatedAt,
+            Instance = point.Instance,
+            TimeToLiveInSeconds = 3600,
+        });
+        var strangerId = await CreateBareAccountAsync();
+
+        var create = () => Access.CreateAccessPointAsync(
+            new AccessPointCreate { Organization = projectKey, Project = "mine", OwnerId = strangerId },
+            AccessCaller.Account(strangerId));
+
+        var refusal = (await create.Should().ThrowAsync<InvalidInputException>()).Which;
+        refusal.ErrorCode.Should().Be(ErrorCodes.InvalidName);
+        refusal.Message.Should().Contain("organization name").And.NotContain("not free yet");
+    }
 }

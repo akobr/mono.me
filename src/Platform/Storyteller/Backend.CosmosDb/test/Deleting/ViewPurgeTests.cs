@@ -76,8 +76,8 @@ public class ViewPurgeTests(Startup startup)
         record.Target.Id.Should().Be(Staging);
         record.Detail.Should().Be("purged after the restore window");
 
-        // (discovery would still find the name in the legacy sibling's partitions, which start with "web." too)
-        (await Views.GetViewsAsync(organization, "web", discover: false)).Select(view => view.Name).Should().NotContain(Staging);
+        // discovery leaves out the legacy sibling's partitions, which start with "web." too and still hold the name
+        (await Views.GetViewsAsync(organization, "web", discover: true)).Select(view => view.Name).Should().NotContain(Staging);
         await Views.CreateViewAsync(organization, "web", new ViewCreate { Name = Staging }, AuditActor.Account(ownerId));
     }
 }

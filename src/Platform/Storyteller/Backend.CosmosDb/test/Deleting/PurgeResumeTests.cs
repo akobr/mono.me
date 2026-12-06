@@ -173,6 +173,47 @@ public class PurgeResumeTests(Startup startup)
         Time.Waits.Sum(wait => wait.TotalSeconds).Should().BeGreaterThanOrEqualTo(3 + (2 * 0.2));
     }
 
+    // Every account the purge changes is a batch of its own, and the pacer waits for it before the next one (spec section
+    // 7): a page of many members never spends over the budget in a burst. The classic emulator charges as the service.
+    [Fact]
+    [Trait(CosmosTestEmulator.TraitName, CosmosTestEmulator.ClassicTrait)]
+    public async Task Pacer_WaitsAfterEveryAccountItChanges_NotOncePerPage()
+    {
+        Assert.SkipUnless(Context.Emulator.IsLikeTheService, CosmosTestEmulator.SkipReasonOnVNext);
+
+        var (ownerId, _, projectKey) = await CreateOrganizationAsync();
+        var accounts = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal) { ownerId };
+
+        for (var index = 0; index < 4; index++)
+        {
+            var memberId = await CreateBareAccountAsync();
+            await GrantAsync(ownerId, memberId, projectKey, AccountRole.Reader);
+            accounts.Add(memberId);
+        }
+
+        var deletion = await CreateDeletions().DeleteAccessPointAsync(projectKey, AccessCaller.Account(ownerId), Cancellation);
+        PassTheWindow();
+        var storage = new InterceptedRepositoryProvider(Repositories);
+        var waitsBeforeChanges = new System.Collections.Concurrent.ConcurrentQueue<int>();
+        storage.CoreInterceptor.BeforeBatch = batch =>
+        {
+            if (accounts.Any(accountId => batch.Contains(BatchOperationKind.Replace, accountId)))
+            {
+                waitsBeforeChanges.Enqueue(Time.Waits.Count);
+            }
+
+            return Task.FromResult<HttpStatusCode?>(null);
+        };
+
+        (await RunAsync(CreateWorker(storage, budget: 100), [deletion.DeletionId])).Should().Be(1);
+
+        var job = await ReadJobAsync(deletion.DeletionId);
+        job.Status.Should().Be(DeletionStatus.Purged, job.LastError);
+        job.Report.Accounts.Should().Be(5);
+        waitsBeforeChanges.Should().HaveCount(5);
+        waitsBeforeChanges.Should().BeInAscendingOrder().And.OnlyHaveUniqueItems("the pacer waits after each change, before the next one");
+    }
+
     // The request charges of the classic emulator are those of the service: every delete is charged and paced.
     [Fact]
     [Trait(CosmosTestEmulator.TraitName, CosmosTestEmulator.ClassicTrait)]

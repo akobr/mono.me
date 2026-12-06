@@ -10,8 +10,8 @@ using Microsoft.Extensions.Options;
 namespace _42.Platform.Storyteller.Access.Certificates.IntegrationTests;
 
 // The machines of a deleted project (spec 2026-12-06, section 6): no new machine or credential, and no renewed certificate
-// (refused as a missing machine, so the machine learns nothing of the deletion); after the purge (section 7) the machine
-// certificates are gone and a certificate is refused.
+// (refused as an unauthorized machine, so it learns nothing of the deletion and keeps its identity for a restore); after
+// the purge (section 7) the machine certificates are gone and a certificate is refused.
 [Collection(IntegrationTestCollection.Name)]
 public class DeletedTargetMachineTests(CosmosFixture fixture)
 {
@@ -23,7 +23,7 @@ public class DeletedTargetMachineTests(CosmosFixture fixture)
     private IDeletionService Deletions => fixture.Services.GetRequiredService<IDeletionService>();
 
     [Fact]
-    public async Task Renew_OfAMachineOfADeletedProject_IsNotFound_AndIssuesNothing()
+    public async Task Renew_OfAMachineOfADeletedProject_IsRefused_AndIssuesNothing()
     {
         var project = await CreateProjectAsync();
         var (machineId, thumbprint) = await CreateMachineNearExpiryAsync(project);
@@ -31,8 +31,8 @@ public class DeletedTargetMachineTests(CosmosFixture fixture)
 
         var result = await fixture.Services.GetRequiredService<ICertificateRenewalService>().RenewAsync(Organization, project, machineId, thumbprint);
 
-        result.Outcome.ShouldBe(CertificateRenewalOutcome.NotFound);
-        result.Message.ShouldBe($"Machine access '{machineId}' not found.");
+        result.Outcome.ShouldBe(CertificateRenewalOutcome.Refused);
+        result.Message.ShouldBe($"Machine access '{machineId}' was refused.");
         result.Pkcs12.ShouldBeNull();
         var stored = await ReadMachineAsync(project, machineId);
         stored.CertificateThumbprint.ShouldBe(thumbprint, "the machine keeps its certificate until the purge");

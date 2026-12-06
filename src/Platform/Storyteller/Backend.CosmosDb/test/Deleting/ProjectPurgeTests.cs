@@ -35,7 +35,7 @@ public class ProjectPurgeTests(Startup startup)
             new PartitionKey(AccessPointEntity.Partition),
             cancellationToken: Cancellation);
         await SeedAsync(organization, "web.v2.rst.crm", "default.rst.crm", ("ViewName", "default"));
-        await SeedAsync(organization, "web.v2.kv.default", "kv.k1", ("ViewName", "default"));
+        await SeedAsync(organization, "web.v2.kv.default", "kv.k1", ("ViewName", "default"), ("ProjectName", "web.v2"));
 
         // a project of the same name in another organization
         var (otherOwnerId, other, _) = await CreateOrganizationAsync("web");

@@ -138,10 +138,10 @@ public abstract class DeletionWorkerTestsBase(Startup startup)
         await SeedAsync(organization, $"{project}.schema", "default.cfs.t.rst", ("ViewName", "default"));
         await SeedAsync(organization, $"{project}.meta", "seed.staging.core", ("View", Staging), ("Set", "core"));
         await SeedAsync(organization, $"{project}.meta", "seed.default.core", ("View", "default"), ("Set", "core"));
-        await SeedAsync(organization, $"{project}.kv.default", "kv.k1", ("ViewName", "default"));
-        await SeedAsync(organization, $"{project}.kv.default", "kvv.k1.1", ("ViewName", "default"));
-        await SeedAsync(organization, $"{project}.kv.staging", "kv.k1", ("ViewName", Staging));
-        await SeedAsync(organization, $"{project}.kv.staging", "kvv.k1.1", ("ViewName", Staging));
+        await SeedAsync(organization, $"{project}.kv.default", "kv.k1", ("ViewName", "default"), ("ProjectName", project));
+        await SeedAsync(organization, $"{project}.kv.default", "kvv.k1.1", ("ViewName", "default"), ("ProjectName", project));
+        await SeedAsync(organization, $"{project}.kv.staging", "kv.k1", ("ViewName", Staging), ("ProjectName", project));
+        await SeedAsync(organization, $"{project}.kv.staging", "kvv.k1.1", ("ViewName", Staging), ("ProjectName", project));
         await SeedAsync(organization, $"{project}.audit", "kva.1", ("View", "default"));
         await SeedAsync(organization, $"{project}.audit", "kva.2", ("View", Staging));
         await SeedAsync(organization, $"{project}.audit", "kva.3");

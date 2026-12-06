@@ -1043,17 +1043,18 @@ public class CosmosAccessService : IAccessService
                 stream => stream.DeserializeSystemTextJson<AccessPointEntity>(_serializerOptions));
             var organizationAccessPoint = organizationEntity?.ToAccessPoint();
 
+            // Only new names are checked: projects of an organization created before the rules can still be added.
+            // A dotted name is never an organization, even when it matches an existing project or a project's stub: it
+            // is refused before the stub's answer below, which would tell that such a project was purged just now.
+            if (organizationAccessPoint is null || model.Organization.Contains('.'))
+            {
+                NameRules.EnsureOrganizationName(model.Organization);
+            }
+
             // The stub a purge leaves keeps the name until its ttl expires, for everyone (it has no members).
             if (organizationEntity is not null && organizationEntity.IsStub())
             {
                 throw new ConflictException($"The name of the organization '{model.Organization}' is not free yet.", ErrorCodes.AccessPointExists);
-            }
-
-            // Only new names are checked: projects of an organization created before the rules can still be added.
-            // A dotted name is never an organization, even when it matches an existing project.
-            if (organizationAccessPoint is null || model.Organization.Contains('.'))
-            {
-                NameRules.EnsureOrganizationName(model.Organization);
             }
 
             NameRules.EnsureProjectName(model.Project);
