@@ -17,14 +17,19 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests.TenantIsolation;
 
 // One request through the middlewares of Program.cs, in their order (ExceptionHandling, TransportSecurity in Production,
-// MachineAuthentication, BearerAuthentication), to the real handler, which is created with the tenants' access service
-// and a tripwire for every other service. The route values are bound by name, [FromQuery] parameters keep their defaults.
+// RouteName, MachineAuthentication, BearerAuthentication), to the real handler, which is created with the tenants' access
+// service and a tripwire for every other service. The route values are the binding data of the invocation and are bound to
+// the handler by name, [FromQuery] parameters keep their defaults.
 // The role check of users runs as in a Release build (UserRoleChecks.Enforce); the caller of the pipeline turns off the
 // decoding of unsigned bearer tokens of Debug builds.
 internal static partial class TenantPipeline
 {
+    // The second view of the view diff.
+    public const string ViewTo = "other";
+
     private static readonly ExceptionHandlingMiddleware ExceptionHandling = new(NullLogger<ExceptionHandlingMiddleware>.Instance);
     private static readonly TransportSecurityMiddleware TransportSecurity = new(new TestHostEnvironment(Environments.Production));
+    private static readonly RouteNameMiddleware RouteName = new();
     private static readonly MachineAuthenticationMiddleware MachineAuthentication = new(NullLogger<MachineAuthenticationMiddleware>.Instance);
     private static readonly BearerAuthenticationMiddleware BearerAuthentication = new(NullLogger<BearerAuthenticationMiddleware>.Instance);
 
@@ -53,7 +58,8 @@ internal static partial class TenantPipeline
             request.Query[name] = value;
         }
 
-        context.Definition = new ExceptionHandlingMiddlewareTests.HttpFunctionDefinition();
+        context.Definition = new NamedFunctionDefinition(route.Function);
+        context.BindingData = values.ToDictionary(pair => pair.Key, pair => (object?)pair.Value, StringComparer.Ordinal);
         var bindings = (ExceptionHandlingMiddlewareTests.BindingsFeature)ExceptionHandlingMiddlewareTests.BindingsFeature.Create();
         ((TestInvocationFeatures)context.Features).Set(ExceptionHandlingMiddlewareTests.BindingsFeature.FeatureType, bindings);
 
@@ -67,9 +73,10 @@ internal static partial class TenantPipeline
         using (UserRoleChecks.Enforce())
         {
             await ExceptionHandling.Invoke(context, c =>
-                TransportSecurity.Invoke(c, c2 =>
-                    MachineAuthentication.Invoke(c2, c3 =>
-                        BearerAuthentication.Invoke(c3, async _ => result = await CallAsync(function, handler, arguments)))));
+                TransportSecurity.Invoke(c, c1 =>
+                    RouteName.Invoke(c1, c2 =>
+                        MachineAuthentication.Invoke(c2, c3 =>
+                            BearerAuthentication.Invoke(c3, async _ => result = await CallAsync(function, handler, arguments))))));
         }
 
         var answer = bindings.InvocationResult as HttpResponseData ?? result;
@@ -98,7 +105,7 @@ internal static partial class TenantPipeline
                 "thumbprint" => TenantWorld.Thumbprint,
                 "accountId" => TenantWorld.UserB,
                 "descendants" => "usages",
-                "viewTo" => "other",
+                "viewTo" => ViewTo,
                 "version" or "versionFrom" => "1",
                 _ => throw new InvalidOperationException($"No value for the route parameter {name} of {route.Function}."),
             };

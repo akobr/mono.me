@@ -47,6 +47,9 @@ var host = new HostBuilder()
 
         worker.UseMiddleware<ExceptionHandlingMiddleware>();
         worker.UseMiddleware<TransportSecurityMiddleware>();
+
+        // Before any credential or storage is read: the organization, project and view of a route are names (424-241).
+        worker.UseMiddleware<RouteNameMiddleware>();
         worker.UseMiddleware<MachineAuthenticationMiddleware>();
         worker.UseMiddleware<BearerAuthenticationMiddleware>();
 

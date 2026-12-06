@@ -19,7 +19,10 @@ internal sealed class TestFunctionContext : FunctionContext
 
     public override TraceContext TraceContext => throw new NotSupportedException();
 
-    public override BindingContext BindingContext => throw new NotSupportedException();
+    // The binding data of the invocation (the route values of an HTTP trigger); a test without it does not bind.
+    public override BindingContext BindingContext => BindingData is { } data ? new TestBindingContext(data) : throw new NotSupportedException();
+
+    public IReadOnlyDictionary<string, object?>? BindingData { get; set; }
 
     public override RetryContext RetryContext => throw new NotSupportedException();
 
@@ -36,4 +39,9 @@ internal sealed class TestFunctionContext : FunctionContext
     public override CancellationToken CancellationToken => Token;
 
     public CancellationToken Token { get; set; }
+}
+
+internal sealed class TestBindingContext(IReadOnlyDictionary<string, object?> data) : BindingContext
+{
+    public override IReadOnlyDictionary<string, object?> BindingData => data;
 }

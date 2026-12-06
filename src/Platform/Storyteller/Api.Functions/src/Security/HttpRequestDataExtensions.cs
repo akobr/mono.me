@@ -166,6 +166,7 @@ public static class HttpRequestDataExtensions
         string organization,
         string project)
     {
+        RouteNames.EnsureOrganizationAndProject(organization, project);
         var actor = @this.GetAuditActor();
         var correlationId = @this.FunctionContext.InvocationId;
 
@@ -337,6 +338,7 @@ public static class HttpRequestDataExtensions
         string organization,
         AccountRole minimalRole)
     {
+        RouteNames.EnsureOrganization(organization);
         await CheckUserAccessAsync(@this, accessService, organization, minimalRole);
     }
 
@@ -347,13 +349,14 @@ public static class HttpRequestDataExtensions
         string project,
         AccountRole minimalRole)
     {
+        RouteNames.EnsureOrganizationAndProject(organization, project);
         await CheckUserAccessAsync(@this, accessService, $"{organization}.{project}", minimalRole);
     }
 
     // An operation of the whole project (lists, key/values, templates, type-level schemas, transfers). A machine
     // restricted to an annotation is refused. A machine needs every scope, in the order given: the runtime scope
     // first, then the management scope of a management operation. Users need the role, never a scope.
-    public static Task CheckAccessToProjectAsync(
+    public static async Task CheckAccessToProjectAsync(
         this HttpRequestData @this,
         IAccessService accessService,
         string organization,
@@ -362,12 +365,13 @@ public static class HttpRequestDataExtensions
         MachineScope scope,
         params MachineScope[] moreScopes)
     {
-        return CheckAccessAsync(@this, accessService, $"{organization}.{project}", minimalRole, static restriction => restriction.EnsureUnrestricted(), [scope, .. moreScopes], needsAnyScope: false);
+        RouteNames.EnsureOrganizationAndProject(organization, project);
+        await CheckAccessAsync(@this, accessService, $"{organization}.{project}", minimalRole, static restriction => restriction.EnsureUnrestricted(), [scope, .. moreScopes], needsAnyScope: false);
     }
 
     // Project metadata without annotation data (the views, the binding catalog): every machine of the project reads it,
     // also one restricted to an annotation. A machine needs one of the scopes, any one.
-    public static Task CheckAccessToProjectMetadataAsync(
+    public static async Task CheckAccessToProjectMetadataAsync(
         this HttpRequestData @this,
         IAccessService accessService,
         string organization,
@@ -376,13 +380,14 @@ public static class HttpRequestDataExtensions
         MachineScope scope,
         params MachineScope[] orScopes)
     {
-        return CheckAccessAsync(@this, accessService, $"{organization}.{project}", minimalRole, static _ => { }, [scope, .. orScopes], needsAnyScope: true);
+        RouteNames.EnsureOrganizationAndProject(organization, project);
+        await CheckAccessAsync(@this, accessService, $"{organization}.{project}", minimalRole, static _ => { }, [scope, .. orScopes], needsAnyScope: true);
     }
 
     // An operation on one annotation and what lies below it. A machine restricted to an annotation passes for that
     // annotation and its descendants. The key is the raw text of the request, parsed the way the handler parses it
     // afterwards; a key that does not parse is outside of every restriction. A machine needs every scope, in order.
-    public static Task CheckAccessToAnnotationAsync(
+    public static async Task CheckAccessToAnnotationAsync(
         this HttpRequestData @this,
         IAccessService accessService,
         string organization,
@@ -392,13 +397,14 @@ public static class HttpRequestDataExtensions
         MachineScope scope,
         params MachineScope[] moreScopes)
     {
-        return CheckAccessAsync(@this, accessService, $"{organization}.{project}", minimalRole, restriction => restriction.EnsureAllows([annotationKey]), [scope, .. moreScopes], needsAnyScope: false);
+        RouteNames.EnsureOrganizationAndProject(organization, project);
+        await CheckAccessAsync(@this, accessService, $"{organization}.{project}", minimalRole, restriction => restriction.EnsureAllows([annotationKey]), [scope, .. moreScopes], needsAnyScope: false);
     }
 
     // An operation on several annotations (the keys of a bulk body): a restricted machine needs every key in its scope.
     // Returns the restriction (None for users) for handlers that also filter what the operation answers. A machine
     // needs every scope, in order.
-    public static Task<MachineAnnotationRestriction> CheckAccessToAnnotationsAsync(
+    public static async Task<MachineAnnotationRestriction> CheckAccessToAnnotationsAsync(
         this HttpRequestData @this,
         IAccessService accessService,
         string organization,
@@ -408,7 +414,8 @@ public static class HttpRequestDataExtensions
         MachineScope scope,
         params MachineScope[] moreScopes)
     {
-        return CheckAccessAsync(@this, accessService, $"{organization}.{project}", minimalRole, restriction => restriction.EnsureAllows(annotationKeys), [scope, .. moreScopes], needsAnyScope: false);
+        RouteNames.EnsureOrganizationAndProject(organization, project);
+        return await CheckAccessAsync(@this, accessService, $"{organization}.{project}", minimalRole, restriction => restriction.EnsureAllows(annotationKeys), [scope, .. moreScopes], needsAnyScope: false);
     }
 
     public static string GetIdentityUniqueName(this HttpRequestData @this)
