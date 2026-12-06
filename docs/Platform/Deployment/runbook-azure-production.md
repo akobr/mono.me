@@ -17,7 +17,7 @@ Everything is PowerShell 7.4+ on Windows. Lines starting with `#` are comments; 
 | 8 | AuthKit client id, third run | template | — |
 | 9 | Sentry and PostHog | dashboards | — |
 | 10 | GitHub environment | script | — |
-| 11 | **After the blockers are merged**: API, database, admin UI | build + deploy | — |
+| 11 | **After the blockers are merged**: API (its workflow), database, admin UI | workflow + build + deploy | your approval |
 | 12 | Verify | checks | Cost Management, a day |
 
 Phases 1–10 can be done now. Phase 11 waits for [424-230](https://linear.app/424fun/issue/424-230/store-all-organizations-in-one-shared-cosmos-db-container-remove-the) (shared `organizations` container) and [424-232](https://linear.app/424fun/issue/424-232/turn-off-machine-credential-kinds-per-deployment) (`MachineAuth:DisabledCredentialKinds`) on `main`.
@@ -373,6 +373,55 @@ Each build-and-deploy below is **one script block** (`& { … }`): paste it whol
 
 ### 11.1 The API
 
+The workflow **Platform.Storyteller.Api.Functions** ([`.github/workflows/Platform.Storyteller.Api.Functions.yml`](../../../.github/workflows/Platform.Storyteller.Api.Functions.yml), [spec](specs/2026-12-06%20Deploy%20the%20Storyteller%20API%20from%20GitHub.md)) deploys the API. Every merge to `main` that changes the API or a project it builds on runs its unit tests, builds a Release package once per commit (the artifact `storyteller-api-functions-package-<commit>`, kept 30 days) and waits for your approval in `prod.42.Platform`. Then it deploys that package to `prod-2s-api-fa` as the deployment identity (`az functionapp deployment source config-zip`, One Deploy), checks it, and puts the build that ran before back when the deployment or the check fails ([Rolling back the API](#rolling-back-the-api)). It never runs `main.bicep` and never changes an app setting. The manual block at the end of this phase is the fallback for when GitHub can't.
+
+**The check** ([`Test-ApiDeployment.ps1`](../../../src/Platform/Deployment/scripts/Test-ApiDeployment.ps1)), in this order, for up to 5 minutes: `GET v1/auth/configuration` answers `200` with `"Provider":"AuthKit"`; `GET v1/health/build` reports the commit just deployed; and a read-only machine of the smoke project reads a configuration whose Standard secret resolves. A broken Key Vault identity, as in [424-244](https://linear.app/424fun/issue/424-244/load-test-the-production-api-with-azure-load-testing-during-the-credit), fails there.
+
+#### Before the first run: the smoke check
+
+The smoke read needs a project of its own: its key/value policy delivers secrets to API-key machines (production has no mTLS), and that policy applies to every machine of the project. As the Owner, signed in with `sform login` less than 10 minutes ago (the machine and the secret need a recent sign-in):
+
+1. Create the organization `ops` with the project `deploy-check` in the admin UI (any names you like; never a customer's).
+2. Its secret, configuration and machine:
+
+   ```powershell
+   $project = 'ops.deploy-check'
+   sform story kv policy set --require-mtls false -p $project           # secrets for API-key machines, in this project only
+   sform story kv set deploy.check --protection standard -p $project    # asks for the value: any random text
+   sform story set rst.api -p $project
+   '{ "secret": "@secret(deploy.check)" }' | Set-Content smoke.json
+   sform story config set rst.api -i smoke.json -p $project; Remove-Item smoke.json
+   sform story config rst.api -r -p $project                            # "secret" shows the value, not the expression
+   sform account machine create -p $project -k ApiKey -r --scope secrets-read -a rst.api   # prints the AccessKey once
+   ```
+
+   `@secret(…)` declines a public pair, so a pair turned public fails the check too. The machine reads that one annotation and nothing else.
+3. The key of the configuration and the machine's `AccessKey` into the environment (with the two values of phase 10, signed in to `az` and `gh` as there):
+
+   ```powershell
+   ./src/Platform/Deployment/scripts/Set-GitHubEnvironment.ps1 -DeploymentClientId '<$deployment.ClientId>' -BaseAccountId '<user_01…>' `
+     -SmokeKey '@ops.deploy-check.default.rst.api' -SmokeApiKey (Read-Host -AsSecureString 'AccessKey') `
+     -SentryOrganization '<the Sentry organization slug>'
+   ```
+
+   Or by hand: `gh variable set STORYTELLER_SMOKE_KEY --repo akobr/mono.me --env prod.42.Platform --body '@ops.deploy-check.default.rst.api'` and `gh secret set STORYTELLER_SMOKE_API_KEY --repo akobr/mono.me --env prod.42.Platform` (it asks for the value). `STORYTELLER_SMOKE_PROPERTY` (the property of the secret, `secret` when unset) and `SENTRY_ORGANIZATION` (a link to the build's Sentry release in the run's summary) are optional. Without the key or the secret, the `deploy` job stops before it deploys anything.
+
+#### The first run
+
+**Actions → Platform.Storyteller.Api.Functions → Run workflow** on `main` (leave `ref` empty), then **approve** the `deploy` job. **Check** that the job is green, that its summary names the commit, and:
+
+```powershell
+curl.exe -s https://api.2s.42for.net/api/v1/health/build   # {"Commit":"<the commit>","BuiltAt":"…","Release":"42.Platform.Storyteller.Api.Functions@…"}
+```
+
+The first run can't roll back: the build it replaces predates `v1/health/build`, so no previous commit is known (its summary says so).
+
+From then on, every merge to `main` that changes the API waits for your approval. Deployments queue one at a time, and a newer one that waits replaces an older waiting one: approve the newest. If `Deploy` fails with `AuthorizationFailed`, the deployment identity lacks Website Contributor on `prod-2s-api-fa` (phase 4's what-if); the CLI's slow start (about 50 s, while it tries to read the plan, where the identity has no role) is expected.
+
+**A rollback drill**, once: set `STORYTELLER_SMOKE_PROPERTY` to a property that doesn't exist (`gh variable set STORYTELLER_SMOKE_PROPERTY --repo akobr/mono.me --env prod.42.Platform --body missing`), merge a change of the API (or run the workflow with `ref` of a commit other than the one that runs), approve, and watch the check fail, the previous package go back and its check fail the same way; the summary shows both. Then `gh variable delete STORYTELLER_SMOKE_PROPERTY --repo akobr/mono.me --env prod.42.Platform` and run the workflow again.
+
+#### By hand, when GitHub can't
+
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'
@@ -383,13 +432,21 @@ Each build-and-deploy below is **one script block** (`& { … }`): paste it whol
 
   # Release only: a Debug build (DEV_AUTH) refuses to start on the Function App.
   dotnet publish src/Platform/Storyteller/Api.Functions/src -c Release -o .publish/api
+  # The time of the build for GET v1/health/build (the commit is compiled in).
+  @{ Commit = (git rev-parse HEAD); BuiltAt = [DateTimeOffset]::UtcNow.ToString('o') } | ConvertTo-Json |
+    Set-Content .publish/api/build.json -Encoding utf8NoBOM
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   [System.IO.Compression.ZipFile]::CreateFromDirectory("$PWD/.publish/api", "$PWD/.publish/api.zip")
   az functionapp deployment source config-zip -g prod-2s-eusec-rg -n prod-2s-api-fa --src .publish/api.zip
 }
 ```
 
-**Check:** `curl.exe -s https://api.2s.42for.net/api/v1/auth/configuration` returns `200` with `"Provider":"AuthKit"`.
+**Check** (the workflow's check, from a clean checkout of the commit you deployed):
+
+```powershell
+./src/Platform/Deployment/scripts/Test-ApiDeployment.ps1 -BaseUrl https://api.2s.42for.net/api -ExpectedCommit (git rev-parse HEAD) `
+  -SmokeKey '@ops.deploy-check.default.rst.api' -SmokeApiKey (Read-Host -AsSecureString 'AccessKey of the smoke machine')
+```
 
 ### 11.2 The database (DbCreator, once)
 
@@ -507,6 +564,28 @@ az lock list -g prod-2s-eusec-rg -o table                               # the ac
 - **A day later**, Cost Management: Cosmos DB at 0.
 
 Then tick the acceptance criteria of [424-231](https://linear.app/424fun/issue/424-231/create-the-production-environment-of-the-2s-platform-in-azure).
+
+## Rolling back the API
+
+**Automatically.** When the deployment or the check of phase 11.1 fails, the workflow deploys the package of the build that ran before (the commit that `v1/health/build` reported before the deployment), checks it the same way, and fails the run either way. The run's summary shows both checks and the decision. It can't put a build back when the build before reported no commit (it predates 424-395, or it didn't answer), when the build before is the same commit (a redeployment), or when that commit's package has expired (after 30 days): the summary then says what to do.
+
+**By hand**, to any earlier commit of `main`:
+
+```powershell
+curl.exe -s https://api.2s.42for.net/api/v1/health/build                     # what runs now
+git log --oneline origin/main -- src/Platform/Storyteller src/Libraries/Platform/Storyteller   # the candidates
+gh workflow run Platform.Storyteller.Api.Functions.yml --repo akobr/mono.me --ref main -f ref=<commit>
+```
+
+Then approve the `deploy` job (**Actions → Platform.Storyteller.Api.Functions**). A commit whose package was built in the last 30 days is deployed as it is, without its tests and build; an older one is tested and built again from its source first. The input must be a commit of `main`: a branch, a tag or a commit of another branch stops the run before anything is built.
+
+A rollback changes the code only. Before you go back past a change, check what it needs:
+
+- **The app settings** belong to `main.bicep` and stay: the older build ignores a setting it doesn't know, and misses one it needs that the template no longer sets.
+- **The MCP server**: a build from before 424-302 ignores the client lists of the token exchange; turn the exchange off first (`mcpEnabled = false`, [runbook of the MCP server](runbook-mcp-server.md#10-rolling-back), "The API rolled back past 424-302").
+- **The stored data**: a build older than a change of the stored data (such as the shared `organizations` container of 424-230) can't read it.
+
+**When GitHub can't**: `git switch --detach <commit>`, the manual block of phase 11.1, its check with `-ExpectedCommit <commit>`, then `git switch main`.
 
 ## The credit period (until 7 December 2026)
 
@@ -723,4 +802,4 @@ To turn the exhibition off, remove the three parameters and run `main.bicep` aga
 - Every later infrastructure change: what-if, then create, from an up-to-date checkout, with the two `PLATFORM_OWNER_*` variables. The template owns the app settings: add a setting to `modules/functions.bicep`, never in the portal.
 - The step-up window or its escape hatch: `stepUpMaxAgeSeconds` (60 to 86400; the build refuses anything else) and `stepUpEnabled` in `parameters/prod.bicepparam`, through a pull request, what-if (only `Auth__StepUp__*` in `prod-2s-api-fa/appsettings`), then create.
 - Rotating the Cosmos DB key: cookbook, step 7.
-- The workflows `platform-infrastructure.yml` and `platform-deploy.yml` replace phases 2–8 and 11 later (spec, section 10).
+- A workflow for the infrastructure replaces phases 2–8 later (spec, section 10); the API (phase 11.1) deploys from its workflow already.

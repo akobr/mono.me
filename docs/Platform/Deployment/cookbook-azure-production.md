@@ -537,7 +537,7 @@ In the repository settings, **Environments → New environment → `prod.42.Plat
 | variable | `VITE_POSTHOG_PROJECT_TOKEN`, `VITE_POSTHOG_HOST` | step 14 |
 | **secret** | `AZURE_STATIC_WEB_APPS_API_TOKEN` | `$SWA_TOKEN` (step 9) |
 
-The workflows (`platform-infrastructure.yml`, `platform-deploy.yml`, spec section 10) are written separately; until they exist, step 16 is done by hand.
+The API deploys from its workflow, `Platform.Storyteller.Api.Functions.yml` (16.1); a workflow for the infrastructure (spec section 10) is written separately.
 
 ## 16. First deployment (after the blockers are merged)
 
@@ -546,6 +546,8 @@ Run from a clean checkout of `main`, with 424-230 and the setting of the certifi
 Deploy the admin UI (16.3) together with the API (16.1), or first, whenever the API brings the [step-up](../Storyteller/authentication.md#rollout-of-the-step-up) for the first time: an admin UI from before it answers the step-up with a plain sign-in redirect, which keeps the old sign-in, and nobody gets through to secrets, roles or machines.
 
 ### 16.1 The API
+
+The workflow `Platform.Storyteller.Api.Functions.yml` does this on every merge to `main` that changes the API, after the approval of `prod.42.Platform`, and checks the result and rolls it back when the check fails ([runbook, phase 11.1](runbook-azure-production.md#111-the-api), [spec](specs/2026-12-06%20Deploy%20the%20Storyteller%20API%20from%20GitHub.md)). By hand, when GitHub can't:
 
 Always a Release build: a Debug build (`DEV_AUTH`) skips the checks of users and refuses to start here, so the Function App would serve nothing.
 
