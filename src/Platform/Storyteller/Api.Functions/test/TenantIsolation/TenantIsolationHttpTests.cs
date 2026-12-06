@@ -8,7 +8,8 @@ namespace _42.Platform.Storyteller.Api.Functions.UnitTests.TenantIsolation;
 // organization B, which has the same project and view names. Each refusal is paired with a control: the same request to A
 // gets past the gate, so the refusal is the tenant's and not a broken request. A refusal is 401 or 403 with no service of
 // the handler called. The role check runs as in Release in either build, and the bearer tokens are validated, not decoded.
-// Dotted route values inside A's own organization are 424-241.
+// A route that names no organization, project or view (a case variant, a dotted value) is refused with 400 InvalidName
+// before any credential is read, also inside A's own organization, where A's machines passed as A before 424-241.
 [Collection(nameof(BearerValidationMode))]
 public class TenantIsolationHttpTests
 {
@@ -23,6 +24,18 @@ public class TenantIsolationHttpTests
         new("B with a dotted project", TenantWorld.OrganizationB, "app.x", TenantWorld.OrganizationB),
         new("B with a dotted organization", "globex.app", "x", TenantWorld.OrganizationB),
         new("B behind the name of A", "acme.globex", TenantWorld.Project, TenantWorld.OrganizationB),
+    ];
+
+    // Organizations and projects that only A's own names make up (424-241): a machine of acme/app passed the check of
+    // acme.app/x as acme/app, and the handler wrote into the organization "acme.app", which has no access point.
+    public static readonly IReadOnlyList<TenantTarget> PhantomsOfA =
+    [
+        new("A's project as an organization", "acme.app", "x", TenantWorld.OrganizationA),
+        new("A's project as an organization with a valid project", "acme.app", "billing", TenantWorld.OrganizationA),
+        new("A with a dotted project", TenantWorld.OrganizationA, "app.x", TenantWorld.OrganizationA),
+        new("A's project with a type code", TenantWorld.OrganizationA, "app.rst", TenantWorld.OrganizationA),
+        new("A in upper case", "ACME", TenantWorld.Project, TenantWorld.OrganizationA),
+        new("A with a dotted view", TenantWorld.OrganizationA, TenantWorld.Project, TenantWorld.OrganizationA, "default.rst"),
     ];
 
     // The access points of B as a {key} route or a body names them; a key is trimmed and lower-cased there.
@@ -44,6 +57,9 @@ public class TenantIsolationHttpTests
     public static TheoryData<string, TenantCaller> ApiFunctions => Matrix(TenantGate.Api);
 
     public static TheoryData<string, TenantCaller> ServiceFunctions => Matrix(TenantGate.Service);
+
+    // Every function whose route names an organization (the token endpoint checks its segments itself).
+    public static TheoryData<string, TenantCaller> NamedRouteFunctions => Matrix(gate: null, route => RouteNames.Of(route.Function).Count > 0);
 
     // A's control: the request to A gets past the gate (a machine on a function for users only is refused there too). B:
     // refused, and no service of the handler was called, for every name of B.
@@ -79,6 +95,17 @@ public class TenantIsolationHttpTests
             foreach (var target in TargetsOfB(route))
             {
                 var outcome = await TenantPipeline.InvokeAsync(world, route, caller, target);
+
+                if (target.IsRefusedByNameOn(route))
+                {
+                    if (NameRefusalProblem(outcome) is { } problem)
+                    {
+                        failures.Add($"{target}: {outcome} ({problem})");
+                    }
+
+                    continue;
+                }
+
                 var expected = machineOfUsersOnly ? 403 : TenantWorld.IsMachine(caller) ? 401 : 403;
 
                 if (outcome.Status != expected || outcome.Reached.Count > 0)
@@ -88,6 +115,36 @@ public class TenantIsolationHttpTests
             }
 
             failures.ShouldBeEmpty($"{caller} of A on {function} of B");
+        });
+    }
+
+    // 424-241: names that only A's own names make up are no organization, project or view. Each is refused with
+    // 400 InvalidName and nothing reached, for every caller, also a machine on a function for users only (the name is
+    // checked before the credentials). A dotted view counts on the functions whose route has a view.
+    [Theory]
+    [MemberData(nameof(NamedRouteFunctions))]
+    public async Task Function_OfAPhantomOrganizationOrProjectOfItsOwn_IsRefusedByName(string function, TenantCaller caller)
+    {
+        var route = TenantRoutes.Get(function);
+        var world = await TenantWorld.GetAsync();
+        var targets = PhantomsOfA.Where(target => target.IsRefusedByNameOn(route)).ToList();
+        targets.Count.ShouldBeGreaterThanOrEqualTo(PhantomsOfA.Count - 1, function);
+
+        await WithValidatedTokensAsync(async () =>
+        {
+            var failures = new List<string>();
+
+            foreach (var target in targets)
+            {
+                var outcome = await TenantPipeline.InvokeAsync(world, route, caller, target);
+
+                if (NameRefusalProblem(outcome) is { } problem)
+                {
+                    failures.Add($"{target}: {outcome} ({problem})");
+                }
+            }
+
+            failures.ShouldBeEmpty($"{caller} of A on {function}");
         });
     }
 
@@ -123,7 +180,8 @@ public class TenantIsolationHttpTests
         });
     }
 
-    // The token exchange of federated machines takes no credentials: its service is asked for the route's project.
+    // The token exchange of federated machines takes no credentials: its service is asked for the route's project, also for
+    // a route that names no organization or project (RouteNames.Exempt): the service refuses them as invalid_request.
     [Fact]
     public async Task MachineToken_OfAnotherOrganization_IsExchangedInThatOrganizationOnly()
     {
@@ -145,6 +203,11 @@ public class TenantIsolationHttpTests
 
     private static string? ServiceProblem(TenantRoute route, TenantCaller caller, TenantTarget target, TenantOutcome outcome)
     {
+        if (target.IsRefusedByNameOn(route))
+        {
+            return NameRefusalProblem(outcome);
+        }
+
         if (route.Function == nameof(V1.CertificatesHttp.PostRenewCertificate))
         {
             if (caller != TenantCaller.CertificateMachine)
@@ -199,11 +262,21 @@ public class TenantIsolationHttpTests
         return route.Address == TenantAddress.Route ? RoutesOfB : KeysOfB;
     }
 
-    private static TheoryData<string, TenantCaller> Matrix(TenantGate gate)
+    // The refusal of a route that names no organization, project or view: 400 InvalidName, nothing reached.
+    private static string? NameRefusalProblem(TenantOutcome outcome)
+    {
+        return outcome.Status == 400 && outcome.Reached.Count == 0 && outcome.Detail?.Contains(ErrorCodes.InvalidName, StringComparison.Ordinal) == true
+            ? null
+            : "a route that names no organization, project or view is refused with 400 InvalidName before anything";
+    }
+
+    private static TheoryData<string, TenantCaller> Matrix(TenantGate? gate, Func<TenantRoute, bool>? filter = null)
     {
         var data = new TheoryData<string, TenantCaller>();
 
-        foreach (var route in TenantRoutes.All.Where(route => route.Gate == gate && route.Function != nameof(V1.FederationHttp.PostMachineToken)))
+        foreach (var route in TenantRoutes.All.Where(route => (gate is null || route.Gate == gate)
+            && route.Function != nameof(V1.FederationHttp.PostMachineToken)
+            && (filter is null || filter(route))))
         {
             foreach (var caller in TenantWorld.Callers)
             {
