@@ -319,7 +319,7 @@ public class StorytellerSetCommand : BaseContextCommand
 
             ifMatch = stored.ETag;
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             // the read does not tell a missing key from a deleted one, the lookup does
             if (!createNew && (await FindDeletedAsync(annotationKey)) is { Count: > 0 })

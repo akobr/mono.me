@@ -3,18 +3,26 @@ using _42.Platform.Cli.Automation.Access;
 using _42.Platform.Cli.Automation.Running;
 using _42.Platform.Cli.Automation.Running.Terminal;
 using _42.Testing.UI.Automation.Runtime.Users;
+using Microsoft.Extensions.Logging;
 
 namespace _42.Platform.Cli.AutomationTests;
 
 // A project of the test's own for a case that changes project-wide state (mode P, [DisposableProject]; the catalogue's P
-// cases are Owner cases: the leased Owner creates the project and acts as its Owner). sform creates a project only
-// through sform account points create, which asks for the organization and the name and has no options for them (it ends
-// with 43 on redirected input), so it runs in a pseudo terminal: the organization is picked by typing its name into the
-// selection (Sharprompt filters the list), the name typed. The project stays in the organization.
+// cases are Owner cases: the leased Owner creates the project and acts as its Owner), or an organization of its own for a
+// case that deletes one. sform creates a project only through sform account points create, which asks for the
+// organization and the name and has no options for them (it ends with 43 on redirected input), so it runs in a pseudo
+// terminal: the organization is picked by typing its name into the selection (Sharprompt filters the list), or "Create
+// new" and its name typed, then the project's name typed.
+//
+// The test deletes what it created and asks for its purge when it ends (DeleteDisposableTargetAtCleanup: sform account
+// points delete <key> -y --purge-now, or account points purge <key> -y for a target the case left deleted). Both need a
+// sign-in within the API's step-up window: a cleanup that the API refuses with StepUpRequired (the user's sign-in of the
+// run is older than that) is logged and left to the maintenance purge (Maintenance/DisposableTargetMaintenance).
 //
 // A step "as the second user" of a P case runs as another pool user to whom the Owner granted a role in the project
 // (AsGrantedUserAsync: lease, account id, account points grant). An organization role grants nothing in a project
-// (access.md), so any pool user then holds exactly the granted role there, whatever its role in Target:Project.
+// (access.md), so any pool user then holds exactly the granted role there, whatever its role in Target:Project; only the
+// delete, the restore and the purge of a project are also for the Owners of its organization.
 public abstract partial class CliTest
 {
     // Creates "<Target:Organization>.<generated name>" as the leased user, who must be an Owner of the organization
@@ -24,11 +32,13 @@ public abstract partial class CliTest
     // target project (the <A> of a context case). points create sets the new project as the home's default, which is
     // removed again (SformHome.ResetDefaultProject), as every test starts without one; the editor of the home stays, so
     // a test of modes E and P may call UseEditorAsync before or after. The report's property disposableProject names the
-    // key, and the models and outputs call the generated name <disposable-project>.
+    // key, and the models and outputs call the generated name <disposable-project>. The project is deleted and purged
+    // when the test ends.
     protected async Task<string> CreateDisposableProjectAsync(bool actInIt = true)
     {
         var organization = new OrganizationSteps(Scope, Target, new SformProjectCreator(this));
         var project = await organization.CreateDisposableProjectAsync(CliData.ProjectName());
+        DeleteDisposableTargetAtCleanup(project.Key);
         ownProjects.Add(project.Key);
         if (actInIt)
         {
@@ -36,6 +46,60 @@ public abstract partial class CliTest
         }
 
         return project.Key;
+    }
+
+    // Creates an organization of the test's own, "cli-<runId>-org-…", with as many projects as asked, as the leased user
+    // through sform account points create in a pseudo terminal: "Create new" with the organization's name and its first
+    // project, then the organization picked for each further project. Any user may create an organization and becomes the
+    // Owner of it and of its projects. Returns the organization's name and the keys of its projects ("<org>.<project>"),
+    // whose roles the test may grant (GrantAsync). The default project that points create sets is removed again; the
+    // organization, with every project in it, is deleted and purged when the test ends.
+    protected async Task<(string Organization, IReadOnlyList<string> Projects)> CreateDisposableOrganizationAsync(int projects = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(projects, 1);
+
+        var organization = CliData.OrganizationName();
+        var first = CliData.ProjectName();
+        await using (var terminal = await StartSformInTerminal(new SformRunOptions { Label = $"create the disposable organization {organization}" }, "account", "points", "create"))
+        {
+            await terminal.ExpectAsync("Select existing organization or create new");
+            await terminal.SendAsync("Create new");
+            await terminal.ExpectAsync("Create new");
+            await terminal.SendKeyAsync(TerminalKey.Enter);
+            await terminal.ExpectAsync("Name of your organization");
+            await terminal.SendLineAsync(organization);
+            await terminal.ExpectAsync("Name of your new project");
+            await terminal.SendLineAsync(first);
+            (await terminal.WaitForExitAsync()).ShouldSucceed();
+        }
+
+        DeleteDisposableTargetAtCleanup(organization);
+        Scope.Properties["disposableOrganization"] = organization;
+
+        var creator = new SformProjectCreator(this);
+        var keys = new List<string> { $"{organization}.{first}" };
+        while (keys.Count < projects)
+        {
+            var name = CliData.ProjectName();
+            await creator.CreateProjectAsync(organization, name, CancellationToken.None);
+            keys.Add($"{organization}.{name}");
+        }
+
+        Home.ResetDefaultProject();
+        foreach (var key in keys)
+        {
+            ownProjects.Add(key);
+        }
+
+        return (organization, keys);
+    }
+
+    // The project or the organization (a key without a dot) is deleted and purged when the test ends, as the leased user
+    // in Home: for a target the test created another way, e.g. the project of ACC-PNT-04's own account points create.
+    protected void DeleteDisposableTargetAtCleanup(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        OnCleanUp(() => DeleteDisposableTargetAsync(key));
     }
 
     // The account id of the leased user ("Account ID: #<id>" of sform account), as account points grant takes it.
@@ -76,6 +140,70 @@ public abstract partial class CliTest
         var accountId = await other.AccountIdAsync();
         await GrantAsync(accountId, role, projectKey);
         return other;
+    }
+
+    // Whether sform ended because the API asks for a newer sign-in (44 and the error code StepUpRequired): a delete, a
+    // restore or a purge after the step-up window of the user's sign-in.
+    protected static bool IsStepUpRequired(SformResult result)
+    {
+        return DisposableTargetCleanup.IsStepUpRequired(result);
+    }
+
+    // The cleanup of a disposable project or organization, not recorded: deleted with its purge asked for, or purged when
+    // the case left it deleted; done when it is gone or purged already (DisposableTargetCleanup decides by sform's
+    // output). A refusal for an old sign-in (StepUpRequired) is logged and left to the maintenance purge; any other failure
+    // fails the attempt, as a machine the cleanup cannot delete does.
+    private async Task DeleteDisposableTargetAsync(string key)
+    {
+        var kind = key.Contains('.', StringComparison.Ordinal) ? "project" : "organization";
+        if (recentSignInAt is not null)
+        {
+            // a test that signed in for its changes renews that sign-in when it has grown old (a long wait for a purge)
+            try
+            {
+                await EnsureRecentSignInAsync();
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                Session.Logger.LogWarning(exception, "{Test}: the cleanup could not renew the sign-in before it deletes the disposable {Kind} {Key}.", TestContext.Current?.Metadata.TestDetails.MethodName ?? GetType().Name, kind, key);
+            }
+        }
+
+        var deleting = new SformRunOptions { Label = $"cleanup: delete and purge the disposable {kind} {key}" };
+        var delete = await UnrecordedAsync(() => Sform(deleting, "account", "points", "delete", key, "-y", "--purge-now"));
+        switch (DisposableTargetCleanup.AfterDelete(delete, key))
+        {
+            case CleanupStep.Done:
+                return;
+            case CleanupStep.LeaveToMaintenance:
+                LeaveToMaintenance(kind, key);
+                return;
+            case CleanupStep.Fail:
+                throw delete.Fail($"did not delete the disposable {kind} {key} the test created");
+        }
+
+        // the case left it deleted or purged it: its purge, which a purge requested already or done answers with 0 or 42
+        var purging = new SformRunOptions { Label = $"cleanup: purge the deleted disposable {kind} {key}" };
+        var purge = await UnrecordedAsync(() => Sform(purging, "account", "points", "purge", key, "-y"));
+        switch (DisposableTargetCleanup.AfterPurge(purge))
+        {
+            case CleanupStep.Done:
+                return;
+            case CleanupStep.LeaveToMaintenance:
+                LeaveToMaintenance(kind, key);
+                return;
+            default:
+                throw purge.Fail($"did not purge the deleted disposable {kind} {key} the test created");
+        }
+    }
+
+    private void LeaveToMaintenance(string kind, string key)
+    {
+        Session.Logger.LogWarning(
+            "{Test}: the cleanup could not delete and purge the disposable {Kind} {Key}: the API asks for a newer sign-in (StepUpRequired). The maintenance purge removes it later (docs/Platform/Cli.AutomationTests/automation-tests.md#the-maintenance-purge).",
+            TestContext.Current?.Metadata.TestDetails.MethodName ?? GetType().Name,
+            kind,
+            key);
     }
 
     // sform account points create in the test's pseudo terminal, as the leased user in the test's home: the organization

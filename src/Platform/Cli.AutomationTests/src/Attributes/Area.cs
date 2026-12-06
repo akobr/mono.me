@@ -10,6 +10,7 @@ public enum Area
     Machines,
     SharedCertificates,
     Annotations,
+    Views,
     Configurations,
     Templates,
     Schemas,

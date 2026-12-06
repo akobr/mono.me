@@ -41,7 +41,7 @@ internal static class SchemaOperations
 
             console.WriteJson(data);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             console.WriteLine(version.HasValue
                 ? $"The version {version} of the schema for {subject} has not been found."
@@ -106,7 +106,7 @@ internal static class SchemaOperations
         {
             current = await GetCurrentAsync(api, context, layer, annotationType, annotationKey);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             console.WriteLine($"The schema for {subject} has not been found.");
             return ExitCodes.ERROR_WRONG_INPUT;
@@ -167,7 +167,7 @@ internal static class SchemaOperations
         {
             await DeleteCurrentAsync(api, context, layer, annotationType, annotationKey);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             console.WriteLine($"The schema for {subject} has not been found.");
             return ExitCodes.ERROR_WRONG_INPUT;
@@ -197,7 +197,7 @@ internal static class SchemaOperations
         {
             versions = await GetVersionsAsync(api, context, layer, annotationType, annotationKey);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             console.WriteLine($"The schema for {subject} has not been found.");
             return ExitCodes.ERROR_WRONG_INPUT;
@@ -300,7 +300,7 @@ internal static class SchemaOperations
                 console.WriteDiffResult(diff);
             }
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             console.WriteLine($"The schema for {subject} or the requested version has not been found.");
             return ExitCodes.ERROR_WRONG_INPUT;
@@ -329,7 +329,7 @@ internal static class SchemaOperations
 
             console.WriteJson(data);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             console.WriteLine($"The combined schema for '{annotationKey}' has not been found.");
             return ExitCodes.ERROR_WRONG_INPUT;

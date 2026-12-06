@@ -68,7 +68,7 @@ public class TemplateGetCommand : BaseContextCommand
                 Console.WriteJsonToFile(data, ExportFilePath, _fileSystem);
             }
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             Console.WriteLine(Version.HasValue
                 ? $"The version {Version} of the template for '{annotationType}' has not been found."

@@ -3,6 +3,7 @@ using System.Net;
 using System.Threading.Tasks;
 using _42.Platform.Cli.Json;
 using _42.Platform.Cli.Model;
+using _42.Platform.Cli.Output;
 using _42.Platform.Storyteller.Sdk;
 using Newtonsoft.Json.Linq;
 
@@ -50,7 +51,7 @@ public static class StorytellerApiExtensions
             var data = await @this.GetConfigurationVersionAsync(organization, project, view, annotationKey, current.Version);
             return new StoredConfiguration(ToJObject(data.Content), current.Version);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             return null;
         }
@@ -103,7 +104,7 @@ public static class StorytellerApiExtensions
             var data = await @this.GetTemplateAsync(organization, project, view, annotationType);
             return ToJObject(data.Content);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             return null;
         }

@@ -62,7 +62,7 @@ public class StorytellerDeleteCommand : BaseContextCommand
                 Context.ViewName,
                 annotationKey);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             Console.WriteLine($"The annotation '{annotationKey}' has not been found.");
             return ExitCodes.ERROR_WRONG_INPUT;
@@ -137,7 +137,7 @@ public class StorytellerDeleteCommand : BaseContextCommand
             Console.WriteLine("Only an Administrator or Owner can delete permanently.");
             return exitCode;
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             Console.WriteLine($"The annotation '{annotationKey}' has not been found.");
             return ExitCodes.ERROR_WRONG_INPUT;

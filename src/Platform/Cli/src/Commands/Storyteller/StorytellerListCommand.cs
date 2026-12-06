@@ -7,6 +7,7 @@ using _42.Platform.Cli.Commands.Configuration;
 using _42.Platform.Cli.Commands.KeyValues;
 using _42.Platform.Cli.Commands.Schemas;
 using _42.Platform.Cli.Commands.Templates;
+using _42.Platform.Cli.Commands.Views;
 using _42.Platform.Cli.Output;
 using _42.Platform.Cli.Services.Projects;
 using _42.Platform.Storyteller;
@@ -29,7 +30,8 @@ namespace _42.Platform.Cli.Commands.Storyteller;
     typeof(ConfigGetCommand),
     typeof(KeyValueListCommand),
     typeof(TemplateGetCommand),
-    typeof(SchemaCommand))]
+    typeof(SchemaCommand),
+    typeof(ViewCommand))]
 
 [Command(CommandNames.STORYTELLER, CommandNames.STORY, CommandNames.ANNOTATIONS, Description = "Retrieve the story of your platform (manage annotations).")]
 public class StorytellerListCommand : BaseContextCommand

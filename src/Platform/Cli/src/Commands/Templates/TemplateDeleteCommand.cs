@@ -36,7 +36,7 @@ public class TemplateDeleteCommand : BaseContextCommand
                 Context.ViewName,
                 annotationType);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             Console.WriteLine($"The template for '{annotationType}' has not been found.");
             return ExitCodes.ERROR_WRONG_INPUT;

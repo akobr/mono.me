@@ -250,6 +250,12 @@ public class Program
                 Console.WriteLine($"  Error code: {errorCode}", Color.DarkGray);
             }
 
+            // A deleted target, or a refused delete, restore or purge: what helps, e.g. the command that restores it.
+            if (DeletionErrors.HintOf(exception, errorCode) is { } hint)
+            {
+                Console.WriteLine($"  {hint}", Color.DarkGray);
+            }
+
             return KeyValueConsoleExtensions.ExitCodeOf(status);
         }
         catch (HttpRequestException exception)

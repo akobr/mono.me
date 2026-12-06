@@ -1,6 +1,7 @@
 using System.Net;
 using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
+using _42.Platform.Cli.Output;
 using _42.Platform.Storyteller.Sdk;
 using McMaster.Extensions.CommandLineUtils;
 
@@ -48,7 +49,7 @@ public class MachineIssuerDeleteCommand : FederationCommandBase
                 Context.ProjectName,
                 Name.Trim());
         }
-        catch (ApiException exception) when (exception.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException exception) when (exception.StatusCode == (int)HttpStatusCode.NotFound && !exception.IsDeletedTarget())
         {
             Console.WriteImportant($"The project {Context.OrganizationName}.{Context.ProjectName} has no trusted issuer {Name}.");
             return ExitCodes.ERROR_WRONG_INPUT;
