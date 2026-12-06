@@ -185,7 +185,7 @@ PUT and the restore accept a query parameter `force`. It defaults to false. See 
 - `404` means the requested schema or version is absent, or (for a patch of configuration) the configuration has no stored version: it was never written, or it was deleted. A document emptied by an earlier write is still a stored version and can be patched.
 - `413` with `ErrorCode` `BodyTooLarge` means the body of a schema, configuration or JSON Patch write is larger than 4 MiB; it is refused before it is parsed. A stored document is one Cosmos item of at most 2 MB.
 - `409` with `SchemaValidationErrorResponse` means a compliance check failed and force was not set. Each entry carries `AnnotationKey`, `ViewName`, and the list of messages. A message is the JSON path and the NJsonSchema error kind, for example `#/currency: NotInEnumeration`.
-- `409` with `ErrorResponse` means a concurrent writer won the race after the retries. That body is a different type from the compliance failure.
+- `409` with `ErrorCode` `Conflict` means a concurrent writer won the race after the retries, on a `PUT`, a `DELETE` or a restore. That body is an `ErrorResponse`, a different type from the compliance failure: it has the code and no entries. The OpenAPI document declares the `409` of a `PUT` as `SchemaValidationErrorResponse` only, so a generated client reads both bodies into that type; the code `Conflict`, or the missing entries, tell the race apart.
 - `500` means storage failed.
 
 A version restore answers `200` with `VersionRestoreResult`: `Outcome` `Restored` and the new `Version`, or `Unchanged` and the current `Version` when nothing was written; `FromVersion` is the requested version and `Modified` the write of `Version`. As a `PUT`, it answers `400` for an unknown type code or annotation key, `400` without force when the configurations cannot be checked, and `403` without the access. It also answers:
@@ -227,7 +227,8 @@ When the API refuses a schema command, `sform` prints the server's message, and 
 - A failed compliance check prints the message, then each configuration that does not comply as `annotationKey (view)` with its messages. The command exits with `2`.
 - A `404` of `get`, `delete`, `versions`, `diff`, `definition` or of the read of `edit` prints a sentence of `sform`, such as "The schema for 'exe' has not been found.", and exits with `2`. A `404` of `restore` prints the server's message and its error code (`VersionNotFound`, `AnnotationNotFound`), and exits with `2`.
 - A `403`, for example for a Reader or a machine without `Schema.Write`, prints the server's message and `Error code: AccessDenied`, and exits with `44`.
-- A `400` (for example `InvalidKey` for a descendant type that cannot descend from the key), the `409` of a concurrent change on `set`, `edit`, `delete` or `restore`, the `409 AnnotationDeleted` of `restore`, and any other `4xx` exit with `2`. So do a `501` and a `505`, which no retry changes.
+- A concurrent change that won the race on `set`, the save of `edit`, `delete` or `restore` prints the server's message and `Error code: Conflict`, and exits with `2`. Nothing was stored; run the command again, and `edit` opens the current document. `--force` does not get past a lost race (see [Force](#force)).
+- A `400` (for example `InvalidKey` for a descendant type that cannot descend from the key), the `409 AnnotationDeleted` of `restore`, and any other `4xx` exit with `2`. So do a `501` and a `505`, which no retry changes.
 - A `5xx`, `408` or `429` exits with `3`: the service failed, and a retry may help.
 - A `401` prints the general sentence of `sform` that the request was not authorized and exits with `44`. So does a `403` without a message of the server.
 - A status without a message of the server prints "The request failed with N Status." (for example "The request failed with 500 InternalServerError.").
@@ -349,7 +350,7 @@ Versioning follows configuration and template versioning.
 
 The kind segment (`t`, `a`, `d`) keeps a type-schema history prefix from matching an annotation key that starts with the same characters.
 
-Every write uses the ETag of the item it read. The history item, the new schema, and the state record are written in one transactional batch. When another writer changed the schema in the meantime, the write is retried on fresh data, up to three times. After that the call returns `409` with `ErrorResponse`.
+Every write uses the ETag of the item it read. The history item, the new schema, and the state record are written in one transactional batch. When another writer changed the schema in the meantime, the write is retried on fresh data, up to three times. After that the call returns `409` with `ErrorCode` `Conflict`, and the request can be repeated.
 
 Schema changes, restores included, do not clear calculated configuration caches. A schema is consulted when content is written. It is not merged into the calculated document.
 
