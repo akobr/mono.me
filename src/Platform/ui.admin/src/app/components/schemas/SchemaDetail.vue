@@ -99,7 +99,9 @@ const versionSource = computed<VersionSource>(() => {
   const scope = context.scope!
   return {
     ...api.value.versions,
-    current: schema.data.value?.Version,
+    // A deleted schema has no current version: the failed refetch after the delete keeps the last data, which would
+    // still mark its last version current and offer no Restore of it until the page loads again.
+    current: missing.value ? undefined : schema.data.value?.Version,
     unsavedChanges: dirty.value,
     // As after a save: every schema query (the combined schemas too) is read again. The editor then holds the
     // stored document, so a later save cannot write an older draft over the restored one.

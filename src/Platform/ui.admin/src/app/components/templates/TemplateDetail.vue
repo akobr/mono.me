@@ -110,7 +110,9 @@ const versionSource = computed<VersionSource>(() => {
       (await getTemplateVersionDiffCustom(org, project, view, type, version, from, undefined, {
         signal,
       })) as DiffResult,
-    current: template.data.value?.Version,
+    // A deleted template has no current version: the failed refetch after the delete keeps the last data, which would
+    // still mark its last version current and offer no Restore of it until the page loads again.
+    current: missing.value ? undefined : template.data.value?.Version,
     // a template has no schema, so no force
     restore: (version) => restoreTemplateVersion(org, project, view, type, version),
     unsavedChanges: dirty.value,

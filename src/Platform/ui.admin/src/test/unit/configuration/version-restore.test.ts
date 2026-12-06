@@ -6,11 +6,13 @@ import { useToast } from '@nuxt/ui/composables'
 import {
   deleteAnnotation,
   deleteConfiguration,
+  deleteConfigurationSchema,
   deleteTemplate,
   getAnnotationHistory,
   getConfiguration,
   getConfigurations,
   getConfigurationVersions,
+  getSchemaVersions,
   getTemplate,
   getTemplates,
   getTemplateVersions,
@@ -25,6 +27,7 @@ import {
   type VersionRestoreResult,
 } from '@42for.net/2splatform.sdk'
 import ConfigurationVersions from '@/components/configuration/ConfigurationVersions.vue'
+import SchemaDetail from '@/components/schemas/SchemaDetail.vue'
 import TemplateDetail from '@/components/templates/TemplateDetail.vue'
 import VersionTimeline from '@/components/versions/VersionTimeline.vue'
 import VersionsView from '@/components/versions/VersionsView.vue'
@@ -632,5 +635,55 @@ describe('the versions of a deleted document', () => {
     await settle(10)
     expect(none.host.text()).toContain('No template, no history')
     none.host.unmount()
+  })
+
+  /** The badges "current" of the timeline's rows. */
+  const currentBadges = (screen: Awaited<ReturnType<typeof mountScreen>>) =>
+    screen.host.findAll('li span').filter((element) => element.text() === 'current')
+
+  /**
+   * A refetch that fails keeps the query's last data: deleted while its detail is open, the document must not keep its
+   * last version as the current one, which would offer no Restore of it until the page loads again (424-381).
+   */
+  it('mark no version current once a schema is deleted while its detail is open, so its last one can be restored', async () => {
+    const newest = Math.max(...(await getSchemaVersions(org, project, view, 'exe')).map((entry) => entry.Version!))
+    const screen = await mountScreen(
+      SchemaDetail,
+      { target: { kind: 'type', type: 'exe' } },
+      { path: '/acme/billing/default/modeling/schemas/type/exe?tab=versions' },
+    )
+    await settle(10)
+    expect(currentBadges(screen)).not.toHaveLength(0)
+    expect(screen.host.find(`button[aria-label="Restore v${newest}"]`).exists()).toBe(false)
+
+    await deleteConfigurationSchema(org, project, view, 'exe')
+    await screen.queryClient.invalidateQueries()
+    await settle(10)
+
+    expect(screen.host.text()).toContain('The schema is deleted')
+    expect(currentBadges(screen)).toHaveLength(0)
+    expect(screen.host.find(`button[aria-label="Restore v${newest}"]`).exists()).toBe(true)
+    screen.host.unmount()
+  })
+
+  it('mark no version current once a template is deleted while its detail is open, so its last one can be restored', async () => {
+    const newest = Math.max(...(await getTemplateVersions(org, project, view, 'exe')).map((entry) => entry.Version!))
+    const screen = await mountScreen(
+      TemplateDetail,
+      { type: 'exe' },
+      { path: '/acme/billing/default/modeling/templates/exe?tab=versions' },
+    )
+    await settle(10)
+    expect(currentBadges(screen)).not.toHaveLength(0)
+    expect(screen.host.find(`button[aria-label="Restore v${newest}"]`).exists()).toBe(false)
+
+    await deleteTemplate(org, project, view, 'exe')
+    await screen.queryClient.invalidateQueries()
+    await settle(10)
+
+    expect(screen.host.text()).toContain('The template is deleted')
+    expect(currentBadges(screen)).toHaveLength(0)
+    expect(screen.host.find(`button[aria-label="Restore v${newest}"]`).exists()).toBe(true)
+    screen.host.unmount()
   })
 })
