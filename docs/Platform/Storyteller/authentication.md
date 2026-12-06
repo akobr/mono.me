@@ -289,7 +289,7 @@ Each operation lists the requirements it accepts: any one requirement object is 
 | For users and machines | `{manual}`, `{integrated}`, `{apiKey}`, `{mtls}`, `{mtls, apiKey}` | A bearer token (a user, client credentials or a federated machine), the `ApiKey` kind, the `Certificate` kind, or the `CertificateAndApiKey` kind, which is also the only way a shared certificate is accepted. The 403 of the operation names the scopes a machine needs. |
 | For users only | `{manual}`, `{integrated}`; `{manual}` alone for the shared certificates | Machines are refused whatever they send. |
 | `RenewMachineCertificate` | `{mtls}`, `{mtls, apiKey}` | The machine's own certificate, with its API key when its kind needs both. |
-| `ExchangeMachineToken`, `GetCertificateAuthority`, `GetAuthConfiguration` | none | Anonymous. |
+| `ExchangeMachineToken`, `GetCertificateAuthority`, `GetAuthConfiguration`, `GetBuild` | none | Anonymous. `GetBuild` (`GET v1/health/build`, tag `Health`) tells which build runs: see [The running build](error-reporting.md#the-running-build). |
 
 `{integrated}` is left out wherever the scheme is removed (AuthKit without `AuthKitDomain`, below). Whether a machine's kind is accepted also depends on the project's [machine authentication policy](#machine-authentication-policy), and the policy can deliver secrets only over mTLS (`403 MtlsRequired`, see [secret delivery](key-values.md#secret-delivery)). The scheme descriptions say so; the requirements cannot.
 

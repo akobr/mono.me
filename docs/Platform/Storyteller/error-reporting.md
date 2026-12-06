@@ -41,6 +41,26 @@ The code is in `src/Platform/Storyteller/Api.Functions/src/ErrorReporting/`; the
 - Each invocation has a scope of its own: its own breadcrumbs only, its own trace id. No performance tracing: no transactions are sent, only errors.
 - The worker's own error entry, written after the API's middlewares (e.g. an `IActionResult` that fails while it is written), gets the same transaction, tag and context from the function and invocation the worker names.
 
+## The running build
+
+`GET /api/v1/health/build` tells which build runs: the deployment workflow (`.github/workflows/Platform.Storyteller.Api.Functions.yml`) checks with it that production serves the commit it deployed, and anyone can see which commit production serves (`curl https://api.2s.42for.net/api/v1/health/build`). It is anonymous, like `GET v1/auth/configuration`: no credentials, no guard, nothing of a tenant. In the OpenAPI document it is `GetBuild` under the tag `Health`, without security.
+
+```json
+{ "Commit": "63ed4d860cd2d5f7644c906d9430b6c285055498", "BuiltAt": "2026-12-06T10:00:00+00:00", "Release": "42.Platform.Storyteller.Api.Functions@0.10.63-alpha+63ed4d860c" }
+```
+
+- `Commit`: the full commit, 40 lower-case hex characters.
+- `BuiltAt`: when the package was built, from its `build.json`; absent without one (a local run, Aspire).
+- `Release`: the Sentry release of the build, as above, only while errors are reported to Sentry (a valid `Sentry:Dsn`), so the deployment's summary can link it. It carries the same commit and the version, nothing more.
+
+Properties that are `null` are left out. Where the answer comes from (`Api.Functions/src/Health/`, read on the first request and kept for the life of the process):
+
+1. The commit compiled into the assembly (Nerdbank.GitVersioning's `ThisAssembly.GitCommitId`): what the code is, in every build, also a local run and Aspire. It wins over the file, so the endpoint never names a commit that was not compiled.
+2. `build.json` next to the assembly (`AppContext.BaseDirectory`), which the deployment workflow writes into the package. Only its `Commit` and `BuiltAt` are read. Its `BuiltAt` is used when its `Commit` is the assembly's (a `BuiltAt` that is no ISO 8601 date and time is left out); a build without a commit in the assembly (no git) takes the file's `Commit` and `BuiltAt`. A file that is not valid JSON, has no valid `Commit` (40 hex characters) or names another commit than the assembly is ignored, with one Warning in the log, e.g. *"The build.json of the package is ignored: it names another commit than the assembly."*, never with its content.
+3. No commit from either: `404` without a body.
+
+Every answer, `200` and `404`, carries `Cache-Control: no-store`: a cached answer would hide a deployment.
+
 ## Privacy
 
 Never sent:
@@ -90,4 +110,4 @@ Expect one event in `2s-api`: the message *"A view transfer message is not valid
 
 ## Tests
 
-`Api.Functions/test`: `ErrorReportingLeakTests` runs requests and errors full of secrets through `SentryScopeMiddleware`, `ExceptionHandlingMiddleware` and the real SDK with a recording transport, and asserts that the serialized envelopes hold none of them; `ErrorReportingEntryPointTests`, `SentryScrubberTests`, `SentryEventThrottleTests` and `FunctionTransactionNamesTests` cover the registration, the scrubbing, the throttle and the transaction names.
+`Api.Functions/test`: `ErrorReportingLeakTests` runs requests and errors full of secrets through `SentryScopeMiddleware`, `ExceptionHandlingMiddleware` and the real SDK with a recording transport, and asserts that the serialized envelopes hold none of them; `ErrorReportingEntryPointTests`, `SentryScrubberTests`, `SentryEventThrottleTests` and `FunctionTransactionNamesTests` cover the registration, the scrubbing, the throttle and the transaction names. `Health/BuildInfoProviderTests` and `Health/HealthHttpTests` cover [the running build](#the-running-build): its sources, the ignored files and their warning, the single read, the release, the `404` and the `no-store`.

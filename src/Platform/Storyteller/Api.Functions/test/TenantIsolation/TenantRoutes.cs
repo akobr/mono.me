@@ -182,6 +182,7 @@ public static class TenantRoutes
         Other(nameof(TokenExchangeHttp.PostUserToken), TenantGate.Anonymous),
         Other(nameof(AuthorizationServerHttp.GetAuthorizationServerMetadata), TenantGate.Anonymous),
         Other(nameof(AuthorizationServerHttp.GetJsonWebKeySet), TenantGate.Anonymous),
+        Other(nameof(HealthHttp.GetBuild), TenantGate.Anonymous),
     ];
 
     // Every [Function] method of the API with an HTTP trigger, by its function name.
