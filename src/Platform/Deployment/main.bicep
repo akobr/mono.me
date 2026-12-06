@@ -86,6 +86,16 @@ param stepUpEnabled string = ''
 @maxValue(86400)
 param stepUpMaxAgeSeconds int?
 
+@description('Deletion__RetentionDays: the days a deleted organization, project or view stays restorable before its purge, from 0 to 365, the range the API accepts at start. Null leaves the setting out (14 days).')
+@minValue(0)
+@maxValue(365)
+param deletionRetentionDays int?
+
+@description('Deletion__MaxRequestUnitsPerSecond: the Cosmos DB request units per second the purge of deleted targets may spend, for the whole deployment, from 1 to 10000, the range the API accepts at start. Null leaves the setting out (200).')
+@minValue(1)
+@maxValue(10000)
+param deletionMaxRequestUnitsPerSecond int?
+
 @description('The object id of the owner: Key Vault Administrator, Storage Blob Data Contributor.')
 @minLength(36)
 @maxLength(36)
@@ -487,6 +497,8 @@ module functions 'modules/functions.bicep' = {
     exhibitionOwner: exhibitionOwner
     stepUpEnabled: stepUpEnabled
     stepUpMaxAgeSeconds: stepUpMaxAgeSeconds
+    deletionRetentionDays: deletionRetentionDays
+    deletionMaxRequestUnitsPerSecond: deletionMaxRequestUnitsPerSecond
     disabledCredentialKinds: disabledCredentialKinds
     runtimeEnvironment: runtimeEnvironment
     maximumInstanceCount: functionMaximumInstanceCount
