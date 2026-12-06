@@ -19,7 +19,8 @@ public sealed partial class OrganizationTests : PlatformTest
     // Every user may create an organization. New organization on /orgs creates it with its first project and the
     // project's description and opens the project's empty annotations; /orgs then lists the organization and the
     // project with the Owner role, and the organization's overview shows the project's card with its key and the whole
-    // description. The only test of the suite that creates an organization: neither the UI nor the API deletes one.
+    // description. On a deployed target the organization, with its project, is deleted and purged when the test ends
+    // (as a disposable organization of the deletion cases).
     [Test]
     [TestCase(8)]
     public async Task Organization_Create_ListsItWithFirstProject()
@@ -41,6 +42,7 @@ public sealed partial class OrganizationTests : PlatformTest
 
         await Step(2, "Fill the organization, its first project and description; click \"Create organization\"");
         await organizations.SubmitNewOrganizationAsync(organization, project, description);
+        DeleteDisposableTargetAtCleanup(organization);
         await Expect(App.Toast($"Organization {organization} created")).ToBeVisibleAsync();
 
         await Step(3, "Check the page the app opened");

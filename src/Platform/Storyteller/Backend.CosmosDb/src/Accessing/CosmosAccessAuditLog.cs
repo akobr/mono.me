@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -39,9 +40,10 @@ public partial class CosmosAccessAuditLog : IAccessAuditLog
 
         // One more than a page from each source tells whether another page follows.
         var take = pageSize + 1;
-        var definition = BuildQuery(organization, query, before, take);
-
         var core = _repositoryProvider.GetCore();
+        var since = await ReadSinceAsync(core.Container, organization, query.Project, cancellationToken);
+        var definition = BuildQuery(organization, query, before, take, since);
+
         var coreRecords = ReadAsync(
             core.Container,
             definition,
@@ -118,7 +120,30 @@ public partial class CosmosAccessAuditLog : IAccessAuditLog
         return text[(separator + 1)..];
     }
 
-    private static QueryDefinition BuildQuery(string organization, AccessAuditQuery query, string? before, int take)
+    // The trail of an organization or project starts when its access point was created: a later target of a purged name
+    // never reads its predecessor's records (they stay in the storage until they expire). Null for points created
+    // before CreatedAt was recorded, and for a missing point.
+    private static async Task<DateTimeOffset?> ReadSinceAsync(Container core, string organization, string? project, CancellationToken cancellationToken)
+    {
+        var partitionKey = new PartitionKey(AccessPointEntity.Partition);
+        var items = new List<(string, PartitionKey)> { ($"{AccessPointEntity.IdPrefix}{organization}", partitionKey) };
+
+        if (!string.IsNullOrWhiteSpace(project))
+        {
+            items.Add(($"{AccessPointEntity.IdPrefix}{organization}.{project.Trim()}", partitionKey));
+        }
+
+        using var response = await core.ReadManyItemsStreamAsync(items, cancellationToken: cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var page = await JsonSerializer.DeserializeAsync<PointCreationPage>(response.Content, cancellationToken: cancellationToken);
+
+        return page?.Documents?
+            .Select(point => point.CreatedAt)
+            .Where(createdAt => createdAt is not null)
+            .Max();
+    }
+
+    private static QueryDefinition BuildQuery(string organization, AccessAuditQuery query, string? before, int take, DateTimeOffset? since)
     {
         // The prefix alone is not a type: the documents of a view named "aca" start with it too. Only the records have
         // AccessPointKey and Action.
@@ -151,6 +176,11 @@ public partial class CosmosAccessAuditLog : IAccessAuditLog
             text.Append(" AND c.Time <= @to");
         }
 
+        if (since is not null)
+        {
+            text.Append(" AND c.Time >= @since");
+        }
+
         if (before is not null)
         {
             text.Append(" AND c.id < @before");
@@ -167,6 +197,7 @@ public partial class CosmosAccessAuditLog : IAccessAuditLog
             .WithParameter("@target", query.Target?.Trim())
             .WithParameter("@from", query.From is null ? null : KeyValueAuditEntity.FormatTime(query.From.Value))
             .WithParameter("@to", query.To is null ? null : KeyValueAuditEntity.FormatTime(query.To.Value))
+            .WithParameter("@since", since is null ? null : KeyValueAuditEntity.FormatTime(since.Value))
             .WithParameter("@before", before);
     }
 
@@ -201,4 +232,9 @@ public partial class CosmosAccessAuditLog : IAccessAuditLog
 
     [GeneratedRegex(@"^aca\.[0-9]{21}\.[0-9a-f]{32}\z", RegexOptions.CultureInvariant)]
     private static partial Regex RecordId();
+
+    // Only when the access points were created.
+    private sealed record PointCreation(DateTimeOffset? CreatedAt);
+
+    private sealed record PointCreationPage(List<PointCreation>? Documents);
 }

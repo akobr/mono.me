@@ -714,13 +714,72 @@ Tracked in [424-267](https://linear.app/424fun/issue/424-267/admin-ui-onboarding
 
 4. **The parameters.** In `parameters/prod.bicepparam` set `exhibitionOrganization = 'fourth-wall'`, `exhibitionProject = 'toons-and-tyrants'` and `exhibitionOwner = '<user_01…>'`, the owner of step 1; commit through a pull request; what-if (expect only a `Modify` of `prod-2s-api-fa/appsettings`: `+ Exhibition__Organization`, `+ Exhibition__Project`, `+ Exhibition__Owner`, nothing removed), then create. Set all three: the template leaves the settings out while one of them is empty. Write the owner without white space around it: the API does not start with an owner that has it, or with a name that is not a valid name. Changing the app settings restarts the Function App.
 5. If the running build of the API predates the exhibition (424-267), publish the API from an up-to-date `main` as in phase 11.1. An older build ignores the settings.
-6. Check: a person who signs up and has no account yet sees the step **Exhibition** in the onboarding of `https://app.2s.42for.net`, and after joining opens `fourth-wall` / `toons-and-tyrants` as a Reader. In Application Insights (`prod-2s-api-appi`, **Logs → traces**) no warning names the `Exhibition` settings. Such a warning has one of three causes, and says which: the project does not exist, the account of `Exhibition__Owner` is not its Owner, or another account is an Administrator or Owner of the project ([access](../Storyteller/access.md#when-the-exhibition-is-not-offered)).
+6. Check: a person who signs up and has no account yet sees the step **Exhibition** in the onboarding of `https://app.2s.42for.net`, and after joining opens `fourth-wall` / `toons-and-tyrants` as a Reader. In Application Insights (`prod-2s-api-appi`, **Logs → traces**) no warning names the `Exhibition` settings. Such a warning has one of four causes, and says which: the project does not exist, the project or its organization is deleted, the account of `Exhibition__Owner` is not its Owner, or another account is an Administrator or Owner of the project ([access](../Storyteller/access.md#when-the-exhibition-is-not-offered)).
 
 To turn the exhibition off, remove the three parameters and run `main.bicep` again. The onboarding then has no exhibition step; the project and its members stay.
+
+## Operating the purge
+
+Tracked in [424-390](https://linear.app/424fun/issue/424-390/delete-an-organization-a-project-or-a-view-api-routes-with-a-restore). Owners delete organizations and projects, and Administrators views, with `sform` or the admin UI; a deleted target stays restorable for `Deletion__RetentionDays` (14 days), then the API purges it in the background ([deletion](../Storyteller/access.md#deletion)). Nothing needs an operator in the normal case. The purge is the timer function `DeletionTimer` of `prod-2s-api-fa`, every minute: one run at a time for the whole deployment, at most 4 minutes each, at most `Deletion__MaxRequestUnitsPerSecond` (200 RU/s) of Cosmos DB. Its jobs are the items `del.{id}` of the container `core`, partition `access`. The settings change through `deletionRetentionDays` and `deletionMaxRequestUnitsPerSecond` of `parameters/prod.bicepparam` (see [Later](#later)).
+
+**Watching it.** In Application Insights (`prod-2s-api-appi`, **Logs**):
+
+```kusto
+// The purge's runs, starts, pauses, failures and ends, newest first; never a value.
+traces
+| where timestamp > ago(7d)
+| where message startswith "The purge" or message startswith "The deletion" or message startswith "The previous run of the purge"
+    or message startswith "The purged organization" or message startswith "The name of the purged" or message startswith "Cosmos DB throttled a batch of the purge"
+| project timestamp, severityLevel, message
+| order by timestamp desc
+```
+
+| Message | Meaning |
+| --- | --- |
+| `The purge run worked on … deletions and spent … RU in … s.` | A run that had work; a run without work logs nothing |
+| `The purge … of the … runs from the stage ….` / `… paused at the stage … at the end of its slice.` | A purge starts or goes on; it continues in the next minute's run |
+| `The purge … is done: … machines, … credentials, … items, … keys, … archives, … invitations, … accounts, … RU.` | A purge ended; the deletion is `Purged` with this report, and the name is free 6 minutes later |
+| `The purge … failed at the stage … (… in a row); it is tried again at ….` (Warning) | A failed attempt: see below |
+| `The previous run of the purge … did not finish (… in a row) …` (Warning) | A run crashed or the instance went away; the next run took the job over after its 5-minute lease |
+| `The purge … waits: the deployment protects its target.` (Warning) | The exhibition's organization or project was deleted: see below |
+| `The purged organization … is bound to a dedicated Managed HSM …` (Warning) | Its name stays reserved: see below |
+| `Cosmos DB throttled a batch of the purge …` | A `429`; the batch waits and is repeated up to 10 times |
+
+`requests | where name == "DeletionTimer"` shows that the timer runs at all, one invocation a minute. The deletions themselves are in the access audit of the organization (`AccessPointDeleted`, `AccessPointRestored`, `AccessPointPurged`, and the same for views), with the report of each purge.
+
+**The open jobs.** The Owners see their own deletions with `sform account points deleted` and on the admin UI's **Organization settings**. The operator lists every open job in the portal: the Cosmos DB account → **Data Explorer** → `42.Platform.2S` → `core` → **New SQL Query**:
+
+```sql
+SELECT c.id, c.Kind, c.Key, c.View, c.Status, c.Stage, c.Attempts, c.LastError, c.NextAttemptAt, c.LeaseUntil, c.PurgeAfter
+FROM c
+WHERE c.PartitionKey = 'access' AND STARTSWITH(c.id, 'del.') AND IS_DEFINED(c.DeletionId) AND IS_DEFINED(c.Status)
+  AND c.Status IN ('Pending', 'Purging', 'Failed')
+```
+
+Only read there: every change of a job, an access point or a tombstone goes through the API, which writes them together in one transactional batch with their ETags.
+
+**A failed purge** (`Failed`) goes on by itself from its checkpoint: 1, 5, 15 and 60 minutes after a failure, then every 6 hours, until it succeeds. Nothing is lost meanwhile, and the target cannot be restored any more (`409 DeletionInProgress`); "Delete now" does not hurry it. `LastError` says why; fix the cause and wait for `NextAttemptAt`:
+
+- "ClientCredentials machine access is not configured for this deployment.": a machine of the kind `ClientCredentials` whose provider (Entra ID, Keycloak or the AuthKit machine organization) the deployment no longer configures. The purge never leaves a registration at the identity provider behind, so it waits until the provider is configured again.
+- A `403` of the vault at the stage `Keys`: the API's identity may not delete keys. On the vault it needs **Key Vault Crypto Officer** (`modules/keyvault.bicep` assigns it; it allows the delete, and purge protection keeps anyone from purging). In a Managed HSM it needs the local role **Managed HSM Crypto User**, which allows the delete (the local **Managed HSM Crypto Officer** recovers and purges deleted keys, and deletes none).
+- A failure at the stage `Archives`: the identity's **Storage Blob Data Owner** on the storage account (`modules/storage.bicep` assigns it), which deletes the export and import archives.
+- `429` beyond the retries: the account is busy; the purge's own budget is `Deletion__MaxRequestUnitsPerSecond`, so a lower value leaves more of the free tier's 1000 RU/s to the API.
+
+**A job that does not move.** A `Purging` job whose run crashed is taken over once its lease (`LeaseUntil`) has passed, and counts as a failure. A job of a project or a view waits while a job of its organization (and a view's job while its project's) runs or is due; the organization's purge then finishes it as `Purged` with `SupersededBy`. A `Pending` job whose `LastError` is "The exhibition uses this target." belongs to the exhibition's organization or project, deleted before the `Exhibition__*` settings named it: the purge leaves it `Pending` (restorable) and looks again a day later. Either restore the target, or remove the three exhibition parameters (as in [Turning the exhibition on](#turning-the-exhibition-on)) and let the purge run.
+
+**The name.** A purged organization or project leaves a stub of its access point for 6 minutes, longer than any cache of an instance that is keyed by its name; meanwhile a new organization or project of that name answers `409 AccessPointExists` ("The name … is not free yet."). A new project of the name gets keys of another name in the vault (its instance), so the deleted key of its predecessor, recoverable for 90 days, never blocks it. Production binds no organization to a dedicated Managed HSM. Once one is bound (`KeyValues__Protection__OrganizationManagedHsms__<organization>`, added to `modules/functions.bicep`), the purge of that organization keeps its name reserved, so a new organization of the name never uses the previous customer's HSM:
+
+1. The warning above, and the `Notes` of the deletion's report, name the organization.
+2. Remove the binding from `modules/functions.bicep` through a pull request; what-if (only `- KeyValues__Protection__OrganizationManagedHsms__<organization>` in `prod-2s-api-fa/appsettings`), then create. Changing the app settings restarts the Function App.
+3. The next run of the purge logs `The name of the purged … is released: no Managed HSM binding holds it anymore.`, and the name is free 6 minutes later.
+4. The pool stays: the purge deleted the organization's keys in it (with **Managed HSM Crypto User**), and its soft delete keeps them recoverable for its retention. Decommission the pool by hand when the customer has left.
+
+**Keys.** The purge deletes the key-encryption keys of a purged project in the vault (`kek-…`, the vault's **Keys → Manage deleted keys** lists them); a customer's key (BYOK) is never touched. Purge protection keeps a deleted key for 90 days, and nothing purges it sooner. Recovering one is of no use: the project's secrets are gone with its data. Never purge or delete a key by hand ([key-values](../Storyteller/key-values.md#deleting-the-keys-of-a-purged-project)).
 
 ## Later
 
 - Every later infrastructure change: what-if, then create, from an up-to-date checkout, with the two `PLATFORM_OWNER_*` variables. The template owns the app settings: add a setting to `modules/functions.bicep`, never in the portal.
 - The step-up window or its escape hatch: `stepUpMaxAgeSeconds` (60 to 86400; the build refuses anything else) and `stepUpEnabled` in `parameters/prod.bicepparam`, through a pull request, what-if (only `Auth__StepUp__*` in `prod-2s-api-fa/appsettings`), then create.
+- The restore window of deleted targets or the purge's budget: `deletionRetentionDays` (0 to 365) and `deletionMaxRequestUnitsPerSecond` (1 to 10000) in `parameters/prod.bicepparam`, through a pull request, what-if (only `Deletion__*` in `prod-2s-api-fa/appsettings`), then create. A new window applies to later deletions only ([Operating the purge](#operating-the-purge)).
 - Rotating the Cosmos DB key: cookbook, step 7.
 - The workflows `platform-infrastructure.yml` and `platform-deploy.yml` replace phases 2–8 and 11 later (spec, section 10).

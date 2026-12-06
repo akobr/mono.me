@@ -6,6 +6,7 @@ using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Federation;
 using _42.Platform.Storyteller.Annotating;
 using _42.Platform.Storyteller.Configuring;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Json;
 using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Audit;
@@ -145,6 +146,17 @@ public static class EntryPoint
             .ValidateOnStart();
         services.AddSingleton<AccessAuditRecords>();
         services.AddSingleton<IAccessAuditLog, CosmosAccessAuditLog>();
+
+        // Deleting organizations, projects and views: the restore window and the purge's budget, checked on start; the
+        // one reader of "deleted" for the gate and every background writer, and the lifecycle (delete, restore, purge
+        // request, the receipts and the previews).
+        services.AddDeletionOptions(configuration);
+        services.AddSingleton<IDeletionStateReader, CosmosDeletionStateReader>();
+        services.AddSingleton<IDeletionService, CosmosDeletionService>();
+
+        // The purge the timer runs every minute: the key-encryption key erasers of the levels, the invitation sender and
+        // the archive storage are the host's, the archives optional.
+        services.AddSingleton<IDeletionWorker, DeletionWorker>();
 
         services.AddSingleton<IAccessService, CosmosAccessService>();
 

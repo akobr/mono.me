@@ -17,9 +17,11 @@ declare global {
   const defaultProjectSettings: typeof import('./stores/project-settings').defaultProjectSettings
   const defineLocale: typeof import('../node_modules/@nuxt/ui/dist/runtime/composables/defineLocale').defineLocale
   const defineShortcuts: typeof import('../node_modules/@nuxt/ui/dist/runtime/composables/defineShortcuts').defineShortcuts
+  const deletionTexts: typeof import('./composables/useTargetDeletion').deletionTexts
   const extendLocale: typeof import('../node_modules/@nuxt/ui/dist/runtime/composables/defineLocale').extendLocale
   const extractShortcuts: typeof import('../node_modules/@nuxt/ui/dist/runtime/composables/defineShortcuts').extractShortcuts
   const filtersOf: typeof import('./composables/useViewCompare').filtersOf
+  const forgetCatalogSnapshots: typeof import('./stores/catalog').forgetCatalogSnapshots
   const hasStepUpItems: typeof import('./composables/useStepUp').hasStepUpItems
   const hasUnsavedChanges: typeof import('./composables/useUnsavedChanges').hasUnsavedChanges
   const injectBindingAssist: typeof import('./composables/useBindingAssist').injectBindingAssist
@@ -91,6 +93,7 @@ declare global {
   const useShortcutsHelp: typeof import('./composables/useShortcutsHelp').useShortcutsHelp
   const useSidebar: typeof import('./composables/useSidebar').useSidebar
   const useStepUpStore: typeof import('./composables/useStepUp').useStepUpStore
+  const useTargetDeletion: typeof import('./composables/useTargetDeletion').useTargetDeletion
   const useToast: typeof import('../node_modules/@nuxt/ui/dist/runtime/composables/useToast').useToast
   const useTour: typeof import('../node_modules/@nuxt/ui/dist/runtime/composables/useTour').useTour
   const useTransfersStore: typeof import('./stores/transfers').useTransfersStore

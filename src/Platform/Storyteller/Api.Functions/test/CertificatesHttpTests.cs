@@ -264,6 +264,23 @@ public class CertificatesHttpTests
         error.ErrorCode.ShouldBe(ErrorCodes.NotFound);
     }
 
+    // A machine of a deleted project or organization (spec 2026-12-06, section 6) is refused as the handler's other
+    // machine refusals: 401 without a body, never a 404 that would read as a deleted machine.
+    [Fact]
+    public async Task PostRenewCertificate_OfAMachineOfADeletedTarget_IsUnauthorizedWithoutABody()
+    {
+        var renewal = new RecordingRenewal(new CertificateRenewalResult
+        {
+            Outcome = CertificateRenewalOutcome.Refused,
+            Message = $"Machine access '{TestRequests.MachineId}' was refused.",
+        });
+        var http = CreateHttp(sharedCertService: null, renewal: renewal);
+
+        var result = await http.PostRenewCertificate(TestRequests.Machine([], "POST", mtls: true), "acme", "billing", TestRequests.MachineId);
+
+        result.ShouldBeOfType<UnauthorizedResult>();
+    }
+
     // The renewal stays machine-only by identity (spec 7.4): a user, another machine and a machine without its
     // certificate are 401, in every build.
     [Fact]
@@ -306,7 +323,7 @@ public class CertificatesHttpTests
     // An administrator's request; the body goes as JSON, with its content type unless contentType is false.
     private static TestHttpRequestData UserRequest(string body, bool contentType = true)
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var headers = contentType ? FunctionTestDoubles.JsonContentType() : null;
         var (context, request) = FunctionTestDoubles.CreateRequest(services, headers, "POST", body);
         context.Items[FunctionContextItemKeys.CachedClaims] = new List<Claim>

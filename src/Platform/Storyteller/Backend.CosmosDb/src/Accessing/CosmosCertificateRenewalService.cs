@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities.Access;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Logging;
@@ -18,19 +19,22 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
     private readonly IOptions<MachineAuthenticationOptions> _options;
     private readonly JsonSerializerOptions _serializerOptions;
     private readonly ILogger<CosmosCertificateRenewalService> _logger;
+    private readonly IDeletionStateReader _deletionState;
 
     public CosmosCertificateRenewalService(
         IContainerRepositoryProvider repositoryProvider,
         IClientCertificateAuthority authority,
         IOptions<MachineAuthenticationOptions> options,
         IOptions<JsonSerializerOptions> serializerOptions,
-        ILogger<CosmosCertificateRenewalService> logger)
+        ILogger<CosmosCertificateRenewalService> logger,
+        IDeletionStateReader? deletionState = null)
     {
         _repositoryProvider = repositoryProvider;
         _authority = authority;
         _options = options;
         _serializerOptions = serializerOptions.Value;
         _logger = logger;
+        _deletionState = deletionState ?? DeletionStateReader.None;
     }
 
     public async Task<CertificateRenewalResult> RenewAsync(
@@ -42,6 +46,20 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
         var repository = _repositoryProvider.GetOrganizationContainer(organization);
         var partitionKey = repository.Key($"{project}.access");
 
+        // A machine of a deleted project, or of a project of a deleted organization, gets no new certificate: refused as an
+        // unauthorized machine (401 without a body), as the gate refuses the machines of deleted targets (spec 2026-12-06,
+        // sections 6 and 14), so it learns nothing of the deletion and keeps its identity for a restore. The state may
+        // come from the instance's copy of up to a minute, as the machines' other checks.
+        if ((await _deletionState.GetStateAsync(organization, project, allowCached: true)).IsDeleted())
+        {
+            _logger.LogInformation("Certificate renewal of the machine {MachineAccessId} of a deleted target {Organization}.{Project} refused", machineAccessId, organization, project);
+            return new CertificateRenewalResult
+            {
+                Outcome = CertificateRenewalOutcome.Refused,
+                Message = $"Machine access '{machineAccessId}' was refused.",
+            };
+        }
+
         var entity = await repository.Container.TryReadItemAsync(
             machineAccessId,
             partitionKey,
@@ -49,14 +67,19 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
 
         if (entity is null)
         {
-            return new CertificateRenewalResult
-            {
-                Outcome = CertificateRenewalOutcome.NotFound,
-                Message = $"Machine access '{machineAccessId}' not found.",
-            };
+            return NotFound(machineAccessId);
         }
 
         return await RenewCoreAsync(repository, partitionKey, entity, organization, project, machineAccessId, presentingThumbprint);
+    }
+
+    private static CertificateRenewalResult NotFound(string machineAccessId)
+    {
+        return new CertificateRenewalResult
+        {
+            Outcome = CertificateRenewalOutcome.NotFound,
+            Message = $"Machine access '{machineAccessId}' not found.",
+        };
     }
 
     // The partition key is the full key (organization, "{project}.access") of the machine in the repository.

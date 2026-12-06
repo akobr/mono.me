@@ -87,7 +87,7 @@ public sealed class TemplateTools(Sdk.ITemplatesApiClient templates)
         {
             current = await templates.GetTemplateAsync(organization, project, view, type, cancellationToken);
         }
-        catch (Sdk.ApiException exception) when (exception.StatusCode == 404)
+        catch (Sdk.ApiException exception) when (ApiErrors.IsNotFound(exception))
         {
             current = null;
         }

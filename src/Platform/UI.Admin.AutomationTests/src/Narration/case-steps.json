@@ -1,6 +1,6 @@
 {
   "project": 1,
-  "readOn": "2026-12-02",
+  "readOn": "2026-12-06",
   "cases": [
     {
       "id": "1",
@@ -2864,6 +2864,88 @@
         { "number": 1, "action": "On /<org> click 'New project' and create the generated project", "expected": "Toast 'Project <project> created'; its annotations open" },
         { "number": 2, "action": "Open /<org>/<project>/settings", "expected": "'Your role' shows 'Owner'" },
         { "number": 3, "action": "Look at the footer of the Project card", "expected": "The text 'You are the only Owner of this project. Make another member an Owner before you leave.'; the button 'Leave project' is disabled" }
+      ]
+    },
+    {
+      "id": "535",
+      "test": "DeletionTests.Deletion_ProjectFromDangerZone_UndoRestoresIt",
+      "steps": [
+        { "number": 1, "action": "On /<org> click 'New project' and create the generated project", "expected": "Toast 'Project <project> created'; its annotations open" },
+        { "number": 2, "action": "Open /<org>/<project>/settings#danger-zone", "expected": "The last section of the page: the heading 'Danger zone', the text 'Deletes the project with its views, annotations, configurations, values, machines and members. It can be restored from the organization's settings until the purge starts; then it is gone for good.' and the button 'Delete project'" },
+        { "number": 3, "action": "Click 'Delete project'", "expected": "Dialog 'Delete <org>.<project>?' with 'The project is gone for everyone at once. Its Owners and the Owners of the organization can restore it until the purge starts; then everything in it is removed for good.', 'It deletes' with '0 annotations', and the field 'Type <org>.<project> to confirm' with the placeholder <org>.<project>; the dialog's 'Delete project' is disabled" },
+        { "number": 4, "action": "Type <org>.<project> without its last character, then click 'Cancel'", "expected": "'Delete project' stays disabled; the dialog closes on /<org>/<project>/settings, and no DELETE request was sent" },
+        { "number": 5, "action": "Click 'Delete project', type <org>.<project> and click 'Delete project' in the dialog", "expected": "URL /<org>; toast 'Project <org>.<project> deleted' with 'Restorable in the organization's settings until <date>.' and the button 'Undo'; no card of <project>" },
+        { "number": 6, "action": "Click 'Undo' in the toast", "expected": "Toast 'Project <org>.<project> restored'; the card of <project> is back" },
+        { "number": 7, "action": "Open /<org>/<project>/settings", "expected": "'Your role' shows 'Owner'; the button 'Delete project' of the Danger zone" }
+      ]
+    },
+    {
+      "id": "536",
+      "test": "DeletionTests.Deletion_ProjectRestoredFromRecentlyDeleted_ReopensIt",
+      "steps": [
+        { "number": 1, "action": "On /<org> click 'New project' and create the generated project", "expected": "Toast 'Project <project> created'; its annotations open" },
+        { "number": 2, "action": "Open /<org>/<project>/settings, click 'Delete project', type <org>.<project> and click 'Delete project' in the dialog", "expected": "URL /<org>; toast 'Project <org>.<project> deleted'" },
+        { "number": 3, "action": "Open 'Organization settings' in the navigation (the docked sidebar, or the slideover behind 'Open navigation')", "expected": "URL /<org>/settings; under 'Recently deleted' an item <org>.<project> with the badge 'project', 'Deleted … by <name>. The purge starts on <date>.' and the buttons 'Restore' and 'Delete now'; the button 'Delete organization'" },
+        { "number": 4, "action": "Click 'Restore' of <org>.<project>", "expected": "Toast 'Project <org>.<project> restored'; no item <org>.<project> under 'Recently deleted'" },
+        { "number": 5, "action": "Open /<org> and click the link '<project>' of its card", "expected": "The card of <project> is listed; URL /<org>/<project>/default/annotations" }
+      ]
+    },
+    {
+      "id": "537",
+      "test": "DeletionTests.Deletion_DeleteNow_PurgesTheProject",
+      "steps": [
+        { "number": 1, "action": "On /<org> click 'New project' and create the generated project", "expected": "Toast 'Project <project> created'; its annotations open" },
+        { "number": 2, "action": "Open /<org>/<project>/settings, click 'Delete project', type <org>.<project> and click 'Delete project' in the dialog", "expected": "URL /<org>; toast 'Project <org>.<project> deleted'" },
+        { "number": 3, "action": "Open /<org>/settings and click 'Delete now' of <org>.<project>", "expected": "Dialog 'Delete <org>.<project> now?' with 'Its purge starts within a minute and cannot be undone: everything in the project is removed for good.' and the field 'Type <org>.<project> to confirm'; no 'It deletes'" },
+        { "number": 4, "action": "Type <org>.<project> and click 'Delete now' in the dialog", "expected": "Toast 'The purge of project <org>.<project> starts' with 'Everything in it is removed for good within a few minutes; it can no longer be restored.'" },
+        { "number": 5, "action": "Load the page again until 'Recently deleted' no longer lists <org>.<project>", "expected": "The item <org>.<project> is gone once the purge ended: at once on the mock, within minutes on a deployed target" },
+        { "number": 6, "action": "Open /<org>/<project>/default/annotations", "expected": "The heading 'The project <org>.<project> was deleted' with 'Deleted on <date> by <name>, purged on <date>.' and the link 'Your organizations'; no button 'Restore' and no 'Delete now'" }
+      ]
+    },
+    {
+      "id": "538",
+      "test": "DeletionTests.Deletion_Organization_RestoredOnOrganizations",
+      "steps": [
+        { "number": 1, "action": "Open /orgs, click 'New organization', fill 'Organization' <o> and 'First project' <p> and click 'Create organization'", "expected": "Toast 'Organization <o> created'; URL /<o>/<p>/default/annotations" },
+        { "number": 2, "action": "Open 'Organization settings' in the navigation", "expected": "URL /<o>/settings; 'Nothing of this organization was deleted recently.' under 'Recently deleted'; the Danger zone's text 'Deletes the organization with every project in it, members or not. It can be restored from Organizations until the purge starts; then it is gone for good.' and the button 'Delete organization'" },
+        { "number": 3, "action": "Click 'Delete organization'", "expected": "Dialog 'Delete <o>?' with 'Every project of the organization goes with it (1)' listing <o>.<p>, and the field 'Type <o> to confirm'" },
+        { "number": 4, "action": "Type <o> and click 'Delete organization' in the dialog", "expected": "URL /orgs; toast 'Organization <o> deleted' with 'Restorable on Organizations until <date>.'; no link '<o>'; under 'Recently deleted organizations' an item <o> with 'Deleted … with 1 project. Restorable until <date>.' and the button 'Restore' (named 'Restore <o>')" },
+        { "number": 5, "action": "Open /<o>", "expected": "The heading 'The organization <o> was deleted' with 'Deleted on <date> by <name>, restorable until <date>.' and the buttons 'Restore' and 'Delete now'" },
+        { "number": 6, "action": "Click 'Your organizations', then 'Restore <o>'", "expected": "URL /orgs; toast 'Organization <o> restored'; the link '<o>' with the project link '<p> Owner'; no item <o> under 'Recently deleted organizations'" },
+        { "number": 7, "action": "Click the link '<o>'", "expected": "URL /<o>; the card of <p>" }
+      ]
+    },
+    {
+      "id": "539",
+      "test": "DeletionTests.Deletion_View_ShowDeletedRestoresIt",
+      "steps": [
+        { "number": 1, "action": "On /<org> click 'New project' and create the generated project", "expected": "Toast 'Project <project> created'; its annotations open" },
+        { "number": 2, "action": "Open /<org>/<project>/views, click 'New view', fill 'Name' with <view> and click 'Create view'", "expected": "Toast 'View <view> created'; the row '<view>' with the button 'Delete' (named 'Delete view <view>'); no 'Delete' in the row 'default'" },
+        { "number": 3, "action": "Click 'Delete' of <view>", "expected": "Dialog 'Delete <view>?' with 'The view is gone for everyone at once. Administrators of the project can restore it on Views until the purge starts; then its annotations, configurations and values are removed for good.', 'It deletes' with '0 annotations', and the field 'Type <view> to confirm'" },
+        { "number": 4, "action": "Type <view> and click 'Delete view' in the dialog", "expected": "Toast 'View <view> deleted' with 'Restorable on Views (Show deleted) until <date>.'; no link '<view>'; the link 'default'" },
+        { "number": 5, "action": "Open /<org>/<project>/<view>/annotations", "expected": "The heading 'The view <view> of <org>.<project> was deleted' with 'Deleted on <date> by <name>, restorable until <date>.' and the buttons 'Restore' and 'Delete now'" },
+        { "number": 6, "action": "Click 'Views of the project', then switch on 'Show deleted'", "expected": "URL /<org>/<project>/views; a row '<view>' with the badge 'deleted', 'Deleted … by <name>. Restorable until <date>.' and the buttons 'Restore' (named 'Restore view <view>') and 'Delete now'" },
+        { "number": 7, "action": "Click 'Restore' of <view>", "expected": "Toast 'View <view> restored'; no deleted row of <view>; the link '<view>' with its 'Delete' again" },
+        { "number": 8, "action": "Click the link '<view>'", "expected": "URL /<org>/<project>/<view>/annotations with 'No annotations in this view'" }
+      ]
+    },
+    {
+      "id": "540",
+      "test": "DeletionTests.Deletion_DeepLinkToDeletedProject_RestoreReopensIt",
+      "steps": [
+        { "number": 1, "action": "On /<org> click 'New project' and create the generated project", "expected": "Toast 'Project <project> created'; its annotations open" },
+        { "number": 2, "action": "Open /<org>/<project>/settings, click 'Delete project', type <org>.<project> and click 'Delete project' in the dialog", "expected": "URL /<org>; toast 'Project <org>.<project> deleted'" },
+        { "number": 3, "action": "Open /<org>/<project>/default/annotations", "expected": "The heading 'The project <org>.<project> was deleted' with 'Deleted on <date> by <name>, restorable until <date>.', the buttons 'Restore' and 'Delete now' and the link 'Your organizations'; no 'You have no access here'" },
+        { "number": 4, "action": "Click 'Restore'", "expected": "Toast 'Project <org>.<project> restored'; URL /<org>/<project>/default/annotations with 'No annotations in this view'" }
+      ]
+    },
+    {
+      "id": "541",
+      "test": "DeletionTests.Deletion_BelowOwner_NoDangerZoneOrOrganizationSettings",
+      "steps": [
+        { "number": 1, "action": "Open /<org>/<project>/settings#danger-zone", "expected": "The card 'Project' and the section 'Secrets'; no heading 'Danger zone' and no button 'Delete project'" },
+        { "number": 2, "action": "Open the navigation (the docked sidebar, or the slideover behind 'Open navigation')", "expected": "The organization's link 'Overview' to /<org>; no link 'Organization settings'" },
+        { "number": 3, "action": "Open /<org>/settings", "expected": "The heading 'Owners only' with 'The settings of the organization are for its Owners.'; no 'Recently deleted' and no 'Delete organization'; the page sent no request to the deletion routes (…/deletion, …/deletions, …/deletion-preview)" }
       ]
     }
   ]

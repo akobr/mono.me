@@ -1,0 +1,137 @@
+name: Platform.Storyteller-backend
+
+# The suites of the Storyteller backend that no other workflow runs: the unit tests of Backend.Core (the domain logic,
+# the deletion's options, state, stages, backoff and pacer among them) and of the three identity providers' machine
+# access (Access.AzureAd, Access.Keycloak, Access.AuthKit), which need nothing but the .NET SDK, and two integration
+# suites on Testcontainers: KeyValues.Azure.KeyVault/testint on Lowkey Vault (the key-encryption keys: create, rotate,
+# the instance in their names, and their delete after a purge) and Backend.AzureStorage/testint on Azurite (the export
+# and import archives, and their delete by prefix). The suites pin their images (Azurite by digest, Lowkey Vault by tag in
+# LowkeyVaultTestContainer). Spec:
+# docs/Platform/Storyteller/specs/2026-12-06 Delete an Organization, a Project or a View with a Restore Window and a
+# Background Purge.md, section 22. The API's unit tests run in Platform.Storyteller.Api.Functions.UnitTests.yml, the
+# Cosmos DB suites in Platform.Storyteller.CosmosDb.yml.
+on:
+  pull_request:
+    paths:
+      - 'src/Platform/Storyteller/**'
+      - 'src/Platform/version.json'
+      - 'src/.stylecop/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - 'nuget.config'
+      - 'stylecop.json'
+      - 'version.json'
+      - '.github/workflows/Platform.Storyteller-backend.yml'
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/Platform/Storyteller/**'
+      - 'src/Platform/version.json'
+      - 'src/.stylecop/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - 'nuget.config'
+      - 'stylecop.json'
+      - 'version.json'
+      - '.github/workflows/Platform.Storyteller-backend.yml'
+  workflow_dispatch:
+  # A future deployment of the API can gate on it.
+  workflow_call:
+
+# A newer pull request run replaces an older one. Under workflow_call the context is the caller's, so the group differs from
+# the caller's own and a caller never cancels its gate.
+concurrency:
+  group: storyteller-backend-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  unit:
+    name: Unit tests (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # Each suite reports on its own: a failure of one says nothing about the others.
+      fail-fast: false
+      matrix:
+        include:
+          - suite: Backend.Core
+            project: src/Platform/Storyteller/Backend.Core/test/Backend.Core.UnitTests.csproj
+          - suite: Access.AzureAd
+            project: src/Platform/Storyteller/Access.AzureAd/test/Access.AzureAd.UnitTests.csproj
+          - suite: Access.Keycloak
+            project: src/Platform/Storyteller/Access.Keycloak/test/Access.Keycloak.UnitTests.csproj
+          - suite: Access.AuthKit
+            project: src/Platform/Storyteller/Access.AuthKit/test/Access.AuthKit.UnitTests.csproj
+    steps:
+      # The whole history: the versioning of the build fails on a shallow clone.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: ${{ matrix.suite }}
+        env:
+          TEST_PROJECT: ${{ matrix.project }}
+        run: dotnet test --project "$TEST_PROJECT" --report-trx --results-directory TestResults
+
+      - name: Test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: storyteller-backend-${{ matrix.suite }}
+          path: TestResults
+          if-no-files-found: ignore
+
+  containers:
+    # The runner's Docker runs the containers; the suites start them through Testcontainers (no LOWKEY_VAULT_URL or
+    # AZURITE_CONNECTION_STRING is set, so neither uses a running instance).
+    name: Integration tests (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: KeyValues.Azure.KeyVault
+            project: src/Platform/Storyteller/KeyValues.Azure.KeyVault/testint/KeyValues.Azure.KeyVault.IntegrationTests.csproj
+          - suite: Backend.AzureStorage
+            project: src/Platform/Storyteller/Backend.AzureStorage/testint/Backend.AzureStorage.IntegrationTests.csproj
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: ${{ matrix.suite }}
+        env:
+          TEST_PROJECT: ${{ matrix.project }}
+        run: dotnet test --project "$TEST_PROJECT" --report-trx --results-directory TestResults
+
+      - name: Test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: storyteller-backend-${{ matrix.suite }}-integration
+          path: TestResults
+          if-no-files-found: ignore

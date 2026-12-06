@@ -13,6 +13,7 @@ import type {
   AccountCreate,
   AccountRole,
   BindingCatalog,
+  DeletionNotice,
   ProjectSummary,
   View,
   ViewCreate,
@@ -23,6 +24,7 @@ import { fallbackFunctions } from '@/utils/binding-language'
 import { accountTarget, recordAccessAudit } from './access-audit'
 import { stamp } from './audit'
 import { loadDb, saveDb, type MockDb } from './db'
+import { deletedView, isDeletedKey, mayManageDeletion } from './deletion'
 import { mockStepUpConfiguration } from './step-up'
 import { projectSettingsOf } from './project-settings'
 
@@ -33,6 +35,34 @@ const api = '*/api/v1'
 
 export const errorResponse = (status: number, message: string, errorCode?: string, hint?: string) =>
   HttpResponse.json({ Message: message, ErrorCode: errorCode, Hint: hint }, { status })
+
+const deletedCodes = { Organization: 'OrganizationDeleted', Project: 'ProjectDeleted', View: 'ViewDeleted' } as const
+
+/** The day and time of the API's messages: the "u" format of .NET, `2026-12-06 10:00:00Z`. */
+export const universalTime = (time: string | undefined) =>
+  time ? `${new Date(time).toISOString().slice(0, 19).replace('T', ' ')}Z` : '?'
+
+/**
+ * The API's answer to a request into a deleted organization, project or view (424-390): 404 (409 for a write that
+ * would create it again) OrganizationDeleted, ProjectDeleted or ViewDeleted, with the notice in Details.
+ */
+export function deletedTargetResponse(notice: DeletionNotice, status: 404 | 409 = 404) {
+  const kind = notice.Kind ?? 'Project'
+  const target =
+    kind === 'Organization'
+      ? `The organization '${notice.Organization}'`
+      : kind === 'Project'
+        ? `The project '${notice.Organization}.${notice.Project}'`
+        : `The view '${notice.View}' of the project '${notice.Organization}.${notice.Project}'`
+  return HttpResponse.json(
+    {
+      Message: `${target} was deleted on ${universalTime(notice.DeletedAt)}; it is restorable until ${universalTime(notice.PurgeAfter)}.`,
+      ErrorCode: deletedCodes[kind],
+      Details: notice,
+    },
+    { status },
+  )
+}
 
 export function roleOf(db: MockDb, key: string): AccountRole {
   return (db.account?.AccessMap?.[key] as AccountRole | undefined) ?? 'None'
@@ -71,10 +101,17 @@ export const withDb =
     return run
   }
 
+/** Reads the stored database in turn with the handlers, without saving: for a check that may let a request through. */
+export function peekDb<T>(read: (db: MockDb) => T): Promise<T> {
+  const run = section.then(() => read(loadDb()))
+  section = run.catch(() => undefined)
+  return run
+}
+
 const namePattern = /^[a-z0-9][a-z0-9-]{1,62}$/
 
 /** An access point as the API answers it: a project with its settings, the defaults when they were never set (424-266). */
-const pointOf = (db: MockDb, point: AccessPoint): AccessPoint =>
+export const pointOf = (db: MockDb, point: AccessPoint): AccessPoint =>
   point.Key?.includes('.') ? { ...point, Settings: projectSettingsOf(db, point.Key) } : point
 
 /** The description of a project as the API stores it: trimmed, and a blank one is none. */
@@ -164,6 +201,8 @@ export const accessHandlers: HttpHandler[] = [
     withDb((db) =>
       HttpResponse.json(
         Object.values(db.accessPoints)
+          // deleted points are left out, as in the API (424-390)
+          .filter((point) => !isDeletedKey(db, point.Key ?? ''))
           .filter((point) => roleRank(roleOf(db, point.Key ?? '')) >= roleRank('Administrator'))
           .map((point) => pointOf(db, point)),
       ),
@@ -179,6 +218,13 @@ export const accessHandlers: HttpHandler[] = [
 
       if (!namePattern.test(org) || !namePattern.test(body.Project ?? '')) {
         return errorResponse(400, 'The organization or project name is not valid.', 'InvalidName')
+      }
+      // A deleted name (424-390): its Owners learn of the deletion, anyone else gets the usual refusal.
+      const deletion = db.accessPoints[org]?.Deletion ?? db.accessPoints[projectKey]?.Deletion
+      if (deletion) {
+        return mayManageDeletion(db, deletion.Project ? projectKey : org)
+          ? deletedTargetResponse(deletion, 409)
+          : errorResponse(409, `The project ${projectKey} already exists.`, 'AccessPointExists')
       }
       if (db.accessPoints[projectKey]) {
         return errorResponse(409, `The project ${projectKey} already exists.`, 'AccessPointExists')
@@ -255,10 +301,13 @@ export const accessHandlers: HttpHandler[] = [
       if (!db.account) {
         return errorResponse(404, 'The account does not exist.', 'NotFound')
       }
-      // A project key has a dot, an organization key has none; a key without its access point is left out, as in
-      // the API.
+      // A project key has a dot, an organization key has none; a key without its access point, and a deleted project
+      // or a project of a deleted organization (424-390), is left out, as in the API.
       const projects: ProjectSummary[] = Object.entries(db.account.AccessMap ?? {})
-        .filter(([key, role]) => key.includes('.') && roleRank(role) > roleRank('None') && db.accessPoints[key])
+        .filter(
+          ([key, role]) =>
+            key.includes('.') && roleRank(role) > roleRank('None') && db.accessPoints[key] && !isDeletedKey(db, key),
+        )
         .toSorted(([left], [right]) => (left < right ? -1 : 1))
         .map(([key, role]) => ({
           Key: key,
@@ -271,15 +320,28 @@ export const accessHandlers: HttpHandler[] = [
   ),
 ]
 
-const viewsOf = (db: MockDb, projectKey: string): View[] =>
+export const viewsOf = (db: MockDb, projectKey: string): View[] =>
   (db.views[projectKey] ??= [{ Name: 'default', IsDefault: true, IsRegistered: false }])
 
+/** The refusal of a write that would register a deleted view again (424-390): 409 ViewDeleted with the notice. */
+function viewDeletedConflict(db: MockDb, key: string, view: string | undefined) {
+  const deleted = view ? deletedView(db, key, view) : undefined
+  return deleted?.Deletion ? deletedTargetResponse(deleted.Deletion, 409) : undefined
+}
+
 export const viewHandlers: HttpHandler[] = [
+  // Deleted views are left out; with includeDeleted (Administrators) they come after the others, with their Deletion.
   http.get(
     `${api}/:org/:project/views`,
-    withDb((db, { params }) => {
+    withDb((db, { params, request }) => {
       const key = `${params.org}.${params.project}`
-      return requireRole(db, key, 'Reader') ?? HttpResponse.json(viewsOf(db, key))
+      const includeDeleted = new URL(request.url).searchParams.get('includeDeleted') === 'true'
+      const denied = requireRole(db, key, includeDeleted ? 'Administrator' : 'Reader')
+      if (denied) {
+        return denied
+      }
+      const deleted = includeDeleted ? Object.values(db.deletedViews?.[key] ?? {}) : []
+      return HttpResponse.json([...viewsOf(db, key), ...deleted])
     }),
   ),
 
@@ -295,6 +357,10 @@ export const viewHandlers: HttpHandler[] = [
       const body = (await request.json()) as ViewCreate
       if (!namePattern.test(body.Name ?? '')) {
         return errorResponse(400, `The view name '${body.Name}' is not valid.`, 'InvalidName')
+      }
+      const deleted = viewDeletedConflict(db, key, body.Name)
+      if (deleted) {
+        return deleted
       }
       // The default view always exists, registered or not.
       if (body.Name === 'default' || viewsOf(db, key).some((view) => view.Name === body.Name && view.IsRegistered)) {
@@ -322,6 +388,10 @@ export const viewHandlers: HttpHandler[] = [
         return denied
       }
 
+      const deleted = viewDeletedConflict(db, key, String(params.view))
+      if (deleted) {
+        return deleted
+      }
       const body = (await request.json()) as ViewUpdate
       const existing = viewsOf(db, key).find((view) => view.Name === params.view)
       const view: View = {

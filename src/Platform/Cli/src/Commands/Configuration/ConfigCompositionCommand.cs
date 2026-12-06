@@ -48,7 +48,7 @@ public class ConfigCompositionCommand : BaseContextCommand
                 Context.ViewName,
                 annotationKey);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             Console.WriteLine($"The configuration for '{annotationKey}' has not been found.");
             return ExitCodes.ERROR_WRONG_INPUT;

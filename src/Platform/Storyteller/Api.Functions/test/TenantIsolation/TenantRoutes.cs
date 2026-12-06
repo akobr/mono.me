@@ -26,6 +26,14 @@ public static class TenantRoutes
         Api(nameof(ViewsHttp.GetViews), "views"),
         Api(nameof(ViewsHttp.CreateView), "views", usersOnly: true, body: """{"name":"other"}"""),
         Api(nameof(ViewsHttp.UpdateView), "views", usersOnly: true, body: "{}"),
+
+        // The lifecycle of a view, of another view than default (which it refuses with 409 after the gate); no actor
+        // changes it.
+        ViewDeletion(nameof(ViewDeletionHttp.GetViewDeletionPreview)),
+        ViewDeletion(nameof(ViewDeletionHttp.DeleteView)) with { ActorsRefused = true, Query = Confirm("{view}") },
+        ViewDeletion(nameof(ViewDeletionHttp.GetViewDeletion)),
+        ViewDeletion(nameof(ViewDeletionHttp.RestoreView)) with { ActorsRefused = true, Query = Confirm("{view}") },
+        ViewDeletion(nameof(ViewDeletionHttp.PurgeView)) with { ActorsRefused = true, Query = Confirm("{view}") },
         Api(nameof(BindingsHttp.GetBindingCatalog), "bindings"),
         Api(nameof(AccessHttp.GetMachines), "machines", usersOnly: true),
         Api(nameof(AccessHttp.PostMachines), "machines", usersOnly: true, body: """{"name":"m","scopes":["ConfigurationRead"]}""") with { ControlStatus = 400 },
@@ -162,6 +170,14 @@ public static class TenantRoutes
         Key(nameof(InvitationsHttp.ResendInvitation), "point-invitations", TenantGate.Service),
         Key(nameof(InvitationsHttp.RevokeInvitation), "point-invitations", TenantGate.Service),
 
+        // The lifecycle of an organization or a project: the Owner of an organization manages its projects, and no actor
+        // changes it. The service decides who reads a deletion, by the caller's own account.
+        PointDeletion(nameof(DeletionHttp.GetAccessPointDeletionPreview)),
+        PointDeletion(nameof(DeletionHttp.DeleteAccessPoint)) with { ActorsRefused = true, Query = Confirm("{key}") },
+        Key(nameof(DeletionHttp.GetAccessPointDeletion), "access-point-deletion", TenantGate.Service),
+        PointDeletion(nameof(DeletionHttp.RestoreAccessPoint)) with { ActorsRefused = true, Query = Confirm("{key}") },
+        PointDeletion(nameof(DeletionHttp.PurgeAccessPoint)) with { ActorsRefused = true, Query = Confirm("{key}") },
+
         // The tenant in the body.
         Body(nameof(AccessHttp.PostGrantPermission), "grant-revoke", """{"accessPointKey":"{key}","accountId":"{userB}","role":"Reader","createdById":"{userB}"}"""),
         Body(nameof(AccessHttp.PostRevokePermission), "grant-revoke", """{"accessPointKey":"{key}","accountId":"{userB}","role":"Reader","createdById":"{userB}"}"""),
@@ -177,6 +193,7 @@ public static class TenantRoutes
         Other(nameof(InvitationsHttp.DeclineInvitation), TenantGate.Caller),
         Other(nameof(ExhibitionHttp.GetExhibition), TenantGate.Caller),
         Other(nameof(ExhibitionHttp.JoinExhibition), TenantGate.Caller),
+        Other(nameof(DeletionHttp.GetDeletions), TenantGate.Caller),
         Other(nameof(AccessHttp.GetCertificateAuthority), TenantGate.Anonymous),
         Other(nameof(AuthConfigurationHttp.GetAuthConfiguration), TenantGate.Anonymous),
         Other(nameof(TokenExchangeHttp.PostUserToken), TenantGate.Anonymous),
@@ -207,6 +224,21 @@ public static class TenantRoutes
     private static TenantRoute Key(string function, string family, TenantGate gate, string? body = null)
     {
         return new TenantRoute(function, family, gate, TenantAddress.Key, UsersOnly: true) { Body = body };
+    }
+
+    private static TenantRoute PointDeletion(string function)
+    {
+        return Key(function, "access-point-deletion", TenantGate.Api) with { OrganizationOwnersManageProjects = true };
+    }
+
+    private static TenantRoute ViewDeletion(string function)
+    {
+        return Api(function, "view-deletion", usersOnly: true) with { View = "beta" };
+    }
+
+    private static Dictionary<string, string> Confirm(string value)
+    {
+        return new Dictionary<string, string> { [Definitions.Parameters.Confirm] = value };
     }
 
     private static TenantRoute Body(string function, string family, string body)

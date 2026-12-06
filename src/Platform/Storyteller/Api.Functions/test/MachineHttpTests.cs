@@ -944,7 +944,7 @@ public class MachineHttpTests
     // A user's request (the role is the one of RecordingAccess); a body goes as JSON, with its content type.
     private static TestHttpRequestData ContributorRequest(string? body = null)
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var headers = body is null ? null : FunctionTestDoubles.JsonContentType();
         var (context, request) = FunctionTestDoubles.CreateRequest(services, headers, body: body);
         context.Items[FunctionContextItemKeys.CachedClaims] = new List<Claim>

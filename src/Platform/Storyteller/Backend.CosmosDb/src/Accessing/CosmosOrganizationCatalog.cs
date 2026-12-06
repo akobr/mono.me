@@ -18,25 +18,39 @@ public sealed class CosmosOrganizationCatalog
         _repositoryProvider = repositoryProvider;
     }
 
-    // The names of the organizations in ordinal order: the access points whose key has no dot ("org.project" is a project).
+    // The names of the organizations in ordinal order: the access points whose key has no dot ("org.project" is a project),
+    // without the deleted ones (a stub of a purged one included), so the usage snapshot skips them and their projects.
     public async Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default)
     {
         var repository = _repositoryProvider.GetCore();
-        var query = new QueryDefinition("SELECT VALUE c.Key FROM c WHERE STARTSWITH(c.id, @prefix) AND NOT CONTAINS(c.Key, @separator)")
+        var query = new QueryDefinition("SELECT c.Key, c.Deletion FROM c WHERE STARTSWITH(c.id, @prefix) AND NOT CONTAINS(c.Key, @separator)")
             .WithParameter("@prefix", AccessPointEntity.IdPrefix)
             .WithParameter("@separator", ".");
         var organizations = new List<string>();
 
-        using var iterator = repository.Container.GetItemQueryIterator<string>(
+        using var iterator = repository.Container.GetItemQueryIterator<OrganizationRow>(
             query,
             requestOptions: new QueryRequestOptions { PartitionKey = new PartitionKey(AccessPointEntity.Partition), MaxItemCount = CosmosConstants.MaxItemCountPerPage });
 
         while (iterator.HasMoreResults)
         {
-            organizations.AddRange(await iterator.ReadNextAsync(cancellationToken));
+            foreach (var row in await iterator.ReadNextAsync(cancellationToken))
+            {
+                if (row.Deletion is null)
+                {
+                    organizations.Add(row.Key);
+                }
+            }
         }
 
         organizations.Sort(StringComparer.Ordinal);
         return organizations;
+    }
+
+    private sealed record OrganizationRow
+    {
+        public required string Key { get; init; }
+
+        public AccessPointDeletionEntity? Deletion { get; init; }
     }
 }

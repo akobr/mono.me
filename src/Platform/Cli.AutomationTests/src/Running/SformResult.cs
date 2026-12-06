@@ -306,6 +306,26 @@ public sealed partial class SformResult
             .ToList();
     }
 
+    // The words of the first line whose first word is firstCell: the row of a table of the plain output (WriteTable's
+    // cells are separated by spaces), e.g. the row of a key in account points deleted or of a view in story views list.
+    // Null when no line starts with it.
+    public IReadOnlyList<string>? TableRow(string firstCell)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(firstCell);
+        return Lines
+            .Select(line => (IReadOnlyList<string>)line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            .FirstOrDefault(words => words.Count > 0 && string.Equals(words[0], firstCell, StringComparison.Ordinal));
+    }
+
+    // The number after the label on a line of its own ("  Annotations     3", the counts of a deletion's preview); null
+    // when no line has the label followed by a number.
+    public int? CountAfter(string label)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        var match = Regex.Match(PlainStdOut, $@"(?m)^\s*{Regex.Escape(label)}\s+(?<count>\d+)\s*$", RegexOptions.CultureInvariant);
+        return match.Success ? int.Parse(match.Groups["count"].Value, NumberStyles.None, CultureInfo.InvariantCulture) : null;
+    }
+
     // A line of the stream equal to text after trimming both.
     public SformResult ShouldHaveLine(string text, SformStream stream = SformStream.StdOut)
     {

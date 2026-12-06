@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.67.46605
  */
 import * as zod from "zod";
 
@@ -2881,84 +2881,140 @@ export const GetAnnotationHistoryResponse = zod.object({
 });
 
 /**
- * Registered views of the project and "default". With discover=true (Administrator), also views found in the project's data.
+ * What deleting the view would remove: the counts of its annotations, configurations, public pairs and secrets. The counts are kept for up to 3 minutes (CountedAt). Needs the Administrator role of the project.
  */
-export const GetViewsParams = zod.object({
+export const GetViewDeletionPreviewParams = zod.object({
   organization: zod.string().describe("Target organization name."),
   project: zod.string().describe("Target project name."),
+  view: zod.string().describe("The target view inside the project."),
 });
 
-export const GetViewsQueryParams = zod.object({
-  discover: zod
-    .boolean()
-    .optional()
+export const getViewDeletionPreviewResponseKindDefault = `Organization`;
+
+export const GetViewDeletionPreviewResponse = zod.object({
+  Kind: zod
+    .enum(["Organization", "Project", "View"])
+    .default(getViewDeletionPreviewResponseKindDefault),
+  Key: zod.string().optional(),
+  Projects: zod.array(zod.string()).optional(),
+  Views: zod.int().optional(),
+  Annotations: zod.int().optional(),
+  Configurations: zod.int().optional(),
+  KeyValues: zod.int().optional(),
+  Secrets: zod.int().optional(),
+  Machines: zod.int().optional(),
+  Members: zod.int().optional(),
+  Invitations: zod.int().optional(),
+  CountedAt: zod.iso.datetime({ offset: true }).optional(),
+});
+
+/**
+ * Deletes the view. It is gone from the lists of views and refused at once, and restorable until PurgeAfter (Deletion:RetentionDays after the delete); then the purge removes its annotations, configurations, schemas, templates, pairs, key/value audit, transfers and archives in the background. The view default is never deleted. Needs the Administrator role of the project, a recent sign-in, the view's name typed again in confirm, and no actor.
+ */
+export const DeleteViewParams = zod.object({
+  organization: zod.string().describe("Target organization name."),
+  project: zod.string().describe("Target project name."),
+  view: zod.string().describe("The target view inside the project."),
+});
+
+export const DeleteViewQueryParams = zod.object({
+  confirm: zod
+    .string()
     .describe(
-      "Also scan the project's data for views that are not registered (IsRegistered = false). Needs Administrator.",
+      "The name of the view once more, as the person typed it to confirm, as in the path. A missing or another value is refused with 400 (ErrorCode ConfirmationRequired).",
     ),
 });
 
-export const getViewsResponseCreatedByKindDefault = `Account`;
+export const deleteViewResponseDeletedByKindDefault = `Account`;
+export const deleteViewResponseStatusDefault = `Pending`;
+export const deleteViewResponsePurgeRequestedByKindDefault = `Account`;
+export const deleteViewResponseRestoredByKindDefault = `Account`;
+export const deleteViewResponseProgressStageDefault = `Machines`;
 
-export const GetViewsResponseItem = zod.object({
-  Name: zod.string().optional(),
-  Description: zod.string().optional(),
-  Created: zod
+export const DeleteViewResponse = zod.object({
+  DeletionId: zod.string().optional(),
+  Organization: zod.string().optional(),
+  Project: zod.string().optional(),
+  View: zod.string().optional(),
+  WasRegistered: zod.boolean().optional(),
+  DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+  DeletedBy: zod
     .object({
-      At: zod.iso.datetime({ offset: true }).optional(),
-      By: zod
-        .object({
-          Kind: zod
-            .enum(["Account", "Machine", "System"])
-            .default(getViewsResponseCreatedByKindDefault),
-          Id: zod.string().optional(),
-          Name: zod.string().optional(),
-          Via: zod.string().optional(),
-          ViaClient: zod.string().optional(),
-        })
-        .optional(),
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(deleteViewResponseDeletedByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
     })
     .optional(),
-  IsDefault: zod.boolean().optional(),
-  IsRegistered: zod.boolean().optional(),
-});
-export const GetViewsResponse = zod.array(GetViewsResponseItem);
-
-/**
- * Registers a view with an optional description. Needs Administrator.
- */
-export const CreateViewParams = zod.object({
-  organization: zod.string().describe("Target organization name."),
-  project: zod.string().describe("Target project name."),
-});
-
-export const CreateViewBody = zod.object({
-  Name: zod.string().optional(),
-  Description: zod.string().optional(),
-});
-
-export const createViewResponseCreatedByKindDefault = `Account`;
-
-export const CreateViewResponse = zod.object({
-  Name: zod.string().optional(),
-  Description: zod.string().optional(),
-  Created: zod
+  PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+  Status: zod
+    .enum(["Pending", "Purging", "Purged", "Restored", "Failed"])
+    .default(deleteViewResponseStatusDefault),
+  PurgeRequestedAt: zod.iso.datetime({ offset: true }).nullish(),
+  PurgeRequestedBy: zod
     .object({
-      At: zod.iso.datetime({ offset: true }).optional(),
-      By: zod
-        .object({
-          Kind: zod
-            .enum(["Account", "Machine", "System"])
-            .default(createViewResponseCreatedByKindDefault),
-          Id: zod.string().optional(),
-          Name: zod.string().optional(),
-          Via: zod.string().optional(),
-          ViaClient: zod.string().optional(),
-        })
-        .optional(),
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(deleteViewResponsePurgeRequestedByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
     })
     .optional(),
-  IsDefault: zod.boolean().optional(),
-  IsRegistered: zod.boolean().optional(),
+  RestoredAt: zod.iso.datetime({ offset: true }).nullish(),
+  RestoredBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(deleteViewResponseRestoredByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  StartedAt: zod.iso.datetime({ offset: true }).nullish(),
+  CompletedAt: zod.iso.datetime({ offset: true }).nullish(),
+  Progress: zod
+    .object({
+      Stage: zod
+        .enum([
+          "Machines",
+          "Credentials",
+          "Data",
+          "Keys",
+          "Archives",
+          "Invitations",
+          "Accounts",
+          "Sweep",
+          "Finalize",
+          "Done",
+        ])
+        .default(deleteViewResponseProgressStageDefault),
+      Attempts: zod.int().optional(),
+      LastError: zod.string().optional(),
+      NextAttemptAt: zod.iso.datetime({ offset: true }).nullish(),
+    })
+    .optional(),
+  Report: zod
+    .object({
+      Projects: zod.int().optional(),
+      Machines: zod.int().optional(),
+      Credentials: zod.int().optional(),
+      Items: zod.record(zod.string(), zod.int()).optional(),
+      Keys: zod.int().optional(),
+      Archives: zod.int().optional(),
+      Invitations: zod.int().optional(),
+      Accounts: zod.int().optional(),
+      RequestCharge: zod.number().optional(),
+      Notes: zod.array(zod.string()).optional(),
+    })
+    .optional(),
+  CanRestore: zod.boolean().optional(),
 });
 
 /**
@@ -2975,6 +3031,8 @@ export const UpdateViewBody = zod.object({
 });
 
 export const updateViewResponseCreatedByKindDefault = `Account`;
+export const updateViewResponseDeletionKindDefault = `Organization`;
+export const updateViewResponseDeletionDeletedByKindDefault = `Account`;
 
 export const UpdateViewResponse = zod.object({
   Name: zod.string().optional(),
@@ -2997,4 +3055,454 @@ export const UpdateViewResponse = zod.object({
     .optional(),
   IsDefault: zod.boolean().optional(),
   IsRegistered: zod.boolean().optional(),
+  Deletion: zod
+    .object({
+      Kind: zod
+        .enum(["Organization", "Project", "View"])
+        .default(updateViewResponseDeletionKindDefault),
+      Organization: zod.string().optional(),
+      Project: zod.string().optional(),
+      View: zod.string().optional(),
+      DeletionId: zod.string().optional(),
+      DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+      DeletedBy: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(updateViewResponseDeletionDeletedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+      PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+    })
+    .optional(),
+});
+
+/**
+ * The latest deletion of the view, or the one with id, while the project is the one whose view was deleted (a later project of the same name never shows it). Needs the Administrator role of the project; CanRestore says whether the view can be restored now.
+ */
+export const GetViewDeletionParams = zod.object({
+  organization: zod.string().describe("Target organization name."),
+  project: zod.string().describe("Target project name."),
+  view: zod.string().describe("The target view inside the project."),
+});
+
+export const GetViewDeletionQueryParams = zod.object({
+  id: zod
+    .string()
+    .optional()
+    .describe(
+      "The id of one deletion of the target (its DeletionId); without it, the latest deletion of the target.",
+    ),
+});
+
+export const getViewDeletionResponseDeletedByKindDefault = `Account`;
+export const getViewDeletionResponseStatusDefault = `Pending`;
+export const getViewDeletionResponsePurgeRequestedByKindDefault = `Account`;
+export const getViewDeletionResponseRestoredByKindDefault = `Account`;
+export const getViewDeletionResponseProgressStageDefault = `Machines`;
+
+export const GetViewDeletionResponse = zod.object({
+  DeletionId: zod.string().optional(),
+  Organization: zod.string().optional(),
+  Project: zod.string().optional(),
+  View: zod.string().optional(),
+  WasRegistered: zod.boolean().optional(),
+  DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+  DeletedBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(getViewDeletionResponseDeletedByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+  Status: zod
+    .enum(["Pending", "Purging", "Purged", "Restored", "Failed"])
+    .default(getViewDeletionResponseStatusDefault),
+  PurgeRequestedAt: zod.iso.datetime({ offset: true }).nullish(),
+  PurgeRequestedBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(getViewDeletionResponsePurgeRequestedByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  RestoredAt: zod.iso.datetime({ offset: true }).nullish(),
+  RestoredBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(getViewDeletionResponseRestoredByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  StartedAt: zod.iso.datetime({ offset: true }).nullish(),
+  CompletedAt: zod.iso.datetime({ offset: true }).nullish(),
+  Progress: zod
+    .object({
+      Stage: zod
+        .enum([
+          "Machines",
+          "Credentials",
+          "Data",
+          "Keys",
+          "Archives",
+          "Invitations",
+          "Accounts",
+          "Sweep",
+          "Finalize",
+          "Done",
+        ])
+        .default(getViewDeletionResponseProgressStageDefault),
+      Attempts: zod.int().optional(),
+      LastError: zod.string().optional(),
+      NextAttemptAt: zod.iso.datetime({ offset: true }).nullish(),
+    })
+    .optional(),
+  Report: zod
+    .object({
+      Projects: zod.int().optional(),
+      Machines: zod.int().optional(),
+      Credentials: zod.int().optional(),
+      Items: zod.record(zod.string(), zod.int()).optional(),
+      Keys: zod.int().optional(),
+      Archives: zod.int().optional(),
+      Invitations: zod.int().optional(),
+      Accounts: zod.int().optional(),
+      RequestCharge: zod.number().optional(),
+      Notes: zod.array(zod.string()).optional(),
+    })
+    .optional(),
+  CanRestore: zod.boolean().optional(),
+});
+
+/**
+ * Restores the deleted view with all its data while its purge has not started (also after PurgeAfter until the purge claims it); a view that had a registration is registered again. A view that is not deleted is answered as it is. Needs the Administrator role of the project, a recent sign-in, the view's name typed again in confirm, and no actor.
+ */
+export const RestoreViewParams = zod.object({
+  organization: zod.string().describe("Target organization name."),
+  project: zod.string().describe("Target project name."),
+  view: zod.string().describe("The target view inside the project."),
+});
+
+export const RestoreViewQueryParams = zod.object({
+  confirm: zod
+    .string()
+    .describe(
+      "The name of the view once more, as the person typed it to confirm, as in the path. A missing or another value is refused with 400 (ErrorCode ConfirmationRequired).",
+    ),
+});
+
+export const restoreViewResponseCreatedByKindDefault = `Account`;
+export const restoreViewResponseDeletionKindDefault = `Organization`;
+export const restoreViewResponseDeletionDeletedByKindDefault = `Account`;
+
+export const RestoreViewResponse = zod.object({
+  Name: zod.string().optional(),
+  Description: zod.string().optional(),
+  Created: zod
+    .object({
+      At: zod.iso.datetime({ offset: true }).optional(),
+      By: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(restoreViewResponseCreatedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+  IsDefault: zod.boolean().optional(),
+  IsRegistered: zod.boolean().optional(),
+  Deletion: zod
+    .object({
+      Kind: zod
+        .enum(["Organization", "Project", "View"])
+        .default(restoreViewResponseDeletionKindDefault),
+      Organization: zod.string().optional(),
+      Project: zod.string().optional(),
+      View: zod.string().optional(),
+      DeletionId: zod.string().optional(),
+      DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+      DeletedBy: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(restoreViewResponseDeletionDeletedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+      PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+    })
+    .optional(),
+});
+
+/**
+ * Delete now: the purge of the deleted view starts at once, without waiting for PurgeAfter; it can no longer be restored once the purge starts. Needs the Administrator role of the project, a recent sign-in, the view's name typed again in confirm, and no actor.
+ */
+export const PurgeViewParams = zod.object({
+  organization: zod.string().describe("Target organization name."),
+  project: zod.string().describe("Target project name."),
+  view: zod.string().describe("The target view inside the project."),
+});
+
+export const PurgeViewQueryParams = zod.object({
+  confirm: zod
+    .string()
+    .describe(
+      "The name of the view once more, as the person typed it to confirm, as in the path. A missing or another value is refused with 400 (ErrorCode ConfirmationRequired).",
+    ),
+});
+
+export const purgeViewResponseDeletedByKindDefault = `Account`;
+export const purgeViewResponseStatusDefault = `Pending`;
+export const purgeViewResponsePurgeRequestedByKindDefault = `Account`;
+export const purgeViewResponseRestoredByKindDefault = `Account`;
+export const purgeViewResponseProgressStageDefault = `Machines`;
+
+export const PurgeViewResponse = zod.object({
+  DeletionId: zod.string().optional(),
+  Organization: zod.string().optional(),
+  Project: zod.string().optional(),
+  View: zod.string().optional(),
+  WasRegistered: zod.boolean().optional(),
+  DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+  DeletedBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(purgeViewResponseDeletedByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+  Status: zod
+    .enum(["Pending", "Purging", "Purged", "Restored", "Failed"])
+    .default(purgeViewResponseStatusDefault),
+  PurgeRequestedAt: zod.iso.datetime({ offset: true }).nullish(),
+  PurgeRequestedBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(purgeViewResponsePurgeRequestedByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  RestoredAt: zod.iso.datetime({ offset: true }).nullish(),
+  RestoredBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(purgeViewResponseRestoredByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  StartedAt: zod.iso.datetime({ offset: true }).nullish(),
+  CompletedAt: zod.iso.datetime({ offset: true }).nullish(),
+  Progress: zod
+    .object({
+      Stage: zod
+        .enum([
+          "Machines",
+          "Credentials",
+          "Data",
+          "Keys",
+          "Archives",
+          "Invitations",
+          "Accounts",
+          "Sweep",
+          "Finalize",
+          "Done",
+        ])
+        .default(purgeViewResponseProgressStageDefault),
+      Attempts: zod.int().optional(),
+      LastError: zod.string().optional(),
+      NextAttemptAt: zod.iso.datetime({ offset: true }).nullish(),
+    })
+    .optional(),
+  Report: zod
+    .object({
+      Projects: zod.int().optional(),
+      Machines: zod.int().optional(),
+      Credentials: zod.int().optional(),
+      Items: zod.record(zod.string(), zod.int()).optional(),
+      Keys: zod.int().optional(),
+      Archives: zod.int().optional(),
+      Invitations: zod.int().optional(),
+      Accounts: zod.int().optional(),
+      RequestCharge: zod.number().optional(),
+      Notes: zod.array(zod.string()).optional(),
+    })
+    .optional(),
+  CanRestore: zod.boolean().optional(),
+});
+
+/**
+ * Registered views of the project and "default". With discover=true (Administrator), also views found in the project's data; with includeDeleted=true (Administrator), also the deleted views with their Deletion.
+ */
+export const GetViewsParams = zod.object({
+  organization: zod.string().describe("Target organization name."),
+  project: zod.string().describe("Target project name."),
+});
+
+export const GetViewsQueryParams = zod.object({
+  discover: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Also scan the project's data for views that are not registered (IsRegistered = false). Needs Administrator.",
+    ),
+  includeDeleted: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Also the deleted views, each with its Deletion (users with the Administrator role only).",
+    ),
+});
+
+export const getViewsResponseCreatedByKindDefault = `Account`;
+export const getViewsResponseDeletionKindDefault = `Organization`;
+export const getViewsResponseDeletionDeletedByKindDefault = `Account`;
+
+export const GetViewsResponseItem = zod.object({
+  Name: zod.string().optional(),
+  Description: zod.string().optional(),
+  Created: zod
+    .object({
+      At: zod.iso.datetime({ offset: true }).optional(),
+      By: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(getViewsResponseCreatedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+  IsDefault: zod.boolean().optional(),
+  IsRegistered: zod.boolean().optional(),
+  Deletion: zod
+    .object({
+      Kind: zod
+        .enum(["Organization", "Project", "View"])
+        .default(getViewsResponseDeletionKindDefault),
+      Organization: zod.string().optional(),
+      Project: zod.string().optional(),
+      View: zod.string().optional(),
+      DeletionId: zod.string().optional(),
+      DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+      DeletedBy: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(getViewsResponseDeletionDeletedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+      PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+    })
+    .optional(),
+});
+export const GetViewsResponse = zod.array(GetViewsResponseItem);
+
+/**
+ * Registers a view with an optional description. Needs Administrator.
+ */
+export const CreateViewParams = zod.object({
+  organization: zod.string().describe("Target organization name."),
+  project: zod.string().describe("Target project name."),
+});
+
+export const CreateViewBody = zod.object({
+  Name: zod.string().optional(),
+  Description: zod.string().optional(),
+});
+
+export const createViewResponseCreatedByKindDefault = `Account`;
+export const createViewResponseDeletionKindDefault = `Organization`;
+export const createViewResponseDeletionDeletedByKindDefault = `Account`;
+
+export const CreateViewResponse = zod.object({
+  Name: zod.string().optional(),
+  Description: zod.string().optional(),
+  Created: zod
+    .object({
+      At: zod.iso.datetime({ offset: true }).optional(),
+      By: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(createViewResponseCreatedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+  IsDefault: zod.boolean().optional(),
+  IsRegistered: zod.boolean().optional(),
+  Deletion: zod
+    .object({
+      Kind: zod
+        .enum(["Organization", "Project", "View"])
+        .default(createViewResponseDeletionKindDefault),
+      Organization: zod.string().optional(),
+      Project: zod.string().optional(),
+      View: zod.string().optional(),
+      DeletionId: zod.string().optional(),
+      DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+      DeletedBy: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(createViewResponseDeletionDeletedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+      PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+    })
+    .optional(),
 });

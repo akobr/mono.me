@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Net;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities.Access;
 using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace _42.Platform.Storyteller;
 
@@ -12,18 +15,22 @@ public class Data
 {
     // Grants the account the given roles and adds it to each access point with the same role, keeping what is already
     // stored: other memberships of the account, other members and settings of the access points. Missing access points
-    // are created; an organization needs nothing more, its data lives in the shared container organizations. Each
-    // membership is one batch of the access point, the account and its access audit record by System, so no role is
-    // stored without its record.
+    // are created (with their creation time, and a project with its instance); an organization needs nothing more, its
+    // data lives in the shared container organizations. Each membership is one batch of the access point, the account and
+    // its access audit record by System, so no role is stored without its record. A deleted access point, or a project of
+    // a deleted organization, is skipped with a warning: no membership is added to it again, and no missing project point
+    // is created in a deleted organization.
     public static async Task SeedAccountAccessAsync(
         Container container,
         string accountId,
         string accountUserName,
         string accountName,
         IReadOnlyDictionary<string, AccountRole> roles,
-        AccessAuditRecords? audit = null)
+        AccessAuditRecords? audit = null,
+        ILogger? logger = null)
     {
         audit ??= AccessAuditRecords.Default;
+        logger ??= NullLogger.Instance;
 
         // An account without roles has no access, so nothing to record.
         if (roles.Count == 0)
@@ -37,7 +44,7 @@ public class Data
 
         foreach (var (key, role) in roles)
         {
-            await MergeMembershipAsync(container, key, accountId, accountUserName, accountName, role, audit);
+            await MergeMembershipAsync(container, key, accountId, accountUserName, accountName, role, audit, logger);
         }
     }
 
@@ -51,15 +58,32 @@ public class Data
         string accountUserName,
         string accountName,
         AccountRole role,
-        AccessAuditRecords audit)
+        AccessAuditRecords audit,
+        ILogger logger)
     {
         var partitionKey = new PartitionKey(AccessPointEntity.Partition);
         var pointId = $"{AccessPointEntity.IdPrefix}{key}";
+        var isProject = DeletedAccessPoints.IsProjectKey(key);
+        var organizationId = $"{AccessPointEntity.IdPrefix}{CosmosDeletionStateReader.OrganizationOf(key)}";
 
         for (var attempt = 1; ; attempt++)
         {
             var (point, pointETag) = await ReadAsync<AccessPointEntity>(container, pointId, partitionKey);
             var (account, accountETag) = await ReadAsync<AccountEntity>(container, accountId, partitionKey);
+            var organization = isProject ? (await ReadAsync<AccessPointEntity>(container, organizationId, partitionKey)).Item : null;
+            var isDeleted = point is not null
+                ? DeletedAccessPoints.StateOf(point, organization).IsDeleted()
+                : organization?.Deletion is not null;
+
+            if (isDeleted)
+            {
+                logger.LogWarning(
+                    "The access of {AccountId} to {AccessPointKey} is not seeded: the access point or its organization is deleted. Restore it first.",
+                    accountId,
+                    key);
+                return;
+            }
+
             AccountRole? pointRole = point is not null && point.AccessMap.TryGetValue(accountId, out var stored) ? stored : null;
             AccountRole? accountRole = account is not null && account.AccessMap.TryGetValue(key, out var held) ? held : null;
 
@@ -67,6 +91,20 @@ public class Data
             {
                 return;
             }
+
+            var oldRole = pointRole != role ? pointRole : accountRole;
+            var action = point is null
+                ? AccessAuditAction.AccessPointCreated
+                : oldRole is null ? AccessAuditAction.MemberGranted : AccessAuditAction.MemberRoleChanged;
+            var record = audit.ForAccessPoint(key, new AccessAuditChange(action, AccessCaller.System)
+            {
+                Target = AccessAuditTarget.Account(accountId, accountName),
+                OldValue = AccessAuditValues.Role(oldRole),
+                NewValue = AccessAuditValues.Role(role),
+                Detail = pointRole == role
+                    ? "Repaired by DbCreator: the account did not hold the role of the access point."
+                    : accountRole == role ? "Repaired by DbCreator: the access point did not hold the role of the account." : "Seeded by DbCreator.",
+            });
 
             var batch = container.CreateTransactionalBatch(partitionKey);
 
@@ -76,7 +114,14 @@ public class Data
 
                 if (point is null)
                 {
-                    batch.CreateItem(new AccessPointEntity { Key = key, AccessMap = pointMap });
+                    // created at the time of its record, as the API creates points; a project gets its instance
+                    batch.CreateItem(new AccessPointEntity
+                    {
+                        Key = key,
+                        AccessMap = pointMap,
+                        CreatedAt = record.ToEntry().Time,
+                        Instance = isProject ? CosmosAccessService.NewInstance() : null,
+                    });
                 }
                 else
                 {
@@ -107,20 +152,7 @@ public class Data
                 batch.ReplaceItem(accountId, account!, new TransactionalBatchItemRequestOptions { IfMatchEtag = accountETag });
             }
 
-            var oldRole = pointRole != role ? pointRole : accountRole;
-            var action = point is null
-                ? AccessAuditAction.AccessPointCreated
-                : oldRole is null ? AccessAuditAction.MemberGranted : AccessAuditAction.MemberRoleChanged;
-
-            batch.CreateItem(audit.ForAccessPoint(key, new AccessAuditChange(action, AccessCaller.System)
-            {
-                Target = AccessAuditTarget.Account(accountId, accountName),
-                OldValue = AccessAuditValues.Role(oldRole),
-                NewValue = AccessAuditValues.Role(role),
-                Detail = pointRole == role
-                    ? "Repaired by DbCreator: the account did not hold the role of the access point."
-                    : accountRole == role ? "Repaired by DbCreator: the access point did not hold the role of the account." : "Seeded by DbCreator.",
-            }));
+            batch.CreateItem(record);
 
             using var response = await batch.ExecuteAsync();
 

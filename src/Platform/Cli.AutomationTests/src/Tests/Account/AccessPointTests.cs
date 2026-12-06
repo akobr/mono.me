@@ -99,7 +99,8 @@ public sealed class AccessPointTests : CliTest
     // As an Owner of Target:Organization, sform account points create in a terminal asks "Select existing organization or
     // create new" (the organization is picked by typing its name into the list) and "Name of your new project" (a
     // generated name) and ends with 0; sform.settings.json of the home then names the new project with the view default,
-    // and sform account points get -p <org>.<new project> lists the leased user as its Owner. The project stays.
+    // and sform account points get -p <org>.<new project> lists the leased user as its Owner. The project is deleted and
+    // purged when the test ends.
     [Test]
     [TestCase(295)]
     [UserRole(Role.Owner)]
@@ -111,6 +112,7 @@ public sealed class AccessPointTests : CliTest
         var name = CliData.ProjectName();
         var key = $"{Target.Organization}.{name}";
         Scope.Properties["disposableProject"] = key;
+        DeleteDisposableTargetAtCleanup(key);
 
         await Step(1, "Create a project with sform account points create in a terminal");
         await using (var terminal = await StartSformInTerminal("account", "points", "create"))

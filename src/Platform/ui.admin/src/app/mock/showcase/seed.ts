@@ -1,14 +1,17 @@
 import type {
   AccessPoint,
+  AccessPointDeletion,
   AccountRole,
   AnnotationAuditEntry,
   AnnotationDeletion,
   Invitation,
   MachineCredentialKind,
   View,
+  ViewDeletion,
 } from '@42for.net/2splatform.sdk'
 import { toApi } from '@/utils/project-settings'
 import type { AnnotationOverrides, MockDb, MockUser } from '../db'
+import { newDeletionId, noticeOf, purgeAfterOf, viewNoticeOf } from '../deletion'
 import { personActor } from './history'
 import { people, type PersonaId } from './people'
 import { showcaseOrganizations, showcaseProjects, showcaseScope } from './index'
@@ -125,6 +128,59 @@ function invitation(
   }
 }
 
+/**
+ * The deletions the showcase starts with (424-390): a project of ledgerline that Ada deleted three days ago, which she
+ * restores or deletes at once in the organization's settings, and a view of the conferences project that Donald deleted
+ * yesterday, on Views with Show deleted. Neither is a showcase project, nor in fabrikam/invoicing-suite/default (the
+ * data set of DbCreator), so the fourteen projects and their views stay as they were.
+ */
+function seededTargetDeletions(now: number) {
+  const projectKey = 'ledgerline.ledger-classic'
+  const projectDeletedAt = ago(3, now)
+  const project: AccessPointDeletion = {
+    DeletionId: newDeletionId(Date.parse(projectDeletedAt)),
+    Key: projectKey,
+    Kind: 'Project',
+    DeletedAt: projectDeletedAt,
+    DeletedBy: personActor('ada'),
+    PurgeAfter: purgeAfterOf(projectDeletedAt),
+    Status: 'Pending',
+  }
+  const point: AccessPoint = {
+    ...accessPoint(projectKey, { ada: 'Owner', barbara: 'Administrator' }, ['ApiKey']),
+    Description: 'The general ledger before the move to the ERP. Kept read-only until the year-end audit closed.',
+    Deletion: noticeOf(project),
+  }
+
+  const viewDeletedAt = ago(1, now)
+  const view: ViewDeletion = {
+    DeletionId: newDeletionId(Date.parse(viewDeletedAt)),
+    Organization: 'gatherly',
+    Project: 'conferences',
+    View: 'spring-summit-2026',
+    WasRegistered: true,
+    DeletedAt: viewDeletedAt,
+    DeletedBy: personActor('donald'),
+    PurgeAfter: purgeAfterOf(viewDeletedAt),
+    Status: 'Pending',
+  }
+  const deletedView: View = {
+    Name: view.View,
+    Description: 'The spring summit of 2026, over',
+    IsDefault: false,
+    IsRegistered: true,
+    Created: { At: ago(120, now), By: personActor('donald') },
+    Deletion: viewNoticeOf(view),
+  }
+
+  return {
+    point,
+    deletions: [project],
+    viewDeletions: [view],
+    deletedViews: { 'gatherly.conferences': { [view.View!]: deletedView } },
+  }
+}
+
 export function createShowcaseSeed(user: MockUser): MockDb {
   const now = Date.now()
   const accessPoints: Record<string, AccessPoint> = {}
@@ -148,10 +204,13 @@ export function createShowcaseSeed(user: MockUser): MockDb {
     }
   }
 
-  // The account's map is derived from the access points, as syncAccount keeps it (access-handlers.ts).
+  const deleted = seededTargetDeletions(now)
+  accessPoints[deleted.point.Key!] = deleted.point
+
+  // The account's map is derived from the active access points, as syncAccount keeps it (access-handlers.ts).
   const accessMap = Object.fromEntries(
     Object.entries(accessPoints).flatMap(([key, point]) => {
-      const role = point.AccessMap?.[user.id]
+      const role = point.Deletion ? undefined : point.AccessMap?.[user.id]
       return role ? [[key, role]] : []
     }),
   )
@@ -173,6 +232,9 @@ export function createShowcaseSeed(user: MockUser): MockDb {
       showcaseProjects.map((project) => [`${project.org}.${project.project}`, viewsOf(project, now)]),
     ),
     annotations,
+    deletions: deleted.deletions,
+    viewDeletions: deleted.viewDeletions,
+    deletedViews: deleted.deletedViews,
     invitations: [
       invitation(
         'inv_01SHOWFITNESS',

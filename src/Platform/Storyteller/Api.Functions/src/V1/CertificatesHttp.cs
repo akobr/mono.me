@@ -48,7 +48,7 @@ public class CertificatesHttp
     [OpenApiParameter(Definitions.Parameters.Id, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.IdMachine)]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(CertificateRenewalResult), Description = "The renewal result with the new certificate or an already-renewed message.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.BadRequest, Description = "Not in renewal window.")]
-    [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = "Machine identity mismatch or missing certificate.")]
+    [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = "Machine identity mismatch, missing certificate, or a machine of a deleted project or organization.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.NotFound, Description = "Machine access not found.")]
     public async Task<IActionResult> PostRenewCertificate(
         [HttpTrigger(AuthorizationLevel.Anonymous, Definitions.Methods.Post, Route = Definitions.Routes.Access.V1.MachineCertificateRenew)]
@@ -117,6 +117,9 @@ public class CertificatesHttp
                 Message = result.Message ?? "Machine access not found.",
                 ErrorCode = ErrorCodes.NotFound,
             }),
+
+            // a machine of a deleted target: 401 without a body, as the handler's other refusals of a machine
+            CertificateRenewalOutcome.Refused => new UnauthorizedResult(),
             _ => new StatusCodeResult((int)HttpStatusCode.InternalServerError),
         };
     }

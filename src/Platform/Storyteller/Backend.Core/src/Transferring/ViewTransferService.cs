@@ -1,5 +1,6 @@
 using _42.Platform.Storyteller.Annotating;
 using _42.Platform.Storyteller.Configuring;
+using _42.Platform.Storyteller.Deleting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -33,6 +34,7 @@ public sealed class ViewTransferService : IViewTransferService
     private readonly ViewTransferOptions _options;
     private readonly TimeProvider _time;
     private readonly ILogger<ViewTransferService> _logger;
+    private readonly IDeletionStateReader _deletionState;
 
     public ViewTransferService(
         IViewTransferStore store,
@@ -44,7 +46,8 @@ public sealed class ViewTransferService : IViewTransferService
         IConfigurationService configurations,
         IOptions<ViewTransferOptions> options,
         TimeProvider time,
-        ILogger<ViewTransferService> logger)
+        ILogger<ViewTransferService> logger,
+        IDeletionStateReader? deletionState = null)
     {
         _store = store;
         _storage = storage;
@@ -56,6 +59,7 @@ public sealed class ViewTransferService : IViewTransferService
         _options = options.Value;
         _time = time;
         _logger = logger;
+        _deletionState = deletionState ?? DeletionStateReader.None;
 
         // built from the same services rather than injected, so the constructor and its callers stay as they were
         _importer = new ViewImporter(annotations, schemas, templates, configurations, logger);
@@ -209,6 +213,24 @@ public sealed class ViewTransferService : IViewTransferService
         if (record.Status is ViewTransferStatus.Succeeded or ViewTransferStatus.Failed)
         {
             _logger.LogInformation("The {Kind} job {Id} is already {Status}.", message.Kind, message.Id, record.Status);
+            return;
+        }
+
+        // A job of a target deleted after it was queued fails before it reads or writes anything; read fresh, as a
+        // job runs long after its request.
+        var state = await _deletionState.GetStateAsync(message.Organization, message.Project, allowCached: false, cancellationToken);
+
+        if (state.Find(message.View) is { } deletion)
+        {
+            _logger.LogInformation(
+                "The {Kind} job {Id} of {Organization}.{Project}.{View} fails: its {Target} was deleted.",
+                message.Kind,
+                message.Id,
+                message.Organization,
+                message.Project,
+                message.View,
+                deletion.Kind);
+            await FailAsync(message, DeletedTargetError(deletion.Kind), cancellationToken);
             return;
         }
 
@@ -421,6 +443,16 @@ public sealed class ViewTransferService : IViewTransferService
     }
 
     // True when this call failed the job; a missing or finished job stays as it is.
+    private static string DeletedTargetError(DeletionTargetKind kind)
+    {
+        return kind switch
+        {
+            DeletionTargetKind.Organization => "The organization was deleted.",
+            DeletionTargetKind.Project => "The project was deleted.",
+            _ => "The view was deleted.",
+        };
+    }
+
     private async Task<bool> FailAsync(ViewTransferMessage message, string error, CancellationToken cancellationToken)
     {
         try

@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Security.Claims;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Annotating;
+using _42.Platform.Storyteller.Api.ErrorHandling;
 using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Api.V1;
@@ -27,6 +28,7 @@ public class ViewsHttpTests
         await ShouldNeedAUserAsync(() => http.CreateView(MachineRequest(FunctionTestDoubles.ToJsonBody(new ViewCreate { Name = "beta" })), "acme", "web"));
         await ShouldNeedAUserAsync(() => http.UpdateView(MachineRequest(FunctionTestDoubles.ToJsonBody(new ViewUpdate())), "acme", "web", "beta"));
         await ShouldNeedAUserAsync(() => http.GetViews(MachineRequest(), "acme", "web", discover: true));
+        await ShouldNeedAUserAsync(() => http.GetViews(MachineRequest(), "acme", "web", includeDeleted: true));
     }
 
     // The views hold no annotation data, so either read scope of a machine lists them (spec 7.6): a machine created for
@@ -92,6 +94,34 @@ public class ViewsHttpTests
 
         result.ShouldBeOfType<OkObjectResult>();
         views.Calls.ShouldBe([$"list:acme.web:{discover}"]);
+    }
+
+    // The deleted views are for those who may restore them: the Administrators of the project, also through an actor.
+    [Fact]
+    public async Task GetViews_WithTheDeletedViews_ByAnAdministrator_AsksTheServiceForThem()
+    {
+        using var roleChecks = UserRoleChecks.Enforce();
+        var views = new RecordingViews();
+        var http = new ViewsHttp(views, new RoleAccess(AccountRole.Administrator), FunctionTestDoubles.ApiJsonOptions);
+
+        (await http.GetViews(TestRequests.User(), "acme", "web", includeDeleted: true)).ShouldBeOfType<OkObjectResult>();
+        (await http.GetViews(TestRequests.DelegatedUser([ActorRestrictions.ReadOnly]), "acme", "web", discover: true, includeDeleted: true)).ShouldBeOfType<OkObjectResult>();
+
+        views.Calls.ShouldBe(["list:acme.web:False:deleted", "list:acme.web:True:deleted"]);
+    }
+
+    [Theory]
+    [InlineData(AccountRole.Reader)]
+    [InlineData(AccountRole.Contributor)]
+    [InlineData(AccountRole.ContributorWithSecrets)]
+    public async Task GetViews_WithTheDeletedViews_BelowAdministrator_IsDenied(AccountRole role)
+    {
+        using var roleChecks = UserRoleChecks.Enforce();
+        var http = new ViewsHttp(Untouched<IViewService>(), new RoleAccess(role), FunctionTestDoubles.ApiJsonOptions);
+
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => http.GetViews(TestRequests.User(), "acme", "web", includeDeleted: true));
+
+        exception.Message.ShouldBe("No Administrator access to 'acme.web'.");
     }
 
     [Fact]
@@ -200,6 +230,30 @@ public class ViewsHttpTests
         views.Updated.ShouldBe(new ViewUpdate { Description = "Beta testers" });
     }
 
+    // A deleted view is never created or registered again (spec 424-390, 6 and 14): the view service refuses it after the
+    // Administrator's check, and the API answers 409 ViewDeleted with the deletion in Details.
+    [Fact]
+    public async Task CreateAndUpdate_OfADeletedView_AreConflict()
+    {
+        var refusal = new TargetDeletedException(DeletedTargets.Notice(DeletionTargetKind.View, "acme", "web", "beta"), asConflict: true);
+        var views = new RecordingViews { Failure = refusal };
+        var http = CreateHttp(views);
+
+        var created = await Should.ThrowAsync<TargetDeletedException>(() => http.CreateView(UserRequest("""{ "name": "beta" }"""), "acme", "web"));
+        var updated = await Should.ThrowAsync<TargetDeletedException>(() => http.UpdateView(UserRequest("{}"), "acme", "web", "beta"));
+
+        views.Calls.ShouldBe(["create:acme.web", "update:acme.web:beta"]);
+
+        foreach (var exception in new[] { created, updated })
+        {
+            var answer = ErrorResponseMapping.ToActionResult(exception).ShouldBeOfType<ObjectResult>();
+            answer.StatusCode.ShouldBe(409);
+            var error = answer.Value.ShouldBeOfType<ErrorResponse>();
+            error.ErrorCode.ShouldBe(ErrorCodes.ViewDeleted);
+            error.Details.ShouldBeOfType<DeletedTargetDetails>().View.ShouldBe("beta");
+        }
+    }
+
     private static ViewsHttp CreateHttp(RecordingViews views)
     {
         return new ViewsHttp(views, new RoleAccess(AccountRole.Administrator), FunctionTestDoubles.ApiJsonOptions);
@@ -208,7 +262,7 @@ public class ViewsHttpTests
     // An administrator's request; the body goes as JSON, with its content type unless contentType is false.
     private static TestHttpRequestData UserRequest(string body, bool contentType = true)
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var headers = contentType ? FunctionTestDoubles.JsonContentType() : null;
         var (context, request) = FunctionTestDoubles.CreateRequest(services, headers, body: body);
         context.Items[FunctionContextItemKeys.CachedClaims] = new List<Claim> { new("sub", "user-1"), new("scp", Scopes.User.Impersonation) };
@@ -258,15 +312,24 @@ public class ViewsHttpTests
 
         public ViewUpdate? Updated { get; private set; }
 
-        public Task<IReadOnlyList<View>> GetViewsAsync(string organization, string project, bool discover)
+        // What the writes throw after they are recorded: the refusal of a deleted view, for one.
+        public Exception? Failure { get; init; }
+
+        public Task<IReadOnlyList<View>> GetViewsAsync(string organization, string project, bool discover, bool includeDeleted = false)
         {
-            Calls.Add($"list:{organization}.{project}:{discover}");
+            Calls.Add($"list:{organization}.{project}:{discover}{(includeDeleted ? ":deleted" : string.Empty)}");
             return Task.FromResult<IReadOnlyList<View>>([new View { Name = "default", IsDefault = true }]);
         }
 
         public Task<View> CreateViewAsync(string organization, string project, ViewCreate model, AuditActor actor)
         {
             Calls.Add($"create:{organization}.{project}");
+
+            if (Failure is not null)
+            {
+                return Task.FromException<View>(Failure);
+            }
+
             Created = model;
             return Task.FromResult(new View { Name = model.Name, Description = model.Description, IsRegistered = true });
         }
@@ -274,6 +337,12 @@ public class ViewsHttpTests
         public Task<View> UpdateViewAsync(string organization, string project, string view, ViewUpdate model, AuditActor actor)
         {
             Calls.Add($"update:{organization}.{project}:{view}");
+
+            if (Failure is not null)
+            {
+                return Task.FromException<View>(Failure);
+            }
+
             Updated = model;
             return Task.FromResult(new View { Name = view, Description = model.Description, IsRegistered = true });
         }

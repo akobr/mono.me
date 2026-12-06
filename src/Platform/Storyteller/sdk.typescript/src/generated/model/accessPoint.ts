@@ -3,9 +3,10 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.67.46605
  */
 import type { AccessPointAccessMap } from "./accessPointAccessMap";
+import type { DeletionNotice } from "./deletionNotice";
 import type { MachineAuthenticationPolicy } from "./machineAuthenticationPolicy";
 import type { ProjectSettings } from "./projectSettings";
 
@@ -15,4 +16,5 @@ export interface AccessPoint {
   MachineAuthentication?: MachineAuthenticationPolicy;
   Description?: string;
   Settings?: ProjectSettings;
+  Deletion?: DeletionNotice;
 }

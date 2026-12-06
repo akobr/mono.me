@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Audit;
 using Microsoft.Azure.Cosmos;
@@ -24,20 +25,25 @@ public class CosmosKeyValueAuditLog : IKeyValueAuditLog
     private readonly JsonSerializerSettings _serializerOptions;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<CosmosKeyValueAuditLog> _logger;
-    private readonly ConcurrentDictionary<BindingReadKey, int> _bindingReads = new();
+    private readonly IDeletionStateReader _deletionState;
+
+    // The aggregated binding reads, with when the first read of each bucket was recorded (424-390).
+    private readonly ConcurrentDictionary<BindingReadKey, BindingReadCount> _bindingReads = new();
 
     public CosmosKeyValueAuditLog(
         IContainerRepositoryProvider repositoryProvider,
         IOptions<KeyValueOptions> options,
         IOptions<JsonSerializerSettings> serializerOptions,
         TimeProvider? timeProvider = null,
-        ILogger<CosmosKeyValueAuditLog>? logger = null)
+        ILogger<CosmosKeyValueAuditLog>? logger = null,
+        IDeletionStateReader? deletionState = null)
     {
         _repositoryProvider = repositoryProvider;
         _options = options.Value;
         _serializerOptions = serializerOptions.Value;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger ?? NullLogger<CosmosKeyValueAuditLog>.Instance;
+        _deletionState = deletionState ?? DeletionStateReader.None;
     }
 
     public static string GetPartitionKey(string project)
@@ -56,22 +62,40 @@ public class CosmosKeyValueAuditLog : IKeyValueAuditLog
     public void RecordBindingRead(string organization, string project, string view, string key, KeyValueProtection protection, KeyValueCaller caller)
     {
         ArgumentNullException.ThrowIfNull(caller);
-        var hour = _timeProvider.GetUtcNow().UtcDateTime.Date.AddHours(_timeProvider.GetUtcNow().UtcDateTime.Hour);
+        var now = _timeProvider.GetUtcNow();
+        var hour = now.UtcDateTime.Date.AddHours(now.UtcDateTime.Hour);
         var bucket = new BindingReadKey(organization, project, view, KeyValueRules.Normalize(key), protection, caller.Actor, caller.Channel, hour);
-        _bindingReads.AddOrUpdate(bucket, 1, (_, count) => count + 1);
+        AddBindingReads(bucket, new BindingReadCount(1, now));
     }
 
     public async Task FlushAsync(CancellationToken cancellationToken = default)
     {
         foreach (var bucket in _bindingReads.Keys.ToArray())
         {
-            if (!_bindingReads.TryRemove(bucket, out var count) || count == 0)
+            if (!_bindingReads.TryRemove(bucket, out var reads) || reads.Count == 0)
             {
                 continue;
             }
 
+            var count = reads.Count;
+
             try
             {
+                // the reads of a deleted target (the view's tombstone included), of a project gone, or of an earlier
+                // target of the same name are dropped
+                var state = await _deletionState.GetStateAsync(bucket.Organization, bucket.Project, allowCached: true, cancellationToken);
+
+                if (!state.AcceptsBufferedWrite(bucket.View, reads.FirstRecordedAt))
+                {
+                    _logger.LogInformation(
+                        "Dropped {Count} aggregated binding read(s) of {Organization}.{Project}.{View}: the target is deleted, gone or newer than the reads",
+                        count,
+                        bucket.Organization,
+                        bucket.Project,
+                        bucket.View);
+                    continue;
+                }
+
                 await WriteAsync(bucket.Organization, bucket.Project, new KeyValueAuditEvent
                 {
                     Id = NewId(bucket.Hour),
@@ -87,8 +111,8 @@ public class CosmosKeyValueAuditLog : IKeyValueAuditLog
             }
             catch (Exception exception) when (exception is CosmosException or TimeoutException)
             {
-                // put the count back for the next flush
-                _bindingReads.AddOrUpdate(bucket, count, (_, current) => current + count);
+                // put the count back for the next flush, as old as it was
+                AddBindingReads(bucket, reads);
                 _logger.LogWarning(exception, "Could not write the aggregated binding reads of {Project}", bucket.Project);
             }
         }
@@ -201,6 +225,19 @@ public class CosmosKeyValueAuditLog : IKeyValueAuditLog
         CorrelationId = entry.CorrelationId,
         Detail = entry.Detail,
     };
+
+    // Counts add up; the earlier first read wins.
+    private void AddBindingReads(BindingReadKey bucket, BindingReadCount reads)
+    {
+        _bindingReads.AddOrUpdate(
+            bucket,
+            reads,
+            (_, current) => new BindingReadCount(
+                current.Count + reads.Count,
+                current.FirstRecordedAt <= reads.FirstRecordedAt ? current.FirstRecordedAt : reads.FirstRecordedAt));
+    }
+
+    private readonly record struct BindingReadCount(int Count, DateTimeOffset FirstRecordedAt);
 
     private sealed record BindingReadKey(
         string Organization,

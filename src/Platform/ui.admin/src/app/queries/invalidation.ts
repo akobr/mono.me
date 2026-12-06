@@ -148,6 +148,39 @@ export async function forgetProject(client: QueryClient, org: string, project: s
   await invalidateProject(client, `${org}.${project}`)
 }
 
+/**
+ * A deleted organization (424-390): the cached data of the organization, of its projects and of their access points goes,
+ * as nothing may show them any more; there is no one path prefix of `org` and `org.*` keys, so a predicate picks them.
+ * The caller's projects and deletions are read again.
+ */
+export async function forgetOrganization(client: QueryClient, org: string): Promise<void> {
+  client.removeQueries({
+    predicate: ({ queryKey }) => {
+      const [version, first, second, key] = queryKey
+      return (
+        version === 'v1' &&
+        (first === org ||
+          (first === 'access' &&
+            second === 'points' &&
+            typeof key === 'string' &&
+            (key === org || key.startsWith(`${org}.`))))
+      )
+    },
+  })
+  await invalidateDeletions(client)
+  await invalidateByPath(client, '/v1/access/projects')
+}
+
+/** The open deletions of the caller (Recently deleted, the organizations on /orgs), after a delete, restore or purge. */
+export function invalidateDeletions(client: QueryClient): Promise<void> {
+  return invalidateByPath(client, '/v1/access/deletions')
+}
+
+/** The views of a project, every variant of the list (with discovered or deleted views) and their deletions. */
+export function invalidateViews(client: QueryClient, org: string, project: string): Promise<void> {
+  return invalidateByPath(client, `/v1/${org}/${project}/views`)
+}
+
 /** The settings of a project (424-266), and the caller's projects, whose summaries carry them. */
 export async function invalidateProjectSettings(client: QueryClient, org: string, project: string): Promise<void> {
   await Promise.all([

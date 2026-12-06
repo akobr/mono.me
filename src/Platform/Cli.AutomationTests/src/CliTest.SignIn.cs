@@ -12,9 +12,48 @@ namespace _42.Platform.Cli.AutomationTests;
 public abstract partial class CliTest
 {
     private DeviceCodeSignIn? deviceCode;
+    private DateTimeOffset? recentSignInAt;
 
     // The device code sign-in of this attempt.
     protected DeviceCodeSignIn DeviceCode => deviceCode ??= new DeviceCodeSignIn(Runner, Scope, Target);
+
+    // Signs the leased user in afresh into Home (the empty home of a [FreshSignIn] test), with the password on the AuthKit
+    // page and never from a browser session of an earlier approval (AuthKitSessionCache), whose sign-in AuthKit would
+    // report as the time of the token (auth_time): the sign-in the API's step-up counts, for a delete, a restore or a
+    // purge of an organization, a project or a view. EnsureRecentSignInAsync renews it later in the test.
+    protected async Task<DeviceCodeSignInResult> SignInRecentlyAsync()
+    {
+        if (!HasCategory(CliCategories.FreshSignIn))
+        {
+            throw new InvalidOperationException("A recent sign-in is for a [FreshSignIn] test: it signs the user in into the test's own empty home, never into the user's home of the session.");
+        }
+
+        var result = await SignInAsync(Home, new DeviceCodeOptions { UseCachedBrowserSession = false });
+        recentSignInAt = DateTimeOffset.UtcNow;
+        return result;
+    }
+
+    // Before a change that needs a recent sign-in late in a test (after a purge that --wait waited for, or in its
+    // cleanup): when the sign-in of SignInRecentlyAsync is older than within (8 minutes by default, of the API's 10),
+    // sform account logout and a new sign-in renew it in the same home, not recorded.
+    protected async Task EnsureRecentSignInAsync(TimeSpan? within = null)
+    {
+        if (recentSignInAt is not { } at)
+        {
+            throw new InvalidOperationException("The test has no recent sign-in to renew: sign it in with SignInRecentlyAsync first ([FreshSignIn]).");
+        }
+
+        if (DateTimeOffset.UtcNow - at < (within ?? TimeSpan.FromMinutes(8)))
+        {
+            return;
+        }
+
+        await UnrecordedAsync(async () =>
+        {
+            (await Sform(new SformRunOptions { Label = "sign out for a new sign-in" }, "account", "logout")).ShouldSucceed();
+            return await SignInRecentlyAsync();
+        });
+    }
 
     // Signs the leased user in through the device code, into the home (Home by default); with options a test of the
     // sign-in changes the command, -o, the variables, or declines. Throws when sform does not end signed in (unless it

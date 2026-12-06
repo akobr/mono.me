@@ -11,7 +11,11 @@ namespace _42.Platform.Cli.Commands.AccessPoints;
     typeof(AccessPointGetCommand),
     typeof(AccessPointCreateCommand),
     typeof(AccessPointGrantCommand),
-    typeof(AccessPointRevokeCommand))]
+    typeof(AccessPointRevokeCommand),
+    typeof(AccessPointDeleteCommand),
+    typeof(AccessPointDeletedCommand),
+    typeof(AccessPointRestoreCommand),
+    typeof(AccessPointPurgeCommand))]
 
 [Command(CommandNames.POINTS, Description = "Get and manage access points.")]
 public class AccessPointListCommand : BaseCommand

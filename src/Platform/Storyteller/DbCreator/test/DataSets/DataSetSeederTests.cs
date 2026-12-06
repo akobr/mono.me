@@ -49,7 +49,7 @@ public class DataSetSeederTests
         _access.Setup(access => access.CreateAccessPointAsync(It.IsAny<AccessPointCreate>(), It.IsAny<AccessCaller>()))
             .Callback<AccessPointCreate, AccessCaller>((model, _) => _writes.Add($"project {model.Organization}.{model.Project} {model.OwnerId} {model.ProjectDescription}"))
             .ReturnsAsync((AccessPointCreate model, AccessCaller _) => new AccessPoint { Key = $"{model.Organization}.{model.Project}", AccessMap = new Dictionary<string, AccountRole>() });
-        _views.Setup(views => views.GetViewsAsync(Organization, Project, false))
+        _views.Setup(views => views.GetViewsAsync(Organization, Project, false, true))
             .ReturnsAsync([new View { Name = "default", IsDefault = true }]);
         _views.Setup(views => views.CreateViewAsync(Organization, Project, It.IsAny<ViewCreate>(), AuditActor.System))
             .Callback<string, string, ViewCreate, AuditActor>((_, _, model, _) => _writes.Add($"view {model.Name} {model.Description}"))
@@ -345,7 +345,7 @@ public class DataSetSeederTests
         _access.Setup(access => access.GetAccessPointAsync(Organization)).ReturnsAsync(Point(Organization, "someone-else"));
         _access.Setup(access => access.GetAccessPointAsync($"{Organization}.{Project}")).ReturnsAsync(Point($"{Organization}.{Project}", "someone-else", AccountRole.Administrator, Owner));
         _access.Setup(access => access.GetAccountAsync(Owner)).ReturnsAsync(new Account { Id = Owner, UserName = "u", Name = "n", AccessMap = new Dictionary<string, AccountRole>() });
-        _views.Setup(views => views.GetViewsAsync(Organization, Project, false))
+        _views.Setup(views => views.GetViewsAsync(Organization, Project, false, true))
             .ReturnsAsync([new View { Name = "default", IsDefault = true }, new View { Name = "preview", IsRegistered = true }]);
 
         var run = await Seeder().SeedAsync(new DataSetSeedRequest { Sets = ["showcase"], Owner = Owner }, TestContext.Current.CancellationToken);

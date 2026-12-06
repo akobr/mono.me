@@ -27,6 +27,12 @@ public enum AccessAuditAction
     FederatedIssuerDeleted,
     SharedCertificateIssued,
     SharedCertificateRevoked,
+    AccessPointDeleted,
+    AccessPointRestored,
+    AccessPointPurged,
+    ViewDeleted,
+    ViewRestored,
+    ViewPurged,
 }
 
 [JsonConverter(typeof(StringEnumConverter))]
@@ -36,10 +42,11 @@ public enum AccessAuditTargetKind
     Machine,
     Issuer,
     Certificate,
+    View,
 }
 
-// What a change was made to: an account, a machine, a trusted issuer or a shared certificate. Name is a display snapshot
-// taken at the change, so a removed member keeps one; it is never looked up and may be stale.
+// What a change was made to: an account, a machine, a trusted issuer, a shared certificate or a view. Name is a display
+// snapshot taken at the change, so a removed member keeps one; it is never looked up and may be stale.
 public record class AccessAuditTarget
 {
     public required AccessAuditTargetKind Kind { get; init; }
@@ -55,6 +62,8 @@ public record class AccessAuditTarget
     public static AccessAuditTarget Issuer(string name) => new() { Kind = AccessAuditTargetKind.Issuer, Id = name };
 
     public static AccessAuditTarget Certificate(string thumbprint, string? label = null) => new() { Kind = AccessAuditTargetKind.Certificate, Id = thumbprint, Name = label };
+
+    public static AccessAuditTarget View(string name) => new() { Kind = AccessAuditTargetKind.View, Id = name };
 }
 
 // One record of an organization's access audit trail, written in the same transaction as the change it records and

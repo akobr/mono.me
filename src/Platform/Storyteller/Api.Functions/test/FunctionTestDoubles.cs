@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Api.Json;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Json;
 
 using Microsoft.AspNetCore.Mvc;
@@ -19,6 +20,18 @@ internal static class FunctionTestDoubles
     public static IOptions<JsonOptions> ApiJsonOptions { get; } = CreateApiJsonOptions();
 
     public static JsonSerializerOptions ApiJsonSerializerOptions => ApiJsonOptions.Value.JsonSerializerOptions;
+
+    // The services of a request that needs none of its own: the deletion state reader the access checks require (nothing is
+    // deleted), and nothing else.
+    public static IServiceProvider RequestServices { get; } = WithNoDeletions(new ServiceCollection()).BuildServiceProvider();
+
+    // The reader of the deletion stamps for which nothing is deleted, which the access checks of the API require (they fail
+    // closed without one); a test of a deleted target registers its own reader after it.
+    public static IServiceCollection WithNoDeletions(this IServiceCollection services)
+    {
+        services.AddSingleton(DeletionStateReader.None);
+        return services;
+    }
 
     public static ServiceProvider CreateServices(
         IBearerTokenValidator validator,
@@ -51,6 +64,7 @@ internal static class FunctionTestDoubles
         services.AddSingleton(validator);
         services.AddSingleton(resolved);
         services.AddSingleton(normalizer);
+        services.WithNoDeletions();
 
         foreach (var machineValidator in machineValidators)
         {

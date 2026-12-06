@@ -100,12 +100,18 @@ describe('auth guard', () => {
 describe('context guard', () => {
   beforeEach(async () => {
     setBootState({ status: 'ready', auth: fakeAuth() })
-    server.use(account({ 'acme.billing': 'Reader', 'northwind.portal': 'None' }))
+    server.use(
+      account({ 'acme.billing': 'Reader', 'northwind.portal': 'None' }),
+      // a key the account does not list is asked about (424-390): nothing deleted unless a test says so
+      http.get('*/api/v1/access/points/:key/deletion', () =>
+        HttpResponse.json({ Message: 'No deletion.', ErrorCode: 'NotFound' }, { status: 404 }),
+      ),
+    )
     await useSessionStore().loadAccount()
   })
 
-  it('sets the context and remembers it for "/"', () => {
-    contextGuard(
+  it('sets the context and remembers it for "/"', async () => {
+    await contextGuard(
       route('/acme/billing/staging/annotations', { params: { org: 'acme', project: 'billing', view: 'staging' } }),
     )
 
@@ -114,43 +120,43 @@ describe('context guard', () => {
     expect(usePreferencesStore().state.lastContext).toEqual({ org: 'acme', project: 'billing', view: 'staging' })
   })
 
-  it('checks the exact project key: an organization or a None role is not enough', () => {
-    contextGuard(
+  it('checks the exact project key: an organization or a None role is not enough', async () => {
+    await contextGuard(
       route('/acme/shipping/default/annotations', { params: { org: 'acme', project: 'shipping', view: 'default' } }),
     )
     expect(useContextStore().access).toBe('forbidden')
 
-    contextGuard(route('/northwind/portal', { params: { org: 'northwind', project: 'portal' } }))
+    await contextGuard(route('/northwind/portal', { params: { org: 'northwind', project: 'portal' } }))
     expect(useContextStore().access).toBe('forbidden')
     expect(usePreferencesStore().state.lastContext).toBeUndefined()
   })
 
-  it('allows an organization page to members of one of its projects', () => {
-    contextGuard(route('/acme', { params: { org: 'acme' } }))
+  it('allows an organization page to members of one of its projects', async () => {
+    await contextGuard(route('/acme', { params: { org: 'acme' } }))
     expect(useContextStore().access).toBe('ok')
 
-    contextGuard(route('/globex', { params: { org: 'globex' } }))
+    await contextGuard(route('/globex', { params: { org: 'globex' } }))
     expect(useContextStore().access).toBe('forbidden')
   })
 
-  it('clears the context outside organizations', () => {
-    contextGuard(route('/acme', { params: { org: 'acme' } }))
-    contextGuard(route('/orgs'))
+  it('clears the context outside organizations', async () => {
+    await contextGuard(route('/acme', { params: { org: 'acme' } }))
+    await contextGuard(route('/orgs'))
 
     expect(useContextStore().org).toBeUndefined()
   })
 
-  it('keeps the remembered view on the pages of the same project and organization, and outside organizations', () => {
+  it('keeps the remembered view on the pages of the same project and organization, and outside organizations', async () => {
     const preferences = usePreferencesStore()
-    contextGuard(
+    await contextGuard(
       route('/acme/billing/staging/annotations', { params: { org: 'acme', project: 'billing', view: 'staging' } }),
     )
 
-    contextGuard(route('/acme/billing/settings', { params: { org: 'acme', project: 'billing' } }))
+    await contextGuard(route('/acme/billing/settings', { params: { org: 'acme', project: 'billing' } }))
     expect(preferences.state.lastContext).toEqual({ org: 'acme', project: 'billing', view: 'staging' })
 
-    contextGuard(route('/acme', { params: { org: 'acme' } }))
-    contextGuard(route('/orgs'))
+    await contextGuard(route('/acme', { params: { org: 'acme' } }))
+    await contextGuard(route('/orgs'))
     expect(preferences.state.lastContext).toEqual({ org: 'acme', project: 'billing', view: 'staging' })
   })
 
@@ -158,23 +164,123 @@ describe('context guard', () => {
     server.use(account({ 'acme.billing': 'Reader', 'acme.shipping': 'Reader', globex: 'Reader' }))
     await useSessionStore().loadAccount(true)
     const preferences = usePreferencesStore()
-    contextGuard(
+    await contextGuard(
       route('/acme/billing/staging/annotations', { params: { org: 'acme', project: 'billing', view: 'staging' } }),
     )
 
-    contextGuard(route('/acme/shipping/members', { params: { org: 'acme', project: 'shipping' } }))
+    await contextGuard(route('/acme/shipping/members', { params: { org: 'acme', project: 'shipping' } }))
     expect(preferences.state.lastContext).toEqual({ org: 'acme', project: 'shipping' })
 
-    contextGuard(route('/globex', { params: { org: 'globex' } }))
+    await contextGuard(route('/globex', { params: { org: 'globex' } }))
     expect(preferences.state.lastContext).toEqual({ org: 'globex' })
   })
 
-  it('does not remember a forbidden route', () => {
-    contextGuard(
+  it('does not remember a forbidden route', async () => {
+    await contextGuard(
       route('/acme/billing/staging/annotations', { params: { org: 'acme', project: 'billing', view: 'staging' } }),
     )
-    contextGuard(route('/northwind/portal', { params: { org: 'northwind', project: 'portal' } }))
+    await contextGuard(route('/northwind/portal', { params: { org: 'northwind', project: 'portal' } }))
 
     expect(usePreferencesStore().state.lastContext).toEqual({ org: 'acme', project: 'billing', view: 'staging' })
+  })
+
+  // 424-390: the account leaves deleted targets out, so a deep link into one asks the API for its deletion.
+  describe('a deleted target', () => {
+    const deletion = (key: string, extra: Record<string, unknown> = {}) => ({
+      DeletionId: '0190a1b2c3d47e8f9a0b1c2d3e4f5a6b',
+      Key: key,
+      Kind: key.includes('.') ? 'Project' : 'Organization',
+      DeletedAt: '2026-12-01T10:00:00Z',
+      DeletedBy: { Kind: 'Account', Id: 'user_1', Name: 'Ada' },
+      PurgeAfter: '2026-12-15T10:00:00Z',
+      Status: 'Pending',
+      CanRestore: true,
+      Progress: { Stage: 'Machines', Attempts: 0 },
+      ...extra,
+    })
+    let asked: string[] = []
+    beforeEach(() => {
+      asked = []
+      server.use(
+        http.get('*/api/v1/access/points/:key/deletion', ({ params }) => {
+          asked.push(String(params.key))
+          return params.key === 'acme.shipping'
+            ? HttpResponse.json(deletion('acme.shipping'))
+            : params.key === 'globex' || params.key === 'globex.portal'
+              ? HttpResponse.json(deletion('globex', { Projects: ['globex.portal'] }))
+              : HttpResponse.json({ Message: 'No deletion.' }, { status: 404 })
+        }),
+      )
+    })
+
+    it('shows the deletion of a project the account does not list, with what the caller may do', async () => {
+      await contextGuard(
+        route('/acme/shipping/default/annotations', { params: { org: 'acme', project: 'shipping', view: 'default' } }),
+      )
+
+      const context = useContextStore()
+      expect(asked).toEqual(['acme.shipping'])
+      expect(context.access).toBe('deleted')
+      expect(context.scope).toEqual({ org: 'acme', project: 'shipping', view: 'default' })
+      expect(context.deletion).toMatchObject({
+        target: { kind: 'Project', org: 'acme', project: 'shipping' },
+        deletedAt: '2026-12-01T10:00:00Z',
+        purgeAfter: '2026-12-15T10:00:00Z',
+        canRestore: true,
+        canPurge: true,
+        detailed: true,
+      })
+      // a deleted target is not remembered for "/"
+      expect(usePreferencesStore().state.lastContext).toBeUndefined()
+    })
+
+    it("answers a project of a deleted organization with the organization's deletion", async () => {
+      await contextGuard(route('/globex/portal/settings', { params: { org: 'globex', project: 'portal' } }))
+
+      expect(useContextStore().deletion).toMatchObject({
+        target: { kind: 'Organization', org: 'globex' },
+        projects: ['globex.portal'],
+      })
+    })
+
+    it('stays "No access" without a deletion, after a restore, and when the lookup fails', async () => {
+      await contextGuard(route('/northwind/portal', { params: { org: 'northwind', project: 'portal' } }))
+      expect(useContextStore().access).toBe('forbidden')
+
+      server.use(
+        http.get('*/api/v1/access/points/:key/deletion', () =>
+          HttpResponse.json(deletion('acme.shipping', { Status: 'Restored', CanRestore: false })),
+        ),
+      )
+      await contextGuard(route('/acme/shipping', { params: { org: 'acme', project: 'shipping' } }))
+      expect(useContextStore().access).toBe('forbidden')
+
+      server.use(http.get('*/api/v1/access/points/:key/deletion', () => HttpResponse.error()))
+      await contextGuard(route('/acme/shipping', { params: { org: 'acme', project: 'shipping' } }))
+      expect(useContextStore().access).toBe('forbidden')
+      expect(useContextStore().deletion).toBeUndefined()
+    })
+
+    it('asks nothing for a target of the account, and a later navigation wins over a slow lookup', async () => {
+      await contextGuard(route('/acme/billing', { params: { org: 'acme', project: 'billing' } }))
+      expect(asked).toEqual([])
+
+      const slow = contextGuard(route('/acme/shipping', { params: { org: 'acme', project: 'shipping' } }))
+      await contextGuard(route('/acme/billing', { params: { org: 'acme', project: 'billing' } }))
+      await slow
+      expect(useContextStore().access).toBe('ok')
+      expect(useContextStore().project).toBe('billing')
+    })
+
+    it('offers neither Restore nor Delete now to a member who may not manage the deletion', async () => {
+      server.use(
+        http.get('*/api/v1/access/points/:key/deletion', () =>
+          HttpResponse.json(deletion('acme.shipping', { CanRestore: false, Progress: undefined })),
+        ),
+      )
+      await contextGuard(route('/acme/shipping', { params: { org: 'acme', project: 'shipping' } }))
+
+      expect(useContextStore().deletion).toMatchObject({ canRestore: false, canPurge: false })
+    })
   })
 })

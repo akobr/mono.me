@@ -12,7 +12,9 @@ namespace _42.Platform.UI.Admin.AutomationTests.Support;
 // headers may lack it). The requests go through the browser context's APIRequest, outside the page (no CORS), with the
 // admin UI's split: Target:ApiTimeoutMs for a GET, Target:ApiWriteTimeoutMs for any other method. A 401 opens /orgs
 // again and takes the header once more, once; a second 401, a 403 and a 5xx throw an HttpRequestException with the
-// response. A request without an answer in time throws a TimeoutException, and only such a request: a capture that
+// response. A 401 StepUpRequired (a delete, a restore or a purge of an organization, a project or a view after the
+// API's step-up window of the user's sign-in) comes back to the caller without a renewal: a header taken again from the
+// same sign-in is no newer. A request without an answer in time throws a TimeoutException, and only such a request: a capture that
 // finds no header (also the one of a renewal) throws an InvalidOperationException, so a caller that leaves a slow
 // request for later does not take a failed sign-in for one. Not on the mock: MSW answers only inside the page
 // (MockApi).
@@ -44,9 +46,9 @@ public sealed class StorytellerApi(App app, AppRoutes routes, IAPIRequestContext
         credentials = await CaptureAsync();
     }
 
-    // Sends a request to <BaseUrl>/v1/<path> as the user and returns the answer; 404, 409 and the other answers the
-    // caller handles come back, a refusal of the API throws, and so does a request without an answer in time
-    // (TimeoutException).
+    // Sends a request to <BaseUrl>/v1/<path> as the user and returns the answer; 404, 409, a 401 StepUpRequired and the
+    // other answers the caller handles come back, a refusal of the API throws, and so does a request without an answer
+    // in time (TimeoutException).
     public async Task<StorytellerApiResponse> SendAsync(string method, string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(method);
@@ -54,12 +56,12 @@ public sealed class StorytellerApi(App app, AppRoutes routes, IAPIRequestContext
 
         var used = Current;
         var response = await FetchAsync(method, path, used);
-        if (response.Status == (int)HttpStatusCode.Unauthorized)
+        if (response.Status == (int)HttpStatusCode.Unauthorized && !response.IsStepUpRequired)
         {
             response = await FetchAsync(method, path, await RenewAsync(used, method, path, response));
         }
 
-        if (response.Status is (int)HttpStatusCode.Unauthorized or (int)HttpStatusCode.Forbidden or >= 500)
+        if (response is { Status: (int)HttpStatusCode.Unauthorized, IsStepUpRequired: false } or { Status: (int)HttpStatusCode.Forbidden or >= 500 })
         {
             throw Refused(method, path, response);
         }

@@ -35,6 +35,9 @@ public sealed class DocumentReaderTests : IDisposable
             { 403, """{ "Message": "Restricted.", "ErrorCode": "AnnotationRestricted" }""", false, "AnnotationRestricted" },
             { 404, null, false, null },
             { 404, """{ "Message": "Deleted.", "ErrorCode": "AnnotationDeleted" }""", false, "AnnotationDeleted" },
+            { 404, """{ "Message": "Deleted.", "ErrorCode": "OrganizationDeleted" }""", false, "OrganizationDeleted" },
+            { 404, """{ "Message": "Deleted.", "ErrorCode": "ProjectDeleted" }""", false, "ProjectDeleted" },
+            { 404, """{ "Message": "Deleted.", "ErrorCode": "ViewDeleted" }""", false, "ViewDeleted" },
             { 422, """{ "Message": "Cannot evaluate.", "ErrorCode": "binding.evaluation" }""", false, "binding.evaluation" },
             { 418, null, false, null },
             { 501, null, false, null },
@@ -191,6 +194,36 @@ public sealed class DocumentReaderTests : IDisposable
         var outcome = await CreateReader().ReadAsync(Identity(), null, CancellationToken.None);
 
         outcome.ShouldBeOfType<ReadOutcome.Definitive>().Message.ShouldEndWith("(403 AccessDenied): No. Ask the owner.");
+    }
+
+    // 424-390: a deleted organization, project or view is named before the generic 404, with the platform's message of
+    // until when it can be restored; it stays a definitive 404 that keeps its code.
+    [Theory]
+    [InlineData("OrganizationDeleted", "The organization of {key} is deleted")]
+    [InlineData("ProjectDeleted", "The project of {key} is deleted")]
+    [InlineData("ViewDeleted", "The view of {key} is deleted")]
+    public async Task ADeletedTarget_IsNamedByItsCode(string errorCode, string words)
+    {
+        const string message = "The project 'acme.billing' was deleted on 2026-12-06 10:00:00Z; it is restorable until 2027-01-05 10:00:00Z.";
+        _http.Respond(HttpStatusCode.NotFound, $$"""{ "Message": "{{message}}", "ErrorCode": "{{errorCode}}" }""");
+
+        var outcome = await CreateReader().ReadAsync(Identity(), null, CancellationToken.None);
+
+        var definitive = outcome.ShouldBeOfType<ReadOutcome.Definitive>();
+        definitive.StatusCode.ShouldBe(404);
+        definitive.ErrorCode.ShouldBe(errorCode);
+        definitive.Message.ShouldBe($"{words.Replace("{key}", TestDocuments.Key, StringComparison.Ordinal)} (404 {errorCode}): {message}");
+    }
+
+    // The codes of a deletion word only a 404; a 409 of a create, which a read never gets, keeps the generic words.
+    [Fact]
+    public async Task ADeletionCode_OfAnotherStatus_KeepsTheWordsOfTheStatus()
+    {
+        _http.Respond(HttpStatusCode.Conflict, """{ "Message": "Deleted.", "ErrorCode": "ProjectDeleted" }""");
+
+        var outcome = await CreateReader().ReadAsync(Identity(), null, CancellationToken.None);
+
+        outcome.ShouldBeOfType<ReadOutcome.Definitive>().Message.ShouldBe($"Reading {TestDocuments.Key} failed (409 ProjectDeleted): Deleted.");
     }
 
     [Theory]

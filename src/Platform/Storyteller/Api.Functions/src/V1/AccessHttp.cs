@@ -79,9 +79,10 @@ public class AccessHttp
             AccountUserNameCheck.LogIfChanged(_logger, account, request.GetClaims(), "account");
         }
 
+        // The account's map without deleted targets: the clients' lists and switchers forget them at once.
         return account is null
             ? new NotFoundResult()
-            : new OkObjectResult(account);
+            : new OkObjectResult(await request.WithoutDeletedTargetsAsync(account));
     }
 
     [Function(nameof(PostAccount))]

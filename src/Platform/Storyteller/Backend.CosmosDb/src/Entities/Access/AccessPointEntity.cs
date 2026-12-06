@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 using Newtonsoft.Json;
@@ -31,4 +32,24 @@ public record class AccessPointEntity
     // The settings of a project (IProjectSettingsService); absent for an organization and until the first settings write,
     // which the readers take as the defaults.
     public ProjectSettingsEntity? Settings { get; init; }
+
+    // The deletion stamp: set while the organization or project is deleted, kept on the stub a purge leaves. An
+    // organization's deletion stamps only its own point, so every reader checks the organization's point first.
+    public AccessPointDeletionEntity? Deletion { get; init; }
+
+    // A project's deleted views by name, until each is restored or its purge ends.
+    public Dictionary<string, ViewDeletionEntity>? DeletedViews { get; init; }
+
+    // When the point was created; absent on points created before it was recorded. A new target of a purged name has a
+    // later one, which tells its data and audit trail from its predecessor's.
+    public DateTimeOffset? CreatedAt { get; init; }
+
+    // A project's instance (12 hex characters), set when it is created: a project of a purged name gets another one,
+    // and so other key-encryption keys. Absent on organizations and on projects created before instances.
+    public string? Instance { get; init; }
+
+    // Set only on the stub a purge leaves, so Cosmos DB removes it and frees the name (DeletionTiming.NameRelease).
+    [JsonProperty("ttl")]
+    [JsonPropertyName("ttl")]
+    public int? TimeToLiveInSeconds { get; init; }
 }

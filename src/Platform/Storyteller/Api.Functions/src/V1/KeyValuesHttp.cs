@@ -67,6 +67,7 @@ public class KeyValuesHttp
         string view)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var listRequest = new KeyValueListRequest
         {
@@ -108,6 +109,7 @@ public class KeyValuesHttp
         string key)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var options = new KeyValueReadOptions
         {
@@ -169,6 +171,7 @@ public class KeyValuesHttp
         string key)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Contributor, MachineScope.ConfigurationWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
         var (write, invalidBody) = await request.ReadJsonBodyAsync<KeyValueWrite>(_bodyJsonOptions, "a key/value write", RequestBodyLimits.KeyValueWrite);
 
         if (invalidBody is not null)
@@ -231,6 +234,8 @@ public class KeyValuesHttp
             await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Contributor, MachineScope.ConfigurationWrite);
         }
 
+        await request.EnsureViewActiveAsync(organization, project, view);
+
         var rights = (await request.GetSecretRightsAsync(_access, _policies, organization, project)).AsAmbient();
         var deleted = await KeyValueAuthorization.UnderSecretWriteRuleAsync(
             rights,
@@ -260,6 +265,7 @@ public class KeyValuesHttp
         string view)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Contributor, MachineScope.ConfigurationWrite, MachineScope.KeyValueManage);
+        await request.EnsureViewActiveAsync(organization, project, view);
         var (bulk, invalidBody) = await request.ReadJsonBodyAsync<KeyValueBulkRequest>(_bodyJsonOptions, "a key/value bulk request", RequestBodyLimits.KeyValueBulk);
 
         if (invalidBody is not null)
@@ -298,6 +304,7 @@ public class KeyValuesHttp
         string view)
     {
         await KeyValueAuthorization.CheckAdministratorAsync(request, _access, organization, project);
+        await request.EnsureViewActiveAsync(organization, project, view);
         var (bulk, invalidBody) = await request.ReadJsonBodyAsync<KeyValueBulkRequest>(_bodyJsonOptions, "a key/value bulk request", RequestBodyLimits.KeyValueBulk);
 
         if (invalidBody is not null)
@@ -340,6 +347,7 @@ public class KeyValuesHttp
         string view)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Contributor, MachineScope.ConfigurationWrite, MachineScope.KeyValueManage);
+        await request.EnsureViewActiveAsync(organization, project, view);
         var (bulk, invalidBody) = await request.ReadJsonBodyAsync<KeyValueBulkRequest>(_bodyJsonOptions, "a key/value bulk request", RequestBodyLimits.KeyValueBulk);
 
         if (invalidBody is not null)
@@ -386,6 +394,7 @@ public class KeyValuesHttp
         string key)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var versions = await _keyValues.GetVersionsAsync(organization, project, view, key);
         return versions.Count == 0 ? NotFound(view, key) : new OkObjectResult(versions);
@@ -419,6 +428,7 @@ public class KeyValuesHttp
         uint version)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var reveal = KeyValueQuery.GetBool(request, Definitions.Parameters.Reveal);
         var rights = (await request.GetSecretRightsAsync(_access, _policies, organization, project)).AsAmbient();
@@ -529,6 +539,7 @@ public class KeyValuesHttp
         string view)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead, MachineScope.ConfigurationTransfer);
+        await request.EnsureViewActiveAsync(organization, project, view);
         var (export, invalidBody) = await request.ReadJsonBodyAsync<KeyValueExportRequest>(_bodyJsonOptions, "a key/value export request", RequestBodyLimits.Control);
 
         if (invalidBody is not null)
@@ -578,6 +589,7 @@ public class KeyValuesHttp
         string view)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Contributor, MachineScope.ConfigurationWrite, MachineScope.ConfigurationTransfer);
+        await request.EnsureViewActiveAsync(organization, project, view);
         var (document, invalidBody) = await request.ReadJsonBodyAsync<KeyValueDocument>(_bodyJsonOptions, "a key/value document", RequestBodyLimits.KeyValueImport, ErrorCodes.ImportInvalid);
 
         if (invalidBody is not null)
@@ -637,6 +649,7 @@ public class KeyValuesHttp
     private async Task<IActionResult> DiffAsync(HttpRequestData request, string organization, string project, string view, string key, ulong fromVersion, ulong toVersion)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var rights = (await request.GetSecretRightsAsync(_access, _policies, organization, project)).AsAmbient();
 

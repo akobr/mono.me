@@ -155,10 +155,10 @@ internal sealed class CatalogReader : IAnnotationPages
     }
 
     // The words of an answer to an annotation read; ReadFailures adds the status, the error code and the platform's
-    // message and hint.
+    // message and hint. A deleted organization, project or view comes before the generic 404.
     private static string DescribeRead(string key, int status, string? errorCode)
     {
-        return status switch
+        return ReadFailures.DescribeDeletedTarget(key, status, errorCode) ?? status switch
         {
             403 when errorCode == AnnotationRestricted => $"The machine may not read {key}: a machine restricted to an annotation reads that annotation and its descendants only",
             404 when errorCode == "AnnotationInactive" => $"The annotation {key} is not active",
@@ -218,7 +218,9 @@ internal sealed class CatalogReader : IAnnotationPages
             response => new AnnotationPage(
                 (response.Annotations ?? []).Where(item => item is not null).ToList().AsReadOnly(),
                 string.IsNullOrEmpty(response.ContinuationToken) ? null : response.ContinuationToken),
-            (list, status, errorCode) => DescribeList(list, status, errorCode, restricted),
+            // A deleted organization, project or view is named by the ancestor's key, as a point read names it.
+            (list, status, errorCode) => ReadFailures.DescribeDeletedTarget(ancestor.ToString(), status, errorCode)
+                ?? DescribeList(list, status, errorCode, restricted),
             stopping,
             cancellationToken);
     }

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { goto, openApp, type MockScenario } from './support'
+import { deleteAccessPoint, goto, openApp, type MockScenario } from './support'
 
 // Key screens in both themes and both viewports (spec section 18), compared with a 0.2 % tolerance. Fonts render
 // differently per platform, so the baselines are made and compared in the Playwright Linux container only:
@@ -28,6 +28,20 @@ const emptyView = async (page: Page, path: string) => {
   await goto(page, path)
 }
 
+/** Deletes an organization or a project through the mock API (424-390), then shows `path` again. */
+const deletedPoint = (key: string) => async (page: Page, path: string) => {
+  await deleteAccessPoint(page, key)
+  await goto(page, path)
+}
+
+/** Opens the deletion dialog of the organization acme, with what it deletes and the list of its projects. */
+const organizationDeletion = async (page: Page) => {
+  await page.getByRole('button', { name: 'Delete organization', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Delete acme?', exact: true })
+  await expect(dialog.getByText('It deletes', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Every project of the organization goes with it (2)', { exact: true })).toBeVisible()
+}
+
 const screens: {
   name: string
   path: string
@@ -54,6 +68,13 @@ const screens: {
   { name: 'monitor', path: '/acme/billing/monitor' },
   { name: 'monitor-audit', path: '/acme/billing/monitor?tab=audit' },
   { name: 'organization-audit', path: '/acme/audit' },
+  // The deletion of organizations, projects and views (424-390): the Danger zone at the end of a project's Settings,
+  // the settings of an organization with a deleted project in Recently deleted, the deletion dialog of an organization
+  // and the page of a deleted project.
+  { name: 'settings-danger-zone', path: '/acme/billing/settings#danger-zone' },
+  { name: 'organization-settings', path: '/acme/settings', prepare: deletedPoint('acme.shipping') },
+  { name: 'organization-deletion', path: '/acme/settings', prepare: organizationDeletion },
+  { name: 'deleted-project', path: '/acme/shipping/default/annotations', prepare: deletedPoint('acme.shipping') },
   // The steps of the onboarding wizard (424-267) by their addresses; `onboarding` is its first step.
   { name: 'onboarding', path: '/onboarding', scenario: 'new-user' },
   { name: 'onboarding-residency', path: '/onboarding?step=residency', scenario: 'new-user' },

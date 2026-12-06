@@ -3,9 +3,10 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.67.46605
  */
 import type { AuditStamp } from "./auditStamp";
+import type { DeletionNotice } from "./deletionNotice";
 
 export interface View {
   Name?: string;
@@ -13,4 +14,5 @@ export interface View {
   Created?: AuditStamp;
   IsDefault?: boolean;
   IsRegistered?: boolean;
+  Deletion?: DeletionNotice;
 }

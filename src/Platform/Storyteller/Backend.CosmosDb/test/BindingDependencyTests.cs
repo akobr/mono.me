@@ -85,6 +85,9 @@ public class BindingDependencyTests(Startup startup)
     public async Task Revalidation_NeitherMetersNorAudits()
     {
         var project = NewProject();
+
+        // the flush keeps the counts of a project with an access point only
+        await Context.CreateAccessPointAsync(Org, project);
         await Set(project, "db.password", KeyValueProtection.Standard, "hunter2");
         var key = await CreateResponsibilityAsync(project, """{ "password": "@db.password" }""");
         var usage = Context.Services.GetRequiredService<IKeyValueUsageService>();

@@ -14,7 +14,7 @@ public class KeyVaultKeyProviderTests(LowkeyVaultFixture vault)
 {
     private static readonly KeyValuePolicy Policy = new();
 
-    private static KeyValueScope NewScope() => new("org-tests", $"project-{Guid.NewGuid():N}");
+    private static KeyValueScope NewScope() => new("org-tests", $"project-{Guid.NewGuid():N}", Instance: null);
 
     private static IOptions<KeyValueOptions> Options() => Microsoft.Extensions.Options.Options.Create(new KeyValueOptions
     {
@@ -24,12 +24,12 @@ public class KeyVaultKeyProviderTests(LowkeyVaultFixture vault)
     [Fact]
     public void KeyName_IsStablePerProjectAndValidForKeyVault()
     {
-        var scope = new KeyValueScope("acme", "billing");
+        var scope = new KeyValueScope("acme", "billing", Instance: null);
 
         var name = KeyVaultKeyProvider.GetKeyName("kek-", scope);
 
         name.Should().Be(KeyVaultKeyProvider.GetKeyName("kek-", scope));
-        name.Should().NotBe(KeyVaultKeyProvider.GetKeyName("kek-", new KeyValueScope("acme", "shop")));
+        name.Should().NotBe(KeyVaultKeyProvider.GetKeyName("kek-", new KeyValueScope("acme", "shop", Instance: null)));
         name.Should().MatchRegex("^kek-[0-9a-f]{32}$");
     }
 
@@ -110,19 +110,19 @@ public class KeyVaultKeyProviderTests(LowkeyVaultFixture vault)
         var client = vault.CreateClient();
         var shared = KeyVaultKeyProvider.CreateHsm(client, new Dictionary<string, KeyClient>(), Options());
         var dedicated = KeyVaultKeyProvider.CreateHsm(null, new Dictionary<string, KeyClient>(StringComparer.OrdinalIgnoreCase) { ["acme"] = client }, Options());
-        var scope = new KeyValueScope("acme", $"project-{Guid.NewGuid():N}");
+        var scope = new KeyValueScope("acme", $"project-{Guid.NewGuid():N}", Instance: null);
         var dataKey = RandomNumberGenerator.GetBytes(32);
 
         shared.Protection.Should().Be(KeyValueProtection.Hsm);
         shared.HardwareProtected.Should().BeFalse("Lowkey Vault has no HSM keys");
         shared.GetBackend(scope).Should().Be(HsmBackend.KeyVaultPremium);
         dedicated.GetBackend(scope).Should().Be(HsmBackend.ManagedHsm);
-        dedicated.GetBackend(new KeyValueScope("other", "p")).Should().Be(HsmBackend.KeyVaultPremium);
+        dedicated.GetBackend(new KeyValueScope("other", "p", Instance: null)).Should().Be(HsmBackend.KeyVaultPremium);
 
         var wrapped = await dedicated.WrapAsync(scope, Policy, dataKey);
         (await dedicated.UnwrapAsync(scope, Policy, ToEncryptedValue(wrapped))).Should().Equal(dataKey);
 
-        var noVault = () => dedicated.WrapAsync(new KeyValueScope("other", "p"), Policy, dataKey);
+        var noVault = () => dedicated.WrapAsync(new KeyValueScope("other", "p", Instance: null), Policy, dataKey);
         (await noVault.Should().ThrowAsync<FeatureNotConfiguredException>()).Which.ErrorCode.Should().Be(ErrorCodes.ProtectionNotConfigured);
     }
 

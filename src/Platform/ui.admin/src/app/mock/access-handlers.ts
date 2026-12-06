@@ -35,6 +35,7 @@ import {
   recordAccessChange,
 } from './access-audit'
 import { mockDirectory, type MockDb, type MockExhibition } from './db'
+import { isDeletedKey } from './deletion'
 import {
   certificateResetNotSupportedMessage,
   machineAccessNotSupported,
@@ -73,13 +74,18 @@ function members(db: MockDb, key: string): AccessPointMember[] {
   }))
 }
 
-/** Keeps the account's AccessMap in sync with the access points it is a member of. */
-function syncAccount(db: MockDb) {
+/**
+ * Keeps the account's AccessMap in sync with the access points it is a member of. A deleted point, or a project of a
+ * deleted organization, is left out (424-390): the API's account read leaves deleted targets out, so the lists and the
+ * switchers forget them at once; the point keeps the role for a restore.
+ */
+export function syncAccount(db: MockDb) {
   if (!db.account) {
     return
   }
   db.account.AccessMap = Object.fromEntries(
     Object.entries(db.accessPoints)
+      .filter(([key]) => !isDeletedKey(db, key))
       .map(([key, point]) => [key, point.AccessMap?.[db.user.id]] as const)
       .filter((entry): entry is [string, AccountRole] => !!entry[1]),
   )
@@ -110,7 +116,9 @@ function joinAccessPoint(db: MockDb, point: AccessPoint, role: AccountRole, deta
 /** The exhibition and its project, as both of its routes resolve them: none without the setting or the project. */
 function exhibitionOf(db: MockDb): { exhibition: MockExhibition; point: AccessPoint } | undefined {
   const exhibition = db.exhibition
-  const point = exhibition ? db.accessPoints[`${exhibition.Organization}.${exhibition.Project}`] : undefined
+  const key = exhibition ? `${exhibition.Organization}.${exhibition.Project}` : undefined
+  // A deleted exhibition is not offered (424-390); the API refuses to delete it while it is configured, though.
+  const point = key && !isDeletedKey(db, key) ? db.accessPoints[key] : undefined
   // As the API's Exhibition:Owner rule: offered only while one account manages the project, as its Owner. A second
   // Administrator or Owner switches it off.
   const managers = Object.values(point?.AccessMap ?? {}).filter((role) => roleRank(role) >= roleRank('Administrator'))

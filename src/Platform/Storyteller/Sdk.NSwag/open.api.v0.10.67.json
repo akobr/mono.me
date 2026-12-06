@@ -12,7 +12,7 @@
       "name": "MIT License",
       "url": "https://opensource.org/licenses/MIT"
     },
-    "version": "0.10.58.51142"
+    "version": "0.10.67.46605"
   },
   "servers": [
     {
@@ -25,7 +25,7 @@
         "tags": [
           "Access"
         ],
-        "description": "The access audit trail, newest first: every change of members, access points, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.",
+        "description": "The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.",
         "operationId": "GetAccessAudit",
         "parameters": [
           {
@@ -48,7 +48,7 @@
           {
             "name": "action",
             "in": "query",
-            "description": "Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked).",
+            "description": "Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked, AccessPointDeleted, AccessPointRestored, AccessPointPurged, ViewDeleted, ViewRestored, ViewPurged).",
             "schema": {
               "type": "string"
             }
@@ -56,7 +56,7 @@
           {
             "name": "target",
             "in": "query",
-            "description": "Only the records of this target: an account id, a machine id, a trusted issuer's name or a shared certificate's thumbprint.",
+            "description": "Only the records of this target: an account id, a machine id, a trusted issuer's name, a shared certificate's thumbprint or a view's name.",
             "schema": {
               "type": "string"
             }
@@ -542,6 +542,124 @@
           },
           "401": {
             "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          }
+        },
+        "security": [
+          {
+            "manual": [ ]
+          },
+          {
+            "integrated": [
+              "api:///User.Impersonation",
+              "api:///.default"
+            ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Access"
+        ],
+        "description": "Deletes the organization (with every project in it) or the project. It is gone from every list and refused at once, and restorable until PurgeAfter (Deletion:RetentionDays after the delete); then the purge removes its data, machines, keys, archives, invitations and memberships in the background. The access audit stays. Needs the Owner role of the organization, or for a project of the project or of its organization, a recent sign-in, the key typed again in confirm, and no actor.",
+        "operationId": "DeleteAccessPoint",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The key of the access point: organization, or organization.project.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "description": "The key of the access point once more, as the person typed it to confirm: organization, or organization.project, in lower case. A missing or another value is refused with 400 (ErrorCode ConfirmationRequired).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The deletion: the target is left out of every list and refused at once, and stays restorable until PurgeAfter; then the purge removes it in the background. A repeated delete answers the same deletion. Location points to the deletion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessPointDeletion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The confirm parameter is missing or names another target (ErrorCode ConfirmationRequired).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The access point doesn't exist or was purged (NotFound), or the organization of the project is deleted (ErrorCode OrganizationDeleted; Details hold its deletion).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The deployment's exhibition uses the organization or the project (ErrorCode ExhibitionInUse), or it was changed concurrently (ErrorCode Conflict); try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing). These have no body. A user whose sign-in is older than Auth:StepUp:MaxAge, or whose token carries no usable sign-in time (auth_time), gets an ErrorResponse with ErrorCode StepUpRequired and Details.MaxAge in seconds, and WWW-Authenticate: Bearer error=\"insufficient_user_authentication\", max_age; sign in again (with max_age) and repeat the request: a new token needs a recent auth_time, a refreshed one does not count (RFC 9470).",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "With StepUpRequired: Bearer error=\"insufficient_user_authentication\", error_description, and max_age, the seconds a sign-in counts (RFC 9470). Cross-origin browser code cannot read it; the body carries the same max age.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied). An organization needs its Owner role; a project the Owner role of the project or of its organization. Through any actor (a client app that acts for the person, such as an AI assistant), the operation is refused with 403 and ErrorCode ActorRestricted, whatever the client app may do otherwise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4566,7 +4684,7 @@
             "description": "Not in renewal window."
           },
           "401": {
-            "description": "Machine identity mismatch or missing certificate."
+            "description": "Machine identity mismatch, missing certificate, or a machine of a deleted project or organization."
           },
           "404": {
             "description": "Machine access not found."
@@ -10231,6 +10349,471 @@
           {
             "mtls": [ ],
             "apiKey": [ ]
+          }
+        ]
+      }
+    },
+    "/v1/access/points/{key}/deletion-preview": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "description": "What deleting the organization or the project would remove: for an organization every project in it (members or not), and the counts of views, annotations, configurations, public pairs, secrets, machines, members and pending invitations. The counts are kept for up to 3 minutes (CountedAt). Needs the Owner role of the organization, or for a project of the project or of its organization.",
+        "operationId": "GetAccessPointDeletionPreview",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The key of the access point: organization, or organization.project.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the delete would remove.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionPreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The access point doesn't exist (NotFound), or it or its organization is deleted already (ErrorCode OrganizationDeleted or ProjectDeleted; Details hold the deletion).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied). An organization needs its Owner role; a project the Owner role of the project or of its organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          }
+        },
+        "security": [
+          {
+            "manual": [ ]
+          },
+          {
+            "integrated": [
+              "api:///User.Impersonation",
+              "api:///.default"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/access/points/{key}/deletion": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "description": "The latest deletion of the organization or the project, or the one with id; for a project of a deleted organization, the organization's. For its members and the Owners of its organization while the target is the one deleted (a later target of the same name never shows it), and for the person who deleted it or asked for its purge. Only those who may restore or purge it get Projects, Progress and Report; CanRestore says whether the caller may restore it now.",
+        "operationId": "GetAccessPointDeletion",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The key of the access point: organization, or organization.project.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "description": "The id of one deletion of the target (its DeletionId); without it, the latest deletion of the target.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deletion; a terminal one (Purged, Restored) stays for 14 days.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessPointDeletion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no deletion of the target that the caller may read (NotFound).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          }
+        },
+        "security": [
+          {
+            "manual": [ ]
+          },
+          {
+            "integrated": [
+              "api:///User.Impersonation",
+              "api:///.default"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/access/deletions": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "description": "The open deletions (Pending, Purging, Failed) of the organizations the caller owns and of the projects the caller owns or whose organization the caller owns, newest first, with CanRestore.",
+        "operationId": "GetDeletions",
+        "responses": {
+          "200": {
+            "description": "The open deletions, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account doesn't exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          }
+        },
+        "security": [
+          {
+            "manual": [ ]
+          },
+          {
+            "integrated": [
+              "api:///User.Impersonation",
+              "api:///.default"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/access/points/{key}/restore": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "description": "Restores the deleted organization or project with everything in it, while its purge has not started (also after PurgeAfter until the purge claims it). The projects of an organization that were deleted on their own before stay deleted. A target that is not deleted is answered as it is. An Owner of the organization without the Administrator role of the project gets only its Key and Deletion (an empty AccessMap). Needs the Owner role of the organization, or for a project of the project or of its organization, a recent sign-in, the key typed again in confirm, and no actor.",
+        "operationId": "RestoreAccessPoint",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The key of the access point: organization, or organization.project.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "description": "The key of the access point once more, as the person typed it to confirm: organization, or organization.project, in lower case. A missing or another value is refused with 400 (ErrorCode ConfirmationRequired).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The restored access point.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessPoint"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The confirm parameter is missing or names another target (ErrorCode ConfirmationRequired).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The access point doesn't exist or was purged (NotFound), or the organization of the project is deleted (ErrorCode OrganizationDeleted; Details hold its deletion).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The purge has started, so the target can no longer be restored (ErrorCode DeletionInProgress), or it was changed concurrently (ErrorCode Conflict); try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing). These have no body. A user whose sign-in is older than Auth:StepUp:MaxAge, or whose token carries no usable sign-in time (auth_time), gets an ErrorResponse with ErrorCode StepUpRequired and Details.MaxAge in seconds, and WWW-Authenticate: Bearer error=\"insufficient_user_authentication\", max_age; sign in again (with max_age) and repeat the request: a new token needs a recent auth_time, a refreshed one does not count (RFC 9470).",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "With StepUpRequired: Bearer error=\"insufficient_user_authentication\", error_description, and max_age, the seconds a sign-in counts (RFC 9470). Cross-origin browser code cannot read it; the body carries the same max age.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied). An organization needs its Owner role; a project the Owner role of the project or of its organization. Through any actor (a client app that acts for the person, such as an AI assistant), the operation is refused with 403 and ErrorCode ActorRestricted, whatever the client app may do otherwise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "manual": [ ]
+          },
+          {
+            "integrated": [
+              "api:///User.Impersonation",
+              "api:///.default"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/access/points/{key}/purge": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "description": "Delete now: the purge of the deleted organization or project starts at once, without waiting for PurgeAfter; it can no longer be restored once the purge starts. Needs the Owner role of the organization, or for a project of the project or of its organization, a recent sign-in, the key typed again in confirm, and no actor.",
+        "operationId": "PurgeAccessPoint",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The key of the access point: organization, or organization.project.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "description": "The key of the access point once more, as the person typed it to confirm: organization, or organization.project, in lower case. A missing or another value is refused with 400 (ErrorCode ConfirmationRequired).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The deletion with PurgeRequestedAt: the purge starts at the next run of the purge (every minute), never earlier than two minutes after the delete. A repeated request, or one after the purge started, answers the deletion as it is. Location points to the deletion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessPointDeletion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The confirm parameter is missing or names another target (ErrorCode ConfirmationRequired).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The access point doesn't exist or was purged (NotFound), or the organization of the project is deleted (ErrorCode OrganizationDeleted; Details hold its deletion).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The organization or the project is not deleted (ErrorCode TargetNotDeleted), the deployment's exhibition uses it (ErrorCode ExhibitionInUse), or it was changed concurrently (ErrorCode Conflict).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing). These have no body. A user whose sign-in is older than Auth:StepUp:MaxAge, or whose token carries no usable sign-in time (auth_time), gets an ErrorResponse with ErrorCode StepUpRequired and Details.MaxAge in seconds, and WWW-Authenticate: Bearer error=\"insufficient_user_authentication\", max_age; sign in again (with max_age) and repeat the request: a new token needs a recent auth_time, a refreshed one does not count (RFC 9470).",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "With StepUpRequired: Bearer error=\"insufficient_user_authentication\", error_description, and max_age, the seconds a sign-in counts (RFC 9470). Cross-origin browser code cannot read it; the body carries the same max age.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied). An organization needs its Owner role; a project the Owner role of the project or of its organization. Through any actor (a client app that acts for the person, such as an AI assistant), the operation is refused with 403 and ErrorCode ActorRestricted, whatever the client app may do otherwise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "manual": [ ]
+          },
+          {
+            "integrated": [
+              "api:///User.Impersonation",
+              "api:///.default"
+            ]
           }
         ]
       }
@@ -16975,12 +17558,744 @@
         }
       }
     },
+    "/v1/{organization}/{project}/views/{view}/deletion-preview": {
+      "get": {
+        "tags": [
+          "Annotations"
+        ],
+        "description": "What deleting the view would remove: the counts of its annotations, configurations, public pairs and secrets. The counts are kept for up to 3 minutes (CountedAt). Needs the Administrator role of the project.",
+        "operationId": "GetViewDeletionPreview",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "description": "Target organization name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Target project name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "path",
+            "description": "The target view inside the project.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the delete would remove.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionPreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project or the view doesn't exist (NotFound), or the view, its project or its organization is deleted already (ErrorCode ViewDeleted, ProjectDeleted or OrganizationDeleted; Details hold the deletion).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The view is default, which is never deleted (ErrorCode DefaultViewProtected).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied). A view needs the Administrator role of its project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          }
+        },
+        "security": [
+          {
+            "manual": [ ]
+          },
+          {
+            "integrated": [
+              "api:///User.Impersonation",
+              "api:///.default"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/{organization}/{project}/views/{view}": {
+      "delete": {
+        "tags": [
+          "Annotations"
+        ],
+        "description": "Deletes the view. It is gone from the lists of views and refused at once, and restorable until PurgeAfter (Deletion:RetentionDays after the delete); then the purge removes its annotations, configurations, schemas, templates, pairs, key/value audit, transfers and archives in the background. The view default is never deleted. Needs the Administrator role of the project, a recent sign-in, the view's name typed again in confirm, and no actor.",
+        "operationId": "DeleteView",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "description": "Target organization name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Target project name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "path",
+            "description": "The target view inside the project.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "description": "The name of the view once more, as the person typed it to confirm, as in the path. A missing or another value is refused with 400 (ErrorCode ConfirmationRequired).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The deletion: the view is left out of the lists and refused at once, and stays restorable until PurgeAfter; then the purge removes it in the background. A repeated delete answers the same deletion. Location points to the deletion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewDeletion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The confirm parameter is missing or names another target (ErrorCode ConfirmationRequired).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project or the view doesn't exist or was purged (NotFound), or the organization or the project is deleted (ErrorCode OrganizationDeleted or ProjectDeleted; Details hold its deletion).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The view is default, which is never deleted (ErrorCode DefaultViewProtected), or the project was changed concurrently (ErrorCode Conflict); try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing). These have no body. A user whose sign-in is older than Auth:StepUp:MaxAge, or whose token carries no usable sign-in time (auth_time), gets an ErrorResponse with ErrorCode StepUpRequired and Details.MaxAge in seconds, and WWW-Authenticate: Bearer error=\"insufficient_user_authentication\", max_age; sign in again (with max_age) and repeat the request: a new token needs a recent auth_time, a refreshed one does not count (RFC 9470).",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "With StepUpRequired: Bearer error=\"insufficient_user_authentication\", error_description, and max_age, the seconds a sign-in counts (RFC 9470). Cross-origin browser code cannot read it; the body carries the same max age.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied). A view needs the Administrator role of its project. Through any actor (a client app that acts for the person, such as an AI assistant), the operation is refused with 403 and ErrorCode ActorRestricted, whatever the client app may do otherwise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "manual": [ ]
+          },
+          {
+            "integrated": [
+              "api:///User.Impersonation",
+              "api:///.default"
+            ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Annotations"
+        ],
+        "description": "Sets the description of a view and registers it when needed. Needs Administrator.",
+        "operationId": "UpdateView",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "description": "Target organization name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Target project name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "path",
+            "description": "The target view inside the project.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The new description; empty clears it.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViewUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The registered view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/View"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is not valid or reserved (InvalidName).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The view is deleted (ViewDeleted; Details hold the deletion): restore it, or wait until it is purged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          }
+        },
+        "security": [
+          {
+            "manual": [ ]
+          },
+          {
+            "integrated": [
+              "api:///User.Impersonation",
+              "api:///.default"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/{organization}/{project}/views/{view}/deletion": {
+      "get": {
+        "tags": [
+          "Annotations"
+        ],
+        "description": "The latest deletion of the view, or the one with id, while the project is the one whose view was deleted (a later project of the same name never shows it). Needs the Administrator role of the project; CanRestore says whether the view can be restored now.",
+        "operationId": "GetViewDeletion",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "description": "Target organization name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Target project name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "path",
+            "description": "The target view inside the project.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "description": "The id of one deletion of the target (its DeletionId); without it, the latest deletion of the target.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deletion; a terminal one (Purged, Restored) stays for 14 days.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewDeletion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The view has no deletion (NotFound), or its project or organization is deleted (ErrorCode ProjectDeleted or OrganizationDeleted; Details hold the deletion).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied). A view needs the Administrator role of its project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
+          }
+        },
+        "security": [
+          {
+            "manual": [ ]
+          },
+          {
+            "integrated": [
+              "api:///User.Impersonation",
+              "api:///.default"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/{organization}/{project}/views/{view}/restore": {
+      "post": {
+        "tags": [
+          "Annotations"
+        ],
+        "description": "Restores the deleted view with all its data while its purge has not started (also after PurgeAfter until the purge claims it); a view that had a registration is registered again. A view that is not deleted is answered as it is. Needs the Administrator role of the project, a recent sign-in, the view's name typed again in confirm, and no actor.",
+        "operationId": "RestoreView",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "description": "Target organization name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Target project name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "path",
+            "description": "The target view inside the project.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "description": "The name of the view once more, as the person typed it to confirm, as in the path. A missing or another value is refused with 400 (ErrorCode ConfirmationRequired).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The restored view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/View"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The confirm parameter is missing or names another target (ErrorCode ConfirmationRequired).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project or the view doesn't exist or was purged (NotFound), or the organization or the project is deleted (ErrorCode OrganizationDeleted or ProjectDeleted; Details hold its deletion).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The view is default (ErrorCode DefaultViewProtected), the purge has started, so the view can no longer be restored (ErrorCode DeletionInProgress), or the project was changed concurrently (ErrorCode Conflict).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing). These have no body. A user whose sign-in is older than Auth:StepUp:MaxAge, or whose token carries no usable sign-in time (auth_time), gets an ErrorResponse with ErrorCode StepUpRequired and Details.MaxAge in seconds, and WWW-Authenticate: Bearer error=\"insufficient_user_authentication\", max_age; sign in again (with max_age) and repeat the request: a new token needs a recent auth_time, a refreshed one does not count (RFC 9470).",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "With StepUpRequired: Bearer error=\"insufficient_user_authentication\", error_description, and max_age, the seconds a sign-in counts (RFC 9470). Cross-origin browser code cannot read it; the body carries the same max age.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied). A view needs the Administrator role of its project. Through any actor (a client app that acts for the person, such as an AI assistant), the operation is refused with 403 and ErrorCode ActorRestricted, whatever the client app may do otherwise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "manual": [ ]
+          },
+          {
+            "integrated": [
+              "api:///User.Impersonation",
+              "api:///.default"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/{organization}/{project}/views/{view}/purge": {
+      "post": {
+        "tags": [
+          "Annotations"
+        ],
+        "description": "Delete now: the purge of the deleted view starts at once, without waiting for PurgeAfter; it can no longer be restored once the purge starts. Needs the Administrator role of the project, a recent sign-in, the view's name typed again in confirm, and no actor.",
+        "operationId": "PurgeView",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "description": "Target organization name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Target project name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "path",
+            "description": "The target view inside the project.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "description": "The name of the view once more, as the person typed it to confirm, as in the path. A missing or another value is refused with 400 (ErrorCode ConfirmationRequired).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The deletion with PurgeRequestedAt: the purge starts at the next run of the purge (every minute), never earlier than two minutes after the delete. A repeated request, or one after the purge started, answers the deletion as it is. Location points to the deletion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewDeletion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The confirm parameter is missing or names another target (ErrorCode ConfirmationRequired).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project or the view doesn't exist or was purged (NotFound), or the organization or the project is deleted (ErrorCode OrganizationDeleted or ProjectDeleted; Details hold its deletion).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The view is default (ErrorCode DefaultViewProtected), the view is not deleted (ErrorCode TargetNotDeleted), or the project was changed concurrently (ErrorCode Conflict).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing). These have no body. A user whose sign-in is older than Auth:StepUp:MaxAge, or whose token carries no usable sign-in time (auth_time), gets an ErrorResponse with ErrorCode StepUpRequired and Details.MaxAge in seconds, and WWW-Authenticate: Bearer error=\"insufficient_user_authentication\", max_age; sign in again (with max_age) and repeat the request: a new token needs a recent auth_time, a refreshed one does not count (RFC 9470).",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "With StepUpRequired: Bearer error=\"insufficient_user_authentication\", error_description, and max_age, the seconds a sign-in counts (RFC 9470). Cross-origin browser code cannot read it; the body carries the same max age.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied). A view needs the Administrator role of its project. Through any actor (a client app that acts for the person, such as an AI assistant), the operation is refused with 403 and ErrorCode ActorRestricted, whatever the client app may do otherwise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "manual": [ ]
+          },
+          {
+            "integrated": [
+              "api:///User.Impersonation",
+              "api:///.default"
+            ]
+          }
+        ]
+      }
+    },
     "/v1/{organization}/{project}/views": {
       "get": {
         "tags": [
           "Annotations"
         ],
-        "description": "Registered views of the project and \"default\". With discover=true (Administrator), also views found in the project's data.",
+        "description": "Registered views of the project and \"default\". With discover=true (Administrator), also views found in the project's data; with includeDeleted=true (Administrator), also the deleted views with their Deletion.",
         "operationId": "GetViews",
         "parameters": [
           {
@@ -17008,6 +18323,14 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "includeDeleted",
+            "in": "query",
+            "description": "Also the deleted views, each with its Deletion (users with the Administrator role only).",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -17025,7 +18348,7 @@
             }
           },
           "403": {
-            "description": "The caller is authenticated, but its role on the project does not allow the operation (ErrorCode AccessDenied). A machine needs one of the scopes Annotation.Read or Configuration.Read (AccessDenied); discovering the views (discover=true) is for users only.",
+            "description": "The caller is authenticated, but its role on the project does not allow the operation (ErrorCode AccessDenied). A machine needs one of the scopes Annotation.Read or Configuration.Read (AccessDenied); discovering the views (discover=true) and listing the deleted ones (includeDeleted=true) are for users with the Administrator role only.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17128,111 +18451,7 @@
             }
           },
           "409": {
-            "description": "The view is already registered, or is \"default\" (ViewExists).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only users may call this operation: a machine is refused (ErrorCode AccessDenied), and so is a user whose role on the organization or project does not allow it (ErrorCode AccessDenied). Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Unexpected error occurred on the service.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication issues: missing or invalid credentials, or a token that does not act for a user (the scope User.Impersonation is missing)."
-          }
-        },
-        "security": [
-          {
-            "manual": [ ]
-          },
-          {
-            "integrated": [
-              "api:///User.Impersonation",
-              "api:///.default"
-            ]
-          }
-        ]
-      }
-    },
-    "/v1/{organization}/{project}/views/{view}": {
-      "put": {
-        "tags": [
-          "Annotations"
-        ],
-        "description": "Sets the description of a view and registers it when needed. Needs Administrator.",
-        "operationId": "UpdateView",
-        "parameters": [
-          {
-            "name": "organization",
-            "in": "path",
-            "description": "Target organization name.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "project",
-            "in": "path",
-            "description": "Target project name.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "view",
-            "in": "path",
-            "description": "The target view inside the project.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "The new description; empty clears it.",
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ViewUpdate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The registered view.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/View"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The name is not valid or reserved (InvalidName).",
+            "description": "The view is already registered, or is \"default\" (ViewExists), or it is deleted (ViewDeleted; Details hold the deletion): restore it, or wait until it is purged.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17965,7 +19184,13 @@
               "FederatedIssuerUpdated",
               "FederatedIssuerDeleted",
               "SharedCertificateIssued",
-              "SharedCertificateRevoked"
+              "SharedCertificateRevoked",
+              "AccessPointDeleted",
+              "AccessPointRestored",
+              "AccessPointPurged",
+              "ViewDeleted",
+              "ViewRestored",
+              "ViewPurged"
             ],
             "type": "string",
             "default": "MemberGranted"
@@ -18019,7 +19244,8 @@
               "Account",
               "Machine",
               "Issuer",
-              "Certificate"
+              "Certificate",
+              "View"
             ],
             "type": "string",
             "default": "Account"
@@ -18052,6 +19278,9 @@
           },
           "Settings": {
             "$ref": "#/components/schemas/ProjectSettings"
+          },
+          "Deletion": {
+            "$ref": "#/components/schemas/DeletionNotice"
           }
         }
       },
@@ -18069,6 +19298,89 @@
           },
           "OwnerId": {
             "type": "string"
+          }
+        }
+      },
+      "AccessPointDeletion": {
+        "type": "object",
+        "properties": {
+          "DeletionId": {
+            "type": "string"
+          },
+          "Key": {
+            "type": "string"
+          },
+          "Kind": {
+            "enum": [
+              "Organization",
+              "Project",
+              "View"
+            ],
+            "type": "string",
+            "default": "Organization"
+          },
+          "DeletedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "DeletedBy": {
+            "$ref": "#/components/schemas/AuditActor"
+          },
+          "PurgeAfter": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "Status": {
+            "enum": [
+              "Pending",
+              "Purging",
+              "Purged",
+              "Restored",
+              "Failed"
+            ],
+            "type": "string",
+            "default": "Pending"
+          },
+          "Projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "PurgeRequestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "PurgeRequestedBy": {
+            "$ref": "#/components/schemas/AuditActor"
+          },
+          "RestoredAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "RestoredBy": {
+            "$ref": "#/components/schemas/AuditActor"
+          },
+          "StartedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "CompletedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "Progress": {
+            "$ref": "#/components/schemas/DeletionProgress"
+          },
+          "Report": {
+            "$ref": "#/components/schemas/DeletionReport"
+          },
+          "CanRestore": {
+            "type": "boolean"
           }
         }
       },
@@ -19036,7 +20348,8 @@
               "Success",
               "AlreadyRenewed",
               "NotInRenewalWindow",
-              "NotFound"
+              "NotFound",
+              "Refused"
             ],
             "type": "string",
             "default": "Success"
@@ -19489,6 +20802,196 @@
         "type": "string",
         "description": "A calendar day, yyyy-MM-dd.",
         "format": "date"
+      },
+      "DeletionList": {
+        "type": "object",
+        "properties": {
+          "Items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessPointDeletion"
+            }
+          }
+        }
+      },
+      "DeletionNotice": {
+        "type": "object",
+        "properties": {
+          "Kind": {
+            "enum": [
+              "Organization",
+              "Project",
+              "View"
+            ],
+            "type": "string",
+            "default": "Organization"
+          },
+          "Organization": {
+            "type": "string"
+          },
+          "Project": {
+            "type": "string"
+          },
+          "View": {
+            "type": "string"
+          },
+          "DeletionId": {
+            "type": "string"
+          },
+          "DeletedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "DeletedBy": {
+            "$ref": "#/components/schemas/AuditActor"
+          },
+          "PurgeAfter": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DeletionPreview": {
+        "type": "object",
+        "properties": {
+          "Kind": {
+            "enum": [
+              "Organization",
+              "Project",
+              "View"
+            ],
+            "type": "string",
+            "default": "Organization"
+          },
+          "Key": {
+            "type": "string"
+          },
+          "Projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "Views": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Annotations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Configurations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "KeyValues": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Secrets": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Machines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Members": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Invitations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "CountedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DeletionProgress": {
+        "type": "object",
+        "properties": {
+          "Stage": {
+            "enum": [
+              "Machines",
+              "Credentials",
+              "Data",
+              "Keys",
+              "Archives",
+              "Invitations",
+              "Accounts",
+              "Sweep",
+              "Finalize",
+              "Done"
+            ],
+            "type": "string",
+            "default": "Machines"
+          },
+          "Attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "LastError": {
+            "type": "string"
+          },
+          "NextAttemptAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "DeletionReport": {
+        "type": "object",
+        "properties": {
+          "Projects": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Machines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Credentials": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Items": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "Keys": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Archives": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Invitations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Accounts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "RequestCharge": {
+            "type": "number",
+            "format": "double"
+          },
+          "Notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "DiffHunk": {
         "type": "object",
@@ -21416,6 +22919,9 @@
           },
           "IsRegistered": {
             "type": "boolean"
+          },
+          "Deletion": {
+            "$ref": "#/components/schemas/DeletionNotice"
           }
         }
       },
@@ -21427,6 +22933,83 @@
           },
           "Description": {
             "type": "string"
+          }
+        }
+      },
+      "ViewDeletion": {
+        "type": "object",
+        "properties": {
+          "DeletionId": {
+            "type": "string"
+          },
+          "Organization": {
+            "type": "string"
+          },
+          "Project": {
+            "type": "string"
+          },
+          "View": {
+            "type": "string"
+          },
+          "WasRegistered": {
+            "type": "boolean"
+          },
+          "DeletedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "DeletedBy": {
+            "$ref": "#/components/schemas/AuditActor"
+          },
+          "PurgeAfter": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "Status": {
+            "enum": [
+              "Pending",
+              "Purging",
+              "Purged",
+              "Restored",
+              "Failed"
+            ],
+            "type": "string",
+            "default": "Pending"
+          },
+          "PurgeRequestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "PurgeRequestedBy": {
+            "$ref": "#/components/schemas/AuditActor"
+          },
+          "RestoredAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "RestoredBy": {
+            "$ref": "#/components/schemas/AuditActor"
+          },
+          "StartedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "CompletedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "Progress": {
+            "$ref": "#/components/schemas/DeletionProgress"
+          },
+          "Report": {
+            "$ref": "#/components/schemas/DeletionReport"
+          },
+          "CanRestore": {
+            "type": "boolean"
           }
         }
       },

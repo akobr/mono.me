@@ -85,6 +85,7 @@ namespace _42.Platform.Cli
             services.AddSingleton<IProjectSettingsCache>(provider => provider.GetRequiredService<ProjectSettingsProvider>());
             services.AddSingleton<IBrowserLauncher, BrowserLauncher>();
             services.AddSingleton<TransferPolling>();
+            services.AddSingleton<DeletionPolling>();
 
             // McMaster's constructor injection ignores the default value of an optional parameter: every parameter of a
             // command's constructor has to be registered (CommandConstructionTests builds every command through this).

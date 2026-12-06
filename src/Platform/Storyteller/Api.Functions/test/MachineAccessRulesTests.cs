@@ -464,7 +464,7 @@ public class MachineAccessRulesTests
     // The items BearerAuthenticationMiddleware stores for a Storyteller token.
     private static TestHttpRequestData FederatedRequest(string organization, string project, IMachineAuthenticationPolicyStore store, params string[] roles)
     {
-        var services = new ServiceCollection()
+        var services = new ServiceCollection().WithNoDeletions()
             .AddSingleton(store)
             .AddSingleton(Options.Create(new MachineAuthenticationOptions()))
             .BuildServiceProvider();
@@ -497,7 +497,7 @@ public class MachineAccessRulesTests
         MachineCredentialKind? credentialKind,
         MachineCredentialKind defaultKind = MachineCredentialKind.ApiKey)
     {
-        var services = new ServiceCollection()
+        var services = new ServiceCollection().WithNoDeletions()
             .AddSingleton(store)
             .AddSingleton(Options.Create(new MachineAuthenticationOptions { DefaultCredentialKind = defaultKind }))
             .BuildServiceProvider();

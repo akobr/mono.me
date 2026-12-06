@@ -49,7 +49,7 @@ public class StorytellerHistoryCommand : BaseContextCommand
                 Context.ViewName,
                 annotationKey);
         }
-        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException e) when (e.StatusCode == (int)HttpStatusCode.NotFound && !e.IsDeletedTarget())
         {
             Console.WriteLine($"The annotation '{annotationKey}' has no history: it doesn't exist or was deleted permanently.");
             return ExitCodes.ERROR_WRONG_INPUT;

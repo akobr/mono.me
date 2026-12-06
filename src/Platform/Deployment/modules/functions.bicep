@@ -77,6 +77,16 @@ param stepUpEnabled string
 @maxValue(86400)
 param stepUpMaxAgeSeconds int?
 
+@description('Deletion__RetentionDays, 0 to 365; the setting is left out while it is null (14 days).')
+@minValue(0)
+@maxValue(365)
+param deletionRetentionDays int?
+
+@description('Deletion__MaxRequestUnitsPerSecond, 1 to 10000; the setting is left out while it is null (200).')
+@minValue(1)
+@maxValue(10000)
+param deletionMaxRequestUnitsPerSecond int?
+
 @description('The machine credential kinds turned off until mTLS exists.')
 param disabledCredentialKinds string[]
 
@@ -284,6 +294,13 @@ var stepUpMaxAgeTimeSpan = stepUpMaxAge == 86400
 
 var stepUpMaxAgeSetting = stepUpMaxAgeSeconds == null ? {} : { Auth__StepUp__MaxAge: stepUpMaxAgeTimeSpan }
 
+// The deletion of organizations, projects and views (Deletion): only what is set, so the API's defaults apply otherwise
+// (a restore window of 14 days, a purge of at most 200 RU/s). 0 days is a value, not an absence.
+var deletionRetentionSetting = deletionRetentionDays == null ? {} : { Deletion__RetentionDays: string(deletionRetentionDays ?? 0) }
+var deletionBudgetSetting = deletionMaxRequestUnitsPerSecond == null
+  ? {}
+  : { Deletion__MaxRequestUnitsPerSecond: string(deletionMaxRequestUnitsPerSecond ?? 0) }
+
 resource plan 'Microsoft.Web/serverfarms@2025-03-01' = {
   name: planName
   location: location
@@ -367,7 +384,7 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
 resource appSettings 'Microsoft.Web/sites/config@2025-03-01' = {
   parent: site
   name: 'appsettings'
-  properties: union(baseSettings, disabledKindSettings, authKitAudienceSettings, authKitClientIdSetting, authKitDomainSetting, authKitApiKeySetting, tokenExchangeSettings, tokenExchangeIssuerSettings, allowedClientSettings, trustedClientSettings, untrustedClientRestrictionSettings, deniedClientSettings, byokSetting, sentryDsnSetting, exhibitionSettings, stepUpEnabledSetting, stepUpMaxAgeSetting)
+  properties: union(baseSettings, disabledKindSettings, authKitAudienceSettings, authKitClientIdSetting, authKitDomainSetting, authKitApiKeySetting, tokenExchangeSettings, tokenExchangeIssuerSettings, allowedClientSettings, trustedClientSettings, untrustedClientRestrictionSettings, deniedClientSettings, byokSetting, sentryDsnSetting, exhibitionSettings, stepUpEnabledSetting, stepUpMaxAgeSetting, deletionRetentionSetting, deletionBudgetSetting)
 }
 
 resource scmCredentials 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2025-03-01' = {

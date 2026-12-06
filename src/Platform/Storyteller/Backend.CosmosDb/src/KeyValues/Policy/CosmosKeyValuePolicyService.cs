@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities;
 using _42.Platform.Storyteller.KeyValues.Audit;
 using _42.Platform.Storyteller.KeyValues.ClientEncryption;
@@ -24,6 +25,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
     private readonly IKeyValueAuditLog? _audit;
     private readonly KeyValueOptions _options;
     private readonly TimeProvider _timeProvider;
+    private readonly IDeletionStateReader _deletionState;
 
     public CosmosKeyValuePolicyService(
         IKeyValuePolicyStore store,
@@ -31,7 +33,8 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
         IContainerRepositoryProvider repositoryProvider,
         IOptions<KeyValueOptions> options,
         IKeyValueAuditLog? audit = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IDeletionStateReader? deletionState = null)
     {
         _store = store;
         _providers = providers.ToDictionary(provider => provider.Protection);
@@ -39,6 +42,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
         _audit = audit;
         _options = options.Value;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _deletionState = deletionState ?? DeletionStateReader.None;
     }
 
     // The stored policy, not an instance's cached copy: a Settings page shows, and sends back, the current version (424-167).
@@ -55,7 +59,7 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
         EnsureExpectedVersion(current, update.ExpectedVersion);
         var policy = current;
         var changes = new List<string>();
-        var scope = new KeyValueScope(organization, project);
+        var scope = await _store.GetScopeAsync(organization, project, cancellationToken);
 
         if (update.AllowedProtections is not null)
         {
@@ -66,7 +70,15 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
                 throw new InvalidInputException("Public pairs can not be disabled.", ErrorCodes.ProtectionNotAllowed);
             }
 
-            foreach (var level in allowed.Except(current.AllowedProtections))
+            var enabled = allowed.Except(current.AllowedProtections).ToList();
+
+            if (enabled.Count > 0)
+            {
+                // enabling Standard or Hsm creates a key: never for a deleted target (the store refuses the save too)
+                await EnsureActiveAsync(organization, project, cancellationToken);
+            }
+
+            foreach (var level in enabled)
             {
                 policy = await EnableAsync(policy, scope, level, cancellationToken);
                 changes.Add($"+{level}");
@@ -178,7 +190,11 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
 
         var provider = GetProvider(protection);
         var current = await _store.GetCurrentAsync(organization, project, cancellationToken);
-        var info = await provider.RotateAsync(new KeyValueScope(organization, project), current, cancellationToken);
+        var scope = await _store.GetScopeAsync(organization, project, cancellationToken);
+
+        // a rotation creates a key version: never for a deleted target
+        await EnsureActiveAsync(organization, project, cancellationToken);
+        var info = await provider.RotateAsync(scope, current, cancellationToken);
         var policy = WithKeyInfo(current, protection, info) with
         {
             Rewrap = new RewrapStatus
@@ -451,6 +467,14 @@ public partial class CosmosKeyValuePolicyService : IKeyValuePolicyService
             default:
                 return policy;
         }
+    }
+
+    // Read fresh before a key or a key version is created: TargetDeletedException when the project or its organization is
+    // deleted. The API refuses such a request earlier; this closes the window of a delete during the request.
+    private async Task EnsureActiveAsync(string organization, string project, CancellationToken cancellationToken)
+    {
+        var state = await _deletionState.GetStateAsync(organization, project, allowCached: false, cancellationToken);
+        state.EnsureActive();
     }
 
     private async Task<KeyValuePolicy> SaveAsync(string organization, string project, KeyValuePolicy policy, KeyValueCaller caller, CancellationToken cancellationToken)

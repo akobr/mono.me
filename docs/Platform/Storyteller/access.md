@@ -4,7 +4,7 @@ Organizations and projects are **access points**. An organization has the key `{
 
 Every change of members, access points, machines, the policies of a project, trusted issuers and shared certificates is recorded in the [access audit](access-audit.md), in the same transaction as the change.
 
-An organization role does not grant access to the organization's projects. Each project has its own members, and can have a [description](#projects) and [settings](#project-settings).
+An organization role does not grant access to the organization's projects, with one exception: an `Owner` of the organization may delete, restore and purge its projects without a role in them (see [Deletion](#deletion)). Each project has its own members, and can have a [description](#projects) and [settings](#project-settings).
 
 ## Names
 
@@ -23,15 +23,17 @@ Views are implicit: the first write to a view creates it, and a write is never b
 
 | Method | Route | Needs | Result |
 | --- | --- | --- | --- |
-| GET | `v1/{organization}/{project}/views` | Reader, machines `Annotation.Read` or `Configuration.Read`; Administrator with `?discover=true` | `View[]`, `default` first |
-| POST | `v1/{organization}/{project}/views` | Administrator | `{ "Name", "Description" }` → `View`; `409 ViewExists` when registered, or for `default` |
-| PUT | `v1/{organization}/{project}/views/{view}` | Administrator | `{ "Description" }` → `View`; registers the view when needed, including `default` |
+| GET | `v1/{organization}/{project}/views` | Reader, machines `Annotation.Read` or `Configuration.Read`; Administrator with `?discover=true` or `?includeDeleted=true` | `View[]`, `default` first |
+| POST | `v1/{organization}/{project}/views` | Administrator | `{ "Name", "Description" }` → `View`; `409 ViewExists` when registered, or for `default`; `409 ViewDeleted` for a deleted view |
+| PUT | `v1/{organization}/{project}/views/{view}` | Administrator | `{ "Description" }` → `View`; registers the view when needed, including `default`; `409 ViewDeleted` for a deleted view |
 
 Every machine of the project lists the views, also one restricted to an annotation; without either scope it gets `403 AccessDenied`, for example "This operation needs one of the scopes Annotation.Read or Configuration.Read, which the machine was not created with.". Administrator operations (POST, PUT and `?discover=true`) need a user; machine credentials get `403` ("Managing views needs a user with the Administrator role."). PUT keeps the name as given: a legacy name that breaks the name rules (for example `Prod`) returns `400 InvalidName` instead of registering a different id. POST without a body (empty or `null`) returns `400`; PUT without one clears the description.
 
 A `View` has `Name`, `Description`, `Created` (the [audit stamp](audit-stamps.md) of its registration, null for a view that is not registered), `IsDefault`, and `IsRegistered`. `default` is always listed, also when it is not registered. Registrations live in the organization container, partition `{project}.meta`, id `view.{name}`.
 
-`?discover=true` also lists every view that holds documents of the project (annotations, configurations, templates, schemas, and their history) with `IsRegistered = false`. It is a cross-partition `SELECT DISTINCT VALUE c.ViewName` over the organization's partitions of the shared container `organizations` (filtered by `c.Organization`, with the organization as the key prefix), so it is meant for an administrator's occasional check, not for every page load.
+`?discover=true` also lists every view that holds documents of the project (annotations, configurations, templates, schemas, and their history) with `IsRegistered = false`. It is a cross-partition `SELECT DISTINCT VALUE c.ViewName` over the organization's partitions of the shared container `organizations` (filtered by `c.Organization`, with the organization as the key prefix), so it is meant for an administrator's occasional check, not for every page load. The partitions of a legacy project whose name starts with the project's name and a dot (`web.v2` next to `web`) start with the same prefix and are left out, as a deletion of the project leaves them out.
+
+An Administrator deletes, restores and purges any view but `default` (see [Deletion](#deletion)). A deleted view is left out of every list, registered or discovered, and refused at once. `?includeDeleted=true` (Administrator, users only) adds the deleted views with their `Deletion` (the notice of the [deletion](#deletion)); a deleted view that was never registered comes with `IsRegistered = false`. Registering or describing a deleted view (POST, PUT) answers `409 ViewDeleted`: restore it, or wait until it is purged. `views` is a reserved view name, so the routes of a view's deletion never reach another route: the `{view}` of the configuration, export, import, key/value and template routes refuses it.
 
 ## Projects
 
@@ -49,7 +51,7 @@ A project can have a description, like a view. An organization has none.
 
 Every route needs the scope `User.Impersonation`. An `AccessPoint` has `Key`, `AccessMap` (the members and their roles), `MachineAuthentication` and `Description`, and a project also its [`Settings`](#project-settings). POST creates the project, and the organization when it does not exist yet; the caller becomes the `Owner` of what it creates. In an existing organization it needs `Owner` of the organization (`403`), and an existing project answers `409 AccessPointExists`. The access points, the owner's account and their access audit records are written in one transactional batch, so a failure leaves nothing half created; a project or organization created concurrently answers `409` (`AccessPointExists`, or `Conflict` after one retry).
 
-An access point carries the members and the machine authentication policy, so reading one needs `Administrator`, and `GET v1/access/points` lists only the access points the caller administers. Every member reads the descriptions of their projects with `GET v1/access/projects` instead, as every member reads the descriptions of views. A `ProjectSummary` has `Key` (`{organization}.{project}`), `Role` (the caller's role), `Description` and `Settings` (the [project settings](#project-settings), the defaults at `Version` 0 when none were set), and nothing of the members or the policies. The list holds every project where the account has a role above `None`; organizations are not listed, and a key whose project does not exist is left out. Without an account, `GET v1/access/points` and `GET v1/access/projects` answer `404`.
+An access point carries the members and the machine authentication policy, so reading one needs `Administrator`, and `GET v1/access/points` lists only the access points the caller administers. Every member reads the descriptions of their projects with `GET v1/access/projects` instead, as every member reads the descriptions of views. A `ProjectSummary` has `Key` (`{organization}.{project}`), `Role` (the caller's role), `Description` and `Settings` (the [project settings](#project-settings), the defaults at `Version` 0 when none were set), and nothing of the members or the policies. The list holds every project where the account has a role above `None`; organizations are not listed, and a key whose project does not exist is left out. Both lists leave out deleted organizations and projects and the projects of a deleted organization. Without an account, `GET v1/access/points` and `GET v1/access/projects` answer `404`. Deleting, restoring and purging an organization or a project, and the reads of its deletion, are in [Deletion](#deletion).
 
 **The description.** It is trimmed, and a blank one is none: nothing is stored, and the project is returned without `Description`. The server has no length rule; the body limit of 8 KiB bounds it, and the admin UI takes 500 characters.
 
@@ -59,6 +61,159 @@ An access point carries the members and the machine authentication policy, so re
 * PUT changes only the description and keeps the members, the policies and the settings. It replaces the document guarded by its ETag, in a batch with its access audit record when the description changes; a concurrent change of the project (a member, a policy) makes it read the project again and retry once, and a second failure answers `409 Conflict`.
 
 The description is stored on the project's access point document (`apt.{organization}.{project}` in the `access` partition of `core`). `GET v1/access/projects` reads only the keys, the descriptions and the settings of the caller's projects, in one query.
+
+## Deletion
+
+An organization, a project and a view can be deleted. A deleted target is gone from every list and refused at once, and stays restorable for a window; then a purge in the background removes everything of it, for good. The design and its decisions are in [the spec](specs/2026-12-06%20Delete%20an%20Organization,%20a%20Project%20or%20a%20View%20with%20a%20Restore%20Window%20and%20a%20Background%20Purge.md). `sform` deletes with `sform account points delete` and `sform story views delete`, the admin UI from the settings of a project or an organization and from the views of a project; the MCP server offers no tool for it.
+
+### Who may
+
+| Target | Delete, restore, purge, and the preview | Reads its deletion |
+| --- | --- | --- |
+| Organization | `Owner` of the organization | its members, and who deleted it or asked for its purge |
+| Project | `Owner` of the project, or `Owner` of its organization, also without a role in the project | its members and the `Owner`s of its organization, and who deleted it or asked for its purge |
+| View | `Administrator` of the project; `default` is never deleted | `Administrator` of the project |
+
+The changes (delete, restore, purge) are for the person alone, and the API checks them in this order, what a new sign-in cannot fix first:
+
+1. a user: machine credentials get `403 AccessDenied`;
+2. no [actor](#actors): a token of any actor gets `403 ActorRestricted`, whatever its restrictions (`ReadOnly` too), so an assistant never deletes a target;
+3. the role of the table: `403 AccessDenied`. The access point routes read the caller's account and nothing else, so they work for a deleted target; the view routes check the project as every project route does, so a view of a deleted project or organization answers `404 ProjectDeleted` or `OrganizationDeleted`;
+4. the target: the organization and the project of the deployment's [exhibition](#exhibition) answer a delete and a purge with `409 ExhibitionInUse` (a restore is allowed), and the view `default` a delete, restore, purge and preview with `409 DefaultViewProtected`;
+5. the typed name: `confirm` in the query must be the target's name, the access point key in lower case (`acme.web`) or the view's name as routed, exactly; otherwise `400 ConfirmationRequired`. Restore takes it too;
+6. a [recent sign-in](authentication.md#recent-sign-in-step-up): `401 StepUpRequired`;
+7. the service, which decides the role again on the access points it writes.
+
+The reads (the preview, a deletion, the open deletions, the deleted views) are for users as well (machine credentials get `403`), also through an actor, and need no confirmation and no recent sign-in. The preview needs the role of the table.
+
+### Routes
+
+| Method | Route | Result |
+| --- | --- | --- |
+| GET | `v1/access/points/{key}/deletion-preview` | `DeletionPreview`: what the delete would remove. For an organization `Projects`, every project in it, members or not; the counts of `Views`, `Annotations`, `Configurations`, `KeyValues` (public pairs), `Secrets`, `Machines`, `Members` and pending `Invitations`, kept for up to 3 minutes (`CountedAt`) |
+| DELETE | `v1/access/points/{key}?confirm={key}` | `202` with the `AccessPointDeletion` and a `Location` of its deletion; a repeated delete answers the same deletion |
+| GET | `v1/access/points/{key}/deletion[?id=]` | `AccessPointDeletion`: the latest deletion of the key, or the one with `id`; for a project of a deleted organization, the organization's. `404` when there is none the caller may read (see [Receipts](#receipts)) |
+| GET | `v1/access/deletions` | `DeletionList`: the open deletions (`Pending`, `Purging`, `Failed`) of the organizations the caller owns and of the projects the caller owns or whose organization the caller owns, newest first |
+| POST | `v1/access/points/{key}/restore?confirm={key}` | `200` with the restored `AccessPoint`; an active target is answered as it is. An `Owner` of the organization without `Administrator` on the project gets only its `Key` and `Deletion` (an empty `AccessMap`), as `GET v1/access/points/{key}` needs that role |
+| POST | `v1/access/points/{key}/purge?confirm={key}` | `202` with the `AccessPointDeletion`: "Delete now" |
+| GET | `v1/{organization}/{project}/views?includeDeleted=true` | `View[]` with the deleted views and their `Deletion` |
+| GET | `v1/{organization}/{project}/views/{view}/deletion-preview` | `DeletionPreview` of the view: its annotations, configurations, public pairs and secrets |
+| DELETE | `v1/{organization}/{project}/views/{view}?confirm={view}` | `202` with the `ViewDeletion` and a `Location` of its deletion |
+| GET | `v1/{organization}/{project}/views/{view}/deletion[?id=]` | `ViewDeletion`, or `404` |
+| POST | `v1/{organization}/{project}/views/{view}/restore?confirm={view}` | `200` with the restored `View`; a view that had a registration is registered again |
+| POST | `v1/{organization}/{project}/views/{view}/purge?confirm={view}` | `202` with the `ViewDeletion` |
+
+The access point routes are in the tag `Access` of the OpenAPI document, the view routes in `Annotations`, next to the other routes of views. An `AccessPointDeletion` (a `ViewDeletion` names `Organization`, `Project` and `View` instead of `Key` and `Kind`, and has `WasRegistered`) has:
+
+| Member | Content |
+| --- | --- |
+| `DeletionId`, `Key`, `Kind` | The deletion, and the organization or project it deleted |
+| `DeletedAt`, `DeletedBy` | When and by whom (an [audit actor](audit-stamps.md#the-actor)) |
+| `PurgeAfter` | The end of the restore window |
+| `Status` | See [The lifecycle](#the-lifecycle) |
+| `Projects` | An organization's: every project it removes |
+| `PurgeRequestedAt`, `PurgeRequestedBy`, `RestoredAt`, `RestoredBy`, `StartedAt`, `CompletedAt` | What happened since |
+| `Progress` | `Stage`, `Attempts` (failures in a row), `LastError` (no values, at most 500 characters), `NextAttemptAt` |
+| `Report` | What the purge removed: `Projects`, `Machines`, `Credentials`, `Items` per partition kind (`rst`, `sbt`, `template`, `schema`, `meta`, `kv`, `audit`, `usage`, `transfer`, `access`, `federation`, `other`), `Keys`, `Archives`, `Invitations`, `Accounts`, `RequestCharge` and `Notes` |
+| `CanRestore` | Whether the caller may restore it now: `Pending`, before `PurgeAfter`, the caller may restore it, and no ancestor is deleted |
+
+### The lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> Pending: delete
+  Pending --> Restored: restore
+  Pending --> Purging: the purge claims the job (after PurgeAfter, or after Delete now)
+  Purging --> Failed: an attempt fails
+  Failed --> Purging: the next attempt, from the checkpoint
+  Purging --> Purged: the last stage is done
+  Restored --> [*]: 14 days later
+  Purged --> [*]: 14 days later
+```
+
+| Status | Meaning | A restore |
+| --- | --- | --- |
+| `Pending` | Deleted; nothing is removed yet | Restores it, also past `PurgeAfter` until the purge claims the job |
+| `Purging` | The purge runs, or waits for the next minute between its slices | `409 DeletionInProgress` |
+| `Failed` | The last attempt failed; the purge goes on from its checkpoint at `Progress.NextAttemptAt` | `409 DeletionInProgress` |
+| `Purged` | Everything is removed | `404` |
+| `Restored` | The target is back | — |
+
+- **The window.** `PurgeAfter` is `DeletedAt` plus `Deletion:RetentionDays`, fixed at the delete: a changed setting applies to later deletions only.
+- **Delete now.** The purge request moves the start to the next run of the purge, but never earlier than two minutes after the delete. Until the purge claims the job, the target can still be restored; once it has started, nothing can be. A repeated request, and a request for a deletion that is no longer `Pending`, answer the deletion as it is; an active target answers `409 TargetNotDeleted`.
+- **An organization** stamps only itself. Its projects are deleted with it ("ancestor first": every reader checks the organization, then the project, then the view), and its deletion lists every project in `Projects`, members or not. Restoring it brings back every project but those deleted on their own before, which keep their own deletions and windows. A project of a deleted organization answers `404 OrganizationDeleted` to its own delete, restore and purge (its `…/deletion` answers the organization's deletion): restore the organization first.
+- **A view** must exist to be deleted: registered, or found in the project's data; otherwise `404`. Its restore registers it again when it had a registration.
+- **Repeats.** A repeated delete answers the existing deletion and records nothing; a restore of an active target answers it and records nothing.
+- **The access audit** records `AccessPointDeleted`, `AccessPointRestored` and `AccessPointPurged`, or `ViewDeleted`, `ViewRestored` and `ViewPurged` (see [Access audit](access-audit.md#what-is-recorded)).
+
+### What a deleted target answers
+
+The role is decided before the deletion, on every path, so only those who may reach the target learn that it is deleted. Anyone else gets today's answer, without details: `403` from a role check (also for a new project in a deleted organization), `409 InvitationNotPending` for an invitation.
+
+- **Lists.** `GET v1/access/account` leaves deleted targets out of `AccessMap`, and so do the accounts that an invitation's acceptance and the exhibition's join return. The account keeps the entries until the purge, so its members are told that a target is deleted rather than refused. `GET v1/access/points` and `GET v1/access/projects` leave out deleted points and the projects of a deleted organization, `GET …/views` deleted views (unless `includeDeleted`), and `GET v1/access/invitations/mine` the invitations to deleted targets.
+- **Every other route of the target** answers its members `404` with `ErrorCode` `OrganizationDeleted`, `ProjectDeleted` or `ViewDeleted`, ancestor first: "The project 'acme.web' was deleted on 2026-12-06 10:00:00Z; it is restorable until 2026-12-20 10:00:00Z.". `Details` hold the notice: `Kind`, `Organization`, `Project`, `View`, `DeletionId`, `DeletedAt`, `DeletedBy` and `PurgeAfter`. This covers the access point itself, its members, invitations, machines, policies, settings and audit, and every data route; the deleted-target gate of `Api.Functions` checks every view a request names (the route's `{view}`, the second view of a configuration diff, the `view` of the key/value audit's query).
+- **Machines.** A machine of a deleted organization or project gets `401` without a body, as any credential that no longer counts, also for a certificate renewal; its federated token exchange answers `400 invalid_request`, as for a project that does not exist. A deleted view does not stop the project's machines: they get `404 ViewDeleted` for that view only, without `DeletedBy`.
+- **Names.** Creating a project with the name of a deleted project answers an `Owner` of the organization `409 ProjectDeleted`; anyone else is refused with `403` before, as for any project of the organization. A new project in a deleted organization answers its `Owner`s `404 OrganizationDeleted`, everyone else `403`. Registering or describing a deleted view answers `409 ViewDeleted`. A purged name is free again six minutes after the purge (see [The name](#the-name)).
+- **Invitations.** The routes of the access point's invitations answer `404 …Deleted` after their `Administrator` check; accepting or declining an invitation to a deleted target answers `409 InvitationNotPending`.
+- **Background work.** An export or import job of a deleted organization, project or view fails before it reads or writes anything ("The project was deleted."). The key/value maintenance, the usage snapshot and the policy lists skip deleted targets, and buffered usage counters and binding reads of a deleted or re-created target are dropped. DbCreator refuses to seed a deleted target ([data sets](data-sets.md#the-owner-and-the-creation-of-the-target)).
+
+**When it takes effect.** Users see a delete and a restore at once: the gate reads the stamps fresh for every user. Machines see them within 60 seconds: each instance keeps the state of a target for machines and background writers for 60 seconds, as it keeps the machine authentication policy; the instance that served the change forgets its copy at once.
+
+### The purge
+
+The timer function `DeletionTimer` runs every minute. Timer functions run as one instance per deployment, so one purge runs at a time and `Deletion:MaxRequestUnitsPerSecond` is the budget of the whole deployment. A run:
+
+1. gives the stubs of purged organizations whose [Managed HSM binding](#the-name) is gone their time to live;
+2. finds the due jobs: `Pending` or `Failed` with `NextAttemptAt` passed, and `Purging` whose lease has run out (a run that paused at the end of its slice, or crashed), organizations first. A job of a project or a view waits while a job of its organization (and a view's job while its project's) is running or due;
+3. checks each job against its target before it claims it. A target without the job's stamp was restored (and maybe deleted again): the job becomes `Restored`. A target an ancestor's purge removed: the job becomes `Purged` with `SupersededBy`. A target the deployment protects (the exhibition): the job stays `Pending`, so it stays restorable, with `LastError` "The exhibition uses this target." and another look a day later; a job of a protected target that has already started fails instead;
+4. claims the job with its ETag (`Purging`, a lease of 5 minutes) and runs its stages from the stage and cursor it stored. It saves a checkpoint after every batch, or at least every 10 seconds; after 4 minutes it saves the checkpoint and leaves the rest to the next minute's run.
+
+| Stage | Organization | Project | View |
+| --- | --- | --- | --- |
+| `Machines` | every project, one after another | every machine of the project through the access service: its registration at the identity provider first (Entra ID application, Keycloak client, WorkOS application), then the machine with a `MachineDeleted` record | — |
+| `Credentials` | every project | what is left in `{project}.access` and `{project}.federation`: machine certificates (`mcert.*`), shared certificates (`scr.*`) and trusted issuers | — |
+| `Data` | every item of the organization in `organizations` | every item of the project's partitions (`{project}.*`) | the view's items in every partition of the project, its key/value partition `{project}.kv.{view}`, its registration and seed records in `{project}.meta`, and its key/value audit events; the project's usage counters stay |
+| `Keys` | every project | the project's key-encryption keys ([key-values.md](key-values.md#deleting-the-keys-of-a-purged-project)) | — |
+| `Archives` | export and import archives under `{organization}/` | under `{organization}/{project}/` | under `{organization}/{project}/{view}/` |
+| `Invitations` | the organization's and every project's | every invitation to the project; a pending WorkOS invitation is revoked first, best effort | — |
+| `Accounts` | every account loses the organization's key and every `{organization}.*` key | every account loses the project's key | — |
+| `Sweep` | `Data` again, for what was written late (a usage flush, an audit event) | the same | the same |
+| `Finalize` | the open jobs of its projects and views become `Purged` with `SupersededBy`, the project points are deleted, then the organization's stub, its receipt and the `AccessPointPurged` record | the open jobs of its views become `Purged`, then the stub, the receipt and the `AccessPointPurged` record | the view's tombstone goes, with the receipt and the `ViewPurged` record |
+
+- **The access audit stays.** Every stage keeps the access audit records (`aca.*`, told by their shape, so a view named `aca` is still removed); they expire after `AccessAudit:RetentionDays` ([access audit](access-audit.md#where-the-records-are-and-why-the-change-and-its-record-are-atomic)). The accounts stay too: they only lose the target's keys. The accounts are scanned, not taken from the members of the point, so a stale entry never gives its role on a later target of the same name.
+- **A machine of the kind `ClientCredentials`** whose provider is not configured fails the job: the registration at the identity provider is never left behind silently. The job is tried again until the provider is configured.
+- **Batches.** The data is read in pages of at most 500 items (`id` and partition) and deleted in transactional batches of at most 100 items of one logical partition, by the full hierarchical key ([Containers](annotation-lifecycle.md#containers)). A batch that answers `404` (an item expired or removed meanwhile) is repeated item by item. The counts come from the deletes. A project of an organization whose name starts with the project's name and a dot (`web.v2` next to `web`) keeps its partitions.
+- **Pacing.** Every query page and batch reports its request charge, and the purge waits as long as that charge takes at `Deletion:MaxRequestUnitsPerSecond`. A batch that Cosmos DB throttles (`429`) waits its `RetryAfter` (1 second without one) and is repeated up to 10 times before the attempt fails.
+- **Failures.** A failed attempt makes the job `Failed`, counts `Attempts` and keeps the message as `LastError`; the next attempt is 1, 5, 15 and 60 minutes later, then every 6 hours. A run that saves progress resets the count. A run that crashed leaves its lease; the next run takes the job over once the lease has run out and counts it as a failure ("The previous run did not finish."), so a crash that repeats does not loop every few minutes. The operation of the purge is in the [runbook](../Deployment/runbook-azure-production.md#operating-the-purge).
+- **Logs.** The worker logs each run that worked on a job (the jobs, the request charge, the time), each start, pause, failure and end of a purge with its counts, and each throttle; never a value.
+
+### The name
+
+The purge of an organization or a project replaces its access point with a stub: the same key, the stamp with `PurgedAt`, no members, policies, settings or description, and a time to live of 6 minutes. Every reader treats the stub as deleted, and a create of the name answers `409 AccessPointExists` ("The name of the project 'acme.web' is not free yet."). When Cosmos DB expires the stub, the name is free: six minutes outlast every cache of an instance that is keyed by a target's name (the key/value policy, the machine authentication policy, the trusted issuers and the deletion state 60 seconds, client and shared certificates 5 minutes), so nothing of the old target serves a new one.
+
+An organization bound to a dedicated Managed HSM by its name (`KeyValues:Protection:OrganizationManagedHsms:{organization}`) keeps its stub without a time to live: otherwise a new organization of the name would use the previous customer's HSM. The report's `Notes` and a warning in the log say so; once an operator has removed the binding, the next run of the purge gives the stub its 6 minutes ([runbook](../Deployment/runbook-azure-production.md#operating-the-purge)).
+
+A target created under a purged name is a new target. Its access point has its own `CreatedAt`, and a new project its own `Instance` (12 hex characters), which goes into the names of its [key-encryption keys](key-values.md#the-standard-level-and-key-vault). Its [access audit](access-audit.md#reading-the-trail) starts at its `CreatedAt`, and the receipts of its predecessor are not shown to it.
+
+### Receipts
+
+`GET …/deletion` answers while the deletion's job exists: an open one, and a finished one (`Purged`, `Restored`) for 14 days. It is readable by the target's members and the `Owner`s of its organization while the access point is the one that was deleted (a later target of the same name never shows its predecessor's deletion), and at any time by whoever deleted the target or asked for its purge. Those who may restore or purge it by the access points (the `Owner`s of the organization, and of a project) read it until its purge ends: the purge removes the target from the accounts before its last stages, but the points keep their `Owner`s until the end, when the target's own point becomes a stub, so for them a `404` during `sform … --wait` means the purge is over. Only those who may restore or purge the target get `Projects`, `Progress` and `Report`; the others read the fields of the notice. A view's deletion follows the same rule with its project's identity, for the project's `Administrator`s. A receipt reserves no name. `sform … --wait` and the admin UI's page of a deleted target read it.
+
+### Storage
+
+- **The stamp** is the member `Deletion` of the access point (`DeletionId`, `DeletedAt`, `DeletedBy`, `PurgeAfter`, and `PurgedAt` on a stub). A view's tombstone is an entry of `DeletedViews` on its project's access point, keyed by the view's name, with `WasRegistered`. One read of the organization's and the project's points answers the gate for a project and all its views.
+- **The job** is the item `del.{DeletionId}` in `core`, partition `access`, next to the points: the target and its identity (`TargetCreatedAt`, `TargetInstance`), `Status`, `Stage`, `Cursor`, `Attempts`, `LastError`, `NextAttemptAt`, `LeaseUntil`, `SupersededBy` and `Report`. It has a time to live only once it is finished: 14 days.
+- **Every change of state is one transactional batch** of partition `access`: the delete writes the stamp, the job and the audit record; the restore removes the stamp, finishes the job and writes its record; the end of the purge writes the stub (or removes the view's tombstone), the receipt and the record. The ETag of the job makes a restore and the purge's claim exclusive: whichever writes first wins, and the other answers `409 DeletionInProgress` or stops. A concurrent change of the access point (a member, a policy, another view's delete) makes the change read both again and try again, three attempts in all; then `409 Conflict`.
+- **New points** get `CreatedAt`, and new projects `Instance`. Points created before this feature have neither and keep working: their key names and their trail are those they had.
+
+### Settings of the deletion
+
+| Setting | App setting | Default | Range | Meaning |
+| --- | --- | --- | --- | --- |
+| `Deletion:RetentionDays` | `Deletion__RetentionDays` | `14` | 0–365 | The restore window. `0` is not special: the purge starts two minutes after the delete |
+| `Deletion:MaxRequestUnitsPerSecond` | `Deletion__MaxRequestUnitsPerSecond` | `200` | 1–10000 | The request units per second the purge may spend, for the whole deployment, out of the free tier's 1,000 |
+
+A value out of range stops the API and DbCreator at their start. Production sets them through the optional Bicep parameters `deletionRetentionDays` and `deletionMaxRequestUnitsPerSecond` ([Deployment README](../../../src/Platform/Deployment/README.md#parameters)). The fixed times are not settings: each is tied to a cache or a limit (`DeletionTiming`): two minutes between a delete and the earliest start of its purge (the 60-second caches settle), a slice of 4 minutes per run, a lease of 5 minutes, receipts for 14 days, the name released 6 minutes after the purge, and previews counted again after 3 minutes.
 
 ## Project settings
 
@@ -185,10 +340,13 @@ Scopes describe machines, roles describe people. A user is authorized by the rol
 | Read the [settings of a project](#project-settings) | `Reader` on the project; machines `Annotation.Read` or `Configuration.Read`, also a machine restricted to an annotation |
 | Change the settings of a project (`PUT` and `PATCH`) | `Administrator` on the project, users only: machine credentials get `403` before any other check |
 | List the machines of a project and read one | `Contributor` on the project, whatever the scopes of the machines, users only: machine credentials get `403` |
+| [Delete, restore and purge](#deletion) an organization, and read what its delete would remove | `Owner` of the organization, users only, never through an actor (`403 ActorRestricted`) |
+| [Delete, restore and purge](#deletion) a project, and read what its delete would remove | `Owner` of the project or of its organization, users only, never through an actor |
+| [Delete, restore and purge](#deletion) a view, and list the deleted views | `Administrator` on the project, users only; the changes never through an actor |
 
 See [annotation-lifecycle.md](annotation-lifecycle.md#api) for the annotation routes.
 
-**A recent sign-in.** Some operations also need the user's sign-in to be recent: at most `Auth:StepUp:MaxAge` old, 10 minutes by default, on by default under AuthKit (see [Recent sign-in](authentication.md#recent-sign-in-step-up)). They are a grant or revoke, a member's role change, the removal of another member, a new invitation, creating or resetting a machine, replacing its federation rules or a trusted issuer, a shared certificate, the recipients of client-encrypted values, and every read or write of a secret value. A stale sign-in gets `401 StepUpRequired` there, and a resolved configuration without its secrets (`X-2S-Secrets-Withheld: step-up-required`); restore and purge report the secret keys as `Forbidden` with `StepUpRequired`. Leaving an access point needs no recent sign-in, and machines are never affected. The checks a new sign-in cannot fix come first, the role checks of the route and the actor's restriction included, so a user without the role still gets `403`; the role checks of grant, revoke, a role change, a removal and a new invitation (with its email, role and validity) run in the service, after the step-up.
+**A recent sign-in.** Some operations also need the user's sign-in to be recent: at most `Auth:StepUp:MaxAge` old, 10 minutes by default, on by default under AuthKit (see [Recent sign-in](authentication.md#recent-sign-in-step-up)). They are a grant or revoke, a member's role change, the removal of another member, a new invitation, creating or resetting a machine, replacing its federation rules or a trusted issuer, a shared certificate, the recipients of client-encrypted values, every read or write of a secret value, and the delete, restore and purge of an organization, a project or a view. A stale sign-in gets `401 StepUpRequired` there, and a resolved configuration without its secrets (`X-2S-Secrets-Withheld: step-up-required`); restore and purge report the secret keys as `Forbidden` with `StepUpRequired`. Leaving an access point needs no recent sign-in, and machines are never affected. The checks a new sign-in cannot fix come first, the role checks of the route and the actor's restriction included, so a user without the role still gets `403`; the role checks of grant, revoke, a role change, a removal and a new invitation (with its email, role and validity) run in the service, after the step-up.
 
 The [MCP server](mcp.md) acts with the role of the signed-in person: its calls carry a Storyteller user token of that person, whose `act` names the server as the actor. The role decides as on a direct call, so an assistant never does more than the person may do, and the audit names the person, with the server's actor id in `Via` and the person's client app in `ViaClient` (see [Audit Stamps](audit-stamps.md#the-actor)). The restrictions of the actor and of the client app apply on top of the role (see [Actors](#actors)). The server offers a part of the API only (see [its limits](mcp.md#limits)).
 
@@ -219,6 +377,8 @@ An actor is a service that calls the API for a person, such as the [MCP server](
 The list of restrictions is closed, and has two entries, `NoSecretReveal` and `ReadOnly`.
 
 **`ReadOnly`** takes every change away from the person: every request other than a `GET`, `HEAD` or `OPTIONS` answers `403 ActorReadOnly`, except two `POST`s that only read, the lookup of deleted annotations and the export of key/values. It comes before the role checks and the step-up, and also refuses the writes that need no role: registering an account, a new organization, joining the [exhibition](#exhibition), leaving an access point. Production gives it to every client app of the MCP server that the deployment does not trust. It says nothing about secrets, which `NoSecretReveal` governs (see [Restrictions of actors](authentication.md#restrictions-of-actors)).
+
+**Deleting is never through an actor.** The delete, restore and purge of an organization, a project or a view answer every actor `403 ActorRestricted`, whatever its restrictions, also under `ReadOnly`, so the code is the same for every actor. The reads of a deletion stay open (see [Deletion](#deletion)).
 
 **`NoSecretReveal`**: every actor has it unless its configuration sets `AllowSecrets: true`, and `UntrustedClientRestrictions` can give it to the untrusted client apps of an actor that allows secrets. A secret read through an assistant would enter the model's context, the client's transcript and the model provider, so `NoSecretReveal` takes the reading of secret values away from the person, also from a `ContributorWithSecrets`, an `Administrator` or an `Owner`:
 
@@ -321,12 +481,13 @@ The rule tells who manages the project now, not who created it: the access map d
 
 ### When the exhibition is not offered
 
-Both routes answer `404` without a body, and so without an `ErrorCode`, in four cases. A client cannot tell them apart; the log can:
+Both routes answer `404` without a body, and so without an `ErrorCode`, in five cases. A client cannot tell them apart; the log can:
 
 | Case | Log |
 | --- | --- |
 | The deployment has no `Exhibition` settings | Nothing: every newcomer of such a deployment asks |
 | The project of the settings does not exist | Warning: *"The exhibition is not offered: the project of Exhibition:Organization and Exhibition:Project doesn't exist. Seed the exhibition, or correct the settings."* |
+| The project or its organization is [deleted](#deletion) (read fresh) | Warning: *"The exhibition is not offered: the project of Exhibition:Organization and Exhibition:Project, or its organization, is deleted. Restore it, or correct the settings."* A join that races the delete answers `404` too |
 | The account of `Exhibition:Owner` is not the `Owner` of the project | Warning: *"The exhibition is not offered: the account of Exhibition:Owner is not the Owner of the project of Exhibition:Organization and Exhibition:Project. Seed the exhibition with that owner, or correct the settings."* |
 | Another account is an `Administrator` or an `Owner` of the project | Warning: *"The exhibition is not offered: the account of Exhibition:Owner is not the only Administrator or Owner of the project of Exhibition:Organization and Exhibition:Project. Remove the other Administrators and Owners or lower their roles, or correct the settings."* |
 
@@ -375,6 +536,10 @@ A `Reader` reads no member, invitation or machine, no key/value audit or usage a
 - This fits a demo with thousands of visitors. It is not reviewed beyond that.
 - The exhibition holds what its seed holds (see [the set `exhibit`](data-sets.md#exhibit)).
 
+### Deleting it
+
+While the settings name them, the exhibition's organization and project cannot be [deleted](#deletion): a delete and a purge request answer `409 ExhibitionInUse` ("The exhibition uses this target."), also to their `Owner`. A restore is allowed. A target that was deleted before the settings named it keeps its deletion: the purge leaves its job `Pending` (restorable) with the same text as `LastError` and looks at it again a day later, and the exhibition is not offered meanwhile. To delete the exhibition, remove the three settings first (see [Turning it on](#turning-it-on)), then delete the project or the organization.
+
 ### Turning it on
 
 Seed first, then set the settings:
@@ -408,18 +573,25 @@ The `404` of the two [exhibition](#exhibition) routes has no body, and so no `Er
 | `400` | `InvalidSettings` | [Project settings](#project-settings) that break a rule of the catalog, or a settings body that is empty or not JSON. `Details` list every problem with its `Path`, `Rule` and `Message`. |
 | `400` | `InvalidPrecondition` | A settings write with a malformed `If-Match`, or with an `If-None-Match`. |
 | `400` | `PatchInvalid` | A merge patch of the project settings that is empty, not JSON, or not a JSON object. |
-| `401` | `StepUpRequired` | The operation needs a [recent sign-in](authentication.md#recent-sign-in-step-up) and the user's is older than `Auth:StepUp:MaxAge`: a grant, a revoke, a role change, the removal of another member, a new invitation, machine credentials, secret values. `Details.MaxAge` and the `WWW-Authenticate` header name the window in seconds; sign in again and repeat the request. |
-| `403` | `AccessDenied` | The caller's role on the access point is too low, a machine lacks a scope of the operation, or a machine calls an operation for users only (such as registering, describing or discovering views, a permanent delete, setting the description of a project, changing its settings, listing projects, or reading or joining the exhibition). |
-| `403` | `ActorRestricted` | The token acts for the person through an [actor](#actors) whose restrictions forbid the operation (under `NoSecretReveal`: reading secret values, or giving out what reads them). |
-| `403` | `ActorReadOnly` | The token acts for the person through an [actor](#actors) with a client app that may only read (`ReadOnly`), and the operation changes something; before the role checks. |
+| `400` | `ConfirmationRequired` | A delete, restore or purge of an organization, a project or a view without `confirm`, or with a `confirm` that is not the target's name ([Deletion](#deletion)). |
+| `401` | `StepUpRequired` | The operation needs a [recent sign-in](authentication.md#recent-sign-in-step-up) and the user's is older than `Auth:StepUp:MaxAge`: a grant, a revoke, a role change, the removal of another member, a new invitation, machine credentials, secret values, the delete, restore and purge of an organization, a project or a view. `Details.MaxAge` and the `WWW-Authenticate` header name the window in seconds; sign in again and repeat the request. |
+| `403` | `AccessDenied` | The caller's role on the access point is too low (a delete, restore or purge needs the `Owner` of the organization or the project, or a view's `Administrator`), a machine lacks a scope of the operation, or a machine calls an operation for users only (such as registering, describing, discovering or deleting views, a permanent delete, setting the description of a project, changing its settings, listing projects, the deletion of an organization or a project and its reads, or reading or joining the exhibition). |
+| `403` | `ActorRestricted` | The token acts for the person through an [actor](#actors) whose restrictions forbid the operation (under `NoSecretReveal`: reading secret values, or giving out what reads them), or through any actor on a delete, restore or purge of an organization, a project or a view. |
+| `403` | `ActorReadOnly` | The token acts for the person through an [actor](#actors) with a client app that may only read (`ReadOnly`), and the operation changes something; before the role checks. A delete, restore or purge of an organization, a project or a view answers `ActorRestricted` instead. |
 | `403` | `EmailMismatch`, `EmailNotVerified` | Accepting or declining with another or an unverified email, or through an actor. |
-| `404` | `NotFound` | The access point, account, or invitation does not exist. |
+| `404` | `NotFound` | The access point, account, invitation, view or deletion does not exist; a restore of a purged target. |
+| `404` | `OrganizationDeleted`, `ProjectDeleted`, `ViewDeleted` | The organization, project or view, or an ancestor, is [deleted](#deletion); only to those who passed its role check. `Details` hold the notice: `Kind`, `Organization`, `Project`, `View`, `DeletionId`, `DeletedAt`, `DeletedBy` (not for a machine) and `PurgeAfter`. |
 | `404` | `MemberNotFound` | The account is not a member of the access point. |
 | `409` | `LastOwner`, `SelfRoleChange` | Member rules above. |
-| `409` | `InvitationExists`, `InvitationNotPending`, `InvitationExpired` | Invitation rules above. |
+| `409` | `InvitationExists`, `InvitationNotPending`, `InvitationExpired` | Invitation rules above. `InvitationNotPending` also answers an invitation to a deleted target. |
 | `409` | `ViewExists` | The view is already registered, or is `default`. |
-| `409` | `AccessPointExists` | The project already exists. |
-| `409` | `Conflict` | The membership, the invitation, or the project whose description or settings are set changed concurrently twice; repeat the request. The join of the [exhibition](#exhibition) answers it only after it tried again three times. |
+| `409` | `ViewDeleted`, `ProjectDeleted` | Registering or describing a deleted view; creating a project with the name of a deleted project, for an `Owner` of its organization. `Details` as for the `404`. |
+| `409` | `DeletionInProgress` | A restore after the purge has started (`Purging`, `Failed`). |
+| `409` | `TargetNotDeleted` | A purge request ("Delete now") of a target that is not deleted. |
+| `409` | `ExhibitionInUse` | A delete or a purge request of the organization or the project of the deployment's [exhibition](#exhibition). |
+| `409` | `DefaultViewProtected` | A delete, restore, purge or preview of the view `default`, which is never deleted. |
+| `409` | `AccessPointExists` | The project already exists, or the name of the organization or the project is not free yet (a purged target's stub lives for 6 minutes). |
+| `409` | `Conflict` | The membership, the invitation, or the project whose description or settings are set changed concurrently twice; repeat the request. The join of the [exhibition](#exhibition) answers it only after it tried again three times. A delete, restore or purge answers it after three attempts on access points that kept changing. |
 | `412` | `SettingsPreconditionFailed` | The `If-Match` of a settings write names another version; `Details.Version` is the current one. |
 | `503` | `AccessAuditUnavailable` | The identity provider replaced the client secret of a machine, but the [access audit](access-audit.md) record of the reset could not be stored; the new secret is withheld, reset the machine again. |
 | `413` | `BodyTooLarge` | The body is larger than its route reads: 64 KiB for a view, 16 KiB for the project settings, 8 KiB for an account, a new project, a project update, a member role or an invitation. |
