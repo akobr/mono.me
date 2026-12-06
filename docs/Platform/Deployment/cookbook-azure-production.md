@@ -338,6 +338,15 @@ az functionapp config appsettings set -g "$RG" -n "$FUNC" --settings \
 
 The [step-up](../Storyteller/authentication.md#recent-sign-in-step-up) needs no setting: under AuthKit, secrets, role changes and machine credentials need a sign-in of the last 10 minutes. `Auth__StepUp__MaxAge` (a `TimeSpan`, e.g. `00:15:00`) changes the window, and `Auth__StepUp__Enabled=false` turns it off when a client cannot satisfy it; the templates set them through `stepUpMaxAgeSeconds` (60 to 86400, written as the `TimeSpan`) and `stepUpEnabled` ([decisions](decisions.md#can-change-any-time-no-need-to-decide-now)).
 
+The [deletion](../Storyteller/access.md#deletion) of organizations, projects and views needs no setting either: a deleted target stays restorable for 14 days, then a purge in the background (the timer `DeletionTimer`, every minute) removes it and spends at most 200 of the free tier's 1000 RU/s while it runs. Two settings change that, and the API does not start with a value out of range:
+
+| Setting | Default | Range | Why |
+| --- | --- | --- | --- |
+| `Deletion__RetentionDays` | `14` | 0–365 | the restore window; a new value applies to later deletions only |
+| `Deletion__MaxRequestUnitsPerSecond` | `200` | 1–10000 | the purge's share of the account's throughput, for the whole deployment (one purge runs at a time) |
+
+The templates set them through `deletionRetentionDays` and `deletionMaxRequestUnitsPerSecond` ([decisions](decisions.md#can-change-any-time-no-need-to-decide-now)). Operating the purge is in the runbook, [Operating the purge](runbook-azure-production.md#operating-the-purge). The API's identity deletes the keys of a purged project in the vault; Key Vault Crypto Officer (step 7) allows it.
+
 Invitation emails need the WorkOS management key. When you want them, store it and add the setting:
 
 ```sh

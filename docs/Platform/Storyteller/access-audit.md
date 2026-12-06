@@ -21,6 +21,10 @@ Every change of who can access what writes an **access audit record**: who chang
 | `KeyValuePolicyChanged` | the key/value policy of a project: its levels, default level, mTLS rule, HSM backend and rotation interval, customer key, and recipients | | the access view before → after |
 | `FederatedIssuerCreated`, `FederatedIssuerUpdated`, `FederatedIssuerDeleted` | `PUT` and `DELETE …/access/issuers/{name}` | the issuer | issuer, key source, JWKS URI, number of JWKS keys and a thumbprint of the key set (its members by name, so a reordered set is the same), lifetime, required claims, description |
 | `SharedCertificateIssued`, `SharedCertificateRevoked` | `POST` and `DELETE …/access/certificates[/{thumbprint}]` | the certificate (thumbprint, label) | label, not before, not after, revoked |
+| `AccessPointDeleted` | `DELETE v1/access/points/{key}` ([Deletion](access.md#deletion)) | | → the deletion id, `PurgeAfter` and, for an organization, every project it removes (`Detail`: "Restorable until …") |
+| `AccessPointRestored` | `POST v1/access/points/{key}/restore` | | the deletion id and `PurgeAfter` → none |
+| `AccessPointPurged` | the end of the purge; the actor is who asked for it ("Delete now"), or `System` | | → the report of the purge: what it removed, per kind (`Detail`: "purged after the restore window" or "purged at once") |
+| `ViewDeleted`, `ViewRestored`, `ViewPurged` | the same for a view (`DELETE`, `POST …/restore` of `v1/{organization}/{project}/views/{view}`, and its purge), on the project's trail | the view (its name) | as for an access point |
 
 A change that changes nothing records nothing, as a membership that is already what the request asks for: a grant of a role the account has or exceeds, the same role set again, the same description, policy, rules or issuer saved again, a certificate revoked twice. The key/value policy is compared on its **access view** only (`AccessAuditValues.KeyValuePolicy`, the allowed levels as a set): key versions, key health, verifications, rotations and rewrap progress are not access changes, so the maintenance runs record nothing here; the [key/value audit](key-values.md#audit-trail) keeps recording them.
 
@@ -36,9 +40,13 @@ A record lives in the partition of the change it records, and is the last item o
 
 | Changes | Partition |
 | --- | --- |
-| memberships, access points, both policies of a project, DbCreator's seeding | `core`, partition `access`, next to the accounts and the access points |
+| memberships, access points, both policies of a project, DbCreator's seeding, the delete, restore and purge of an organization, a project or a view | `core`, partition `access`, next to the accounts and the access points |
 | machines, shared certificates | `organizations`, (organization, `{project}.access`), next to the machines |
 | trusted issuers | `organizations`, (organization, `{project}.federation`), next to the issuers |
+
+A view has no access point of its own: the records of its deletion are on its project's trail (`AccessPointKey` the project's key, the target kind `View`), in the batch that writes its tombstone on the project's access point.
+
+**The purge keeps the records.** The purge of a deleted organization, project or view removes every item of the target but its access audit records (`aca.*`, told by their shape, not by the id alone): those in `core` and those of `{project}.access` and `{project}.federation` stay, the `MachineDeleted` records of the machines the purge deletes included, until their `ttl` runs out. They are the evidence of the deleted target. The API no longer reads them once the target is gone; the operator still can, in Cosmos DB.
 
 The record's `id` is `aca.{yyyyMMddHHmmssfffffff}.{guid}`, so the order of the ids is the order of the times. It carries `Organization`, `Project` (none for an organization) and `AccessPointKey`, and a `ttl`.
 
@@ -63,9 +71,11 @@ The partitions that hold records also hold what the API lists, so the lists skip
 | GET | `v1/access/points/{key}/audit` | `Administrator` or `Owner` on the access point, users only | `AccessAuditResponse`: `Items` (`AccessAuditEntry[]`), `ContinuationToken`, `Count` |
 
 - `{key}` is an organization: its whole trail, memberships of the organization and every project's records. `{key}` is `{organization}.{project}`: the project's records only, for the project's Owners and Administrators. The role is the exact role on the key, as for the members: an organization's Owner reads a project's records through the organization key with `?project=`.
-- Filters, all optional: `project` (only that project; the organization's own records are left out; with a project key it must be that project, else `400`), `action` (an `AccessAuditAction`, any case), `target` (an account id, a machine id, an issuer's name or a certificate's thumbprint), `from` and `to` (ISO 8601, both inclusive).
+- Filters, all optional: `project` (only that project; the organization's own records are left out; with a project key it must be that project, else `400`), `action` (an `AccessAuditAction`, any case), `target` (an account id, a machine id, an issuer's name, a certificate's thumbprint or a view's name), `from` and `to` (ISO 8601, both inclusive).
 - Newest first, at most 100 per page. Pass `ContinuationToken` back as `continuationToken` until it is missing. The token names the last record of the page, so the next page is the records just older than it in both partitions together: no record is skipped or repeated, and records written meanwhile appear on a new first page. The token is not tied to the filters: send the same filters with it. The ids come from the clock of the API instance that wrote them, so records written by two instances within the difference of their clocks can come in another order than they happened.
 - `400` with `ErrorCode` `InvalidQuery` for a filter that does not parse, a project that is not the key's, a `from` later than `to`, and a continuation token that is not one of this trail. `403` (`AccessDenied`) for a machine and for every role below `Administrator`.
+- `404 OrganizationDeleted` or `ProjectDeleted` while the organization or the project is [deleted](access.md#deletion): restore it to read its trail. After the purge nobody has a role on the key, so the trail is not readable through the API.
+- **The trail starts with its access point.** The query reads only records from the `CreatedAt` of the organization's access point (and, for a project, of the project's) on. So an organization or a project created under the name of a purged one never reads its predecessor's records, which stay in the storage until they expire. Access points created before `CreatedAt` was recorded read their whole trail.
 - `IAccessAuditLog.QueryAsync` (`CosmosAccessAuditLog`) runs one query per source, `core` (partition `access`, filtered on `c.Organization`) and `organizations` (the organization as the key prefix, filtered on `c.Organization`), each `TOP` one more than the page and ordered by id, and merges them. There is no update or delete route, nor a service method that changes a record.
 
 The SDKs have it as `GetAccessAuditAsync` (`IAccessApiClient`, NSwag) and `getAccessAudit` / `useGetAccessAudit` (TypeScript). The admin UI shows the trail of an organization on its **Audit** page, with "via mcp (client …)" after the person when an actor acted for them through a client app.
@@ -78,6 +88,6 @@ A client app under `ReadOnly`, in production every app of the MCP server the dep
 | --- | --- | --- |
 | `AccessAudit:RetentionDays` | `730` (two years) | Days a record is kept; between 1 and 3650, checked on start |
 
-Cosmos DB removes a record when its `ttl` runs out. This needs TTL on the container: `organizations` has it, and DbCreator turns it on for `core` too (`DefaultTimeToLive = -1`, no default expiry, so nothing else in `core` expires) when it creates the container and, for an existing one, on every start. Until DbCreator has run once after the deployment of this feature, the records in `core` do not expire; the retention can only get longer, never shorter.
+Cosmos DB removes a record when its `ttl` runs out, also the records of a purged target: they outlive the purge. This needs TTL on the container: `organizations` has it, and DbCreator turns it on for `core` too (`DefaultTimeToLive = -1`, no default expiry, so nothing else in `core` expires) when it creates the container and, for an existing one, on every start. Until DbCreator has run once after the deployment of this feature, the records in `core` do not expire; the retention can only get longer, never shorter.
 
 **Size.** The `access` partition of `core` is one logical partition of the whole platform, and a logical partition holds at most 20 GB. A record of a membership is about 1 KB; one of a policy, an issuer or federation rules holds the value before and after, up to 4,000 characters each, so up to about 9 KB. 1,000 access changes a day for two years, mostly memberships, are about 1 GB next to the accounts and access points. An archive of the records (an export to Blob Storage with an immutability policy) is a follow-up.

@@ -478,6 +478,7 @@ stateDiagram-v2
 - Every write restarts the item's `ttl` (`RetentionHours`), and `ExpiresAt` tells the client when it ends.
 - Writes use the item's ETag. A worker that loses a race stops. A repeated message of a finished job does nothing. A worker that crashed leaves the job `Running` until the queue delivers the message again.
 - A project can have at most `MaxActiveTransfers` jobs queued or running. A queued job counts for an hour after its last change; a running one, which saves its progress every few seconds, for 15 minutes. So an abandoned job does not block the project, even before the poison queue fails it. One more is refused with `409 TransferLimit`.
+- **A deleted organization, project or view** ([Deletion](access.md#deletion)) has no transfers: starting an export or an import, and reading a job or an archive, answer `404 OrganizationDeleted`, `ProjectDeleted` or `ViewDeleted`, also during the restore window. A job queued before the delete fails when the worker takes it, before it reads or writes anything, with "The organization was deleted.", "The project was deleted." or "The view was deleted.". The purge removes the jobs with the target's data (the partition `{project}.transfer`, or a view's jobs by their `ViewName`) and its archives (see [Storage](#storage)).
 - An export writes the zip into memory and uploads it as `{organization}/{project}/{view}/exports/{id}.zip`. An import reads its upload `…/imports/{id}.zip` into memory, and deletes it when it succeeds. `PurgeExpiredAsync` deletes archives an hour after the retention.
 
 `ViewExport` reports:
@@ -871,6 +872,7 @@ A dry run refreshes nothing.
 
 - Archives are blobs of the container `configuration-transfers`, and jobs are messages of the queue `configuration-transfers` (Base64, as the queue trigger expects). Both are created on first use. They keep the names of the first spec, like the partition `{project}.transfer` and the options section `ConfigurationTransfers`.
 - Both use the connection `AzureWebJobsStorage`, which the queue trigger listens on: a connection string, or an identity-based section with `accountName`, or `blobServiceUri` and `queueServiceUri`, and `clientId` for a user-assigned identity.
+- An archive is the blob `{organization}/{project}/{view}/{exports|imports}/{id}.zip`. The purge of a deleted target deletes every archive under its folder, `{organization}/`, `{organization}/{project}/` or `{organization}/{project}/{view}/` (`IViewArchiveStorage.DeleteByPrefixAsync`, which lists the blobs by the prefix and deletes them). The prefix ends with `/`, so `acme/web/` never reaches `acme/web-2/`. The integration tests of `Backend.AzureStorage/testint` prove it on Azurite.
 
 ## Limits
 
