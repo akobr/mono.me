@@ -31,6 +31,9 @@ public class BuildInfoProviderTests
         { $$"""{ "Commit": "{{Commit}}", "Note": "{{Marker}}" """, "it is not valid JSON" },
         { $"not json {Marker}", "it is not valid JSON" },
         { string.Empty, "it is not valid JSON" },
+
+        // Valid JSON, but a lone surrogate that GetString() refuses: the escape is in the file's text, not a C# char.
+        { @"{ ""Commit"": ""\uD800"", ""BuiltAt"": ""2026-12-06T10:00:00Z"" }", "it is not valid JSON" },
         { $$"""{ "BuiltAt": "{{BuiltAtText}}", "Note": "{{Marker}}" }""", "it has no valid Commit" },
         { $$"""{ "Commit": "{{Marker}}", "BuiltAt": "{{BuiltAtText}}" }""", "it has no valid Commit" },
         { $$"""{ "Commit": "{{Commit[..10]}}", "BuiltAt": "{{BuiltAtText}}" }""", "it has no valid Commit" },
