@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.67.46605
  */
 
 export type GetViewsParams = {
@@ -11,4 +11,8 @@ export type GetViewsParams = {
    * Also scan the project's data for views that are not registered (IsRegistered = false). Needs Administrator.
    */
   discover?: boolean;
+  /**
+   * Also the deleted views, each with its Deletion (users with the Administrator role only).
+   */
+  includeDeleted?: boolean;
 };

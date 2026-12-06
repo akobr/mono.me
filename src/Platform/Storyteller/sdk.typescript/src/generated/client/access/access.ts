@@ -3,12 +3,13 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.67.46605
  */
 import type {
   AccessAuditResponse,
   AccessPoint,
   AccessPointCreate,
+  AccessPointDeletion,
   AccessPointMember,
   AccessPointUpdate,
   Account,
@@ -16,10 +17,14 @@ import type {
   AuthConfiguration,
   AuthorizationServerMetadata,
   CertificateRenewalResult,
+  DeleteAccessPointParams,
+  DeletionList,
+  DeletionPreview,
   Exhibition,
   FederatedIssuer,
   FederationRule,
   GetAccessAuditParams,
+  GetAccessPointDeletionParams,
   Invitation,
   InvitationCreate,
   MachineAccess,
@@ -33,6 +38,8 @@ import type {
   ProjectSettingsMergePatch,
   ProjectSummary,
   PublicJsonWebKeySet,
+  PurgeAccessPointParams,
+  RestoreAccessPointParams,
   SharedCertificate,
   SharedCertificateCreate,
   UserTokenRequest,
@@ -61,7 +68,7 @@ export const getGetAccessAuditUrl = (
 };
 
 /**
- * The access audit trail, newest first: every change of members, access points, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
+ * The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
  */
 export const getAccessAudit = async (
   key: string,
@@ -242,6 +249,42 @@ export const updateAccessPoint = async (
     },
     body: JSON.stringify(accessPointUpdate),
   });
+};
+
+export const getDeleteAccessPointUrl = (
+  key: string,
+  params: DeleteAccessPointParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/v1/access/points/${encodeURIComponent(String(key))}?${stringifiedParams}`
+    : `/v1/access/points/${encodeURIComponent(String(key))}`;
+};
+
+/**
+ * Deletes the organization (with every project in it) or the project. It is gone from every list and refused at once, and restorable until PurgeAfter (Deletion:RetentionDays after the delete); then the purge removes its data, machines, keys, archives, invitations and memberships in the background. The access audit stays. Needs the Owner role of the organization, or for a project of the project or of its organization, a recent sign-in, the key typed again in confirm, and no actor.
+ */
+export const deleteAccessPoint = async (
+  key: string,
+  params: DeleteAccessPointParams,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<AccessPointDeletion> => {
+  return storytellerFetch<AccessPointDeletion>(
+    getDeleteAccessPointUrl(key, params),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
 };
 
 export const getGetProjectsUrl = () => {
@@ -723,6 +766,147 @@ export const revokeSharedCertificate = async (
     {
       ...options,
       method: "DELETE",
+    },
+  );
+};
+
+export const getGetAccessPointDeletionPreviewUrl = (key: string) => {
+  return `/v1/access/points/${encodeURIComponent(String(key))}/deletion-preview`;
+};
+
+/**
+ * What deleting the organization or the project would remove: for an organization every project in it (members or not), and the counts of views, annotations, configurations, public pairs, secrets, machines, members and pending invitations. The counts are kept for up to 3 minutes (CountedAt). Needs the Owner role of the organization, or for a project of the project or of its organization.
+ */
+export const getAccessPointDeletionPreview = async (
+  key: string,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<DeletionPreview> => {
+  return storytellerFetch<DeletionPreview>(
+    getGetAccessPointDeletionPreviewUrl(key),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAccessPointDeletionUrl = (
+  key: string,
+  params?: GetAccessPointDeletionParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/v1/access/points/${encodeURIComponent(String(key))}/deletion?${stringifiedParams}`
+    : `/v1/access/points/${encodeURIComponent(String(key))}/deletion`;
+};
+
+/**
+ * The latest deletion of the organization or the project, or the one with id; for a project of a deleted organization, the organization's. For its members and the Owners of its organization while the target is the one deleted (a later target of the same name never shows it), and for the person who deleted it or asked for its purge. Only those who may restore or purge it get Projects, Progress and Report; CanRestore says whether the caller may restore it now.
+ */
+export const getAccessPointDeletion = async (
+  key: string,
+  params?: GetAccessPointDeletionParams,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<AccessPointDeletion> => {
+  return storytellerFetch<AccessPointDeletion>(
+    getGetAccessPointDeletionUrl(key, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetDeletionsUrl = () => {
+  return `/v1/access/deletions`;
+};
+
+/**
+ * The open deletions (Pending, Purging, Failed) of the organizations the caller owns and of the projects the caller owns or whose organization the caller owns, newest first, with CanRestore.
+ */
+export const getDeletions = async (
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<DeletionList> => {
+  return storytellerFetch<DeletionList>(getGetDeletionsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getRestoreAccessPointUrl = (
+  key: string,
+  params: RestoreAccessPointParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/v1/access/points/${encodeURIComponent(String(key))}/restore?${stringifiedParams}`
+    : `/v1/access/points/${encodeURIComponent(String(key))}/restore`;
+};
+
+/**
+ * Restores the deleted organization or project with everything in it, while its purge has not started (also after PurgeAfter until the purge claims it). The projects of an organization that were deleted on their own before stay deleted. A target that is not deleted is answered as it is. Needs the Owner role of the organization, or for a project of the project or of its organization, a recent sign-in, the key typed again in confirm, and no actor.
+ */
+export const restoreAccessPoint = async (
+  key: string,
+  params: RestoreAccessPointParams,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<AccessPoint> => {
+  return storytellerFetch<AccessPoint>(getRestoreAccessPointUrl(key, params), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getPurgeAccessPointUrl = (
+  key: string,
+  params: PurgeAccessPointParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/v1/access/points/${encodeURIComponent(String(key))}/purge?${stringifiedParams}`
+    : `/v1/access/points/${encodeURIComponent(String(key))}/purge`;
+};
+
+/**
+ * Delete now: the purge of the deleted organization or project starts at once, without waiting for PurgeAfter; it can no longer be restored once the purge starts. Needs the Owner role of the organization, or for a project of the project or of its organization, a recent sign-in, the key typed again in confirm, and no actor.
+ */
+export const purgeAccessPoint = async (
+  key: string,
+  params: PurgeAccessPointParams,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<AccessPointDeletion> => {
+  return storytellerFetch<AccessPointDeletion>(
+    getPurgeAccessPointUrl(key, params),
+    {
+      ...options,
+      method: "POST",
     },
   );
 };

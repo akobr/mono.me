@@ -3,12 +3,12 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.67.46605
  */
 import * as zod from "zod";
 
 /**
- * The access audit trail, newest first: every change of members, access points, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
+ * The access audit trail, newest first: every change of members, access points (their deletes, restores and purges too), the deletes, restores and purges of views, machines, the machine authentication and key/value policies, trusted issuers and shared certificates, with the actor (and Via, the actor that acted for the person, with ViaClient, the client app the person used with it), the target, the value before and after, and the correlation id. Never a secret. With an organization key, the whole trail of the organization for its Owners and Administrators; with organization.project, the records of the project for its Owners and Administrators. Users only.
  */
 export const GetAccessAuditParams = zod.object({
   key: zod
@@ -29,13 +29,13 @@ export const GetAccessAuditQueryParams = zod.object({
     .string()
     .optional()
     .describe(
-      "Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked).",
+      "Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked, AccessPointDeleted, AccessPointRestored, AccessPointPurged, ViewDeleted, ViewRestored, ViewPurged).",
     ),
   target: zod
     .string()
     .optional()
     .describe(
-      "Only the records of this target: an account id, a machine id, a trusted issuer's name or a shared certificate's thumbprint.",
+      "Only the records of this target: an account id, a machine id, a trusted issuer's name, a shared certificate's thumbprint or a view's name.",
     ),
   from: zod.iso
     .datetime({ offset: true })
@@ -81,6 +81,12 @@ export const GetAccessAuditResponse = zod.object({
             "FederatedIssuerDeleted",
             "SharedCertificateIssued",
             "SharedCertificateRevoked",
+            "AccessPointDeleted",
+            "AccessPointRestored",
+            "AccessPointPurged",
+            "ViewDeleted",
+            "ViewRestored",
+            "ViewPurged",
           ])
           .default(getAccessAuditResponseItemsItemActionDefault),
         Actor: zod
@@ -98,7 +104,7 @@ export const GetAccessAuditResponse = zod.object({
         Target: zod
           .object({
             Kind: zod
-              .enum(["Account", "Machine", "Issuer", "Certificate"])
+              .enum(["Account", "Machine", "Issuer", "Certificate", "View"])
               .default(getAccessAuditResponseItemsItemTargetKindDefault),
             Id: zod.string().optional(),
             Name: zod.string().optional(),
@@ -160,6 +166,8 @@ export const CreateAccountResponse = zod.object({
 });
 
 export const getAccessPointsResponseSettingsModifiedByKindDefault = `Account`;
+export const getAccessPointsResponseDeletionKindDefault = `Organization`;
+export const getAccessPointsResponseDeletionDeletedByKindDefault = `Account`;
 
 export const GetAccessPointsResponseItem = zod.object({
   Key: zod.string().optional(),
@@ -275,6 +283,30 @@ export const GetAccessPointsResponseItem = zod.object({
         .optional(),
     })
     .optional(),
+  Deletion: zod
+    .object({
+      Kind: zod
+        .enum(["Organization", "Project", "View"])
+        .default(getAccessPointsResponseDeletionKindDefault),
+      Organization: zod.string().optional(),
+      Project: zod.string().optional(),
+      View: zod.string().optional(),
+      DeletionId: zod.string().optional(),
+      DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+      DeletedBy: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(getAccessPointsResponseDeletionDeletedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+      PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+    })
+    .optional(),
 });
 export const GetAccessPointsResponse = zod.array(GetAccessPointsResponseItem);
 
@@ -286,6 +318,8 @@ export const CreateAccessPointBody = zod.object({
 });
 
 export const createAccessPointResponseSettingsModifiedByKindDefault = `Account`;
+export const createAccessPointResponseDeletionKindDefault = `Organization`;
+export const createAccessPointResponseDeletionDeletedByKindDefault = `Account`;
 
 export const CreateAccessPointResponse = zod.object({
   Key: zod.string().optional(),
@@ -403,6 +437,30 @@ export const CreateAccessPointResponse = zod.object({
         .optional(),
     })
     .optional(),
+  Deletion: zod
+    .object({
+      Kind: zod
+        .enum(["Organization", "Project", "View"])
+        .default(createAccessPointResponseDeletionKindDefault),
+      Organization: zod.string().optional(),
+      Project: zod.string().optional(),
+      View: zod.string().optional(),
+      DeletionId: zod.string().optional(),
+      DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+      DeletedBy: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(createAccessPointResponseDeletionDeletedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+      PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+    })
+    .optional(),
 });
 
 /**
@@ -413,6 +471,8 @@ export const GetAccessPointParams = zod.object({
 });
 
 export const getAccessPointResponseSettingsModifiedByKindDefault = `Account`;
+export const getAccessPointResponseDeletionKindDefault = `Organization`;
+export const getAccessPointResponseDeletionDeletedByKindDefault = `Account`;
 
 export const GetAccessPointResponse = zod.object({
   Key: zod.string().optional(),
@@ -528,6 +588,30 @@ export const GetAccessPointResponse = zod.object({
         .optional(),
     })
     .optional(),
+  Deletion: zod
+    .object({
+      Kind: zod
+        .enum(["Organization", "Project", "View"])
+        .default(getAccessPointResponseDeletionKindDefault),
+      Organization: zod.string().optional(),
+      Project: zod.string().optional(),
+      View: zod.string().optional(),
+      DeletionId: zod.string().optional(),
+      DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+      DeletedBy: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(getAccessPointResponseDeletionDeletedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+      PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+    })
+    .optional(),
 });
 
 /**
@@ -542,6 +626,8 @@ export const UpdateAccessPointBody = zod.object({
 });
 
 export const updateAccessPointResponseSettingsModifiedByKindDefault = `Account`;
+export const updateAccessPointResponseDeletionKindDefault = `Organization`;
+export const updateAccessPointResponseDeletionDeletedByKindDefault = `Account`;
 
 export const UpdateAccessPointResponse = zod.object({
   Key: zod.string().optional(),
@@ -659,6 +745,143 @@ export const UpdateAccessPointResponse = zod.object({
         .optional(),
     })
     .optional(),
+  Deletion: zod
+    .object({
+      Kind: zod
+        .enum(["Organization", "Project", "View"])
+        .default(updateAccessPointResponseDeletionKindDefault),
+      Organization: zod.string().optional(),
+      Project: zod.string().optional(),
+      View: zod.string().optional(),
+      DeletionId: zod.string().optional(),
+      DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+      DeletedBy: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(updateAccessPointResponseDeletionDeletedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+      PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+    })
+    .optional(),
+});
+
+/**
+ * Deletes the organization (with every project in it) or the project. It is gone from every list and refused at once, and restorable until PurgeAfter (Deletion:RetentionDays after the delete); then the purge removes its data, machines, keys, archives, invitations and memberships in the background. The access audit stays. Needs the Owner role of the organization, or for a project of the project or of its organization, a recent sign-in, the key typed again in confirm, and no actor.
+ */
+export const DeleteAccessPointParams = zod.object({
+  key: zod
+    .string()
+    .describe(
+      "The key of the access point: organization, or organization.project.",
+    ),
+});
+
+export const DeleteAccessPointQueryParams = zod.object({
+  confirm: zod
+    .string()
+    .describe(
+      "The key of the access point once more, as the person typed it to confirm: organization, or organization.project, in lower case. A missing or another value is refused with 400 (ErrorCode ConfirmationRequired).",
+    ),
+});
+
+export const deleteAccessPointResponseKindDefault = `Organization`;
+export const deleteAccessPointResponseDeletedByKindDefault = `Account`;
+export const deleteAccessPointResponseStatusDefault = `Pending`;
+export const deleteAccessPointResponsePurgeRequestedByKindDefault = `Account`;
+export const deleteAccessPointResponseRestoredByKindDefault = `Account`;
+export const deleteAccessPointResponseProgressStageDefault = `Machines`;
+
+export const DeleteAccessPointResponse = zod.object({
+  DeletionId: zod.string().optional(),
+  Key: zod.string().optional(),
+  Kind: zod
+    .enum(["Organization", "Project", "View"])
+    .default(deleteAccessPointResponseKindDefault),
+  DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+  DeletedBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(deleteAccessPointResponseDeletedByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+  Status: zod
+    .enum(["Pending", "Purging", "Purged", "Restored", "Failed"])
+    .default(deleteAccessPointResponseStatusDefault),
+  Projects: zod.array(zod.string()).optional(),
+  PurgeRequestedAt: zod.iso.datetime({ offset: true }).nullish(),
+  PurgeRequestedBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(deleteAccessPointResponsePurgeRequestedByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  RestoredAt: zod.iso.datetime({ offset: true }).nullish(),
+  RestoredBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(deleteAccessPointResponseRestoredByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  StartedAt: zod.iso.datetime({ offset: true }).nullish(),
+  CompletedAt: zod.iso.datetime({ offset: true }).nullish(),
+  Progress: zod
+    .object({
+      Stage: zod
+        .enum([
+          "Machines",
+          "Credentials",
+          "Data",
+          "Keys",
+          "Archives",
+          "Invitations",
+          "Accounts",
+          "Sweep",
+          "Finalize",
+          "Done",
+        ])
+        .default(deleteAccessPointResponseProgressStageDefault),
+      Attempts: zod.int().optional(),
+      LastError: zod.string().optional(),
+      NextAttemptAt: zod.iso.datetime({ offset: true }).nullish(),
+    })
+    .optional(),
+  Report: zod
+    .object({
+      Projects: zod.int().optional(),
+      Machines: zod.int().optional(),
+      Credentials: zod.int().optional(),
+      Items: zod.record(zod.string(), zod.int()).optional(),
+      Keys: zod.int().optional(),
+      Archives: zod.int().optional(),
+      Invitations: zod.int().optional(),
+      Accounts: zod.int().optional(),
+      RequestCharge: zod.number().optional(),
+      Notes: zod.array(zod.string()).optional(),
+    })
+    .optional(),
+  CanRestore: zod.boolean().optional(),
 });
 
 /**
@@ -777,6 +1000,8 @@ export const GrantUserAccessBody = zod.object({
 });
 
 export const grantUserAccessResponseSettingsModifiedByKindDefault = `Account`;
+export const grantUserAccessResponseDeletionKindDefault = `Organization`;
+export const grantUserAccessResponseDeletionDeletedByKindDefault = `Account`;
 
 export const GrantUserAccessResponse = zod.object({
   Key: zod.string().optional(),
@@ -892,6 +1117,30 @@ export const GrantUserAccessResponse = zod.object({
         .optional(),
     })
     .optional(),
+  Deletion: zod
+    .object({
+      Kind: zod
+        .enum(["Organization", "Project", "View"])
+        .default(grantUserAccessResponseDeletionKindDefault),
+      Organization: zod.string().optional(),
+      Project: zod.string().optional(),
+      View: zod.string().optional(),
+      DeletionId: zod.string().optional(),
+      DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+      DeletedBy: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(grantUserAccessResponseDeletionDeletedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+      PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+    })
+    .optional(),
 });
 
 /**
@@ -916,6 +1165,8 @@ export const RevokeUserAccessBody = zod.object({
 });
 
 export const revokeUserAccessResponseSettingsModifiedByKindDefault = `Account`;
+export const revokeUserAccessResponseDeletionKindDefault = `Organization`;
+export const revokeUserAccessResponseDeletionDeletedByKindDefault = `Account`;
 
 export const RevokeUserAccessResponse = zod.object({
   Key: zod.string().optional(),
@@ -1029,6 +1280,30 @@ export const RevokeUserAccessResponse = zod.object({
             .optional(),
         })
         .optional(),
+    })
+    .optional(),
+  Deletion: zod
+    .object({
+      Kind: zod
+        .enum(["Organization", "Project", "View"])
+        .default(revokeUserAccessResponseDeletionKindDefault),
+      Organization: zod.string().optional(),
+      Project: zod.string().optional(),
+      View: zod.string().optional(),
+      DeletionId: zod.string().optional(),
+      DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+      DeletedBy: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(revokeUserAccessResponseDeletionDeletedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+      PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
     })
     .optional(),
 });
@@ -1481,7 +1756,13 @@ export const renewMachineCertificateResponseOutcomeDefault = `Success`;
 
 export const RenewMachineCertificateResponse = zod.object({
   Outcome: zod
-    .enum(["Success", "AlreadyRenewed", "NotInRenewalWindow", "NotFound"])
+    .enum([
+      "Success",
+      "AlreadyRenewed",
+      "NotInRenewalWindow",
+      "NotFound",
+      "Refused",
+    ])
     .default(renewMachineCertificateResponseOutcomeDefault),
   Pkcs12: zod.string().optional(),
   Password: zod.string().optional(),
@@ -1537,6 +1818,533 @@ export const RevokeSharedCertificateParams = zod.object({
 });
 
 export const RevokeSharedCertificateResponse = zod.unknown();
+
+/**
+ * What deleting the organization or the project would remove: for an organization every project in it (members or not), and the counts of views, annotations, configurations, public pairs, secrets, machines, members and pending invitations. The counts are kept for up to 3 minutes (CountedAt). Needs the Owner role of the organization, or for a project of the project or of its organization.
+ */
+export const GetAccessPointDeletionPreviewParams = zod.object({
+  key: zod
+    .string()
+    .describe(
+      "The key of the access point: organization, or organization.project.",
+    ),
+});
+
+export const getAccessPointDeletionPreviewResponseKindDefault = `Organization`;
+
+export const GetAccessPointDeletionPreviewResponse = zod.object({
+  Kind: zod
+    .enum(["Organization", "Project", "View"])
+    .default(getAccessPointDeletionPreviewResponseKindDefault),
+  Key: zod.string().optional(),
+  Projects: zod.array(zod.string()).optional(),
+  Views: zod.int().optional(),
+  Annotations: zod.int().optional(),
+  Configurations: zod.int().optional(),
+  KeyValues: zod.int().optional(),
+  Secrets: zod.int().optional(),
+  Machines: zod.int().optional(),
+  Members: zod.int().optional(),
+  Invitations: zod.int().optional(),
+  CountedAt: zod.iso.datetime({ offset: true }).optional(),
+});
+
+/**
+ * The latest deletion of the organization or the project, or the one with id; for a project of a deleted organization, the organization's. For its members and the Owners of its organization while the target is the one deleted (a later target of the same name never shows it), and for the person who deleted it or asked for its purge. Only those who may restore or purge it get Projects, Progress and Report; CanRestore says whether the caller may restore it now.
+ */
+export const GetAccessPointDeletionParams = zod.object({
+  key: zod
+    .string()
+    .describe(
+      "The key of the access point: organization, or organization.project.",
+    ),
+});
+
+export const GetAccessPointDeletionQueryParams = zod.object({
+  id: zod
+    .string()
+    .optional()
+    .describe(
+      "The id of one deletion of the target (its DeletionId); without it, the latest deletion of the target.",
+    ),
+});
+
+export const getAccessPointDeletionResponseKindDefault = `Organization`;
+export const getAccessPointDeletionResponseDeletedByKindDefault = `Account`;
+export const getAccessPointDeletionResponseStatusDefault = `Pending`;
+export const getAccessPointDeletionResponsePurgeRequestedByKindDefault = `Account`;
+export const getAccessPointDeletionResponseRestoredByKindDefault = `Account`;
+export const getAccessPointDeletionResponseProgressStageDefault = `Machines`;
+
+export const GetAccessPointDeletionResponse = zod.object({
+  DeletionId: zod.string().optional(),
+  Key: zod.string().optional(),
+  Kind: zod
+    .enum(["Organization", "Project", "View"])
+    .default(getAccessPointDeletionResponseKindDefault),
+  DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+  DeletedBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(getAccessPointDeletionResponseDeletedByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+  Status: zod
+    .enum(["Pending", "Purging", "Purged", "Restored", "Failed"])
+    .default(getAccessPointDeletionResponseStatusDefault),
+  Projects: zod.array(zod.string()).optional(),
+  PurgeRequestedAt: zod.iso.datetime({ offset: true }).nullish(),
+  PurgeRequestedBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(getAccessPointDeletionResponsePurgeRequestedByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  RestoredAt: zod.iso.datetime({ offset: true }).nullish(),
+  RestoredBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(getAccessPointDeletionResponseRestoredByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  StartedAt: zod.iso.datetime({ offset: true }).nullish(),
+  CompletedAt: zod.iso.datetime({ offset: true }).nullish(),
+  Progress: zod
+    .object({
+      Stage: zod
+        .enum([
+          "Machines",
+          "Credentials",
+          "Data",
+          "Keys",
+          "Archives",
+          "Invitations",
+          "Accounts",
+          "Sweep",
+          "Finalize",
+          "Done",
+        ])
+        .default(getAccessPointDeletionResponseProgressStageDefault),
+      Attempts: zod.int().optional(),
+      LastError: zod.string().optional(),
+      NextAttemptAt: zod.iso.datetime({ offset: true }).nullish(),
+    })
+    .optional(),
+  Report: zod
+    .object({
+      Projects: zod.int().optional(),
+      Machines: zod.int().optional(),
+      Credentials: zod.int().optional(),
+      Items: zod.record(zod.string(), zod.int()).optional(),
+      Keys: zod.int().optional(),
+      Archives: zod.int().optional(),
+      Invitations: zod.int().optional(),
+      Accounts: zod.int().optional(),
+      RequestCharge: zod.number().optional(),
+      Notes: zod.array(zod.string()).optional(),
+    })
+    .optional(),
+  CanRestore: zod.boolean().optional(),
+});
+
+/**
+ * The open deletions (Pending, Purging, Failed) of the organizations the caller owns and of the projects the caller owns or whose organization the caller owns, newest first, with CanRestore.
+ */
+export const getDeletionsResponseItemsItemKindDefault = `Organization`;
+export const getDeletionsResponseItemsItemDeletedByKindDefault = `Account`;
+export const getDeletionsResponseItemsItemStatusDefault = `Pending`;
+export const getDeletionsResponseItemsItemPurgeRequestedByKindDefault = `Account`;
+export const getDeletionsResponseItemsItemRestoredByKindDefault = `Account`;
+export const getDeletionsResponseItemsItemProgressStageDefault = `Machines`;
+
+export const GetDeletionsResponse = zod.object({
+  Items: zod
+    .array(
+      zod.object({
+        DeletionId: zod.string().optional(),
+        Key: zod.string().optional(),
+        Kind: zod
+          .enum(["Organization", "Project", "View"])
+          .default(getDeletionsResponseItemsItemKindDefault),
+        DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+        DeletedBy: zod
+          .object({
+            Kind: zod
+              .enum(["Account", "Machine", "System"])
+              .default(getDeletionsResponseItemsItemDeletedByKindDefault),
+            Id: zod.string().optional(),
+            Name: zod.string().optional(),
+            Via: zod.string().optional(),
+            ViaClient: zod.string().optional(),
+          })
+          .optional(),
+        PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+        Status: zod
+          .enum(["Pending", "Purging", "Purged", "Restored", "Failed"])
+          .default(getDeletionsResponseItemsItemStatusDefault),
+        Projects: zod.array(zod.string()).optional(),
+        PurgeRequestedAt: zod.iso.datetime({ offset: true }).nullish(),
+        PurgeRequestedBy: zod
+          .object({
+            Kind: zod
+              .enum(["Account", "Machine", "System"])
+              .default(
+                getDeletionsResponseItemsItemPurgeRequestedByKindDefault,
+              ),
+            Id: zod.string().optional(),
+            Name: zod.string().optional(),
+            Via: zod.string().optional(),
+            ViaClient: zod.string().optional(),
+          })
+          .optional(),
+        RestoredAt: zod.iso.datetime({ offset: true }).nullish(),
+        RestoredBy: zod
+          .object({
+            Kind: zod
+              .enum(["Account", "Machine", "System"])
+              .default(getDeletionsResponseItemsItemRestoredByKindDefault),
+            Id: zod.string().optional(),
+            Name: zod.string().optional(),
+            Via: zod.string().optional(),
+            ViaClient: zod.string().optional(),
+          })
+          .optional(),
+        StartedAt: zod.iso.datetime({ offset: true }).nullish(),
+        CompletedAt: zod.iso.datetime({ offset: true }).nullish(),
+        Progress: zod
+          .object({
+            Stage: zod
+              .enum([
+                "Machines",
+                "Credentials",
+                "Data",
+                "Keys",
+                "Archives",
+                "Invitations",
+                "Accounts",
+                "Sweep",
+                "Finalize",
+                "Done",
+              ])
+              .default(getDeletionsResponseItemsItemProgressStageDefault),
+            Attempts: zod.int().optional(),
+            LastError: zod.string().optional(),
+            NextAttemptAt: zod.iso.datetime({ offset: true }).nullish(),
+          })
+          .optional(),
+        Report: zod
+          .object({
+            Projects: zod.int().optional(),
+            Machines: zod.int().optional(),
+            Credentials: zod.int().optional(),
+            Items: zod.record(zod.string(), zod.int()).optional(),
+            Keys: zod.int().optional(),
+            Archives: zod.int().optional(),
+            Invitations: zod.int().optional(),
+            Accounts: zod.int().optional(),
+            RequestCharge: zod.number().optional(),
+            Notes: zod.array(zod.string()).optional(),
+          })
+          .optional(),
+        CanRestore: zod.boolean().optional(),
+      }),
+    )
+    .optional(),
+});
+
+/**
+ * Restores the deleted organization or project with everything in it, while its purge has not started (also after PurgeAfter until the purge claims it). The projects of an organization that were deleted on their own before stay deleted. A target that is not deleted is answered as it is. Needs the Owner role of the organization, or for a project of the project or of its organization, a recent sign-in, the key typed again in confirm, and no actor.
+ */
+export const RestoreAccessPointParams = zod.object({
+  key: zod
+    .string()
+    .describe(
+      "The key of the access point: organization, or organization.project.",
+    ),
+});
+
+export const RestoreAccessPointQueryParams = zod.object({
+  confirm: zod
+    .string()
+    .describe(
+      "The key of the access point once more, as the person typed it to confirm: organization, or organization.project, in lower case. A missing or another value is refused with 400 (ErrorCode ConfirmationRequired).",
+    ),
+});
+
+export const restoreAccessPointResponseSettingsModifiedByKindDefault = `Account`;
+export const restoreAccessPointResponseDeletionKindDefault = `Organization`;
+export const restoreAccessPointResponseDeletionDeletedByKindDefault = `Account`;
+
+export const RestoreAccessPointResponse = zod.object({
+  Key: zod.string().optional(),
+  AccessMap: zod
+    .record(
+      zod.string(),
+      zod.enum([
+        "None",
+        "Reader",
+        "Contributor",
+        "ContributorWithSecrets",
+        "Administrator",
+        "Owner",
+      ]),
+    )
+    .optional(),
+  MachineAuthentication: zod
+    .object({
+      EnabledCredentialKinds: zod
+        .array(
+          zod.enum([
+            "ApiKey",
+            "Certificate",
+            "CertificateAndApiKey",
+            "ClientCredentials",
+            "Federated",
+          ]),
+        )
+        .optional(),
+      CredentialKind: zod
+        .union([
+          zod.literal("ApiKey"),
+          zod.literal("Certificate"),
+          zod.literal("CertificateAndApiKey"),
+          zod.literal("ClientCredentials"),
+          zod.literal("Federated"),
+          zod.literal(null),
+        ])
+        .nullish(),
+      CertificateLifetimeDays: zod.int().nullish(),
+    })
+    .optional(),
+  Description: zod.string().optional(),
+  Settings: zod
+    .object({
+      Types: zod
+        .record(
+          zod.string(),
+          zod.object({
+            Label: zod
+              .string()
+              .optional()
+              .describe(
+                "The singular name of the type, such as Company: trimmed, then at most 40 characters (UTF-16 code units) without control characters, line or paragraph separators or bidirectional controls; absent for the built-in name.",
+              ),
+            Plural: zod
+              .string()
+              .optional()
+              .describe(
+                "The plural, only with a Label: trimmed, then at most 40 characters (UTF-16 code units) without control characters, line or paragraph separators or bidirectional controls; clients derive it from the label when it is absent.",
+              ),
+            Color: zod
+              .string()
+              .optional()
+              .describe(
+                "One of the colors of the catalog of project settings (conformance/project-settings.json), such as pink, in any case; absent for the built-in color.",
+              ),
+            Icon: zod
+              .string()
+              .optional()
+              .describe(
+                "One of the icons of the catalog of project settings (conformance/project-settings.json), such as i-lucide-building-2, in any case; absent for the built-in icon.",
+              ),
+          }),
+        )
+        .optional()
+        .describe(
+          "The appearance of each annotation type the project changed, keyed by its lower-case type code (rst, unt, sbt, usg, cnt, exe, uxe; any case in a write). A type left out has its built-in appearance.",
+        ),
+      DefaultTimeZone: zod
+        .string()
+        .optional()
+        .describe(
+          "The IANA time zone id new annotations start in, one of the timeZones of the catalog of project settings (conformance/project-settings.json) in any case, stored in its canonical spelling; absent for UTC. A default of the clients: the API never applies it.",
+        ),
+      DateFormat: zod
+        .string()
+        .optional()
+        .describe(
+          "How clients show dates: yyyy-mm-dd, dd.mm.yyyy, dd/mm/yyyy, mm/dd/yyyy or d mmm yyyy, the dateFormats of the catalog of project settings (conformance/project-settings.json), in any case; absent for yyyy-mm-dd.",
+        ),
+      Version: zod
+        .int()
+        .optional()
+        .describe(
+          "Raised by every change, 0 before the first; the ETag is this number in quotes. Ignored in a write.",
+        ),
+      Modified: zod
+        .object({
+          At: zod.iso.datetime({ offset: true }).optional(),
+          By: zod
+            .object({
+              Kind: zod
+                .enum(["Account", "Machine", "System"])
+                .default(
+                  restoreAccessPointResponseSettingsModifiedByKindDefault,
+                ),
+              Id: zod.string().optional(),
+              Name: zod.string().optional(),
+              Via: zod.string().optional(),
+              ViaClient: zod.string().optional(),
+            })
+            .optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+  Deletion: zod
+    .object({
+      Kind: zod
+        .enum(["Organization", "Project", "View"])
+        .default(restoreAccessPointResponseDeletionKindDefault),
+      Organization: zod.string().optional(),
+      Project: zod.string().optional(),
+      View: zod.string().optional(),
+      DeletionId: zod.string().optional(),
+      DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+      DeletedBy: zod
+        .object({
+          Kind: zod
+            .enum(["Account", "Machine", "System"])
+            .default(restoreAccessPointResponseDeletionDeletedByKindDefault),
+          Id: zod.string().optional(),
+          Name: zod.string().optional(),
+          Via: zod.string().optional(),
+          ViaClient: zod.string().optional(),
+        })
+        .optional(),
+      PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+    })
+    .optional(),
+});
+
+/**
+ * Delete now: the purge of the deleted organization or project starts at once, without waiting for PurgeAfter; it can no longer be restored once the purge starts. Needs the Owner role of the organization, or for a project of the project or of its organization, a recent sign-in, the key typed again in confirm, and no actor.
+ */
+export const PurgeAccessPointParams = zod.object({
+  key: zod
+    .string()
+    .describe(
+      "The key of the access point: organization, or organization.project.",
+    ),
+});
+
+export const PurgeAccessPointQueryParams = zod.object({
+  confirm: zod
+    .string()
+    .describe(
+      "The key of the access point once more, as the person typed it to confirm: organization, or organization.project, in lower case. A missing or another value is refused with 400 (ErrorCode ConfirmationRequired).",
+    ),
+});
+
+export const purgeAccessPointResponseKindDefault = `Organization`;
+export const purgeAccessPointResponseDeletedByKindDefault = `Account`;
+export const purgeAccessPointResponseStatusDefault = `Pending`;
+export const purgeAccessPointResponsePurgeRequestedByKindDefault = `Account`;
+export const purgeAccessPointResponseRestoredByKindDefault = `Account`;
+export const purgeAccessPointResponseProgressStageDefault = `Machines`;
+
+export const PurgeAccessPointResponse = zod.object({
+  DeletionId: zod.string().optional(),
+  Key: zod.string().optional(),
+  Kind: zod
+    .enum(["Organization", "Project", "View"])
+    .default(purgeAccessPointResponseKindDefault),
+  DeletedAt: zod.iso.datetime({ offset: true }).optional(),
+  DeletedBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(purgeAccessPointResponseDeletedByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  PurgeAfter: zod.iso.datetime({ offset: true }).optional(),
+  Status: zod
+    .enum(["Pending", "Purging", "Purged", "Restored", "Failed"])
+    .default(purgeAccessPointResponseStatusDefault),
+  Projects: zod.array(zod.string()).optional(),
+  PurgeRequestedAt: zod.iso.datetime({ offset: true }).nullish(),
+  PurgeRequestedBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(purgeAccessPointResponsePurgeRequestedByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  RestoredAt: zod.iso.datetime({ offset: true }).nullish(),
+  RestoredBy: zod
+    .object({
+      Kind: zod
+        .enum(["Account", "Machine", "System"])
+        .default(purgeAccessPointResponseRestoredByKindDefault),
+      Id: zod.string().optional(),
+      Name: zod.string().optional(),
+      Via: zod.string().optional(),
+      ViaClient: zod.string().optional(),
+    })
+    .optional(),
+  StartedAt: zod.iso.datetime({ offset: true }).nullish(),
+  CompletedAt: zod.iso.datetime({ offset: true }).nullish(),
+  Progress: zod
+    .object({
+      Stage: zod
+        .enum([
+          "Machines",
+          "Credentials",
+          "Data",
+          "Keys",
+          "Archives",
+          "Invitations",
+          "Accounts",
+          "Sweep",
+          "Finalize",
+          "Done",
+        ])
+        .default(purgeAccessPointResponseProgressStageDefault),
+      Attempts: zod.int().optional(),
+      LastError: zod.string().optional(),
+      NextAttemptAt: zod.iso.datetime({ offset: true }).nullish(),
+    })
+    .optional(),
+  Report: zod
+    .object({
+      Projects: zod.int().optional(),
+      Machines: zod.int().optional(),
+      Credentials: zod.int().optional(),
+      Items: zod.record(zod.string(), zod.int()).optional(),
+      Keys: zod.int().optional(),
+      Archives: zod.int().optional(),
+      Invitations: zod.int().optional(),
+      Accounts: zod.int().optional(),
+      RequestCharge: zod.number().optional(),
+      Notes: zod.array(zod.string()).optional(),
+    })
+    .optional(),
+  CanRestore: zod.boolean().optional(),
+});
 
 /**
  * The exhibition: the demo project of the deployment, which the caller may join as a Reader. Its view is default. Works before the account exists.

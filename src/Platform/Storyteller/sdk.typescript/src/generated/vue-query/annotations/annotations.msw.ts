@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.67.46605
  */
 import { faker } from "@faker-js/faker";
 
@@ -24,7 +24,9 @@ import type {
   AnnotationsResponseUnit,
   AnnotationsResponseUnitOfExecution,
   AnnotationsResponseUsage,
+  DeletionPreview,
   View,
+  ViewDeletion,
 } from "../../model";
 
 export const getGetAnnotationsResponseMock = (
@@ -3828,6 +3830,841 @@ export const getGetAnnotationHistoryResponseMock = (
   ...overrideResponse,
 });
 
+export const getGetViewDeletionPreviewResponseMock = (
+  overrideResponse: Partial<Extract<DeletionPreview, object>> = {},
+): DeletionPreview => ({
+  Kind: faker.helpers.arrayElement([
+    "Organization",
+    "Project",
+    "View",
+  ] as const),
+  Key: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Projects: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    undefined,
+  ]),
+  Views: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  Annotations: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  Configurations: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  KeyValues: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  Secrets: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  Machines: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  Members: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  Invitations: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  CountedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getDeleteViewResponseMock = (
+  overrideResponse: Partial<Extract<ViewDeletion, object>> = {},
+): ViewDeletion => ({
+  DeletionId: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Organization: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Project: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  View: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  WasRegistered: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  DeletedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  DeletedBy: faker.helpers.arrayElement([
+    {
+      Kind: faker.helpers.arrayElement([
+        "Account",
+        "Machine",
+        "System",
+      ] as const),
+      Id: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Via: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      ViaClient: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  PurgeAfter: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  Status: faker.helpers.arrayElement([
+    "Pending",
+    "Purging",
+    "Purged",
+    "Restored",
+    "Failed",
+  ] as const),
+  PurgeRequestedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  PurgeRequestedBy: faker.helpers.arrayElement([
+    {
+      Kind: faker.helpers.arrayElement([
+        "Account",
+        "Machine",
+        "System",
+      ] as const),
+      Id: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Via: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      ViaClient: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  RestoredAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  RestoredBy: faker.helpers.arrayElement([
+    {
+      Kind: faker.helpers.arrayElement([
+        "Account",
+        "Machine",
+        "System",
+      ] as const),
+      Id: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Via: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      ViaClient: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  StartedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  CompletedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  Progress: faker.helpers.arrayElement([
+    {
+      Stage: faker.helpers.arrayElement([
+        "Machines",
+        "Credentials",
+        "Data",
+        "Keys",
+        "Archives",
+        "Invitations",
+        "Accounts",
+        "Sweep",
+        "Finalize",
+        "Done",
+      ] as const),
+      Attempts: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      LastError: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      NextAttemptAt: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        null,
+      ]),
+    },
+    undefined,
+  ]),
+  Report: faker.helpers.arrayElement([
+    {
+      Projects: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Machines: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Credentials: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Items: faker.helpers.arrayElement([
+        {
+          [faker.string.alphanumeric(5)]: faker.number.int(),
+        },
+        undefined,
+      ]),
+      Keys: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Archives: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Invitations: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Accounts: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      RequestCharge: faker.helpers.arrayElement([
+        faker.number.float({ fractionDigits: 2 }),
+        undefined,
+      ]),
+      Notes: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  CanRestore: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  ...overrideResponse,
+});
+
+export const getUpdateViewResponseMock = (
+  overrideResponse: Partial<Extract<View, object>> = {},
+): View => ({
+  Name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Description: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Created: faker.helpers.arrayElement([
+    {
+      At: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        undefined,
+      ]),
+      By: faker.helpers.arrayElement([
+        {
+          Kind: faker.helpers.arrayElement([
+            "Account",
+            "Machine",
+            "System",
+          ] as const),
+          Id: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          Name: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          Via: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          ViaClient: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  IsDefault: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  IsRegistered: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  Deletion: faker.helpers.arrayElement([
+    {
+      Kind: faker.helpers.arrayElement([
+        "Organization",
+        "Project",
+        "View",
+      ] as const),
+      Organization: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Project: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      View: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      DeletionId: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      DeletedAt: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        undefined,
+      ]),
+      DeletedBy: faker.helpers.arrayElement([
+        {
+          Kind: faker.helpers.arrayElement([
+            "Account",
+            "Machine",
+            "System",
+          ] as const),
+          Id: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          Name: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          Via: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          ViaClient: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+      PurgeAfter: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getGetViewDeletionResponseMock = (
+  overrideResponse: Partial<Extract<ViewDeletion, object>> = {},
+): ViewDeletion => ({
+  DeletionId: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Organization: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Project: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  View: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  WasRegistered: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  DeletedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  DeletedBy: faker.helpers.arrayElement([
+    {
+      Kind: faker.helpers.arrayElement([
+        "Account",
+        "Machine",
+        "System",
+      ] as const),
+      Id: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Via: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      ViaClient: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  PurgeAfter: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  Status: faker.helpers.arrayElement([
+    "Pending",
+    "Purging",
+    "Purged",
+    "Restored",
+    "Failed",
+  ] as const),
+  PurgeRequestedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  PurgeRequestedBy: faker.helpers.arrayElement([
+    {
+      Kind: faker.helpers.arrayElement([
+        "Account",
+        "Machine",
+        "System",
+      ] as const),
+      Id: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Via: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      ViaClient: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  RestoredAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  RestoredBy: faker.helpers.arrayElement([
+    {
+      Kind: faker.helpers.arrayElement([
+        "Account",
+        "Machine",
+        "System",
+      ] as const),
+      Id: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Via: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      ViaClient: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  StartedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  CompletedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  Progress: faker.helpers.arrayElement([
+    {
+      Stage: faker.helpers.arrayElement([
+        "Machines",
+        "Credentials",
+        "Data",
+        "Keys",
+        "Archives",
+        "Invitations",
+        "Accounts",
+        "Sweep",
+        "Finalize",
+        "Done",
+      ] as const),
+      Attempts: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      LastError: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      NextAttemptAt: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        null,
+      ]),
+    },
+    undefined,
+  ]),
+  Report: faker.helpers.arrayElement([
+    {
+      Projects: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Machines: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Credentials: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Items: faker.helpers.arrayElement([
+        {
+          [faker.string.alphanumeric(5)]: faker.number.int(),
+        },
+        undefined,
+      ]),
+      Keys: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Archives: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Invitations: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Accounts: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      RequestCharge: faker.helpers.arrayElement([
+        faker.number.float({ fractionDigits: 2 }),
+        undefined,
+      ]),
+      Notes: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  CanRestore: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  ...overrideResponse,
+});
+
+export const getRestoreViewResponseMock = (
+  overrideResponse: Partial<Extract<View, object>> = {},
+): View => ({
+  Name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Description: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Created: faker.helpers.arrayElement([
+    {
+      At: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        undefined,
+      ]),
+      By: faker.helpers.arrayElement([
+        {
+          Kind: faker.helpers.arrayElement([
+            "Account",
+            "Machine",
+            "System",
+          ] as const),
+          Id: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          Name: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          Via: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          ViaClient: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  IsDefault: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  IsRegistered: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  Deletion: faker.helpers.arrayElement([
+    {
+      Kind: faker.helpers.arrayElement([
+        "Organization",
+        "Project",
+        "View",
+      ] as const),
+      Organization: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Project: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      View: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      DeletionId: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      DeletedAt: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        undefined,
+      ]),
+      DeletedBy: faker.helpers.arrayElement([
+        {
+          Kind: faker.helpers.arrayElement([
+            "Account",
+            "Machine",
+            "System",
+          ] as const),
+          Id: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          Name: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          Via: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          ViaClient: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+      PurgeAfter: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getPurgeViewResponseMock = (
+  overrideResponse: Partial<Extract<ViewDeletion, object>> = {},
+): ViewDeletion => ({
+  DeletionId: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Organization: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  Project: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  View: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  WasRegistered: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  DeletedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  DeletedBy: faker.helpers.arrayElement([
+    {
+      Kind: faker.helpers.arrayElement([
+        "Account",
+        "Machine",
+        "System",
+      ] as const),
+      Id: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Via: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      ViaClient: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  PurgeAfter: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  Status: faker.helpers.arrayElement([
+    "Pending",
+    "Purging",
+    "Purged",
+    "Restored",
+    "Failed",
+  ] as const),
+  PurgeRequestedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  PurgeRequestedBy: faker.helpers.arrayElement([
+    {
+      Kind: faker.helpers.arrayElement([
+        "Account",
+        "Machine",
+        "System",
+      ] as const),
+      Id: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Via: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      ViaClient: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  RestoredAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  RestoredBy: faker.helpers.arrayElement([
+    {
+      Kind: faker.helpers.arrayElement([
+        "Account",
+        "Machine",
+        "System",
+      ] as const),
+      Id: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Via: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      ViaClient: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  StartedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  CompletedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  Progress: faker.helpers.arrayElement([
+    {
+      Stage: faker.helpers.arrayElement([
+        "Machines",
+        "Credentials",
+        "Data",
+        "Keys",
+        "Archives",
+        "Invitations",
+        "Accounts",
+        "Sweep",
+        "Finalize",
+        "Done",
+      ] as const),
+      Attempts: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      LastError: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      NextAttemptAt: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        null,
+      ]),
+    },
+    undefined,
+  ]),
+  Report: faker.helpers.arrayElement([
+    {
+      Projects: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Machines: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Credentials: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Items: faker.helpers.arrayElement([
+        {
+          [faker.string.alphanumeric(5)]: faker.number.int(),
+        },
+        undefined,
+      ]),
+      Keys: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Archives: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Invitations: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      Accounts: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      RequestCharge: faker.helpers.arrayElement([
+        faker.number.float({ fractionDigits: 2 }),
+        undefined,
+      ]),
+      Notes: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  CanRestore: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  ...overrideResponse,
+});
+
 export const getGetViewsResponseMock = (): View[] =>
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
@@ -3884,6 +4721,66 @@ export const getGetViewsResponseMock = (): View[] =>
       faker.datatype.boolean(),
       undefined,
     ]),
+    Deletion: faker.helpers.arrayElement([
+      {
+        Kind: faker.helpers.arrayElement([
+          "Organization",
+          "Project",
+          "View",
+        ] as const),
+        Organization: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        Project: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        View: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        DeletionId: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        DeletedAt: faker.helpers.arrayElement([
+          faker.date.past().toISOString().slice(0, 19) + "Z",
+          undefined,
+        ]),
+        DeletedBy: faker.helpers.arrayElement([
+          {
+            Kind: faker.helpers.arrayElement([
+              "Account",
+              "Machine",
+              "System",
+            ] as const),
+            Id: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              undefined,
+            ]),
+            Name: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              undefined,
+            ]),
+            Via: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              undefined,
+            ]),
+            ViaClient: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              undefined,
+            ]),
+          },
+          undefined,
+        ]),
+        PurgeAfter: faker.helpers.arrayElement([
+          faker.date.past().toISOString().slice(0, 19) + "Z",
+          undefined,
+        ]),
+      },
+      undefined,
+    ]),
   }));
 
 export const getCreateViewResponseMock = (
@@ -3937,27 +4834,34 @@ export const getCreateViewResponseMock = (
     faker.datatype.boolean(),
     undefined,
   ]),
-  ...overrideResponse,
-});
-
-export const getUpdateViewResponseMock = (
-  overrideResponse: Partial<Extract<View, object>> = {},
-): View => ({
-  Name: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    undefined,
-  ]),
-  Description: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    undefined,
-  ]),
-  Created: faker.helpers.arrayElement([
+  Deletion: faker.helpers.arrayElement([
     {
-      At: faker.helpers.arrayElement([
+      Kind: faker.helpers.arrayElement([
+        "Organization",
+        "Project",
+        "View",
+      ] as const),
+      Organization: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      Project: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      View: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      DeletionId: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      DeletedAt: faker.helpers.arrayElement([
         faker.date.past().toISOString().slice(0, 19) + "Z",
         undefined,
       ]),
-      By: faker.helpers.arrayElement([
+      DeletedBy: faker.helpers.arrayElement([
         {
           Kind: faker.helpers.arrayElement([
             "Account",
@@ -3983,12 +4887,11 @@ export const getUpdateViewResponseMock = (
         },
         undefined,
       ]),
+      PurgeAfter: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        undefined,
+      ]),
     },
-    undefined,
-  ]),
-  IsDefault: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
-  IsRegistered: faker.helpers.arrayElement([
-    faker.datatype.boolean(),
     undefined,
   ]),
   ...overrideResponse,
@@ -4503,6 +5406,150 @@ export const getGetAnnotationHistoryMockHandler = (
   );
 };
 
+export const getGetViewDeletionPreviewMockHandler = (
+  overrideResponse?:
+    | DeletionPreview
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<DeletionPreview> | DeletionPreview),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/api/v1/:organization/:project/views/:view/deletion-preview",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetViewDeletionPreviewResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteViewMockHandler = (
+  overrideResponse?:
+    | ViewDeletion
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<ViewDeletion> | ViewDeletion),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/api/v1/:organization/:project/views/:view",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getDeleteViewResponseMock(),
+        { status: 202 },
+      );
+    },
+    options,
+  );
+};
+
+export const getUpdateViewMockHandler = (
+  overrideResponse?:
+    | View
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<View> | View),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/api/v1/:organization/:project/views/:view",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getUpdateViewResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetViewDeletionMockHandler = (
+  overrideResponse?:
+    | ViewDeletion
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ViewDeletion> | ViewDeletion),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/api/v1/:organization/:project/views/:view/deletion",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetViewDeletionResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getRestoreViewMockHandler = (
+  overrideResponse?:
+    | View
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<View> | View),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/api/v1/:organization/:project/views/:view/restore",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getRestoreViewResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getPurgeViewMockHandler = (
+  overrideResponse?:
+    | ViewDeletion
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ViewDeletion> | ViewDeletion),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/api/v1/:organization/:project/views/:view/purge",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getPurgeViewResponseMock(),
+        { status: 202 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetViewsMockHandler = (
   overrideResponse?:
     | View[]
@@ -4550,30 +5597,6 @@ export const getCreateViewMockHandler = (
     options,
   );
 };
-
-export const getUpdateViewMockHandler = (
-  overrideResponse?:
-    | View
-    | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
-      ) => Promise<View> | View),
-  options?: RequestHandlerOptions,
-) => {
-  return http.put(
-    "*/api/v1/:organization/:project/views/:view",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === "function"
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getUpdateViewResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
 export const getAnnotationsMock = () => [
   getGetAnnotationsMockHandler(),
   getSetAnnotationsMockHandler(),
@@ -4596,7 +5619,12 @@ export const getAnnotationsMock = () => [
   getFindDeletedAnnotationsMockHandler(),
   getRestoreAnnotationsMockHandler(),
   getGetAnnotationHistoryMockHandler(),
+  getGetViewDeletionPreviewMockHandler(),
+  getDeleteViewMockHandler(),
+  getUpdateViewMockHandler(),
+  getGetViewDeletionMockHandler(),
+  getRestoreViewMockHandler(),
+  getPurgeViewMockHandler(),
   getGetViewsMockHandler(),
   getCreateViewMockHandler(),
-  getUpdateViewMockHandler(),
 ];
