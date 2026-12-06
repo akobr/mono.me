@@ -1,4 +1,5 @@
 #Requires -Version 7.4
+
 <#
 .SYNOPSIS
     Cookbook, step 15: the GitHub environment of the deployment workflows.
@@ -14,9 +15,22 @@
     AZURE_MCP_APP_NAME, the Container App of the MCP server that Platform.Storyteller.Mcp.yml deploys, is -McpAppName or
     the output mcpAppName of the deployment, which is empty while mcpEnabled is false (runbook-mcp-server.md, phase 8).
 
+    The check of the API's deployment (Platform.Storyteller.Api.Functions.yml, Test-ApiDeployment.ps1) reads a Standard
+    secret through the smoke machine (runbook, phase 11.1): -SmokeKey sets STORYTELLER_SMOKE_KEY (the full key of its
+    configuration, @{organization}.{project}.{view}.{annotation key}), -SmokeProperty STORYTELLER_SMOKE_PROPERTY (the
+    property of the bound secret; the check takes secret when it is empty), and -SmokeApiKey the secret
+    STORYTELLER_SMOKE_API_KEY (the machine's API key, written to gh through its standard input, never printed or passed
+    as an argument). -SentryOrganization sets SENTRY_ORGANIZATION, the slug that links the build's Sentry release in the
+    deployment's summary. Each is optional: without it, the variable or the secret is left as it is.
+
 .EXAMPLE
     ./scripts/Set-GitHubEnvironment.ps1 -DeploymentClientId <appId> -BaseAccountId user_01... `
         -SentryDsn https://...@o0.ingest.de.sentry.io/0 -PostHogProjectToken phc_...
+
+.EXAMPLE
+    ./scripts/Set-GitHubEnvironment.ps1 -DeploymentClientId <appId> -BaseAccountId user_01... `
+        -SmokeKey '@ops.deploy-check.default.rst.api' -SmokeApiKey (Read-Host -AsSecureString 'API key of the smoke machine') `
+        -SentryOrganization 42fornet
 #>
 [CmdletBinding()]
 param(
@@ -46,13 +60,34 @@ param(
     [string] $McpAppName = '',
 
     [Parameter(HelpMessage = 'The GitHub login of the required reviewer; the signed-in user by default.')]
-    [string] $Reviewer = ''
+    [string] $Reviewer = '',
+
+    [Parameter(HelpMessage = 'STORYTELLER_SMOKE_KEY: the full key of the configuration the check of the API deployment reads, @{organization}.{project}.{view}.{annotation key}.')]
+    [string] $SmokeKey = '',
+
+    [Parameter(HelpMessage = 'STORYTELLER_SMOKE_PROPERTY: the property of the bound secret in that configuration; the check takes secret when it is empty.')]
+    [string] $SmokeProperty = '',
+
+    [Parameter(HelpMessage = 'The secret STORYTELLER_SMOKE_API_KEY: the API key of the smoke machine (Read-Host -AsSecureString).')]
+    [securestring] $SmokeApiKey,
+
+    [Parameter(HelpMessage = 'SENTRY_ORGANIZATION: the slug of the Sentry organization, for the release link in the summary of the API deployment.')]
+    [string] $SentryOrganization = ''
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 # PowerShell 7.4+: a native command (az, gh) that exits with a nonzero code throws, so the script stops there.
 $PSNativeCommandUseErrorActionPreference = $true
+
+# Checked before anything changes.
+if ($SmokeKey -and $SmokeKey.Trim() -notmatch '^@?[^.\s]+\.[^.\s]+\.[^.\s]+\.\S+$') {
+    throw "-SmokeKey '$SmokeKey' is not a full key @{organization}.{project}.{view}.{annotation key}, e.g. @ops.deploy-check.default.rst.api."
+}
+
+if ($SentryOrganization -and $SentryOrganization -notmatch '^[A-Za-z0-9_-]+$') {
+    throw "-SentryOrganization '$SentryOrganization' is not the slug of a Sentry organization (the part before .sentry.io)."
+}
 
 function Set-GitHubVariable([string] $Name, [string] $Value) {
     if ([string]::IsNullOrWhiteSpace($Value)) {
@@ -147,6 +182,9 @@ Set-GitHubVariable 'VITE_ENVIRONMENT_NAME' $EnvironmentName
 Set-GitHubVariable 'VITE_SENTRY_DSN' $SentryDsn
 Set-GitHubVariable 'VITE_POSTHOG_PROJECT_TOKEN' $PostHogProjectToken
 Set-GitHubVariable 'VITE_POSTHOG_HOST' $PostHogHost
+Set-GitHubVariable 'STORYTELLER_SMOKE_KEY' $SmokeKey.Trim()
+Set-GitHubVariable 'STORYTELLER_SMOKE_PROPERTY' $SmokeProperty
+Set-GitHubVariable 'SENTRY_ORGANIZATION' $SentryOrganization
 
 Write-Host 'Secrets:'
 $token = az staticwebapp secrets list --resource-group (Get-Output 'resourceGroupName') --name (Get-Output 'staticWebAppName') --query properties.apiKey -o tsv
@@ -159,4 +197,19 @@ try {
 }
 finally {
     Remove-Variable -Name token
+}
+
+if ($null -eq $SmokeApiKey -or $SmokeApiKey.Length -eq 0) {
+    Write-Host '  STORYTELLER_SMOKE_API_KEY (not given, left as it is)'
+}
+else {
+    # Plain text only for the standard input of gh, dropped right after.
+    $smokeApiKeyText = [System.Net.NetworkCredential]::new('', $SmokeApiKey).Password
+    try {
+        Set-GitHubSecret 'STORYTELLER_SMOKE_API_KEY' $smokeApiKeyText
+    }
+    finally {
+        $smokeApiKeyText = $null
+        Remove-Variable -Name smokeApiKeyText
+    }
 }
