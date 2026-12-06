@@ -164,10 +164,10 @@ public sealed partial class DeletionWorker
             {
                 var project = context.Project;
                 var siblings = await ListDottedSiblingsAsync(context, cancellationToken);
-                var query = repository.WithOrganization(SkippingSiblings(
+                var query = repository.WithOrganization(DottedSiblings.Apply(
                     new QueryDefinition(
                         $"SELECT c.id, c.PartitionKey FROM c WHERE c.Organization = {OrganizationContainer.OrganizationParameter} "
-                        + $"AND STARTSWITH(c.PartitionKey, @projectPrefix) AND {NotAccessAudit}{SiblingConditions(siblings.Count)}"),
+                        + $"AND STARTSWITH(c.PartitionKey, @projectPrefix) AND {NotAccessAudit}{DottedSiblings.Conditions(siblings.Count)}"),
                     siblings)
                     .WithParameter("@projectPrefix", $"{project}.")
                     .WithParameter("@auditPrefix", AccessAuditEntity.IdPrefix));
@@ -198,10 +198,10 @@ public sealed partial class DeletionWorker
         void Count(string partitionKey, int count) => context.AddItems(DeletionPartitions.KindOf(partitionKey, project), count);
 
         var siblings = await ListDottedSiblingsAsync(context, cancellationToken);
-        var shared = repository.WithOrganization(SkippingSiblings(
+        var shared = repository.WithOrganization(DottedSiblings.Apply(
             new QueryDefinition(
                 $"SELECT c.id, c.PartitionKey FROM c WHERE c.Organization = {OrganizationContainer.OrganizationParameter} "
-                + $"AND STARTSWITH(c.PartitionKey, @projectPrefix) AND c.ViewName = @view AND {NotAccessAudit}{SiblingConditions(siblings.Count)}"),
+                + $"AND STARTSWITH(c.PartitionKey, @projectPrefix) AND c.ViewName = @view AND {NotAccessAudit}{DottedSiblings.Conditions(siblings.Count)}"),
             siblings)
             .WithParameter("@projectPrefix", $"{project}.")
             .WithParameter("@view", view)
@@ -371,11 +371,21 @@ public sealed partial class DeletionWorker
 
             foreach (var account in page?.Documents ?? [])
             {
-                if (account.AccessMap is not null && account.AccessMap.Keys.Any(isRemoved)
-                    && await RemoveKeysAsync(context, account.Id, isRemoved, cancellationToken))
+                if (account.AccessMap is null || !account.AccessMap.Keys.Any(isRemoved))
                 {
+                    continue;
+                }
+
+                if (await RemoveKeysAsync(context, account.Id, isRemoved, cancellationToken))
+                {
+                    context.Report = context.Report with { Accounts = context.Report.Accounts + 1 };
+                    context.Progressed();
                     changed++;
                 }
+
+                // Each change is a batch of its own: the pacer waits for it before the next one (spec section 7), not once
+                // per page of up to PageSize accounts, so a page of many members never bursts over the budget.
+                await context.PaceAsync(cancellationToken);
             }
 
             continuation = response.ContinuationToken;
@@ -383,8 +393,6 @@ public sealed partial class DeletionWorker
 
             if (changed > 0)
             {
-                context.Report = context.Report with { Accounts = context.Report.Accounts + changed };
-                context.Progressed();
                 await SaveProgressAsync(context, cancellationToken);
             }
             else
@@ -472,29 +480,9 @@ public sealed partial class DeletionWorker
 
     // Projects of the organization whose names start with "{project}." (legacy dotted names): their partitions start with
     // the project's prefix too, so the project's queries skip them.
-    private async Task<List<string>> ListDottedSiblingsAsync(PurgeContext context, CancellationToken cancellationToken)
+    private Task<List<string>> ListDottedSiblingsAsync(PurgeContext context, CancellationToken cancellationToken)
     {
-        var query = new QueryDefinition(
-                "SELECT VALUE c.Key FROM c WHERE STARTSWITH(c.id, @prefix) AND IS_DEFINED(c.Key) AND IS_DEFINED(c.AccessMap)")
-            .WithParameter("@prefix", AccessPointDocuments.GetId($"{context.Organization}.{context.Project}."));
-        var keys = await QueryCoreAsync<string>(query, context.Run.Pacer, cancellationToken);
-
-        return keys.Select(ProjectOf).Distinct(StringComparer.Ordinal).ToList();
-    }
-
-    private static string SiblingConditions(int count)
-    {
-        return string.Concat(Enumerable.Range(0, count).Select(index => $" AND NOT STARTSWITH(c.PartitionKey, @sibling{index})"));
-    }
-
-    private static QueryDefinition SkippingSiblings(QueryDefinition query, IReadOnlyList<string> siblings)
-    {
-        for (var index = 0; index < siblings.Count; index++)
-        {
-            query = query.WithParameter($"@sibling{index}", $"{siblings[index]}.");
-        }
-
-        return query;
+        return DottedSiblings.ListAsync(Core, context.Organization, context.Project, _serializerOptions, context.Run.Pacer, cancellationToken);
     }
 
     private sealed record InvitationRow(string Id, string? Status, string? ExternalInvitationId);

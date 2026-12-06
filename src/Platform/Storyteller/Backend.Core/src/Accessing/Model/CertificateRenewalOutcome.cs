@@ -10,4 +10,7 @@ public enum CertificateRenewalOutcome
     AlreadyRenewed,
     NotInRenewalWindow,
     NotFound,
+
+    // The machine is refused as an unauthorized one (401, no body): a machine of a deleted project or organization.
+    Refused,
 }

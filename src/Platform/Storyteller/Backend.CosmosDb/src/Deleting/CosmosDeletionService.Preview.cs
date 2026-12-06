@@ -70,14 +70,15 @@ public partial class CosmosDeletionService
             return cached;
         }
 
-        var (isFound, _) = await FindViewAsync(target, cancellationToken);
+        var siblings = await ListDottedSiblingsAsync(target.Organization, target.Project, cancellationToken);
+        var (isFound, _) = await FindViewAsync(target, siblings, cancellationToken);
 
         if (!isFound)
         {
             throw new NotFoundException($"The {target.Noun} doesn't exist.");
         }
 
-        var data = await CountDataAsync(target.Organization, target.Project, target.View, cancellationToken);
+        var data = await CountDataAsync(target.Organization, target.Project, target.View, siblings, cancellationToken);
         var preview = new DeletionPreview
         {
             Kind = DeletionTargetKind.View,
@@ -119,13 +120,15 @@ public partial class CosmosDeletionService
 
     private async Task<DeletionPreview> CountProjectAsync(AccessPointTarget target, AccessPointEntity point, CancellationToken cancellationToken)
     {
-        var data = await CountDataAsync(target.Organization, target.Project, view: null, cancellationToken);
+        // what the purge removes: the partitions of a legacy sibling ("web.v2" of "web") are not the project's
+        var siblings = await ListDottedSiblingsAsync(target.Organization, target.Project!, cancellationToken);
+        var data = await CountDataAsync(target.Organization, target.Project, view: null, siblings, cancellationToken);
 
         return new DeletionPreview
         {
             Kind = DeletionTargetKind.Project,
             Key = target.Key,
-            Views = await CountViewsAsync(target.Organization, target.Project!, point, cancellationToken),
+            Views = await CountViewsAsync(target.Organization, target.Project!, point, siblings, cancellationToken),
             Annotations = data.Annotations,
             Configurations = data.Configurations,
             KeyValues = data.KeyValues,
@@ -142,12 +145,14 @@ public partial class CosmosDeletionService
         // Every project of the organization, members or not (decision 3 of the issue), the deleted ones included: the
         // organization's purge removes them too.
         var projects = await ListProjectPointsAsync(target.Organization, cancellationToken);
-        var data = await CountDataAsync(target.Organization, project: null, view: null, cancellationToken);
+        var data = await CountDataAsync(target.Organization, project: null, view: null, siblings: [], cancellationToken);
+        var names = projects.Select(project => project.Key.Split('.', 2)[1]).ToList();
         var views = 0;
 
-        foreach (var project in projects)
+        // each project's views without those of its legacy siblings, which are counted as theirs
+        foreach (var (project, name) in projects.Zip(names))
         {
-            views += await CountViewsAsync(target.Organization, project.Key.Split('.', 2)[1], project, cancellationToken);
+            views += await CountViewsAsync(target.Organization, name, project, DottedSiblings.Of(name, names), cancellationToken);
         }
 
         return new DeletionPreview
@@ -167,12 +172,20 @@ public partial class CosmosDeletionService
         };
     }
 
-    // The data of an organization, of a project (its partitions "{project}.*") or of one view of a project: annotations
-    // and configurations that are not soft-deleted, and the key/value pairs that are not, public ones apart from secrets.
-    private async Task<DataCounts> CountDataAsync(string organization, string? project, string? view, CancellationToken cancellationToken)
+    // The data of an organization, of a project (its partitions "{project}.*" without those of its legacy siblings) or of
+    // one view of a project: annotations and configurations that are not soft-deleted, and the key/value pairs that are
+    // not, public ones apart from secrets.
+    private async Task<DataCounts> CountDataAsync(
+        string organization,
+        string? project,
+        string? view,
+        IReadOnlyList<string> siblings,
+        CancellationToken cancellationToken)
     {
         var repository = _repositoryProvider.GetOrganizationContainer(organization);
-        var scope = project is null ? string.Empty : " AND STARTSWITH(c.PartitionKey, @projectPrefix)";
+        var scope = project is null
+            ? string.Empty
+            : $" AND STARTSWITH(c.PartitionKey, @projectPrefix){DottedSiblings.Conditions(siblings.Count)}";
 
         if (view is not null)
         {
@@ -183,7 +196,7 @@ public partial class CosmosDeletionService
         var pairs = scope
             + (project is null ? " AND CONTAINS(c.PartitionKey, @keyValueInfix)" : " AND STARTSWITH(c.PartitionKey, @keyValuePrefix)")
             + " AND STARTSWITH(c.id, @keyValueId) AND IS_DEFINED(c.Content.Protection) AND NOT IS_DEFINED(c.Deleted.At)";
-        var parameters = new (string Name, object? Value)[]
+        var parameters = new List<(string Name, object? Value)>
         {
             ("@projectPrefix", $"{project}."),
             ("@view", view),
@@ -192,6 +205,11 @@ public partial class CosmosDeletionService
             ("@keyValueId", $"{Entities.EntityIdPrefixTypes.KeyValue}."),
             ("@public", nameof(KeyValueProtection.Public)),
         };
+
+        if (project is not null)
+        {
+            parameters.AddRange(DottedSiblings.Parameters(siblings));
+        }
 
         return new DataCounts(
             Annotations: await CountAsync(repository, $"{scope} AND IS_DEFINED(c.AnnotationType) AND NOT IS_DEFINED(c.Deletion)", parameters, cancellationToken),
@@ -223,9 +241,14 @@ public partial class CosmosDeletionService
             cancellationToken);
     }
 
-    // The views of a project as the view service lists them with discovery (registered, found in the data, and
-    // default), without its deleted views.
-    private async Task<int> CountViewsAsync(string organization, string project, AccessPointEntity point, CancellationToken cancellationToken)
+    // The views of a project as the view service lists them with discovery (registered, found in the data without the
+    // partitions of its legacy siblings, and default), without its deleted views.
+    private async Task<int> CountViewsAsync(
+        string organization,
+        string project,
+        AccessPointEntity point,
+        IReadOnlyList<string> siblings,
+        CancellationToken cancellationToken)
     {
         var repository = _repositoryProvider.GetOrganizationContainer(organization);
         var names = new HashSet<string>(StringComparer.Ordinal) { Constants.DefaultViewName };
@@ -234,9 +257,11 @@ public partial class CosmosDeletionService
             .WithParameter("@prefix", ViewEntity.IdPrefix);
         names.UnionWith(await QueryOrganizationAsync<string>(repository, registered, repository.QueryOptions(ViewEntity.GetPartitionKey(project)), cancellationToken));
 
-        var discovered = repository.WithOrganization(new QueryDefinition(
+        var discovered = repository.WithOrganization(DottedSiblings.Apply(
+            new QueryDefinition(
                 $"SELECT DISTINCT VALUE c.ViewName FROM c WHERE c.Organization = {OrganizationContainer.OrganizationParameter} "
-                + "AND STARTSWITH(c.PartitionKey, @prefix) AND IS_DEFINED(c.ViewName)")
+                + $"AND STARTSWITH(c.PartitionKey, @prefix) AND IS_DEFINED(c.ViewName){DottedSiblings.Conditions(siblings.Count)}"),
+            siblings)
             .WithParameter("@prefix", $"{project}."));
         names.UnionWith((await QueryOrganizationAsync<string>(repository, discovered, repository.QueryOptions(), cancellationToken))
             .Where(name => !string.IsNullOrWhiteSpace(name)));
@@ -262,6 +287,12 @@ public partial class CosmosDeletionService
         var now = _timeProvider.GetUtcNow();
 
         return (await QueryCoreAsync<DateTimeOffset>(query, cancellationToken)).Count(expiresAt => expiresAt > now);
+    }
+
+    // The legacy siblings of a project ("web.v2" of "web"), whose partitions its queries leave out as its purge does.
+    private Task<List<string>> ListDottedSiblingsAsync(string organization, string project, CancellationToken cancellationToken)
+    {
+        return DottedSiblings.ListAsync(Core, organization, project, _serializerOptions, pacer: null, cancellationToken);
     }
 
     private async Task<int> CountAsync(

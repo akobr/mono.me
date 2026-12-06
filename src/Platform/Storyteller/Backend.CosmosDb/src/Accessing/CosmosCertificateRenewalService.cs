@@ -54,13 +54,18 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
         var partitionKeyValue = $"{project}.access";
         var partitionKey = repository.Key(partitionKeyValue);
 
-        // A machine of a deleted project, or of a project of a deleted organization, gets no new certificate: refused as a
-        // missing machine, as every other refusal of a machine, so it learns nothing of the deletion. The state may come
-        // from the instance's copy of up to a minute, as the machines' other checks.
+        // A machine of a deleted project, or of a project of a deleted organization, gets no new certificate: refused as an
+        // unauthorized machine (401 without a body), as the gate refuses the machines of deleted targets (spec 2026-12-06,
+        // sections 6 and 14), so it learns nothing of the deletion and keeps its identity for a restore. The state may
+        // come from the instance's copy of up to a minute, as the machines' other checks.
         if ((await _deletionState.GetStateAsync(organization, project, allowCached: true)).IsDeleted())
         {
             _logger.LogInformation("Certificate renewal of the machine {MachineAccessId} of a deleted target {Organization}.{Project} refused", machineAccessId, organization, project);
-            return MachineNotFound(machineAccessId);
+            return new CertificateRenewalResult
+            {
+                Outcome = CertificateRenewalOutcome.Refused,
+                Message = $"Machine access '{machineAccessId}' was refused.",
+            };
         }
 
         // A concurrent write to another field (a reset of the API key) only moves the ETag, so a few retries suffice. The
