@@ -49,6 +49,7 @@ public class OpenApiConfigurationOptions : DefaultOpenApiConfigurationOptions
         new DateOnlySchemaDocumentFilter(),
         new ByteArraySchemaDocumentFilter(),
         new ForbiddenResponseDocumentFilter(),
+        new InvalidNameResponseDocumentFilter(),
         new ErrorResponseDocumentFilter(),
     ];
 }

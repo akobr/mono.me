@@ -79,7 +79,7 @@ public static class RouteNames
     {
         var shown = value is null ? "nothing" : $"'{(value.Length > 70 ? $"{value[..70]}…" : value)}'";
         return parameter is View or ViewTo
-            ? $"The route names the view {shown}, which is not a view name: use 1 to {MaxViewLength} characters without a dot, a slash, '?', '#' or white space."
+            ? $"The route names the view {shown}, which is not a view name: use 1 to {MaxViewLength} characters without a dot, a slash, a backslash, '?', '#', white space or control characters."
             : $"The route names the {parameter} {shown}, which is not a valid {parameter} name: use 2 to 63 lower-case letters, digits or hyphens, starting with a letter or a digit.";
     }
 
