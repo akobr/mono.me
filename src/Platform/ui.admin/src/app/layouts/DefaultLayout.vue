@@ -5,7 +5,7 @@ import { useContextStore } from '@/stores/context'
 import { useSessionStore } from '@/stores/session'
 import { markSidebarStarted, sidebarStorage } from '@/composables/useSidebar'
 
-const { access } = storeToRefs(useContextStore())
+const { access, deletion } = storeToRefs(useContextStore())
 const session = useSessionStore()
 
 onMounted(markSidebarStarted)
@@ -25,6 +25,16 @@ onMounted(markSidebarStarted)
           title="Your account could not be loaded"
           @retry="session.loadAccount(true)"
         />
+      </template>
+    </UDashboardPanel>
+
+    <!-- A deleted organization, project or view (424-390): who deleted it and until when it is restorable. -->
+    <UDashboardPanel v-else-if="access === 'deleted' && deletion" id="deleted">
+      <template #header>
+        <AppNavbar title="Deleted" />
+      </template>
+      <template #body>
+        <DeletedTargetPanel :deleted="deletion" />
       </template>
     </UDashboardPanel>
 

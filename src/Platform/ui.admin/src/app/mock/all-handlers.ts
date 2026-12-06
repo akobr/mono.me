@@ -3,6 +3,7 @@ import { accessManagementHandlers } from './access-handlers'
 import { agreementHandlers } from './agreement-handlers'
 import { annotationHandlers } from './annotation-handlers'
 import { configurationHandlers } from './configuration-handlers'
+import { deletionGate, deletionHandlers } from './deletion-handlers'
 import { keyValueHandlers } from './key-value-handlers'
 import { accessHandlers, bindingHandlers, viewHandlers } from './handlers'
 import { projectSettingsHandlers } from './project-settings-handlers'
@@ -11,6 +12,9 @@ import { templateSchemaHandlers } from './template-schema-handlers'
 
 /** Every hand-written mock handler, in matching order (before the generated Faker handlers). */
 export const mockHandlers: HttpHandler[] = [
+  // The gate of deleted targets first (424-390): it answers 404 …Deleted, or lets the request through.
+  ...deletionGate,
+  ...deletionHandlers,
   ...accessHandlers,
   ...agreementHandlers,
   ...accessManagementHandlers,

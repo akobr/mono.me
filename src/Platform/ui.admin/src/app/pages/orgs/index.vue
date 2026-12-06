@@ -1,12 +1,44 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import type { AccessPointDeletion } from '@42for.net/2splatform.sdk'
+import { useGetDeletions } from '@42for.net/2splatform.sdk/vue-query'
 import { useExhibition, useJoinExhibition } from '@/composables/useExhibition'
+import { useStepUpStore } from '@/composables/useStepUp'
+import { useTargetDeletion } from '@/composables/useTargetDeletion'
 import { useSessionStore } from '@/stores/session'
+import { formatDate } from '@/utils/dates'
+import { accessPointTarget } from '@/utils/deletion'
 import { groupMemberships } from '@/utils/memberships'
 
 const session = useSessionStore()
 const organizations = computed(() => groupMemberships(session.accessMap))
 const creating = ref(false)
+
+// The organizations the caller deleted and may still restore (424-390): their own pages are gone, so they are restored
+// here (or on their deleted page). A failure to read them only hides the list.
+const deletions = useGetDeletions({ query: { meta: { silent: true } } })
+const deletedOrganizations = computed(() =>
+  (deletions.data.value?.Items ?? []).filter((item) => item.Kind === 'Organization' && item.CanRestore),
+)
+const stepUp = useStepUpStore()
+const deletion = useTargetDeletion()
+const restoring = ref<string>()
+
+async function restore(item: AccessPointDeletion) {
+  if (restoring.value || !(await stepUp.ensureRecentSignIn())) {
+    return
+  }
+  restoring.value = item.Key
+  try {
+    if (await deletion.restore(accessPointTarget(item.Key ?? ''))) {
+      await deletions.refetch()
+    }
+  } finally {
+    restoring.value = undefined
+  }
+}
+
+const purgeDay = (item: AccessPointDeletion) => (item.PurgeAfter ? formatDate(new Date(item.PurgeAfter)) : '–')
 
 // The exhibition for a user who is no member of it (424-271): the last card of the grid, below the empty state when the
 // user has no organization.
@@ -80,6 +112,38 @@ const { joining, join } = useJoinExhibition(exhibition)
         </UCard>
         <ExhibitionOfferCard v-if="offered" :joining="joining" @join="join" />
       </div>
+
+      <section v-if="deletedOrganizations.length" class="mt-8 space-y-2">
+        <h2 class="text-xs font-semibold text-muted uppercase">Recently deleted organizations</h2>
+        <ul class="divide-y divide-default rounded-md border border-default">
+          <li
+            v-for="item in deletedOrganizations"
+            :key="item.DeletionId"
+            class="flex flex-wrap items-center gap-3 px-4 py-3"
+          >
+            <UIcon name="i-lucide-building-2" class="size-4 text-muted" />
+            <div class="min-w-0 flex-1">
+              <p class="font-mono text-sm font-medium text-highlighted">{{ item.Key }}</p>
+              <p class="text-sm text-muted">
+                Deleted <RelativeTime :value="item.DeletedAt" /> with {{ item.Projects?.length ?? 0 }} project{{
+                  item.Projects?.length === 1 ? '' : 's'
+                }}. Restorable until {{ purgeDay(item) }}.
+              </p>
+            </div>
+            <UButton
+              label="Restore"
+              icon="i-lucide-undo-2"
+              size="sm"
+              color="neutral"
+              variant="outline"
+              :aria-label="`Restore ${item.Key}`"
+              :loading="restoring === item.Key"
+              :disabled="!!restoring && restoring !== item.Key"
+              @click="restore(item)"
+            />
+          </li>
+        </ul>
+      </section>
 
       <OrganizationCreateDialog v-model:open="creating" />
     </template>

@@ -1,6 +1,7 @@
 import type {
   AccessAuditEntry,
   AccessPoint,
+  AccessPointDeletion,
   Account,
   AccountRole,
   Annotation,
@@ -14,6 +15,7 @@ import type {
   MachineCredentialKind,
   SharedCertificate,
   View,
+  ViewDeletion,
 } from '@42for.net/2splatform.sdk'
 import type { KeyValueScopeStore } from './key-values'
 import { mockAgreements, seededAgreements } from './agreements'
@@ -85,6 +87,15 @@ export interface MockDb {
   keyValueAudit?: Record<string, KeyValueAuditEvent[]>
   /** The access audit trail per organization, newest last (424-263, access-audit.ts). */
   accessAudit?: Record<string, AccessAuditEntry[]>
+  /**
+   * The deletion jobs of organizations and projects, oldest first (424-390, deletion.ts); the deleted access point keeps
+   * its Deletion until a restore or the purge.
+   */
+  deletions?: AccessPointDeletion[]
+  /** The deletion jobs of views, oldest first. */
+  viewDeletions?: ViewDeletion[]
+  /** The deleted views per project key, by name: the view as it was, with its Deletion, until a restore or the purge. */
+  deletedViews?: Record<string, Record<string, View>>
 }
 
 export type MockScenario = 'default' | 'new-user' | 'invited' | 'large' | 'showcase'
@@ -94,8 +105,9 @@ export const scenarios: MockScenario[] = ['default', 'new-user', 'invited', 'lar
 // Versioned with the shape of the data, so a tab opened before a change starts from the new seed (2: the Scopes of
 // machines, 424-79; 3: the exhibition, 424-267; 4: the agreements and the account's acceptance of them, 424-279, without
 // which the stored account would be asked to accept them; 5: how the account signed up and the privacy policy, 424-357,
-// without which the stored acceptance would have no capacity and the account no SignedUpAs).
-export const storageKey = '2s-admin:mock-db:5'
+// without which the stored acceptance would have no capacity and the account no SignedUpAs; 6: deleted organizations,
+// projects and views, 424-390).
+export const storageKey = '2s-admin:mock-db:6'
 const scenarioKey = '2s-admin:mock-scenario'
 /** The dataset the build was started with when the session last started (VITE_MOCK_DATASET). */
 const launchKey = '2s-admin:mock-launch'

@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef, triggerRef } from 'vue'
 import { defineStore } from 'pinia'
-import { clear as clearSnapshots, createStore, del, get, set } from 'idb-keyval'
+import { clear as clearSnapshots, createStore, del, delMany, get, keys, set } from 'idb-keyval'
 import {
   getAnnotations,
   getConfigurations,
@@ -23,6 +23,7 @@ import {
   parseAnnotationKey,
   type ParsedAnnotationKey,
 } from '@/utils/annotation-key'
+import { markDeletedContext } from '@/boot/deleted-target'
 import type { Scope } from './context'
 import { onSignOut, useSessionStore } from './session'
 
@@ -108,6 +109,24 @@ export async function clearCatalogSnapshots(): Promise<void> {
   }
 }
 const scopeId = (scope: Scope) => `${scope.org}/${scope.project}/${scope.view}`
+
+/**
+ * Removes the catalog snapshots of a deleted organization or project (424-390), of every user of this browser: the keys
+ * are `{user}:{org}/{project}/{view}`, so the scope after the first colon decides.
+ */
+export async function forgetCatalogSnapshots(org: string, project?: string): Promise<void> {
+  const prefix = project ? `${org}/${project}/` : `${org}/`
+  try {
+    const store = snapshotStore()
+    const stored = await keys(store)
+    const gone = stored.filter((key) => typeof key === 'string' && key.slice(key.indexOf(':') + 1).startsWith(prefix))
+    if (gone.length > 0) {
+      await delMany(gone, store)
+    }
+  } catch {
+    // IndexedDB unavailable: nothing was stored
+  }
+}
 
 /**
  * The annotation catalog of the current view, shared by the grid, tree, graph, search, label suggestions and
@@ -318,6 +337,8 @@ export const useCatalogStore = defineStore('catalog', () => {
       // the summaries known so far: null only when there were none.
       if (!signal.aborted && !isAborted(cause) && holds(target)) {
         configurationsError.value = cause
+        // A deleted organization, project or view (424-390): the page gives way to its deletion, as for a query.
+        markDeletedContext(cause)
       }
     }
   }
@@ -424,6 +445,9 @@ export const useCatalogStore = defineStore('catalog', () => {
         return
       }
       error.value = cause
+      // The catalog is read outside the query cache, so a deleted organization, project or view (424-390) is told to
+      // the context here: the page gives way to its deletion instead of the error.
+      markDeletedContext(cause)
       // The shown catalog (a snapshot or the previous load) stays, but nothing replaces it any more.
       fromSnapshot.value = false
       progress.value.fallback = false

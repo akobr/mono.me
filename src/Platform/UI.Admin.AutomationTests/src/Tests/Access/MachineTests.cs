@@ -436,7 +436,7 @@ public sealed class MachineTests : PlatformTest
         await Expect(machines.TrustedIssuers.Root).ToHaveCountAsync(0);
     }
 
-    // Deletes the machines the test created and did not delete itself, project by project.
+    // Deletes the machines the test created and did not delete itself, project by project, then a disposable project.
     protected override async Task CleanUpAsync()
     {
         foreach (var project in createdMachines.GroupBy(machine => machine.Routes))
@@ -448,6 +448,8 @@ public sealed class MachineTests : PlatformTest
                 await machines.DeleteMachineIfListedAsync(id);
             }
         }
+
+        await base.CleanUpAsync();
     }
 
     // Checks exactly the scopes of New machine that are checked; every other scope is not.

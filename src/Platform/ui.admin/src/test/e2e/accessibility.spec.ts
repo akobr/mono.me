@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { createZip, textFile } from '../../app/mock/zip'
-import { expectAccessible, openApp, openBulkCreate, signedOut } from './support'
+import { deleteAccessPoint, deleteView, expectAccessible, goto, openApp, openBulkCreate, signedOut } from './support'
 
 // Accessibility of the main screens (spec section 15): no serious or critical axe violations (WCAG 2.1 AA), in the
 // light and the dark theme.
@@ -57,6 +57,76 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expectAccessible(page)
       await page.getByRole('button', { name: 'Leave project', exact: true }).click()
       await expect(page.getByRole('dialog', { name: 'Leave acme.shipping?' })).toBeVisible()
+      await expectAccessible(page)
+    })
+
+    // Deleting organizations, projects and views (424-390): the Danger zone and the deletion dialogs (an organization's
+    // with the list of its projects), organization Settings with Recently deleted, Organizations with a deleted
+    // organization, Show deleted on Views and the page of a deleted project. The body is as high as the window, so axe
+    // checks the colors in a dialog too (see openCopyDialog).
+    test('the danger zone and the deletion dialog of a project have no serious accessibility violations', async ({
+      page,
+    }) => {
+      await openApp(page, '/acme/billing/settings#danger-zone')
+      await page.addStyleTag({ content: 'body { min-height: 100vh }' })
+      const zone = page.locator('#danger-zone')
+      await expect(zone.getByRole('heading', { name: 'Danger zone', exact: true })).toBeInViewport()
+      await expectAccessible(page)
+
+      await zone.getByRole('button', { name: 'Delete project', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: 'Delete acme.billing?', exact: true })
+      await expect(dialog.getByText('It deletes', { exact: true })).toBeVisible()
+      await expectAccessible(page)
+    })
+
+    test('the deletion dialog of an organization with its projects has no serious accessibility violations', async ({
+      page,
+    }) => {
+      await openApp(page, '/acme/settings')
+      await page.addStyleTag({ content: 'body { min-height: 100vh }' })
+      await page.getByRole('button', { name: 'Delete organization', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: 'Delete acme?', exact: true })
+      await expect(
+        dialog.getByText('Every project of the organization goes with it (2)', { exact: true }),
+      ).toBeVisible()
+      await dialog.getByRole('textbox', { name: 'Type acme to confirm', exact: true }).fill('acme')
+      await expect(dialog.getByRole('button', { name: 'Delete organization', exact: true })).toBeEnabled()
+      await expectAccessible(page)
+    })
+
+    test('organization settings with a deleted project have no serious accessibility violations', async ({ page }) => {
+      await openApp(page, '/acme/settings')
+      await deleteAccessPoint(page, 'acme.shipping')
+      await goto(page, '/acme/settings')
+      await expect(page.getByRole('button', { name: 'Restore', exact: true })).toBeVisible()
+      await expectAccessible(page)
+    })
+
+    test('organizations with a deleted organization have no serious accessibility violations', async ({ page }) => {
+      await openApp(page, '/orgs')
+      await deleteAccessPoint(page, 'acme')
+      await goto(page, '/orgs')
+      await expect(page.getByRole('button', { name: 'Restore acme', exact: true })).toBeVisible()
+      await expectAccessible(page)
+    })
+
+    test('the deleted views of Views have no serious accessibility violations', async ({ page }) => {
+      await openApp(page, '/acme/billing/views')
+      await deleteView(page, 'acme.billing', 'staging')
+      await goto(page, '/acme/billing/views')
+      await page.getByRole('switch', { name: 'Show deleted', exact: true }).click()
+      await expect(page.getByRole('button', { name: 'Restore view staging', exact: true })).toBeVisible()
+      await expectAccessible(page)
+    })
+
+    test('the page of a deleted project has no serious accessibility violations', async ({ page }) => {
+      await openApp(page, '/acme')
+      await deleteAccessPoint(page, 'acme.shipping')
+      await goto(page, '/acme/shipping/default/annotations')
+      await expect(
+        page.getByRole('heading', { name: 'The project acme.shipping was deleted', exact: true }),
+      ).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Restore', exact: true })).toBeVisible()
       await expectAccessible(page)
     })
 

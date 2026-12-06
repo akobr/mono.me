@@ -9,7 +9,7 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Access;
 // project whose machine policy the test changes: enabling the kind, the .pfx download, the shared certificate option,
 // the reset of the API key only, and issuing and revoking a shared certificate. The downloaded .pfx files hold secrets
 // and are never kept. The cleanup deletes the machines a test created and revokes a shared certificate it left valid
-// (certificates cannot be deleted, and disposable projects stay).
+// (certificates cannot be deleted), then deletes and purges the disposable project (PlatformTest.CleanUpAsync).
 [Area(Area.Access)]
 public sealed partial class MachineCertificateTests : PlatformTest
 {
@@ -208,7 +208,8 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await Expect(certificates.RevokeButton(label)).ToHaveCountAsync(0);
     }
 
-    // Deletes the machines the test created and revokes the shared certificates it left valid, project by project.
+    // Deletes the machines the test created and revokes the shared certificates it left valid, project by project, then
+    // the disposable project.
     protected override async Task CleanUpAsync()
     {
         foreach (var project in createdMachines.Select(machine => machine.Routes).Concat(issuedCertificates.Select(certificate => certificate.Routes)).Distinct())
@@ -225,6 +226,8 @@ public sealed partial class MachineCertificateTests : PlatformTest
                 await machines.SharedCertificates.RevokeCertificateIfValidAsync(label);
             }
         }
+
+        await base.CleanUpAsync();
     }
 
     // The thumbprint's first 12 characters and an ellipsis (the whole one is in the title).

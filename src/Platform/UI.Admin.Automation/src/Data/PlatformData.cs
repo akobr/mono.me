@@ -10,8 +10,9 @@ namespace _42.Platform.UI.Admin.Automation.Data;
 
 // The Platform's generated data, on top of the test's SeededData, so a run's data repeats with its seed. Everything a
 // test creates carries "at-<runId>" (automation test and the run), which makes leftovers attributable; the tests delete
-// nothing, and only a run that asks for it (Maintenance:Purge, Tests/Maintenance/AutomationDataTests) deletes the
-// annotation roots of earlier runs from the target's view by that name. Every generated part starts with 4 random hex
+// only their disposable projects and organizations, and only a run that asks for it (Maintenance:Purge,
+// Tests/Maintenance/AutomationDataTests) deletes the annotation roots of earlier runs from the target's view, and the
+// disposable projects and organizations left behind, by that name. Every generated part starts with 4 random hex
 // digits before its words, so names stay unique within a run after the cuts to 40 and 63 characters (the words come
 // from a list of only 181). The names keep the Platform's rules:
 //   - organization, project and view names: 2 to 63 of a-z, 0-9 and '-' (NameRules), so a slug;

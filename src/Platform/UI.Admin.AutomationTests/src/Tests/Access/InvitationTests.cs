@@ -284,6 +284,8 @@ public sealed partial class InvitationTests : PlatformTest
                 await members.Invitations.RevokePendingAsync(email);
             }
         }
+
+        await base.CleanUpAsync();
     }
 
     // Waits until the page copied something and checks that the last copied text matches.

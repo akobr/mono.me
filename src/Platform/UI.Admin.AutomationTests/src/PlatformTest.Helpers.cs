@@ -6,8 +6,9 @@ using Microsoft.Playwright;
 
 namespace _42.Platform.UI.Admin.AutomationTests;
 
-// The helpers of the tests: a disposable project for project-wide changes, the recorders of what the page copies and
-// fetches (init scripts: install them before the first navigation), downloads, the mock API and a second page.
+// The helpers of the tests: a disposable project for project-wide changes (a disposable organization, its deletion at
+// the end and a fresh sign-in are in PlatformTest.ORG.cs), the recorders of what the page copies and fetches (init
+// scripts: install them before the first navigation), downloads, the mock API and a second page.
 public abstract partial class PlatformTest
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
@@ -25,13 +26,22 @@ public abstract partial class PlatformTest
     // OrganizationSteps with New project on the organization overview (OverviewProjectCreator) and a generated key
     // (PlatformData.ProjectKey()), as an Owner of the organization ([UserRole(Role.Owner)]). Returns once the toast
     // "Project <key> created" showed and the project's annotations opened (the app's own landing), with the project's
-    // routes in its default view. The project stays in the organization; the report's property disposableProject names
-    // it as <organization>.<project>, and the models and outputs call it <disposable-project>.
+    // routes in its default view. On a deployed target the project is deleted and purged when the test ends (CleanUpAsync;
+    // one that the API's step-up refuses is left to the maintenance purge), also when its page did not open in time. The
+    // report's property disposableProject names it as <organization>.<project>, and the models and outputs call it
+    // <disposable-project>.
     protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description = null)
     {
         var routes = AppRoutes.For(Target);
         var organization = new OrganizationSteps(Scope, Target, new OverviewProjectCreator(App, routes, description));
-        var project = await organization.CreateDisposableProjectAsync(PlatformData.ProjectKey());
+        var key = PlatformData.ProjectKey();
+        if (User.HasRole(PlatformRoles.Owner))
+        {
+            // before the create, so a project whose page fails to open goes too; a cleanup finds one never created gone
+            DeleteDisposableTargetAtCleanup($"{Target.Organization}.{key}");
+        }
+
+        var project = await organization.CreateDisposableProjectAsync(key);
         return routes with { Organization = project.Organization, Project = project.Project, View = AppRoutes.DefaultView };
     }
 

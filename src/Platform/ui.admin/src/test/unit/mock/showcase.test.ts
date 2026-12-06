@@ -131,14 +131,32 @@ describe('the showcase dataset', () => {
     }
   })
 
-  it('keeps the account map and the access points in agreement', () => {
+  it('keeps the account map and the active access points in agreement', () => {
+    // A deleted point keeps its members for a restore, but the account leaves it out (424-390).
     const derived = Object.fromEntries(
       Object.entries(db.accessPoints).flatMap(([key, point]) => {
-        const role = point.AccessMap?.[db.user.id]
+        const role = point.Deletion ? undefined : point.AccessMap?.[db.user.id]
         return role ? [[key, role]] : []
       }),
     )
     expect(db.account?.AccessMap).toEqual(derived)
+  })
+
+  it('starts with a deleted project and a deleted view outside the projects and views of the showcase (424-390)', () => {
+    const deleted = db.accessPoints['ledgerline.ledger-classic']
+    expect(deleted?.Deletion).toMatchObject({ Kind: 'Project', Organization: 'ledgerline', Project: 'ledger-classic' })
+    expect(showcaseProjects.some((project) => projectKeyOf(project) === 'ledgerline.ledger-classic')).toBe(false)
+    expect(db.deletions).toEqual([
+      expect.objectContaining({ Key: 'ledgerline.ledger-classic', Kind: 'Project', Status: 'Pending' }),
+    ])
+    expect(Date.parse(db.deletions![0]!.PurgeAfter!) - Date.parse(db.deletions![0]!.DeletedAt!)).toBe(14 * 86_400_000)
+
+    const view = db.deletedViews?.['gatherly.conferences']?.['spring-summit-2026']
+    expect(view?.Deletion).toMatchObject({ Kind: 'View', Organization: 'gatherly', Project: 'conferences' })
+    expect(db.views['gatherly.conferences']?.map((entry) => entry.Name)).not.toContain('spring-summit-2026')
+    expect(db.viewDeletions).toEqual([expect.objectContaining({ View: 'spring-summit-2026', Status: 'Pending' })])
+    // The data set of DbCreator (fabrikam/invoicing-suite/default) is not touched.
+    expect(db.deletedViews?.['fabrikam.invoicing-suite']).toBeUndefined()
   })
 
   it('stays on the default dataset when no dataset is chosen', () => {

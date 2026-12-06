@@ -109,8 +109,8 @@ describe.each(scenarios)('the agreements of the %s dataset', (scenario) => {
 })
 
 describe('the mock database', () => {
-  it('is stored under the key of the shape with how the account signed up', () => {
-    expect(storageKey).toBe('2s-admin:mock-db:5')
+  it('is stored under the key of the shape with deleted organizations, projects and views', () => {
+    expect(storageKey).toBe('2s-admin:mock-db:6')
   })
 })
 

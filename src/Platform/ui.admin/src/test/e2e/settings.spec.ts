@@ -282,3 +282,28 @@ test('an Administrator saves the old settings of this browser for the project', 
   await expect(page.getByTestId('type-preview-exe')).toHaveText('Job')
   await expect(offer).toHaveCount(0)
 })
+
+// The Danger zone of a project (424-390): the last section of its Settings, for the Owners of the project and of its
+// organization only. Ada owns acme/billing, and acme/shipping as the Owner of acme (she contributes to the project).
+for (const [owner, path] of [
+  ['the project', '/acme/billing/settings'],
+  ['the organization', '/acme/shipping/settings'],
+] as const) {
+  test(`the Owner of ${owner} finds Delete project in the Danger zone at the end of Settings`, async ({ page }) => {
+    await openApp(page, `${path}#danger-zone`)
+    const zone = page.locator('#danger-zone')
+    await expect(zone.getByRole('heading', { name: 'Danger zone', exact: true })).toBeVisible()
+    await expect(zone.getByRole('button', { name: 'Delete project', exact: true })).toBeVisible()
+    // The link scrolls to it and gives it the focus; nothing comes after it.
+    await expect(zone).toBeInViewport()
+    await expect(zone).toBeFocused()
+    expect(await zone.evaluate((section) => section.nextElementSibling === null)).toBe(true)
+  })
+}
+
+test('a Reader sees no Danger zone on the settings of the project', async ({ page }) => {
+  await openApp(page, '/northwind/portal/settings#danger-zone')
+  await expect(page.getByRole('heading', { name: 'Secrets', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Danger zone', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Delete project', exact: true })).toHaveCount(0)
+})

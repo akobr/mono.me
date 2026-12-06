@@ -12,7 +12,8 @@ public sealed partial class ProjectTests : PlatformTest
 {
     // ORG-PRJ-01: New project opens its annotations and its Settings show the description.
     // Only an Owner of the organization may create a project. A new project with a description, in the target's
-    // organization, opens its annotations; its Settings, reached through the navigation, show the description.
+    // organization, opens its annotations; its Settings, reached through the navigation, show the description. On a
+    // deployed target the project is deleted and purged when the test ends.
     [Test]
     [Elementary]
     [TestCase(5)]
@@ -30,6 +31,7 @@ public sealed partial class ProjectTests : PlatformTest
 
         await Step(2, "Click \"New project\", fill \"Project\" and \"Description\", click \"Create project\"");
         await overview.CreateProjectAsync(project, description);
+        DeleteDisposableTargetAtCleanup($"{Routes.Organization}.{project}");
         await Expect(App.Toast($"Project {project} created")).ToBeVisibleAsync();
 
         await Step(3, "Check the page the app opened");
