@@ -1,0 +1,500 @@
+name: Platform.Storyteller.Api.Functions
+
+# The Storyteller API (src/Platform/Storyteller/Api.Functions) to production: on a push to main that touches the API or a
+# project it builds on, or by hand from main (the input ref: a redeployment, or a rollback to an earlier commit of main).
+# The unit tests of the commit gate a Release package that is built once per commit and kept as an artifact for 30 days.
+# After the approval of the environment prod.42.Platform, the package goes to the Flex Consumption Function App
+# (az functionapp deployment source config-zip, One Deploy) as the deployment identity (OIDC, Website Contributor on the app
+# only). Then the check: the API answers, GET v1/health/build reports the commit, and a read-only machine reads a
+# configuration with a Standard secret. When the deployment or the check fails, the package of the build that ran before goes
+# back and the run stays failed. Never main.bicep, never an app setting: they belong to the template.
+# Spec: docs/Platform/Deployment/specs/2026-12-06 Deploy the Storyteller API from GitHub.md; runbook:
+# docs/Platform/Deployment/runbook-azure-production.md, phase 11.1 and "Rolling back the API".
+#
+# The paths are the API's projects (the transitive project references of Api.Functions/src) and the root build files. The
+# tests, the Markdown files and the version files are left out on purpose: a test or a version bump alone would ask for a
+# production deployment of the same code. A pull request never deploys; Platform.Storyteller.Api.Functions.UnitTests tests it.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/Platform/Storyteller/**'
+      - '!src/Platform/Storyteller/Api.Web/**'
+      - '!src/Platform/Storyteller/DbCreator/**'
+      - '!src/Platform/Storyteller/Mcp/**'
+      - '!src/Platform/Storyteller/Playground/**'
+      - '!src/Platform/Storyteller/Sdk.NSwag/**'
+      - '!src/Platform/Storyteller/scripts/**'
+      - '!src/Platform/Storyteller/sdk.typescript/**'
+      - '!src/Platform/Storyteller/conformance/**'
+      # The catalog of project settings, embedded by Abstractions.Annotations.
+      - 'src/Platform/Storyteller/conformance/project-settings.json'
+      - '!src/Platform/Storyteller/*/test/**'
+      - '!src/Platform/Storyteller/*/testint/**'
+      - '!src/Platform/Storyteller/**/*.md'
+      - 'src/Libraries/Platform/Storyteller/ConfigurationFormats/src/**'
+      - 'src/Libraries/Utils/Async/src/**'
+      - 'src/.stylecop/**'
+      - '.packages/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - 'nuget.config'
+      - 'stylecop.json'
+      - '.github/workflows/Platform.Storyteller.Api.Functions.yml'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'A commit of main to deploy (a full or short SHA); empty for the head of main'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  # The artifact lookup accepts packages of this workflow's runs only.
+  WORKFLOW_PATH: .github/workflows/Platform.Storyteller.Api.Functions.yml
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prepare:
+    name: Commit and package
+    # Only main deploys: a manual run of another branch stops here (the environment allows main only, too).
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+      package-run-id: ${{ steps.package.outputs.run-id }}
+    steps:
+      # The whole history: the requested commit must be one of main.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The input ref is a commit of main (an ancestor of the head this run started from, or the head), never a branch or tag:
+      # what was tested and merged is what may be deployed. It reaches the shell through env only.
+      - name: Resolve the commit
+        id: commit
+        env:
+          REQUESTED: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          requested="${REQUESTED:-$GITHUB_SHA}"
+          if [[ ! "$requested" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+            echo "::error::The input ref must be a commit of main: 7 to 40 hexadecimal characters."
+            exit 1
+          fi
+
+          if ! commit=$(git rev-parse --verify --quiet "${requested}^{commit}"); then
+            echo "::error::$requested is not a commit of this repository (or a short SHA of several)."
+            exit 1
+          fi
+
+          if ! git merge-base --is-ancestor "$commit" "$GITHUB_SHA"; then
+            echo "::error::$commit is not a commit of main."
+            exit 1
+          fi
+
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "The commit \`$commit\`." >> "$GITHUB_STEP_SUMMARY"
+
+      # A commit is built once: a redeployment or a rollback reuses its package (and skips the tests that gated it).
+      - name: Look for the commit's package
+        id: package
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.commit.outputs.commit }}
+        run: |
+          Import-Module ./src/Platform/Deployment/scripts/ApiDeployment.psm1 -Force
+          $package = Find-ApiPackage -Repository $env:GITHUB_REPOSITORY -Commit $env:COMMIT -Token $env:GITHUB_TOKEN `
+              -ApiUrl $env:GITHUB_API_URL -WorkflowPath $env:WORKFLOW_PATH
+          if ($package) {
+              Add-Content -Path $env:GITHUB_OUTPUT -Value "run-id=$($package.RunId)"
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ("Reusing the package ``$($package.Name)`` of the run " +
+                  "[$($package.RunId)]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$($package.RunId)); " +
+                  'the tests and the build are skipped.')
+          }
+          else {
+              Add-Content -Path $env:GITHUB_OUTPUT -Value 'run-id='
+          }
+
+  test:
+    name: Unit tests
+    needs: prepare
+    if: needs.prepare.outputs.package-run-id == ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/Platform.Storyteller.Api.Functions.UnitTests.yml
+    with:
+      ref: ${{ needs.prepare.outputs.commit }}
+
+  build:
+    name: Package
+    needs: [ prepare, test ]
+    if: needs.prepare.outputs.package-run-id == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Two runs of one commit (a push and a manual run) build one after the other, and the second finds the first's package.
+    concurrency:
+      group: platform-storyteller-api-functions-build-${{ needs.prepare.outputs.commit }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      package-run-id: ${{ steps.existing.outputs.run-id || steps.uploaded.outputs.run-id }}
+    env:
+      COMMIT: ${{ needs.prepare.outputs.commit }}
+    steps:
+      # The scripts of this run's commit, in .deploy; the source of the deployed commit, in source.
+      - uses: actions/checkout@v4
+        with:
+          path: .deploy
+          sparse-checkout: src/Platform/Deployment/scripts
+          persist-credentials: false
+
+      - name: Look for the commit's package again
+        id: existing
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          Import-Module ./.deploy/src/Platform/Deployment/scripts/ApiDeployment.psm1 -Force
+          $package = Find-ApiPackage -Repository $env:GITHUB_REPOSITORY -Commit $env:COMMIT -Token $env:GITHUB_TOKEN `
+              -ApiUrl $env:GITHUB_API_URL -WorkflowPath $env:WORKFLOW_PATH
+          if ($package) {
+              Add-Content -Path $env:GITHUB_OUTPUT -Value "run-id=$($package.RunId)"
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Another run has built ``$($package.Name)`` meanwhile; reusing it."
+          }
+          else {
+              Add-Content -Path $env:GITHUB_OUTPUT -Value 'run-id='
+          }
+
+      # The whole history: the versioning of the build fails on a shallow clone.
+      - uses: actions/checkout@v4
+        if: steps.existing.outputs.run-id == ''
+        with:
+          ref: ${{ env.COMMIT }}
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.existing.outputs.run-id == ''
+        with:
+          global-json-file: source/global.json
+
+      # The vendored packages are the files of their SHA256SUMS (the hashes of the README): a changed binary fails here.
+      - name: Vendored packages
+        if: steps.existing.outputs.run-id == ''
+        working-directory: source/.packages
+        run: sha256sum -c SHA256SUMS
+
+      # Release only: a Debug build (DEV_AUTH) skips the checks of users, refuses to be published and refuses to start on the
+      # Function App. build.json tells the API (GET v1/health/build) when and by which run its package was built.
+      - name: Publish and zip
+        id: publish
+        if: steps.existing.outputs.run-id == ''
+        working-directory: source
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/api"
+          rm -rf "$output"
+          dotnet publish src/Platform/Storyteller/Api.Functions/src -c Release -o "$output"
+
+          for item in host.json functions.metadata worker.config.json .azurefunctions; do
+            if [ ! -e "$output/$item" ]; then
+              echo "::error::The publish output has no $item."
+              exit 1
+            fi
+          done
+
+          jq -n --arg commit "$COMMIT" --arg builtAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg repository "$GITHUB_REPOSITORY" \
+            --arg runId "$GITHUB_RUN_ID" --arg runAttempt "$GITHUB_RUN_ATTEMPT" \
+            '{Commit: $commit, BuiltAt: $builtAt, Repository: $repository, RunId: $runId, RunAttempt: $runAttempt}' \
+            > "$output/build.json"
+
+          # From inside the folder and with ".", not "*": the hidden folder .azurefunctions must be in the package, and
+          # host.json at its root.
+          package="$RUNNER_TEMP/api-$COMMIT.zip"
+          rm -f "$package"
+          (cd "$output" && zip -r -q -X "$package" .)
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.existing.outputs.run-id == ''
+        with:
+          name: storyteller-api-functions-package-${{ env.COMMIT }}
+          path: ${{ steps.publish.outputs.package }}
+          retention-days: 30
+          # A zip already.
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Record the package's run
+        id: uploaded
+        if: steps.existing.outputs.run-id == ''
+        run: |
+          echo "run-id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "Built \`api-$COMMIT.zip\` (the artifact \`storyteller-api-functions-package-$COMMIT\`, kept 30 days)." >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy to the Function App
+    needs: [ prepare, build ]
+    # After the tests and the build, or without them when the commit's package exists already.
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+      (needs.build.result == 'success' || (needs.build.result == 'skipped' && needs.prepare.outputs.package-run-id != '')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # A required reviewer and the branch main only; its federated credential is the deployment identity's.
+    environment: prod.42.Platform
+    # One deployment at a time. A newer one that waits replaces an older waiting one; approve only the newest.
+    concurrency:
+      group: platform-api-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      APP_NAME: ${{ vars.AZURE_FUNCTIONAPP_NAME }}
+      # The output apiBaseUrl of main.bicep (https://api.2s.42for.net/api), which the admin UI uses too.
+      API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+      SMOKE_KEY: ${{ vars.STORYTELLER_SMOKE_KEY }}
+      SMOKE_PROPERTY: ${{ vars.STORYTELLER_SMOKE_PROPERTY }}
+      SENTRY_ORGANIZATION: ${{ vars.SENTRY_ORGANIZATION }}
+      COMMIT: ${{ needs.prepare.outputs.commit }}
+      PACKAGE_RUN_ID: ${{ needs.build.outputs.package-run-id || needs.prepare.outputs.package-run-id }}
+    steps:
+      # Before anything is deployed: a deployment that could not be checked would not be deployed at all.
+      - name: Check the environment
+        env:
+          HAS_SMOKE_API_KEY: ${{ secrets.STORYTELLER_SMOKE_API_KEY != '' }}
+        run: |
+          missing=""
+          [ -n "$RESOURCE_GROUP" ] || missing="$missing AZURE_RESOURCE_GROUP"
+          [ -n "$APP_NAME" ] || missing="$missing AZURE_FUNCTIONAPP_NAME"
+          [ -n "$API_BASE_URL" ] || missing="$missing VITE_API_BASE_URL"
+          [ -n "$SMOKE_KEY" ] || missing="$missing STORYTELLER_SMOKE_KEY"
+          [ "$HAS_SMOKE_API_KEY" = "true" ] || missing="$missing STORYTELLER_SMOKE_API_KEY(secret)"
+          if [ -n "$missing" ]; then
+            echo "::error::The environment prod.42.Platform lacks:$missing. Set them with Set-GitHubEnvironment.ps1 (runbook-azure-production.md, phase 11.1)."
+            exit 1
+          fi
+
+      # The scripts of this run's commit (the head of main), also when an older commit is deployed.
+      - uses: actions/checkout@v4
+        id: scripts
+        with:
+          sparse-checkout: src/Platform/Deployment/scripts
+          persist-credentials: false
+
+      # What serves now is what a failed check puts back: the commit the running build reports. Empty when it predates
+      # GET v1/health/build or doesn't answer; then no rollback is possible.
+      - name: Record the running build
+        id: previous
+        shell: pwsh
+        run: |
+          Import-Module ./src/Platform/Deployment/scripts/ApiDeployment.psm1 -Force
+          $build = Get-ApiBuild -BaseUrl $env:API_BASE_URL
+          $previous = if ($build) { [string] $build.Commit } else { '' }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "commit=$previous"
+          if ($previous) {
+              Write-Host "Production runs $previous."
+          }
+          else {
+              Write-Host '::warning::The running build reports no commit (GET v1/health/build); a failed check could not be rolled back.'
+          }
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: storyteller-api-functions-package-${{ env.COMMIT }}
+          run-id: ${{ env.PACKAGE_RUN_ID }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/package
+
+      - name: Check the package
+        id: package
+        run: |
+          set -euo pipefail
+          package="$RUNNER_TEMP/package/api-$COMMIT.zip"
+          if [ ! -f "$package" ]; then
+            echo "::error::The artifact holds no api-$COMMIT.zip."
+            exit 1
+          fi
+
+          entries=$(unzip -Z1 "$package")
+          if ! grep -qx 'host.json' <<< "$entries" || ! grep -q '^\.azurefunctions/' <<< "$entries"; then
+            echo "::error::api-$COMMIT.zip has no host.json at its root or no .azurefunctions folder."
+            exit 1
+          fi
+
+          built=$(unzip -p "$package" build.json | jq -r '.Commit // ""')
+          if [ "$built" != "$COMMIT" ]; then
+            echo "::error::api-$COMMIT.zip was built from '$built', not $COMMIT."
+            exit 1
+          fi
+
+          echo "path=$package" >> "$GITHUB_OUTPUT"
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # One Deploy of the Flex Consumption app: the CLI sends the package to the app's scm endpoint with the identity's Entra
+      # token (basic publishing credentials are off), waits until the deployment succeeded or failed, then for the sync of
+      # the triggers and the host's status (master key, which Website Contributor may list). Before that it tries to read the
+      # plan, where the identity has no role, for about 50 s: harmless.
+      - name: Deploy
+        id: deploy
+        env:
+          PACKAGE: ${{ steps.package.outputs.path }}
+        run: |
+          set -euo pipefail
+          az functionapp deployment source config-zip --resource-group "$RESOURCE_GROUP" --name "$APP_NAME" \
+            --src "$PACKAGE" --build-remote false --timeout 900 --output none
+          echo "Deployed \`api-$COMMIT.zip\` to \`$APP_NAME\` at $(date -u +%Y-%m-%dT%H:%M:%SZ)." >> "$GITHUB_STEP_SUMMARY"
+
+      # The API answers with the provider, GET v1/health/build reports the commit, and the smoke machine reads a configuration
+      # with a Standard secret (a broken Key Vault identity fails here). The API key reaches this step only.
+      - name: Check
+        id: check
+        shell: pwsh
+        env:
+          STORYTELLER_SMOKE_API_KEY: ${{ secrets.STORYTELLER_SMOKE_API_KEY }}
+        run: |
+          $arguments = @{
+              BaseUrl        = $env:API_BASE_URL
+              ExpectedCommit = $env:COMMIT
+              SmokeKey       = $env:SMOKE_KEY
+              ResultPath     = Join-Path $env:RUNNER_TEMP 'check.json'
+          }
+          if ($env:SMOKE_PROPERTY) {
+              $arguments.SmokeProperty = $env:SMOKE_PROPERTY
+          }
+
+          ./src/Platform/Deployment/scripts/Test-ApiDeployment.ps1 @arguments
+
+      # A failed deployment or check puts back the package of the build that ran before (when it is known, differs and its
+      # artifact still exists). The job stays failed either way; the summary says whether the previous build serves again.
+      - name: Choose the rollback
+        id: rollback
+        if: failure() && (steps.deploy.outcome == 'success' || steps.deploy.outcome == 'failure')
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ steps.previous.outputs.commit }}
+        run: |
+          Import-Module ./src/Platform/Deployment/scripts/ApiDeployment.psm1 -Force
+          $plan = Get-ApiRollbackPlan -PreviousCommit $env:PREVIOUS -Commit $env:COMMIT -Repository $env:GITHUB_REPOSITORY `
+              -Token $env:GITHUB_TOKEN -ApiUrl $env:GITHUB_API_URL -WorkflowPath $env:WORKFLOW_PATH
+          $plan | ConvertTo-Json | Set-Content -Path (Join-Path $env:RUNNER_TEMP 'rollback.json') -Encoding utf8NoBOM
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "action=$($plan.Action)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "commit=$($plan.Commit)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "package-run-id=$($plan.PackageRunId)"
+          switch ($plan.Action) {
+              'Redeploy' { Write-Host "::warning::Rolling back to $($plan.Commit)." }
+              'Unavailable' { Write-Host "::error::$($plan.Reason)" }
+              default { Write-Host "::warning::$($plan.Reason)" }
+          }
+
+      - uses: actions/download-artifact@v4
+        id: previous-download
+        if: failure() && steps.rollback.outputs.action == 'Redeploy'
+        with:
+          name: storyteller-api-functions-package-${{ steps.rollback.outputs.commit }}
+          run-id: ${{ steps.rollback.outputs.package-run-id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/previous
+
+      - name: Check the previous package
+        id: previous-package
+        if: failure() && steps.previous-download.outcome == 'success'
+        env:
+          PREVIOUS: ${{ steps.rollback.outputs.commit }}
+        run: |
+          set -euo pipefail
+          package="$RUNNER_TEMP/previous/api-$PREVIOUS.zip"
+          if [ ! -f "$package" ]; then
+            echo "::error::The artifact holds no api-$PREVIOUS.zip."
+            exit 1
+          fi
+
+          built=$(unzip -p "$package" build.json | jq -r '.Commit // ""')
+          if [ "$built" != "$PREVIOUS" ]; then
+            echo "::error::api-$PREVIOUS.zip was built from '$built', not $PREVIOUS."
+            exit 1
+          fi
+
+          echo "path=$package" >> "$GITHUB_OUTPUT"
+
+      - name: Roll back
+        id: redeploy
+        if: failure() && steps.previous-package.outcome == 'success'
+        env:
+          PACKAGE: ${{ steps.previous-package.outputs.path }}
+          PREVIOUS: ${{ steps.rollback.outputs.commit }}
+        run: |
+          set -euo pipefail
+          az functionapp deployment source config-zip --resource-group "$RESOURCE_GROUP" --name "$APP_NAME" \
+            --src "$PACKAGE" --build-remote false --timeout 900 --output none
+          echo "Rolled back to \`api-$PREVIOUS.zip\` at $(date -u +%Y-%m-%dT%H:%M:%SZ)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the rollback
+        id: rollback-check
+        if: failure() && (steps.redeploy.outcome == 'success' || steps.redeploy.outcome == 'failure')
+        shell: pwsh
+        env:
+          STORYTELLER_SMOKE_API_KEY: ${{ secrets.STORYTELLER_SMOKE_API_KEY }}
+          PREVIOUS: ${{ steps.rollback.outputs.commit }}
+        run: |
+          $arguments = @{
+              BaseUrl        = $env:API_BASE_URL
+              ExpectedCommit = $env:PREVIOUS
+              SmokeKey       = $env:SMOKE_KEY
+              ResultPath     = Join-Path $env:RUNNER_TEMP 'rollback-check.json'
+          }
+          if ($env:SMOKE_PROPERTY) {
+              $arguments.SmokeProperty = $env:SMOKE_PROPERTY
+          }
+
+          ./src/Platform/Deployment/scripts/Test-ApiDeployment.ps1 @arguments
+
+      - name: Summary
+        if: always() && steps.scripts.outcome == 'success'
+        shell: pwsh
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.commit }}
+        run: |
+          Import-Module ./src/Platform/Deployment/scripts/ApiDeployment.psm1 -Force
+          function Read-Result([string] $Name) {
+              $path = Join-Path $env:RUNNER_TEMP $Name
+              if (Test-Path $path) {
+                  return Get-Content -Path $path -Raw | ConvertFrom-Json
+              }
+
+              return $null
+          }
+
+          $summary = Format-ApiDeploymentSummary -Commit $env:COMMIT -PreviousCommit $env:PREVIOUS `
+              -Repository $env:GITHUB_REPOSITORY -PackageRunId $env:PACKAGE_RUN_ID -CheckResult (Read-Result 'check.json') `
+              -RollbackPlan (Read-Result 'rollback.json') -RollbackCheckResult (Read-Result 'rollback-check.json') `
+              -SentryOrganization $env:SENTRY_ORGANIZATION
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $summary
