@@ -98,6 +98,7 @@ It stages `config/baseline.yaml` with `locustfile.py` and `data/keys.json` into 
 | 6 | D | `step` | 20 min | as 2 | 15.4 |
 | 7 | A, then C | S5 | 2 × 5 × 20 min | `coldstart.py` | 0 |
 | 8 (optional, last) | E | `step-high` | 25 min | S2, S3, S4 at 25 → 400 requests a second, 2 engines | about 65 |
+| 9 (optional, after E) | F | `step-highest` | 35 min | S2, S3, S4 at 25 → 1600 requests a second, 8 engines, 2 requests a user | about 145 |
 
 About 63 virtual user hours in all. Between runs, give the API five quiet minutes, so the next report starts from the same state.
 
@@ -157,6 +158,25 @@ Not in the original plan. Set A showed that Cosmos DB's 1000 RU/s (the free tier
 - **Cost:** autoscale bills the highest RU/s of each hour, the first 1000 free: up to about 9,000 billed RU/s for 1–2 hours, roughly 2–3 USD; plus the Flex executions of up to 400 rps and about 65 virtual user hours. `Invoke-LoadTest.ps1 -Set E` refuses to start unless the database runs at 10,000 RU/s, and every other set refuses unless it is back at 1,000.
 - **What to record:** per stage the real RU/s (Cosmos DB **Total Request Units** per minute ÷ 60), the normalized consumption and the `429`s (a hot partition range still throttles: one partition range gets at most 10,000 RU/s, and its share of the database's), the Flex instances, p95, and the cost per million requests with paid throughput.
 - **Afterwards:** `-Set A` right after the run, then the `minimumThroughput` check. `Remove-LoadTestResources.ps1` warns when the database is not back at 1,000 RU/s.
+
+### Set F: bigger and more instances, Cosmos DB without its brake
+
+Also outside the plan, and the most expensive run: **only after set E**, and only if its results and the spend so far leave room. Set B showed that 2048 MB instances are 3–4 times faster than 512 MB ones; set F looks for the point where the API itself, not the database, stops scaling: up to 1600 requests a second on up to 40 such instances, with Cosmos DB at its safe maximum of 10,000 RU/s.
+
+| Set | Memory (MB) | Always-ready | Maximum instances | Cosmos DB (autoscale maximum) | Runs |
+| --- | --- | --- | --- | --- | --- |
+| F | 2048 | 1 | 40 | **10,000 RU/s** | `step-highest` |
+
+```powershell
+./load-tests/scripts/Set-LoadTestSizing.ps1 -Set F                    # from E: only the Flex sizing changes
+./load-tests/scripts/Invoke-LoadTest.ps1 -LoadProfile step-highest -Set F -Wait
+./load-tests/scripts/Set-LoadTestSizing.ps1 -Set A                    # right after: 512 MB, 10 instances, Cosmos DB 1000 RU/s
+```
+
+- **`step-highest`**: 25 → 50 → 100 → 200 → 400 → 800 → 1600 requests a second, 5 minutes each (35 minutes), the S2 + S3 + S4 mix, on **8 engines**, each user sending **2 requests a second** (`RPS_PER_USER=2`). A Locust engine runs in one process and keeps up with about 200–300 requests a second, so 1600 rps needs 8 engines (200 each); 2 requests a user halve the virtual users, and with them the bill. At the lowest stages each engine runs at least 1–2 users, so the first stages send slightly more than asked (about 32 instead of 25 rps).
+- **Where it should end:** at about 12 RU a request of this mix, 10,000 RU/s carry about 800 rps at best, less with a hot partition range. Expect Cosmos DB to throttle again at 800 rps, and 1600 rps to be an overload test: it shows whether the API degrades gracefully (latency, `429` or `503` from Flex) rather than new capacity. The throttle guard and the 5 % auto-stop end the run early if it fails hard, which also ends the cost.
+- **Cost:** about 145 virtual user hours of Azure Load Testing (at least 10 billed users per engine), the largest part of the bill: check the current price per virtual user hour before. Cosmos DB at 10,000 RU/s for about an hour, 1–2 USD; Flex executions of up to 40 instances of 2048 MB for 35 minutes, a few USD. Check the spend so far against the 30 USD stop rule first.
+- **What to record:** as for E, plus per stage the Flex instances (when Flex adds them, and whether 40 are reached), and the stage where p95 crosses 500 ms with Cosmos DB still under 100 %: that stage is the API's own limit.
 
 ## S5: cold start
 

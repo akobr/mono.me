@@ -13,10 +13,11 @@
     | C   | 512                      | 0                            | 10                           | S5 only |
     | D   | 512                      | 1                            | 20                           | the step profile |
     | E   | 512                      | 1                            | 20                           | step-high, with Cosmos DB at 10,000 RU/s |
+    | F   | 2048                     | 1                            | 40                           | step-highest, with Cosmos DB at 10,000 RU/s |
 
-    Set E also lifts the free-tier brake of Cosmos DB for its run: the account's limit (cosmosTotalThroughputLimit, an
+    Sets E and F also lift the free-tier brake of Cosmos DB for its run: the account's limit (cosmosTotalThroughputLimit, an
     inline override of the same main.bicep run) and the autoscale maximum of the database 42.Platform.2S go to
-    10,000 RU/s. Raising, the account's limit goes first; lowering (any other set after E), the database goes first and
+    10,000 RU/s. Raising, the account's limit goes first; lowering (any set of 1000 RU/s after E or F), the database goes first and
     the account's limit after it, because the account refuses a limit below the database's maximum. The script never
     sets a maximum above 10,000 RU/s (autoscale can later go down to a tenth of the highest maximum ever set, so more
     would keep the database above the free tier for good), and it checks Cosmos DB's minimumThroughput before and after.
@@ -37,7 +38,7 @@
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('A', 'B', 'C', 'D', 'E')]
+    [ValidateSet('A', 'B', 'C', 'D', 'E', 'F')]
     [string] $Set
 )
 

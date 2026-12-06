@@ -27,11 +27,11 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('baseline', 'step', 'spike', 'soak', 'step-high')]
+    [ValidateSet('baseline', 'step', 'spike', 'soak', 'step-high', 'step-highest')]
     [string] $LoadProfile,
 
     [Parameter(Mandatory)]
-    [ValidateSet('A', 'B', 'C', 'D', 'E')]
+    [ValidateSet('A', 'B', 'C', 'D', 'E', 'F')]
     [string] $Set,
 
     [ValidateRange(1, 4)]
