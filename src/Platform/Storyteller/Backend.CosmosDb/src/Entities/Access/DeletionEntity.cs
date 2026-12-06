@@ -115,7 +115,7 @@ public record class DeletionEntity
         PurgeAfter = PurgeAfter,
     };
 
-    // The job for its reader. Without details (a member who may not delete or restore the target) only the fields of
+    // The job for its reader. Without details (a reader who may not delete or restore the target) only the fields of
     // the notice and the status: no projects, progress or report.
     public AccessPointDeletion ToAccessPointDeletion(bool canRestore, bool withDetails) => new()
     {

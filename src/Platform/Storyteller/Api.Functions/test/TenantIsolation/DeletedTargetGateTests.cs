@@ -41,6 +41,10 @@ public partial class DeletedTargetGateTests
 
     private static readonly TenantTarget OrganizationA = new("organization A", TenantWorld.OrganizationA, TenantWorld.Project, TenantWorld.OrganizationA);
 
+    // A's legacy dotted project, which A's user owns. No route of an organization and a project names it (400 InvalidName,
+    // 424-241); the routes of its access point take its key acme.app.x.
+    private static readonly TenantTarget Legacy = new("A's legacy dotted project", TenantWorld.OrganizationA, TenantWorld.LegacyProject, $"{TenantWorld.OrganizationA}.{TenantWorld.LegacyProject}");
+
     // The functions the gate does not answer for at all, and why.
     private static readonly IReadOnlyDictionary<string, string> NotGated = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -112,6 +116,9 @@ public partial class DeletedTargetGateTests
             return data;
         }
     }
+
+    public static TheoryData<string, TenantCaller> GatedFunctionsOfAKey =>
+        Matrix(GatedRoutes().Where(route => route.Address == TenantAddress.Key));
 
     public static TheoryData<string, TenantCaller> FunctionsWithoutAView =>
         Matrix(GatedRoutes().Where(route => route.Address == TenantAddress.Route && ViewInputs(route.Function).Count == 0));
@@ -196,6 +203,28 @@ public partial class DeletedTargetGateTests
 
         GateProblem(route, caller, outcome, ErrorCodes.ViewDeleted).ShouldBeNull($"{caller} on {function} with the deleted view as {input}: {outcome}");
         ShouldReadFreshForUsersOnly(deletions, caller);
+    }
+
+    // A deleted legacy dotted project, or its deleted organization, by its key: the key splits at its first dot, so the gate
+    // reads the stamps of the project app.x of acme.
+    [Theory]
+    [MemberData(nameof(GatedFunctionsOfAKey))]
+    public async Task DeletedLegacyDottedProject_ByItsKey_IsNotFoundForUsersAndUnauthorizedForMachines(string function, TenantCaller caller)
+    {
+        var route = TenantRoutes.Get(function);
+        var failures = new List<string>();
+
+        foreach (var (deletions, errorCode) in new[]
+        {
+            (new DeletedTargets().Project(TenantWorld.OrganizationA, TenantWorld.LegacyProject), ErrorCodes.ProjectDeleted),
+            (new DeletedTargets().Organization(TenantWorld.OrganizationA), ErrorCodes.OrganizationDeleted),
+        })
+        {
+            failures.AddRange((await RunAsync(deletions, route, caller, [Legacy], errorCode)).Select(failure => $"{errorCode}: {failure}"));
+            ShouldReadFreshForUsersOnly(deletions, caller);
+        }
+
+        failures.ShouldBeEmpty($"{caller} on {function} of a deleted legacy dotted project");
     }
 
     // A deleted view refuses only what names it: the project's other routes answer as before (D14).
@@ -293,9 +322,11 @@ public partial class DeletedTargetGateTests
         var account = outcome.Answer.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<Account>();
         account.Id.ShouldBe(TenantWorld.UserA);
         account.AccessMap.ShouldBe(
-            organization ? new Dictionary<string, AccountRole>() : new Dictionary<string, AccountRole> { [TenantWorld.OrganizationA] = AccountRole.Owner },
+            organization
+                ? new Dictionary<string, AccountRole>()
+                : new Dictionary<string, AccountRole> { [TenantWorld.OrganizationA] = AccountRole.Owner, [Legacy.Key] = AccountRole.Owner },
             ignoreOrder: true);
-        deletions.KeyReads.ShouldBe([TenantWorld.OrganizationA, A.Key], ignoreOrder: true);
+        deletions.KeyReads.ShouldBe([TenantWorld.OrganizationA, A.Key, Legacy.Key], ignoreOrder: true);
     }
 
     [Fact]
@@ -308,7 +339,7 @@ public partial class DeletedTargetGateTests
         var outcome = await InvokeAsync(world, deletions, route, TenantCaller.User, A);
 
         outcome.Answer.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<Account>().AccessMap.ShouldBe(
-            new Dictionary<string, AccountRole> { [TenantWorld.OrganizationA] = AccountRole.Owner, [A.Key] = AccountRole.Owner },
+            new Dictionary<string, AccountRole> { [TenantWorld.OrganizationA] = AccountRole.Owner, [A.Key] = AccountRole.Owner, [Legacy.Key] = AccountRole.Owner },
             ignoreOrder: true);
     }
 
