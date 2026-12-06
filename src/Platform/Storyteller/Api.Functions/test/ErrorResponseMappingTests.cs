@@ -96,9 +96,64 @@ public class ErrorResponseMappingTests
         FunctionTestDoubles.ToJsonBody(response.Details).ShouldBe("""{"Version":7}""");
     }
 
+    // A deleted target: 404 (409 for a create of its name) with its notice in Details; a machine's answer leaves out
+    // who deleted it.
+    [Theory]
+    [InlineData(DeletionTargetKind.Organization, false, HttpStatusCode.NotFound, ErrorCodes.OrganizationDeleted)]
+    [InlineData(DeletionTargetKind.Project, false, HttpStatusCode.NotFound, ErrorCodes.ProjectDeleted)]
+    [InlineData(DeletionTargetKind.View, false, HttpStatusCode.NotFound, ErrorCodes.ViewDeleted)]
+    [InlineData(DeletionTargetKind.Organization, true, HttpStatusCode.Conflict, ErrorCodes.OrganizationDeleted)]
+    [InlineData(DeletionTargetKind.Project, true, HttpStatusCode.Conflict, ErrorCodes.ProjectDeleted)]
+    public void TryMap_TargetDeleted_DetailsTheNotice(DeletionTargetKind kind, bool asConflict, HttpStatusCode expectedStatus, string expectedCode)
+    {
+        var notice = DeletedNotice(kind);
+
+        ErrorResponseMapping.TryMap(new TargetDeletedException(notice, asConflict), out var statusCode, out var response).ShouldBeTrue();
+
+        statusCode.ShouldBe(expectedStatus);
+        response!.ErrorCode.ShouldBe(expectedCode);
+        var details = response.Details.ShouldBeOfType<Models.DeletedTargetDetails>();
+        details.Kind.ShouldBe(kind);
+        details.Organization.ShouldBe(notice.Organization);
+        details.Project.ShouldBe(notice.Project);
+        details.View.ShouldBe(notice.View);
+        details.DeletionId.ShouldBe(notice.DeletionId);
+        details.DeletedAt.ShouldBe(notice.DeletedAt);
+        details.DeletedBy.ShouldBe(notice.DeletedBy);
+        details.PurgeAfter.ShouldBe(notice.PurgeAfter);
+    }
+
+    [Fact]
+    public void TryMap_TargetDeletedForAMachine_LeavesOutWhoDeletedIt()
+    {
+        var exception = new TargetDeletedException(DeletedNotice(DeletionTargetKind.View)).WithoutActor();
+
+        ErrorResponseMapping.TryMap(exception, out var statusCode, out var response).ShouldBeTrue();
+
+        statusCode.ShouldBe(HttpStatusCode.NotFound);
+        response!.ErrorCode.ShouldBe(ErrorCodes.ViewDeleted);
+        response.Details.ShouldBeOfType<Models.DeletedTargetDetails>().DeletedBy.ShouldBeNull();
+        var json = FunctionTestDoubles.ToJsonBody(response.Details);
+        json.ShouldNotContain("DeletedBy");
+        json.ShouldNotContain("ada");
+        json.ShouldContain("\"DeletionId\":\"0193a1b2c3d47e8f9a0b1c2d3e4f5a6b\"");
+    }
+
     [Fact]
     public void ToActionResult_UnmappedException_Throws()
     {
         Should.Throw<ArgumentException>(() => ErrorResponseMapping.ToActionResult(new InvalidOperationException("boom")));
     }
+
+    private static DeletionNotice DeletedNotice(DeletionTargetKind kind) => new()
+    {
+        Kind = kind,
+        Organization = "acme",
+        Project = kind == DeletionTargetKind.Organization ? null : "web",
+        View = kind == DeletionTargetKind.View ? "staging" : null,
+        DeletionId = "0193a1b2c3d47e8f9a0b1c2d3e4f5a6b",
+        DeletedAt = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero),
+        DeletedBy = AuditActor.Account("ada", "Ada"),
+        PurgeAfter = new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero),
+    };
 }

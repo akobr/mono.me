@@ -39,7 +39,7 @@ public class DataSetSeederKeyValuesTests
             .ReturnsAsync((AccountCreate model, AccessCaller _) => new Account { Id = model.IdentityId, UserName = model.UserName, Name = model.Name, AccessMap = new Dictionary<string, AccountRole>() });
         _access.Setup(access => access.CreateAccessPointAsync(It.IsAny<AccessPointCreate>(), It.IsAny<AccessCaller>()))
             .ReturnsAsync((AccessPointCreate model, AccessCaller _) => new AccessPoint { Key = $"{model.Organization}.{model.Project}", AccessMap = new Dictionary<string, AccountRole>() });
-        _views.Setup(views => views.GetViewsAsync(Organization, Project, false))
+        _views.Setup(views => views.GetViewsAsync(Organization, Project, false, true))
             .ReturnsAsync([new View { Name = "default", IsDefault = true }]);
     }
 

@@ -137,6 +137,7 @@
     <Project Path="src/Platform/Storyteller/Api.Functions/testint/Api.Functions.IntegrationTests.csproj" />
     <Project Path="src/Platform/Storyteller/Api.Web/src/Api.Web.csproj" />
     <Project Path="src/Platform/Storyteller/Backend.AzureStorage/src/Backend.AzureStorage.csproj" />
+    <Project Path="src/Platform/Storyteller/Backend.AzureStorage/testint/Backend.AzureStorage.IntegrationTests.csproj" />
     <Project Path="src/Platform/Storyteller/Backend.Core/src/Backend.Core.csproj" />
     <Project Path="src/Platform/Storyteller/Backend.Core/test/Backend.Core.UnitTests.csproj" />
     <Project Path="src/Platform/Storyteller/Backend.CosmosDb/src/Backend.CosmosDb.csproj" />

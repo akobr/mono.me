@@ -74,6 +74,31 @@ public sealed class AzureBlobViewArchiveStorage : IViewArchiveStorage
         return deleted;
     }
 
+    public async Task<int> DeleteByPrefixAsync(string prefix, CancellationToken cancellationToken = default)
+    {
+        ViewTransferNames.EnsureArchivePrefix(prefix);
+        var deleted = 0;
+
+        try
+        {
+            await foreach (var blob in _container.GetBlobsAsync(new GetBlobsOptions { Prefix = prefix }, cancellationToken))
+            {
+                var response = await _container.DeleteBlobIfExistsAsync(blob.Name, cancellationToken: cancellationToken);
+
+                if (response.Value)
+                {
+                    deleted++;
+                }
+            }
+        }
+        catch (RequestFailedException exception) when (exception.Status == 404)
+        {
+            // nothing was ever stored
+        }
+
+        return deleted;
+    }
+
     private async Task EnsureContainerAsync(CancellationToken cancellationToken)
     {
         if (_isContainerReady)

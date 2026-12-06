@@ -16,7 +16,8 @@ namespace _42.Platform.Storyteller.KeyValues;
 // The Standard and HSM levels: one RSA key per project in a vault of the platform, wrapping data keys with
 // RSA-OAEP-256. Standard keys are software keys in a Standard vault; HSM keys are RSA-HSM keys in a Premium vault,
 // or in the organization's own Managed HSM. The key name is derived from the project, so no state is needed to find it.
-public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendProvider
+// The purge of a project deletes its keys (IKeyEncryptionKeyEraser): the vault keeps them soft-deleted for its retention.
+public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendProvider, IKeyEncryptionKeyEraser
 {
     public const string WrapAlgorithmName = "RSA-OAEP-256";
 
@@ -82,10 +83,16 @@ public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendPro
             logger);
     }
 
-    // {prefix}{32 hex characters of SHA-256("{organization}/{project}")}: valid for Key Vault, and stable per project.
+    // {prefix}{32 hex characters of SHA-256("{organization}/{project}/{instance}")}: valid for Key Vault, and stable per
+    // project instance, so a project created again under a purged name never meets its predecessor's soft-deleted key.
+    // A project created before instances keeps the name of "{organization}/{project}".
     public static string GetKeyName(string keyNamePrefix, KeyValueScope scope)
     {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{scope.Organization}/{scope.Project}"));
+        ArgumentNullException.ThrowIfNull(scope);
+        var source = string.IsNullOrEmpty(scope.Instance)
+            ? $"{scope.Organization}/{scope.Project}"
+            : $"{scope.Organization}/{scope.Project}/{scope.Instance}";
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(source));
         return $"{keyNamePrefix}{Convert.ToHexStringLower(hash)[..32]}";
     }
 
@@ -185,6 +192,93 @@ public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendPro
         return ToInfo(client, rotated.Value);
     }
 
+    // Deletes the project's keys at this level: the keys its policy recorded (policy.Standard, policy.Hsm.Key) when they
+    // live in a vault of this provider, and the names derived from the scope, with and without its instance, on the
+    // scope's vault (the organization's Managed HSM when it has one). Each vault and name once; a key that is gone already
+    // (404) or being deleted (409) is not counted. The customer's key of Byok is never deleted. Deleting starts the soft
+    // delete only; the vault's purge protection keeps the key recoverable for its retention.
+    public async Task<int> DeleteProjectKeysAsync(KeyValueScope scope, KeyValuePolicy? policy, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        var customerKey = TryParseKeyId(policy?.Byok?.KeyUri);
+        var candidates = new List<(KeyClient Client, string Name)>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Add(KeyClient client, string name)
+        {
+            if (customerKey is { } byok
+                && string.Equals(byok.Host, client.VaultUri.Host, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(byok.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (seen.Add($"{client.VaultUri.Host}|{name}"))
+            {
+                candidates.Add((client, name));
+            }
+        }
+
+        foreach (var recorded in new[] { policy?.Standard?.KeyId, policy?.Hsm?.Key?.KeyId })
+        {
+            if (TryParseKeyId(recorded) is { } key && FindClient(key.Host) is { } owner)
+            {
+                Add(owner, key.Name);
+            }
+        }
+
+        if (TryGetClient(scope) is { } client)
+        {
+            Add(client, GetKeyName(_keyOptions.KeyNamePrefix, scope));
+            Add(client, GetKeyName(_keyOptions.KeyNamePrefix, scope with { Instance = null }));
+        }
+
+        var deleted = 0;
+
+        foreach (var (owner, name) in candidates)
+        {
+            var cacheKey = $"{owner.VaultUri}|{name}";
+            _ensuredKeys.TryRemove(cacheKey, out _);
+
+            try
+            {
+                await RunAsync(() => owner.StartDeleteKeyAsync(name, cancellationToken), cancellationToken);
+                deleted++;
+                _logger.LogInformation("Deleted the {Protection} key-encryption key {KeyName} in {Vault}", Protection, name, owner.VaultUri.Host);
+            }
+            catch (RequestFailedException exception) when (exception.Status is 404 or 409)
+            {
+                // deleted already, or its delete is in progress
+            }
+            finally
+            {
+                // an ensure that ran meanwhile must not keep the deleted key as ensured
+                _ensuredKeys.TryRemove(cacheKey, out _);
+            }
+        }
+
+        return deleted;
+    }
+
+    private static (string Host, string Name)? TryParseKeyId(string? keyId)
+    {
+        if (string.IsNullOrWhiteSpace(keyId) || !Uri.TryCreate(keyId, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+
+        try
+        {
+            var identifier = new KeyVaultKeyIdentifier(uri);
+            return (identifier.VaultUri.Host, identifier.Name);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
     private static TimeSpan? GetRetryAfter(RequestFailedException exception)
     {
         var response = exception.GetRawResponse();
@@ -197,6 +291,23 @@ public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendPro
         }
 
         return null;
+    }
+
+    // The client of the scope's vault, or null when this provider has none for it.
+    private KeyClient? TryGetClient(KeyValueScope scope)
+    {
+        return _organizationClients.TryGetValue(scope.Organization, out var dedicated) ? dedicated : _defaultClient;
+    }
+
+    // The client of a vault of this provider by its host.
+    private KeyClient? FindClient(string host)
+    {
+        if (_defaultClient is not null && string.Equals(_defaultClient.VaultUri.Host, host, StringComparison.OrdinalIgnoreCase))
+        {
+            return _defaultClient;
+        }
+
+        return _organizationClients.Values.FirstOrDefault(client => string.Equals(client.VaultUri.Host, host, StringComparison.OrdinalIgnoreCase));
     }
 
     private KeyClient GetClient(KeyValueScope scope)
@@ -247,7 +358,22 @@ public sealed class KeyVaultKeyProvider : IKeyEncryptionProvider, IHsmBackendPro
             options.KeyOperations.Add(KeyOperation.Decrypt);
         }
 
-        var created = await RunAsync(() => client.CreateRsaKeyAsync(options, cancellationToken), cancellationToken);
+        Response<KeyVaultKey> created;
+
+        try
+        {
+            created = await RunAsync(() => client.CreateRsaKeyAsync(options, cancellationToken), cancellationToken);
+        }
+        catch (RequestFailedException exception) when (exception.Status == 409)
+        {
+            // ObjectIsDeletedButRecoverable: a key of the name was deleted and the vault keeps it recoverable (purge
+            // protection). A project created again under a purged name has another instance and so another key name; this
+            // happens to a project created before instances, or a key an operator deleted.
+            throw new ConflictException(
+                $"The vault refused to create the {Protection} key-encryption key {name}: a deleted key of that name is still recoverable in the vault {client.VaultUri.Host}. An operator can recover the key; the name is free once the vault's soft-delete retention has passed.",
+                ErrorCodes.Conflict);
+        }
+
         _logger.LogInformation("Created the {Protection} key-encryption key {KeyName} in {Vault}", Protection, name, client.VaultUri);
         await TrySetRotationPolicyAsync(client, name, cancellationToken);
         return ToInfo(client, created.Value);

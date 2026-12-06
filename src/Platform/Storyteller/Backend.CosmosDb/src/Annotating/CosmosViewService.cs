@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities.Annotations;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Options;
@@ -26,7 +28,7 @@ public class CosmosViewService : IViewService
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    public async Task<IReadOnlyList<View>> GetViewsAsync(string organization, string project, bool discover)
+    public async Task<IReadOnlyList<View>> GetViewsAsync(string organization, string project, bool discover, bool includeDeleted = false)
     {
         var repository = _repositoryProvider.GetOrganizationContainer(organization);
         var views = (await GetRegisteredAsync(repository, project))
@@ -40,6 +42,24 @@ public class CosmosViewService : IViewService
             {
                 views.TryAdd(name, new View { Name = name });
             }
+        }
+
+        // The tombstones on the project's access point: a deleted view keeps its registration and its data until the
+        // purge, so it is left out of the list (registered or discovered), or listed with its Deletion when asked for.
+        // A deleted implicit view is listed even without discovery, registered as it was when it was deleted.
+        var deleted = await ReadDeletedViewsAsync(organization, project);
+
+        foreach (var (name, deletedView) in deleted)
+        {
+            if (!includeDeleted)
+            {
+                views.Remove(name);
+                continue;
+            }
+
+            views[name] = views.TryGetValue(name, out var view)
+                ? view with { Deletion = deletedView.Notice }
+                : new View { Name = name, IsRegistered = deletedView.WasRegistered, Deletion = deletedView.Notice };
         }
 
         return views.Values
@@ -57,6 +77,9 @@ public class CosmosViewService : IViewService
         {
             throw new ConflictException($"The view '{name}' always exists.", ErrorCodes.ViewExists);
         }
+
+        // A deleted view keeps its name until it is restored or purged: 409 ViewDeleted.
+        await EnsureNotDeletedAsync(organization, project, name!);
 
         var entity = new ViewEntity
         {
@@ -91,6 +114,9 @@ public class CosmosViewService : IViewService
             NameRules.EnsureViewName(name);
         }
 
+        // A deleted view is neither described nor registered again: 409 ViewDeleted.
+        await EnsureNotDeletedAsync(organization, project, name);
+
         var repository = _repositoryProvider.GetOrganizationContainer(organization);
         var partitionKey = ViewEntity.GetPartitionKey(project);
         var existing = await repository.Container.TryReadItemAsync(
@@ -116,6 +142,48 @@ public class CosmosViewService : IViewService
     private static string? NormalizeDescription(string? description)
     {
         return string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+    }
+
+    // The deleted views of the project by name, from the tombstones on its access point (none without a point); a view of
+    // a deleted project or organization carries its own tombstone only.
+    private async Task<IReadOnlyDictionary<string, DeletedView>> ReadDeletedViewsAsync(string organization, string project)
+    {
+        var point = await DeletedAccessPoints.ReadAsync(_repositoryProvider.GetCore().Container, $"{organization}.{project}", _serializerOptions);
+        var deleted = new Dictionary<string, DeletedView>(StringComparer.Ordinal);
+
+        if (point?.DeletedViews is not { Count: > 0 } tombstones)
+        {
+            return deleted;
+        }
+
+        var notices = point.ToViewDeletionNotices();
+
+        foreach (var (name, tombstone) in tombstones)
+        {
+            if (notices.TryGetValue(name, out var notice))
+            {
+                deleted[name] = new DeletedView(notice, tombstone.WasRegistered);
+            }
+        }
+
+        return deleted;
+    }
+
+    // The caller's role was decided before the call. A deleted view answers 409 ViewDeleted; a view of a deleted project
+    // or organization answers 404 with the ancestor's stamp, as every other write into it.
+    private async Task EnsureNotDeletedAsync(string organization, string project, string view)
+    {
+        var state = await CosmosDeletionStateReader.ReadStateAsync(
+            _repositoryProvider.GetCore().Container,
+            organization,
+            project,
+            _serializerOptions,
+            CancellationToken.None);
+
+        if (state.Find(view) is { } notice)
+        {
+            throw new TargetDeletedException(notice, asConflict: notice.Kind == DeletionTargetKind.View);
+        }
     }
 
     private async Task<List<View>> GetRegisteredAsync(OrganizationContainer repository, string project)
@@ -159,4 +227,6 @@ public class CosmosViewService : IViewService
     }
 
     private sealed record QueryPage<T>(List<T>? Documents);
+
+    private sealed record DeletedView(DeletionNotice Notice, bool WasRegistered);
 }

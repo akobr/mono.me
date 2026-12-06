@@ -1,5 +1,7 @@
+using _42.Platform.Storyteller.Deleting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace _42.Platform.Storyteller.Api.Exhibitions;
 
@@ -19,6 +21,9 @@ public static class ExhibitionEntryPoint
                 options => options.IsValid,
                 $"{Organization}, {Project} and {Owner} must be set together or not at all; {Organization} and {Project} must be valid names: 2 to 63 lower-case letters, digits or hyphens, starting with a letter or a digit; {Owner} must have no surrounding white space.")
             .ValidateOnStart();
+
+        // The exhibition's organization and project are protected from deletion while the deployment offers them.
+        services.Replace(ServiceDescriptor.Singleton<IDeletionProtection, ExhibitionDeletionProtection>());
         return services;
     }
 }

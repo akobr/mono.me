@@ -89,7 +89,7 @@ public class KeyValueMaintenanceTests(Startup startup)
         first.Standard.Should().NotBeNull("the free Standard key is made sure of");
         first.Rewrap.Should().BeNull();
 
-        await Standard.RotateAsync(new KeyValues.Protection.KeyValueScope(Org, project), first);
+        await Standard.RotateAsync(await Context.Services.GetRequiredService<IKeyValuePolicyStore>().GetScopeAsync(Org, project), first);
         var second = await Maintenance.CheckKeysAsync(Org, project, force: true);
 
         second.Standard!.CurrentKeyVersion.Should().Be(Standard.CurrentVersion);
@@ -154,7 +154,7 @@ public class KeyValueMaintenanceTests(Startup startup)
         var project = await Context.CreateProjectWithAccessPointAsync("oldtarget");
         await KeyValues.SetAsync(Org, project, View, "s", new KeyValueWrite { Protection = KeyValueProtection.Standard, Value = "v" }, Admin);
         var rotated = await Policies.RotateAsync(Org, project, KeyValueProtection.Standard, Admin);
-        await Standard.RotateAsync(new KeyValueScope(Org, project), rotated);
+        await Standard.RotateAsync(await Context.Services.GetRequiredService<IKeyValuePolicyStore>().GetScopeAsync(Org, project), rotated);
 
         var status = await Maintenance.RewrapAsync(Org, project, KeyValueProtection.Standard);
 

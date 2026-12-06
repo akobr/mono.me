@@ -7,6 +7,7 @@ using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Audit;
 using _42.Platform.Storyteller.KeyValues.Policy;
+using _42.Platform.Storyteller.KeyValues.Protection;
 using _42.Platform.Storyteller.KeyValues.Usage;
 
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
@@ -70,11 +71,14 @@ internal sealed class FixedKeyValuePolicies(bool requireMtls = true, KeyValuePol
     public Task<KeyValuePolicy> GetCurrentAsync(string organization, string project, CancellationToken cancellationToken = default)
         => GetAsync(organization, project, cancellationToken);
 
+    public Task<KeyValueScope> GetScopeAsync(string organization, string project, CancellationToken cancellationToken = default)
+        => Task.FromResult(new KeyValueScope(organization, project, Instance: null));
+
     public Task<KeyValuePolicy> SetAsync(string organization, string project, KeyValuePolicy policy, AccessCaller caller, CancellationToken cancellationToken = default)
         => Task.FromResult(policy);
 
-    public Task<IReadOnlyList<(string Organization, string Project, KeyValuePolicy Policy)>> ListAsync(CancellationToken cancellationToken = default)
-        => Task.FromResult<IReadOnlyList<(string, string, KeyValuePolicy)>>([]);
+    public Task<IReadOnlyList<(string Organization, string Project, KeyValuePolicy Policy, KeyValueScope Scope)>> ListAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<(string, string, KeyValuePolicy, KeyValueScope)>>([]);
 }
 
 // Every user has the given role on every access point; every machine has access to every project, restricted to the

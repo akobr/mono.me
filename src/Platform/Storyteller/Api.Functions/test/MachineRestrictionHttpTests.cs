@@ -449,7 +449,7 @@ public partial class MachineRestrictionHttpTests
         result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeAssignableTo<IReadOnlyList<View>>()!.ShouldHaveSingleItem().Name.ShouldBe(DefaultView);
         var call = recorder.Calls.ShouldHaveSingleItem();
         call.Method.ShouldBe(nameof(IViewService.GetViewsAsync));
-        call.Args.ShouldBe([Org, Project, false]);
+        call.Args.ShouldBe([Org, Project, false, false]);
     }
 
     [Fact]
