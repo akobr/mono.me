@@ -74,6 +74,17 @@ public class CertificatesHttp
             return new UnauthorizedResult();
         }
 
+        // The route must name the project the certificate was issued for, exactly (424-241), before the renewal service.
+        if (!MachineCredentialScope.IsIssuedFor(request.FunctionContext, organization, project))
+        {
+            _logger.LogWarning(
+                "Renewal attempt: the machine {MachineId} asks for the project {Organization}.{Project}, which its credentials were not issued for",
+                machineId,
+                organization,
+                project);
+            return new UnauthorizedResult();
+        }
+
         // Get the presenting certificate's thumbprint (set by middleware).
         if (!request.FunctionContext.Items.TryGetValue(FunctionContextItemKeys.PresentingCertificateThumbprint, out var thumbObj)
             || thumbObj is not string presentingThumbprint)

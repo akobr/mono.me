@@ -43,6 +43,43 @@ public class MachineAccessCheckTests
         Reach.Metadata,
     };
 
+    // Another organization or project than the route's acme/web, also by case.
+    public static TheoryData<Reach, string, string> CredentialsOfAnotherProject => ForEveryReach(
+        ("globex", Project),
+        (Organization, "billing"),
+        ("ACME", Project),
+        (Organization, "Web"),
+        ($"{Organization}.{Project}", "x"));
+
+    public static TheoryData<Reach, MachineCredentialKind?, string?, string?> CredentialsWithoutAProject
+    {
+        get
+        {
+            var data = new TheoryData<Reach, MachineCredentialKind?, string?, string?>();
+
+            foreach (var reach in EveryReach)
+            {
+                data.Add(reach, null, null, null);
+                data.Add(reach, null, Organization, null);
+                data.Add(reach, null, null, Project);
+                data.Add(reach, MachineCredentialKind.Federated, null, null);
+                data.Add(reach, MachineCredentialKind.ApiKey, null, null);
+            }
+
+            return data;
+        }
+    }
+
+    // The machine's own names made into others (424-241), and other names that break the name rules.
+    public static TheoryData<Reach, string, string> RoutesThatAreNoNames => ForEveryReach(
+        ($"{Organization}.{Project}", "x"),
+        ($"{Organization}.{Project}", "billing"),
+        (Organization, $"{Project}.x"),
+        (Organization, $"{Project}.rst"),
+        ("ACME", Project),
+        (Organization, "x"),
+        (string.Empty, Project));
+
     public static TheoryData<Reach> EveryManagementReach => new()
     {
         Reach.Project,
@@ -196,6 +233,94 @@ public class MachineAccessCheckTests
         documents.Reads.ShouldBe([$"{Organization}/{Project}/{MachineId}"]);
     }
 
+    // The credentials of another organization or project (424-241), also a case variant of the route's: 401 before the
+    // machine document is read. The check compares the handler's own values, ordinally, and never splits them.
+    [Theory]
+    [MemberData(nameof(CredentialsOfAnotherProject))]
+    public async Task Machine_CredentialsOfAnotherProject_AreUnauthorizedWithoutARead(Reach reach, string issuedOrganization, string issuedProject)
+    {
+        var (access, documents) = MachineDocuments.Create(Machine(annotationKey: null));
+        var request = MachineRequest(issuedOrganization: issuedOrganization, issuedProject: issuedProject);
+
+        await Should.ThrowAsync<SecurityTokenException>(() => Check(reach, request, access));
+
+        documents.Reads.ShouldBeEmpty();
+    }
+
+    // A machine identity whose credentials name no project is refused before any read: only a client-credentials token
+    // names none, so a new way of authenticating machines that forgets them fails closed.
+    [Theory]
+    [MemberData(nameof(CredentialsWithoutAProject))]
+    public async Task Machine_CredentialsWithoutAProject_AreUnauthorizedWithoutARead(Reach reach, MachineCredentialKind? kind, string? issuedOrganization, string? issuedProject)
+    {
+        var (access, documents) = MachineDocuments.Create(Machine(annotationKey: null));
+        var request = MachineRequest(credentialKind: kind, issuedOrganization: issuedOrganization, issuedProject: issuedProject);
+
+        await Should.ThrowAsync<SecurityTokenException>(() => Check(reach, request, access));
+
+        documents.Reads.ShouldBeEmpty();
+    }
+
+    // A client-credentials token names no project: its machine is read by its id in the route's project, exactly.
+    [Theory]
+    [MemberData(nameof(EveryReach))]
+    public async Task ClientCredentialsMachine_IsReadInTheRoutesProject(Reach reach)
+    {
+        var (access, documents) = MachineDocuments.Create(Machine(annotationKey: null));
+        var store = new PolicyStore(MachineCredentialKind.ClientCredentials);
+        var request = MachineRequest(services: PolicyServices(store), credentialKind: MachineCredentialKind.ClientCredentials, issuedOrganization: null, issuedProject: null);
+
+        await Check(reach, request, access);
+
+        documents.Reads.ShouldBe([$"{Organization}/{Project}/{MachineId}"]);
+        store.Reads.ShouldBe([$"{Organization}/{Project}"]);
+    }
+
+    // The routes of 424-241: a machine of acme/web passed acme.web/x as acme/web, and the handler wrote into the
+    // organization "acme.web". Names that are no names are refused with 400 InvalidName before anything is read.
+    [Theory]
+    [MemberData(nameof(RoutesThatAreNoNames))]
+    public async Task Machine_RouteThatIsNoName_IsInvalidNameWithoutARead(Reach reach, string organization, string project)
+    {
+        var (access, documents) = MachineDocuments.Create(Machine(annotationKey: null));
+
+        var exception = await Should.ThrowAsync<InvalidInputException>(() => Check(reach, MachineRequest(), access, organization: organization, project: project));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.InvalidName);
+        documents.Reads.ShouldBeEmpty();
+    }
+
+    // The same for users, in every build: the name is checked before the role (or before DEV_AUTH skips it).
+    [Theory]
+    [MemberData(nameof(RoutesThatAreNoNames))]
+    public async Task User_RouteThatIsNoName_IsInvalidNameWithoutARead(Reach reach, string organization, string project)
+    {
+        var access = new FederationAccessService();
+
+        var exception = await Should.ThrowAsync<InvalidInputException>(() => Check(reach, TestRequests.User(), access, organization: organization, project: project));
+        var user = await Should.ThrowAsync<InvalidInputException>(() => TestRequests.User().CheckUserAccessToProjectAsync(access, organization, project, AccountRole.Reader));
+        var secrets = await Should.ThrowAsync<InvalidInputException>(() => TestRequests.User().GetSecretRightsAsync(access, new NoKeyValuePolicies(), organization, project));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.InvalidName);
+        user.ErrorCode.ShouldBe(ErrorCodes.InvalidName);
+        secrets.ErrorCode.ShouldBe(ErrorCodes.InvalidName);
+        access.Calls.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("acme.web")]
+    [InlineData("ACME")]
+    [InlineData("a")]
+    public async Task User_OrganizationThatIsNoName_IsInvalidNameWithoutARead(string organization)
+    {
+        var access = new FederationAccessService();
+
+        var exception = await Should.ThrowAsync<InvalidInputException>(() => TestRequests.User().CheckUserAccessToOrganizationAsync(access, organization, AccountRole.Reader));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.InvalidName);
+        access.Calls.ShouldBeEmpty();
+    }
+
     // An unknown machine gets 401 before any 403, also when its credentials carry no scope of the operation.
     [Theory]
     [MemberData(nameof(EveryReach))]
@@ -203,7 +328,7 @@ public class MachineAccessCheckTests
     {
         var (access, _) = MachineDocuments.Create(machine: null);
 
-        await Should.ThrowAsync<SecurityTokenException>(() => Check(reach, TestRequests.Machine([]), access, scope: MachineScope.AnnotationWrite));
+        await Should.ThrowAsync<SecurityTokenException>(() => Check(reach, TestRequests.Machine([], project: Project), access, scope: MachineScope.AnnotationWrite));
     }
 
     // The access points (an organization, or organization.project) are routes for users only: a machine is refused
@@ -228,7 +353,7 @@ public class MachineAccessCheckTests
     public async Task MachineCarryingUserImpersonation_IsStillRefusedByTheRoutesForUsers()
     {
         var (access, documents) = MachineDocuments.Create(Machine(annotationKey: null));
-        var request = TestRequests.MachineCarrying([Scopes.User.Impersonation, .. MachineScopes.ToScopeStrings(MachineScopes.All)]);
+        var request = TestRequests.MachineCarrying([Scopes.User.Impersonation, .. MachineScopes.ToScopeStrings(MachineScopes.All)], project: Project);
 
         await ShouldBeForUsersOnly(() =>
         {
@@ -283,7 +408,7 @@ public class MachineAccessCheckTests
     public async Task BearerMachine_ProjectWithoutClientCredentials_WithoutTheScope_IsUnauthorizedFirst(Reach reach)
     {
         var store = new PolicyStore(MachineCredentialKind.ApiKey);
-        var request = TestRequests.Machine([MachineScope.AnnotationRead], services: PolicyServices(store), credentialKind: MachineCredentialKind.ClientCredentials);
+        var request = TestRequests.Machine([MachineScope.AnnotationRead], services: PolicyServices(store), credentialKind: MachineCredentialKind.ClientCredentials, organization: null, project: null);
         var access = new RoleAccess(AccountRole.None, scopes: [MachineScope.AnnotationRead]);
 
         await Should.ThrowAsync<SecurityTokenException>(() => Check(reach, request, access, scope: MachineScope.ConfigurationWrite));
@@ -310,7 +435,7 @@ public class MachineAccessCheckTests
     {
         var access = new RoleAccess(AccountRole.None, scopes: [MachineScope.AnnotationWrite]);
 
-        await Check(reach, TestRequests.Machine([MachineScope.AnnotationWrite]), access, scope: MachineScope.AnnotationWrite);
+        await Check(reach, TestRequests.Machine([MachineScope.AnnotationWrite], project: Project), access, scope: MachineScope.AnnotationWrite);
     }
 
     // An app role or a provider permission added outside Storyteller grants nothing: the credentials carry every scope,
@@ -321,7 +446,7 @@ public class MachineAccessCheckTests
     {
         var access = new RoleAccess(AccountRole.None, scopes: [MachineScope.AnnotationRead, MachineScope.ConfigurationRead]);
 
-        var exception = await Should.ThrowAsync<AccessDeniedException>(() => Check(reach, TestRequests.Machine(), access, scope: MachineScope.AnnotationWrite));
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => Check(reach, TestRequests.Machine(project: Project), access, scope: MachineScope.AnnotationWrite));
 
         exception.ErrorCode.ShouldBe(ErrorCodes.AccessDenied);
         exception.Message.ShouldBe("This operation needs the scope Annotation.Write, which the machine was not created with.");
@@ -332,7 +457,7 @@ public class MachineAccessCheckTests
     [MemberData(nameof(EveryReach))]
     public async Task Machine_WithoutTheCarriedScope_IsAccessDenied(Reach reach)
     {
-        var request = TestRequests.Machine([MachineScope.AnnotationRead, MachineScope.ConfigurationRead]);
+        var request = TestRequests.Machine([MachineScope.AnnotationRead, MachineScope.ConfigurationRead], project: Project);
 
         var exception = await Should.ThrowAsync<AccessDeniedException>(() => Check(reach, request, new RoleAccess(AccountRole.None), scope: MachineScope.AnnotationWrite));
 
@@ -348,7 +473,7 @@ public class MachineAccessCheckTests
     [InlineData("Annotation.ReadWrite", false)]
     public async Task Machine_CarriedScope_IsTheExactScopeString(string carried, bool passes)
     {
-        var request = TestRequests.MachineCarrying([carried]);
+        var request = TestRequests.MachineCarrying([carried], project: Project);
         var check = () => request.CheckAccessToProjectAsync(new RoleAccess(AccountRole.None), Organization, Project, AccountRole.Reader, MachineScope.AnnotationWrite);
 
         if (passes)
@@ -370,7 +495,7 @@ public class MachineAccessCheckTests
     {
         const MachineScope scope = MachineScope.ConfigurationWrite;
         var access = new RoleAccess(AccountRole.None, Restriction, scopes: [MachineScope.AnnotationRead]);
-        var request = TestRequests.Machine([MachineScope.AnnotationRead]);
+        var request = TestRequests.Machine([MachineScope.AnnotationRead], project: Project);
 
         await ShouldBeRestricted(() => request.CheckAccessToProjectAsync(access, Organization, Project, AccountRole.Reader, scope));
         await ShouldBeRestricted(() => request.CheckAccessToAnnotationAsync(access, Organization, Project, "usg.S.R", AccountRole.Reader, scope));
@@ -396,7 +521,7 @@ public class MachineAccessCheckTests
     [InlineData(new[] { MachineScope.AnnotationRead, MachineScope.ConfigurationRead }, new[] { MachineScope.AnnotationRead })]
     public async Task Metadata_WithEitherScope_Passes(MachineScope[] stored, MachineScope[] carried)
     {
-        await CheckMetadata(TestRequests.Machine(carried), new RoleAccess(AccountRole.None, scopes: stored));
+        await CheckMetadata(TestRequests.Machine(carried, project: Project), new RoleAccess(AccountRole.None, scopes: stored));
     }
 
     [Fact]
@@ -404,7 +529,7 @@ public class MachineAccessCheckTests
     {
         var access = new RoleAccess(AccountRole.None, scopes: [MachineScope.SecretsRead, MachineScope.ConfigurationTransfer]);
 
-        var exception = await Should.ThrowAsync<AccessDeniedException>(() => CheckMetadata(TestRequests.Machine(), access));
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => CheckMetadata(TestRequests.Machine(project: Project), access));
 
         exception.ErrorCode.ShouldBe(ErrorCodes.AccessDenied);
         exception.Message.ShouldBe("This operation needs one of the scopes Annotation.Read or Configuration.Read, which the machine was not created with.");
@@ -416,7 +541,7 @@ public class MachineAccessCheckTests
     [InlineData(new[] { MachineScope.AnnotationRead }, new[] { MachineScope.ConfigurationRead })]
     public async Task Metadata_WithNeitherScopeCarried_IsAccessDenied(MachineScope[] stored, MachineScope[] carried)
     {
-        var exception = await Should.ThrowAsync<AccessDeniedException>(() => CheckMetadata(TestRequests.Machine(carried), new RoleAccess(AccountRole.None, scopes: stored)));
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => CheckMetadata(TestRequests.Machine(carried, project: Project), new RoleAccess(AccountRole.None, scopes: stored)));
 
         exception.ErrorCode.ShouldBe(ErrorCodes.AccessDenied);
         exception.Message.ShouldBe("This operation needs one of the scopes Annotation.Read or Configuration.Read, which the credentials of the machine do not carry.");
@@ -477,7 +602,7 @@ public class MachineAccessCheckTests
     {
         var access = new RoleAccess(AccountRole.None, scopes: [MachineScope.AnnotationRead, MachineScope.SchemaWrite]);
 
-        var exception = await Should.ThrowAsync<AccessDeniedException>(() => CheckManagement(reach, TestRequests.Machine(), access, MachineScope.SchemaWrite));
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => CheckManagement(reach, TestRequests.Machine(project: Project), access, MachineScope.SchemaWrite));
 
         exception.ErrorCode.ShouldBe(ErrorCodes.AccessDenied);
         exception.Message.ShouldBe("This operation needs the scope Configuration.Read, which the machine was not created with.");
@@ -490,7 +615,7 @@ public class MachineAccessCheckTests
     {
         var access = new RoleAccess(AccountRole.None, scopes: [MachineScope.AnnotationRead]);
 
-        var exception = await Should.ThrowAsync<AccessDeniedException>(() => CheckManagement(reach, TestRequests.Machine(), access, MachineScope.SchemaWrite));
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => CheckManagement(reach, TestRequests.Machine(project: Project), access, MachineScope.SchemaWrite));
 
         exception.ErrorCode.ShouldBe(ErrorCodes.AccessDenied);
         exception.Message.ShouldBe("This operation needs the scope Configuration.Read, which the machine was not created with.");
@@ -502,7 +627,7 @@ public class MachineAccessCheckTests
     {
         var access = new RoleAccess(AccountRole.None, scopes: [MachineScope.AnnotationRead, MachineScope.ConfigurationRead, MachineScope.SchemaWrite]);
 
-        var exception = await Should.ThrowAsync<AccessDeniedException>(() => CheckManagement(reach, TestRequests.Machine([MachineScope.AnnotationRead]), access, MachineScope.SchemaWrite));
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => CheckManagement(reach, TestRequests.Machine([MachineScope.AnnotationRead], project: Project), access, MachineScope.SchemaWrite));
 
         exception.ErrorCode.ShouldBe(ErrorCodes.AccessDenied);
         exception.Message.ShouldBe("This operation needs the scope Configuration.Read, which the credentials of the machine do not carry.");
@@ -668,17 +793,34 @@ public class MachineAccessCheckTests
         TestHttpRequestData request,
         IAccessService access,
         AccountRole minimalRole = AccountRole.Reader,
-        MachineScope scope = MachineScope.ConfigurationRead)
+        MachineScope scope = MachineScope.ConfigurationRead,
+        string organization = Organization,
+        string project = Project)
     {
         return reach switch
         {
-            Reach.Project => request.CheckAccessToProjectAsync(access, Organization, Project, minimalRole, scope),
-            Reach.AccessPoint => request.CheckUserAccessToAsync(access, $"{Organization}.{Project}", minimalRole),
-            Reach.Annotation => request.CheckAccessToAnnotationAsync(access, Organization, Project, Restriction, minimalRole, scope),
-            Reach.Annotations => request.CheckAccessToAnnotationsAsync(access, Organization, Project, [Restriction, Descendant], minimalRole, scope),
-            Reach.Metadata => request.CheckAccessToProjectMetadataAsync(access, Organization, Project, minimalRole, scope),
+            Reach.Project => request.CheckAccessToProjectAsync(access, organization, project, minimalRole, scope),
+            Reach.AccessPoint => request.CheckUserAccessToAsync(access, $"{organization}.{project}", minimalRole),
+            Reach.Annotation => request.CheckAccessToAnnotationAsync(access, organization, project, Restriction, minimalRole, scope),
+            Reach.Annotations => request.CheckAccessToAnnotationsAsync(access, organization, project, [Restriction, Descendant], minimalRole, scope),
+            Reach.Metadata => request.CheckAccessToProjectMetadataAsync(access, organization, project, minimalRole, scope),
             _ => throw new ArgumentOutOfRangeException(nameof(reach), reach, null),
         };
+    }
+
+    private static TheoryData<Reach, string, string> ForEveryReach(params (string Organization, string Project)[] routes)
+    {
+        var data = new TheoryData<Reach, string, string>();
+
+        foreach (var reach in EveryReach)
+        {
+            foreach (var (organization, project) in routes)
+            {
+                data.Add(reach, organization, project);
+            }
+        }
+
+        return data;
     }
 
     // The project metadata as GetViews asks for it: either read scope.
@@ -738,13 +880,22 @@ public class MachineAccessCheckTests
     private static RoleAccess Restricted() => new(AccountRole.Reader, Restriction);
 
     // The credentials carry the runtime scope Configuration.Read and the given management scopes as roles.
+    // Its credentials were issued for the project of the tests, unless they name another one (or none, null).
     private static TestHttpRequestData MachineRequest(
         string machineId = MachineId,
         IServiceProvider? services = null,
         MachineCredentialKind? credentialKind = null,
-        IReadOnlyList<MachineScope>? managementScopes = null)
+        IReadOnlyList<MachineScope>? managementScopes = null,
+        string? issuedOrganization = Organization,
+        string? issuedProject = Project)
     {
-        return TestRequests.Machine([MachineScope.ConfigurationRead, .. managementScopes ?? []], services: services, machineId: machineId, credentialKind: credentialKind);
+        return TestRequests.Machine(
+            [MachineScope.ConfigurationRead, .. managementScopes ?? []],
+            services: services,
+            machineId: machineId,
+            credentialKind: credentialKind,
+            organization: issuedOrganization,
+            project: issuedProject);
     }
 
     private static ServiceProvider PolicyServices(IMachineAuthenticationPolicyStore store)
@@ -789,6 +940,20 @@ public class MachineAccessCheckTests
             Reads.Add(string.Join('/', args ?? []));
             return Task.FromResult(Machine);
         }
+    }
+
+    // The key/value policies of no project: GetSecretRightsAsync must be refused before it reads one.
+    internal sealed class NoKeyValuePolicies : KeyValues.Policy.IKeyValuePolicyStore
+    {
+        public Task<KeyValuePolicy> GetAsync(string organization, string project, CancellationToken cancellationToken = default) => throw Refused();
+
+        public Task<KeyValuePolicy> GetCurrentAsync(string organization, string project, CancellationToken cancellationToken = default) => throw Refused();
+
+        public Task<KeyValuePolicy> SetAsync(string organization, string project, KeyValuePolicy policy, AccessCaller caller, CancellationToken cancellationToken = default) => throw Refused();
+
+        public Task<IReadOnlyList<(string Organization, string Project, KeyValuePolicy Policy)>> ListAsync(CancellationToken cancellationToken = default) => throw Refused();
+
+        private static InvalidOperationException Refused() => new("No key/value policy is read here.");
     }
 
     private sealed class PolicyStore(MachineCredentialKind kind) : IMachineAuthenticationPolicyStore

@@ -17,6 +17,11 @@ internal static class TestRequests
 
     public const string MachineId = "machine-1";
 
+    // The project the credentials of TestRequests.Machine were issued for, by default.
+    public const string MachineOrganization = "acme";
+
+    public const string MachineProject = "billing";
+
     public const string ActorId = "mcp";
 
     // The id of a client app as a Client ID Metadata Document gives it: a URL, so it holds a ':'.
@@ -93,7 +98,9 @@ internal static class TestRequests
         return request;
     }
 
-    // Credentials that carry the given scopes; every scope by default, so the stored machine alone decides.
+    // Credentials that carry the given scopes; every scope by default, so the stored machine alone decides. They were
+    // issued for organization.project (MachineCredentialScope), acme.billing by default; null for credentials that name
+    // no project (a client-credentials token, or a machine identity without them, which is refused).
     public static TestHttpRequestData Machine(
         IEnumerable<MachineScope>? scopes = null,
         string method = "GET",
@@ -101,9 +108,11 @@ internal static class TestRequests
         IServiceProvider? services = null,
         string machineId = MachineId,
         MachineCredentialKind? credentialKind = null,
-        bool mtls = false)
+        bool mtls = false,
+        string? organization = MachineOrganization,
+        string? project = MachineProject)
     {
-        return MachineCarrying(MachineScopes.ToScopeStrings(scopes ?? MachineScopes.All), method, body, services, machineId, credentialKind, mtls);
+        return MachineCarrying(MachineScopes.ToScopeStrings(scopes ?? MachineScopes.All), method, body, services, machineId, credentialKind, mtls, organization, project);
     }
 
     // Credentials that carry the given strings as they are, also ones no machine scope names (an App. prefix, a stale
@@ -115,13 +124,25 @@ internal static class TestRequests
         IServiceProvider? services = null,
         string machineId = MachineId,
         MachineCredentialKind? credentialKind = null,
-        bool mtls = false)
+        bool mtls = false,
+        string? organization = MachineOrganization,
+        string? project = MachineProject)
     {
         var (context, request) = Create(services, method, body);
         var claims = new List<Claim> { new("sub", machineId) };
         claims.AddRange(roles.Select(role => new Claim("roles", role)));
         context.Items[FunctionContextItemKeys.CachedClaims] = claims;
         context.Items[FunctionContextItemKeys.MachineIdentity] = machineId;
+
+        if (organization is not null)
+        {
+            context.Items[FunctionContextItemKeys.MachineOrganization] = organization;
+        }
+
+        if (project is not null)
+        {
+            context.Items[FunctionContextItemKeys.MachineProject] = project;
+        }
 
         if (credentialKind is not null)
         {

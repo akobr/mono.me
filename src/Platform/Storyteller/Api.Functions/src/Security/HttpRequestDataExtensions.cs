@@ -172,7 +172,9 @@ public static class HttpRequestDataExtensions
 
         if (@this.TryGetApplicationIdentity(out var appId))
         {
-            // The machine of the access check of this request, or one point read when there was none.
+            // Only in the project of its credentials, before the policy or the machine is read. The machine of the access
+            // check of this request, or one point read when there was none.
+            MachineCredentialScope.EnsureIssuedFor(@this.FunctionContext, appId, organization, project);
             var machine = GetStoredMachine(@this) ?? await accessService.GetMachineAccessAsync(organization, project, appId);
             var granted = machine is null ? new HashSet<MachineScope>() : GetGrantedScopes(@this, machine);
             var canRead = granted.Contains(MachineScope.SecretsRead);
@@ -356,7 +358,7 @@ public static class HttpRequestDataExtensions
     // An operation of the whole project (lists, key/values, templates, type-level schemas, transfers). A machine
     // restricted to an annotation is refused. A machine needs every scope, in the order given: the runtime scope
     // first, then the management scope of a management operation. Users need the role, never a scope.
-    public static async Task CheckAccessToProjectAsync(
+    public static Task CheckAccessToProjectAsync(
         this HttpRequestData @this,
         IAccessService accessService,
         string organization,
@@ -365,13 +367,12 @@ public static class HttpRequestDataExtensions
         MachineScope scope,
         params MachineScope[] moreScopes)
     {
-        RouteNames.EnsureOrganizationAndProject(organization, project);
-        await CheckAccessAsync(@this, accessService, $"{organization}.{project}", minimalRole, static restriction => restriction.EnsureUnrestricted(), [scope, .. moreScopes], needsAnyScope: false);
+        return CheckAccessAsync(@this, accessService, organization, project, minimalRole, static restriction => restriction.EnsureUnrestricted(), [scope, .. moreScopes], needsAnyScope: false);
     }
 
     // Project metadata without annotation data (the views, the binding catalog): every machine of the project reads it,
     // also one restricted to an annotation. A machine needs one of the scopes, any one.
-    public static async Task CheckAccessToProjectMetadataAsync(
+    public static Task CheckAccessToProjectMetadataAsync(
         this HttpRequestData @this,
         IAccessService accessService,
         string organization,
@@ -380,14 +381,13 @@ public static class HttpRequestDataExtensions
         MachineScope scope,
         params MachineScope[] orScopes)
     {
-        RouteNames.EnsureOrganizationAndProject(organization, project);
-        await CheckAccessAsync(@this, accessService, $"{organization}.{project}", minimalRole, static _ => { }, [scope, .. orScopes], needsAnyScope: true);
+        return CheckAccessAsync(@this, accessService, organization, project, minimalRole, static _ => { }, [scope, .. orScopes], needsAnyScope: true);
     }
 
     // An operation on one annotation and what lies below it. A machine restricted to an annotation passes for that
     // annotation and its descendants. The key is the raw text of the request, parsed the way the handler parses it
     // afterwards; a key that does not parse is outside of every restriction. A machine needs every scope, in order.
-    public static async Task CheckAccessToAnnotationAsync(
+    public static Task CheckAccessToAnnotationAsync(
         this HttpRequestData @this,
         IAccessService accessService,
         string organization,
@@ -397,14 +397,13 @@ public static class HttpRequestDataExtensions
         MachineScope scope,
         params MachineScope[] moreScopes)
     {
-        RouteNames.EnsureOrganizationAndProject(organization, project);
-        await CheckAccessAsync(@this, accessService, $"{organization}.{project}", minimalRole, restriction => restriction.EnsureAllows([annotationKey]), [scope, .. moreScopes], needsAnyScope: false);
+        return CheckAccessAsync(@this, accessService, organization, project, minimalRole, restriction => restriction.EnsureAllows([annotationKey]), [scope, .. moreScopes], needsAnyScope: false);
     }
 
     // An operation on several annotations (the keys of a bulk body): a restricted machine needs every key in its scope.
     // Returns the restriction (None for users) for handlers that also filter what the operation answers. A machine
     // needs every scope, in order.
-    public static async Task<MachineAnnotationRestriction> CheckAccessToAnnotationsAsync(
+    public static Task<MachineAnnotationRestriction> CheckAccessToAnnotationsAsync(
         this HttpRequestData @this,
         IAccessService accessService,
         string organization,
@@ -414,8 +413,7 @@ public static class HttpRequestDataExtensions
         MachineScope scope,
         params MachineScope[] moreScopes)
     {
-        RouteNames.EnsureOrganizationAndProject(organization, project);
-        return await CheckAccessAsync(@this, accessService, $"{organization}.{project}", minimalRole, restriction => restriction.EnsureAllows(annotationKeys), [scope, .. moreScopes], needsAnyScope: false);
+        return CheckAccessAsync(@this, accessService, organization, project, minimalRole, restriction => restriction.EnsureAllows(annotationKeys), [scope, .. moreScopes], needsAnyScope: false);
     }
 
     public static string GetIdentityUniqueName(this HttpRequestData @this)
@@ -559,38 +557,38 @@ public static class HttpRequestDataExtensions
         throw new SecurityTokenException($"Missing {claimTypes[0]} claim.");
     }
 
-    // Machines: the machine document of the project (401 without it; a federated machine also gets its project and
-    // kind checked), the credential policy (401), what the operation reaches against the annotation restriction of the
-    // machine (403 AnnotationRestricted), and then the scopes of the operation (403 AccessDenied). Machines have no
-    // role and are checked in every build, Debug (DEV_AUTH) too. Users: the checks of CheckUserAccessAsync.
+    // The organization and project are the handler's own, as they are: never joined and split again (424-241). Both are
+    // names (400 InvalidName). Machines: the project of the credentials is the route's (401, before any read), the
+    // machine document of the project (401 without it; a federated machine also gets its kind checked), the credential
+    // policy (401), what the operation reaches against the annotation restriction of the machine (403
+    // AnnotationRestricted), and then the scopes of the operation (403 AccessDenied). Machines have no role and are
+    // checked in every build, Debug (DEV_AUTH) too. Users: the checks of CheckUserAccessAsync on the project's access point.
     private static async Task<MachineAnnotationRestriction> CheckAccessAsync(
         HttpRequestData request,
         IAccessService accessService,
-        string accessPointKey,
+        string organization,
+        string project,
         AccountRole minimalRole,
         Action<MachineAnnotationRestriction> ensureReach,
         IReadOnlyList<MachineScope> scopes,
         bool needsAnyScope)
     {
+        RouteNames.EnsureOrganizationAndProject(organization, project);
+
         if (request.TryGetApplicationIdentity(out var appId))
         {
-            var segments = accessPointKey.Split('.', StringSplitOptions.None);
+            MachineCredentialScope.EnsureIssuedFor(request.FunctionContext, appId, organization, project);
 
-            if (segments.Length < 2)
-            {
-                throw new SecurityTokenException("An application can never access an organization.");
-            }
-
-            // A federated machine: one point read checks the project and the kind of its token too.
+            // A federated machine: one point read checks the kind of its token too.
             var machine = FederatedMachineAccess.IsFederated(request.FunctionContext)
-                ? await FederatedMachineAccess.EnsureAllowedAsync(request, accessService, segments[0], segments[1], appId)
-                : await accessService.GetMachineAccessAsync(segments[0], segments[1], appId)
-                    ?? throw new SecurityTokenException($"The application {appId} doesn't has access to the project {accessPointKey}.");
+                ? await FederatedMachineAccess.EnsureAllowedAsync(request, accessService, organization, project, appId)
+                : await accessService.GetMachineAccessAsync(organization, project, appId)
+                    ?? throw new SecurityTokenException($"The machine {appId} doesn't exist in the project {organization}.{project}.");
 
             // Kept for the secret rights and the view transfer of this request, so they need no second read.
             request.FunctionContext.Items[FunctionContextItemKeys.StoredMachine] = machine;
 
-            await MachineCredentialPolicy.EnsureAllowedAsync(request.FunctionContext, segments[0], segments[1]);
+            await MachineCredentialPolicy.EnsureAllowedAsync(request.FunctionContext, organization, project);
             var restriction = MachineAnnotationRestriction.From(machine.AnnotationKey);
             ensureReach(restriction);
 
@@ -606,7 +604,7 @@ public static class HttpRequestDataExtensions
             return restriction;
         }
 
-        await CheckUserAccessAsync(request, accessService, accessPointKey, minimalRole);
+        await CheckUserAccessAsync(request, accessService, $"{organization}.{project}", minimalRole);
         return MachineAnnotationRestriction.None;
     }
 

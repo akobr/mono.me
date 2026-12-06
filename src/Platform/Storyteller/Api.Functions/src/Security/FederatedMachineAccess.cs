@@ -27,14 +27,8 @@ public static class FederatedMachineAccess
         string project,
         string machineId)
     {
-        var items = request.FunctionContext.Items;
-
-        // Checked before any read: a token of another project never costs a point read here.
-        if (!IsItem(items, FunctionContextItemKeys.MachineOrganization, organization)
-            || !IsItem(items, FunctionContextItemKeys.MachineProject, project))
-        {
-            throw new SecurityTokenException($"The Storyteller token of the machine {machineId} was not issued for the project {organization}.{project}.");
-        }
+        // Checked before any read, exactly (MachineCredentialScope): a token of another project costs no point read.
+        MachineCredentialScope.EnsureIssuedFor(request.FunctionContext, machineId, organization, project);
 
         var machine = await accessService.GetMachineAccessAsync(organization, project, machineId);
 
@@ -49,12 +43,5 @@ public static class FederatedMachineAccess
         }
 
         return machine;
-    }
-
-    private static bool IsItem(IDictionary<object, object> items, string key, string expected)
-    {
-        return items.TryGetValue(key, out var value)
-            && value is string actual
-            && string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
     }
 }

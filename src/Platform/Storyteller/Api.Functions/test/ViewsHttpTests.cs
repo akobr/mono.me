@@ -39,7 +39,7 @@ public class ViewsHttpTests
         var views = new RecordingViews();
         var http = new ViewsHttp(views, new RoleAccess(AccountRole.None, scopes: [scope]), FunctionTestDoubles.ApiJsonOptions);
 
-        var result = await http.GetViews(TestRequests.Machine([scope]), "acme", "web");
+        var result = await http.GetViews(TestRequests.Machine([scope], project: "web"), "acme", "web");
 
         result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeAssignableTo<IReadOnlyList<View>>()!.ShouldHaveSingleItem().Name.ShouldBe("default");
         views.Calls.ShouldBe(["list:acme.web:False"]);
@@ -51,7 +51,7 @@ public class ViewsHttpTests
     {
         var http = new ViewsHttp(Untouched<IViewService>(), new RoleAccess(AccountRole.None, scopes: WithoutTheReadScopes()), FunctionTestDoubles.ApiJsonOptions);
 
-        var exception = await Should.ThrowAsync<AccessDeniedException>(() => http.GetViews(TestRequests.Machine(), "acme", "web"));
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => http.GetViews(TestRequests.Machine(project: "web"), "acme", "web"));
 
         exception.ErrorCode.ShouldBe(ErrorCodes.AccessDenied);
         exception.Message.ShouldBe("This operation needs one of the scopes Annotation.Read or Configuration.Read, which the machine was not created with.");
@@ -62,7 +62,7 @@ public class ViewsHttpTests
     {
         var http = new ViewsHttp(Untouched<IViewService>(), new RoleAccess(AccountRole.None, scopes: MachineScopes.All), FunctionTestDoubles.ApiJsonOptions);
 
-        var exception = await Should.ThrowAsync<AccessDeniedException>(() => http.GetViews(TestRequests.Machine(WithoutTheReadScopes()), "acme", "web"));
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => http.GetViews(TestRequests.Machine(WithoutTheReadScopes(), project: "web"), "acme", "web"));
 
         exception.ErrorCode.ShouldBe(ErrorCodes.AccessDenied);
         exception.Message.ShouldBe("This operation needs one of the scopes Annotation.Read or Configuration.Read, which the credentials of the machine do not carry.");
@@ -74,7 +74,7 @@ public class ViewsHttpTests
     {
         var http = new ViewsHttp(Untouched<IViewService>(), new RoleAccess(AccountRole.None, scopes: [MachineScope.AnnotationRead]), FunctionTestDoubles.ApiJsonOptions);
 
-        var exception = await Should.ThrowAsync<AccessDeniedException>(() => http.GetViews(TestRequests.Machine([MachineScope.ConfigurationRead]), "acme", "web"));
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => http.GetViews(TestRequests.Machine([MachineScope.ConfigurationRead], project: "web"), "acme", "web"));
 
         exception.Message.ShouldBe("This operation needs one of the scopes Annotation.Read or Configuration.Read, which the credentials of the machine do not carry.");
     }

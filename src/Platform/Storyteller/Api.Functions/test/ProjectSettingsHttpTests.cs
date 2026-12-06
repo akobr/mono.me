@@ -93,7 +93,7 @@ public class ProjectSettingsHttpTests
     {
         var settings = new FakeProjectSettings { Stored = Stored };
 
-        var result = await Http(settings, new RoleAccess(AccountRole.None, scopes: [scope])).GetProjectSettings(WithContext(TestRequests.Machine([scope])), Org, Project);
+        var result = await Http(settings, new RoleAccess(AccountRole.None, scopes: [scope])).GetProjectSettings(WithContext(TestRequests.Machine([scope], project: Project)), Org, Project);
 
         result.ShouldBeOfType<OkObjectResult>().Value.ShouldBe(Stored);
     }
@@ -103,7 +103,7 @@ public class ProjectSettingsHttpTests
     {
         var access = new RoleAccess(AccountRole.None, machineAnnotationKey: "sbt.northwind");
 
-        var result = await Http(new FakeProjectSettings { Stored = Stored }, access).GetProjectSettings(WithContext(TestRequests.Machine()), Org, Project);
+        var result = await Http(new FakeProjectSettings { Stored = Stored }, access).GetProjectSettings(WithContext(TestRequests.Machine(project: Project)), Org, Project);
 
         result.ShouldBeOfType<OkObjectResult>().Value.ShouldBe(Stored);
     }
@@ -114,7 +114,7 @@ public class ProjectSettingsHttpTests
         var withoutReads = MachineScopes.All.Where(scope => scope is not (MachineScope.AnnotationRead or MachineScope.ConfigurationRead)).ToList();
         var http = Http(Untouched<IProjectSettingsService>(), new RoleAccess(AccountRole.None, scopes: withoutReads));
 
-        var exception = await Should.ThrowAsync<AccessDeniedException>(() => http.GetProjectSettings(TestRequests.Machine(), Org, Project));
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => http.GetProjectSettings(TestRequests.Machine(project: Project), Org, Project));
 
         exception.ErrorCode.ShouldBe(ErrorCodes.AccessDenied);
         exception.Message.ShouldBe("This operation needs one of the scopes Annotation.Read or Configuration.Read, which the machine was not created with.");
