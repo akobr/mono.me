@@ -17,6 +17,12 @@ public sealed record class ChangeEventLogPage
     // Of an expired page: the first sequence the log still holds after the start, or the head + 1 when it holds none.
     public long? OldestAvailableSequence { get; init; }
 
+    // The page ended at a gap: the events after its last one expired before older ones (EventRetentionHours was lowered
+    // after those were written), and this is the next sequence the log holds. A read starting at LastSequence finds the
+    // gap as expired history. Null when the page ended for any other reason (its limit, through, the head, or a replica
+    // that does not show the newest events yet). Such a page has events.
+    public long? NextAvailableSequence { get; init; }
+
     // The head, when the read looked at it (a read that found no events looks at it to tell nothing new from expired).
     public long? Head { get; init; }
 

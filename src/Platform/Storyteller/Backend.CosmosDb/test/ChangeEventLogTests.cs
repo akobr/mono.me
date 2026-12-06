@@ -377,6 +377,41 @@ public class ChangeEventLogTests(Startup startup)
         goneRange.Head.Should().Be(5);
     }
 
+    // Segments that expired before older ones (EventRetentionHours lowered after the older ones were written): a page ends
+    // at the gap and names the next event the log holds, and a read that starts at the gap finds it expired. A deliverer
+    // tells such a page from a replica behind by it.
+    [Fact]
+    public async Task Read_SegmentsThatExpiredBeforeOlderOnes_EndThePageAtTheGap()
+    {
+        var project = NewProject("hole");
+        var log = Log();
+        var records = Enumerable.Range(0, 5).Select(_ => Record(project, 1)).ToList();
+        await log.AppendAsync(Organization, project, View, records);
+
+        await DeleteSegmentsAsync(project, records[2], records[3]);
+
+        var page = await log.ReadAsync(Organization, project, View, after: 0, limit: 10);
+        var range = await log.ReadRangeAsync(Organization, project, View, after: 1, through: 5, limit: 10);
+        var full = await log.ReadAsync(Organization, project, View, after: 0, limit: 2);
+        var atGap = await log.ReadRangeAsync(Organization, project, View, after: page.LastSequence, through: 5, limit: 10);
+        var beyond = await log.ReadAsync(Organization, project, View, after: 4, limit: 10);
+
+        page.Events.Select(Number).Should().Equal(1, 2);
+        page.LastSequence.Should().Be(2);
+        page.IsExpired.Should().BeFalse();
+        page.IsFull.Should().BeFalse();
+        page.NextAvailableSequence.Should().Be(5);
+        range.Events.Select(Number).Should().Equal(2);
+        range.NextAvailableSequence.Should().Be(5);
+        full.Events.Select(Number).Should().Equal(1, 2);
+        full.IsFull.Should().BeTrue();
+        full.NextAvailableSequence.Should().BeNull("the page took its limit before the gap");
+        atGap.IsExpired.Should().BeTrue();
+        atGap.OldestAvailableSequence.Should().Be(5);
+        beyond.Events.Select(Number).Should().Equal(5);
+        beyond.NextAvailableSequence.Should().BeNull();
+    }
+
     [Fact]
     public async Task Read_NothingLeftBelowTheHead_IsExpired()
     {

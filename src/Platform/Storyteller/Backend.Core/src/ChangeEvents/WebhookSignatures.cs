@@ -17,7 +17,8 @@ public static class WebhookSignatures
     public const string Version = "v1";
 
     // msg_{webhook}_{view}_{first}_{last}: the webhook, the view and the sequences of the page's first and last events,
-    // stable across the retries of the page. View names and webhook ids have no '_' or '.'.
+    // stable across the retries of the page. A webhook id (32 hex digits) has no '_' and the sequences are digits, so the
+    // id is unique also for a view created before the name rule, whose name may hold '_' or '.' (WebhookRules).
     public static string CreateMessageId(string webhookId, string view, long first, long last)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(webhookId);

@@ -17,7 +17,7 @@ using Microsoft.Extensions.Options;
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
 
 // The source of the change events (spec 424-49, sections 4 and 6): the change-feed trigger reads only the change records
-// (by RecordKind and by the id prefix), skips one that cannot be read, and does nothing while the feature is off; a
+// (by RecordKind and by the id prefix), skips one that cannot be read, and appends them also while the feature is off; a
 // failing view is parked and only a failure to park fails the batch; the replay reads parked records back, drops a
 // message that is not valid, parks a failing replay again with a delay instead of failing at once, and fails only when
 // that fails, so the queue retries; the poison function logs the ids and the message. A mapped exception would be
@@ -67,21 +67,23 @@ public class ChangeEventFunctionsTests
         _logger.Entries.ShouldBeEmpty();
     }
 
+    // There are records only from instances that ran with the feature on: a trigger of the old settings, while the
+    // instances of a switch overlap, appends what the new ones wrote (switching on), and the last records of a switch-off
+    // reach their logs too. The deliveries have their own switch.
     [Fact]
-    public async Task ProcessChangeRecords_WhileTheFeatureIsOff_DoesNothing()
+    public async Task ProcessChangeRecords_WhileTheFeatureIsOff_StillAppendsTheRecords()
     {
-        var documents = Documents(Stored(Record("rst.billing")), Stored(Record("rst.payroll")), """{ "id": "default.rst.billing" }""");
+        var billing = Record("rst.billing");
+        var payroll = Record("rst.payroll");
+        var documents = Documents(Stored(billing), Stored(payroll), """{ "id": "default.rst.billing" }""");
 
         await Functions(enabled: false).ProcessChangeRecords(documents, Cancellation);
 
-        _log.Appends.ShouldBeEmpty();
-        var warning = _logger.Entries.ShouldHaveSingleItem();
-        warning.Level.ShouldBe(LogLevel.Warning);
-        warning.Message.ShouldBe("2 change records were dropped: ChangeEvents:Enabled is false while the trigger runs.");
+        _log.Appends.ShouldHaveSingleItem().RecordIds.ShouldBe([billing.Id, payroll.Id], ignoreOrder: true);
+        _logger.Entries.ShouldBeEmpty();
 
-        _logger.Entries.Clear();
         await Functions(enabled: false).ProcessChangeRecords(Documents("""{ "id": "default.rst.billing" }"""), Cancellation);
-        _logger.Entries.ShouldBeEmpty("the other writes of the container are no news");
+        _log.Appends.Count.ShouldBe(1, "the other writes of the container are no news");
     }
 
     [Fact]
@@ -339,7 +341,7 @@ public class ChangeEventFunctionsTests
         var options = Options.Create(new ChangeEventsOptions { Enabled = enabled });
         var processor = new ChangeRecordProcessor(_log, _parking, logger: NullLogger<ChangeRecordProcessor>.Instance, timeProvider: time);
         var replayer = new ChangeRecordReplayer(_reader, processor, _parking, options, time, _replayLogger);
-        return new ChangeEventFunctions(processor, replayer, options, _logger);
+        return new ChangeEventFunctions(processor, replayer, _logger);
     }
 
     // Appends in memory; Failure fails every append.

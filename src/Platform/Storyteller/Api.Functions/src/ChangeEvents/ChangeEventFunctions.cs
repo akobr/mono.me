@@ -2,32 +2,31 @@ using System.Text.Json;
 using _42.Platform.Storyteller.ChangeEvents;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace _42.Platform.Storyteller.Api.ChangeEvents;
 
 // The source of the change events (spec 424-49, sections 4 and 6): the change-feed trigger on the container
 // organizations, which turns the change records into the events of the views' logs, and the replay of the groups it
-// parked. The trigger is off unless the deployment turns it on (AzureWebJobs.ProcessChangeRecords.Disabled), and it does
-// nothing while ChangeEvents:Enabled is false. Its connection CosmosDbChanges is configured even then, so the binding
-// indexes. A failure must reach the host to be retried: the exception middleware completes a non-HTTP invocation that
-// failed with a mapped exception, so one of those is rethrown wrapped.
+// parked. The setting AzureWebJobs.ProcessChangeRecords.Disabled keeps the trigger off until the deployment turns it on;
+// the host runs a function whose setting is missing, so local.settings.json and functions.bicep always set it. Its
+// connection CosmosDbChanges is configured even while it is off, so the binding indexes. Both append the records they read whatever ChangeEvents:Enabled says: there are records only from instances
+// that ran with the feature on, and the instances of a switch overlap for a moment (the settings change restarts the app),
+// so a trigger of the old settings must not drop what the new ones wrote; the deliveries have their own switch. A failure
+// must reach the host to be retried: the exception middleware completes a non-HTTP invocation that failed with a mapped
+// exception, so one of those is rethrown wrapped.
 public class ChangeEventFunctions
 {
     private readonly ChangeRecordProcessor _processor;
     private readonly ChangeRecordReplayer _replayer;
-    private readonly IOptions<ChangeEventsOptions> _options;
     private readonly ILogger<ChangeEventFunctions> _logger;
 
     public ChangeEventFunctions(
         ChangeRecordProcessor processor,
         ChangeRecordReplayer replayer,
-        IOptions<ChangeEventsOptions> options,
         ILogger<ChangeEventFunctions> logger)
     {
         _processor = processor;
         _replayer = replayer;
-        _options = options;
         _logger = logger;
     }
 
@@ -49,19 +48,6 @@ public class ChangeEventFunctions
         IReadOnlyList<JsonElement> documents,
         CancellationToken cancellationToken)
     {
-        if (!_options.Value.Enabled)
-        {
-            // a second guard beside the host's switch: records written before the feature was turned off are dropped
-            var dropped = documents.Count(ChangeRecordDocuments.IsChangeRecord);
-
-            if (dropped > 0)
-            {
-                _logger.LogWarning("{Count} change records were dropped: ChangeEvents:Enabled is false while the trigger runs.", dropped);
-            }
-
-            return;
-        }
-
         try
         {
             var records = ChangeRecordDocuments.Read(

@@ -230,7 +230,7 @@ public class WebhooksHttpTests
     [Theory]
     [InlineData("""{"Url":"http://hooks.example.com/x"}""", ErrorCodes.InvalidWebhookUrl)]
     [InlineData("""{"Url":"https://hooks.example.com/x#fragment"}""", ErrorCodes.InvalidWebhookUrl)]
-    [InlineData("""{"Url":"https://hooks.example.com/x","Views":["Not A View"]}""", ErrorCodes.InvalidName)]
+    [InlineData("""{"Url":"https://hooks.example.com/x","Views":["not/a/view"]}""", ErrorCodes.InvalidName)]
     [InlineData("""{"Url":"https://hooks.example.com/x","Types":["annotations"]}""", ErrorCodes.InvalidEventType)]
     public async Task Create_ABodyAgainstTheRules_Is400_BeforeTheStepUp(string body, string errorCode)
     {

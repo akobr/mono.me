@@ -402,6 +402,37 @@ public class ChangeEventDelivererTests
         _sender.Requests.Single().MessageId.ShouldBe($"msg_{webhook.Id}_{View}_3_4");
     }
 
+    // Events in the middle of the log that expired before older ones (EventRetentionHours lowered after the older ones
+    // were written): the page ends at the gap and is delivered, not taken for a replica behind, and the gap then counts as
+    // expired history.
+    [Fact]
+    public async Task AGapInsideThePage_DeliversTheEventsBeforeIt_AndThenCountsItAsExpired()
+    {
+        var webhook = await CreateWebhookAsync();
+        var head = await AppendAsync(Annotation("rst.a"), Annotation("rst.b"), Annotation("rst.c"), Annotation("rst.d"), Annotation("rst.e"));
+        _log.ExpireRange(Organization, Project, View, from: 3, through: 4);
+
+        (await DeliverAsync(Signal(webhook.Id, 1, head))).ShouldBe(ChangeEventDeliveryOutcome.Delivered);
+
+        _sender.Requests.Single().MessageId.ShouldBe($"msg_{webhook.Id}_{View}_1_2");
+        Cursor(webhook.Id)!.DeliveredThrough.ShouldBe(2);
+        _endpoints.Single().FailedDeliveries.ShouldBe(0);
+
+        var atGap = _queue.Take().ShouldHaveSingleItem();
+        atGap.Delay.ShouldBe(TimeSpan.Zero, "the next page goes at once, not as a re-send behind the replica");
+        atGap.Message.ShouldBe(Signal(webhook.Id, 3, head));
+        (await DeliverAsync(atGap.Message)).ShouldBe(ChangeEventDeliveryOutcome.Expired);
+        Cursor(webhook.Id)!.DeliveredThrough.ShouldBe(4);
+        var stored = _endpoints.Single();
+        stored.FailedDeliveries.ShouldBe(1);
+        stored.LastFailure!.Message.ShouldBe("The events 3 to 4 of the view default expired before they were delivered.");
+
+        var after = _queue.Take().ShouldHaveSingleItem();
+        (await DeliverAsync(after.Message)).ShouldBe(ChangeEventDeliveryOutcome.Delivered);
+        _sender.Requests[^1].MessageId.ShouldBe($"msg_{webhook.Id}_{View}_5_5");
+        _endpoints.Single().FailedDeliveries.ShouldBe(0);
+    }
+
     [Fact]
     public async Task ACursorAnotherWorkerWroteFirst_StopsThisOne_WhichComesBackAsASignal()
     {

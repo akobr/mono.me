@@ -15,7 +15,8 @@ namespace _42.Platform.Storyteller.ChangeEvents;
 //      or given a new URL since its page failed starts the page's attempts over, at once;
 //   3. up to MaxEventsPerDelivery events after the cursor and up to the message's head, of the webhook's types; a log that
 //      shows fewer (a replica behind) gets the message again after a short delay, which is no failure; events that are
-//      gone count as a failed delivery and the cursor moves to the oldest one kept;
+//      gone count as a failed delivery and the cursor moves to the oldest one kept, also a gap that a page ended at
+//      (events that expired before older ones), after the page's events were delivered;
 //   4. a page without an event of the webhook's types only moves the cursor;
 //   5. a webhook gets the page as a signed JSON array (Standard Webhooks), Event Grid as CloudEvents; while a webhook is
 //      paused after a timeout, its pages are not sent and count as failed attempts, so a receiver that does not answer
@@ -196,8 +197,10 @@ public sealed class ChangeEventDeliverer
             return await ExpiredAsync(message, endpoint, cursor, page, cancellationToken);
         }
 
-        // the signal saw more than this read: a replica behind the one that appended, not a failure
-        if (page.Events.Count < Math.Min(message.Through - cursor.DeliveredThrough, limit))
+        // the signal saw more than this read: a replica behind the one that appended, not a failure. A page that ended at a
+        // gap (events that expired before older ones, after EventRetentionHours was lowered) is no replica behind: its
+        // events go now, and the next read, which starts at the gap, counts the gap as expired history.
+        if (page.NextAvailableSequence is null && page.Events.Count < Math.Min(message.Through - cursor.DeliveredThrough, limit))
         {
             return await SendAgainAsync(message with { Behind = message.Behind + 1 }, ChangeEventDeliveryOutcome.Behind, cancellationToken);
         }

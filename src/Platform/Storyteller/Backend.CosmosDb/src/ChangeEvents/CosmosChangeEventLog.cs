@@ -284,13 +284,22 @@ public sealed class CosmosChangeEventLog : IChangeEventLog
 
         var events = new List<ChangeCloudEvent>(Math.Min(limit, 128));
         var next = after + 1;
+        long? nextAvailable = null;
 
         foreach (var segment in read.Segments)
         {
-            // segments are numbered without gaps; one that does not follow ends the page, and the next read starting
-            // there finds the gap as expired history
-            if (segment.FirstSequence > next || events.Count >= limit)
+            if (events.Count >= limit)
             {
+                break;
+            }
+
+            // segments are numbered without gaps, so one that does not follow comes after segments that expired before
+            // older ones (a retention lowered since): the page ends there and names it, and the next read starting there
+            // finds the gap as expired history. A replica behind shows a prefix of the log, never a later segment
+            // without the earlier ones.
+            if (segment.FirstSequence > next)
+            {
+                nextAvailable = segment.FirstSequence;
                 break;
             }
 
@@ -304,11 +313,19 @@ public sealed class CosmosChangeEventLog : IChangeEventLog
             }
         }
 
+        // a gap right after the start (a segment that holds fewer events than its numbers) is expired history, so a page
+        // that names the next event always has events and a reader always moves on
+        if (nextAvailable is { } gapEnd && events.Count == 0)
+        {
+            return Expired(after, gapEnd, head, token);
+        }
+
         return new ChangeEventLogPage
         {
             Events = events,
             LastSequence = next - 1,
             IsFull = events.Count >= limit,
+            NextAvailableSequence = nextAvailable,
             Head = head,
             ConsistencyToken = token,
         };

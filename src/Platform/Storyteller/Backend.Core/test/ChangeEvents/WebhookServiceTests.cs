@@ -212,14 +212,41 @@ public class WebhookServiceTests
     }
 
     [Theory]
-    [InlineData("Default")]
-    [InlineData("pro.duction")]
-    [InlineData("x")]
-    [InlineData("$webhooks")]
+    [InlineData("pro/duction")]
+    [InlineData(@"pro\duction")]
+    [InlineData("pro?duction")]
+    [InlineData("pro#duction")]
+    [InlineData("pro\tduction")]
+    [InlineData("   ")]
     public async Task Create_AViewNameThatIsNotValid_IsInvalidName(string view)
     {
         var exception = await Should.ThrowAsync<InvalidInputException>(
             () => Service().CreateAsync(Organization, Project, new WebhookCreate { Url = Url, Views = [view] }, Ada, Cancellation));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.InvalidName);
+        NothingWasProtectedOrStored();
+    }
+
+    // A view created before the name rule keeps working, so a webhook can take it, as the watch can.
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("prod_eu")]
+    [InlineData("x")]
+    [InlineData("pro.duction")]
+    public async Task Create_AViewNamedBeforeTheNameRule_IsTaken(string view)
+    {
+        var created = await Service().CreateAsync(Organization, Project, new WebhookCreate { Url = Url, Views = [view, "default"] }, Ada, Cancellation);
+
+        created.Views.ShouldBe([view, "default"]);
+        _store.Single().Covers(view).ShouldBeTrue();
+        _store.Single().Covers(view.ToLowerInvariant() + "-other").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Create_AViewNameLongerThanACursorIdTakes_IsInvalidName()
+    {
+        var exception = await Should.ThrowAsync<InvalidInputException>(
+            () => Service().CreateAsync(Organization, Project, new WebhookCreate { Url = Url, Views = [new string('v', WebhookRules.MaxViewNameLength + 1)] }, Ada, Cancellation));
 
         exception.ErrorCode.ShouldBe(ErrorCodes.InvalidName);
         NothingWasProtectedOrStored();

@@ -14,6 +14,10 @@ public static class WebhookRules
     public const int MaxViews = 100;
     public const int MaxTypes = 20;
 
+    // A view name in a webhook's Views: the cursor's id (whc.{32 hex digits}.{view}) must fit the 255 characters of a
+    // Cosmos DB id.
+    public const int MaxViewNameLength = 200;
+
     // The settings of a new webhook, normalized: a trimmed URL and description, the views and types once each.
     public static WebhookSettings Validate(WebhookCreate create, bool allowPrivateNetworks)
     {
@@ -94,6 +98,17 @@ public static class WebhookRules
         return $"{uri.Scheme}://{uri.Host}{port}/…";
     }
 
+    // A name a view can have: one by NameRules, or one of a view created before that rule, which keeps working (the
+    // watch, the log and the deliveries take any view of a route). Only what no view of a route can hold and the cursor's
+    // id cannot take is refused: a blank name, '/', '\', '?', '#', a control character, more than MaxViewNameLength.
+    public static bool IsValidViewName(string? name)
+    {
+        return !string.IsNullOrWhiteSpace(name)
+               && name.Length <= MaxViewNameLength
+               && name.Trim().Length == name.Length
+               && !name.Any(character => character is '/' or '\\' or '?' or '#' || char.IsControl(character));
+    }
+
     private static string? ValidateDescription(string? description)
     {
         var trimmed = description?.Trim();
@@ -111,7 +126,7 @@ public static class WebhookRules
         return trimmed;
     }
 
-    // Names of views, valid by NameRules (a view that does not exist yet may be named); none for every view.
+    // Names of views (a view that does not exist yet may be named, IsValidViewName); none for every view.
     private static IReadOnlyList<string> ValidateViews(IReadOnlyList<string>? views)
     {
         if (views is null || views.Count == 0)
@@ -125,10 +140,10 @@ public static class WebhookRules
         {
             var name = view?.Trim();
 
-            if (!NameRules.IsValidName(name))
+            if (!IsValidViewName(name))
             {
                 throw new InvalidInputException(
-                    $"The view name '{name}' of the webhook is not valid: use 2 to 63 lower-case letters, digits or hyphens, starting with a letter or a digit.",
+                    $"The view name '{name}' of the webhook is not valid: name a view of the project, with at most {MaxViewNameLength} characters and none of '/', '\\', '?' and '#'.",
                     ErrorCodes.InvalidName);
             }
 

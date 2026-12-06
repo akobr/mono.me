@@ -373,6 +373,8 @@ Each build-and-deploy below is **one script block** (`& { … }`): paste it whol
 
 ### 11.1 The API
 
+**Run `main.bicep` from the same `main` first** when the running app settings predate the build. A build with [change events](../Storyteller/change-events.md) (424-49) has the change-feed trigger `ProcessChangeRecords`, which the Functions host runs unless `AzureWebJobs.ProcessChangeRecords.Disabled = true`; only `modules/functions.bicep` of that `main` writes it (with the trigger's connection `CosmosDbChanges__*`). Published first, the build starts the trigger without its connection or a `leases` container, and the host logs its failure at every start until the template runs. The what-if of that run shows `+` `CosmosDbChanges__accountEndpoint`, `CosmosDbChanges__credential`, `CosmosDbChanges__clientId`, `ChangeEvents__Enabled` (`false`) and `AzureWebJobs.ProcessChangeRecords.Disabled` (`true`) in `prod-2s-api-fa/appsettings`.
+
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'
@@ -724,7 +726,7 @@ Tracked in [424-49](https://linear.app/424fun/issue/424-49/introduce-change-even
 
 **What it costs.** Every write of an annotation, a configuration or a key/value pair writes one more small item, and the trigger reads every write of `organizations` (cache fills and invalidation patches too); each change then appends to its view's log and moves its head, and each delivery reads and writes a cursor. Expect the request units of a change to more than double, inside the database's 1000 RU/s of the free tier ([cost](../Storyteller/change-events.md#cost), [batch shapes](../Storyteller/audit-operations.md#with-change-events)). A watcher that stays connected keeps an instance of the API executing all the time: about 1.3 million GB-s a month at 512 MB, 13 times the free grant of Flex Consumption, in the order of 30 USD a month; the watch is for a few consumers, not for every client.
 
-1. **The build.** The running API must include change events with their deliveries (424-49, phase C); publish it from an up-to-date `main` as in phase 11.1 if it predates them.
+1. **The build.** The running API must include change events with their deliveries (424-49, phase C); if it predates them, run `main.bicep` from an up-to-date `main` with both switches still `false` (what-if: `+` the `CosmosDbChanges__*` settings, `ChangeEvents__Enabled` and `AzureWebJobs.ProcessChangeRecords.Disabled` `true`), and only then publish it as in [phase 11.1](#111-the-api): the host runs the trigger of a build whose disable setting is missing.
 2. **The containers `events` and `leases`.** A database created by DbCreator before them has neither (check: `az cosmosdb sql container list -g prod-2s-eusec-rg -a prod-2s-42fornet-cdb -d 42.Platform.2S --query "[].name" -o tsv` lists `core, events, leases, organizations`). Only the base run of DbCreator creates them (not `seed`), and the capped account refuses new containers, so:
    1. set `cosmosTotalThroughputLimit = -1` in `parameters/prod.bicepparam` through a pull request, what-if (only `capacity.totalThroughputLimit 1000 => -1` of `prod-2s-42fornet-cdb`) and create;
    2. run DbCreator's base run exactly as in [phase 11.2](#112-the-database-dbcreator-once) (it keeps the organization and the access it finds, and reports the data set `core` as seeded already);
