@@ -7,6 +7,7 @@ using _42.Platform.Storyteller.Api.ConditionalReads;
 using _42.Platform.Storyteller.Api.ErrorHandling;
 using _42.Platform.Storyteller.Api.ErrorReporting;
 using _42.Platform.Storyteller.Api.Exhibitions;
+using _42.Platform.Storyteller.Api.Health;
 using _42.Platform.Storyteller.Api.Json;
 using _42.Platform.Storyteller.Api.OpenApi;
 using _42.Platform.Storyteller.Api.Security;
@@ -133,6 +134,9 @@ var host = new HostBuilder()
         // Legal:CustomerLicenseUrl, Legal:DataProcessingVersion and Legal:DataProcessingUrl, all four or none, and the
         // optional effective dates and Legal:PrivacyPolicyUrl.
         services.AddAgreements(context.Configuration);
+
+        // The build of the running API (GET v1/health/build): the commit of the assembly and the package's build.json.
+        services.AddBuildInfo();
 
         // Key/value secrets: the Standard level wraps its data keys in the vault AzureKeyVaults:{KeyValues:Protection:Standard:VaultName};
         // without that vault only public pairs can be written.
