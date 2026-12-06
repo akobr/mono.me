@@ -65,6 +65,7 @@ declare module 'vue' {
     DeletedAnnotationBanner: typeof import('./components/annotations/DeletedAnnotationBanner.vue')['default']
     DeletedKeysDialog: typeof import('./components/annotations/DeletedKeysDialog.vue')['default']
     DeletedTargetPanel: typeof import('./components/deletion/DeletedTargetPanel.vue')['default']
+    DeletedViewRow: typeof import('./components/deletion/DeletedViewRow.vue')['default']
     DeletionDialog: typeof import('./components/deletion/DeletionDialog.vue')['default']
     DetailPanel: typeof import('./components/shell/DetailPanel.vue')['default']
     DetailPanelActions: typeof import('./components/shell/DetailPanelActions.vue')['default']

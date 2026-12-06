@@ -64,6 +64,10 @@ public partial class CosmosDeletionService
         var isSameTarget = IsSameTarget(job, point?.Entity);
         var isActor = IsActorOf(job, actorId);
 
+        // Who acted reads the deletion at any time, but its details (Projects, Progress, Report) only while they may still
+        // restore or purge the target, as everyone else.
+        var mayManage = isSameTarget && MayManage(job, actorId, points.Organization?.Entity, points.Project?.Entity);
+
         // The members of the target and the Owners of its organization by the account, as the routes check them.
         var account = await Core.TryReadItemAsync(
             actorId,
@@ -73,14 +77,14 @@ public partial class CosmosDeletionService
         var isMember = account?.AccessMap.GetValueOrDefault(target.Key, AccountRole.None) > AccountRole.None;
         var isOrganizationOwner = account?.AccessMap.GetValueOrDefault(target.Organization, AccountRole.None) == AccountRole.Owner;
 
-        if (!isActor && !(isSameTarget && (isMember || isOrganizationOwner)))
+        // The purge's Accounts stage removes the keys from the accounts before Sweep and Finalize; the points keep their
+        // Owners until Finalize stubs them in the batch that makes the job Purged, so who may manage the target reads it
+        // until then (sform's --wait takes a 404 for the end of the purge).
+        if (!isActor && !mayManage && !(isSameTarget && (isMember || isOrganizationOwner)))
         {
             return null;
         }
 
-        // Who acted reads the deletion at any time, but its details (Projects, Progress, Report) only while they may still
-        // restore or purge the target, as everyone else.
-        var mayManage = isSameTarget && MayManage(job, actorId, points.Organization?.Entity, points.Project?.Entity);
         return job.ToAccessPointDeletion(
             canRestore: mayManage && IsRestorable(job) && !IsAncestorDeleted(job, points.Organization?.Entity),
             withDetails: mayManage);

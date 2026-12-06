@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { AccessPointDeletion } from '@42for.net/2splatform.sdk'
+import { getRole, hasRole, type AccessPointDeletion } from '@42for.net/2splatform.sdk'
 import { useGetDeletions } from '@42for.net/2splatform.sdk/vue-query'
 import { useExhibition, useJoinExhibition } from '@/composables/useExhibition'
 import { useStepUpStore } from '@/composables/useStepUp'
@@ -15,10 +15,14 @@ const organizations = computed(() => groupMemberships(session.accessMap))
 const creating = ref(false)
 
 // The organizations the caller deleted and may still restore (424-390): their own pages are gone, so they are restored
-// here (or on their deleted page). A failure to read them only hides the list.
+// here (or on their deleted page). So are the projects an Owner of the project only may restore: the organization's
+// settings, which list the others, are for its Owners. A failure to read them only hides the lists.
 const deletions = useGetDeletions({ query: { meta: { silent: true } } })
-const deletedOrganizations = computed(() =>
-  (deletions.data.value?.Items ?? []).filter((item) => item.Kind === 'Organization' && item.CanRestore),
+const restorable = computed(() => (deletions.data.value?.Items ?? []).filter((item) => item.CanRestore))
+const deletedOrganizations = computed(() => restorable.value.filter((item) => item.Kind === 'Organization'))
+const ownsOrganization = (key: string) => hasRole(getRole(session.accessMap, key.split('.')[0] ?? ''), 'Owner')
+const deletedProjects = computed(() =>
+  restorable.value.filter((item) => item.Kind === 'Project' && !ownsOrganization(item.Key ?? '')),
 )
 const stepUp = useStepUpStore()
 const deletion = useTargetDeletion()
@@ -128,6 +132,37 @@ const { joining, join } = useJoinExhibition(exhibition)
                 Deleted <RelativeTime :value="item.DeletedAt" /> with {{ item.Projects?.length ?? 0 }} project{{
                   item.Projects?.length === 1 ? '' : 's'
                 }}. Restorable until {{ purgeDay(item) }}.
+              </p>
+            </div>
+            <UButton
+              label="Restore"
+              icon="i-lucide-undo-2"
+              size="sm"
+              color="neutral"
+              variant="outline"
+              :aria-label="`Restore ${item.Key}`"
+              :loading="restoring === item.Key"
+              :disabled="!!restoring && restoring !== item.Key"
+              @click="restore(item)"
+            />
+          </li>
+        </ul>
+      </section>
+
+      <section v-if="deletedProjects.length" class="mt-8 space-y-2">
+        <h2 class="text-xs font-semibold text-muted uppercase">Recently deleted projects</h2>
+        <ul class="divide-y divide-default rounded-md border border-default">
+          <li
+            v-for="item in deletedProjects"
+            :key="item.DeletionId"
+            class="flex flex-wrap items-center gap-3 px-4 py-3"
+          >
+            <UIcon name="i-lucide-folder" class="size-4 text-muted" />
+            <div class="min-w-0 flex-1">
+              <p class="font-mono text-sm font-medium text-highlighted">{{ item.Key }}</p>
+              <p class="text-sm text-muted">
+                Deleted <RelativeTime :value="item.DeletedAt" /> by <AuditActorLink :actor="item.DeletedBy" subtle />.
+                Restorable until {{ purgeDay(item) }}.
               </p>
             </div>
             <UButton

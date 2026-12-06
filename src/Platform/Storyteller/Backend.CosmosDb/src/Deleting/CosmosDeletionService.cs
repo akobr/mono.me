@@ -182,7 +182,7 @@ public partial class CosmosDeletionService : IDeletionService
             if (point.Entity.Deletion is not { } stamp)
             {
                 // A restore of an active target: the target as it is, and nothing recorded.
-                return point.Entity.ToAccessPoint();
+                return ToRestoredPoint(point.Entity, caller, target, points);
             }
 
             var (job, jobETag) = await ReadJobAsync(stamp.DeletionId, cancellationToken);
@@ -203,7 +203,7 @@ public partial class CosmosDeletionService : IDeletionService
             {
                 Evict(target.Organization, target.Project);
                 _logger.LogInformation("The {Kind} {Key} was restored ({DeletionId}).", target.Kind, target.Key, stamp.DeletionId);
-                return restored.ToAccessPoint();
+                return ToRestoredPoint(restored, caller, target, points);
             }
 
             // A claim of the purge that won the race shows on the next read as Purging: DeletionInProgress.
@@ -315,6 +315,19 @@ public partial class CosmosDeletionService : IDeletionService
 
         var needed = target.IsProject ? "the Owner role of the project or of its organization" : "the Owner role of the organization";
         throw new AccessDeniedException($"The account '{caller.Actor.Id}' can't {action} the {target.Noun}: it needs {needed}.");
+    }
+
+    // An Owner of the organization may restore a project without a role in it, but reading the point (its members, the
+    // machine authentication policy, the description and the settings) needs Administrator of the project, as
+    // GET v1/access/points/{key} does: such a caller gets only the key and the deletion.
+    private static AccessPoint ToRestoredPoint(AccessPointEntity entity, AccessCaller caller, AccessPointTarget target, TargetPoints points)
+    {
+        var point = entity.ToAccessPoint();
+        return target.IsProject
+            && caller.Actor.Kind == AuditActorKind.Account
+            && RoleOf(points.Project, caller.Actor.Id) < AccountRole.Administrator
+            ? point with { AccessMap = new Dictionary<string, AccountRole>(), MachineAuthentication = null, Description = null, Settings = null }
+            : point;
     }
 
     // Ancestor first: a project of a deleted organization is deleted with it.

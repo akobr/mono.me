@@ -3146,7 +3146,7 @@ export const getRestoreAccessPointUrl = (
 };
 
 /**
- * Restores the deleted organization or project with everything in it, while its purge has not started (also after PurgeAfter until the purge claims it). The projects of an organization that were deleted on their own before stay deleted. A target that is not deleted is answered as it is. Needs the Owner role of the organization, or for a project of the project or of its organization, a recent sign-in, the key typed again in confirm, and no actor.
+ * Restores the deleted organization or project with everything in it, while its purge has not started (also after PurgeAfter until the purge claims it). The projects of an organization that were deleted on their own before stay deleted. A target that is not deleted is answered as it is. An Owner of the organization without the Administrator role of the project gets only its Key and Deletion (an empty AccessMap). Needs the Owner role of the organization, or for a project of the project or of its organization, a recent sign-in, the key typed again in confirm, and no actor.
  */
 export const restoreAccessPoint = async (
   key: string,

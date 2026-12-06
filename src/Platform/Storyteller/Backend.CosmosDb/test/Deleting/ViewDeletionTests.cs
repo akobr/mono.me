@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Annotating;
 using _42.Platform.Storyteller.Deleting;
+using _42.Platform.Storyteller.Entities.Access;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -196,6 +197,37 @@ public class ViewDeletionTests(Startup startup)
         latest.CanRestore.Should().BeTrue();
         byId!.DeletionId.Should().Be(deletion.DeletionId);
         ofAnotherView.Should().BeNull();
+    }
+
+    // The gate splits "{organization}.{project}" at its first dot, so v1/acme.app/x/views/v passes for the legacy project
+    // "acme.app.x": the job and the tombstone address that project ("acme" with "app.x"), whose data and point the purge
+    // then finds, never an organization "acme.app" that does not exist.
+    [Fact]
+    public async Task DeleteView_ThroughADottedOrganizationRouteValue_AddressesTheProjectTheGateChecked()
+    {
+        var (ownerId, organization, _) = await CreateOrganizationAsync();
+        var projectKey = $"{organization}.app.x";
+        await Core.UpsertItemAsync(
+            new AccessPointEntity { Key = projectKey, AccessMap = new() { [ownerId] = AccountRole.Owner } },
+            new Microsoft.Azure.Cosmos.PartitionKey(AccessPointEntity.Partition),
+            cancellationToken: TestContext.Current.CancellationToken);
+        await CreateResponsibilityAsync(organization, "app.x", "staging");
+        var service = CreateService();
+
+        var deletion = await service.DeleteViewAsync($"{organization}.app", "x", "staging", AccessCaller.Account(ownerId), TestContext.Current.CancellationToken);
+
+        deletion.Should().BeEquivalentTo(new { Organization = organization, Project = "app.x", View = "staging" });
+        var job = await ReadJobAsync(deletion.DeletionId);
+        job.Should().BeEquivalentTo(new { Organization = organization, Project = "app.x", Key = projectKey, View = "staging" });
+        (await ReadPointAsync(projectKey)).DeletedViews.Should().ContainKey("staging");
+        (await service.GetViewDeletionAsync(organization, "app.x", "staging", null, TestContext.Current.CancellationToken))!.DeletionId.Should().Be(deletion.DeletionId);
+        (await service.GetViewDeletionAsync($"{organization}.app", "x", "staging", null, TestContext.Current.CancellationToken))!.DeletionId.Should().Be(deletion.DeletionId);
+
+        var view = await service.RestoreViewAsync($"{organization}.app", "x", "staging", AccessCaller.Account(ownerId), TestContext.Current.CancellationToken);
+
+        view.Name.Should().Be("staging");
+        (await ReadPointAsync(projectKey)).DeletedViews.Should().BeNull();
+        (await ReadJobAsync(deletion.DeletionId)).Status.Should().Be(DeletionStatus.Restored);
     }
 
     private Task CreateResponsibilityAsync(string organization, string project, string view)

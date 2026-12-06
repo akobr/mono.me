@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { AccessPointDeletion, ViewDeletion } from '@42for.net/2splatform.sdk'
+import { getRole, hasRole, type AccessPointDeletion, type ViewDeletion } from '@42for.net/2splatform.sdk'
 import { useStepUpStore } from '@/composables/useStepUp'
 import { useTargetDeletion } from '@/composables/useTargetDeletion'
 import { hasUnsavedChanges } from '@/composables/useUnsavedChanges'
+import { useSessionStore } from '@/stores/session'
 import type { DeletionTarget } from '@/utils/deletion'
 
 /**
@@ -15,6 +16,12 @@ const props = defineProps<{ org: string; project: string }>()
 
 const stepUp = useStepUpStore()
 const deletion = useTargetDeletion()
+const session = useSessionStore()
+// Where it is restored: an Owner of the organization in the organization's settings, an Owner of the project only on
+// Organizations (Recently deleted projects).
+const restorableFrom = computed(() =>
+  hasRole(getRole(session.accessMap, props.org), 'Owner') ? "the organization's settings" : 'Organizations',
+)
 const deleting = ref(false)
 const target = ref<DeletionTarget>({ kind: 'Project', org: props.org, project: props.project })
 const unsaved = ref(false)
@@ -44,7 +51,7 @@ async function done(result: AccessPointDeletion | ViewDeletion) {
           <p class="font-medium text-highlighted">Delete project</p>
           <p class="text-sm text-muted">
             Deletes the project with its views, annotations, configurations, values, machines and members. It can be
-            restored from the organization's settings until the purge starts; then it is gone for good.
+            restored from {{ restorableFrom }} until the purge starts; then it is gone for good.
           </p>
         </div>
         <UButton label="Delete project" icon="i-lucide-trash-2" color="error" variant="outline" @click="open" />

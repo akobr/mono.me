@@ -94,7 +94,7 @@ The reads (the preview, a deletion, the open deletions, the deleted views) are f
 | DELETE | `v1/access/points/{key}?confirm={key}` | `202` with the `AccessPointDeletion` and a `Location` of its deletion; a repeated delete answers the same deletion |
 | GET | `v1/access/points/{key}/deletion[?id=]` | `AccessPointDeletion`: the latest deletion of the key, or the one with `id`; for a project of a deleted organization, the organization's. `404` when there is none the caller may read (see [Receipts](#receipts)) |
 | GET | `v1/access/deletions` | `DeletionList`: the open deletions (`Pending`, `Purging`, `Failed`) of the organizations the caller owns and of the projects the caller owns or whose organization the caller owns, newest first |
-| POST | `v1/access/points/{key}/restore?confirm={key}` | `200` with the restored `AccessPoint`; an active target is answered as it is |
+| POST | `v1/access/points/{key}/restore?confirm={key}` | `200` with the restored `AccessPoint`; an active target is answered as it is. An `Owner` of the organization without `Administrator` on the project gets only its `Key` and `Deletion` (an empty `AccessMap`), as `GET v1/access/points/{key}` needs that role |
 | POST | `v1/access/points/{key}/purge?confirm={key}` | `202` with the `AccessPointDeletion`: "Delete now" |
 | GET | `v1/{organization}/{project}/views?includeDeleted=true` | `View[]` with the deleted views and their `Deletion` |
 | GET | `v1/{organization}/{project}/views/{view}/deletion-preview` | `DeletionPreview` of the view: its annotations, configurations, public pairs and secrets |
@@ -197,7 +197,7 @@ A target created under a purged name is a new target. Its access point has its o
 
 ### Receipts
 
-`GET …/deletion` answers while the deletion's job exists: an open one, and a finished one (`Purged`, `Restored`) for 14 days. It is readable by the target's members and the `Owner`s of its organization while the access point is the one that was deleted (a later target of the same name never shows its predecessor's deletion), and at any time by whoever deleted the target or asked for its purge. Only those who may restore or purge the target get `Projects`, `Progress` and `Report`; the others read the fields of the notice. A view's deletion follows the same rule with its project's identity, for the project's `Administrator`s. A receipt reserves no name. `sform … --wait` and the admin UI's page of a deleted target read it.
+`GET …/deletion` answers while the deletion's job exists: an open one, and a finished one (`Purged`, `Restored`) for 14 days. It is readable by the target's members and the `Owner`s of its organization while the access point is the one that was deleted (a later target of the same name never shows its predecessor's deletion), and at any time by whoever deleted the target or asked for its purge. Those who may restore or purge it by the access points (the `Owner`s of the organization, and of a project) read it until its purge ends: the purge removes the target from the accounts before its last stages, but the points keep their `Owner`s until the end, when the target's own point becomes a stub, so for them a `404` during `sform … --wait` means the purge is over. Only those who may restore or purge the target get `Projects`, `Progress` and `Report`; the others read the fields of the notice. A view's deletion follows the same rule with its project's identity, for the project's `Administrator`s. A receipt reserves no name. `sform … --wait` and the admin UI's page of a deleted target read it.
 
 ### Storage
 

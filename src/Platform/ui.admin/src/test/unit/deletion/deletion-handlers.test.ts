@@ -246,7 +246,8 @@ describe('deleting an organization or a project in the mock API', () => {
       errorCode: 'OrganizationDeleted',
     })
     // the project deleted on its own before cannot be restored while its organization is deleted
-    const items = (await getDeletions()).Items ?? []
+    // Sorted by key: two deletes in the same millisecond have the same DeletedAt, so the newest-first order may swap them.
+    const items = [...((await getDeletions()).Items ?? [])].sort((a, b) => a.Key.localeCompare(b.Key))
     expect(items.map((item) => [item.Key, item.CanRestore])).toEqual([
       ['acme', true],
       ['acme.shipping', false],
