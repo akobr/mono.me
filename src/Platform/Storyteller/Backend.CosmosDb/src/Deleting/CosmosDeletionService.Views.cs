@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
@@ -372,14 +373,23 @@ public partial class CosmosDeletionService
 
         public string Noun => $"view '{View}' of the project '{ProjectKey}'";
 
-        // The names as routed, trimmed; a view keeps its name as given, so a legacy name that breaks the rules can
-        // still be deleted.
+        // The names as routed, trimmed; a dotted route value ("acme.app" with "x") names the access point "acme.app.x",
+        // split at its first dot as the gate and AccessPointTarget split it, so the job, the tombstone and the purge all
+        // address the project the gate checked. A view keeps its name as given, so a legacy name that breaks the rules
+        // can still be deleted.
         public static ViewTarget Create(string organization, string project, string view)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(organization);
             ArgumentException.ThrowIfNullOrWhiteSpace(project);
             ArgumentException.ThrowIfNullOrWhiteSpace(view);
-            return new ViewTarget(organization.Trim(), project.Trim(), view.Trim());
+            var segments = $"{organization.Trim()}.{project.Trim()}".Split('.', 2);
+
+            if (segments.Any(string.IsNullOrWhiteSpace))
+            {
+                throw new NotFoundException($"The project '{organization}.{project}' doesn't exist.");
+            }
+
+            return new ViewTarget(segments[0], segments[1], view.Trim());
         }
     }
 }

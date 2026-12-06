@@ -4,7 +4,7 @@ import { RouterView, type RouteRecordRaw } from 'vue-router'
 import { setupServer } from 'msw/node'
 import { deleteAccessPoint } from '@42for.net/2splatform.sdk'
 import { mockHandlers } from '@/mock/all-handlers'
-import { loadDb, resetDb } from '@/mock/db'
+import { loadDb, resetDb, saveDb } from '@/mock/db'
 import { setStaleSignIn } from '@/mock/step-up'
 import OrganizationSettingsPage from '@/pages/[org]/settings.vue'
 import OrganizationsPage from '@/pages/orgs/index.vue'
@@ -144,5 +144,36 @@ describe('Organization settings', () => {
     await eventually(() => expect(body()).toContain('Organization acme restored'))
     expect(useSessionStore().accessMap).toMatchObject({ acme: 'Owner', 'acme.billing': 'Owner' })
     await eventually(() => expect(body()).not.toContain('Recently deleted organizations'))
+  })
+
+  it('lists on Organizations the deleted projects of an Owner of the project only, and restores one', async () => {
+    // Ada owns acme.billing but is only a Contributor of acme, whose settings are for its Owners.
+    const db = loadDb()
+    db.accessPoints.acme!.AccessMap![db.user.id] = 'Contributor'
+    db.account!.AccessMap = { ...db.account!.AccessMap, acme: 'Contributor' }
+    saveDb(db)
+    await deleteAccessPoint('acme.billing', { confirm: 'acme.billing' })
+    requests = []
+    await mountAt('/orgs')
+
+    await eventually(() => expect(body()).toContain('Recently deleted projects'))
+    expect(body()).toMatch(/acme\.billing Deleted .* by Ada Lovelace\. Restorable until \d{4}-\d{2}-\d{2}\./)
+    expect(body()).not.toContain('Recently deleted organizations')
+
+    document.body.querySelector<HTMLButtonElement>('button[aria-label="Restore acme.billing"]')!.click()
+
+    await eventually(() => expect(body()).toContain('Project acme.billing restored'))
+    expect(writes()).toEqual(['POST /access/points/acme.billing/restore?confirm=acme.billing'])
+    expect(useSessionStore().accessMap).toHaveProperty(['acme.billing'], 'Owner')
+    await eventually(() => expect(body()).not.toContain('Recently deleted projects'))
+  })
+
+  it('leaves out of Organizations the deleted projects that the settings of an owned organization list', async () => {
+    await deleteAccessPoint('acme.billing', { confirm: 'acme.billing' })
+    await mountAt('/orgs')
+
+    await eventually(() => expect(requests).toContain('GET /access/deletions'))
+    await settle(4)
+    expect(body()).not.toContain('Recently deleted projects')
   })
 })
