@@ -27,7 +27,8 @@ Steps 16–17 (the code, DbCreator, the checks) stay in the cookbook. The MCP se
 | `scripts/New-TokenExchangeApplication.ps1` | 17a | the Entra app `2S Platform Token Exchange` (`api://<app id>`, no credential): the audience of the MCP server's actor tokens; with `-McpIdentityName` only that identity gets tokens for it |
 | — (outputs of `main.bicep`) | 12 | the DNS records |
 | — (by hand, cookbook) | 13, 14 | WorkOS production, Sentry (the projects `2s-admin-ui` and `2s-api`), PostHog |
-| `scripts/Set-GitHubEnvironment.ps1` | 15 | the GitHub environment `prod.42.Platform`, its variables and its one secret |
+| `scripts/Set-GitHubEnvironment.ps1` | 15 | the GitHub environment `prod.42.Platform`, its variables, its secret, and with `-SmokeKey`/`-SmokeApiKey` the smoke check of the API's deployment |
+| `scripts/ApiDeployment.psm1`, `scripts/Test-ApiDeployment.ps1` | 16.1 | the check of a deployment of the API (the provider, the commit of `GET v1/health/build`, a smoke read of a Standard secret), the lookup of a commit's package, the rollback decision and the summary of `Platform.Storyteller.Api.Functions.yml`; `Test-ApiDeployment.ps1` also after a deployment by hand; Pester tests in `scripts/test` |
 | `trial.bicep`, `modules/trial.bicep` | — | the paid services tried during the credit period ([424-245](https://linear.app/424fun/issue/424-245/try-paid-monitoring-and-security-services-during-the-azure-credit)), deployed only as the deployment stack `prod-2s-trial`: the availability test `prod-2s-api-availability`, the Defender for Cloud plans Key Vault, Storage, App Service and Cosmos DB, the diagnostic settings `trial-log-analytics` of the vault, Cosmos DB and the storage account's blobs and queues, and the action group `prod-2s-owner-ag` with 7 metric alert rules; a switch per service and the master switch `enabled` ([runbook](../../../docs/Platform/Deployment/runbook-azure-production.md#the-paid-services-424-245)) |
 | `naming.bicep` | — | the naming convention, imported by the entry points |
 | `parameters/prod.bicepparam`, `parameters/prod.domains.bicepparam`, `parameters/prod.trial.bicepparam` | — | production |
@@ -153,7 +154,7 @@ gh auth login
 
 It creates `production` (required reviewer you, deployment branch `main`), sets the variables of the cookbook's step 15 from the outputs of `prod-2s-main`, and pipes the Static Web App's deployment token into the secret `AZURE_STATIC_WEB_APPS_API_TOKEN` without printing it.
 
-Continue with the cookbook's step 16 once its blockers are merged.
+Continue with the cookbook's step 16 once its blockers are merged. The API's workflow also needs the smoke check's entries (`-SmokeKey`, `-SmokeApiKey`; [runbook, phase 11.1](../../../docs/Platform/Deployment/runbook-azure-production.md#before-the-first-run-the-smoke-check)).
 
 ## Later runs
 
@@ -198,5 +199,5 @@ curl.exe -s -o NUL -w "%{http_code}`n" -X POST https://mcp.2s.42for.net/mcp   # 
 
 ## Not here yet
 
-- The workflows `platform-infrastructure.yml` and `platform-deploy.yml` (spec, section 10). The deployment identity can deploy code, but running `main.bicep` from a pipeline needs more: the resource group and the budget at subscription scope, the locks and the role assignments.
+- A workflow for the infrastructure (spec, section 10). The deployment identity can deploy code, and does: the API with `Platform.Storyteller.Api.Functions.yml` ([runbook, phase 11.1](../../../docs/Platform/Deployment/runbook-azure-production.md#111-the-api)), the MCP server with `Platform.Storyteller.Mcp.yml`. Running `main.bicep` from a pipeline needs more: the resource group and the budget at subscription scope, the locks and the role assignments.
 - A `parameters/dev.bicepparam` for the development subscription (spec, section 11): another file with `environment = 'dev'`, its own domains and trust domain, and WorkOS staging.

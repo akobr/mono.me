@@ -44,13 +44,20 @@ on:
       - 'version.json'
       - '.github/workflows/Platform.Storyteller.Api.Functions.UnitTests.yml'
   workflow_dispatch:
-  # A future deployment of the API can gate on it.
+  # The deployment (Platform.Storyteller.Api.Functions.yml) gates on it, with the commit it deploys.
   workflow_call:
+    inputs:
+      ref:
+        description: 'The commit to test; the commit of the caller when empty'
+        type: string
+        required: false
+        default: ''
 
-# A newer pull request run replaces an older one. Under workflow_call the context is the caller's, so the group differs from
-# the caller's own and a caller never cancels its gate.
+# A newer pull request run replaces an older one. Runs on main (and calls from the deployment) don't wait for each other: a
+# group per ref would keep one pending run, and a third quick merge would cancel the second one's tests. Under workflow_call
+# the context is the caller's, so the group differs from the caller's own and a caller never cancels its gate.
 concurrency:
-  group: storyteller-api-functions-${{ github.workflow }}-${{ github.ref }}
+  group: storyteller-api-functions-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -76,9 +83,11 @@ jobs:
       matrix:
         configuration: [ Release, Debug ]
     steps:
-      # The whole history: the versioning of the build fails on a shallow clone.
+      # The whole history: the versioning of the build fails on a shallow clone. The caller's ref under workflow_call (the
+      # commit the deployment deploys), else the default of the event.
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 0
           persist-credentials: false
 

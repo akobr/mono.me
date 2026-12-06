@@ -85,8 +85,9 @@ public class OpenApiExportTests
         Definitions.RouteIds.KeyValues.GetKeyValueUsage,
     ];
 
-    // Without a bearer token: the token exchanges, the discovery of the Storyteller issuer, the public CA certificate and
-    // the sign-in configuration are anonymous, and a machine renews its certificate with the certificate itself.
+    // Without a bearer token: the token exchanges, the discovery of the Storyteller issuer, the public CA certificate,
+    // the sign-in configuration and the build of the running API are anonymous, and a machine renews its certificate with
+    // the certificate itself.
     private static readonly string[] AnonymousOperations =
     [
         Definitions.RouteIds.Access.ExchangeMachineToken,
@@ -96,6 +97,7 @@ public class OpenApiExportTests
         Definitions.RouteIds.Access.GetCertificateAuthority,
         Definitions.RouteIds.Access.GetAuthConfiguration,
         Definitions.RouteIds.Access.RenewMachineCertificate,
+        Definitions.RouteIds.Health.GetBuild,
     ];
 
     [Fact]
@@ -353,6 +355,26 @@ public class OpenApiExportTests
         schemas.GetProperty("AuthConfiguration").GetProperty("properties").GetProperty("TokenExchange").GetProperty("$ref").GetString()
             .ShouldBe("#/components/schemas/TokenExchangeConfiguration");
         PropertyNames(schemas, "TokenExchangeConfiguration").ShouldBe(["Enabled"]);
+    }
+
+    // The build of the running API (424-395): anonymous under its own tag, so a deployment can check which commit runs.
+    // No security, no 403, and a model of its own.
+    [Fact]
+    public async Task Document_Health_PublishesTheBuildAnonymously()
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+
+        var (path, method, operation) = PathOperation(document, Definitions.RouteIds.Health.GetBuild);
+        $"{method.ToUpperInvariant()} {path}".ShouldBe("GET /v1/health/build");
+        operation.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()).ShouldBe([Definitions.Tags.Health]);
+        Reference(operation, "200").ShouldBe("#/components/schemas/BuildInfo");
+        (operation.TryGetProperty("security", out var security) && security.GetArrayLength() > 0).ShouldBeFalse();
+        operation.GetProperty("responses").EnumerateObject().Select(response => response.Name).ShouldBe(["200", "404", "500"], ignoreOrder: true);
+        operation.GetProperty("responses").GetProperty("404").TryGetProperty("content", out _).ShouldBeFalse();
+        PropertyNames(schemas, "BuildInfo").ShouldBe(["Commit", "BuiltAt", "Release"], ignoreOrder: true);
+        schemas.GetProperty("BuildInfo").GetProperty("properties").GetProperty("BuiltAt").GetProperty("format").GetString().ShouldBe("date-time");
     }
 
     // The inline constraints of the routes (Definitions.Routes.Constraints) stay out of the paths: the extension's

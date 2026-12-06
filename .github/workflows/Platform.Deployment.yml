@@ -3,18 +3,24 @@ name: Platform.Deployment
 # The checks of the Bicep templates and scripts of src/Platform/Deployment, on every pull request and push to main that
 # touches them: the three entry points and their parameter files build with the linter of bicepconfig.json (an error
 # fails, a warning is an annotation), PSScriptAnalyzer finds no error in the scripts (scripts/ and load-tests/scripts/),
-# and the Python scripts of the load test compile and its data set matches its generator. Nothing is deployed and no Azure
-# sign-in or secret is used.
+# the Pester tests of the scripts pass (scripts/test: the check, package lookup and rollback of the API's deployment
+# against a fake HTTP endpoint), and the Python scripts of the load test compile and its data set matches its generator.
+# actionlint checks the deployment workflow of the API, which runs those scripts, and the workflows around it. Nothing is
+# deployed and no Azure sign-in or secret is used.
 on:
   pull_request:
     paths:
       - 'src/Platform/Deployment/**'
       - '.github/workflows/Platform.Deployment.yml'
+      - '.github/workflows/Platform.Storyteller.Api.Functions.yml'
+      - '.github/workflows/Platform.Storyteller.Api.Functions.UnitTests.yml'
   push:
     branches: [ main ]
     paths:
       - 'src/Platform/Deployment/**'
       - '.github/workflows/Platform.Deployment.yml'
+      - '.github/workflows/Platform.Storyteller.Api.Functions.yml'
+      - '.github/workflows/Platform.Storyteller.Api.Functions.UnitTests.yml'
 
 concurrency:
   group: platform-deployment-checks-${{ github.ref }}
@@ -72,6 +78,23 @@ jobs:
             throw "PSScriptAnalyzer found $(@($results | Where-Object Severity -eq 'Error').Count) error(s)."
           }
 
+      # Pester 5 (the runner has it; a pinned one otherwise): the API's deployment check, package lookup, rollback and
+      # summary against a local fake of the API and of GitHub's REST API.
+      - name: Pester
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable Pester | Where-Object { $_.Version.Major -eq 5 })) {
+              Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+              Install-Module -Name Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
+          }
+
+          Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99.99
+          $configuration = New-PesterConfiguration
+          $configuration.Run.Path = 'scripts/test'
+          $configuration.Run.Exit = $true
+          $configuration.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $configuration
+
       # The load test (424-244): the scripts compile with the runner's Python (no Locust needed) and data/ is what
       # generate_data.py writes, so a change of the generator comes with its data.
       - name: Load test scripts and data set
@@ -81,3 +104,30 @@ jobs:
           set -euo pipefail
           python3 -m py_compile locustfile.py coldstart.py generate_data.py
           python3 generate_data.py --check
+
+  # The workflows of the API's deployment: their expressions, contexts, job dependencies and needs, and shellcheck on their
+  # bash steps (the runner has shellcheck). The release binary is pinned by its SHA-256 (actionlint_1.7.12_checksums.txt).
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -sSfL -o "$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color \
+            .github/workflows/Platform.Storyteller.Api.Functions.yml \
+            .github/workflows/Platform.Storyteller.Api.Functions.UnitTests.yml \
+            .github/workflows/Platform.Deployment.yml
