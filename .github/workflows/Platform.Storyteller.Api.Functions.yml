@@ -107,10 +107,18 @@ jobs:
             exit 1
           fi
 
+          # The check needs GET v1/health/build (424-395): an older build would fail it and be replaced again by the
+          # build that runs now. Such a rollback is done by hand (runbook, Rolling back the API).
+          if ! git cat-file -e "$commit:src/Platform/Storyteller/Api.Functions/src/V1/HealthHttp.cs" 2> /dev/null; then
+            echo "::error::$commit predates GET v1/health/build (424-395), which the check needs; deploy it by hand (runbook-azure-production.md, Rolling back the API)."
+            exit 1
+          fi
+
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "The commit \`$commit\`." >> "$GITHUB_STEP_SUMMARY"
 
-      # A commit is built once: a redeployment or a rollback reuses its package (and skips the tests that gated it).
+      # A commit is built once: a redeployment or a rollback reuses its package (and skips the tests that gated it). A
+      # package that expires within 2 days is built again, so it can't expire while the deployment waits for approval.
       - name: Look for the commit's package
         id: package
         shell: pwsh
@@ -120,7 +128,7 @@ jobs:
         run: |
           Import-Module ./src/Platform/Deployment/scripts/ApiDeployment.psm1 -Force
           $package = Find-ApiPackage -Repository $env:GITHUB_REPOSITORY -Commit $env:COMMIT -Token $env:GITHUB_TOKEN `
-              -ApiUrl $env:GITHUB_API_URL -WorkflowPath $env:WORKFLOW_PATH
+              -ApiUrl $env:GITHUB_API_URL -WorkflowPath $env:WORKFLOW_PATH -MinimumLifetime ([timespan]::FromDays(2))
           if ($package) {
               Add-Content -Path $env:GITHUB_OUTPUT -Value "run-id=$($package.RunId)"
               Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ("Reusing the package ``$($package.Name)`` of the run " +
@@ -174,7 +182,7 @@ jobs:
         run: |
           Import-Module ./.deploy/src/Platform/Deployment/scripts/ApiDeployment.psm1 -Force
           $package = Find-ApiPackage -Repository $env:GITHUB_REPOSITORY -Commit $env:COMMIT -Token $env:GITHUB_TOKEN `
-              -ApiUrl $env:GITHUB_API_URL -WorkflowPath $env:WORKFLOW_PATH
+              -ApiUrl $env:GITHUB_API_URL -WorkflowPath $env:WORKFLOW_PATH -MinimumLifetime ([timespan]::FromDays(2))
           if ($package) {
               Add-Content -Path $env:GITHUB_OUTPUT -Value "run-id=$($package.RunId)"
               Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Another run has built ``$($package.Name)`` meanwhile; reusing it."
