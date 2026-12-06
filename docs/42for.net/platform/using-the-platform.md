@@ -20,7 +20,7 @@ Use a second view (`preview`, `2026-q4`) when you want a parallel configuration 
 
 A view comes into existence with its first write; nothing has to be created first. To give views a description and list them cheaply, register them: `GET /v1/{org}/{project}/views` lists the registered views and `default`, `POST` registers one, and `PUT .../views/{view}` sets its description. Administrators can add `?discover=true` to also find views that hold data but are not registered. A project has a description too: `GET /v1/access/projects` lists your projects with your role and their descriptions, and an Administrator sets one with `PUT /v1/access/points/{org}.{project}`.
 
-New organization, project, and view names use 2 to 63 lower-case letters, digits, or hyphens, start with a letter or a digit, and contain no dots, because the dot separates the parts of a key. A few words that the API and the admin UI use in their addresses are reserved, for example `access`, `views`, and `members`.
+New organization, project, and view names use 2 to 63 lower-case letters, digits, or hyphens, start with a letter or a digit, and contain no dots, because the dot separates the parts of a key. A few words that the API and the admin UI use in their addresses are reserved, for example `access`, `views`, and `members`. The API checks the organization and project in every address too, and a view for dots: an address that names something else, such as `/v1/Acme/app/...` or `/v1/acme.app/x/...`, answers `400` with `InvalidName`.
 
 ## What a service reads
 
