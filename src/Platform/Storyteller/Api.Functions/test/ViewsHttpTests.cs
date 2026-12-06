@@ -258,7 +258,7 @@ public class ViewsHttpTests
 
         public ViewUpdate? Updated { get; private set; }
 
-        public Task<IReadOnlyList<View>> GetViewsAsync(string organization, string project, bool discover)
+        public Task<IReadOnlyList<View>> GetViewsAsync(string organization, string project, bool discover, bool includeDeleted = false)
         {
             Calls.Add($"list:{organization}.{project}:{discover}");
             return Task.FromResult<IReadOnlyList<View>>([new View { Name = "default", IsDefault = true }]);

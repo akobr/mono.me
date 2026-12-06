@@ -4,8 +4,10 @@ using System.Linq;
 using System.Net;
 using System.Net.Mail;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities.Access;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Logging;
@@ -166,8 +168,19 @@ public class CosmosInvitationService : IInvitationService
         }
 
         var now = Now;
-        return (await GetPendingAsync(normalized, accessPointKey: null))
+        var pending = (await GetPendingAsync(normalized, accessPointKey: null))
             .Where(entity => entity.ExpiresAt > now)
+            .ToList();
+
+        // An invitation to a deleted point, or to a project of a deleted organization, is left out: it can't be accepted.
+        var deleted = await CosmosDeletionStateReader.FindDeletedKeysAsync(
+            Container,
+            pending.Select(entity => entity.AccessPointKey),
+            _serializerOptions,
+            CancellationToken.None);
+
+        return pending
+            .Where(entity => !deleted.Contains(entity.AccessPointKey))
             .Select(entity => entity.ToInvitation(now))
             .OrderBy(invitation => invitation.CreatedAt)
             .ToList();
@@ -196,13 +209,15 @@ public class CosmosInvitationService : IInvitationService
                     throw new ConflictException("The invitation has expired, ask for a new one.", ErrorCodes.InvitationExpired);
                 }
 
-                await JoinAsync(entity, invitee.AccountId, eTag, caller);
+                await EnsureTargetActiveForInviteeAsync(entity);
+                await JoinForInviteeAsync(entity, invitee.AccountId, eTag, caller);
             }
 
             return await GetAccountAsync(invitee.AccountId);
         }
 
         EnsurePending(entity, allowExpired: false);
+        await EnsureTargetActiveForInviteeAsync(entity);
         await EnsureAccountAsync(invitee, entity.Email, caller);
 
         // The invitation is claimed first, so a concurrent revoke or decline that wins the ETag grants nothing.
@@ -215,7 +230,7 @@ public class CosmosInvitationService : IInvitationService
         };
         var acceptedETag = await ReplaceAsync(accepted, eTag);
 
-        await JoinAsync(accepted, invitee.AccountId, acceptedETag, caller);
+        await JoinForInviteeAsync(accepted, invitee.AccountId, acceptedETag, caller);
         return await GetAccountAsync(invitee.AccountId);
     }
 
@@ -224,6 +239,7 @@ public class CosmosInvitationService : IInvitationService
         var (entity, eTag) = await ReadAsync(invitationId);
         EnsureInvitee(entity, invitee);
         EnsurePending(entity, allowExpired: true);
+        await EnsureTargetActiveForInviteeAsync(entity);
 
         var now = Now;
         var declined = entity with { Status = InvitationStatus.Declined, RespondedAt = now };
@@ -257,6 +273,11 @@ public class CosmosInvitationService : IInvitationService
         }
     }
 
+    private static ConflictException NotAcceptable()
+    {
+        return new ConflictException("The invitation can no longer be accepted.", ErrorCodes.InvitationNotPending);
+    }
+
     private void EnsurePending(InvitationEntity entity, bool allowExpired)
     {
         if (entity.Status != InvitationStatus.Pending)
@@ -282,6 +303,44 @@ public class CosmosInvitationService : IInvitationService
         {
             throw new AccessDeniedException($"The account '{actorId}' can't manage invitations with the role {offeredRole} on '{accessPointKey}'.");
         }
+
+        // After the role: only an Administrator learns that the point or its organization is deleted.
+        (await ReadDeletionStateAsync(accessPointKey)).EnsureActive();
+    }
+
+    // The invitee is no member of the target, so a deleted target answers as an invitation that can't be accepted, with no
+    // word of the deletion.
+    private async Task EnsureTargetActiveForInviteeAsync(InvitationEntity entity)
+    {
+        if ((await ReadDeletionStateAsync(entity.AccessPointKey)).IsDeleted())
+        {
+            throw NotAcceptable();
+        }
+    }
+
+    // A deletion between the check and the join is answered as the check answers it.
+    private async Task JoinForInviteeAsync(InvitationEntity accepted, string accountId, string? eTag, AccessCaller caller)
+    {
+        try
+        {
+            await JoinAsync(accepted, accountId, eTag, caller);
+        }
+        catch (TargetDeletedException)
+        {
+            throw NotAcceptable();
+        }
+    }
+
+    // The stamps of the invitation's access point and of its organization, read fresh.
+    private Task<DeletionState> ReadDeletionStateAsync(string accessPointKey)
+    {
+        var separator = accessPointKey.IndexOf('.', StringComparison.Ordinal);
+        return CosmosDeletionStateReader.ReadStateAsync(
+            Container,
+            separator < 0 ? accessPointKey : accessPointKey[..separator],
+            separator < 0 ? null : accessPointKey[(separator + 1)..],
+            _serializerOptions,
+            CancellationToken.None);
     }
 
     private async Task EnsureAccountAsync(InvitationIdentity invitee, string email, AccessCaller caller)

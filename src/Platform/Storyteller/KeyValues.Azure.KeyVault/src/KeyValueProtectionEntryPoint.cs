@@ -41,10 +41,11 @@ public static class KeyValueProtectionEntryPoint
         if (!string.IsNullOrWhiteSpace(standardUri))
         {
             var client = KeyVaultClients.CreateKeyClient(new Uri(standardUri), protection.Emulator, isProduction, managedIdentityClientId);
-            @this.AddSingleton<IKeyEncryptionProvider>(provider => KeyVaultKeyProvider.CreateStandard(
+            @this.AddKeyedSingleton(KeyValueProtection.Standard, (provider, _) => KeyVaultKeyProvider.CreateStandard(
                 client,
                 provider.GetRequiredService<IOptions<KeyValueOptions>>(),
                 provider.GetService<ILogger<KeyVaultKeyProvider>>()));
+            AddLevel(@this, KeyValueProtection.Standard);
         }
 
         var premiumUri = vaults[protection.Hsm.VaultName];
@@ -60,11 +61,12 @@ public static class KeyValueProtectionEntryPoint
             var premiumClient = string.IsNullOrWhiteSpace(premiumUri)
                 ? null
                 : KeyVaultClients.CreateKeyClient(new Uri(premiumUri), protection.Emulator, isProduction, managedIdentityClientId);
-            @this.AddSingleton<IKeyEncryptionProvider>(provider => KeyVaultKeyProvider.CreateHsm(
+            @this.AddKeyedSingleton(KeyValueProtection.Hsm, (provider, _) => KeyVaultKeyProvider.CreateHsm(
                 premiumClient,
                 managedHsms,
                 provider.GetRequiredService<IOptions<KeyValueOptions>>(),
                 provider.GetService<ILogger<KeyVaultKeyProvider>>()));
+            AddLevel(@this, KeyValueProtection.Hsm);
         }
 
         if (protection.Byok.IsConfigured || protection.Emulator)
@@ -75,5 +77,13 @@ public static class KeyValueProtectionEntryPoint
         }
 
         return @this;
+    }
+
+    // One provider per level, which is both the level's key-encryption provider and the eraser of its keys for the purge
+    // of a project. The customer's keys (Byok) have no eraser: the platform never deletes them.
+    private static void AddLevel(IServiceCollection services, KeyValueProtection level)
+    {
+        services.AddSingleton<IKeyEncryptionProvider>(provider => provider.GetRequiredKeyedService<KeyVaultKeyProvider>(level));
+        services.AddSingleton<IKeyEncryptionKeyEraser>(provider => provider.GetRequiredKeyedService<KeyVaultKeyProvider>(level));
     }
 }

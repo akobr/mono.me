@@ -159,6 +159,9 @@ public sealed class EnvelopeValueProtector : IValueProtector, IDisposable
     {
         var provider = GetProvider(protection);
         var policy = await _policies.GetAsync(identity.Organization, identity.Project, cancellationToken);
+
+        // the key of the project's instance, from the same cached read of the access point as the policy
+        var scope = await _policies.GetScopeAsync(identity.Organization, identity.Project, cancellationToken);
         var dataKey = new byte[DataKeySize];
 
         try
@@ -177,7 +180,7 @@ public sealed class EnvelopeValueProtector : IValueProtector, IDisposable
                     BuildAssociatedData(identity, protection));
             }
 
-            var wrapped = await provider.WrapAsync(identity.Scope, policy, dataKey, cancellationToken);
+            var wrapped = await provider.WrapAsync(scope, policy, dataKey, cancellationToken);
             _usage?.Add(identity.Organization, identity.Project, KeyValueUsageMeters.KmsOf(protection));
 
             return new StoredValue
@@ -214,7 +217,10 @@ public sealed class EnvelopeValueProtector : IValueProtector, IDisposable
 
         var provider = GetProvider(value.Protection);
         var policy = await _policies.GetAsync(identity.Organization, identity.Project, cancellationToken);
-        var dataKey = await provider.UnwrapAsync(identity.Scope, policy, encrypted, cancellationToken);
+
+        // the unwrap uses the versioned key id the envelope stores; the scope only picks the vault of the organization
+        var scope = await _policies.GetScopeAsync(identity.Organization, identity.Project, cancellationToken);
+        var dataKey = await provider.UnwrapAsync(scope, policy, encrypted, cancellationToken);
         _usage?.Add(identity.Organization, identity.Project, KeyValueUsageMeters.KmsOf(value.Protection));
         byte[]? plaintext = null;
 

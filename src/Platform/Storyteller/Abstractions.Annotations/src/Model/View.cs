@@ -15,6 +15,9 @@ public record class View
 
     // False for a view found only in the data (discovery) or the implicit default view.
     public bool IsRegistered { get; init; }
+
+    // The stamp of a deleted view; null on an active view. Only a list that asks for deleted views has them.
+    public DeletionNotice? Deletion { get; init; }
 }
 
 public record class ViewCreate

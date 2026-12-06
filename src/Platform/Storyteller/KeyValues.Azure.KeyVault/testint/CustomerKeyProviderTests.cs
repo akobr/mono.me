@@ -11,7 +11,7 @@ namespace _42.Platform.Storyteller.KeyValues.Azure.KeyVault.IntegrationTests;
 [Collection("LowkeyVault")]
 public class CustomerKeyProviderTests(LowkeyVaultFixture vault)
 {
-    private static readonly KeyValueScope Scope = new("org-tests", "byok-project");
+    private static readonly KeyValueScope Scope = new("org-tests", "byok-project", Instance: null);
 
     private static IOptions<KeyValueOptions> Options() => Microsoft.Extensions.Options.Options.Create(new KeyValueOptions
     {

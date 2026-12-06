@@ -1,5 +1,7 @@
+using _42.Platform.Storyteller.Deleting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace _42.Platform.Storyteller.Api.Exhibitions;
 
@@ -27,6 +29,9 @@ public static class ExhibitionEntryPoint
                 options => ownConfigurationEnabled || !options.IsPinned,
                 $"{Organization} and {Owner} without {Project} wait for the API's own configuration to name the project, but it is off (OwnConfiguration__Enabled): set {Project} too, or turn the own configuration on.")
             .ValidateOnStart();
+
+        // The exhibition's organization and project are protected from deletion while the deployment offers them.
+        services.Replace(ServiceDescriptor.Singleton<IDeletionProtection, ExhibitionDeletionProtection>());
         return services;
     }
 }

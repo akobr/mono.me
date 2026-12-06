@@ -2,6 +2,8 @@
 
 using System;
 using System.Buffers.Text;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,10 +14,13 @@ namespace _42.Platform.Storyteller.Backend.CosmosDb.UnitTests;
 
 /// <summary>
 /// Stands in for the Key Vault providers: wraps data keys with an in-memory AES key per key version, counts the
-/// calls, can rotate, and can play a vault that is throttling or a customer key that was revoked.
+/// calls, can rotate, and can play a vault that is throttling or a customer key that was revoked. As the eraser of a
+/// purge it records the scopes and deletes nothing.
 /// </summary>
-internal sealed class FakeKeyEncryptionProvider : IKeyEncryptionProvider, IHsmBackendProvider
+internal sealed class FakeKeyEncryptionProvider : IKeyEncryptionProvider, IHsmBackendProvider, IKeyEncryptionKeyEraser
 {
+    private readonly ConcurrentQueue<KeyValueScope> _erasedScopes = new();
+
     private readonly byte[] _kek = RandomNumberGenerator.GetBytes(32);
     private int _version = 1;
     private int _wrapCount;
@@ -46,7 +51,16 @@ internal sealed class FakeKeyEncryptionProvider : IKeyEncryptionProvider, IHsmBa
     // Thrown by GetKeyInfoAsync only, e.g. a vault call that times out after a write wrapped its data key.
     public Exception? KeyInfoFailure { get; set; }
 
+    // The scopes a purge asked to delete the keys of.
+    public IReadOnlyCollection<KeyValueScope> ErasedScopes => _erasedScopes.ToArray();
+
     public HsmBackend GetBackend(KeyValueScope scope) => HsmBackend.KeyVaultPremium;
+
+    public Task<int> DeleteProjectKeysAsync(KeyValueScope scope, KeyValuePolicy? policy, CancellationToken cancellationToken = default)
+    {
+        _erasedScopes.Enqueue(scope);
+        return Task.FromResult(0);
+    }
 
     public Task<ProtectionKeyInfo> EnsureKeyAsync(KeyValueScope scope, KeyValuePolicy policy, CancellationToken cancellationToken = default)
     {

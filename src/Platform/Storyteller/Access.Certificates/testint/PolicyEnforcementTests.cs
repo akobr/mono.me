@@ -180,7 +180,8 @@ public class PolicyEnforcementTests(CosmosFixture fixture)
 
         await store.SetAsync(Organization, project, new MachineAuthenticationPolicy { CredentialKind = MachineCredentialKind.Certificate }, Admin);
 
-        reads.ShouldBe(2);
+        // each attempt reads the project's point and its organization's, whose deletion would refuse the save (424-390)
+        reads.ShouldBe(4);
         var point = (await accessService.GetAccessPointAsync($"{Organization}.{project}")).ShouldNotBeNull();
         point.Description.ShouldBe("Changed meanwhile");
         var stored = await new CosmosMachineAuthenticationPolicyStore(

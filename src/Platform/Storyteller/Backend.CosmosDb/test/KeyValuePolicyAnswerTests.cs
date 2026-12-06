@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.KeyValues;
+using _42.Platform.Storyteller.KeyValues.Protection;
 using _42.Platform.Storyteller.KeyValues.Policy;
 using FluentAssertions;
 using Microsoft.Extensions.Options;
@@ -91,13 +92,15 @@ public class KeyValuePolicyAnswerTests
 
         public Task<KeyValuePolicy> GetCurrentAsync(string organization, string project, CancellationToken cancellationToken = default) => Task.FromResult(Policy);
 
+        public Task<KeyValueScope> GetScopeAsync(string organization, string project, CancellationToken cancellationToken = default) => Task.FromResult(new KeyValueScope(organization, project, Instance: null));
+
         public Task<KeyValuePolicy> SetAsync(string organization, string project, KeyValuePolicy policy, AccessCaller caller, CancellationToken cancellationToken = default)
         {
             Policy = policy;
             return Task.FromResult(policy);
         }
 
-        public Task<IReadOnlyList<(string Organization, string Project, KeyValuePolicy Policy)>> ListAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<(string Organization, string Project, KeyValuePolicy Policy, KeyValueScope Scope)>> ListAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     // The machine policy, which can't be read any more once the key/value policy was saved.

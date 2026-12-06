@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities.Access;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Logging;
@@ -22,6 +23,7 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
     private readonly JsonSerializerOptions _serializerOptions;
     private readonly ILogger<CosmosCertificateRenewalService> _logger;
     private readonly AccessAuditRecords _audit;
+    private readonly IDeletionStateReader _deletionState;
 
     public CosmosCertificateRenewalService(
         IContainerRepositoryProvider repositoryProvider,
@@ -29,7 +31,8 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
         IOptions<MachineAuthenticationOptions> options,
         IOptions<JsonSerializerOptions> serializerOptions,
         ILogger<CosmosCertificateRenewalService> logger,
-        AccessAuditRecords? audit = null)
+        AccessAuditRecords? audit = null,
+        IDeletionStateReader? deletionState = null)
     {
         _repositoryProvider = repositoryProvider;
         _authority = authority;
@@ -37,6 +40,7 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
         _serializerOptions = serializerOptions.Value;
         _logger = logger;
         _audit = audit ?? AccessAuditRecords.Default;
+        _deletionState = deletionState ?? DeletionStateReader.None;
     }
 
     public async Task<CertificateRenewalResult> RenewAsync(
@@ -49,6 +53,15 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
         var repository = _repositoryProvider.GetOrganizationContainer(organization);
         var partitionKeyValue = $"{project}.access";
         var partitionKey = repository.Key(partitionKeyValue);
+
+        // A machine of a deleted project, or of a project of a deleted organization, gets no new certificate: refused as a
+        // missing machine, as every other refusal of a machine, so it learns nothing of the deletion. The state may come
+        // from the instance's copy of up to a minute, as the machines' other checks.
+        if ((await _deletionState.GetStateAsync(organization, project, allowCached: true)).IsDeleted())
+        {
+            _logger.LogInformation("Certificate renewal of the machine {MachineAccessId} of a deleted target {Organization}.{Project} refused", machineAccessId, organization, project);
+            return MachineNotFound(machineAccessId);
+        }
 
         // A concurrent write to another field (a reset of the API key) only moves the ETag, so a few retries suffice. The
         // read after the last one still decides: only a machine that could be renewed now is a conflict.
