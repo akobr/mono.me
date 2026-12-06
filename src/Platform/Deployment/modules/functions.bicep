@@ -25,6 +25,18 @@ param keyVaultName string
 param keyVaultUri string
 param cosmosSecretName string
 
+@description('The document endpoint of the Cosmos DB account: the change-feed trigger connects to it as the identity.')
+param cosmosEndpoint string
+
+@description('Change events: the change-feed trigger ProcessChangeRecords; false keeps it off.')
+param changeEventsTriggerEnabled bool
+
+@description('Change events: ChangeEvents__Enabled (main.bicep allows it only with changeEventsTriggerEnabled); false keeps the feature off.')
+param changeEventsEnabled bool
+
+@description('The endpoint of the Event Grid topic of the change events; empty leaves ChangeEvents__EventGrid__Endpoint out.')
+param changeEventsEventGridEndpoint string
+
 @description('The host name of the API, e.g. api.2s.42for.net; final (decision 1).')
 param apiHostName string
 
@@ -284,6 +296,24 @@ var stepUpMaxAgeTimeSpan = stepUpMaxAge == 86400
 
 var stepUpMaxAgeSetting = stepUpMaxAgeSeconds == null ? {} : { Auth__StepUp__MaxAge: stepUpMaxAgeTimeSpan }
 
+// Change events (docs/Platform/Storyteller/change-events.md). The connection of the change-feed trigger is always set, so
+// its binding indexes while the feature is off; it is the identity, which has a data-plane role on the database only with
+// changeEventsTriggerEnabled (change-events.bicep). Off, the host's disable setting keeps the trigger from listening at
+// all (no leases container is needed). The trigger is switched on a run before the feature: a listener that starts for
+// the first time reads the change feed from that moment, so it must listen before the first record is written. With the
+// feature off the queue functions get nothing to do, and the deliveries drop what is left on their queue. The documented
+// AzureWebJobs.<name>.Disabled form works on Linux for a function name without hyphens.
+var changeEventSettings = {
+  CosmosDbChanges__accountEndpoint: cosmosEndpoint
+  CosmosDbChanges__credential: 'managedidentity'
+  CosmosDbChanges__clientId: identityClientId
+  ChangeEvents__Enabled: changeEventsEnabled ? 'true' : 'false'
+  'AzureWebJobs.ProcessChangeRecords.Disabled': changeEventsTriggerEnabled ? 'false' : 'true'
+}
+
+// Without a key the API sends to the topic as its identity (AZURE_CLIENT_ID), which needs EventGrid Data Sender there.
+var eventGridSetting = empty(changeEventsEventGridEndpoint) ? {} : { ChangeEvents__EventGrid__Endpoint: changeEventsEventGridEndpoint }
+
 resource plan 'Microsoft.Web/serverfarms@2025-03-01' = {
   name: planName
   location: location
@@ -367,7 +397,7 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
 resource appSettings 'Microsoft.Web/sites/config@2025-03-01' = {
   parent: site
   name: 'appsettings'
-  properties: union(baseSettings, disabledKindSettings, authKitAudienceSettings, authKitClientIdSetting, authKitDomainSetting, authKitApiKeySetting, tokenExchangeSettings, tokenExchangeIssuerSettings, allowedClientSettings, trustedClientSettings, untrustedClientRestrictionSettings, deniedClientSettings, byokSetting, sentryDsnSetting, exhibitionSettings, stepUpEnabledSetting, stepUpMaxAgeSetting)
+  properties: union(baseSettings, disabledKindSettings, authKitAudienceSettings, authKitClientIdSetting, authKitDomainSetting, authKitApiKeySetting, tokenExchangeSettings, tokenExchangeIssuerSettings, allowedClientSettings, trustedClientSettings, untrustedClientRestrictionSettings, deniedClientSettings, byokSetting, sentryDsnSetting, exhibitionSettings, stepUpEnabledSetting, stepUpMaxAgeSetting, changeEventSettings, eventGridSetting)
 }
 
 resource scmCredentials 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2025-03-01' = {

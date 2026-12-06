@@ -33,6 +33,13 @@ public class FunctionTransactionNamesTests
     [InlineData(nameof(KeyValuesHttp.GetKeyValue), "GET", "GET /api/v1/{organization}/{project}/{view}/key-values/{key}")]
     [InlineData(nameof(AnnotationsHttp.SetAnnotation), "POST", "POST /api/v1/{organization}/{project}/{view}/annotations/{key}")]
     [InlineData("ProcessViewTransfer", null, "queue ProcessViewTransfer")]
+    [InlineData("ProcessChangeRecords", null, "cosmosdb ProcessChangeRecords")]
+    [InlineData("ReplayChangeRecords", null, "queue ReplayChangeRecords")]
+    [InlineData("AbandonChangeRecords", null, "queue AbandonChangeRecords")]
+    [InlineData("DeliverChangeEvents", null, "queue DeliverChangeEvents")]
+    [InlineData("RecoverChangeEventDeliveries", null, "queue RecoverChangeEventDeliveries")]
+    [InlineData(nameof(ChangeEventsHttp.WatchChangeEvents), "GET", "GET /api/v1/{organization}/{project}/{view}/events")]
+    [InlineData(nameof(WebhooksHttp.RotateWebhookSecret), "POST", "POST /api/v1/{organization}/{project}/events/webhooks/{id}/secret")]
     [InlineData("KeyValueProtectionTimer", null, "timer KeyValueProtectionTimer")]
     [InlineData("RenderSwaggerDocument", "GET", "RenderSwaggerDocument")]
     public void Get_AFunction_IsNamedByItsTemplate(string function, string? method, string expected)

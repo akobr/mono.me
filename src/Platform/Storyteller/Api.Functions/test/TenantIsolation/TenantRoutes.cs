@@ -148,6 +148,17 @@ public static class TenantRoutes
         Api(nameof(ViewTransferHttp.StartViewImport), "view-transfers", body: "{}") with { ControlStatus = 400 },
         Api(nameof(ViewTransferHttp.GetViewImport), "view-transfers"),
 
+        // The watch answers 501 past the gate: the handler's default options leave change events off.
+        Api(nameof(ChangeEventsHttp.WatchChangeEvents), "change-events") with { ControlStatus = 501 },
+
+        // The webhooks of a project, for its Administrators: 501 past the gate too, before a body or an id is read.
+        Api(nameof(WebhooksHttp.ListWebhooks), "webhooks", usersOnly: true) with { ControlStatus = 501 },
+        Api(nameof(WebhooksHttp.CreateWebhook), "webhooks", usersOnly: true, body: """{"url":"https://hooks.example.com/sample"}""") with { ControlStatus = 501 },
+        Api(nameof(WebhooksHttp.GetWebhook), "webhooks", usersOnly: true) with { ControlStatus = 501 },
+        Api(nameof(WebhooksHttp.UpdateWebhook), "webhooks", usersOnly: true, body: "{}") with { ControlStatus = 501 },
+        Api(nameof(WebhooksHttp.RotateWebhookSecret), "webhooks", usersOnly: true) with { ControlStatus = 501 },
+        Api(nameof(WebhooksHttp.DeleteWebhook), "webhooks", usersOnly: true) with { ControlStatus = 501 },
+
         // An access point in the route: v1/access/points/{key}/...
         Key(nameof(AccessHttp.GetAccessPoint), "access-point", TenantGate.Api),
         Key(nameof(AccessHttp.PutAccessPoint), "access-point", TenantGate.Api, body: "{}"),

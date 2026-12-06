@@ -373,6 +373,8 @@ Each build-and-deploy below is **one script block** (`& { … }`): paste it whol
 
 ### 11.1 The API
 
+**Run `main.bicep` from the same `main` first** when the running app settings predate the build. A build with [change events](../Storyteller/change-events.md) (424-49) has the change-feed trigger `ProcessChangeRecords`, which the Functions host runs unless `AzureWebJobs.ProcessChangeRecords.Disabled = true`; only `modules/functions.bicep` of that `main` writes it (with the trigger's connection `CosmosDbChanges__*`). Published first, the build starts the trigger without its connection or a `leases` container, and the host logs its failure at every start until the template runs. The what-if of that run shows `+` `CosmosDbChanges__accountEndpoint`, `CosmosDbChanges__credential`, `CosmosDbChanges__clientId`, `ChangeEvents__Enabled` (`false`) and `AzureWebJobs.ProcessChangeRecords.Disabled` (`true`) in `prod-2s-api-fa/appsettings`.
+
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'
@@ -393,7 +395,7 @@ Each build-and-deploy below is **one script block** (`& { … }`): paste it whol
 
 ### 11.2 The database (DbCreator, once)
 
-Creates `42.Platform.2S` (autoscale up to 1000 RU/s), the containers `core` and `organizations`, and the organization `42dotnet` with you as its owner, then seeds the built-in data set `core` (the platform's own annotations of `42dotnet`) through the services of the API ([data sets](../Storyteller/data-sets.md)).
+Creates `42.Platform.2S` (autoscale up to 1000 RU/s), the containers `core`, `organizations`, `events` and `leases` (a database created before the last two gets them on the next run of DbCreator, with the limit back at `-1` as below), and the organization `42dotnet` with you as its owner, then seeds the built-in data set `core` (the platform's own annotations of `42dotnet`) through the services of the API ([data sets](../Storyteller/data-sets.md)).
 
 ```powershell
 & {
@@ -416,7 +418,7 @@ Creates `42.Platform.2S` (autoscale up to 1000 RU/s), the containers `core` and 
 **Check:**
 
 ```powershell
-az cosmosdb sql container list -g prod-2s-eusec-rg -a prod-2s-42fornet-cdb -d 42.Platform.2S --query "[].name" -o tsv   # core, organizations
+az cosmosdb sql container list -g prod-2s-eusec-rg -a prod-2s-42fornet-cdb -d 42.Platform.2S --query "[].name" -o tsv   # core, events, leases, organizations
 ```
 
 **Then cap the account** at the free tier, now that the containers exist (a capped account refuses containers without explicit throughput, so the limit couldn't be on before): set `cosmosTotalThroughputLimit = 1000` in `src/Platform/Deployment/parameters/prod.bicepparam`, commit it to `main` through a pull request, and run `main.bicep` (with the two `PLATFORM_OWNER_*` variables of phase 0):
@@ -717,6 +719,50 @@ Tracked in [424-267](https://linear.app/424fun/issue/424-267/admin-ui-onboarding
 6. Check: a person who signs up and has no account yet sees the step **Exhibition** in the onboarding of `https://app.2s.42for.net`, and after joining opens `fourth-wall` / `toons-and-tyrants` as a Reader. In Application Insights (`prod-2s-api-appi`, **Logs → traces**) no warning names the `Exhibition` settings. Such a warning has one of three causes, and says which: the project does not exist, the account of `Exhibition__Owner` is not its Owner, or another account is an Administrator or Owner of the project ([access](../Storyteller/access.md#when-the-exhibition-is-not-offered)).
 
 To turn the exhibition off, remove the three parameters and run `main.bicep` again. The onboarding then has no exhibition step; the project and its members stay.
+
+## Turning change events on
+
+Tracked in [424-49](https://linear.app/424fun/issue/424-49/introduce-change-events-and-watch). [Change events](../Storyteller/change-events.md) are off in production: `changeEventsTriggerEnabled = false` and `changeEventsEnabled = false` in `parameters/prod.bicepparam`. The API has the trigger's connection anyway (`CosmosDbChanges__accountEndpoint`, `__credential = managedidentity`, `__clientId`, so the binding indexes), `ChangeEvents__Enabled = false` and the trigger disabled (`AzureWebJobs.ProcessChangeRecords.Disabled = true`), so it starts no listener and needs no `leases` container. The watch and the webhook routes answer `501`.
+
+**What it costs.** Every write of an annotation, a configuration or a key/value pair writes one more small item, and the trigger reads every write of `organizations` (cache fills and invalidation patches too); each change then appends to its view's log and moves its head, and each delivery reads and writes a cursor. Expect the request units of a change to more than double, inside the database's 1000 RU/s of the free tier ([cost](../Storyteller/change-events.md#cost), [batch shapes](../Storyteller/audit-operations.md#with-change-events)). A watcher that stays connected keeps an instance of the API executing all the time: about 1.3 million GB-s a month at 512 MB, 13 times the free grant of Flex Consumption, in the order of 30 USD a month; the watch is for a few consumers, not for every client.
+
+1. **The build.** The running API must include change events with their deliveries (424-49, phase C); if it predates them, run `main.bicep` from an up-to-date `main` with both switches still `false` (what-if: `+` the `CosmosDbChanges__*` settings, `ChangeEvents__Enabled` and `AzureWebJobs.ProcessChangeRecords.Disabled` `true`), and only then publish it as in [phase 11.1](#111-the-api): the host runs the trigger of a build whose disable setting is missing.
+2. **The containers `events` and `leases`.** A database created by DbCreator before them has neither (check: `az cosmosdb sql container list -g prod-2s-eusec-rg -a prod-2s-42fornet-cdb -d 42.Platform.2S --query "[].name" -o tsv` lists `core, events, leases, organizations`). Only the base run of DbCreator creates them (not `seed`), and the capped account refuses new containers, so:
+   1. set `cosmosTotalThroughputLimit = -1` in `parameters/prod.bicepparam` through a pull request, what-if (only `capacity.totalThroughputLimit 1000 => -1` of `prod-2s-42fornet-cdb`) and create;
+   2. run DbCreator's base run exactly as in [phase 11.2](#112-the-database-dbcreator-once) (it keeps the organization and the access it finds, and reports the data set `core` as seeded already);
+   3. check the list of containers again, then set `cosmosTotalThroughputLimit = 1000` back through a pull request, what-if and create. Both containers are on the database's shared throughput, so the limit holds as before.
+3. **The trigger.** Set `changeEventsTriggerEnabled = true` in `parameters/prod.bicepparam` through a pull request, and leave `changeEventsEnabled = false` for now: a listener that starts for the first time reads the change feed from that moment on, not from the beginning, so it must listen before the first record is written, and its role can take minutes to apply. What-if; expect only:
+   - `+ Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments` of `prod-2s-42fornet-cdb`: **Cosmos DB Built-in Data Contributor** (`00000000-0000-0000-0000-000000000002`) for the principal of `prod-2s-api-mi`, scope `…/dbs/42.Platform.2S` (`modules/change-events.bicep`);
+   - `~ prod-2s-api-fa/appsettings`: `AzureWebJobs.ProcessChangeRecords.Disabled "true" => "false"`.
+
+   Then create. Changing the app settings restarts the Function App. The rest of the API keeps the account key; only the trigger connects as the identity. Until the feature is on, the trigger reads every write of `organizations` and finds no record, so keep this phase short (it costs the reads of the change feed).
+4. **Check the listener.** A data-plane role can take a few minutes to apply: until then the listener fails with `403` (substatus `5301`) and the host starts it again. In the portal, **Data Explorer** of `prod-2s-42fornet-cdb` shows items in `42.Platform.2S` › `leases` whose ids start with `change-events.` once it listens, and Application Insights (`prod-2s-api-appi`, **Logs**) shows no new `403` of it: `traces | where timestamp > ago(10m) and message has "ProcessChangeRecords" and message has "403"`. A listener that still fails after 15 minutes with a message about `readMetadata` needs the role at the account's scope: `az cosmosdb sql role assignment create -g prod-2s-eusec-rg -a prod-2s-42fornet-cdb --role-definition-id 00000000-0000-0000-0000-000000000002 --principal-id <identityPrincipalId> --scope "/"` (the output `identityPrincipalId` of `main.bicep`), and tell 424-49.
+5. **The switch.** Only once the leases exist: set `changeEventsEnabled = true` through a pull request (`main.bicep` refuses it without `changeEventsTriggerEnabled`). What-if; expect only `~ prod-2s-api-fa/appsettings`: `ChangeEvents__Enabled "false" => "true"`. Create; the app restarts, and every write records its change from then on.
+6. **Check.** The function runs: `requests | where name == "ProcessChangeRecords" | take 10`, and no exception of it in `exceptions`. Then watch a view you can change, as a Reader of it (a token of the admin UI, or `sform`'s):
+
+   ```powershell
+   $base = 'https://api.2s.42for.net/api/v1/<organization>/<project>/<view>/events'
+   $headers = @{ Authorization = "Bearer $token" }
+   $resume = (Invoke-RestMethod "$($base)?wait=0" -Headers $headers).ResumeToken
+   # change an annotation or a configuration of the view in the admin UI, then:
+   Invoke-RestMethod "$($base)?wait=25&resumeToken=$([uri]::EscapeDataString($resume))" -Headers $headers | ConvertTo-Json -Depth 8
+   ```
+
+   **Expect** the event of the change within a few seconds: the trigger polls every 2 seconds while an instance runs, and after an idle period the platform first starts an instance for it, which takes a few seconds more.
+7. **Event Grid (optional).** One custom topic of the operator receives the events of every organization; the template creates none:
+
+   ```powershell
+   az eventgrid topic create -g prod-2s-eusec-rg -n prod-2s-events-evgt -l swedencentral --input-schema cloudeventschemav1_0 --disable-local-auth true
+   $topic = az eventgrid topic show -g prod-2s-eusec-rg -n prod-2s-events-evgt --query id -o tsv
+   az role assignment create --assignee-object-id <identityPrincipalId> --assignee-principal-type ServicePrincipal --role 'EventGrid Data Sender' --scope $topic
+   az eventgrid topic show -g prod-2s-eusec-rg -n prod-2s-events-evgt --query endpoint -o tsv
+   ```
+
+   Set the endpoint as `changeEventsEventGridEndpoint` in `parameters/prod.bicepparam` through a pull request (what-if: `+ ChangeEvents__EventGrid__Endpoint`), create, and add the topic's event subscriptions. The API sends as its identity (local auth of the topic stays off, so no key is set). Event Grid bills each event published and delivered (the first 100,000 operations of a month are free).
+
+**Operations.** Groups of records that keep failing wait on the queue `change-records-parked`, and a group that is given up on is logged as an error by `AbandonChangeRecords`, with the message to put back on that queue by hand; deliveries that fail on the platform's side are sent once more an hour later from `change-event-deliveries-poison` ([operations](../Storyteller/change-events.md#operations)). A trigger that is switched off while writes record (with `ChangeEvents__Enabled` still on) loses the records older than 7 days (`ChangeEvents:RecordRetentionHours`).
+
+**Turning them off.** `changeEventsEnabled = false`, what-if (`ChangeEvents__Enabled "true" => "false"`) and create; once the trigger has read the last records (a few minutes), `changeEventsTriggerEnabled = false` in another run (`AzureWebJobs.ProcessChangeRecords.Disabled "false" => "true"`). The trigger's leases stay in `leases`, so a trigger switched on again reads on from where it stopped. The data-plane role stays, as a template run never deletes a resource it no longer names: remove it with `az cosmosdb sql role assignment list -g prod-2s-eusec-rg -a prod-2s-42fornet-cdb` and `az cosmosdb sql role assignment delete -g prod-2s-eusec-rg -a prod-2s-42fornet-cdb --role-assignment-id <id>`. The logs, webhooks and cursors stay in `events` (their segments expire), and so does an Event Grid topic.
 
 ## Later
 

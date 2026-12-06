@@ -28,6 +28,12 @@ public sealed class InterceptedRepositoryProvider(IContainerRepositoryProvider i
             name => new OrganizationContainer(name, new InterceptedContainer(inner.GetOrganizationContainer(name).Container, Interceptor)));
     }
 
+    // The change event logs are not intercepted: the writes under test go to organizations.
+    public OrganizationContainer GetEventsContainer(string organizationName)
+    {
+        return inner.GetEventsContainer(organizationName);
+    }
+
     private sealed class CoreRepository(Container container) : IContainerRepository
     {
         public Container Container => container;

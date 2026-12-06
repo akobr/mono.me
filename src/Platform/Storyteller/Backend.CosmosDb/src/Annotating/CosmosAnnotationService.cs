@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Binding;
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.Configuring;
 using _42.Platform.Storyteller.Entities;
 using _42.Platform.Storyteller.Entities.Annotations;
@@ -19,8 +20,9 @@ using PartitionKey = Microsoft.Azure.Cosmos.PartitionKey;
 
 namespace _42.Platform.Storyteller.Annotating;
 
-// Annotations in the organization container. Every write records its audit entry in the same transactional batch,
-// and a soft-deleted annotation is invisible to every read except the reads of deleted annotations.
+// Annotations in the organization container. Every write records its audit entry in the same transactional batch
+// (and, with change events on, the change record of its keys), and a soft-deleted annotation is invisible to every read
+// except the reads of deleted annotations.
 public partial class CosmosAnnotationService : IAnnotationService
 {
     private const int MaxAttempts = 3;
@@ -36,19 +38,23 @@ public partial class CosmosAnnotationService : IAnnotationService
     private readonly AnnotationAuditStore _audit;
     private readonly AnnotationOptions _options;
     private readonly TimeProvider _timeProvider;
+    private readonly ChangeRecorder? _changeRecorder;
 
+    // Without a change recorder (or with change events off) the writes record no changes.
     public CosmosAnnotationService(
         IContainerRepositoryProvider repositoryProvider,
         AnnotationItemSerializer serializer,
         AnnotationAuditStore audit,
         IOptions<AnnotationOptions> options,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ChangeRecorder? changeRecorder = null)
     {
         _repositoryProvider = repositoryProvider;
         _serializer = serializer;
         _audit = audit;
         _options = options.Value;
         _timeProvider = timeProvider;
+        _changeRecorder = changeRecorder;
     }
 
     private enum PendingKind
@@ -474,7 +480,7 @@ public partial class CosmosAnnotationService : IAnnotationService
             await CollectDeletedChildrenAsync(store, write.Node, writes, nodes, relations, updates, now);
         }
 
-        using var plan = new BatchPlan(store.Repository);
+        using var plan = new BatchPlan(store.Repository, changes: ChangeContext.For(_changeRecorder, fullKey, actor));
         string? targetMarker = null;
 
         foreach (var write in writes)
@@ -483,6 +489,7 @@ public partial class CosmosAnnotationService : IAnnotationService
             var operations = new List<BatchOperation>();
             var stream = plan.Keep(_serializer.WriteAnnotation(write.Entity));
             var payloadBytes = stream.Length;
+            string? configurationChange = null;
             Action<string?> keepMarker = IsSameKey(node.Key.Annotation, key)
                 ? etag =>
                 {
@@ -512,12 +519,13 @@ public partial class CosmosAnnotationService : IAnnotationService
                     }
 
                     operations.Add(new BatchOperation(batch => batch.DeleteItem(node.ConfigurationId)));
+                    configurationChange = ChangeOperations.Deleted;
                 }
             }
 
             var audit = plan.Keep(_audit.Prepare(node, [write.Entry], timeToLiveSeconds: null, out _));
             operations.Add(new BatchOperation(AnnotationAuditStore.Write(node, audit)));
-            plan.Add(node.Key.Annotation.GetDepth(), node.PartitionKey, payloadBytes + audit.Length, operations);
+            plan.Add(node.Key.Annotation.GetDepth(), node.PartitionKey, payloadBytes + audit.Length, operations, () => ChangesOf(node, write.Entry, configurationChange));
         }
 
         AddRelationUpdates(plan, relations, updates);
@@ -633,7 +641,7 @@ public partial class CosmosAnnotationService : IAnnotationService
             Values = changes.Values.Count > 0 ? changes.Values : null,
         };
 
-        using var plan = new BatchPlan(store.Repository);
+        using var plan = new BatchPlan(store.Repository, changes: ChangeContext.For(_changeRecorder, fullKey, actor));
         var stream = plan.Keep(_serializer.WriteAnnotation(entity));
         var audit = plan.Keep(_audit.Prepare(node, [entry], timeToLiveSeconds: null, out _));
         string? marker = null;
@@ -641,10 +649,13 @@ public partial class CosmosAnnotationService : IAnnotationService
             0,
             node.PartitionKey,
             stream.Length + audit.Length,
-            BatchOperation.KeepingETag(
-                batch => batch.ReplaceItemStream(node.AnnotationId, stream, new TransactionalBatchItemRequestOptions { IfMatchEtag = node.ETag }),
-                etag => marker = etag),
-            new BatchOperation(AnnotationAuditStore.Write(node, audit)));
+            [
+                BatchOperation.KeepingETag(
+                    batch => batch.ReplaceItemStream(node.AnnotationId, stream, new TransactionalBatchItemRequestOptions { IfMatchEtag = node.ETag }),
+                    etag => marker = etag),
+                new BatchOperation(AnnotationAuditStore.Write(node, audit)),
+            ],
+            () => ChangesOf(node, entry));
         await plan.ExecuteAsync();
 
         return new AnnotationWriteResult(entity.ToModel(), marker);

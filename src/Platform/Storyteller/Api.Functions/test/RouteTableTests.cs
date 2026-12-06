@@ -84,6 +84,13 @@ public partial class RouteTableTests
     [InlineData("GET v1/{}/{}/key-values/audit")]
     [InlineData("GET v1/{}/{}/usage/key-values")]
     [InlineData("GET v1/{}/{}/bindings")]
+    [InlineData("GET v1/{}/{}/{}/events")]
+    [InlineData("GET v1/{}/{}/events/webhooks")]
+    [InlineData("POST v1/{}/{}/events/webhooks")]
+    [InlineData("GET v1/{}/{}/events/webhooks/{}")]
+    [InlineData("PUT v1/{}/{}/events/webhooks/{}")]
+    [InlineData("DELETE v1/{}/{}/events/webhooks/{}")]
+    [InlineData("POST v1/{}/{}/events/webhooks/{}/secret")]
     public void Phase0cRoutes_AreRegistered(string expected)
     {
         var routes = typeof(AccessHttp).Assembly
@@ -373,6 +380,21 @@ public partial class RouteTableTests
             .SelectMany(trigger => trigger!.Methods!.Select(verb => $"{verb.ToUpperInvariant()} {Parameter().Replace(trigger.Route!, "{}")}"));
 
         routes.ShouldContain(expected);
+    }
+
+    // A literal segment after the view, like the transfers; only a read.
+    [Fact]
+    public void ChangeEventsRoute_IsRegistered_ForGetOnly()
+    {
+        var routes = typeof(AccessHttp).Assembly
+            .GetTypes()
+            .SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly))
+            .SelectMany(method => method.GetParameters().Select(parameter => parameter.GetCustomAttribute<HttpTriggerAttribute>()))
+            .Where(trigger => trigger?.Route is not null)
+            .SelectMany(trigger => trigger!.Methods!.Select(verb => $"{verb.ToUpperInvariant()} {Parameter().Replace(trigger.Route!, "{}")}"))
+            .Where(route => route.EndsWith(" v1/{}/{}/{}/events", StringComparison.Ordinal));
+
+        routes.ShouldBe(["GET v1/{}/{}/{}/events"]);
     }
 
     private static bool IsRouteTemplate(string route)

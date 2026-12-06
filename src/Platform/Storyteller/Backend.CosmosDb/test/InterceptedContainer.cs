@@ -10,8 +10,8 @@ using Microsoft.Azure.Cosmos.Scripts;
 namespace _42.Platform.Storyteller.Backend.CosmosDb.UnitTests;
 
 // A container that forwards every call to a real one, and lets a StorageInterceptor record and fail transactional
-// batches and run actions around them, record point reads and run actions after them, and record and answer reads of
-// many items. Every operation that the interceptor does not answer still runs against the emulator.
+// batches and run actions around them, fail creates of single items, record point reads and run actions after them,
+// and record and answer reads of many items. Every operation that the interceptor does not answer still runs against the emulator.
 public sealed class InterceptedContainer(Container inner, StorageInterceptor interceptor) : Container
 {
     public override string Id => inner.Id;
@@ -68,7 +68,7 @@ public sealed class InterceptedContainer(Container inner, StorageInterceptor int
         => inner.CreateItemStreamAsync(streamPayload, partitionKey, requestOptions, cancellationToken);
 
     public override Task<ItemResponse<T>> CreateItemAsync<T>(T item, PartitionKey? partitionKey = null, ItemRequestOptions requestOptions = null, CancellationToken cancellationToken = default)
-        => inner.CreateItemAsync(item, partitionKey, requestOptions, cancellationToken);
+        => interceptor.CreateAsync(item, () => inner.CreateItemAsync(item, partitionKey, requestOptions, cancellationToken));
 
     public override Task<ItemResponse<T>> ReadItemAsync<T>(string id, PartitionKey partitionKey, ItemRequestOptions requestOptions = null, CancellationToken cancellationToken = default)
         => inner.ReadItemAsync<T>(id, partitionKey, requestOptions, cancellationToken);

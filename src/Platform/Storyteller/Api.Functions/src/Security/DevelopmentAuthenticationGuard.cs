@@ -27,7 +27,7 @@ internal static class DevelopmentAuthenticationGuard
         "KUBERNETES_SERVICE_HOST",
     ];
 
-    // Program.cs: the build of the process, its environment and its variables.
+    // ApiServices.Add (Program.cs): the build of the process, its environment and its variables.
     public static void Ensure(IHostEnvironment environment)
     {
         Ensure(environment, Environment.GetEnvironmentVariable, HttpRequestDataExtensions.IsDevelopmentAuthentication);

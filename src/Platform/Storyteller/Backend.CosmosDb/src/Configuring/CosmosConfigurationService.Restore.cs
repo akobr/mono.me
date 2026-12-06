@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Annotating;
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.Entities.Configurations;
 using Newtonsoft.Json.Linq;
 using PartitionKey = Microsoft.Azure.Cosmos.PartitionKey;
@@ -82,8 +83,8 @@ public partial class CosmosConfigurationService
 
             // a cleared configuration has no row; one that only caches a calculation has a cache row
             var written = existing is null
-                ? await TryCreateVersionAsync(key, repository, content, actor, restoredFrom: version)
-                : await TryWriteNextVersionAsync(key, repository, existing, etag!, content, actor, restoredFrom: version);
+                ? await TryCreateVersionAsync(key, repository, content, actor, ChangeOperations.Restored, restoredFrom: version)
+                : await TryWriteNextVersionAsync(key, repository, existing, etag!, content, actor, ChangeOperations.Restored, restoredFrom: version);
 
             if (written is null)
             {
@@ -91,7 +92,7 @@ public partial class CosmosConfigurationService
             }
 
             await AuditConfigurationAsync(key, repository, actor, AnnotationAuditAction.ConfigurationRestored, written.Version, fromVersion: version);
-            await CompleteInvalidationAsync(key, repository, written.PendingInvalidationId);
+            await CompleteInvalidationAsync(key, repository, written.PendingInvalidationId, actor);
             return VersionRestoreResult.Restored(version, written.Version, written.Modified);
         }
 

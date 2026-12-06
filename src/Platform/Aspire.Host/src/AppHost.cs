@@ -98,6 +98,22 @@ var apiFunctions = builder.AddProject<Projects.Api_Functions>("api-functions")
     // The Functions host answers its landing page once it is up, so WaitFor(apiFunctions) means ready, not just started.
     .WithHttpHealthCheck("/", endpointName: "http");
 
+// Change events (docs/Platform/Storyteller/change-events.md) stay off, as local.settings.json has them, unless the
+// configuration of this host sets ChangeEvents:Enabled to true (its user secrets, or --ChangeEvents:Enabled=true). Then
+// api-functions gets the feature, the change-feed trigger ProcessChangeRecords switched on, the trigger's connection
+// CosmosDbChanges to this host's Cosmos DB (Gateway mode, which the emulators need, comes from local.settings.json), and
+// webhooks to local receivers (http, localhost and private addresses). The containers events and leases come from
+// db-creator: run it once before. The names are those of local.settings.json: the Functions host keeps a variable that
+// is set already, so these values win over the file's.
+if (string.Equals(builder.Configuration["ChangeEvents:Enabled"], "true", StringComparison.OrdinalIgnoreCase))
+{
+    apiFunctions
+        .WithEnvironment("ChangeEvents:Enabled", "true")
+        .WithEnvironment("AzureWebJobs.ProcessChangeRecords.Disabled", "false")
+        .WithEnvironment("CosmosDbChanges", cosmos)
+        .WithEnvironment("ChangeEvents:Webhooks:AllowPrivateNetworks", "true");
+}
+
 // Administration UI (src/Platform/ui.admin): the Vite dev server on the fixed port 5173, which is the redirect URI
 // registered in the WorkOS staging environment. It prepares itself: ui-admin-sdk installs and builds the TypeScript
 // SDK, then ui-admin-installer installs the UI's packages (both `npm run prepare:local`, skipped when up to date). The

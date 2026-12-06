@@ -19,7 +19,7 @@ public class CoreDbStructureBuilder(
     public const string CORE_SET = "core";
 
     // The layout check, the containers, the access of the base owner (and the staging accounts), then the set core.
-    // The seed command calls EnsureContainersAsync alone.
+    // The seed command calls EnsureDataContainersAsync alone.
     public async Task<DataSetRunResult> BuildAsync()
     {
         var coreContainer = await EnsureContainersAsync();
@@ -57,8 +57,26 @@ public class CoreDbStructureBuilder(
     }
 
     // Checked before anything is written: the data of the layout before the shared container is not migrated, the
-    // database is seeded again. Then the containers, the organizations one with its settings; returns core.
+    // database is seeded again. Then the containers, organizations and events with their settings, and the leases of
+    // the change-feed trigger (created whether change events are on or not, so switching them on needs no new
+    // container: an account with a total throughput limit refuses to create one); returns core.
     public async Task<Container> EnsureContainersAsync()
+    {
+        var coreContainer = await EnsureDataContainersAsync();
+
+        await containerFactory.EnsureEventsContainerAsync();
+        await containerFactory.EnsureLeasesContainerAsync();
+        Console.WriteLine(
+            $"Containers '{CosmosConstants.EventsContainerName}' and '{CosmosConstants.LeasesContainerName}' of the change events are ready, "
+            + $"the settings of '{CosmosConstants.EventsContainerName}' are up to date.");
+
+        return coreContainer;
+    }
+
+    // The layout check and the containers the data lives in, core and organizations with its settings; returns core. The
+    // seed command needs no more: DbCreator writes no change events, and creating the containers of change events would
+    // fail on an account whose total throughput limit refuses new containers, which only the base run lifts.
+    public async Task<Container> EnsureDataContainersAsync()
     {
         var problems = await containerFactory.FindLayoutProblemsAsync();
         if (problems.Count > 0)
@@ -70,7 +88,9 @@ public class CoreDbStructureBuilder(
 
         // created with its settings, or an existing one gets the settings it misses (TTL, the audit indexing)
         await containerFactory.EnsureOrganizationsContainerAsync();
-        Console.WriteLine($"Containers '{CosmosConstants.CoreContainerName}' and '{CosmosConstants.OrganizationsContainerName}' are ready, the settings of '{CosmosConstants.OrganizationsContainerName}' are up to date.");
+        Console.WriteLine(
+            $"Containers '{CosmosConstants.CoreContainerName}' and '{CosmosConstants.OrganizationsContainerName}' are ready, "
+            + $"the settings of '{CosmosConstants.OrganizationsContainerName}' are up to date.");
 
         return coreContainer;
     }

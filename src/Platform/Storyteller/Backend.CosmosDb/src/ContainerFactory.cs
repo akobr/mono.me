@@ -15,6 +15,15 @@ public class ContainerFactory : IContainerFactory
     // items of soft-deleted annotations), and the audit entries left out of the index.
     public const string AuditEntriesPath = "/Entries/*";
 
+    // The entries of the change records: the change-feed consumer reads a record whole and nothing queries its entries.
+    public const string ChangeRecordEntriesPath = "/Changes/*";
+
+    // The container events: the events of a log segment are read with it and never queried.
+    public const string ChangeEventsPath = "/Events/*";
+
+    // The container leases: the change-feed trigger requires its leases partitioned by /id.
+    public const string LeasesPartitionKeyPath = "/id";
+
     // The audit stamps and actors are read with their items but never filtered or sorted on, so they stay out of the
     // index, where they would cost index terms on every write (on the emulator, an annotation write drops from about
     // 15 to 10 RU). Only the deletion times stay indexed: the deleted listings filter and sort on them.
@@ -46,14 +55,19 @@ public class ContainerFactory : IContainerFactory
         _database = new AsyncLazy<Database>(BuildDatabase);
     }
 
-    // The container organizations gets its hierarchical key and its settings; any other container (core) the single
-    // path /PartitionKey, the default indexing and TTL on without a default expiry: only the access audit records have a
-    // ttl there. An existing core container created before gets TTL on now (DbCreator runs this on every start).
+    // The containers organizations, events and leases get their keys and settings; any other container (core) the
+    // single path /PartitionKey, the default indexing and TTL on without a default expiry: only the access audit records
+    // have a ttl there. An existing core container created before gets TTL on now (DbCreator runs this on every start).
     public async Task<Container> CreateContainerIfNotExistsAsync(string containerName)
     {
-        if (string.Equals(containerName, CosmosConstants.OrganizationsContainerName, StringComparison.Ordinal))
+        switch (containerName)
         {
-            return await EnsureOrganizationsContainerAsync();
+            case CosmosConstants.OrganizationsContainerName:
+                return await EnsureOrganizationsContainerAsync();
+            case CosmosConstants.EventsContainerName:
+                return await EnsureEventsContainerAsync();
+            case CosmosConstants.LeasesContainerName:
+                return await EnsureLeasesContainerAsync();
         }
 
         var database = await _database;
@@ -87,15 +101,36 @@ public class ContainerFactory : IContainerFactory
     }
 
     // Containers created before the settings existed get them on the next start of DbCreator.
-    public async Task EnsureContainerSettingsAsync(Container container)
+    public Task EnsureContainerSettingsAsync(Container container)
     {
-        var response = await container.ReadContainerAsync();
-        var properties = response.Resource;
+        return EnsureSettingsAsync(container, ApplySettings);
+    }
 
-        if (ApplySettings(properties))
-        {
-            await container.ReplaceContainerAsync(properties);
-        }
+    // The logs of the views (and, later, the webhooks and their cursors): keyed like organizations, TTL on without a
+    // default expiry (the segments of a log expire, its head never does), and the events of the segments out of the
+    // index. On the database's shared throughput.
+    public async Task<Container> EnsureEventsContainerAsync()
+    {
+        var database = await _database;
+        var properties = new ContainerProperties(CosmosConstants.EventsContainerName, OrganizationsPartitionKeyPaths.ToList());
+        ApplyEventsSettings(properties);
+
+        var containerResult = await database.CreateContainerIfNotExistsAsync(properties);
+
+        // an existing container keeps its definition: one created before a setting existed gets it now
+        await EnsureSettingsAsync(containerResult.Container, ApplyEventsSettings);
+        return containerResult.Container;
+    }
+
+    // The leases of the change-feed trigger, which never creates the container itself (CreateLeaseContainerIfNotExists
+    // is off: a deployment without the feature starts no listener). On the database's shared throughput; the trigger
+    // writes and deletes its leases, nothing expires.
+    public async Task<Container> EnsureLeasesContainerAsync()
+    {
+        var database = await _database;
+        var properties = new ContainerProperties(CosmosConstants.LeasesContainerName, LeasesPartitionKeyPath);
+        var containerResult = await database.CreateContainerIfNotExistsAsync(properties);
+        return containerResult.Container;
     }
 
     // Reads only: the database is not created when it is missing.
@@ -125,11 +160,15 @@ public class ContainerFactory : IContainerFactory
             {
                 problems.Add($"The container '{properties.Id}' holds one organization in the layout before the shared container '{CosmosConstants.OrganizationsContainerName}'.");
             }
-            else if (string.Equals(properties.Id, CosmosConstants.OrganizationsContainerName, StringComparison.Ordinal)
+            else if ((properties.Id is CosmosConstants.OrganizationsContainerName or CosmosConstants.EventsContainerName)
                      && !HasOrganizationsPartitionKey(properties))
             {
-                var paths = properties.PartitionKeyPaths is { Count: > 0 } keyPaths ? keyPaths : [properties.PartitionKeyPath];
-                problems.Add($"The container '{properties.Id}' is partitioned by {string.Join(", ", paths)}, not by {string.Join(", ", OrganizationsPartitionKeyPaths)}.");
+                problems.Add($"The container '{properties.Id}' is partitioned by {string.Join(", ", GetPartitionKeyPaths(properties))}, not by {string.Join(", ", OrganizationsPartitionKeyPaths)}.");
+            }
+            else if (string.Equals(properties.Id, CosmosConstants.LeasesContainerName, StringComparison.Ordinal)
+                     && !GetPartitionKeyPaths(properties).SequenceEqual([LeasesPartitionKeyPath], StringComparer.Ordinal))
+            {
+                problems.Add($"The container '{properties.Id}' is partitioned by {string.Join(", ", GetPartitionKeyPaths(properties))}, not by {LeasesPartitionKeyPath}.");
             }
         }
 
@@ -157,6 +196,22 @@ public class ContainerFactory : IContainerFactory
                && paths.SequenceEqual(OrganizationsPartitionKeyPaths, StringComparer.Ordinal);
     }
 
+    private static IReadOnlyList<string> GetPartitionKeyPaths(ContainerProperties properties)
+    {
+        return properties.PartitionKeyPaths is { Count: > 0 } paths ? paths : [properties.PartitionKeyPath];
+    }
+
+    private static async Task EnsureSettingsAsync(Container container, Func<ContainerProperties, bool> applySettings)
+    {
+        var response = await container.ReadContainerAsync();
+        var properties = response.Resource;
+
+        if (applySettings(properties))
+        {
+            await container.ReplaceContainerAsync(properties);
+        }
+    }
+
     // null: TTL off, so the ttl of versions, deleted items and audit records is ignored; positive: every item without
     // its own ttl expires, which active records never may. -1 keeps TTL on with no default expiry. Returns whether it
     // changed anything.
@@ -171,10 +226,24 @@ public class ContainerFactory : IContainerFactory
         return false;
     }
 
-    // Returns whether anything changed.
+    // The container organizations. Returns whether anything changed.
     private static bool ApplySettings(ContainerProperties properties)
     {
         var changed = ApplyTimeToLive(properties);
+        return ApplyIndexing(properties, AuditStampPaths.Prepend(AuditEntriesPath).Append(ChangeRecordEntriesPath)) || changed;
+    }
+
+    // The container events. Returns whether anything changed.
+    private static bool ApplyEventsSettings(ContainerProperties properties)
+    {
+        var changed = ApplyTimeToLive(properties);
+        return ApplyIndexing(properties, [ChangeEventsPath]) || changed;
+    }
+
+    // Everything indexed but the excluded paths. Returns whether anything changed.
+    private static bool ApplyIndexing(ContainerProperties properties, IEnumerable<string> excludedPaths)
+    {
+        var changed = false;
         var policy = properties.IndexingPolicy;
 
         if (policy.IncludedPaths.Count == 0)
@@ -183,7 +252,7 @@ public class ContainerFactory : IContainerFactory
             changed = true;
         }
 
-        foreach (var excludedPath in AuditStampPaths.Prepend(AuditEntriesPath))
+        foreach (var excludedPath in excludedPaths)
         {
             if (!policy.ExcludedPaths.Any(path => string.Equals(path.Path, excludedPath, StringComparison.Ordinal)))
             {

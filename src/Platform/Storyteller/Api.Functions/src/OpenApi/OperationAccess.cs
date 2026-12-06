@@ -61,12 +61,18 @@ internal static class OperationAccess
         Definitions.RouteIds.KeyValues.RemoveRecipient,
         Definitions.RouteIds.KeyValues.GetKeyValueAudit,
         Definitions.RouteIds.KeyValues.GetKeyValueUsage,
+        Definitions.RouteIds.Events.ListWebhooks,
+        Definitions.RouteIds.Events.CreateWebhook,
+        Definitions.RouteIds.Events.GetWebhook,
+        Definitions.RouteIds.Events.UpdateWebhook,
+        Definitions.RouteIds.Events.RotateWebhookSecret,
+        Definitions.RouteIds.Events.DeleteWebhook,
     ],
     StringComparer.Ordinal);
 
     // These answer 401 StepUpRequired with the RFC 9470 challenge when the user's sign-in is not recent (Auth:StepUp): role
-    // and member changes, machine credentials, and the reads and writes of secret values. Restore and purge of key/values
-    // report it per item instead (200).
+    // and member changes, machine credentials, the reads and writes of secret values, and every change of a webhook, which
+    // sends the project's activity to another system. Restore and purge of key/values report it per item instead (200).
     public static readonly FrozenSet<string> StepUp = FrozenSet.ToFrozenSet(
     [
         Definitions.RouteIds.Access.GrantUserAccess,
@@ -90,6 +96,10 @@ internal static class OperationAccess
         Definitions.RouteIds.KeyValues.ImportKeyValues,
         Definitions.RouteIds.KeyValues.AddRecipient,
         Definitions.RouteIds.KeyValues.UpdateRecipient,
+        Definitions.RouteIds.Events.CreateWebhook,
+        Definitions.RouteIds.Events.UpdateWebhook,
+        Definitions.RouteIds.Events.RotateWebhookSecret,
+        Definitions.RouteIds.Events.DeleteWebhook,
     ],
     StringComparer.Ordinal);
 

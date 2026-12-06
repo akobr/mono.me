@@ -1,10 +1,17 @@
 using System.Net;
+using System.Text.Json;
 
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Api.ErrorHandling;
 using _42.Platform.Storyteller.Configuring;
 
+using Azure.Core.Serialization;
+
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
 
@@ -29,6 +36,16 @@ public class ErrorResponseMappingTests
         { new JsonPatchException("no path", JsonPatchFailureKind.OperationFailed, 1), HttpStatusCode.BadRequest, ErrorCodes.PatchInvalid },
         { new ProjectSettingsInvalidException([new ProjectSettingsProblem("$.DateFormat", ProjectSettingsRules.DateFormat, "not a format")]), HttpStatusCode.BadRequest, ErrorCodes.InvalidSettings },
         { new ProjectSettingsPreconditionFailedException(7), HttpStatusCode.PreconditionFailed, ErrorCodes.SettingsPreconditionFailed },
+        { new FeatureNotConfiguredException("off", ErrorCodes.ChangeEventsNotConfigured), HttpStatusCode.NotImplemented, ErrorCodes.ChangeEventsNotConfigured },
+        { new InvalidInputException("bad token", ErrorCodes.InvalidResumeToken), HttpStatusCode.BadRequest, ErrorCodes.InvalidResumeToken },
+        { new InvalidInputException("bad type", ErrorCodes.InvalidEventType), HttpStatusCode.BadRequest, ErrorCodes.InvalidEventType },
+        { new GoneException("expired", ErrorCodes.ResumeTokenExpired), HttpStatusCode.Gone, ErrorCodes.ResumeTokenExpired },
+        { new TooManyRequestsException("busy", ErrorCodes.TooManyWatches, TimeSpan.FromSeconds(25)), HttpStatusCode.TooManyRequests, ErrorCodes.TooManyWatches },
+        { new TooManyRequestsException("busy", ErrorCodes.TooManyWatches), HttpStatusCode.TooManyRequests, ErrorCodes.TooManyWatches },
+        { new InvalidInputException("bad url", ErrorCodes.InvalidWebhookUrl), HttpStatusCode.BadRequest, ErrorCodes.InvalidWebhookUrl },
+        { new InvalidInputException("long description", ErrorCodes.InvalidWebhook), HttpStatusCode.BadRequest, ErrorCodes.InvalidWebhook },
+        { new NotFoundException("no webhook", ErrorCodes.WebhookNotFound), HttpStatusCode.NotFound, ErrorCodes.WebhookNotFound },
+        { new ConflictException("ten webhooks", ErrorCodes.WebhookLimitReached), HttpStatusCode.Conflict, ErrorCodes.WebhookLimitReached },
     };
 
     [Theory]
@@ -94,6 +111,39 @@ public class ErrorResponseMappingTests
         response!.Message.ShouldBe("The project settings changed meanwhile; they are at version 7.");
         response.Details.ShouldBe(new Models.ProjectSettingsVersionDetails(7));
         FunctionTestDoubles.ToJsonBody(response.Details).ShouldBe("""{"Version":7}""");
+    }
+
+    // 429 says when to come back, as 503 does; without a delay it has no Retry-After.
+    [Theory]
+    [InlineData(25.0, "25")]
+    [InlineData(1.2, "2")]
+    [InlineData(null, null)]
+    public async Task Middleware_TooManyRequests_SendsRetryAfter(double? seconds, string? expected)
+    {
+        var services = new ServiceCollection()
+            .AddSingleton(Options.Create(new WorkerOptions { Serializer = new JsonObjectSerializer() }))
+            .BuildServiceProvider();
+        var (context, _) = FunctionTestDoubles.CreateRequest(services);
+        context.Definition = new ExceptionHandlingMiddlewareTests.HttpFunctionDefinition();
+        var bindings = ExceptionHandlingMiddlewareTests.BindingsFeature.Create();
+        ((TestInvocationFeatures)context.Features).Set(ExceptionHandlingMiddlewareTests.BindingsFeature.FeatureType, bindings);
+        var middleware = new ExceptionHandlingMiddleware(NullLogger<ExceptionHandlingMiddleware>.Instance);
+        var retryAfter = seconds is { } value ? TimeSpan.FromSeconds(value) : (TimeSpan?)null;
+
+        await middleware.Invoke(context, _ => throw new TooManyRequestsException("busy", ErrorCodes.TooManyWatches, retryAfter));
+
+        var response = ((ExceptionHandlingMiddlewareTests.BindingsFeature)bindings).InvocationResult.ShouldBeOfType<TestHttpResponseData>();
+        response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        response.Headers.TryGetValues("Retry-After", out var values).ShouldBe(expected is not null);
+
+        if (expected is not null)
+        {
+            values!.Single().ShouldBe(expected);
+        }
+
+        response.Body.Position = 0;
+        using var body = JsonDocument.Parse(response.Body);
+        body.RootElement.GetProperty("ErrorCode").GetString().ShouldBe(ErrorCodes.TooManyWatches);
     }
 
     [Fact]

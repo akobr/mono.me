@@ -18,6 +18,9 @@ public static partial class NameRules
     {
         "access", "views", "members", "invitations", "machines", "certificates", "settings",
         "key-values", "audit", "usage",
+
+        // the literal of a project's webhooks (v1/{organization}/{project}/events/webhooks) and of a view's watch
+        "events",
     };
 
     public static bool IsValidName(string? name)

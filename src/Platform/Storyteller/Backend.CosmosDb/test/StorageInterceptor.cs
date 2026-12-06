@@ -24,6 +24,10 @@ public sealed class StorageInterceptor
     // Runs after a batch executed or was failed.
     public Func<RecordedBatch, Task> AfterBatch { get; set; }
 
+    // Runs before a create of one item through CreateItemAsync (outside a batch), with the item. A returned status fails
+    // the create with a CosmosException of it, without running it.
+    public Func<object, Task<HttpStatusCode?>> BeforeCreate { get; set; }
+
     // Runs after a point read through ReadItemStreamAsync, with the id of the item.
     public Func<string, Task> AfterRead { get; set; }
 
@@ -45,6 +49,7 @@ public sealed class StorageInterceptor
     {
         BeforeBatch = null;
         AfterBatch = null;
+        BeforeCreate = null;
         AfterRead = null;
         BeforeReadMany = null;
         _batches.Clear();
@@ -71,6 +76,15 @@ public sealed class StorageInterceptor
         }
 
         return response;
+    }
+
+    internal async Task<ItemResponse<T>> CreateAsync<T>(T item, Func<Task<ItemResponse<T>>> create)
+    {
+        var failure = BeforeCreate is null ? null : await BeforeCreate(item);
+
+        return failure is { } statusCode
+            ? throw new CosmosException("Failed by the test.", statusCode, 0, "test", 0)
+            : await create();
     }
 
     internal Task OnReadAsync(string id)

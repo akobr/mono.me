@@ -99,9 +99,15 @@ public sealed class MachineAnnotationRestriction
     // For operations that span the whole project or view: lists, key/values, templates, type-level schemas, transfers.
     public void EnsureUnrestricted()
     {
+        EnsureUnrestricted("the operation spans the whole project");
+    }
+
+    // The same, with the reason the operation names, such as the key/value events of a view.
+    public void EnsureUnrestricted(string reason)
+    {
         if (IsRestricted)
         {
-            throw Denied("the operation spans the whole project");
+            throw Denied(reason);
         }
     }
 

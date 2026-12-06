@@ -8,7 +8,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Annotating;
 using _42.Platform.Storyteller.Binding;
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.Entities;
+using _42.Platform.Storyteller.Entities.ChangeEvents;
 using _42.Platform.Storyteller.Entities.Configurations;
 using _42.Platform.Storyteller.Json;
 using _42.Platform.Storyteller.Transferring;
@@ -39,7 +41,9 @@ public partial class CosmosConfigurationService : IConfigurationService
     private readonly ILogger<CosmosConfigurationService> _logger;
     private readonly AnnotationAuditStore? _auditStore;
     private readonly TimeProvider _timeProvider;
+    private readonly ChangeRecorder? _changeRecorder;
 
+    // Without a change recorder (or with change events off) the writes record no changes.
     public CosmosConfigurationService(
         IContainerRepositoryProvider repositoryProvider,
         IJsonSerializationSettingsProvider jsonSettingsProvider,
@@ -48,10 +52,12 @@ public partial class CosmosConfigurationService : IConfigurationService
         IConfigurationSchemaService schemaService = null,
         ILogger<CosmosConfigurationService> logger = null,
         AnnotationAuditStore? auditStore = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ChangeRecorder? changeRecorder = null)
     {
         _auditStore = auditStore;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _changeRecorder = changeRecorder;
         _repositoryProvider = repositoryProvider;
         _bindingResolver = bindingResolver;
         _schemaService = schemaService;
@@ -384,12 +390,13 @@ public partial class CosmosConfigurationService : IConfigurationService
 
     public Task<Configuration> CreateOrUpdateConfigurationAsync(FullKey key, JObject value, AuditActor actor, bool force = false)
     {
-        return WriteConfigurationAsync(key, value, actor, force, merge: true);
+        return WriteConfigurationAsync(key, value, actor, force, merge: true, ChangeOperations.Written);
     }
 
     // Merges the value into the stored document, or replaces the document with it (an import). Every attempt reads the
-    // row with its ETag and writes guarded by it, so a concurrent change starts the attempt over.
-    private async Task<Configuration> WriteConfigurationAsync(FullKey key, JObject value, AuditActor actor, bool force, bool merge)
+    // row with its ETag and writes guarded by it, so a concurrent change starts the attempt over. The operation names the
+    // write in its change record.
+    private async Task<Configuration> WriteConfigurationAsync(FullKey key, JObject value, AuditActor actor, bool force, bool merge, string operation)
     {
         var repository = _repositoryProvider.GetOrganizationContainer(key.OrganizationName);
         var annotationKey = key.Annotation.ToString();
@@ -416,7 +423,7 @@ public partial class CosmosConfigurationService : IConfigurationService
                 }
 
                 // a calculation may have created the row meanwhile (409), then the next attempt updates it
-                var configuration = await TryCreateVersionAsync(key, repository, input, actor);
+                var configuration = await TryCreateVersionAsync(key, repository, input, actor, operation);
 
                 if (configuration is null)
                 {
@@ -426,7 +433,7 @@ public partial class CosmosConfigurationService : IConfigurationService
                 // invalidate the cached calculations of all descendants once the document exists, so a calculation
                 // that read it as missing is either cleared here or fails to cache on the changed ETag
                 await AuditConfigurationAsync(key, repository, actor, AnnotationAuditAction.ConfigurationChanged, configuration.Version);
-                await CompleteInvalidationAsync(key, repository, configuration.PendingInvalidationId);
+                await CompleteInvalidationAsync(key, repository, configuration.PendingInvalidationId, actor);
 
                 // the stored content, as every later write answers: a new item has no calculated content yet
                 return configuration.ToConfigurationFromContent();
@@ -462,7 +469,7 @@ public partial class CosmosConfigurationService : IConfigurationService
                 await _schemaService.ValidateContentAsync(key.OrganizationName, key.ProjectName, key.ViewName, annotationKey, newContent);
             }
 
-            var newConfiguration = await TryWriteNextVersionAsync(key, repository, existingConfiguration, etag!, newContent, actor);
+            var newConfiguration = await TryWriteNextVersionAsync(key, repository, existingConfiguration, etag!, newContent, actor, operation);
 
             if (newConfiguration is null)
             {
@@ -470,7 +477,7 @@ public partial class CosmosConfigurationService : IConfigurationService
             }
 
             await AuditConfigurationAsync(key, repository, actor, AnnotationAuditAction.ConfigurationChanged, newConfiguration.Version);
-            await CompleteInvalidationAsync(key, repository, newConfiguration.PendingInvalidationId);
+            await CompleteInvalidationAsync(key, repository, newConfiguration.PendingInvalidationId, actor);
             return newConfiguration.ToConfigurationFromContent();
         }
 
@@ -508,7 +515,7 @@ public partial class CosmosConfigurationService : IConfigurationService
                 await _schemaService.ValidateContentAsync(key.OrganizationName, key.ProjectName, key.ViewName, annotationKey, newContent);
             }
 
-            var newConfiguration = await TryWriteNextVersionAsync(key, repository, existingConfiguration, etag!, newContent, actor);
+            var newConfiguration = await TryWriteNextVersionAsync(key, repository, existingConfiguration, etag!, newContent, actor, ChangeOperations.Patched);
 
             if (newConfiguration is null)
             {
@@ -516,7 +523,7 @@ public partial class CosmosConfigurationService : IConfigurationService
             }
 
             await AuditConfigurationAsync(key, repository, actor, AnnotationAuditAction.ConfigurationChanged, newConfiguration.Version);
-            await CompleteInvalidationAsync(key, repository, newConfiguration.PendingInvalidationId);
+            await CompleteInvalidationAsync(key, repository, newConfiguration.PendingInvalidationId, actor);
             return newConfiguration.ToConfigurationFromContent();
         }
 
@@ -542,7 +549,7 @@ public partial class CosmosConfigurationService : IConfigurationService
                 return false;
             }
 
-            var archived = await TryArchiveAndDeleteAsync(key, repository, existingConfiguration, etag!);
+            var archived = await TryArchiveAndDeleteAsync(key, repository, existingConfiguration, etag!, ChangeOperations.Cleared, actor);
 
             if (archived is null)
             {
@@ -550,7 +557,7 @@ public partial class CosmosConfigurationService : IConfigurationService
             }
 
             await AuditConfigurationAsync(key, repository, actor, AnnotationAuditAction.ConfigurationDeleted, archived.Version);
-            await CompletePendingClearsAsync(key, repository, archived);
+            await CompletePendingClearsAsync(key, repository, archived, actor);
             return true;
         }
 
@@ -560,7 +567,7 @@ public partial class CosmosConfigurationService : IConfigurationService
     public async Task DeleteAsync(FullKey key, AuditActor? actor = null)
     {
         var repository = _repositoryProvider.GetOrganizationContainer(key.OrganizationName);
-        var (deletedConfiguration, archived) = await ForceDeleteConfigurationAsync(key, repository);
+        var (deletedConfiguration, archived) = await ForceDeleteConfigurationAsync(key, repository, actor);
 
         if (deletedConfiguration?.Content.HasValues == true)
         {
@@ -568,7 +575,7 @@ public partial class CosmosConfigurationService : IConfigurationService
         }
 
         // always invalidates, so a repeated delete finishes the invalidation of an earlier one
-        await CompletePendingClearsAsync(key, repository, archived, always: true);
+        await CompletePendingClearsAsync(key, repository, archived, actor, always: true);
     }
 
     public async Task<IReadOnlyList<ConfigurationHistory>> GetConfigurationHistoriesAsync(
@@ -779,7 +786,7 @@ public partial class CosmosConfigurationService : IConfigurationService
         try
         {
             // validated above, so the write skips the schema
-            var written = await WriteConfigurationAsync(key, document, options.Actor, force: true, merge: false);
+            var written = await WriteConfigurationAsync(key, document, options.Actor, force: true, merge: false, ChangeOperations.Imported);
             return new ViewImportResult(outcome, written.Version, Warnings: warnings);
         }
         catch (ConflictException exception) when (exception.ErrorCode == ErrorCodes.AnnotationDeleted)
@@ -978,12 +985,21 @@ public partial class CosmosConfigurationService : IConfigurationService
         }
     }
 
-    private Task InvalidateConfigurationsAsync(FullKey key, OrganizationContainer repository)
+    // The records of the invalidation name the written configuration as their origin, and the actor of the write when
+    // it is known (a request that finishes the pending work of an earlier one does not know it).
+    private Task InvalidateConfigurationsAsync(FullKey key, OrganizationContainer repository, AuditActor? actor)
     {
         var targets = GetDescendantTargets(key);
         return targets.Count == 0
             ? Task.CompletedTask
-            : ConfigurationCacheInvalidator.InvalidateAsync(repository, targets);
+            : ConfigurationCacheInvalidator.InvalidateAsync(
+                repository,
+                key.ProjectName,
+                key.ViewName,
+                targets,
+                ChangeOrigin.Configuration(key.Annotation.ToString()),
+                ChangeActor.From(actor),
+                _changeRecorder);
     }
 
     // The descendants whose effective document includes the annotation, by type (see BuildInheritanceGraph); the
@@ -1100,7 +1116,7 @@ public partial class CosmosConfigurationService : IConfigurationService
 
     // Deletes the row: a written version is archived first, a cache row (version 0) is deleted directly. Returns the
     // deleted row, and the archive with its pending invalidation.
-    private async Task<(ConfigurationEntity? Deleted, PendingClear? Archived)> ForceDeleteConfigurationAsync(FullKey key, OrganizationContainer repository)
+    private async Task<(ConfigurationEntity? Deleted, PendingClear? Archived)> ForceDeleteConfigurationAsync(FullKey key, OrganizationContainer repository, AuditActor? actor)
     {
         var annotationKey = key.Annotation.ToString();
         var id = GetConfigurationId(key);
@@ -1119,7 +1135,8 @@ public partial class CosmosConfigurationService : IConfigurationService
 
             if (!IsWrittenVersion(existingConfiguration))
             {
-                // a cache row is no version, it is deleted directly
+                // a cache row is no version, it is deleted directly; that changes nothing logical, so it writes no
+                // change record (its invalidation records the descendants)
                 using var response = await repository.Container.DeleteItemStreamAsync(
                     id,
                     partitionKey,
@@ -1140,7 +1157,7 @@ public partial class CosmosConfigurationService : IConfigurationService
                 return (existingConfiguration, null);
             }
 
-            var archived = await TryArchiveAndDeleteAsync(key, repository, existingConfiguration, etag!);
+            var archived = await TryArchiveAndDeleteAsync(key, repository, existingConfiguration, etag!, ChangeOperations.Deleted, actor);
 
             if (archived is null)
             {
@@ -1222,12 +1239,14 @@ public partial class CosmosConfigurationService : IConfigurationService
     // Creates the row of a configuration that has none, as the version after the archived ones. Returns null when a
     // calculation or another writer created the row meanwhile. restoredFrom marks a restore. Nothing guards the insert
     // against a soft delete of the annotation after the caller checked it: a transactional batch can only read the
-    // annotation item, and Cosmos DB does not apply If-Match to a read in a batch.
+    // annotation item, and Cosmos DB does not apply If-Match to a read in a batch. The change record of the operation
+    // commits in the same batch (TryExecuteWriteWithRecordAsync).
     private async Task<ConfigurationEntity?> TryCreateVersionAsync(
         FullKey key,
         OrganizationContainer repository,
         JObject content,
         AuditActor actor,
+        string operation,
         ulong? restoredFrom = null)
     {
         var annotationKey = key.Annotation.ToString();
@@ -1249,13 +1268,20 @@ public partial class CosmosConfigurationService : IConfigurationService
             PendingInvalidationId = NewInvalidationId(key),
         };
 
-        var batch = repository.Container.CreateTransactionalBatch(repository.Key(partitionKeyValue));
-        batch.CreateItem(configuration);
-        return await TryExecuteWriteAsync(batch, annotationKey, partitionKeyValue) ? configuration : null;
+        var record = CreateChangeRecord(key, operation, configuration.Version, actor);
+        var isCreated = await TryExecuteWriteWithRecordAsync(
+            repository,
+            repository.Key(partitionKeyValue),
+            batch => batch.CreateItem(configuration),
+            record,
+            annotationKey,
+            partitionKeyValue);
+        return isCreated ? configuration : null;
     }
 
     // Archives the stored version and writes the next one, guarded by the ETag of the read. Returns null when another
-    // writer changed or deleted the row meanwhile. restoredFrom marks a restore; any other write clears the mark.
+    // writer changed or deleted the row meanwhile. restoredFrom marks a restore; any other write clears the mark. The
+    // change record of the operation commits with the next version.
     private async Task<ConfigurationEntity?> TryWriteNextVersionAsync(
         FullKey key,
         OrganizationContainer repository,
@@ -1263,6 +1289,7 @@ public partial class CosmosConfigurationService : IConfigurationService
         string etag,
         JObject newContent,
         AuditActor actor,
+        string operation,
         ulong? restoredFrom = null)
     {
         var annotationKey = key.Annotation.ToString();
@@ -1284,19 +1311,24 @@ public partial class CosmosConfigurationService : IConfigurationService
             PendingInvalidationId = NewInvalidationId(key),
         };
 
+        var record = CreateChangeRecord(key, operation, next.Version, actor);
+        var recordBytes = record is null ? 0 : _changeRecorder!.EstimateBytes(record);
+
         if (history is null
-            || EstimateBytes(history.Content) + EstimateBytes(newContent) <= MaxBatchPayloadBytes)
+            || EstimateBytes(history.Content) + EstimateBytes(newContent) + recordBytes <= MaxBatchPayloadBytes)
         {
             // save history of the previous version together with the next version atomically
-            var batch = repository.Container.CreateTransactionalBatch(partitionKey);
-
-            if (history is not null)
+            void Write(TransactionalBatch batch)
             {
-                batch.CreateItem(history);
+                if (history is not null)
+                {
+                    batch.CreateItem(history);
+                }
+
+                batch.ReplaceItem(existing.Id, next, new TransactionalBatchItemRequestOptions { IfMatchEtag = etag });
             }
 
-            batch.ReplaceItem(existing.Id, next, new TransactionalBatchItemRequestOptions { IfMatchEtag = etag });
-            return await TryExecuteWriteAsync(batch, annotationKey, partitionKeyValue) ? next : null;
+            return await TryExecuteWriteWithRecordAsync(repository, partitionKey, Write, record, annotationKey, partitionKeyValue) ? next : null;
         }
 
         // too large for one batch: the archive goes first, a failed write leaves it equal to the row, which the next
@@ -1306,48 +1338,168 @@ public partial class CosmosConfigurationService : IConfigurationService
             annotationKey,
             partitionKeyValue);
 
-        return isArchived
-               && await TryWriteItemAsync(
-                   () => repository.Container.ReplaceItemAsync(next, existing.Id, partitionKey, new ItemRequestOptions { IfMatchEtag = etag, EnableContentResponseOnWrite = false }),
-                   annotationKey,
-                   partitionKeyValue)
+        if (!isArchived)
+        {
+            return null;
+        }
+
+        return await TryReplaceLargeVersionAsync(repository, partitionKey, existing, etag, next, record, annotationKey, partitionKeyValue)
             ? next
             : null;
     }
 
+    // Replaces the row with a version too large to share a batch with its archive. The change record goes into a batch
+    // with the replace; when that batch is above the request limit (413), the replace is written alone and the record
+    // after it, whose failure is only logged: the version is written, and only its event is lost.
+    private async Task<bool> TryReplaceLargeVersionAsync(
+        OrganizationContainer repository,
+        PartitionKey partitionKey,
+        ConfigurationEntity existing,
+        string etag,
+        ConfigurationEntity next,
+        ChangeRecordEntity? record,
+        string annotationKey,
+        string partitionKeyValue)
+    {
+        if (record is not null)
+        {
+            var batch = repository.Container.CreateTransactionalBatch(partitionKey);
+            batch.ReplaceItem(existing.Id, next, new TransactionalBatchItemRequestOptions { IfMatchEtag = etag });
+            _changeRecorder!.Add(batch, record);
+
+            var outcome = await ExecuteWriteAsync(batch, annotationKey, partitionKeyValue, isTooLargeExpected: true);
+
+            if (outcome != BatchWriteOutcome.TooLarge)
+            {
+                return outcome == BatchWriteOutcome.Committed;
+            }
+        }
+
+        var isReplaced = await TryWriteItemAsync(
+            () => repository.Container.ReplaceItemAsync(next, existing.Id, partitionKey, new ItemRequestOptions { IfMatchEtag = etag, EnableContentResponseOnWrite = false }),
+            annotationKey,
+            partitionKeyValue);
+
+        if (isReplaced && record is not null)
+        {
+            await _changeRecorder!.TryWriteAsync(repository, record);
+        }
+
+        return isReplaced;
+    }
+
+    // Executes the batch of a write (write adds its operations) with the change record as its last operation. A batch
+    // above the request limit (413) only because of the record runs again without it, and the record follows on its own
+    // (best effort, ChangeRecorder.TryWriteAsync): a write that fits without change events never fails because of them.
+    // Without a record (change events off) the batch runs as it did before them. False on a concurrent modification.
+    private async Task<bool> TryExecuteWriteWithRecordAsync(
+        OrganizationContainer repository,
+        PartitionKey partitionKey,
+        Action<TransactionalBatch> write,
+        ChangeRecordEntity? record,
+        string annotationKey,
+        string partitionKeyValue)
+    {
+        var batch = repository.Container.CreateTransactionalBatch(partitionKey);
+        write(batch);
+
+        if (record is null)
+        {
+            return await TryExecuteWriteAsync(batch, annotationKey, partitionKeyValue);
+        }
+
+        _changeRecorder!.Add(batch, record);
+        var outcome = await ExecuteWriteAsync(batch, annotationKey, partitionKeyValue, isTooLargeExpected: true);
+
+        if (outcome != BatchWriteOutcome.TooLarge)
+        {
+            return outcome == BatchWriteOutcome.Committed;
+        }
+
+        var plain = repository.Container.CreateTransactionalBatch(partitionKey);
+        write(plain);
+
+        if (!await TryExecuteWriteAsync(plain, annotationKey, partitionKeyValue))
+        {
+            return false;
+        }
+
+        await _changeRecorder.TryWriteAsync(repository, record);
+        return true;
+    }
+
     // Archives the stored version with the token of a pending invalidation and deletes the row in one batch, guarded
-    // by the ETag of the read. Returns the archive, or null when another writer changed or deleted the row meanwhile.
-    private async Task<PendingClear?> TryArchiveAndDeleteAsync(FullKey key, OrganizationContainer repository, ConfigurationEntity existing, string etag)
+    // by the ETag of the read, with the change record of the operation (Cleared, or Deleted by the force delete).
+    // Returns the archive, or null when another writer changed or deleted the row meanwhile.
+    private async Task<PendingClear?> TryArchiveAndDeleteAsync(
+        FullKey key,
+        OrganizationContainer repository,
+        ConfigurationEntity existing,
+        string etag,
+        string operation,
+        AuditActor? actor)
     {
         var annotationKey = key.Annotation.ToString();
         var partitionKeyValue = key.GetPartitionKey();
         var archive = await PlanArchiveAsync(key, repository, existing);
         var version = archive.Version ?? throw new InvalidOperationException("Only a written version is archived.");
         var archived = new PendingClear(GetHistoryId(key, version), NewInvalidationId(key), version);
-        var batch = repository.Container.CreateTransactionalBatch(key.GetCosmosPartitionKey());
+        var history = archive.IsStored ? null : ToHistory(key, existing, version, archived.Token);
 
-        if (!archive.IsStored)
+        void Write(TransactionalBatch batch)
         {
-            batch.CreateItem(ToHistory(key, existing, version, archived.Token));
-        }
-        else if (archived.Token is not null)
-        {
-            batch.PatchItem(archived.Id, [PatchOperation.Set($"/{nameof(ConfigurationHistoryEntity.PendingInvalidationId)}", archived.Token)]);
+            if (history is not null)
+            {
+                batch.CreateItem(history);
+            }
+            else if (archived.Token is not null)
+            {
+                batch.PatchItem(archived.Id, [PatchOperation.Set($"/{nameof(ConfigurationHistoryEntity.PendingInvalidationId)}", archived.Token)]);
+            }
+
+            batch.DeleteItem(existing.Id, new TransactionalBatchItemRequestOptions { IfMatchEtag = etag });
         }
 
-        batch.DeleteItem(existing.Id, new TransactionalBatchItemRequestOptions { IfMatchEtag = etag });
-        return await TryExecuteWriteAsync(batch, annotationKey, partitionKeyValue) ? archived : null;
+        var record = CreateChangeRecord(key, operation, version, actor);
+        return await TryExecuteWriteWithRecordAsync(repository, key.GetCosmosPartitionKey(), Write, record, annotationKey, partitionKeyValue)
+            ? archived
+            : null;
+    }
+
+    // The change record of a write of the configuration: one entry of the addressed key with the version written (the
+    // archived one for a clear). Null when change events are off.
+    private ChangeRecordEntity? CreateChangeRecord(FullKey key, string operation, ulong version, AuditActor? actor)
+    {
+        return _changeRecorder?.Create(
+            key.OrganizationName,
+            key.GetPartitionKey(),
+            key.ProjectName,
+            key.ViewName,
+            [ChangeEntry.ForConfiguration(key.Annotation.ToString(), operation, ChangeCause.Direct, version)],
+            ChangeActor.From(actor));
     }
 
     // Executes a configuration write batch. Returns false on a concurrent modification: the version archived (409),
     // the row changed (412) or deleted (404) by another writer.
     private async Task<bool> TryExecuteWriteAsync(TransactionalBatch batch, string annotationKey, string partitionKeyValue)
     {
+        return await ExecuteWriteAsync(batch, annotationKey, partitionKeyValue) == BatchWriteOutcome.Committed;
+    }
+
+    // Executes a configuration write batch and classifies a concurrent modification as above. A batch above the request
+    // size limit (413) is TooLarge only when the caller has a fallback for it; otherwise it fails as any other status.
+    private async Task<BatchWriteOutcome> ExecuteWriteAsync(TransactionalBatch batch, string annotationKey, string partitionKeyValue, bool isTooLargeExpected = false)
+    {
         using var response = await batch.ExecuteAsync();
 
         if (response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound)
         {
-            return false;
+            return BatchWriteOutcome.Concurrent;
+        }
+
+        if (isTooLargeExpected && response.StatusCode == HttpStatusCode.RequestEntityTooLarge)
+        {
+            return BatchWriteOutcome.TooLarge;
         }
 
         if (!response.IsSuccessStatusCode)
@@ -1365,7 +1517,7 @@ public partial class CosmosConfigurationService : IConfigurationService
                 response.StatusCode);
         }
 
-        return true;
+        return BatchWriteOutcome.Committed;
     }
 
     // A single write outside a batch, classified like TryExecuteWriteAsync.
@@ -1409,7 +1561,8 @@ public partial class CosmosConfigurationService : IConfigurationService
             return false;
         }
 
-        await InvalidateAndCompleteAsync(key, repository, existing?.PendingInvalidationId, clears);
+        // the actor of the earlier request is not known here
+        await InvalidateAndCompleteAsync(key, repository, existing?.PendingInvalidationId, clears, actor: null);
         return true;
     }
 
@@ -1431,16 +1584,16 @@ public partial class CosmosConfigurationService : IConfigurationService
     }
 
     // Invalidates the descendants of a write and removes its token from the row; a write without a token has none.
-    private Task CompleteInvalidationAsync(FullKey key, OrganizationContainer repository, string? token)
+    private Task CompleteInvalidationAsync(FullKey key, OrganizationContainer repository, string? token, AuditActor? actor)
     {
         return token is null
             ? Task.CompletedTask
-            : InvalidateAndCompleteAsync(key, repository, token, []);
+            : InvalidateAndCompleteAsync(key, repository, token, [], actor);
     }
 
     // Invalidates the descendants of the clears that archived the versions of the configuration and removes their
     // tokens: of the given one and of every one still pending. Without any, only an unconditional call invalidates.
-    private async Task CompletePendingClearsAsync(FullKey key, OrganizationContainer repository, PendingClear? archived, bool always = false)
+    private async Task CompletePendingClearsAsync(FullKey key, OrganizationContainer repository, PendingClear? archived, AuditActor? actor, bool always = false)
     {
         var clears = await ReadPendingClearsAsync(key, repository);
 
@@ -1454,16 +1607,16 @@ public partial class CosmosConfigurationService : IConfigurationService
             return;
         }
 
-        await InvalidateAndCompleteAsync(key, repository, rowToken: null, clears);
+        await InvalidateAndCompleteAsync(key, repository, rowToken: null, clears, actor);
     }
 
     // The tokens are known before the invalidation starts, so a write or clear that commits during it keeps its own.
     // A failed invalidation keeps every token, a later request finishes it.
-    private async Task InvalidateAndCompleteAsync(FullKey key, OrganizationContainer repository, string? rowToken, IReadOnlyCollection<PendingClear> clears)
+    private async Task InvalidateAndCompleteAsync(FullKey key, OrganizationContainer repository, string? rowToken, IReadOnlyCollection<PendingClear> clears, AuditActor? actor)
     {
         try
         {
-            await InvalidateConfigurationsAsync(key, repository);
+            await InvalidateConfigurationsAsync(key, repository, actor);
         }
         catch (Exception exception)
         {

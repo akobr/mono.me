@@ -336,6 +336,33 @@ sequenceDiagram
 - Configuration reads that check the annotation's state add 1 RU: the version list, one version, the hierarchy view, and the raw read when no configuration item exists.
 - The API's `404` with `AnnotationDeleted` costs one more point read, only on that path.
 
+## With change events
+
+With [change events](change-events.md) on (`ChangeEvents:Enabled`), every batch that changes an annotation, a configuration or a key/value pair also creates its change record (`chg.{guid}`) as its last operation, in the same partition. A batch therefore keeps one of its 100 operations and the record's bytes (within the 1.5 MB the plans pack to) free. Without change events every batch is as above.
+
+| Write | Batch without change events | Batch with change events |
+| --- | --- | --- |
+| Annotation create, update, soft delete, restore, purge (`BatchPlan`) | up to 100 operations of whole units | up to 99 and one record of the units' entries, for each batch with entries; relation arrays and re-rooted children get no record |
+| First configuration version | `CreateItem(cnf)` | + record |
+| Next configuration version | `CreateItem(cfv)`, `ReplaceItem(cnf)` | + record; above about 1.5 MB the archive alone, then the replace with its record |
+| Clear, force delete of a stored version | `CreateItem(cfv)` or `PatchItem(cfv)`, `DeleteItem(cnf)` | + record |
+| Invalidation chunk | 100 patches | 99 patches and one record of their keys |
+| Key/value first write | standalone `CreateItem(kv)` | `CreateItem(kv)` and its record in a batch |
+| Key/value update, re-protection | `CreateItem(kvv)`, `ReplaceItem(kv)` | + record |
+| Key/value soft delete, restore | its batch | + record |
+| Key/value permanent delete, purge | the versions in batches, then a standalone `DeleteItem(kv)` | the final delete and its record in a batch |
+| Key/value import | 50 keys | 49 keys and one record |
+
+A batch that only its record pushes above the request limit (`413`) runs again without it, and the record follows on its own: the feature never refuses a write that fits without it.
+
+**Cost.** The record is a small item whose entries (`/Changes/*`) are not indexed: about 7 RU per batch with a change, the same for one key or 99. The rest of the pipeline costs more than the records, and runs outside the request:
+
+- the trigger reads every write of `organizations` from the change feed, cache fills and invalidation patches included, because the feed cannot be filtered;
+- each record becomes a segment of its view's log and moves the head (one batch in `events`: a create and a replace, about 15–20 RU), and each group of records lists the project's webhooks (one query, about 3 RU);
+- each delivery to a webhook or Event Grid reads its webhook, its cursor and a page of the log, and writes the cursor (about 15–25 RU).
+
+So a change of one annotation that cost about 30 RU costs about 60–70 RU in all with one webhook, and a cascade or an invalidation about 30–40 RU more per batch. The figures are estimates of the same model as above; measure with `RequestCharge`.
+
 ## Guarantees
 
 | Aspect | Before | After |

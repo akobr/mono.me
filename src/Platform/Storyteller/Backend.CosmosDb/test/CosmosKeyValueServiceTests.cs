@@ -719,10 +719,13 @@ public class CosmosKeyValueServiceTests(Startup startup)
         var factory = Context.Services.GetRequiredService<IContainerFactory>();
         var auditExclusions = ContainerFactory.AuditStampPaths.Prepend(ContainerFactory.AuditEntriesPath).ToList();
 
+        // the entries of the audits and of the change records, which nothing queries
+        var exclusions = auditExclusions.Append(ContainerFactory.ChangeRecordEntriesPath).ToList();
+
         var organizations = (await database.GetContainer(CosmosConstants.OrganizationsContainerName).ReadContainerAsync()).Resource;
         organizations.PartitionKeyPaths.Should().Equal(ContainerFactory.OrganizationsPartitionKeyPaths);
         organizations.DefaultTimeToLive.Should().Be(-1, "the container organizations gets TTL on creation");
-        organizations.IndexingPolicy.ExcludedPaths.Select(path => path.Path).Should().Contain(auditExclusions);
+        organizations.IndexingPolicy.ExcludedPaths.Select(path => path.Path).Should().Contain(exclusions);
 
         // A container with the key of organizations but without its settings, as one created before them, gets them on
         // the next start. A unique name of its own (never "org.", which DbCreator refuses), deleted afterwards.
@@ -738,11 +741,40 @@ public class CosmosKeyValueServiceTests(Startup startup)
 
             var settled = (await bare.ReadContainerAsync()).Resource;
             settled.DefaultTimeToLive.Should().Be(-1);
-            settled.IndexingPolicy.ExcludedPaths.Select(path => path.Path).Should().Contain(auditExclusions);
+            settled.IndexingPolicy.ExcludedPaths.Select(path => path.Path).Should().Contain(exclusions);
         }
         finally
         {
             await bare.DeleteContainerAsync();
+        }
+
+        // A container settled before the change records, with the audit exclusions only, gets the exclusion of the
+        // records' entries on the next start.
+        var olderName = $"older-{Guid.NewGuid():N}";
+        var older = new ContainerProperties(olderName, ContainerFactory.OrganizationsPartitionKeyPaths.ToList()) { DefaultTimeToLive = -1 };
+        older.IndexingPolicy.IncludedPaths.Add(new IncludedPath { Path = "/*" });
+
+        foreach (var path in auditExclusions)
+        {
+            older.IndexingPolicy.ExcludedPaths.Add(new ExcludedPath { Path = path });
+        }
+
+        await database.CreateContainerAsync(older);
+        var olderContainer = database.GetContainer(olderName);
+
+        try
+        {
+            (await olderContainer.ReadContainerAsync()).Resource.IndexingPolicy.ExcludedPaths.Select(path => path.Path)
+                .Should().NotContain(ContainerFactory.ChangeRecordEntriesPath);
+
+            await factory.EnsureContainerSettingsAsync(olderContainer);
+
+            (await olderContainer.ReadContainerAsync()).Resource.IndexingPolicy.ExcludedPaths.Select(path => path.Path)
+                .Should().Contain(exclusions);
+        }
+        finally
+        {
+            await olderContainer.DeleteContainerAsync();
         }
 
         var project = NewProject("ttl");
