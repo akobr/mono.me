@@ -561,6 +561,10 @@ public static class Definitions
 
         public const string ResponseForbidden = "The caller is authenticated, but its role on the organization or project does not allow the operation (ErrorCode AccessDenied), or it is a machine restricted to an annotation that addresses another annotation or the whole project (ErrorCode AnnotationRestricted).";
 
+        // The 400 of a route whose organization, project or view is no name (RouteNames), on every operation with an
+        // organization in its path that documents no 400 of its own (InvalidNameResponseDocumentFilter).
+        public const string ResponseInvalidName = "The route names no organization, project or view (ErrorCode InvalidName): an organization or project breaks the name rules, or a view is not one segment of a key.";
+
         // The last sentence of the 403 of every user operation that is not a GET and not in ReadOnlyOperations
         // (ForbiddenResponseDocumentFilter): the restriction ReadOnly refuses it before any role check.
         public const string ForbiddenActorReadOnly = "Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly.";

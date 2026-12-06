@@ -1,5 +1,6 @@
 using ModelContextProtocol.Protocol;
 
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace _42.Platform.Storyteller.Mcp.Tools;
@@ -170,8 +171,35 @@ public static class ApiErrors
                     ["Errors"] = new JArray(error.Errors ?? []),
                 }))),
             Sdk.ApiException<Sdk.ErrorResponse> { Result: { } result } => (result.ErrorCode, result.Message, result.Hint, null),
+            { StatusCode: 400 } => ReadBadRequestBody(exception),
             _ => (null, null, null, null),
         };
+    }
+
+    // A 400 the document of the operation does not describe, so the client kept its body as text: every route answers
+    // 400 InvalidName for an organization, project or view that is no name (424-241). Only the ErrorResponse's ErrorCode,
+    // Message and Hint are read, as from a typed body; never its Error or Details.
+    private static (string? ErrorCode, string? Message, string? Hint, JArray? Errors) ReadBadRequestBody(Sdk.ApiException exception)
+    {
+        if (string.IsNullOrWhiteSpace(exception.Response) || !exception.Response.TrimStart().StartsWith('{'))
+        {
+            return (null, null, null, null);
+        }
+
+        try
+        {
+            var body = JObject.Parse(exception.Response);
+            return (Text(body, "ErrorCode"), Text(body, "Message"), Text(body, "Hint"), null);
+        }
+        catch (JsonReaderException)
+        {
+            return (null, null, null, null);
+        }
+
+        static string? Text(JObject body, string name)
+        {
+            return body.TryGetValue(name, StringComparison.Ordinal, out var value) && value.Type == JTokenType.String ? value.Value<string>() : null;
+        }
     }
 
     private static string DefaultMessage(int status)
