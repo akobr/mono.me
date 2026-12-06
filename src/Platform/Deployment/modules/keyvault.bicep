@@ -1,6 +1,10 @@
 // Cookbook, step 7 (once, irreversible): one Premium vault for the projects' Standard (software) and HSM keys, and the
 // secrets of the app settings. Purge protection can never be turned off, and every project's secrets depend on its key
-// in this vault: never delete or purge the vault or one of its keys.
+// in this vault: never delete or purge the vault or one of its keys by hand. The API deletes the keys of a project
+// itself once the project is purged (docs/Platform/Storyteller/key-values.md, "Deleting the keys of a purged project"):
+// the soft delete and purge protection keep such a key recoverable for 90 days, and a project created again under the
+// name gets keys of another name (its instance), so the deleted key never blocks it. Key Vault Crypto Officer gives the
+// API's identity the delete; nothing purges a key.
 
 param name string
 param location string
