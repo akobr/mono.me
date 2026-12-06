@@ -31,6 +31,12 @@ const actionLabels: Record<AccessAuditEntryAction, string> = {
   SharedCertificateIssued: 'Shared certificate issued',
   SharedCertificateRevoked: 'Shared certificate revoked',
   MachineCertificateRenewed: 'Machine certificate renewed',
+  AccessPointDeleted: 'Organization or project deleted',
+  AccessPointRestored: 'Organization or project restored',
+  AccessPointPurged: 'Organization or project purged',
+  ViewDeleted: 'View deleted',
+  ViewRestored: 'View restored',
+  ViewPurged: 'View purged',
 }
 
 /** The label of an action in the filter; an action the UI does not know yet keeps its name. */
@@ -57,6 +63,7 @@ const targetIcons: Record<AccessAuditTargetKind, string> = {
   Machine: 'i-lucide-computer',
   Issuer: 'i-lucide-shield-check',
   Certificate: 'i-lucide-file-badge',
+  View: 'i-lucide-eye',
 }
 
 const targetKinds: Record<AccessAuditTargetKind, string> = {
@@ -64,6 +71,7 @@ const targetKinds: Record<AccessAuditTargetKind, string> = {
   Machine: 'Machine',
   Issuer: 'Trusted issuer',
   Certificate: 'Shared certificate',
+  View: 'View',
 }
 
 // Literal names: the client bundle holds only the icons its scan finds in the sources.

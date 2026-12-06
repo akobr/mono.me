@@ -40,7 +40,7 @@ public static class KeyValueProtections
         {
             return await keyValues.GetKeyValueAsync(organization, project, view, key, false, true, cancellationToken);
         }
-        catch (Sdk.ApiException exception) when (exception.StatusCode == 404)
+        catch (Sdk.ApiException exception) when (ApiErrors.IsNotFound(exception))
         {
             return null;
         }
