@@ -192,13 +192,17 @@ public class MachineAccessRulesTests
         access.Calls.ShouldBe([$"get:org1/proj1/{FederatedMachineId}"]);
     }
 
-    [Fact]
-    public async Task Federated_ProjectNames_CompareIgnoringCase()
+    // The token names the project exactly as it was created; another case of it is another project (424-241).
+    [Theory]
+    [InlineData("ORG1", "proj1")]
+    [InlineData("org1", "Proj1")]
+    public async Task Federated_ProjectNames_CompareOrdinally(string organization, string project)
     {
         var access = new FederationAccessService();
         access.Add("org1", "proj1", FederatedMachine());
 
-        await FederatedMachineAccess.EnsureAllowedAsync(FederatedRequest("ORG1", "Proj1", Scopes.Annotation.Read, Scopes.Configuration.Read), access, "org1", "proj1", FederatedMachineId);
+        await Should.ThrowAsync<SecurityTokenException>(() => FederatedMachineAccess.EnsureAllowedAsync(FederatedRequest(organization, project, Scopes.Annotation.Read, Scopes.Configuration.Read), access, "org1", "proj1", FederatedMachineId));
+        access.Calls.ShouldBeEmpty();
     }
 
     [Theory]

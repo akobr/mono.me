@@ -995,7 +995,10 @@ public class ViewTransferHttpTests
 
         if (machine)
         {
+            // An API key of the project of the tests (MachineCredentialScope).
             context.Items[FunctionContextItemKeys.MachineIdentity] = "machine_01";
+            context.Items[FunctionContextItemKeys.MachineOrganization] = "acme";
+            context.Items[FunctionContextItemKeys.MachineProject] = "web";
         }
 
         return request;
