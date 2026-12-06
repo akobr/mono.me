@@ -253,12 +253,12 @@ public class ConfigExportCommand : BaseContextCommand
                 effective = effectiveValues;
             }
         }
-        catch (ApiException exception) when (exception.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException exception) when (exception.StatusCode == (int)HttpStatusCode.NotFound && !exception.IsDeletedTarget())
         {
             Console.WriteErrorLine($"The effective configuration for '{options.Key}' has not been found, so the values that bindings produced cannot be told apart. Nothing was exported.");
             return ExitCodes.ERROR_WRONG_INPUT;
         }
-        catch (ApiException exception) when (exception.StatusCode is not ((int)HttpStatusCode.Unauthorized or (int)HttpStatusCode.Forbidden))
+        catch (ApiException exception) when (exception.StatusCode is not ((int)HttpStatusCode.Unauthorized or (int)HttpStatusCode.Forbidden) && !exception.IsDeletedTarget())
         {
             unknownEffective = $"the effective read failed with {exception.StatusCode}";
             notes.Add($"Unresolved bindings were not checked: {unknownEffective}.");

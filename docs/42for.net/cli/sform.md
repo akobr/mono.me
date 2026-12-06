@@ -518,7 +518,7 @@ Outside `sform project settings`, the settings change only what `sform` shows a 
 | The `Type` column of `sform story deleted` | `Responsibility`, `UnitOfExecution`, … | The project's name in the type's color, after the icon |
 | The `Source` column of `sform story config composition` | `template Unit` | `template Job` |
 | The `Document` column of the result of `sform story import` | The type | The project's name of the type |
-| Dates: the `When` of `story history`; the `Deleted` and `Purged on` of `story deleted`; the notices of a deleted annotation of `story get` and `story delete`; the `versions` of `story config`, `template` and `schema`; `story kv` (the list), `kv versions`, `kv recipients` and `kv audit`; the header of `story kv usage` | `2026-11-15 14:02`, `2026-11-15` | `15.11.2026 14:02`, `15/11/2026`, `11/15/2026` or `15 Nov 2026` (English month names) |
+| Dates: the `When` of `story history`; the `Deleted` and `Purged on` of `story deleted`; the notices of a deleted annotation of `story get` and `story delete`; the `versions` of `story config`, `template` and `schema`; `story kv` (the list), `kv versions`, `kv recipients` and `kv audit`; the header of `story kv usage`; `story views list` and the dates of `story views delete` | `2026-11-15 14:02`, `2026-11-15` | `15.11.2026 14:02`, `15/11/2026`, `11/15/2026` or `15 Nov 2026` (English month names) |
 
 - **Unchanged types.** A type the project leaves alone keeps its text, such as `[context]` or `Execution`. Once the project changes the name, color or icon of any type, every type shows a color and an icon: its own, or the built-in one where the project gives none. A project that sets only a date format changes only the dates.
 - **Times.** Times stay in the local time of your computer, as `HH:mm`. Only `sform project settings` shows the default time zone; `sform` converts no time to it and writes it nowhere (`story set` sets no time zone).
@@ -580,6 +580,31 @@ A command that shows a type or a date reads the settings of the context's projec
 - If the read fails, the command shows the settings it read before, or the built-in names and dates when it has none; it prints no message and writes one debug line to the log. Failures include no answer within 2 seconds and an API that cannot be reached; a broken cache file counts as no cache, so the settings are read from the API. A refusal (`401`, or `403` for a machine without a read scope) or an older API without the route (`404`) always shows the built-in names. For a minute after a failure, commands make no request and show the same. A command never fails, and never changes its exit code, because of the settings.
 - Without a console, with the output redirected to a file or a pipe, or with the settings turned off, no request is made.
 
+## Delete an organization, a project or a view
+
+An Owner deletes an organization or a project, and an Administrator of a project deletes one of its views. A deleted target is gone from every list and refused at once, and stays restorable until its purge starts, after the restore window of the deployment (14 days unless the deployment sets another); then the purge removes it in the background, for good. A delete, restore or purge needs a sign-in of the last minutes (see [Sign in](#sign-in)), and the lists of deleted targets are for users too: a machine only lists the views of a project, with the scope `Annotation.Read` or `Configuration.Read`.
+
+``` powershell
+sform account points delete acme.web                    # the preview, then type the key again
+sform account points delete acme -y --purge-now --wait  # an organization with every project, purged at once
+sform account points deleted                            # what you may still restore, and when the purge starts
+sform account points restore acme.web
+sform account points purge acme.web --wait              # skip the rest of the restore window
+sform story views list --include-deleted -p acme.web
+sform story views create preview -d "Next release" -p acme.web
+sform story views delete preview -p acme.web
+sform story views restore preview -p acme.web
+```
+
+- `delete` first prints what it removes, from the API's preview: for an organization every project in it, members or not, and the counts of views, annotations, configurations, public pairs, secrets, machines, members and pending invitations. Then it asks you to type the key (or the view's name) again, in any case; `-y` skips the question. It sends the key as the API stores it, in lower case, as the confirmation. The view `default` is never deleted: `sform` refuses it with `2` before any call.
+- `delete` prints when the purge starts and the command that restores the target until then. `--purge-now` asks for the purge at once (it starts within a few minutes, never earlier than two minutes after the delete), and `purge` does the same for a target deleted earlier; once the purge starts, nothing can be restored.
+- `--wait` (of `delete` and `purge`) reads the deletion until the purge ends, at most `--timeout` minutes (60 by default): `0` when the target is purged, `40` when the purge is still running or the target was restored meanwhile, and `3` when the purge failed (the server tries it again, as the message says). Without a purge request, a purge that starts after the timeout is not waited for (`40`).
+- `restore` brings the target back with everything in it while its purge has not started. An organization brings back its projects, but not those deleted on their own before it.
+- The views commands work in the project of `-p`, `STORYTELLER_PROJECT` or your default project. The view is their argument; `-v`, when given, has to name the same view, or the command ends with `2` before any call.
+- When the deleted project, or a project of the deleted organization, is your default project, `delete` clears it from your settings; when the deleted view is the default view of your default project, `story views delete` sets the view back to `default` (see [Settings](#settings)).
+
+Any other command that reaches a deleted organization, project or view ends with `2`, the server's message and its error code (`OrganizationDeleted`, `ProjectDeleted` or `ViewDeleted`), and the command that restores the target, e.g. "An Owner can restore it with 'sform account points restore acme.web' until 2026-12-20 10:00."; it never reads as a missing key. The refusals of the commands above print what helps too: `DeletionInProgress` (the purge has started), `ExhibitionInUse` (the deployment shows the target as its exhibition), `DefaultViewProtected`, `ConfirmationRequired` and `TargetNotDeleted` (a purge of a target that is not deleted).
+
 ## Run without a terminal
 
 `sform` never waits for an answer that cannot come. When its standard input is redirected, as in a pipe, from a file, in a CI job or in a script started by another program, a command that would ask something stops instead: it writes what it would have asked and the option that answers it to standard error, and ends with an exit code.
@@ -596,10 +621,11 @@ A command that shows a type or a date reads the settings of the context's projec
 | `sform story config patch` | a confirmation of the patch | pass `-y` (`--yes`) | `43` |
 | `sform story config edit`, `template edit`, `schema type edit`, `schema annotation edit`, `schema descendant edit` | a confirmation of the changes | pass `-y` (`--yes`) | `43` |
 | `sform project settings reset` | a confirmation | pass `-y` (`--yes`) | `43` |
+| `sform account points delete`, `account points purge`, `story views delete` | the key, or the view's name, typed again; `purge` asks only while the target can still be restored and nobody asked for its purge | pass `-y` (`--yes`) | `43` |
 | `sform project settings edit` | the edit and the confirmation of the changes; it also stops when only the output is redirected | export the settings with `sform project settings -e <file>`, which prints their version, change the file, and save it with `sform project settings set -i <file> --replace --expected-version <that version>` | `43` |
 | `sform account register`, `sform account points create`, `sform assist` and `assist key` | names and choices without options | run them in a terminal | `43` |
 
-A missing value ends with `2`, as when it is missing on the command line; a confirmation, or a command that needs a terminal, with `43`. A command still checks what comes before its question and ends with that code: `sform account register` of a registered user says so and ends with `0`, `story kv import` with nothing to change and `story config patch -i` with an empty patch end with `42`, and an unknown key or a missing file with `2`; `story kv import` shows its plan before it stops. The edit commands, and `story config patch` without `-i`, stop before the editor opens, so no edit is lost to a question nobody can answer. An edit command without a configured editor (and without `$VISUAL` or `$EDITOR`) stops with `43` too and names `sform account settings editor` to set one. `-e` of a `get` command rewrites an existing file without asking. Standard input is read only where an option asks for it (`--stdin`, `--password-stdin`).
+A missing value ends with `2`, as when it is missing on the command line; a confirmation, or a command that needs a terminal, with `43`. A command still checks what comes before its question and ends with that code: `sform account register` of a registered user says so and ends with `0`, `account points delete` and `story views delete` print the preview first (a target that does not exist ends with `2`), `account points purge` of a target that is not deleted ends with `2` and of a purged one with `42`, `story kv import` with nothing to change and `story config patch -i` with an empty patch end with `42`, and an unknown key or a missing file with `2`; `story kv import` shows its plan before it stops. The edit commands, and `story config patch` without `-i`, stop before the editor opens, so no edit is lost to a question nobody can answer. An edit command without a configured editor (and without `$VISUAL` or `$EDITOR`) stops with `43` too and names `sform account settings editor` to set one. `-e` of a `get` command rewrites an existing file without asking. Standard input is read only where an option asks for it (`--stdin`, `--password-stdin`).
 
 Without any console at all, as when a program redirects standard input, output and error, `sform` writes its output as plain text: lines of at most `COLUMNS` characters (250 when it is not set), without trailing spaces.
 
@@ -642,10 +668,10 @@ Every command ends with one of these codes. A refusal or a failure of the API is
 |---|---|
 | `0` | Success |
 | `-1` | The command line does not parse: an unknown command or option, or an option without its value. Shells on Linux and macOS show `255` |
-| `2` | Wrong input: a value `sform` refuses before any call, a missing file or a file that is not a JSON object, a key, configuration or version that does not exist, or a request the API rejects (`400`, `404`, `409`, `412`, `413`, `422` and the other `4xx`), for example a key it cannot parse (`InvalidKey`), a certificate renewal before its window (`NotInRenewalWindow`) or the revoke of a role lower than the member's (`ElevatedRole`). Also a `501` or `505`, which no retry changes: a deployment without the feature, such as `story kv policy byok-setup` without a customer-managed key provider (`ProtectionNotConfigured`) |
-| `3` | The service failed or could not be reached: a `5xx` but `501` and `505`, a `408` or `429`, a refused connection, a name that does not resolve, or a timeout. A retry may help |
-| `40` | The command stopped before it finished: you declined a confirmation, or a job of `story export` or `story import` outlasted the wait and continues on the server |
-| `42` | Nothing to do: no changes, or nothing to import or delete |
+| `2` | Wrong input: a value `sform` refuses before any call, a missing file or a file that is not a JSON object, a key, configuration or version that does not exist, or a request the API rejects (`400`, `404`, `409`, `412`, `413`, `422` and the other `4xx`), for example a key it cannot parse (`InvalidKey`), a certificate renewal before its window (`NotInRenewalWindow`) or the revoke of a role lower than the member's (`ElevatedRole`), and a deleted organization, project or view (`OrganizationDeleted`, `ProjectDeleted`, `ViewDeleted`), for which `sform` prints the command that restores it. Also a `501` or `505`, which no retry changes: a deployment without the feature, such as `story kv policy byok-setup` without a customer-managed key provider (`ProtectionNotConfigured`) |
+| `3` | The service failed or could not be reached: a `5xx` but `501` and `505`, a `408` or `429`, a refused connection, a name that does not resolve, or a timeout. A retry may help. Also a purge that failed while `--wait` waited for it; the server tries it again |
+| `40` | The command stopped before it finished: you declined a confirmation or typed another key, a job of `story export` or `story import` outlasted the wait and continues on the server, or the purge of `--wait` outlasted `--timeout`, starts after it, or was undone by a restore |
+| `42` | Nothing to do: no changes, or nothing to import or delete; `account points purge` of a target purged already |
 | `43` | The command needs a terminal or a confirmation, see [Run without a terminal](#run-without-a-terminal); or your account is not registered yet (`account`, `account set` and the `account points` commands), run `sform account register` |
 | `44` | Not authorized: the sign-in failed or was declined, or the API refused the request (`401`, `403`), also for a sign-in that is not recent enough (`StepUpRequired`, see [Sign in](#sign-in)) |
 | `45` | A partial result, for example a bulk operation that skipped some keys |
@@ -766,7 +792,7 @@ sform account settings set output.projectSettings builtin        # the built-in 
 sform account settings unset editor.type                         # ask again on the next edit
 ```
 
-`sform account set` sets the default project too, from the projects of your account, and `sform account register` and `sform account points create` set the project they create.
+`sform account set` sets the default project too, from the projects of your account, and `sform account register` and `sform account points create` set the project they create. `sform account points delete` clears `access.project` and `access.view` when it deletes the default project or its organization, and `sform story views delete` sets `access.view` back to `default` when it deletes the default view of the default project; each says so. A default that `STORYTELLER_PROJECT`, `STORYTELLER_VIEW` or an `SFORM_access__` variable gives gets a note instead, as `sform` never changes the environment.
 
 A custom command, and `$VISUAL` or `$EDITOR`, is the executable, or a path in quotes, followed by its arguments, e.g. `"C:\Program Files\Notepad++\notepad++.exe" -multiInst -nosession`; no shell expands it. On Windows `sform` finds the executable on the `PATH` with the extensions of `PATHEXT`, so `code --wait` starts `code.cmd`. When the editor of `$VISUAL` or `$EDITOR` cannot be started, `sform` asks for one instead.
 

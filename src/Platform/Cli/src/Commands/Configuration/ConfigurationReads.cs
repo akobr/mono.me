@@ -126,7 +126,8 @@ internal static class ConfigurationReads
     // 401 and 403 never get here: Program reports them.
     public static int WriteReadFailure(IExtendedConsole console, bool isPlainOutput, string key, ApiException exception, int? version = null)
     {
-        if (exception.StatusCode == (int)HttpStatusCode.NotFound)
+        // a deleted organization, project or view is no missing configuration: the server's message and how to restore it
+        if (exception.StatusCode == (int)HttpStatusCode.NotFound && !exception.IsDeletedTarget())
         {
             WriteMessage(console, isPlainOutput, version.HasValue
                 ? $"The version {version} of the configuration for '{key}' has not been found."

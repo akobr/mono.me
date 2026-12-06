@@ -12,6 +12,7 @@ public static class CommandNames
     public const string GRANT = "grant";
     public const string REVOKE = "revoke";
     public const string POINTS = "points";
+    public const string VIEWS = "views";
     public const string SETTINGS = "settings";
     public const string EDITOR = "editor";
 

@@ -17,6 +17,7 @@ using _42.Platform.Cli.Commands.MachineAccess;
 using _42.Platform.Cli.Commands.Schemas;
 using _42.Platform.Cli.Commands.Storyteller;
 using _42.Platform.Cli.Commands.Templates;
+using _42.Platform.Cli.Commands.Views;
 using _42.Platform.Cli.Configuration;
 using _42.Platform.Cli.Output;
 using _42.Platform.Cli.Output.Exceptions;
@@ -176,6 +177,64 @@ public class RedirectedInputTests
         await ShouldStop(command.OnExecuteAsync(), ExitCodes.ERROR_WRONG_INPUT);
 
         _console.ErrorLines.ShouldContain("  Pass it with -p|--point <organizationName>[.<projectName>].");
+    }
+
+    // 424-390: the preview runs, then the typed key stops before the delete; -y deletes without a question.
+    [Fact]
+    public async Task PointsDelete_WithoutYes_StopsBeforeTheDelete()
+    {
+        _accessApi.Setup(api => api.GetAccessPointDeletionPreviewAsync("acme.web")).ReturnsAsync(new DeletionPreview { Kind = DeletionPreviewKind.Project, Key = "acme.web", Projects = [] });
+        var command = new AccessPointDeleteCommand(_console.Object, _accessApi.Object, Settings(), Options.Create(new AccessDefaultOptions()), null, new DeletionPolling()) { Key = "acme.web" };
+
+        await ShouldStop(command.OnExecuteAsync(), ExitCodes.WARNING_INTERACTION_NEEDED);
+
+        _console.ErrorLines.ShouldBe(
+        [
+            "! sform cannot ask for the confirmation of the delete: the input is redirected.",
+            "  Pass -y|--yes to delete without asking.",
+        ]);
+        _console.Mock.Verify(console => console.Input(It.IsAny<InputOptions<string>>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task PointsDelete_WithYes_DeletesWithoutATerminal()
+    {
+        _accessApi.Setup(api => api.GetAccessPointDeletionPreviewAsync("acme.web")).ReturnsAsync(new DeletionPreview { Kind = DeletionPreviewKind.Project, Key = "acme.web", Projects = [] });
+        _accessApi.Setup(api => api.DeleteAccessPointAsync("acme.web", "acme.web")).ReturnsAsync(AccessPointDeletionCommandsTests.Deletion("acme.web"));
+        var command = new AccessPointDeleteCommand(_console.Object, _accessApi.Object, Settings(), Options.Create(new AccessDefaultOptions()), null, new DeletionPolling()) { Key = "acme.web", Yes = true };
+
+        (await command.OnExecuteAsync()).ShouldBe(ExitCodes.SUCCESS);
+        _console.ErrorText.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task PointsPurge_WithoutYes_StopsBeforeThePurge()
+    {
+        _accessApi.Setup(api => api.GetAccessPointDeletionAsync("acme.web", null)).ReturnsAsync(AccessPointDeletionCommandsTests.Deletion("acme.web"));
+        var command = new AccessPointPurgeCommand(_console.Object, _accessApi.Object, new DeletionPolling()) { Key = "acme.web" };
+
+        await ShouldStop(command.OnExecuteAsync(), ExitCodes.WARNING_INTERACTION_NEEDED);
+
+        _console.ErrorLines.ShouldBe(
+        [
+            "! sform cannot ask for the confirmation of the purge: the input is redirected.",
+            "  Pass -y|--yes to purge without asking.",
+        ]);
+    }
+
+    [Fact]
+    public async Task ViewsDelete_WithoutYes_StopsBeforeTheDelete()
+    {
+        _annotations.Setup(api => api.GetViewDeletionPreviewAsync("org1", "proj1", "preview")).ReturnsAsync(new DeletionPreview { Kind = DeletionPreviewKind.View, Key = "org1.proj1.preview", Projects = [] });
+        var command = new ViewDeleteCommand(_console.Object, _context.Object, _annotations.Object, Settings(), Options.Create(new AccessDefaultOptions()), null, new DeletionPolling()) { View = "preview" };
+
+        (await command.OnExecuteAsync()).ShouldBe(ExitCodes.WARNING_INTERACTION_NEEDED);
+
+        _console.ErrorLines.ShouldBe(
+        [
+            "! sform cannot ask for the confirmation of the delete: the input is redirected.",
+            "  Pass -y|--yes to delete without asking.",
+        ]);
     }
 
     [Fact]
