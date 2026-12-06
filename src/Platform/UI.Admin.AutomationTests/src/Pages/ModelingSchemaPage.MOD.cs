@@ -50,7 +50,7 @@ public sealed partial class ModelingSchemaPage
     // "Save anyway" of the alert (the confirmation has a button of the same name: scope that one to its dialog).
     public ILocator SaveAnywayButton => Panel.Root.GetByRole(AriaRole.Button, new() { Name = "Save anyway", Exact = true });
 
-    // The Versions tab of a schema that does not exist.
+    // The Versions tab of a schema that was never saved; a deleted one keeps its versions (VersionsView.DeletedAlert).
     public ILocator NoHistory => Panel.Root.GetByRole(AriaRole.Heading, new() { Name = "No schema, no history", Exact = true });
 
     // The panes of the editor below xl: "Schema" (the editor) and "Preview" (the form preview).

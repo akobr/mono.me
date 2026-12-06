@@ -297,6 +297,8 @@ await Expect(App.Notifications.Locator("li")).ToHaveCountAsync(0);
 
 With `Recording:Enabled` (the consuming project's `recording` profile, e.g. `UITESTS_PROFILE=mock,recording`) every test with a page records a narrated video. Pace it with `Browser:SlowMoMs` (the profile sets 300 ms; it slows the actions, not the verifications).
 
+Each action then takes more than a second: `SlowMoMs` and the action's label (`Recording:ActionDurationMs`, 800 ms), which holds the action while it shows. Keys that the app times together, such as a chained shortcut that it drops 800 ms after its last key, go in one Playwright call (`Keyboard.TypeAsync("gc")`, not a `PressAsync` per key), or the test passes without recording and fails with it.
+
 **What a test's scope does:**
 
 1. **Begin.** The scope traces always, without the trace's screenshots: their screencast would become the video's, and the page would fill only 800×500 of a grey frame. Then it opens the page and starts Playwright's screencast (`Page.Screencast`, Playwright 1.59+) to `recording.webm`, with the cursor and the action labels, unless the test signs in itself.

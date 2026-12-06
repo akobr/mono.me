@@ -1,0 +1,60 @@
+name: Platform.UI.Admin.AutomationTests-checks
+
+# The checks of the admin UI's automation tests that need no target, on every pull request and push to main that touches
+# them or what they build on: the checks of the test code (category Checks: every regex option is one Playwright takes,
+# which it refuses only when the call runs) and the narration checks (category Narration: each test narrates its case's
+# steps, case-steps.json has every linked case, and the recording selector). The tests of the cases need a target and
+# run in Platform.UI.Admin.AutomationTests.yml; without one they are not selected here. No secret is used. Usage:
+# docs/Platform/UI.Admin.AutomationTests/automation-tests.md.
+on:
+  pull_request:
+    paths:
+      - 'src/Platform/UI.Admin.AutomationTests/**'
+      - 'src/Platform/Automation.Shared/**'
+      - 'src/Libraries/Testing/UI.Automation.*/**'
+      - 'Directory.Packages.props'
+      - '.github/workflows/Platform.UI.Admin.AutomationTests-checks.yml'
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/Platform/UI.Admin.AutomationTests/**'
+      - 'src/Platform/Automation.Shared/**'
+      - 'src/Libraries/Testing/UI.Automation.*/**'
+      - 'Directory.Packages.props'
+      - '.github/workflows/Platform.UI.Admin.AutomationTests-checks.yml'
+
+concurrency:
+  group: ui-admin-automation-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    name: Checks and narration of the admin UI tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The whole history: the versioning of the build fails on a shallow clone.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # Plain TUnit tests that read the sources; the [Explicit] ones of Narration (the snapshot update, the freshness
+      # check) need Testiny and are not selected by a category.
+      - name: Checks and narration checks
+        run: dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)|(Category=Narration)]"

@@ -1,6 +1,6 @@
 {
   "project": 1,
-  "readOn": "2026-12-02",
+  "readOn": "2026-12-06",
   "cases": [
     {
       "id": "1",
@@ -1234,7 +1234,7 @@
     },
     {
       "id": "105",
-      "test": "ModelingSchemaTests.Schemas_VersionsAndDelete_ShowHistoryThenNone",
+      "test": "ModelingSchemaTests.Schemas_VersionsAndDelete_KeepHistoryToRestore",
       "steps": [
         { "number": 1, "action": "Click the detail's tab \"Versions\"", "expected": "The URL has tab=versions; the timeline lists v2 with the badge \"current\" above v1" },
         { "number": 2, "action": "Click \"View\" on v1", "expected": "The URL has v=1; \"Version v1\"; the read-only textbox \"Version 1\" contains \"maximum\": 5; button \"Back to history\"" },
@@ -1242,8 +1242,8 @@
         { "number": 4, "action": "Click tab \"Edit\"", "expected": "tab is removed from the URL; the editor shows \"maximum\": 9" },
         { "number": 5, "action": "Click \"Delete\" and type delet in \"Type delete to confirm\"", "expected": "Dialog \"Delete the Schema of rst.<r>?\"; its \"Delete\" stays disabled" },
         { "number": 6, "action": "Click \"Cancel\", then \"Delete\" again, type delete and press Enter", "expected": "Toast \"Schema deleted\"; the editor shows \"Create\"" },
-        { "number": 7, "action": "Click tab \"Versions\"", "expected": "\"No schema, no history\"" },
-        { "number": 8, "action": "Close the detail; if \"Discard changes?\" asks, click \"Discard\"", "expected": "Section \"Annotation schemas\" has no row for rst.<r>. Known admin UI bug (found in 424-152): after the delete the editor holds {}, so closing it asks \"Discard changes?\" first; the automated test accepts both." }
+        { "number": 7, "action": "Click tab \"Versions\"", "expected": "The alert \"The schema is deleted\" with \"Restore one of its versions to bring it back.\"; the timeline still lists v2 above v1, neither with the badge \"current\", and each offers \"Restore\"" },
+        { "number": 8, "action": "Close the detail", "expected": "No \"Discard changes?\" asks; section \"Annotation schemas\" has no row for rst.<r>" }
       ]
     },
     {

@@ -11,7 +11,10 @@ namespace _42.Platform.UI.Admin.AutomationTests.Pages;
 // - A toolbar: the selects "Compare" (placeholder "From") and "with" ("To"), the button "Compare" (enabled for two
 //   different versions) and, while a version is shown, "Back to history".
 // - The timeline, newest first: a row per version with "v<n>", the badges "current" and "expired", the author, the
-//   time, "View" and "Compare with previous" (not on the oldest); "No versions." when empty.
+//   time, "View", "Compare with previous" (not on the oldest) and, for an editing role, "Restore" ("Restore v<n>") on
+//   every version that is neither current nor expired; "No versions." when empty.
+// - A deleted document keeps its versions (424-221): the alert "The <document> is deleted" above the toolbar, with
+//   "Restore one of its versions to bring it back." for an editing role, and no version is current.
 // - One version: "Version v<n>" and a read-only editor named "Version <n>"; an expired one "This version is not
 //   available".
 // - A comparison: "v<m> → v<n>", the summary "+<a> −<d> · <k> change(s)", "Previous change", "Next change", the switch
@@ -66,6 +69,25 @@ public sealed partial class VersionsView
     public ILocator CurrentBadge(int version)
     {
         return Row(version).GetByText("current", new() { Exact = true });
+    }
+
+    // "Restore" of a version's row, named "Restore v<n>".
+    public ILocator RestoreButton(int version)
+    {
+        return Row(version).GetByRole(AriaRole.Button, new() { Name = $"Restore {Label(version)}", Exact = true });
+    }
+
+    // The alert of a deleted document, "The <document> is deleted" (document: "configuration", "template" or
+    // "schema").
+    public ILocator DeletedAlert(string document)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(document);
+        return NuxtLocators.Alert(Scope, $"The {document} is deleted");
+    }
+
+    public ILocator DeletedAlertDescription(string document)
+    {
+        return DeletedAlert(document).Locator("[data-slot='description']");
     }
 
     // The read-only editor of one shown version.

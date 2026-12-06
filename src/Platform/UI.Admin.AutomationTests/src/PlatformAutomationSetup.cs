@@ -87,6 +87,6 @@ public sealed partial class PlatformAutomationSetup : IUiAutomationSetup
         return new PlatformTargetCheck(context.Page, context.Settings.Bind<PlatformTarget>(PlatformTarget.Section), context.User).RunAsync();
     }
 
-    [GeneratedRegex(@"^[a-z][a-z0-9-]*\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z][a-z0-9-]*\z")]
     private static partial Regex ScenarioPattern();
 }

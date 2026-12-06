@@ -6,13 +6,17 @@ namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 // Which tests a recording run records. Changed: the tests the work since the merge base with a base ref (origin/main)
 // changed, committed or not: a test method that is new or whose tokens changed, and every test that uses the name of a
 // member that changed, was added or was removed in a file outside Tests/ (a page object, a helper of PlatformTest; by
-// name, so it may take a test more than needed, never one less). All, Cases (Testiny ids) and Area (a folder of Tests/)
-// select by the source as it is. Only tests that link a case are recordings.
+// name, so it may take a test more than needed, never one less), Narration/ and Checks/ (the checks of the tests'
+// sources, which no test uses). All, Cases (Testiny ids) and Area (a folder of Tests/) select by the source as it is.
+// Only tests that link a case are recordings.
 public sealed class RecordingSelector
 {
     public const string ProjectFolder = "src/Platform/UI.Admin.AutomationTests/src";
 
     private const string TestsFolder = "Tests/";
+
+    // The folders of the plain checks of the sources (NarrationTests, RegexOptionsTests): no test uses their members.
+    private static readonly string[] CheckFolders = ["Narration/", "Checks/"];
 
     private readonly IFileSystem fileSystem;
     private readonly string repository;
@@ -85,7 +89,7 @@ public sealed class RecordingSelector
                     }
                 }
             }
-            else if (!relative.StartsWith("Narration/", StringComparison.Ordinal))
+            else if (!CheckFolders.Any(folder => relative.StartsWith(folder, StringComparison.Ordinal)))
             {
                 var before = previous is null ? new Dictionary<string, string>() : TestNarration.MemberHashes(previous);
                 var after = current is null ? new Dictionary<string, string>() : TestNarration.MemberHashes(current);

@@ -368,7 +368,7 @@ The cases of the onboarding wizard (ACC-SGN-06 to ACC-SGN-13) are in the class's
 | MOD-SCH-04 | 99 | Meta-schema and syntax errors block saving a schema, and Revert restores it | High | Editor | B | `Schemas_InvalidDocument_BlocksSaveUntilFixed` |
 | MOD-SCH-05 | 101 | A schema that breaks a configuration lists it, and Save anyway forces it | High | Editor | B | `Schemas_BreakingChange_SaveAnywayForcesIt` |
 | MOD-SCH-06 | 103 | The form preview renders the schema and keeps sample data | Medium | Editor | B | `Schemas_FormPreview_RendersObjectSchema` |
-| MOD-SCH-07 | 105 | Schema versions show the history and a comparison, and a typed delete ends them | Medium | Editor | B | `Schemas_VersionsAndDelete_ShowHistoryThenNone` |
+| MOD-SCH-07 | 105 | Schema versions show the history and a comparison, and a typed delete keeps them restorable | Medium | Editor | B | `Schemas_VersionsAndDelete_KeepHistoryToRestore` |
 
 ### Templates (`ModelingTemplateTests`)
 

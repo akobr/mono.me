@@ -143,7 +143,7 @@ public sealed partial class AutomationDataTests : PlatformTest
     }
 
     // at-<yyyyMMdd>-<HHmmss>-<4 of a-z0-9>-…: the start of every generated name part (PlatformData.Slug).
-    [GeneratedRegex(@"^at-\d{8}-\d{6}-[a-z0-9]{4}-", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^at-\d{8}-\d{6}-[a-z0-9]{4}-")]
     private static partial Regex GeneratedName();
 
     // A root named like the generated data of a run (PlatformData) other than this one.

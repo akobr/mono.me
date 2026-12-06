@@ -107,6 +107,14 @@ public sealed class RecordingSelectorTests
         }
         """;
 
+    // A new check of the sources with a member of the same name as a page object's: not one the tests use.
+    private const string NewCheck = """
+        public static class SampleCheck
+        {
+            public static string Title(string file) => file;
+        }
+        """;
+
     private readonly MockFileSystem files = new();
     private readonly List<string> calls = [];
 
@@ -115,10 +123,11 @@ public sealed class RecordingSelectorTests
         files.AddFile($"{Repository}/{Project}/Tests/Annotations/SampleTests.cs", new MockFileData(NewTests));
         files.AddFile($"{Repository}/{Project}/Tests/Graph/OtherTests.cs", new MockFileData(OtherTests));
         files.AddFile($"{Repository}/{Project}/Pages/SamplePage.cs", new MockFileData(NewPage));
+        files.AddFile($"{Repository}/{Project}/Checks/SampleCheck.cs", new MockFileData(NewCheck));
     }
 
     [Test]
-    public async Task Changed_TakesChangedAndNewTests_AndTheTestsOfAChangedMember()
+    public async Task Changed_TakesChangedAndNewTests_AndTheTestsOfAChangedMember_NotOfACheck()
     {
         var selected = Selector().Changed("origin/main");
 
@@ -160,7 +169,7 @@ public sealed class RecordingSelectorTests
             {
                 "merge-base origin/main HEAD" => "base\n",
                 _ when call.StartsWith("diff --name-only base", StringComparison.Ordinal) => $"{Project}/Tests/Annotations/SampleTests.cs\n{Project}/Pages/SamplePage.cs\n{Project}/testsettings.recording.json\n",
-                _ when call.StartsWith("ls-files", StringComparison.Ordinal) => string.Empty,
+                _ when call.StartsWith("ls-files", StringComparison.Ordinal) => $"{Project}/Checks/SampleCheck.cs\n",
                 $"show base:{Project}/Tests/Annotations/SampleTests.cs" => OldTests,
                 $"show base:{Project}/Pages/SamplePage.cs" => OldPage,
                 _ => throw new InvalidOperationException($"git {call} is not expected."),
