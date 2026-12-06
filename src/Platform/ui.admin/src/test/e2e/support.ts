@@ -50,6 +50,27 @@ export async function signedOut(page: Page): Promise<void> {
 
 export const isMobile = (testInfo: TestInfo) => testInfo.project.name === 'mobile'
 
+/**
+ * Sends a request to the mock API from the page, as another tab would: the page shows the change after `goto`. Waits
+ * for the mock's service worker first, and fails the test when the mock API refuses the request.
+ */
+export async function callMockApi(page: Page, method: string, path: string): Promise<void> {
+  await page.waitForFunction(() => !!navigator.serviceWorker?.controller)
+  const status = await page.evaluate(
+    async ([verb, target]) => (await fetch(`/api/v1${target}`, { method: verb })).status,
+    [method, path] as const,
+  )
+  expect(status, `${method} ${path}`).toBeLessThan(300)
+}
+
+/** Deletes an organization or a project through the mock API, with its key as the confirmation (424-390). */
+export const deleteAccessPoint = (page: Page, key: string) =>
+  callMockApi(page, 'DELETE', `/access/points/${key}?confirm=${key}`)
+
+/** Deletes a view of a project (`acme.billing`) through the mock API, with its name as the confirmation (424-390). */
+export const deleteView = (page: Page, projectKey: string, view: string) =>
+  callMockApi(page, 'DELETE', `/${projectKey.replace('.', '/')}/views/${view}?confirm=${view}`)
+
 /** Opens an annotation from the grid (desktop) or the list (mobile). */
 export async function openFromList(page: Page, key: string, testInfo: TestInfo): Promise<void> {
   const item = isMobile(testInfo)

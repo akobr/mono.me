@@ -5,6 +5,8 @@ import {
   accessAuditActions,
   accessAuditEntryLabel,
   accessAuditProject,
+  accessAuditTargetIcon,
+  accessAuditTargetKind,
   isLongAuditValue,
   isRoleValue,
   readableAuditValue,
@@ -17,6 +19,29 @@ describe('access audit labels', () => {
     const labels = accessAuditActions.map(accessAuditActionLabel)
     expect(labels.every((label, index) => label !== accessAuditActions[index])).toBe(true)
     expect(new Set(labels).size).toBe(labels.length)
+  })
+
+  it('names the deletes, restores and purges of organizations, projects and views (424-390)', () => {
+    expect(
+      [
+        'AccessPointDeleted',
+        'AccessPointRestored',
+        'AccessPointPurged',
+        'ViewDeleted',
+        'ViewRestored',
+        'ViewPurged',
+      ].map(accessAuditActionLabel),
+    ).toEqual([
+      'Organization or project deleted',
+      'Organization or project restored',
+      'Organization or project purged',
+      'View deleted',
+      'View restored',
+      'View purged',
+    ])
+    expect(accessAuditTargetKind('View')).toBe('View')
+    expect(accessAuditTargetIcon('View')).toBe('i-lucide-eye')
+    expect(accessAuditTargetIcon('Unknown')).toBe('i-lucide-circle-dot')
   })
 
   it('keeps the name of an action it does not know', () => {

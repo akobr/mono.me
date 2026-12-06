@@ -61,3 +61,16 @@ export function withoutMembership(account: Account, accessPointKey: string): Acc
   const { [accessPointKey]: _left, ...rest } = account.AccessMap ?? {}
   return { ...account, AccessMap: rest }
 }
+
+/**
+ * The account without an organization and every project of it: what it is once the organization is deleted (424-390),
+ * as the account read of the API leaves a deleted organization out with its projects.
+ */
+export function withoutOrganization(account: Account, organization: string): Account {
+  const rest = Object.fromEntries(
+    Object.entries(account.AccessMap ?? {}).filter(
+      ([key]) => key !== organization && !key.startsWith(`${organization}.`),
+    ),
+  )
+  return { ...account, AccessMap: rest }
+}

@@ -12,8 +12,21 @@ namespace _42.Platform.UI.Admin.AutomationTests.Pages;
 // toasts "View <view> registered"; the dialog "Edit <view>" saves the description with "Description saved"; either
 // fetches the list again. The client checks a new view's name like the API's NameRules and shows the first error under
 // the field, as its accessible description (the field has no help).
+// Deleting views (424-390), for Administrators: every row but the default view's has "Delete" (named "Delete view
+// <view>"), which opens the dialog "Delete <view>?" (DeletionDialog) once a recent sign-in is known; a done delete
+// toasts "View <view> deleted" with "Restorable on Views (Show deleted) until <date>." and the list leaves the view out.
+// The switch "Show deleted" in the navbar adds the deleted views: a row without a link, with the name, the badge
+// "deleted", "Deleted <when> by <who>. Restorable until <date>.", "Restore" (named "Restore view <view>"; the toast
+// "View <view> restored") and "Delete now" (the dialog "Delete <view> now?"; the toast "The purge of view <view>
+// starts").
 public sealed partial class ViewsPage
 {
+    public const string DeleteViewLabel = "Delete view";
+
+    // The description of the deletion dialog of a view.
+    public const string DeleteViewDescription =
+        "The view is gone for everyone at once. Administrators of the project can restore it on Views until the purge starts; then its annotations, configurations and values are removed for good.";
+
     public const string NoOtherViewHint = "The project has no other view to compare with";
 
     public const string OtherViewsHint = "The other views are compared with this one";
@@ -31,6 +44,36 @@ public sealed partial class ViewsPage
     public ILocator EditButtons => ViewList.GetByRole(AriaRole.Button, new() { Name = "Edit", Exact = true });
 
     public ILocator NewViewCancelButton => NewViewDialog.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true });
+
+    // "Show deleted" in the navbar, for Administrators.
+    public ILocator ShowDeletedSwitch => app.Page.GetByRole(AriaRole.Switch, new() { Name = "Show deleted", Exact = true });
+
+    // The deletion dialog of a view of the project.
+    public DeletionDialog DeleteViewDialog(string view) => new(app, view);
+
+    // "Delete" of a view's row (Administrators; never in the default view's row).
+    public ILocator ViewDeleteButton(string view)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(view);
+        return app.Page.GetByRole(AriaRole.Button, new() { Name = $"{DeleteViewLabel} {view}", Exact = true });
+    }
+
+    // The row of a deleted view under Show deleted: the list item with its "Restore view <view>".
+    public ILocator DeletedViewRow(string view)
+    {
+        return app.Page.GetByRole(AriaRole.Listitem).Filter(new() { Has = DeletedViewRestoreButton(view) });
+    }
+
+    public ILocator DeletedViewRestoreButton(string view)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(view);
+        return app.Page.GetByRole(AriaRole.Button, new() { Name = $"Restore view {view}", Exact = true });
+    }
+
+    public ILocator DeletedViewDeleteNowButton(string view)
+    {
+        return DeletedViewRow(view).GetByRole(AriaRole.Button, new() { Name = "Delete now", Exact = true });
+    }
 
     // A text of the dialog "New view" by its exact text: its description, a validation message or the API's conflict.
     public ILocator NewViewMessage(string message)

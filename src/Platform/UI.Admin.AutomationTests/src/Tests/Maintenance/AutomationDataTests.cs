@@ -13,14 +13,15 @@ using _42.Testing.UI.Automation.Runtime.Users;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Tests.Maintenance;
 
-// Housekeeping of the target's view, not a case of the catalogue (no [TestCase], so no reporter gets its result): the
-// automation data of earlier runs, which the tests themselves never delete. Skipped unless a run asks for it with
+// Housekeeping of the target, not a case of the catalogue (no [TestCase], so no reporter gets its result): the
+// automation data of earlier runs that the tests themselves do not delete. PurgeAutomationData purges the annotation
+// roots of the target's view; PurgeDisposableTargets (AutomationDataTests.Disposable.cs) the disposable projects and
+// organizations whose test's cleanup could not delete them. Skipped unless a run asks for it with
 // Maintenance:Purge=true, and always on the mock ([RequiresPurge]). [Serial]: it runs after the tests without a parallel
 // constraint and never beside another serial test, so it does not compete with most tests for the API or hold an
 // Administrator of the pool while they run. It is not ordered against a test with a key of its own ([NotInParallel],
 // e.g. ModelingExportImportTests), which may run beside it: the age of the data (OlderThanHours, never the current run),
-// not the order, keeps it off the data of a running test. Not covered: the
-// disposable projects and organizations (the API cannot delete a project), key values (at_<runId>…) and the views of
+// not the order, keeps it off the data of a running test. Not covered: key values (at_<runId>…) and the views of
 // Target:RoleProjects.
 public sealed partial class AutomationDataTests : PlatformTest
 {
@@ -35,8 +36,10 @@ public sealed partial class AutomationDataTests : PlatformTest
     private readonly List<string> notes = [];
     private readonly Stopwatch clock = new();
 
-    // An Owner or an Administrator of Target:Project, whatever Target:RoleProjects maps: a purge needs an Administrator.
-    protected override UserRequirement RequiredUser => AdminUser;
+    // PurgeAutomationData: an Owner or an Administrator of Target:Project, whatever Target:RoleProjects maps (a purge
+    // needs an Administrator). PurgeDisposableTargets ([UserRole(Role.Owner)]): an Owner of Target:Organization, who may
+    // delete every project of it.
+    protected override UserRequirement RequiredUser => ActingRole == Role.Owner ? PlatformRoles.RequirementOf(Role.Owner) : AdminUser;
 
     private MaintenanceSettings Maintenance => Settings.Bind<MaintenanceSettings>(MaintenanceSettings.Section);
 

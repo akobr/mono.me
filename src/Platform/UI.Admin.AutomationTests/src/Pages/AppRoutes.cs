@@ -51,6 +51,10 @@ public sealed partial record AppRoutes(string Organization, string Project, stri
 
     public string OrganizationMembers => $"{Organization}/members";
 
+    // The organization's settings (Owners only): Recently deleted and Delete organization; "Organization settings" in
+    // the navigation. `settings` is a reserved project name, so no project hides it.
+    public string OrganizationSettings => $"{Organization}/settings";
+
     // "<org>/<project>", which redirects to the default view's annotations (Project is the project's name).
     public string ProjectRoot => ProjectPath;
 
