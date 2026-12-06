@@ -37,6 +37,32 @@ public class ApiErrorsTests
         result.Text().ShouldBe("Storyteller API answered 400 InvalidKey: Invalid annotation key. Hint: Use rst.{name}.");
     }
 
+    // 424-241: every route answers 400 InvalidName for a name that is none, also where the document declares no 400, so
+    // the client keeps the body as text. Its code, message and hint are read; its Error and Details never.
+    [Fact]
+    public void UndocumentedBadRequest_KeepsTheCodeAndMessageOfItsBody()
+    {
+        const string body = """{"Message":"The route names the organization 'Acme', which is not a valid organization name.","ErrorCode":"InvalidName","Error":"""
+            + "\"" + Marker + "\"" + ""","Details":{"x":""" + "\"" + Marker + "\"}}";
+
+        var result = ApiErrors.ToResult(new Sdk.ApiException("The HTTP status code of the response was not expected (400).", 400, body, NoHeaders, null));
+
+        result.Text().ShouldBe("Storyteller API answered 400 InvalidName: The route names the organization 'Acme', which is not a valid organization name.");
+        result.StructuredContent!.Value.GetProperty("ErrorCode").GetString().ShouldBe("InvalidName");
+        result.StructuredContent.Value.ToString().ShouldNotContain(Marker);
+    }
+
+    [Theory]
+    [InlineData(Marker)]
+    [InlineData("{ not json " + Marker)]
+    [InlineData("[\"" + Marker + "\"]")]
+    public void UndocumentedBadRequest_WithoutAnErrorResponse_HasTheFixedMessage(string body)
+    {
+        var result = ApiErrors.ToResult(new Sdk.ApiException("The HTTP status code of the response was not expected (400).", 400, body, NoHeaders, null));
+
+        result.Text().ShouldBe("Storyteller API answered 400: The API refused the request as invalid.");
+    }
+
     [Fact]
     public void SchemaViolation_ListsTheErrors()
     {
