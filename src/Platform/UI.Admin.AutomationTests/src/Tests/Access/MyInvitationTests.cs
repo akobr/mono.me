@@ -200,6 +200,8 @@ public sealed partial class MyInvitationTests : PlatformTest
                 await members.Invitations.RevokePendingAsync(email);
             }
         }
+
+        await base.CleanUpAsync();
     }
 
     // Invites the e-mail with the dialog's default role, Reader.

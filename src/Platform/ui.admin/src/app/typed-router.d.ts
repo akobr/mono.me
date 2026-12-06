@@ -479,6 +479,13 @@ declare module 'vue-router/auto-routes' {
       { org: ParamValue<false> },
       | never
     >,
+    '/[org]/settings': RouteRecordInfo<
+      '/[org]/settings',
+      '/:org/settings',
+      { org: ParamValue<true> },
+      { org: ParamValue<false> },
+      | never
+    >,
     '/[...path]': RouteRecordInfo<
       '/[...path]',
       '/:path(.*)',
@@ -1068,6 +1075,14 @@ declare module 'vue-router/auto-routes' {
     'app/pages/[org]/members.vue': {
       routes:
         | '/[org]/members'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'app/pages/[org]/settings.vue': {
+      routes:
+        | '/[org]/settings'
       views:
         | never
       pathParamNames:

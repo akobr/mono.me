@@ -101,7 +101,7 @@ public string ConfigurationDocument()
 
 **The problem.** A test that deletes what it created hides the bugs of deletion behind its cleanup. It fails half-way and leaves half-deleted data, and it needs rights that the users of most cases do not have. A target that never holds much data also hides the bugs of growth.
 
-**The concept.** The tests create what they act on and delete nothing that their case does not delete. The data of a run stays on the target, and the growing data set is intended load. Because every generated name carries its run ([Names are unique](#names-are-unique)), the data of a run can be found and attributed. The CLI suite deletes the machines that a test created for itself at the end of the test. The admin suite has one maintenance test, `AutomationDataTests.PurgeAutomationData` (category `Maintenance`, `[Serial]`), which deletes the annotation roots of earlier runs from the target's view. It runs only when a run asks for it with `Maintenance:Purge=true`, never on the mock, and it takes only the roots of other runs that are older than `Maintenance:OlderThanHours`.
+**The concept.** The tests create what they act on and delete nothing that their case does not delete, except the disposable projects and organizations ([A disposable project for destructive tests](#a-disposable-project-for-destructive-tests)). The data of a run stays on the target, and the growing data set is intended load. Because every generated name carries its run ([Names are unique](#names-are-unique)), the data of a run can be found and attributed. The CLI suite deletes the machines that a test created for itself at the end of the test. The admin suite has a maintenance test, `AutomationDataTests.PurgeAutomationData` (category `Maintenance`, `[Serial]`), which deletes the annotation roots of earlier runs from the target's view. It runs only when a run asks for it with `Maintenance:Purge=true`, never on the mock, and it takes only the roots of other runs that are older than `Maintenance:OlderThanHours`.
 
 **Example.** The committed defaults of the purge:
 
@@ -130,7 +130,7 @@ private bool IsOfEarlierRun(Root root)
 - The project settings are saved for everyone and stay. A test that saves them in the target's project changes what every later test sees, and many tests expect the defaults. Save them only in a disposable project ([A disposable project for destructive tests](#a-disposable-project-for-destructive-tests)).
 - The purge without its setting is skipped with `Maintenance: nothing is deleted unless a run asks for it with --test-parameter Maintenance:Purge=true (or UITESTS_Maintenance__Purge=true).` On the mock it is skipped with `Maintenance: the mock keeps no data beyond its page, so there is nothing to purge.`
 - `Maintenance:OlderThanHours` below 1 fails the settings: `Maintenance:OlderThanHours 0 is less than 1; the purge takes the automation data of earlier runs older than this many hours, e.g. 72 (not 0: another run may be working in the view).`
-- The purge does not touch the disposable projects (the API cannot delete a project), the key values or the views of `Target:RoleProjects`.
+- The purge does not touch the key values or the views of `Target:RoleProjects`. The disposable projects and organizations that a cleanup left behind have maintenance tests of their own: `AutomationDataTests.PurgeDisposableTargets` in the admin suite, `DisposableTargetMaintenance` in the CLI suite.
 
 **Reference.** The admin suite's [Data rules](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#data-rules), the CLI suite's [Data and secrets](../../../../Platform/Cli.AutomationTests/automation-tests.md#data-and-secrets).
 
@@ -223,14 +223,14 @@ The CLI suite's `recording` profile:
 
 **The problem.** Some cases change what the whole project shares: its default time zone, its date format, the names of its annotation types. In the target's project such a change breaks every later test that expects the defaults, and nothing resets the target's project.
 
-**The concept.** Such a test creates a project of its own in the target's organization and acts in it. It calls `CreateDisposableProjectAsync()` as an Owner of the organization (`[UserRole(Role.Owner)]`), and it carries `[DisposableProject]`, which adds the category `DisposableProject`. The project gets a generated name (`PlatformData.ProjectKey()`, `at-<runId>-prj-…`; `cli-<runId>-prj-…` in the CLI suite). Both suites' helpers create it through the shared step `OrganizationSteps.CreateDisposableProjectAsync` ([12, Business actions as step classes](12-step-libraries-and-shared-fixtures.md#business-actions-as-step-classes)), which writes its key into the report's properties as `disposableProject`, in the one form `<organization>.<project>` that `sform -p` takes, and names the generated name `<disposable-project>` in the models and outputs. The project stays in the organization: neither the API nor `sform` can delete a project yet. In the catalogues' Mode column this is P ([07, Catalogues](07-cases-and-test-management.md#catalogues)); `SettingsSharedTests.Settings_DefaultTimeZone_NewAnnotationStartsInIt` is one such test.
+**The concept.** Such a test creates a project of its own in the target's organization and acts in it. It calls `CreateDisposableProjectAsync()` as an Owner of the organization (`[UserRole(Role.Owner)]`), and it carries `[DisposableProject]`, which adds the category `DisposableProject`. The project gets a generated name (`PlatformData.ProjectKey()`, `at-<runId>-prj-…`; `cli-<runId>-prj-…` in the CLI suite). Both suites' helpers create it through the shared step `OrganizationSteps.CreateDisposableProjectAsync` ([12, Business actions as step classes](12-step-libraries-and-shared-fixtures.md#business-actions-as-step-classes)), which writes its key into the report's properties as `disposableProject`, in the one form `<organization>.<project>` that `sform -p` takes, and names the generated name `<disposable-project>` in the models and outputs. On a deployed target the suite deletes the project and asks for its purge when the test ends (`DeleteDisposableTargetAtCleanup`), through the API in the admin suite and with `sform account points delete --purge-now` in the CLI suite; the mock's data is gone with its page. A test that deletes an organization creates one of its own with `CreateDisposableOrganizationAsync()`, which is deleted and purged the same way. In the catalogues' Mode column this is P ([07, Catalogues](07-cases-and-test-management.md#catalogues)); `SettingsSharedTests.Settings_DefaultTimeZone_NewAnnotationStartsInIt` is one such test.
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Attributes/DisposableProjectAttribute.cs#DisposableProjectAttribute -->
 ```csharp
 public sealed class DisposableProjectAttribute() : CategoryAttribute(PlatformCategories.DisposableProject);
 ```
 
-The admin suite's helper gives the step its surface, the organization overview, and returns the routes of the new project:
+The admin suite's helper registers the deletion of the project, gives the step its surface, the organization overview, and returns the routes of the new project:
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/PlatformTest.Helpers.cs#PlatformTest.CreateDisposableProjectAsync -->
 ```csharp
@@ -238,7 +238,14 @@ protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description
 {
     var routes = AppRoutes.For(Target);
     var organization = new OrganizationSteps(Scope, Target, new OverviewProjectCreator(App, routes, description));
-    var project = await organization.CreateDisposableProjectAsync(PlatformData.ProjectKey());
+    var key = PlatformData.ProjectKey();
+    if (User.HasRole(PlatformRoles.Owner))
+    {
+        // before the create, so a project whose page fails to open goes too; a cleanup finds one never created gone
+        DeleteDisposableTargetAtCleanup($"{Target.Organization}.{key}");
+    }
+
+    var project = await organization.CreateDisposableProjectAsync(key);
     return routes with { Organization = project.Organization, Project = project.Project, View = AppRoutes.DefaultView };
 }
 ```
@@ -246,14 +253,15 @@ protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description
 **What goes wrong.**
 
 - A test without an Owner fails at once: `A disposable project needs an Owner of Target:Organization 'ui-tests', and Users:Pool:4 (u-…) is none; mark the test [UserRole(Role.Owner)].`
-- Every run leaves its disposable projects in the organization, 49 per desktop run of the admin suite. They stay there: neither the purge nor the API can delete a project. To leave none, run without these tests: `--treenode-filter "/**[Category!=DisposableProject]"`.
+- A delete and a purge need a sign-in within the API's step-up window (`Auth:StepUp:MaxAge`, 10 minutes by default). A cleanup later than that does not fail the test: it logs `the disposable target … is left to the maintenance purge (PurgeDisposableTargets)` (the CLI suite: `The maintenance purge removes it later`), and the project stays until a run with `Maintenance:Purge=true`. To create none, run without these tests: `--treenode-filter "/**[Category!=DisposableProject]"`.
+- The journeys delete no project themselves. Theirs carry the admin suite's names, so `PurgeDisposableTargets` removes them too.
 - In the CLI suite, `CreateDisposableProjectAsync` creates the project through `sform account points create` in a pseudo terminal, so a test of a disposable project there needs one.
 
 **Reference.** The admin suite's [Data rules](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#data-rules) and [The catalogue](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#the-catalogue) (the modes), the CLI suite's [Attributes](../../../../Platform/Cli.AutomationTests/automation-tests.md#attributes).
 
 ## Own data, a shared fixture or a disposable project
 
-**The problem.** A test can get its data in three ways, and each costs something else. Its own data costs time and stays in the target. A shared fixture is built once, but every test that reads it fails when its set-up fails. A disposable project stays in the organization for good.
+**The problem.** A test can get its data in three ways, and each costs something else. Its own data costs time and stays in the target. A shared fixture is built once, but every test that reads it fails when its set-up fails. A disposable project has to be created, deleted and purged, and it needs an Owner.
 
 **The concept.** Choose by what the test does with the data:
 
@@ -276,7 +284,7 @@ The tests of `SeededData` need nothing, no target and no browser: the same data 
 dotnet test --project src/Libraries/Testing/UI.Automation.Runtime/test --filter-class "*SeededDataTests"
 ```
 
-The purge needs nothing either: on the mock profile it is skipped when the tests are registered, before a session starts, so the mock need not run. TUnit's HTML report in the suite's `TestResults/` shows the reason.
+The maintenance tests need nothing either: on the mock profile they are skipped when the tests are registered, before a session starts, so the mock need not run. TUnit's HTML report in the suite's `TestResults/` shows the reason.
 
 ```bash
 UITESTS_PROFILE=mock dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter "/**[Category=Maintenance]" --test-parameter Maintenance:Purge=true

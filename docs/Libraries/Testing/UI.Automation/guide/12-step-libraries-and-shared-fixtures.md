@@ -58,6 +58,7 @@ protected async Task<string> CreateDisposableProjectAsync(bool actInIt = true)
 {
     var organization = new OrganizationSteps(Scope, Target, new SformProjectCreator(this));
     var project = await organization.CreateDisposableProjectAsync(CliData.ProjectName());
+    DeleteDisposableTargetAtCleanup(project.Key);
     ownProjects.Add(project.Key);
     if (actInIt)
     {

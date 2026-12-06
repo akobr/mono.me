@@ -121,6 +121,8 @@ export interface AppMountOptions {
   account?: Account | null
   /** Guards of the router, in the order of `beforeEach`; none by default. They run for the first navigation too. */
   guards?: NavigationGuard[]
+  /** The query client, such as the app's own (createQueryClient); one without retries by default. */
+  queryClient?: QueryClient
 }
 
 /**
@@ -153,7 +155,9 @@ export async function mountScreen<T extends Component>(
     )
   }
 
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient =
+    options.queryClient ??
+    new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const view = mountInApp(component, props, [router, [VueQueryPlugin, { queryClient }]], options.stubs)
   return { ...view, router, queryClient }
 }
