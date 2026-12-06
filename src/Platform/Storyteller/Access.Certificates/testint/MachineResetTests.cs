@@ -822,9 +822,11 @@ public class MachineResetTests(CosmosFixture fixture)
             .Setup(c => c.CreateTransactionalBatch(It.IsAny<PartitionKey>()))
             .Returns((PartitionKey partitionKey) => new InterleavingBatch(real.CreateTransactionalBatch(partitionKey), beforePatch, patchStatuses));
 
-        // a real scope over the wrapper (the class is sealed): the keys are the organization's, the calls reach the wrapper
+        // a real scope over the wrapper (the class is sealed): the keys are the organization's, the calls reach the wrapper;
+        // core is the real one, where the reset reads whether the project is deleted (424-390)
         var repository = new OrganizationContainer(Organization, container.Object);
-        return Mock.Of<IContainerRepositoryProvider>(p => p.GetOrganizationContainer(Organization) == repository);
+        var core = fixture.Services.GetRequiredService<IContainerRepositoryProvider>().GetCore();
+        return Mock.Of<IContainerRepositoryProvider>(p => p.GetOrganizationContainer(Organization) == repository && p.GetCore() == core);
     }
 
     // A write to another field, as a renewal stamps it: it only moves the ETag.

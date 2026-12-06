@@ -508,6 +508,14 @@ public class TransferIsolationTests(Startup startup)
         }
 
         public Task<int> DeleteOlderThanAsync(DateTimeOffset threshold, CancellationToken cancellationToken = default) => Task.FromResult(0);
+
+        public Task<int> DeleteByPrefixAsync(string prefix, CancellationToken cancellationToken = default)
+        {
+            ViewTransferNames.EnsureArchivePrefix(prefix);
+            var names = _archives.Keys.Where(name => name.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+            names.ForEach(name => _archives.Remove(name));
+            return Task.FromResult(names.Count);
+        }
     }
 
     private sealed class MemoryQueue : IViewTransferQueue

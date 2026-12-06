@@ -4,6 +4,7 @@ using _42.Platform.Storyteller.DbCreator.Configuration;
 using _42.Platform.Storyteller.DbCreator.DataSets;
 using Colorful;
 using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace _42.Platform.Storyteller.DbCreator.Logic;
@@ -13,7 +14,8 @@ public class CoreDbStructureBuilder(
     DataSetSeeder seeder,
     IOptions<BaseAccountOptions> baseAccount,
     IOptions<StagingSeedOptions> stagingSeed,
-    AccessAuditRecords? audit = null)
+    AccessAuditRecords? audit = null,
+    ILogger<CoreDbStructureBuilder>? logger = null)
 {
     // The built-in set of the platform's own annotations, seeded into 42dotnet / main / default by every run.
     public const string CORE_SET = "core";
@@ -75,7 +77,8 @@ public class CoreDbStructureBuilder(
         return coreContainer;
     }
 
-    // Every access point created or changed is recorded in the access audit, by System.
+    // Every access point created or changed is recorded in the access audit, by System. A deleted access point (or a
+    // project of a deleted organization) is skipped with a warning.
     private Task SeedAsync(Container container, SeedAccount account, params string[] accessPoints)
     {
         return Data.SeedAccountAccessAsync(
@@ -84,6 +87,7 @@ public class CoreDbStructureBuilder(
             account.UserName,
             account.Name,
             SeedAccounts.Roles(account.Role, accessPoints),
-            audit);
+            audit,
+            logger);
     }
 }

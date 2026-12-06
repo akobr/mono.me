@@ -124,9 +124,12 @@ public class Startup : IAsyncLifetime, ITestContext
 
         // key/value pairs: in-memory key-encryption providers for every level, and a counting decorator for the binding tests
         var standardProvider = new FakeKeyEncryptionProvider();
+        var hsmProvider = new FakeKeyEncryptionProvider(KeyValueProtection.Hsm);
         services.AddSingleton(standardProvider);
         services.AddSingleton<IKeyEncryptionProvider>(standardProvider);
-        services.AddSingleton<IKeyEncryptionProvider>(new FakeKeyEncryptionProvider(KeyValueProtection.Hsm));
+        services.AddSingleton<IKeyEncryptionProvider>(hsmProvider);
+        services.AddSingleton<IKeyEncryptionKeyEraser>(standardProvider);
+        services.AddSingleton<IKeyEncryptionKeyEraser>(hsmProvider);
         services.AddSingleton<FakeCustomerKeyProvider>();
         services.AddSingleton<IKeyEncryptionProvider>(provider => provider.GetRequiredService<FakeCustomerKeyProvider>());
         services.AddSingleton<CosmosKeyValueService>();

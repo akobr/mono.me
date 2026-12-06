@@ -17,8 +17,8 @@ namespace _42.Platform.Storyteller.Backend.CosmosDb.UnitTests;
 // exact name in both serializers. Cosmos DB refuses a write whose document misses it; this finds the type first.
 public class EntityOrganizationTests
 {
-    // Items of the core container (single path /PartitionKey): no organization in the key. AgreementNoticeEntity names
-    // one, but only as data.
+    // Items of the core container (single path /PartitionKey): no organization in the key. AgreementNoticeEntity and a
+    // deletion job name one, but only as data.
     private static readonly string[] CoreTypes =
     [
         "AccessPointEntity",
@@ -27,6 +27,7 @@ public class EntityOrganizationTests
         "InvitationEntity",
         "CertificateAuthorityEntity",
         "TokenSigningKeyEntity",
+        "DeletionEntity",
     ];
 
     public static TheoryData<string> OrganizationEntityTypes()

@@ -4,6 +4,7 @@ using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities.Access;
 using _42.Platform.Storyteller.KeyValues.Policy;
 using Microsoft.Azure.Cosmos;
@@ -79,6 +80,9 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
             {
                 throw new InvalidOperationException($"The access point '{organization}.{project}' doesn't exist.");
             }
+
+            // The caller's role was decided before the call; a deleted project or organization is refused.
+            await DeletedAccessPoints.EnsureActiveAsync(repository.Container, entity, _serializerOptions);
 
             var oldValue = AccessAuditValues.MachineAuthentication(entity.MachineAuthentication);
 

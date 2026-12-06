@@ -1,5 +1,6 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Federation;
+using _42.Platform.Storyteller.Deleting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -33,6 +34,7 @@ public class FederatedTokenExchangeService : IFederatedTokenExchange
     private readonly IOptions<FederationOptions> _options;
     private readonly IOptions<MachineAuthenticationOptions> _machineOptions;
     private readonly ILogger<FederatedTokenExchangeService> _logger;
+    private readonly IDeletionStateReader _deletionState;
 
     public FederatedTokenExchangeService(
         IAccessService accessService,
@@ -41,7 +43,8 @@ public class FederatedTokenExchangeService : IFederatedTokenExchange
         StorytellerTokenIssuer tokenIssuer,
         IOptions<FederationOptions> options,
         IOptions<MachineAuthenticationOptions> machineOptions,
-        ILogger<FederatedTokenExchangeService> logger)
+        ILogger<FederatedTokenExchangeService> logger,
+        IDeletionStateReader? deletionState = null)
     {
         _accessService = accessService;
         _issuerStore = issuerStore;
@@ -50,6 +53,7 @@ public class FederatedTokenExchangeService : IFederatedTokenExchange
         _options = options;
         _machineOptions = machineOptions;
         _logger = logger;
+        _deletionState = deletionState ?? DeletionStateReader.None;
     }
 
     public async Task<FederatedTokenExchangeResult> ExchangeAsync(FederatedTokenExchangeRequest request, CancellationToken cancellationToken = default)
@@ -81,6 +85,15 @@ public class FederatedTokenExchangeService : IFederatedTokenExchange
         if (accessPoint is null)
         {
             return Refuse(organization, project, machineId, "the project doesn't exist");
+        }
+
+        // A deleted project, or a project of a deleted organization, issues no token: refused as a missing project, so
+        // the caller learns nothing of the deletion. The point's own stamp is fresh; the organization's may come from
+        // the instance's copy of up to a minute, as the machines' other checks.
+        if (accessPoint.Deletion is not null
+            || (await _deletionState.GetStateAsync(organization, project, allowCached: true, cancellationToken)).IsDeleted())
+        {
+            return Refuse(organization, project, machineId, "the project is deleted");
         }
 
         var policy = MachineAuthenticationPolicies.Resolve(accessPoint.MachineAuthentication, _machineOptions.Value);

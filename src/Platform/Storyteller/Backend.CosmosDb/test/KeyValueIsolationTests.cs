@@ -297,6 +297,8 @@ public class KeyValueIsolationTests(Startup startup)
     [Fact]
     public async Task AuditQuery_ReturnsTheEventsOfTheOrganizationOnly()
     {
+        // the flush of the aggregated binding reads keeps those of a project with an access point only
+        await CreateAccessPointsAsync();
         await SeedBothAsync();
         var reveal = new KeyValueReadOptions { Reveal = true };
         (await KeyValues.GetAsync(OrgA, Project, View, "db.password", reveal, AdminA))!.Value.Should().Be("a-secret-2");

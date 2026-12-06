@@ -96,6 +96,7 @@ public sealed class InterceptedBatch(TransactionalBatch inner, PartitionKey part
             AccessPointEntity point => point.Id,
             AccountEntity account => account.Id,
             AgreementNoticeEntity notice => notice.Id,
+            DeletionEntity job => job.Id,
             MachineAccessEntity machine => machine.Id,
             JObject json => json.Value<string>("id"),
             _ => null,
