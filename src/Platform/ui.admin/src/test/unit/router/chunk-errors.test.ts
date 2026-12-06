@@ -141,6 +141,20 @@ describe('the recovery from a chunk error', () => {
     expect(leaveWithoutPrompt).not.toHaveBeenCalled()
   })
 
+  it('does not reload when the user went to another page and back during the check', async () => {
+    let answer!: (newer: boolean) => void
+    const { router, recovery } = await setUp({ check: () => new Promise<boolean>((resolve) => (answer = resolve)) })
+
+    await expect(router.push('/settings')).rejects.toThrow()
+    await vi.waitFor(() => expect(recovery.check).toHaveBeenCalled())
+    await router.push('/other')
+    await router.push('/')
+    answer(true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(recovery.navigate).not.toHaveBeenCalled()
+  })
+
   it('reloads nothing and tells the user when no newer build explains it', async () => {
     const { recovery, open, consoleError } = await setUp({ newer: false })
 

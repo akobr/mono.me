@@ -115,9 +115,9 @@ The owner asked for pictures in the dialog, and chose to bundle them with the ap
 ## Fixes after the CodeRabbit review (2026-12-02)
 
 - **Edits made during the check** (`router/chunk-errors.ts`): the recovery turns off the browser's prompt only when no page has unsaved changes once the check of the deployed build ends. The page stays editable while the check runs, so an edit made meanwhile now gets the browser's prompt instead of being lost. A page that was dirty before, and whose leave the user confirmed, gets the browser's prompt a second time; losing edits would be worse.
-- **A page the user went on to** (`router/chunk-errors.ts`): the recovery remembers the current route at the chunk error and reloads nothing when another navigation has committed during the check; the notice stays.
+- **A page the user went on to** (`router/chunk-errors.ts`): the recovery counts the completed navigations (`router.afterEach` without a failure) and reloads nothing when one has completed during the check, also a return to the same page; the notice stays. The first fix compared the paths, which a return to the same page passed; the second CodeRabbit review (2026-12-02) found it.
 - **Pictures stay files** (`vite.config.ts`): `assetsInlineLimit` never inlines a file of `app/assets/release-notes/`. A picture under 4 KB would otherwise be a `data:` URL, which a browser does not open as a page from a link.
-- Unit tests for the first two (`test/unit/router/chunk-errors.test.ts`, 17 tests; the second one fails without its fix).
+- Unit tests for the first two (`test/unit/router/chunk-errors.test.ts`, 18 tests; the second one fails without its fix).
 - **Not changed:** the suggestion that the e2e test serve the newer build to the reload itself and assert the new build. The reload is a document navigation, which the mock's service worker passes on and `page.route` does not see, and the e2e build has one bundle; the test checks that Reload reloads the page and that the new page shows no notice, and the comparison of builds is covered by the unit tests of `boot/build.ts` and `stores/app-update.ts`.
 
 ## Decisions for the owner
