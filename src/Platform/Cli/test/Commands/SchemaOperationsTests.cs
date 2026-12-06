@@ -35,6 +35,7 @@ public class SchemaOperationsTests
     private const string WriteConflict = "Existing configurations are not compliant with the provided schema. A concurrent modification is returned as ErrorResponse.";
     private const string DeleteConflict = "A concurrent modification prevented the deletion.";
     private const string RestoreConflict = "Stored configurations of the view do not comply with the version (force=true restores it anyway), or the schema was changed concurrently too many times (ErrorCode Conflict), and the request can be repeated.";
+    private const string RestoreConflictOfAnnotation = "Stored configurations do not comply with the version (force=true restores it anyway), the annotation is deleted (ErrorCode AnnotationDeleted), or the schema was changed concurrently too many times (ErrorCode Conflict), and the request can be repeated.";
 
     private const string CannotDescend = "The type rst cannot descend from exe.s.r.c, so it has no descendant-type schema there.";
     private const string InvalidSchema = "Invalid JSON Schema: Error converting value 5 to type 'JsonObjectType'. Path 'type'.";
@@ -490,13 +491,14 @@ public class SchemaOperationsTests
     public async Task Restore_ConcurrentChange_PrintsTheMessageAndTheCode(string layerName)
     {
         var layer = Enum.Parse<SchemaLayer>(layerName);
-        SetupRestore(layer, 1, false).ThrowsAsync(LostRace(RestoreConflict, ConflictCode));
+        var description = layer == SchemaLayer.Type ? RestoreConflict : RestoreConflictOfAnnotation;
+        SetupRestore(layer, 1, false).ThrowsAsync(LostRace(description, ConflictCode));
 
         var exitCode = await RestoreCommand(layer, 1, false).OnExecuteAsync();
 
         exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
         Lines.ShouldBe(LostRaceLines);
-        ShouldNotDumpTheException(RestoreConflict);
+        ShouldNotDumpTheException(description);
     }
 
     [Theory]
