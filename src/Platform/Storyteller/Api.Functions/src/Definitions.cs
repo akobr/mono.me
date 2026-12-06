@@ -25,6 +25,11 @@ public static class Definitions
 
             // "access" is a reserved organization name, the literal of the v1/access/... routes.
             public const string Organization = ":regex(^(?!access$))";
+
+            // "views" is a reserved view name, the literal of the routes of one view (v1/o/p/views/{view}/...): the {view} of
+            // a route of the same method and length refuses it, so only the view routes take
+            // v1/o/p/views/configuration/deletion-preview.
+            public const string View = ":regex(^(?!views$))";
         }
 
         public static class Access
@@ -66,6 +71,15 @@ public static class Definitions
                 public const string CertificateAuthority = "v1/access/certificate-authority";
                 public const string MachineAuthentication = $"v1/access/points/{{{Parameters.Key}}}/machine-authentication";
                 public const string AccessAudit = $"v1/access/points/{{{Parameters.Key}}}/audit";
+
+                // The lifecycle of an organization or a project: what its delete would remove, its delete (DELETE on
+                // AccessPoint), its deletion, its restore and its purge; and the caller's open deletions. "access" is a
+                // reserved organization name, so no organization route meets the literals.
+                public const string AccessPointDeletionPreview = $"{AccessPoint}/deletion-preview";
+                public const string AccessPointDeletion = $"{AccessPoint}/deletion";
+                public const string AccessPointRestore = $"{AccessPoint}/restore";
+                public const string AccessPointPurge = $"{AccessPoint}/purge";
+                public const string Deletions = "v1/access/deletions";
 
                 public const string MachineCertificateRenew = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/access/machines/{{{Parameters.Id}}}/certificate/renew";
                 public const string MachineFederationRules = $"{Machine}/federation-rules";
@@ -145,6 +159,14 @@ public static class Definitions
                 // (GET v1/access/points/views) or its machine authentication (PUT v1/access/points/views/machine-authentication).
                 public const string Views = $"v1/{{{Parameters.Organization}{Constraints.Organization}}}/{{{Parameters.Project}}}/views";
                 public const string View = $"v1/{{{Parameters.Organization}{Constraints.Organization}}}/{{{Parameters.Project}}}/views/{{{Parameters.View}}}";
+
+                // The lifecycle of a view: what its delete would remove, its delete (DELETE on View), its deletion, its
+                // restore and its purge. The routes of a view's data that these would meet keep their {view} off the
+                // literal "views" (Constraints.View).
+                public const string ViewDeletionPreview = $"{View}/deletion-preview";
+                public const string ViewDeletion = $"{View}/deletion";
+                public const string ViewRestore = $"{View}/restore";
+                public const string ViewPurge = $"{View}/purge";
             }
         }
 
@@ -153,7 +175,10 @@ public static class Definitions
             public static class V1
             {
                 public const string Configurations = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/configurations";
-                public const string Configuration = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/configuration/{{{Parameters.Key}}}";
+
+                // The {view} of a configuration (and of its composition below it) is never "views", so the route doesn't take
+                // the lifecycle routes of a view (v1/o/p/views/configuration/restore).
+                public const string Configuration = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}{Constraints.View}}}/configuration/{{{Parameters.Key}}}";
                 public const string ConfigurationResolved = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/configuration/{{{Parameters.Key}}}/resolved";
 
                 // Under the configuration's own path, so a client that invalidates the configuration covers it too.
@@ -172,11 +197,13 @@ public static class Definitions
         {
             public static class V1
             {
-                // Literal segments after the view; "views" is a reserved view name, so they never meet the view routes.
-                public const string Exports = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/exports";
+                // Literal segments after the view; "views" is a reserved view name, so they never meet the view routes: the
+                // {view} refuses it, so an export or an import of an id never takes the lifecycle routes of a view
+                // (v1/o/p/views/exports/deletion).
+                public const string Exports = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}{Constraints.View}}}/exports";
                 public const string Export = $"{Exports}/{{{Parameters.Id}}}";
                 public const string ExportArchive = $"{Exports}/{{{Parameters.Id}}}/archive";
-                public const string Imports = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/imports";
+                public const string Imports = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}{Constraints.View}}}/imports";
                 public const string Import = $"{Imports}/{{{Parameters.Id}}}";
             }
         }
@@ -218,8 +245,9 @@ public static class Definitions
             public static class V1
             {
                 // View-scoped: the pairs of a view. The collection actions are POST only, and a key is never addressed by POST,
-                // so a key named "restore" or "export" still reaches the key functions with GET, PUT and DELETE.
-                public const string KeyValues = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/key-values";
+                // so a key named "restore" or "export" still reaches the key functions with GET, PUT and DELETE. The {view} is
+                // never "views", so the routes don't take the lifecycle routes of a view (v1/o/p/views/key-values/restore).
+                public const string KeyValues = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}{Constraints.View}}}/key-values";
 
                 // The list (GET) of KeyValues, whose view is never "usage", so it doesn't take the project's usage report
                 // (Usage); the other routes of the view have no sibling of their method and length.
@@ -255,7 +283,10 @@ public static class Definitions
             public static class V1
             {
                 public const string Templates = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/templates";
-                public const string Template = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/template/{{{Parameters.AnnotationType}}}";
+
+                // The {view} of a template (and of its versions below it) is never "views", so the route doesn't take the
+                // lifecycle routes of a view (v1/o/p/views/template/deletion).
+                public const string Template = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}{Constraints.View}}}/template/{{{Parameters.AnnotationType}}}";
 
                 public const string Versions = $"{Template}/versions";
                 public const string Version = $"{Template}/versions/{{{Parameters.Version}}}";
@@ -290,6 +321,13 @@ public static class Definitions
             public const string SetMemberRole = nameof(SetMemberRole);
             public const string RemoveMember = nameof(RemoveMember);
             public const string GetAccessAudit = nameof(GetAccessAudit);
+
+            public const string GetAccessPointDeletionPreview = nameof(GetAccessPointDeletionPreview);
+            public const string DeleteAccessPoint = nameof(DeleteAccessPoint);
+            public const string GetAccessPointDeletion = nameof(GetAccessPointDeletion);
+            public const string GetDeletions = nameof(GetDeletions);
+            public const string RestoreAccessPoint = nameof(RestoreAccessPoint);
+            public const string PurgeAccessPoint = nameof(PurgeAccessPoint);
 
             public const string GetInvitations = nameof(GetInvitations);
             public const string CreateInvitation = nameof(CreateInvitation);
@@ -341,6 +379,12 @@ public static class Definitions
             public const string GetViews = nameof(GetViews);
             public const string CreateView = nameof(CreateView);
             public const string UpdateView = nameof(UpdateView);
+
+            public const string GetViewDeletionPreview = nameof(GetViewDeletionPreview);
+            public const string DeleteView = nameof(DeleteView);
+            public const string GetViewDeletion = nameof(GetViewDeletion);
+            public const string RestoreView = nameof(RestoreView);
+            public const string PurgeView = nameof(PurgeView);
         }
 
         public static class Annotations
@@ -524,6 +568,7 @@ public static class Definitions
         public const string Include = "include";
         public const string Existing = "existing";
         public const string Name = "name";
+        public const string Confirm = "confirm";
 
         // Request headers; HeaderNames.IfNoneMatch and IfMatch are not constants, so attributes cannot use them.
         public const string IfNoneMatch = "If-None-Match";
@@ -565,6 +610,10 @@ public static class Definitions
         // (ForbiddenResponseDocumentFilter): the restriction ReadOnly refuses it before any role check.
         public const string ForbiddenActorReadOnly = "Through an actor, a client app that may only read gets 403 with ErrorCode ActorReadOnly.";
 
+        // The last sentence of the 403 of the operations no actor may call (ActorRefusedOperations): the delete, restore
+        // and purge of an organization, a project or a view. It takes the place of ForbiddenActorReadOnly there.
+        public const string ForbiddenActorRefused = "Through any actor (a client app that acts for the person, such as an AI assistant), the operation is refused with 403 and ErrorCode ActorRestricted, whatever the client app may do otherwise.";
+
         // The 403 of the routes machines call: a machine needs the scopes of the operation, stored on it and carried by
         // its credentials, a management operation its runtime scope and its management scope; users need only the role.
         public const string ResponseForbiddenAnnotationRead = ResponseForbidden + MachineNeedsScope + Scopes.Annotation.Read + MachineDenied;
@@ -577,7 +626,7 @@ public static class Definitions
         public const string ResponseForbiddenManagementKeyValueManage = ResponseForbidden + MachineNeedsScopes + Scopes.Configuration.Write + " and " + Scopes.KeyValue.Manage + " (AccessDenied); restoring a secret key also needs " + Scopes.Secrets.Write + ".";
 
         // Project metadata: every machine of the project reads it, also one restricted to an annotation.
-        public const string ResponseForbiddenViews = MetadataForbidden + " A machine needs one of the scopes " + Scopes.Annotation.Read + " or " + Scopes.Configuration.Read + " (AccessDenied); discovering the views (discover=true) is for users only.";
+        public const string ResponseForbiddenViews = MetadataForbidden + " A machine needs one of the scopes " + Scopes.Annotation.Read + " or " + Scopes.Configuration.Read + " (AccessDenied); discovering the views (discover=true) and listing the deleted ones (includeDeleted=true) are for users with the Administrator role only.";
         public const string ResponseForbiddenBindingCatalog = MetadataForbidden + MachineNeedsScope + Scopes.Configuration.Read + MachineDenied;
         public const string ResponseForbiddenProjectSettings = MetadataForbidden + " A machine needs one of the scopes " + Scopes.Annotation.Read + " or " + Scopes.Configuration.Read + " (AccessDenied).";
 
@@ -702,6 +751,20 @@ public static class Definitions
         public const string TransferInclude = "The kinds to import, comma-separated and case-insensitive: Annotations, Schemas, Templates, Configurations. Empty means all four. The files of the other kinds are counted as excluded.";
         public const string TransferExisting = "What happens to a document the view already has: Overwrite (default) writes the file as a new version, updates an annotation and re-creates a deleted one; Skip keeps the stored document. An equal document is Unchanged either way.";
         public const string FederatedIssuerName = "The name of the trusted issuer: 1 to 63 lower-case letters, digits or hyphens.";
+
+        // The lifecycle of an organization, a project or a view (access.md, Deletion): a delete opens the restore window
+        // (Deletion:RetentionDays), a restore undoes it until the purge starts, and a purge request starts the purge early.
+        public const string ConfirmAccessPoint = "The key of the access point once more, as the person typed it to confirm: organization, or organization.project, in lower case. A missing or another value is refused with 400 (ErrorCode ConfirmationRequired).";
+        public const string ConfirmView = "The name of the view once more, as the person typed it to confirm, as in the path. A missing or another value is refused with 400 (ErrorCode ConfirmationRequired).";
+        public const string DeletionIdQuery = "The id of one deletion of the target (its DeletionId); without it, the latest deletion of the target.";
+        public const string IncludeDeletedViews = "Also the deleted views, each with its Deletion (users with the Administrator role only).";
+        public const string ResponseConfirmationRequired = "The confirm parameter is missing or names another target (ErrorCode ConfirmationRequired).";
+        public const string ResponseForbiddenAccessPointDeletion = ResponseForbiddenUserOnly + " An organization needs its Owner role; a project the Owner role of the project or of its organization.";
+        public const string ResponseForbiddenViewDeletion = ResponseForbiddenUserOnly + " A view needs the Administrator role of its project.";
+        public const string ResponseAccessPointDeleted = "The deletion: the target is left out of every list and refused at once, and stays restorable until PurgeAfter; then the purge removes it in the background. A repeated delete answers the same deletion.";
+        public const string ResponseAccessPointPurgeRequested = "The deletion with PurgeRequestedAt: the purge starts at the next run of the purge (every minute), never earlier than two minutes after the delete. A repeated request, or one after the purge started, answers the deletion as it is.";
+        public const string ResponseNotFoundAccessPointDeletion = "The access point doesn't exist or was purged (NotFound), or the organization of the project is deleted (ErrorCode OrganizationDeleted; Details hold its deletion).";
+        public const string ResponseNotFoundViewDeletion = "The project or the view doesn't exist or was purged (NotFound), or the organization or the project is deleted (ErrorCode OrganizationDeleted or ProjectDeleted; Details hold its deletion).";
 
         // The parts the 403 descriptions above are built from.
         private const string MachineNeedsScope = " A machine needs the scope ";

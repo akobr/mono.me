@@ -323,7 +323,7 @@ public class CertificatesHttpTests
     // An administrator's request; the body goes as JSON, with its content type unless contentType is false.
     private static TestHttpRequestData UserRequest(string body, bool contentType = true)
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var headers = contentType ? FunctionTestDoubles.JsonContentType() : null;
         var (context, request) = FunctionTestDoubles.CreateRequest(services, headers, "POST", body);
         context.Items[FunctionContextItemKeys.CachedClaims] = new List<Claim>

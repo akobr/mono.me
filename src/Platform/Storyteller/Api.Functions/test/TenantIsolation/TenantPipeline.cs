@@ -20,7 +20,8 @@ namespace _42.Platform.Storyteller.Api.Functions.UnitTests.TenantIsolation;
 // MachineAuthentication, BearerAuthentication), to the real handler, which is created with the tenants' access service
 // and a tripwire for every other service. The route values are bound by name, [FromQuery] parameters keep their defaults.
 // The role check of users runs as in a Release build (UserRoleChecks.Enforce); the caller of the pipeline turns off the
-// decoding of unsigned bearer tokens of Debug builds.
+// decoding of unsigned bearer tokens of Debug builds. A test may give route values and query values of its own (the view of
+// a deleted-target test), which win over the route's, and the services the handler is created with.
 internal static partial class TenantPipeline
 {
     private static readonly ExceptionHandlingMiddleware ExceptionHandling = new(NullLogger<ExceptionHandlingMiddleware>.Instance);
@@ -28,17 +29,29 @@ internal static partial class TenantPipeline
     private static readonly MachineAuthenticationMiddleware MachineAuthentication = new(NullLogger<MachineAuthenticationMiddleware>.Instance);
     private static readonly BearerAuthenticationMiddleware BearerAuthentication = new(NullLogger<BearerAuthenticationMiddleware>.Instance);
 
-    public static async Task<TenantOutcome> InvokeAsync(TenantWorld world, TenantRoute route, TenantCaller? caller, TenantTarget target)
+    public static async Task<TenantOutcome> InvokeAsync(
+        TenantWorld world,
+        TenantRoute route,
+        TenantCaller? caller,
+        TenantTarget target,
+        IReadOnlyDictionary<string, string>? routeValues = null,
+        IReadOnlyDictionary<string, string>? queryValues = null,
+        IServiceProvider? handlerServices = null)
     {
         var function = TenantRoutes.Functions[route.Function];
         var trigger = TenantRoutes.Trigger(function)!;
         var values = RouteValues(trigger.Route!, route, caller, target);
+
+        foreach (var (name, value) in routeValues ?? new Dictionary<string, string>())
+        {
+            if (values.ContainsKey(name))
+            {
+                values[name] = value;
+            }
+        }
+
         var headers = caller is { } who ? world.HeadersOf(who) : [];
-        var body = route.Body?
-            .Replace("{organization}", target.Organization, StringComparison.Ordinal)
-            .Replace("{project}", target.Project, StringComparison.Ordinal)
-            .Replace("{key}", target.Key, StringComparison.Ordinal)
-            .Replace("{userB}", TenantWorld.UserB, StringComparison.Ordinal);
+        var body = route.Body is null ? null : Fill(route.Body, route, target);
 
         if (body is not null)
         {
@@ -50,6 +63,11 @@ internal static partial class TenantPipeline
 
         foreach (var (name, value) in route.Query)
         {
+            request.Query[name] = Fill(value, route, target);
+        }
+
+        foreach (var (name, value) in queryValues ?? new Dictionary<string, string>())
+        {
             request.Query[name] = value;
         }
 
@@ -57,7 +75,7 @@ internal static partial class TenantPipeline
         var bindings = (ExceptionHandlingMiddlewareTests.BindingsFeature)ExceptionHandlingMiddlewareTests.BindingsFeature.Create();
         ((TestInvocationFeatures)context.Features).Set(ExceptionHandlingMiddlewareTests.BindingsFeature.FeatureType, bindings);
 
-        var handler = ActivatorUtilities.CreateInstance(new TripwireServiceProvider(world.Services), function.DeclaringType!);
+        var handler = ActivatorUtilities.CreateInstance(handlerServices ?? new TripwireServiceProvider(world.Services), function.DeclaringType!);
         var arguments = Arguments(function, request, values);
         object? result = null;
 
@@ -73,7 +91,18 @@ internal static partial class TenantPipeline
         }
 
         var answer = bindings.InvocationResult as HttpResponseData ?? result;
-        return new TenantOutcome(StatusOf(answer), recorder.Calls, DetailOf(answer));
+        return new TenantOutcome(StatusOf(answer), recorder.Calls, DetailOf(answer)) { Body = BodyOf(answer), Answer = answer };
+    }
+
+    // The tenant the request names, in a body or a query value.
+    private static string Fill(string text, TenantRoute route, TenantTarget target)
+    {
+        return text
+            .Replace("{organization}", target.Organization, StringComparison.Ordinal)
+            .Replace("{project}", target.Project, StringComparison.Ordinal)
+            .Replace("{key}", target.Key, StringComparison.Ordinal)
+            .Replace("{view}", route.View ?? target.View, StringComparison.Ordinal)
+            .Replace("{userB}", TenantWorld.UserB, StringComparison.Ordinal);
     }
 
     // The values of the route's parameters: the target's tenant, and a value of the right shape for every other one.
@@ -88,7 +117,7 @@ internal static partial class TenantPipeline
             {
                 "organization" => target.Organization,
                 "project" => target.Project,
-                "view" => target.View,
+                "view" => route.View ?? target.View,
                 "key" when route.Address == TenantAddress.Key => target.Key,
                 "key" => TenantRoutes.AnnotationKey,
                 "id" when route.Function == nameof(V1.CertificatesHttp.PostRenewCertificate) => (caller is { } who ? TenantWorld.MachineIdOf(who) : null) ?? "0b7c5d0e-3a5f-4f52-9a3e-6d1e2f3a4b5c",
@@ -158,14 +187,19 @@ internal static partial class TenantPipeline
     // The error of a client error, for the messages of the tests; a tripwire's 500 is told by what it reached.
     private static string? DetailOf(object? answer)
     {
-        var text = answer switch
+        var text = BodyOf(answer);
+        return string.IsNullOrEmpty(text) ? null : text.Length > 300 ? text[..300] : text;
+    }
+
+    // The whole body of a client error, as JSON.
+    private static string? BodyOf(object? answer)
+    {
+        return answer switch
         {
             TestHttpResponseData { StatusCode: >= System.Net.HttpStatusCode.BadRequest and < System.Net.HttpStatusCode.InternalServerError } response => ReadBody(response),
             ObjectResult { StatusCode: >= 400 and < 500, Value: { } value } => System.Text.Json.JsonSerializer.Serialize(value, value.GetType()),
             _ => null,
         };
-
-        return string.IsNullOrEmpty(text) ? null : text.Length > 300 ? text[..300] : text;
     }
 
     private static string ReadBody(TestHttpResponseData response)

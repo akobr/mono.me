@@ -90,6 +90,33 @@ public class RouteDispatchTests
     [InlineData("POST", Scope + "/configuration-schema/type/rst/versions/3/restore", nameof(ConfigurationSchemaHttp.RestoreSchemaVersion))]
     [InlineData("POST", Scope + "/configuration-schema/rst.billing/versions/3/restore", nameof(ConfigurationSchemaHttp.RestoreAnnotationSchemaVersion))]
     [InlineData("POST", Scope + "/configuration-schema/sbt.northwind/type/usg/versions/3/restore", nameof(ConfigurationSchemaHttp.RestoreDescendantTypeSchemaVersion))]
+    [InlineData("GET", "v1/access/points/acme.billing/deletion-preview", nameof(DeletionHttp.GetAccessPointDeletionPreview))]
+    [InlineData("DELETE", "v1/access/points/acme.billing", nameof(DeletionHttp.DeleteAccessPoint))]
+    [InlineData("DELETE", "v1/access/points/acme", nameof(DeletionHttp.DeleteAccessPoint))]
+    [InlineData("GET", "v1/access/points/acme/deletion", nameof(DeletionHttp.GetAccessPointDeletion))]
+    [InlineData("GET", "v1/access/deletions", nameof(DeletionHttp.GetDeletions))]
+    [InlineData("POST", "v1/access/points/acme.billing/restore", nameof(DeletionHttp.RestoreAccessPoint))]
+    [InlineData("POST", "v1/access/points/acme.billing/purge", nameof(DeletionHttp.PurgeAccessPoint))]
+    [InlineData("GET", "v1/acme/billing/views/beta/deletion-preview", nameof(ViewDeletionHttp.GetViewDeletionPreview))]
+    [InlineData("DELETE", "v1/acme/billing/views/beta", nameof(ViewDeletionHttp.DeleteView))]
+    [InlineData("GET", "v1/acme/billing/views/beta/deletion", nameof(ViewDeletionHttp.GetViewDeletion))]
+    [InlineData("POST", "v1/acme/billing/views/beta/restore", nameof(ViewDeletionHttp.RestoreView))]
+    [InlineData("POST", "v1/acme/billing/views/beta/purge", nameof(ViewDeletionHttp.PurgeView))]
+    [InlineData("GET", "v1/acme/billing/views/configuration/deletion-preview", nameof(ViewDeletionHttp.GetViewDeletionPreview))]
+    [InlineData("GET", "v1/acme/billing/views/key-values/deletion", nameof(ViewDeletionHttp.GetViewDeletion))]
+    [InlineData("GET", "v1/acme/billing/views/template/deletion-preview", nameof(ViewDeletionHttp.GetViewDeletionPreview))]
+    [InlineData("GET", "v1/acme/billing/views/exports/deletion", nameof(ViewDeletionHttp.GetViewDeletion))]
+    [InlineData("GET", "v1/acme/billing/views/imports/deletion", nameof(ViewDeletionHttp.GetViewDeletion))]
+    [InlineData("POST", "v1/acme/billing/views/key-values/restore", nameof(ViewDeletionHttp.RestoreView))]
+    [InlineData("POST", "v1/acme/billing/views/key-values/purge", nameof(ViewDeletionHttp.PurgeView))]
+    [InlineData("POST", "v1/acme/billing/views/configuration/restore", nameof(ViewDeletionHttp.RestoreView))]
+    [InlineData("POST", "v1/acme/billing/views/template/purge", nameof(ViewDeletionHttp.PurgeView))]
+    [InlineData("GET", Scope + "/configuration/rst.billing", nameof(ConfigurationHttp.GetConfiguration))]
+    [InlineData("POST", Scope + "/configuration/rst.billing", nameof(ConfigurationHttp.SetConfiguration))]
+    [InlineData("GET", Scope + "/template/exe", nameof(TemplateHttp.GetTemplate))]
+    [InlineData("GET", Scope + "/exports/0b7c5d0e", nameof(ViewTransferHttp.GetViewExport))]
+    [InlineData("GET", Scope + "/imports/0b7c5d0e", nameof(ViewTransferHttp.GetViewImport))]
+    [InlineData("POST", Scope + "/key-values/purge", nameof(KeyValuesHttp.PurgeKeyValues))]
     public void Request_MatchesExactlyItsFunction(string method, string path, string function)
     {
         Match(method, path).ShouldBe([function]);
@@ -190,6 +217,19 @@ public class RouteDispatchTests
     public void KeyValuesViewConstraint_RefusesTheUsageLiteral(string value, bool accepted)
     {
         Accepts(Definitions.Routes.Constraints.KeyValuesView, Definitions.Parameters.View, value).ShouldBe(accepted);
+    }
+
+    // "views" is a reserved view name, the literal of the routes of one view; the host matches ignoring case.
+    [Theory]
+    [InlineData("default", true)]
+    [InlineData("beta", true)]
+    [InlineData("view", true)]
+    [InlineData("viewsx", true)]
+    [InlineData("views", false)]
+    [InlineData("VIEWS", false)]
+    public void ViewConstraint_RefusesTheViewsLiteral(string value, bool accepted)
+    {
+        Accepts(Definitions.Routes.Constraints.View, Definitions.Parameters.View, value).ShouldBe(accepted);
     }
 
     private static bool Accepts(string constraint, string parameter, string value)

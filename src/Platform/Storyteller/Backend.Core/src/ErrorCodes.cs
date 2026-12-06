@@ -16,11 +16,13 @@ public static class ErrorCodes
     public const string AnnotationRestricted = "AnnotationRestricted";
 
     // A token acts for the user through an actor (the MCP server) whose restrictions refuse the operation, such as
-    // NoSecretReveal for a request of secret values.
+    // NoSecretReveal for a request of secret values; or through any actor, whatever its restrictions, for an operation that
+    // needs the person's own sign-in: the delete, restore and purge of an organization, a project or a view (403).
     public const string ActorRestricted = "ActorRestricted";
 
     // A token acts for the user through an actor for a client app that may only read (the restriction ReadOnly): every
-    // change is refused, before the role checks (403). Neither a new sign-in nor a role lifts it.
+    // change is refused, before the role checks (403), but those no actor may make, which answer ActorRestricted as for
+    // every actor. Neither a new sign-in nor a role lifts it.
     public const string ActorReadOnly = "ActorReadOnly";
 
     // The operation needs a recent sign-in of the user (Auth:StepUp, RFC 9470): 401 with WWW-Authenticate. Signing in

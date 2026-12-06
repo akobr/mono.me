@@ -1120,7 +1120,7 @@ public class FederationHttpTests
 
     private static TestHttpRequestData CreateRequest(string url, IDictionary<string, string>? headers, string method, byte[]? body)
     {
-        var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var context = new TestFunctionContext(services);
         var request = new TestHttpRequestData(context, headers, method, bodyBytes: body, url: new Uri(url));
         ((TestInvocationFeatures)context.Features).Set<IHttpRequestDataFeature>(new TestHttpRequestFeature(request));

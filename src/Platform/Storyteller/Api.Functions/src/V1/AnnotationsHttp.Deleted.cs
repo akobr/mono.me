@@ -41,6 +41,7 @@ public partial class AnnotationsHttp
         [FromQuery] string? continuationToken = null)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.AnnotationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var response = await _annotations.GetDeletedAnnotationsAsync(organization, project, view, roots, deletionId, continuationToken);
         return new OkObjectResult(response);
@@ -69,6 +70,7 @@ public partial class AnnotationsHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Reader, MachineScope.AnnotationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationKey.TryParse(key, out var annotationKey))
         {
@@ -103,6 +105,7 @@ public partial class AnnotationsHttp
 
         // The keys of the body are authorized before any 400 of the body; a body that cannot be read names no key.
         await request.CheckAccessToAnnotationsAsync(_access, organization, project, model?.Keys ?? [], AccountRole.Reader, MachineScope.AnnotationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (invalidBody is not null)
         {
@@ -142,6 +145,7 @@ public partial class AnnotationsHttp
 
         // The keys of the body are authorized before any 400 of the body; a body that cannot be read names no key.
         var restriction = await request.CheckAccessToAnnotationsAsync(_access, organization, project, model?.Keys ?? [], AccountRole.Contributor, MachineScope.AnnotationWrite, MachineScope.AnnotationManage);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (invalidBody is not null)
         {
@@ -194,6 +198,7 @@ public partial class AnnotationsHttp
         // machines have no role, so a permanent delete is for users only
         request.EnsureUser("A permanent delete needs a user with the Administrator role.");
         await request.CheckUserAccessToProjectAsync(_access, organization, project, AccountRole.Administrator);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationKey.TryParse(key, out var annotationKey))
         {
@@ -227,6 +232,7 @@ public partial class AnnotationsHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Reader, MachineScope.AnnotationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!AnnotationKey.TryParse(key, out var annotationKey))
         {

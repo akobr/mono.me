@@ -3,8 +3,6 @@ using System.Security.Claims;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Api.Security;
 
-using Microsoft.Extensions.DependencyInjection;
-
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
 
 // Requests as the authentication middlewares leave them. A user token acts for a user (User.Impersonation) and carries
@@ -139,6 +137,6 @@ internal static class TestRequests
     private static (TestFunctionContext Context, TestHttpRequestData Request) Create(IServiceProvider? services, string method, string? body)
     {
         var headers = body is null ? null : FunctionTestDoubles.JsonContentType();
-        return FunctionTestDoubles.CreateRequest(services ?? new ServiceCollection().BuildServiceProvider(), headers, method, body);
+        return FunctionTestDoubles.CreateRequest(services ?? FunctionTestDoubles.RequestServices, headers, method, body);
     }
 }

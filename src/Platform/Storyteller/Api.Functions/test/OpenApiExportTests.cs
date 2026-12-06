@@ -46,6 +46,12 @@ public class OpenApiExportTests
         Definitions.RouteIds.Access.SetMemberRole,
         Definitions.RouteIds.Access.RemoveMember,
         Definitions.RouteIds.Access.GetAccessAudit,
+        Definitions.RouteIds.Access.GetAccessPointDeletionPreview,
+        Definitions.RouteIds.Access.DeleteAccessPoint,
+        Definitions.RouteIds.Access.GetAccessPointDeletion,
+        Definitions.RouteIds.Access.GetDeletions,
+        Definitions.RouteIds.Access.RestoreAccessPoint,
+        Definitions.RouteIds.Access.PurgeAccessPoint,
         Definitions.RouteIds.Access.GetInvitations,
         Definitions.RouteIds.Access.CreateInvitation,
         Definitions.RouteIds.Access.ResendInvitation,
@@ -73,6 +79,11 @@ public class OpenApiExportTests
         Definitions.RouteIds.Annotations.PurgeAnnotation,
         Definitions.RouteIds.Views.CreateView,
         Definitions.RouteIds.Views.UpdateView,
+        Definitions.RouteIds.Views.GetViewDeletionPreview,
+        Definitions.RouteIds.Views.DeleteView,
+        Definitions.RouteIds.Views.GetViewDeletion,
+        Definitions.RouteIds.Views.RestoreView,
+        Definitions.RouteIds.Views.PurgeView,
         Definitions.RouteIds.KeyValues.PurgeKeyValues,
         Definitions.RouteIds.KeyValues.SetKeyValuePolicy,
         Definitions.RouteIds.KeyValues.GetByokSetup,
@@ -764,6 +775,10 @@ public class OpenApiExportTests
             description.EndsWith($" {Definitions.Descriptions.ForbiddenActorReadOnly}", StringComparison.Ordinal).ShouldBe(refused, $"{method} {id}");
             description.Split(ErrorCodes.ActorReadOnly).Length.ShouldBe(refused ? 2 : 1, $"{method} {id}");
 
+            // The operations no actor may call name ActorRestricted instead, once (spec 424-390, decision 10).
+            description.EndsWith($" {Definitions.Descriptions.ForbiddenActorRefused}", StringComparison.Ordinal).ShouldBe(ActorRefusedOperations.All.Contains(id), $"{method} {id}");
+            description.Split(Definitions.Descriptions.ForbiddenActorRefused).Length.ShouldBe(ActorRefusedOperations.All.Contains(id) ? 2 : 1, $"{method} {id}");
+
             if (refused)
             {
                 named.Add(id);
@@ -777,6 +792,88 @@ public class OpenApiExportTests
         named.ShouldNotContain(Definitions.RouteIds.Annotations.FindDeletedAnnotations);
         named.ShouldNotContain(Definitions.RouteIds.KeyValues.ExportKeyValues);
         ReadOnlyOperations.All.ShouldBeSubsetOf(operations.Where(operation => operation.Method == "post").Select(operation => operation.Id));
+    }
+
+    // The lifecycle of an organization, a project and a view (424-390): the routes, under the Access tag and the Annotations
+    // tag of the other view routes, for users only; the changes need the typed name (a required confirm), a recent sign-in
+    // (their 401 with the challenge) and no actor (ActorRestricted in their 403), and answer 202 with the deletion (200
+    // with the target for a restore); every refusal that can occur has an ErrorResponse.
+    [Fact]
+    public async Task Document_DeletionOperations_ArePublished()
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+        var expected = new (string Id, string Method, string Path, string Tag, string Success, string Schema, string[] Errors)[]
+        {
+            (Definitions.RouteIds.Access.GetAccessPointDeletionPreview, "get", "/v1/access/points/{key}/deletion-preview", Definitions.Tags.Access, "200", "DeletionPreview", ["403", "404"]),
+            (Definitions.RouteIds.Access.DeleteAccessPoint, "delete", "/v1/access/points/{key}", Definitions.Tags.Access, "202", "AccessPointDeletion", ["400", "401", "403", "404", "409"]),
+            (Definitions.RouteIds.Access.GetAccessPointDeletion, "get", "/v1/access/points/{key}/deletion", Definitions.Tags.Access, "200", "AccessPointDeletion", ["403", "404"]),
+            (Definitions.RouteIds.Access.GetDeletions, "get", "/v1/access/deletions", Definitions.Tags.Access, "200", "DeletionList", ["403", "404"]),
+            (Definitions.RouteIds.Access.RestoreAccessPoint, "post", "/v1/access/points/{key}/restore", Definitions.Tags.Access, "200", "AccessPoint", ["400", "401", "403", "404", "409"]),
+            (Definitions.RouteIds.Access.PurgeAccessPoint, "post", "/v1/access/points/{key}/purge", Definitions.Tags.Access, "202", "AccessPointDeletion", ["400", "401", "403", "404", "409"]),
+            (Definitions.RouteIds.Views.GetViewDeletionPreview, "get", "/v1/{organization}/{project}/views/{view}/deletion-preview", Definitions.Tags.Annotations, "200", "DeletionPreview", ["403", "404", "409"]),
+            (Definitions.RouteIds.Views.DeleteView, "delete", "/v1/{organization}/{project}/views/{view}", Definitions.Tags.Annotations, "202", "ViewDeletion", ["400", "401", "403", "404", "409"]),
+            (Definitions.RouteIds.Views.GetViewDeletion, "get", "/v1/{organization}/{project}/views/{view}/deletion", Definitions.Tags.Annotations, "200", "ViewDeletion", ["403", "404"]),
+            (Definitions.RouteIds.Views.RestoreView, "post", "/v1/{organization}/{project}/views/{view}/restore", Definitions.Tags.Annotations, "200", "View", ["400", "401", "403", "404", "409"]),
+            (Definitions.RouteIds.Views.PurgeView, "post", "/v1/{organization}/{project}/views/{view}/purge", Definitions.Tags.Annotations, "202", "ViewDeletion", ["400", "401", "403", "404", "409"]),
+        };
+
+        foreach (var (id, method, path, tag, success, schema, errors) in expected)
+        {
+            var (actualPath, actualMethod, operation) = PathOperation(document, id);
+            actualPath.ShouldBe(path, id);
+            actualMethod.ShouldBe(method, id);
+            operation.GetProperty("tags").EnumerateArray().Select(item => item.GetString()).ShouldBe([tag], id);
+            Reference(operation, success).ShouldBe($"#/components/schemas/{schema}", id);
+            UserOnlyOperations.ShouldContain(id);
+
+            foreach (var status in errors)
+            {
+                Reference(operation, status).ShouldBe("#/components/schemas/ErrorResponse", $"{id} {status}");
+            }
+
+            var isChange = ActorRefusedOperations.All.Contains(id);
+            OperationAccess.StepUp.Contains(id).ShouldBe(isChange, id);
+            var confirm = operation.TryGetProperty("parameters", out var parameters)
+                ? parameters.EnumerateArray().Where(parameter => parameter.GetProperty("name").GetString() == Definitions.Parameters.Confirm).ToList()
+                : new List<JsonElement>();
+
+            if (isChange)
+            {
+                var parameter = confirm.ShouldHaveSingleItem(id);
+                parameter.GetProperty("in").GetString().ShouldBe("query", id);
+                parameter.GetProperty("required").GetBoolean().ShouldBeTrue(id);
+                operation.GetProperty("responses").GetProperty("403").GetProperty("description").GetString()
+                    .ShouldEndWith($" {Definitions.Descriptions.ForbiddenActorRefused}", Case.Sensitive, id);
+                operation.GetProperty("responses").GetProperty("400").GetProperty("description").GetString()!.ShouldContain(ErrorCodes.ConfirmationRequired);
+            }
+            else
+            {
+                confirm.ShouldBeEmpty(id);
+                operation.GetProperty("responses").GetProperty("401").TryGetProperty("content", out _).ShouldBeFalse(id);
+            }
+        }
+
+        // The list of views takes the deleted views too, for users with the Administrator role.
+        var views = Operation(document, Definitions.RouteIds.Views.GetViews).GetProperty("parameters").EnumerateArray()
+            .Select(parameter => parameter.GetProperty("name").GetString())
+            .ToList();
+        views.ShouldContain(Definitions.Parameters.IncludeDeleted);
+
+        // A deleted view is neither registered again nor changed: the view service answers 409 ViewDeleted.
+        foreach (var id in new[] { Definitions.RouteIds.Views.CreateView, Definitions.RouteIds.Views.UpdateView })
+        {
+            var operation = Operation(document, id);
+            Reference(operation, "409").ShouldBe("#/components/schemas/ErrorResponse", id);
+            operation.GetProperty("responses").GetProperty("409").GetProperty("description").GetString()!.ShouldContain(ErrorCodes.ViewDeleted, customMessage: id);
+        }
+
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        PropertyNames(schemas, "View").ShouldContain("Deletion");
+        PropertyNames(schemas, "AccessPoint").ShouldContain("Deletion");
+        PropertyNames(schemas, "DeletionList").ShouldBe(["Items"]);
+        PropertyNames(schemas, "AccessPointDeletion").ShouldContain("CanRestore");
+        PropertyNames(schemas, "ViewDeletion").ShouldContain("WasRegistered");
     }
 
     // The description of a project (424-78): its update and the caller's projects, under the Access tag, for users, with
@@ -1050,13 +1147,21 @@ public class OpenApiExportTests
     // The 403 description of an operation, by its method as the document names it ("get", "post") and its operation id.
     internal static string ForbiddenOf(string description, string method, string operationId)
     {
+        if (ActorRefusedOperations.All.Contains(operationId))
+        {
+            return $"{description} {Definitions.Descriptions.ForbiddenActorRefused}";
+        }
+
         return IsRefusedUnderReadOnly(method, operationId) ? WithReadOnlyRefusal(description) : description;
     }
 
-    // As ActorRestrictionMiddleware decides: every method but GET, HEAD and OPTIONS, unless the operation only reads.
+    // As ActorRestrictionMiddleware decides: every method but GET, HEAD and OPTIONS with ActorReadOnly, unless the operation
+    // only reads, or no actor may call it (ActorRestricted).
     internal static bool IsRefusedUnderReadOnly(string method, string operationId)
     {
-        return method is not ("get" or "head" or "options") && !ReadOnlyOperations.All.Contains(operationId);
+        return method is not ("get" or "head" or "options")
+            && !ReadOnlyOperations.All.Contains(operationId)
+            && !ActorRefusedOperations.All.Contains(operationId);
     }
 
     private static List<string> PropertyNames(JsonElement schemas, string schema)

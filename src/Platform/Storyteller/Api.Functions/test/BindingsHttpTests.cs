@@ -80,7 +80,7 @@ public class BindingsHttpTests
 
     private static TestHttpRequestData ReaderRequest()
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var (context, request) = FunctionTestDoubles.CreateRequest(services);
         context.Items[FunctionContextItemKeys.CachedClaims] = new List<Claim> { new("sub", "user-1"), new("scp", Scopes.User.Impersonation) };
         return request;

@@ -42,6 +42,7 @@ public partial class ConfigurationHttp
         // the whole project, as the templates: the ancestors' documents and the templates are shown in full, also the
         // values the annotation overrides, so a machine restricted to an annotation is refused even for its own one
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryParseAnnotationKey(key, out var annotationKey, out var badRequestResult))
         {
