@@ -39,9 +39,13 @@ az extension add --name load --upgrade --only-show-errors --output none
 az provider register --namespace Microsoft.LoadTestService --wait --output none
 
 # The locations come as display names ("Sweden Central"); compare them as ARM names.
-$offered = @(az provider show --namespace Microsoft.LoadTestService `
-        --query "resourceTypes[?resourceType=='loadTests'].locations[]" -o json | ConvertFrom-Json |
+# The provider names the type 'loadtests' (JMESPath compares case-sensitively), so match it in PowerShell, ignoring case.
+$offered = @((az provider show --namespace Microsoft.LoadTestService --query resourceTypes -o json | ConvertFrom-Json) |
+    Where-Object { $_.resourceType -eq 'loadTests' } | ForEach-Object { $_.locations } |
     ForEach-Object { ($_ -replace '\s', '').ToLowerInvariant() })
+if ($offered.Count -eq 0) {
+    throw 'The provider Microsoft.LoadTestService lists no locations for loadtests; check az provider show --namespace Microsoft.LoadTestService.'
+}
 if ($offered -notcontains $Location.ToLowerInvariant()) {
     throw "Azure Load Testing is not offered in $Location. Offered: $($offered -join ', '). Run again with -Location northeurope (and note it in the results)."
 }
