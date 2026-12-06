@@ -217,7 +217,7 @@ BeforeAll {
     }
 
     function Invoke-Check {
-        param([hashtable] $Overrides = @{})
+        param([hashtable] $Overrides = @{}, [string[]] $Remove = @())
 
         $parameters = @{
             BaseUrl               = "$($script:Fake.Url)api"
@@ -234,10 +234,20 @@ BeforeAll {
             $parameters[$key] = $Overrides[$key]
         }
 
+        foreach ($key in $Remove) {
+            $parameters.Remove($key)
+        }
+
         Test-ApiDeployment @parameters
     }
 
-    # A GitHub artifact of the package and its run, as the REST API lists them.
+    # A time from now as GitHub writes it (UTC, to the second).
+    function Get-GitHubTime([timespan] $FromNow) {
+        [datetimeoffset]::UtcNow.Add($FromNow).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [cultureinfo]::InvariantCulture)
+    }
+
+    # A GitHub artifact of the package and its run, as the REST API lists them. It expires in 20 days unless -ExpiresAt;
+    # the run's head commit is the package's commit unless -HeadSha (a run by hand builds its ref from a later head).
     function ConvertTo-Artifact {
         param(
             [long] $Id,
@@ -246,7 +256,9 @@ BeforeAll {
             [string] $CreatedAt = '2026-12-01T10:00:00Z',
             [bool] $Expired = $false,
             [string] $Branch = 'main',
-            [long] $HeadRepositoryId = 1001
+            [long] $HeadRepositoryId = 1001,
+            [AllowNull()] [object] $ExpiresAt = (Get-GitHubTime ([timespan]::FromDays(20))),
+            [string] $HeadSha = $Commit
         )
 
         @{
@@ -254,9 +266,23 @@ BeforeAll {
             name         = "storyteller-api-functions-package-$Commit"
             expired      = $Expired
             created_at   = $CreatedAt
-            expires_at   = '2026-12-31T10:00:00Z'
-            workflow_run = @{ id = $RunId; head_branch = $Branch; head_sha = $Commit; repository_id = 1001; head_repository_id = $HeadRepositoryId }
+            expires_at   = $ExpiresAt
+            workflow_run = @{ id = $RunId; head_branch = $Branch; head_sha = $HeadSha; repository_id = 1001; head_repository_id = $HeadRepositoryId }
         }
+    }
+
+    # GET compare/{base}...main of a run's head commit: the status (ahead: main is ahead of it) or another HTTP status.
+    function Add-GitHubCompare {
+        param([string] $HeadSha = $script:Commit, [string] $Status = 'ahead', [int] $HttpStatus = 200)
+
+        $answer = if ($HttpStatus -eq 200) {
+            @{ Json = @{ status = $Status; ahead_by = 3; behind_by = 0; total_commits = 3; commits = @() } }
+        }
+        else {
+            @{ Status = $HttpStatus; Json = @{ message = 'Not Found' } }
+        }
+
+        Add-FakeRoute "/repos/$($script:Repository)/compare/$HeadSha...main" @($answer)
     }
 
     function Add-GitHubArtifact([string] $Commit, [object[]] $Artifacts) {
@@ -392,6 +418,108 @@ Describe 'Test-ApiDeployment' {
         $result.Checks[2].Detail | Should -BeLike 'Not run*availability*'
     }
 
+    It 'fails on a <Status> of the configuration, a status without a name, without throwing' -TestCases @(
+        @{ Status = 520; Expected = '*did not answer 200 within 1 s*the last answer: 520.'; Retried = $true }
+        @{ Status = 499; Expected = 'v1/auth/configuration answered 499.'; Retried = $false }
+    ) {
+        Add-HealthyApi
+        Add-FakeRoute '/api/v1/auth/configuration' @(@{ Status = $Status })
+
+        $result = Invoke-Check -Overrides @{ TimeoutSeconds = 1 }
+
+        $result.Passed | Should -BeFalse
+        $result.Checks[0].Name | Should -Be 'Availability'
+        $result.Checks[0].Passed | Should -BeFalse
+        $result.Checks[0].Detail | Should -BeLike $Expected
+        $result.Checks[0].Detail | Should -Match "\b$Status\b"
+        $requests = @(Get-FakeRequest '/api/v1/auth/configuration').Count
+        if ($Retried) {
+            $requests | Should -BeGreaterThan 1
+        }
+        else {
+            $requests | Should -Be 1
+        }
+    }
+
+    It 'names the ErrorCode of a status without a name' {
+        Add-HealthyApi
+        Add-FakeRoute $script:SmokePath @(@{ Status = 499; Json = @{ Message = 'Closed.'; ErrorCode = 'ClientClosedRequest' } })
+
+        $result = Invoke-Check
+
+        $result.Checks[2].Passed | Should -BeFalse
+        $result.Checks[2].Detail | Should -BeLike '*answered 499 (ErrorCode ClientClosedRequest).'
+    }
+
+    It 'skips the build check with -SkipBuildCheck: a build without v1/health/build passes on availability and smoke read' {
+        Add-HealthyApi
+        Add-FakeRoute '/api/v1/health/build' @(@{ Status = 404 })
+
+        $result = Invoke-Check -Overrides @{ SkipBuildCheck = $true } -Remove 'ExpectedCommit'
+
+        $result.Passed | Should -BeTrue
+        $result.ExpectedCommit | Should -BeNullOrEmpty
+        $result.RunningCommit | Should -BeNullOrEmpty
+        $result.BuiltAt | Should -BeNullOrEmpty
+        $result.Release | Should -BeNullOrEmpty
+        @($result.Checks.Name) | Should -Be @('Availability', 'Build', 'Smoke read')
+        $result.Checks[0].Passed | Should -BeTrue
+        $result.Checks[1].Passed | Should -BeNullOrEmpty
+        $result.Checks[1].Detail | Should -BeExactly 'Skipped (-SkipBuildCheck): the commit of the running build is not checked.'
+        $result.Checks[2].Passed | Should -BeTrue
+        @(Get-FakeRequest '/api/v1/health/build').Count | Should -Be 0
+        @(Get-FakeRequest $script:SmokePath).Count | Should -Be 1
+
+        # without the switch the same build fails, as before
+        $without = Invoke-Check
+        $without.Passed | Should -BeFalse
+        $without.Checks[1].Passed | Should -BeFalse
+        $without.Checks[1].Detail | Should -BeLike '*404*predates*'
+        $without.Checks[2].Passed | Should -BeNullOrEmpty
+    }
+
+    It 'keeps a given -ExpectedCommit with -SkipBuildCheck without asking for the build' {
+        Add-HealthyApi -Commit $script:Other
+
+        $result = Invoke-Check -Overrides @{ SkipBuildCheck = $true; ExpectedCommit = $script:Commit.ToUpperInvariant() }
+
+        $result.Passed | Should -BeTrue
+        $result.ExpectedCommit | Should -BeExactly $script:Commit
+        $result.RunningCommit | Should -BeNullOrEmpty
+        @(Get-FakeRequest '/api/v1/health/build').Count | Should -Be 0
+    }
+
+    It 'fails with -SkipBuildCheck when the <Case>' -TestCases @(
+        @{ Case = 'smoke read fails'; Route = '/api/v1/ops/deploy-check/default/configuration/rst.api/resolved'; Answer = @{ Status = 403; Json = @{ ErrorCode = 'AccessDenied' } }; Failed = 2; NotRun = $null }
+        @{ Case = 'availability fails'; Route = '/api/v1/auth/configuration'; Answer = @{ Json = @{ Provider = 'EntraId' } }; Failed = 0; NotRun = 2 }
+    ) {
+        Add-HealthyApi
+        Add-FakeRoute $Route @($Answer)
+
+        $result = Invoke-Check -Overrides @{ SkipBuildCheck = $true } -Remove 'ExpectedCommit'
+
+        $result.Passed | Should -BeFalse
+        $result.Checks[$Failed].Passed | Should -BeFalse
+        $result.Checks[1].Passed | Should -BeNullOrEmpty
+        $result.Checks[1].Detail | Should -BeLike 'Skipped (-SkipBuildCheck)*'
+        if ($null -ne $NotRun) {
+            $result.Checks[$NotRun].Passed | Should -BeNullOrEmpty
+            $result.Checks[$NotRun].Detail | Should -BeLike 'Not run*availability*'
+        }
+    }
+
+    It 'refuses a check without -ExpectedCommit and without -SkipBuildCheck, before any request' {
+        Add-HealthyApi
+
+        { Invoke-Check -Remove 'ExpectedCommit' } | Should -Throw '*No expected commit*-SkipBuildCheck*'
+        @(Get-FakeRequest).Count | Should -Be 0
+    }
+
+    It 'refuses an -ExpectedCommit that is not a full commit, also with -SkipBuildCheck' {
+        { Invoke-Check -Overrides @{ ExpectedCommit = 'abc123'; SkipBuildCheck = $true } } | Should -Throw '*ExpectedCommit*'
+        @(Get-FakeRequest).Count | Should -Be 0
+    }
+
     It 'fails on a timeout: the answer comes too late' {
         Add-HealthyApi
         Add-FakeRoute '/api/v1/auth/configuration' @(@{ Json = @{ Provider = 'AuthKit' }; DelayMs = 3000 })
@@ -519,6 +647,16 @@ Describe 'Get-ApiBuild' {
         @(Get-FakeRequest '/api/v1/health/build').Count | Should -Be 1
     }
 
+    It 'returns $null on a 520, a status without a name, without throwing' {
+        Add-FakeRoute '/api/v1/health/build' @(@{ Status = 520 })
+
+        $build = Get-ApiBuild -BaseUrl "$($script:Fake.Url)api" -Attempts 2 -RetryIntervalSeconds 0 -WarningVariable warnings -WarningAction SilentlyContinue
+
+        $build | Should -BeNullOrEmpty
+        @(Get-FakeRequest '/api/v1/health/build').Count | Should -Be 2
+        "$warnings" | Should -BeLike '*the last answer: 520.'
+    }
+
     It 'returns $null when no attempt is answered in time' {
         Add-FakeRoute '/api/v1/health/build' @(@{ Json = @{ Commit = $script:Commit }; DelayMs = 3000 })
 
@@ -550,8 +688,9 @@ Describe 'Find-ApiPackage' {
     }
 
     It 'finds the package of a push run of the workflow on main' {
-        Add-GitHubArtifact $script:Commit @(ConvertTo-Artifact -Id 11 -RunId 101)
+        Add-GitHubArtifact $script:Commit @(ConvertTo-Artifact -Id 11 -RunId 101 -ExpiresAt '2099-12-31T10:00:00Z')
         Add-GitHubRun -RunId 101
+        Add-GitHubCompare
 
         $package = Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url
 
@@ -559,12 +698,15 @@ Describe 'Find-ApiPackage' {
         $package.ArtifactId | Should -Be 11
         $package.RunId | Should -Be 101
         $package.CreatedAt | Should -BeExactly '2026-12-01T10:00:00Z'
-        $package.ExpiresAt | Should -BeExactly '2026-12-31T10:00:00Z'
+        $package.ExpiresAt | Should -BeExactly '2099-12-31T10:00:00Z'
 
         $list = @(Get-FakeRequest "/repos/$($script:Repository)/actions/artifacts")
         $list.Count | Should -Be 1
         $list[0].Url | Should -BeLike "*name=storyteller-api-functions-package-$($script:Commit)*"
         $list[0].Url | Should -BeLike '*per_page=100*'
+        $compare = @(Get-FakeRequest "/repos/$($script:Repository)/compare/$($script:Commit)...main")
+        $compare.Count | Should -Be 1
+        $compare[0].Url | Should -BeLike '*per_page=1'
         foreach ($request in Get-FakeRequest) {
             $request.Headers['Authorization'] | Should -BeExactly "Bearer $($script:Token)"
             $request.Headers['Accept'] | Should -BeExactly 'application/vnd.github+json'
@@ -572,7 +714,7 @@ Describe 'Find-ApiPackage' {
         }
     }
 
-    It 'takes the newest of several' {
+    It 'takes the newest of several, and compares their head commit with main once' {
         Add-GitHubArtifact $script:Commit @(
             ConvertTo-Artifact -Id 11 -RunId 101 -CreatedAt '2026-12-01T10:00:00Z'
             ConvertTo-Artifact -Id 13 -RunId 103 -CreatedAt '2026-12-03T10:00:00Z'
@@ -581,25 +723,119 @@ Describe 'Find-ApiPackage' {
         Add-GitHubRun -RunId 101
         Add-GitHubRun -RunId 102 -RunEvent 'workflow_dispatch'
         Add-GitHubRun -RunId 103 -Path '.github/workflows/Platform.Storyteller.Api.Functions.yml@refs/heads/main' -RunEvent 'workflow_dispatch'
+        Add-GitHubCompare
 
         $package = Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url
 
         $package.RunId | Should -Be 103
         $package.ArtifactId | Should -Be 13
+        @(Get-FakeRequest "/repos/$($script:Repository)/compare/$($script:Commit)...main").Count | Should -Be 1
+    }
+
+    It 'finds the package of a run by hand whose head is main, <Status> to it' -TestCases @(
+        @{ Status = 'ahead' }
+        @{ Status = 'identical' }
+    ) {
+        # a run by hand builds its ref (the package's commit) from the head of main at the time
+        Add-GitHubArtifact $script:Commit @(ConvertTo-Artifact -Id 11 -RunId 101 -HeadSha $script:Other)
+        Add-GitHubRun -RunId 101 -RunEvent 'workflow_dispatch'
+        Add-GitHubCompare -HeadSha $script:Other -Status $Status
+
+        $package = Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url
+
+        $package.RunId | Should -Be 101
+        @(Get-FakeRequest "/repos/$($script:Repository)/compare/$($script:Other)...main").Count | Should -Be 1
     }
 
     It 'finds nothing when the only package is <Case>' -TestCases @(
         @{ Case = 'expired'; Artifact = @{ Expired = $true }; Run = @{} }
+        @{ Case = 'past its expiry, not yet marked expired'; Artifact = @{ ExpiresAt = '2020-01-01T00:00:00Z' }; Run = @{} }
         @{ Case = 'of another branch'; Artifact = @{ Branch = 'feat/424-395' }; Run = @{} }
         @{ Case = 'of a fork'; Artifact = @{ HeadRepositoryId = 2002 }; Run = @{} }
         @{ Case = 'of another workflow'; Artifact = @{}; Run = @{ Path = '.github/workflows/Platform.Storyteller.Mcp.yml' } }
         @{ Case = 'of a pull request'; Artifact = @{}; Run = @{ RunEvent = 'pull_request' } }
+        @{ Case = 'of a run without a head commit'; Artifact = @{ HeadSha = 'main' }; Run = @{} }
     ) {
         Add-GitHubArtifact $script:Commit @(ConvertTo-Artifact -Id 11 -RunId 101 @Artifact)
         Add-GitHubRun -RunId 101 @Run
+        Add-GitHubCompare
 
         Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url |
             Should -BeNullOrEmpty
+    }
+
+    It 'finds nothing when the run is on a tag named main whose commit is not on main: compare answers <Case>' -TestCases @(
+        @{ Case = 'diverged'; Status = 'diverged'; HttpStatus = 200 }
+        @{ Case = 'behind'; Status = 'behind'; HttpStatus = 200 }
+        @{ Case = '404'; Status = ''; HttpStatus = 404 }
+    ) {
+        # a push of a tag named main: head_branch main, event push, the right workflow
+        Add-GitHubArtifact $script:Commit @(ConvertTo-Artifact -Id 11 -RunId 101)
+        Add-GitHubRun -RunId 101
+        Add-GitHubCompare -Status $Status -HttpStatus $HttpStatus
+
+        Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url |
+            Should -BeNullOrEmpty
+        @(Get-FakeRequest "/repos/$($script:Repository)/compare/$($script:Commit)...main").Count | Should -Be 1
+    }
+
+    It 'takes the package of main over a newer one of a tag named main' {
+        Add-GitHubArtifact $script:Commit @(
+            ConvertTo-Artifact -Id 11 -RunId 101 -CreatedAt '2026-12-01T10:00:00Z'
+            ConvertTo-Artifact -Id 12 -RunId 102 -CreatedAt '2026-12-02T10:00:00Z' -HeadSha $script:Other
+        )
+        Add-GitHubRun -RunId 101
+        Add-GitHubRun -RunId 102
+        Add-GitHubCompare
+        Add-GitHubCompare -HeadSha $script:Other -Status 'diverged'
+
+        $package = Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url
+
+        $package.RunId | Should -Be 101
+    }
+
+    It 'skips a package that expires within -MinimumLifetime, and finds it without' {
+        Add-GitHubArtifact $script:Commit @(ConvertTo-Artifact -Id 11 -RunId 101 -ExpiresAt (Get-GitHubTime ([timespan]::FromHours(1))))
+        Add-GitHubRun -RunId 101
+        Add-GitHubCompare
+
+        Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url `
+            -MinimumLifetime ([timespan]::FromDays(2)) | Should -BeNullOrEmpty
+        @(Get-FakeRequest "/repos/$($script:Repository)/actions/runs/101").Count | Should -Be 0
+
+        $package = Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url
+        $package.RunId | Should -Be 101
+    }
+
+    It 'finds a package that outlives -MinimumLifetime' {
+        Add-GitHubArtifact $script:Commit @(ConvertTo-Artifact -Id 11 -RunId 101 -ExpiresAt (Get-GitHubTime ([timespan]::FromDays(3))))
+        Add-GitHubRun -RunId 101
+        Add-GitHubCompare
+
+        $package = Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url `
+            -MinimumLifetime ([timespan]::FromDays(2))
+
+        $package.RunId | Should -Be 101
+    }
+
+    It 'skips a package whose expiry is <Case> only with a -MinimumLifetime' -TestCases @(
+        @{ Case = 'not a date'; ExpiresAt = 'soon' }
+        @{ Case = 'missing'; ExpiresAt = $null }
+    ) {
+        Add-GitHubArtifact $script:Commit @(ConvertTo-Artifact -Id 11 -RunId 101 -ExpiresAt $ExpiresAt)
+        Add-GitHubRun -RunId 101
+        Add-GitHubCompare
+
+        Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url `
+            -MinimumLifetime ([timespan]::FromDays(2)) | Should -BeNullOrEmpty
+        (Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url).RunId |
+            Should -Be 101
+    }
+
+    It 'refuses a negative -MinimumLifetime' {
+        { Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url `
+                -MinimumLifetime ([timespan]::FromHours(-1)) } | Should -Throw '*must not be negative*'
+        @(Get-FakeRequest).Count | Should -Be 0
     }
 
     It 'finds nothing when no artifact has the name' {
@@ -614,6 +850,15 @@ Describe 'Find-ApiPackage' {
 
         { Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url } |
             Should -Throw '*GitHub answered 401*actions: read*'
+    }
+
+    It 'throws when GitHub refuses the comparison with main' {
+        Add-GitHubArtifact $script:Commit @(ConvertTo-Artifact -Id 11 -RunId 101)
+        Add-GitHubRun -RunId 101
+        Add-FakeRoute "/repos/$($script:Repository)/compare/$($script:Commit)...main" @(@{ Status = 403; Json = @{ message = 'Resource not accessible by integration' } })
+
+        { Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url } |
+            Should -Throw '*GitHub answered 403 Forbidden*compare*contents: read*'
     }
 }
 
@@ -643,6 +888,7 @@ Describe 'Get-ApiRollbackPlan' {
     It 'redeploys the package of the previous commit' {
         Add-GitHubArtifact $script:Previous @(ConvertTo-Artifact -Id 21 -RunId 201 -Commit $script:Previous)
         Add-GitHubRun -RunId 201
+        Add-GitHubCompare -HeadSha $script:Previous
 
         $plan = Get-ApiRollbackPlan -PreviousCommit $script:Previous -Commit $script:Commit -Repository $script:Repository -Token $script:Token -ApiUrl $script:Fake.Url
 
@@ -831,5 +1077,126 @@ Describe 'Test-ApiDeployment.ps1' {
         { & $script:WrapperPath -BaseUrl "$($script:Fake.Url)api" -ExpectedCommit $script:Commit 6>$null } |
             Should -Throw '*No API key of the smoke machine*'
         @(Get-FakeRequest).Count | Should -Be 0
+    }
+
+    It 'writes a failed result and throws when the check can not run: <Case>' -TestCases @(
+        @{ Case = 'a smoke key that is not a full key'; Changes = @{ SmokeKey = 'not-a-full-key' }; ApiKey = 'sk_smoke_Q7x9Lm2Vn4Rt8Zp1'; Expected = '*not a full key*' }
+        @{ Case = 'an API key with whitespace'; Changes = @{}; ApiKey = 'sk_smoke Q7x9Lm2Vn4Rt8Zp1'; Expected = '*empty or has whitespace*' }
+        @{ Case = 'no smoke key'; Changes = @{ SmokeKey = '' }; ApiKey = 'sk_smoke_Q7x9Lm2Vn4Rt8Zp1'; Expected = '*No smoke key*' }
+        @{ Case = 'no expected commit'; Changes = @{ ExpectedCommit = $null }; ApiKey = 'sk_smoke_Q7x9Lm2Vn4Rt8Zp1'; Expected = '*No expected commit*-SkipBuildCheck*' }
+    ) {
+        Add-HealthyApi
+        $env:STORYTELLER_SMOKE_API_KEY = $ApiKey
+        if ($Case -eq 'no smoke key') {
+            $env:STORYTELLER_SMOKE_KEY = $null
+        }
+
+        # a $null change leaves the argument out
+        $wrapperArguments = @{
+            BaseUrl               = "$($script:Fake.Url)api"
+            ExpectedCommit        = $script:Commit
+            RetryIntervalSeconds  = 0.1
+            TimeoutSeconds        = 2
+            SmokeTimeoutSeconds   = 2
+            RequestTimeoutSeconds = 1
+            ResultPath            = $script:ResultFile
+        }
+        foreach ($key in $Changes.Keys) {
+            if ($null -eq $Changes[$key]) {
+                $wrapperArguments.Remove($key)
+            }
+            else {
+                $wrapperArguments[$key] = $Changes[$key]
+            }
+        }
+
+        $thrown = $null
+        try {
+            & $script:WrapperPath @wrapperArguments 6>$null
+        }
+        catch {
+            $thrown = $_
+        }
+
+        $thrown | Should -Not -BeNullOrEmpty
+        $thrown.Exception.Message | Should -BeLike $Expected
+        $thrown.Exception.Message | Should -Not -Match ([regex]::Escape($ApiKey))
+        @(Get-FakeRequest).Count | Should -Be 0
+
+        Test-Path -Path $script:ResultFile | Should -BeTrue
+        $text = Get-Content -Path $script:ResultFile -Raw
+        $text | Should -Not -Match ([regex]::Escape($ApiKey))
+        $text | Should -Not -Match ([regex]::Escape($script:ApiKeyText))
+        $written = $text | ConvertFrom-Json
+        $written.Passed | Should -BeFalse
+        if ($wrapperArguments.ContainsKey('ExpectedCommit')) {
+            $written.ExpectedCommit | Should -Be $script:Commit
+        }
+        else {
+            $written.ExpectedCommit | Should -BeNullOrEmpty
+        }
+
+        $written.RunningCommit | Should -BeNullOrEmpty
+        $written.BuiltAt | Should -BeNullOrEmpty
+        $written.Release | Should -BeNullOrEmpty
+        $written.StartedAt | Should -Not -BeNullOrEmpty
+        $written.FinishedAt | Should -Not -BeNullOrEmpty
+        @($written.Checks).Count | Should -Be 1
+        $written.Checks[0].Name | Should -BeExactly 'Check'
+        $written.Checks[0].Passed | Should -BeFalse
+        $written.Checks[0].Detail | Should -BeLike "The check could not run: $Expected"
+
+        # the summary reads it like any other result
+        $markdown = Format-ApiDeploymentSummary -Commit $script:Commit -Repository $script:Repository -CheckResult $written
+        $markdown | Should -Match ([regex]::Escape('| Check | **Failed** | The check could not run: '))
+    }
+
+    It 'masks the API key in the failed result and the error when a message holds it' {
+        # a smoke key that is not a full key and holds the API key: the module's message names the smoke key
+        Add-HealthyApi
+
+        $thrown = $null
+        try {
+            & $script:WrapperPath -BaseUrl "$($script:Fake.Url)api" -ExpectedCommit $script:Commit `
+                -SmokeKey "ops.$($script:ApiKeyText)" -ResultPath $script:ResultFile 6>$null
+        }
+        catch {
+            $thrown = $_
+        }
+
+        $thrown.Exception.Message | Should -BeLike "*'ops.``*``*``*' is not a full key*"
+        $thrown.Exception.Message | Should -Not -Match ([regex]::Escape($script:ApiKeyText))
+        $text = Get-Content -Path $script:ResultFile -Raw
+        $text | Should -Not -Match ([regex]::Escape($script:ApiKeyText))
+        ($text | ConvertFrom-Json).Checks[0].Detail | Should -BeLike "The check could not run: The smoke key 'ops.``*``*``*' is not a full key*"
+        @(Get-FakeRequest).Count | Should -Be 0
+    }
+
+    It 'passes with -SkipBuildCheck on a build without v1/health/build' {
+        Add-HealthyApi
+        Add-FakeRoute '/api/v1/health/build' @(@{ Status = 404 })
+
+        & $script:WrapperPath -BaseUrl "$($script:Fake.Url)api" -SkipBuildCheck -RetryIntervalSeconds 0.1 `
+            -TimeoutSeconds 2 -SmokeTimeoutSeconds 2 -RequestTimeoutSeconds 1 -ResultPath $script:ResultFile 6>$null
+
+        $written = Get-Content -Path $script:ResultFile -Raw | ConvertFrom-Json
+        $written.Passed | Should -BeTrue
+        $written.ExpectedCommit | Should -BeNullOrEmpty
+        $written.Checks[1].Name | Should -BeExactly 'Build'
+        $written.Checks[1].Passed | Should -BeNullOrEmpty
+        $written.Checks[1].Detail | Should -BeExactly 'Skipped (-SkipBuildCheck): the commit of the running build is not checked.'
+        @(Get-FakeRequest '/api/v1/health/build').Count | Should -Be 0
+        @(Get-FakeRequest $script:SmokePath).Count | Should -Be 1
+    }
+
+    It 'throws with -SkipBuildCheck when the smoke read fails, naming the base URL' {
+        Add-HealthyApi
+        Add-FakeRoute $script:SmokePath @(@{ Status = 401; Json = @{ ErrorCode = 'InvalidApiKey' } })
+
+        { & $script:WrapperPath -BaseUrl "$($script:Fake.Url)api" -SkipBuildCheck -RetryIntervalSeconds 0.1 `
+                -TimeoutSeconds 2 -SmokeTimeoutSeconds 2 -RequestTimeoutSeconds 1 -ResultPath $script:ResultFile 6>$null } |
+            Should -Throw "*The check of $($script:Fake.Url)api failed: Smoke read: *401 Unauthorized*"
+
+        (Get-Content -Path $script:ResultFile -Raw | ConvertFrom-Json).Passed | Should -BeFalse
     }
 }
