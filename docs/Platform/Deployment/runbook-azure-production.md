@@ -377,9 +377,11 @@ The workflow **Platform.Storyteller.Api.Functions** ([`.github/workflows/Platfor
 
 **The check** ([`Test-ApiDeployment.ps1`](../../../src/Platform/Deployment/scripts/Test-ApiDeployment.ps1)), in this order, for up to 5 minutes: `GET v1/auth/configuration` answers `200` with `"Provider":"AuthKit"`; `GET v1/health/build` reports the commit just deployed; and a read-only machine of the smoke project reads a configuration whose Standard secret resolves. A broken Key Vault identity, as in [424-244](https://linear.app/424fun/issue/424-244/load-test-the-production-api-with-azure-load-testing-during-the-credit), fails there.
 
+**In a new environment**, where no API, database or admin UI runs yet, the smoke project below can't exist before the first deployment: deploy the API the first time with the manual block at the end of this phase (checked with `curl.exe -s https://api.2s.42for.net/api/v1/auth/configuration` only), do 11.2 and 11.3, then set up the smoke check; from then on the workflow deploys. Production, which runs a build deployed by hand, only needs the smoke check before the workflow's first run.
+
 #### Before the first run: the smoke check
 
-The smoke read needs a project of its own: its key/value policy delivers secrets to API-key machines (production has no mTLS), and that policy applies to every machine of the project. As the Owner, signed in with `sform login` less than 10 minutes ago (the machine and the secret need a recent sign-in):
+The smoke read needs a project of its own: its key/value policy delivers secrets to API-key machines (production has no mTLS), and that policy applies to every machine of the project. As the Owner, with a sign-in of the last 10 minutes (the secret and the machine need a [recent sign-in](../../42for.net/cli/sform.md#sign-in); a refresh keeps the old time): sign out in the admin UI, run `sform account logout`, then `sform account`, approve the new code, and run the commands below within 10 minutes:
 
 1. Create the organization `ops` with the project `deploy-check` in the admin UI (any names you like; never a customer's).
 2. Its secret, configuration and machine:
@@ -408,17 +410,17 @@ The smoke read needs a project of its own: its key/value policy delivers secrets
 
 #### The first run
 
-**Actions → Platform.Storyteller.Api.Functions → Run workflow** on `main` (leave `ref` empty), then **approve** the `deploy` job. **Check** that the job is green, that its summary names the commit, and:
+The merge of 424-395 starts the first run itself (it changes the API and adds the workflow): its `deploy` job waits for your approval in `prod.42.Platform`. Set up the smoke check above first, then **approve** that job; with the environment incomplete, it stops before it deploys anything. Start the workflow by hand (**Actions → Platform.Storyteller.Api.Functions → Run workflow** on `main`, `ref` empty) only when that run was rejected or failed. **Check** that the job is green, that its summary names the commit, and:
 
 ```powershell
 curl.exe -s https://api.2s.42for.net/api/v1/health/build   # {"Commit":"<the commit>","BuiltAt":"…","Release":"42.Platform.Storyteller.Api.Functions@…"}
 ```
 
-The first run can't roll back: the build it replaces predates `v1/health/build`, so no previous commit is known (its summary says so).
+The first run can't roll back: the build it replaces predates `v1/health/build`, so no previous commit is known (its summary says so). If its check fails, put that build back by hand ([Rolling back the API](#rolling-back-the-api), a build from before 424-395).
 
 From then on, every merge to `main` that changes the API waits for your approval. Deployments queue one at a time, and a newer one that waits replaces an older waiting one: approve the newest. If `Deploy` fails with `AuthorizationFailed`, the deployment identity lacks Website Contributor on `prod-2s-api-fa` (phase 4's what-if); the CLI's slow start (about 50 s, while it tries to read the plan, where the identity has no role) is expected.
 
-**A rollback drill**, once: set `STORYTELLER_SMOKE_PROPERTY` to a property that doesn't exist (`gh variable set STORYTELLER_SMOKE_PROPERTY --repo akobr/mono.me --env prod.42.Platform --body missing`), merge a change of the API (or run the workflow with `ref` of a commit other than the one that runs), approve, and watch the check fail, the previous package go back and its check fail the same way; the summary shows both. Then `gh variable delete STORYTELLER_SMOKE_PROPERTY --repo akobr/mono.me --env prod.42.Platform` and run the workflow again.
+**A rollback drill**, once, after a second deployment by the workflow (so the build that runs reports its commit and has a package): set `STORYTELLER_SMOKE_PROPERTY` to a property that doesn't exist (`gh variable set STORYTELLER_SMOKE_PROPERTY --repo akobr/mono.me --env prod.42.Platform --body missing`), merge a change of the API (or run the workflow with `ref` of another commit of 424-395 or later), approve, and watch the check fail on the smoke read, the previous package go back, and its check fail the same way; the summary shows both. Then `gh variable delete STORYTELLER_SMOKE_PROPERTY --repo akobr/mono.me --env prod.42.Platform` and run the workflow again.
 
 #### By hand, when GitHub can't
 
@@ -567,9 +569,9 @@ Then tick the acceptance criteria of [424-231](https://linear.app/424fun/issue/4
 
 ## Rolling back the API
 
-**Automatically.** When the deployment or the check of phase 11.1 fails, the workflow deploys the package of the build that ran before (the commit that `v1/health/build` reported before the deployment), checks it the same way, and fails the run either way. The run's summary shows both checks and the decision. It can't put a build back when the build before reported no commit (it predates 424-395, or it didn't answer), when the build before is the same commit (a redeployment), or when that commit's package has expired (after 30 days): the summary then says what to do.
+**Automatically.** When the deployment or the check of phase 11.1 fails, the workflow deploys the package of the build that ran before (the commit that `v1/health/build` reported before the deployment), checks it the same way, and fails the run either way. The run's summary shows both checks and the decision. It can't put a build back when the build before reported no commit (it predates 424-395, or it didn't answer), when the build before is the same commit (a redeployment), when that commit's package has expired (after 30 days) or was never built by the workflow (a build deployed by hand), or when GitHub could not be asked for it: the summary then says what to do.
 
-**By hand**, to any earlier commit of `main`:
+**By hand**, to an earlier commit of `main` from 424-395 on (the check needs `v1/health/build`; the workflow refuses an older commit before it builds anything):
 
 ```powershell
 curl.exe -s https://api.2s.42for.net/api/v1/health/build                     # what runs now
@@ -585,7 +587,7 @@ A rollback changes the code only. Before you go back past a change, check what i
 - **The MCP server**: a build from before 424-302 ignores the client lists of the token exchange; turn the exchange off first (`mcpEnabled = false`, [runbook of the MCP server](runbook-mcp-server.md#10-rolling-back), "The API rolled back past 424-302").
 - **The stored data**: a build older than a change of the stored data (such as the shared `organizations` container of 424-230) can't read it.
 
-**When GitHub can't**: `git switch --detach <commit>`, the manual block of phase 11.1, its check with `-ExpectedCommit <commit>`, then `git switch main`.
+**A build from before 424-395**, or **when GitHub can't**: `git switch --detach <commit>`, the manual block of phase 11.1, then `git switch main` and the check from there (a commit before 424-395 has no `Test-ApiDeployment.ps1`), with `-ExpectedCommit <commit>`, or with `-SkipBuildCheck` instead for a build from before 424-395, which can't report its commit: the check then reads the configuration endpoint and the smoke configuration only. The workflow can't roll back to such a build later either (it reports no commit).
 
 ## The credit period (until 7 December 2026)
 

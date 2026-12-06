@@ -547,7 +547,7 @@ Deploy the admin UI (16.3) together with the API (16.1), or first, whenever the 
 
 ### 16.1 The API
 
-The workflow `Platform.Storyteller.Api.Functions.yml` does this on every merge to `main` that changes the API, after the approval of `prod.42.Platform`, and checks the result and rolls it back when the check fails ([runbook, phase 11.1](runbook-azure-production.md#111-the-api), [spec](specs/2026-12-06%20Deploy%20the%20Storyteller%20API%20from%20GitHub.md)). By hand, when GitHub can't:
+The workflow `Platform.Storyteller.Api.Functions.yml` does this on every merge to `main` that changes the API, after the approval of `prod.42.Platform`, and checks the result and rolls it back when the check fails ([runbook, phase 11.1](runbook-azure-production.md#111-the-api), [spec](specs/2026-12-06%20Deploy%20the%20Storyteller%20API%20from%20GitHub.md)). Its check needs, besides the variables of step 15, a smoke project with a Standard secret and a read-only machine: the variable `STORYTELLER_SMOKE_KEY` and the secret `STORYTELLER_SMOKE_API_KEY` (optionally `STORYTELLER_SMOKE_PROPERTY` and `SENTRY_ORGANIZATION`). They need a running API, database and admin UI, so the first deployment of a new environment is the one below, by hand; after 16.2 and 16.3 set up the smoke check (runbook, phase 11.1, "Before the first run"), and from then on the workflow deploys. By hand, also when GitHub can't:
 
 Always a Release build: a Debug build (`DEV_AUTH`) skips the checks of users and refuses to start here, so the Function App would serve nothing.
 
