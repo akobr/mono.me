@@ -1,0 +1,114 @@
+# Azure Load Testing: the step-highest profile of set F (25, 50, 100, 200, 400, 800, 1600 requests a second, 5 minutes
+# each; S2, S3, S4; 8 engines, 2 requests a second per user), for Cosmos DB without its free-tier brake (README.md, "Set F")
+# of the load test of the 2S Platform API (424-244, README.md).
+# Run it through scripts/Invoke-LoadTest.ps1, which stages this file with locustfile.py and keys.json and puts the
+# subscription into ${SUBSCRIPTION_ID}; az load test create can't take it as it is.
+version: v0.1
+testId: 2s-api-step-highest
+displayName: "2S API step-highest: S2, S3, S4, 25-1600 rps, 8 engines"
+description: "25 to 1600 requests a second, doubling every 5 minutes; S2, S3, S4"
+testType: Locust
+testPlan: locustfile.py
+engineInstances: 8
+configurationFiles:
+  - keys.json
+env:
+  - name: LOCUST_HOST
+    value: "https://api.2s.42for.net/api"
+  - name: SCENARIOS
+    value: "S2,S3,S4"
+  - name: RPS_PER_USER
+    value: "2"
+  - name: LOAD_PROFILE
+    value: "step"
+  - name: STEP_STAGES
+    value: "25,50,100,200,400,800,1600"
+  - name: STEP_SECONDS
+    value: "300"
+  - name: STEP_SPAWN_RATE
+    value: "20"
+  - name: ENGINE_INSTANCES
+    value: "8"
+  - name: LOCUST_USERS
+    value: "100"
+  - name: LOCUST_SPAWN_RATE
+    value: "20"
+  - name: LOCUST_RUN_TIME
+    value: "2100"
+  - name: THROTTLE_STOP_SECONDS
+    value: "60"
+# The machine keys, read from the vault at each run by the resource's system-assigned identity (Key Vault
+# Secrets User on these two secrets only); the script reads them as environment variables.
+secrets:
+  - name: LOADTEST_READER_KEY
+    value: https://prod-2s-42fornet-kv.vault.azure.net/secrets/loadtest-reader-key
+  - name: LOADTEST_WRITER_KEY
+    value: https://prod-2s-42fornet-kv.vault.azure.net/secrets/loadtest-writer-key
+referenceIdentities:
+  - kind: KeyVault
+    type: SystemAssigned
+  - kind: Metrics
+    type: SystemAssigned
+# Pass or fail against the plan's "good enough" (p95 under 500 ms for S2 and S3, under 1 s for S4, under 1 % errors);
+# they judge the run, only autoStop and the script's throttle guard end it early.
+failureCriteria:
+  - percentage(error) > 1
+  - S2_configuration_resolved: p95(response_time_ms) > 500
+  - S3_annotation_get: p95(response_time_ms) > 500
+  - S4_annotation_put: p95(response_time_ms) > 1000
+autoStop:
+  errorPercentage: 5
+  timeWindow: 60
+# The server side, in the same report: Flex instances and executions, Cosmos DB request units, Application Insights.
+appComponents:
+  - resourceId: /subscriptions/${SUBSCRIPTION_ID}/resourceGroups/prod-2s-eusec-rg/providers/Microsoft.Web/sites/prod-2s-api-fa
+    resourceName: prod-2s-api-fa
+    metrics:
+      - name: InstanceCount
+        namespace: microsoft.web/sites
+        aggregation: Average
+      - name: OnDemandFunctionExecutionCount
+        namespace: microsoft.web/sites
+        aggregation: Total
+      - name: OnDemandFunctionExecutionUnits
+        namespace: microsoft.web/sites
+        aggregation: Total
+      - name: AlwaysReadyFunctionExecutionCount
+        namespace: microsoft.web/sites
+        aggregation: Total
+      - name: AlwaysReadyFunctionExecutionUnits
+        namespace: microsoft.web/sites
+        aggregation: Total
+      - name: Http5xx
+        namespace: microsoft.web/sites
+        aggregation: Total
+  - resourceId: /subscriptions/${SUBSCRIPTION_ID}/resourceGroups/prod-2s-eusec-rg/providers/Microsoft.DocumentDB/databaseAccounts/prod-2s-42fornet-cdb
+    resourceName: prod-2s-42fornet-cdb
+    metrics:
+      - name: TotalRequestUnits
+        namespace: microsoft.documentdb/databaseaccounts
+        aggregation: Total
+      - name: NormalizedRUConsumption
+        namespace: microsoft.documentdb/databaseaccounts
+        aggregation: Maximum
+      - name: TotalRequests
+        namespace: microsoft.documentdb/databaseaccounts
+        aggregation: Count
+  - resourceId: /subscriptions/${SUBSCRIPTION_ID}/resourceGroups/prod-2s-eusec-rg/providers/microsoft.insights/components/prod-2s-api-appi
+    resourceName: prod-2s-api-appi
+    metrics:
+      - name: requests/duration
+        namespace: microsoft.insights/components
+        aggregation: Average
+      - name: requests/count
+        namespace: microsoft.insights/components
+        aggregation: Count
+      - name: requests/failed
+        namespace: microsoft.insights/components
+        aggregation: Count
+      - name: dependencies/duration
+        namespace: microsoft.insights/components
+        aggregation: Average
+      - name: dependencies/failed
+        namespace: microsoft.insights/components
+        aggregation: Count

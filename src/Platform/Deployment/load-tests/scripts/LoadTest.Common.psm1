@@ -30,6 +30,7 @@ $script:SizingSets = [ordered]@{
     # Not in the plan of 10 November: the database without its free-tier brake, to see how the API scales and what it
     # really consumes (README.md, "Set E"). Never above 10,000 RU/s: see $script:CosmosCeiling.
     E = [pscustomobject]@{ Name = 'E'; MemoryMB = 512; AlwaysReady = 1; MaximumInstances = 20; CosmosMaxThroughput = 10000; Purpose = 'unthrottled Cosmos DB: the step-high profile' }
+    F = [pscustomobject]@{ Name = 'F'; MemoryMB = 2048; AlwaysReady = 1; MaximumInstances = 40; CosmosMaxThroughput = 10000; Purpose = 'bigger and more instances, unthrottled Cosmos DB: the step-highest profile' }
 }
 
 # The database and its throughput rules. Autoscale can later go down to a tenth of the highest maximum ever set, so a
@@ -52,7 +53,7 @@ function Get-LoadTestSizingSet {
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)]
-        [ValidateSet('A', 'B', 'C', 'D', 'E')]
+        [ValidateSet('A', 'B', 'C', 'D', 'E', 'F')]
         [string] $Set
     )
 
