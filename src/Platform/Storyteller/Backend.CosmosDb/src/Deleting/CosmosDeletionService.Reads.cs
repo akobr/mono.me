@@ -78,10 +78,12 @@ public partial class CosmosDeletionService
             return null;
         }
 
+        // Who acted reads the deletion at any time, but its details (Projects, Progress, Report) only while they may still
+        // restore or purge the target, as everyone else.
         var mayManage = isSameTarget && MayManage(job, actorId, points.Organization?.Entity, points.Project?.Entity);
         return job.ToAccessPointDeletion(
             canRestore: mayManage && IsRestorable(job) && !IsAncestorDeleted(job, points.Organization?.Entity),
-            withDetails: mayManage || isActor);
+            withDetails: mayManage);
     }
 
     public async Task<IReadOnlyList<AccessPointDeletion>> GetDeletionsAsync(string accountId, CancellationToken cancellationToken = default)

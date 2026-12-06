@@ -7,9 +7,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
 
 // The reader of deletion stamps of a test: the organizations, projects and views it deletes, and every read, in order. As
-// the store, an organization's stamp makes its projects deleted too, and the stamp of the organization wins ("ancestor
-// first"). Ambient is a reader of one shared set of services (the tenant world) that answers with the deletions of the
-// test's own async flow (Current), and with nothing deleted outside of one.
+// the store, an organization's stamp makes its projects deleted too, the stamp of the organization wins ("ancestor
+// first"), and a dotted organization is a missing one. Ambient is a reader of one shared set of services (the tenant
+// world) that answers with the deletions of the test's own async flow (Current), and with nothing deleted outside of one.
 internal sealed class DeletedTargets : IDeletionStateReader
 {
     public static readonly DateTimeOffset DeletedAt = new(2026, 12, 6, 9, 30, 0, TimeSpan.Zero);
@@ -106,6 +106,17 @@ internal sealed class DeletedTargets : IDeletionStateReader
 
     private DeletionState StateOf(string organization, string? project)
     {
+        // As the store (CosmosDeletionStateReader): an organization's name never holds a dot, so a dotted one (from a
+        // route) is a missing organization with nothing deleted, never the points of another target.
+        if (organization.Contains('.', StringComparison.Ordinal))
+        {
+            return new DeletionState(null, null, new Dictionary<string, DeletionNotice>(StringComparer.Ordinal))
+            {
+                OrganizationExists = false,
+                ProjectExists = project is null,
+            };
+        }
+
         var projectKey = project is null ? null : $"{organization}.{project}";
         var views = projectKey is null
             ? new Dictionary<string, DeletionNotice>(StringComparer.Ordinal)

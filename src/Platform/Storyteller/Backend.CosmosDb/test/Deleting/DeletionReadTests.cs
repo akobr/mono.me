@@ -54,6 +54,59 @@ public class DeletionReadTests(Startup startup)
         byId!.DeletionId.Should().Be(deletion.DeletionId);
     }
 
+    // Who deleted a target reads its deletion at any time, but only the notice once they may no longer restore or purge
+    // it: an Owner of the organization who deleted a project and was then removed from the organization.
+    [Fact]
+    public async Task GetAccessPointDeletion_OfWhoDeletedButNoLongerManagesTheTarget_IsOnlyTheNotice()
+    {
+        var (deleterId, organization, _) = await CreateOrganizationAsync();
+        var ownerId = await CreateBareAccountAsync();
+        await GrantAsync(deleterId, ownerId, organization, AccountRole.Owner);
+        var projectKey = await CreateProjectAsync(organization, ownerId);
+        (await ReadPointAsync(projectKey)).AccessMap.Should().NotContainKey(deleterId, "the deleter manages the project through the organization only");
+        var service = CreateService();
+        var deletion = await service.DeleteAccessPointAsync(projectKey, AccessCaller.Account(deleterId), TestContext.Current.CancellationToken);
+        await Access.RemoveMemberAsync(organization, deleterId, AccessCaller.Account(ownerId));
+
+        var ofDeleter = await service.GetAccessPointDeletionAsync(projectKey, deletion.DeletionId, deleterId, TestContext.Current.CancellationToken);
+        var ofOwner = await service.GetAccessPointDeletionAsync(projectKey, deletion.DeletionId, ownerId, TestContext.Current.CancellationToken);
+
+        ofDeleter.Should().NotBeNull("who deleted the target reads its deletion at any time");
+        ofDeleter!.DeletionId.Should().Be(deletion.DeletionId);
+        ofDeleter.DeletedBy!.Id.Should().Be(deleterId);
+        ofDeleter.CanRestore.Should().BeFalse();
+        ofDeleter.Projects.Should().BeNull();
+        ofDeleter.Progress.Should().BeNull();
+        ofDeleter.Report.Should().BeNull();
+        ofOwner!.Progress.Should().NotBeNull("an Owner of the organization may restore it");
+        ofOwner.CanRestore.Should().BeTrue();
+    }
+
+    // The receipt of a restored organization lists its projects only to those who still manage it, not to who deleted it
+    // after the organization's other Owner removed them.
+    [Fact]
+    public async Task GetAccessPointDeletion_OfARestoredOrganization_GivesItsProjectsOnlyToItsOwners()
+    {
+        var (deleterId, organization, projectKey) = await CreateOrganizationAsync();
+        var ownerId = await CreateBareAccountAsync();
+        await GrantAsync(deleterId, ownerId, organization, AccountRole.Owner);
+        var service = CreateService();
+        var deletion = await service.DeleteAccessPointAsync(organization, AccessCaller.Account(deleterId), TestContext.Current.CancellationToken);
+        await service.RestoreAccessPointAsync(organization, AccessCaller.Account(ownerId), TestContext.Current.CancellationToken);
+        await Access.RemoveMemberAsync(organization, deleterId, AccessCaller.Account(ownerId));
+
+        var ofDeleter = await service.GetAccessPointDeletionAsync(organization, deletion.DeletionId, deleterId, TestContext.Current.CancellationToken);
+        var ofOwner = await service.GetAccessPointDeletionAsync(organization, deletion.DeletionId, ownerId, TestContext.Current.CancellationToken);
+
+        ofDeleter.Should().NotBeNull("who deleted the target reads its deletion at any time");
+        ofDeleter!.Status.Should().Be(DeletionStatus.Restored);
+        ofDeleter.Projects.Should().BeNull();
+        ofDeleter.Progress.Should().BeNull();
+        ofDeleter.Report.Should().BeNull();
+        ofDeleter.CanRestore.Should().BeFalse();
+        ofOwner!.Projects.Should().Equal(projectKey);
+    }
+
     [Fact]
     public async Task Receipts_AreNotReadByTheOwnersOfARecreatedName_ButByWhoDeleted()
     {

@@ -25,21 +25,38 @@ public class DeletedTargetAccessCheckTests
     private const string Project = "web";
     private const string View = "beta";
 
-    public static TheoryData<string> ProjectChecks => new(ProjectCheckCalls.Keys);
+    // A legacy dotted project of the organization, and the route that names its key through a dotted organization: neither
+    // is a name (424-241).
+    private const string DottedProject = "web.x";
+    private const string DottedOrganization = "acme.web";
+    private const string ProjectOfDottedOrganization = "x";
+
+    public static TheoryData<string> ProjectChecks => new(RouteCheckCalls.Keys);
+
+    // The checks that take the organization and the project of a route; the other one takes an access point key.
+    public static TheoryData<string> NamedProjectChecks => new(RouteCheckCalls.Keys.Where(check => check != "user key"));
 
     // Debug builds (DEV_AUTH) skip the role check of users, never the gate.
     private static bool DevAuth => HttpRequestDataExtensions.IsDevelopmentAuthentication;
 
-    private static IReadOnlyDictionary<string, Func<TestHttpRequestData, IAccessService, Task>> ProjectCheckCalls { get; } =
-        new Dictionary<string, Func<TestHttpRequestData, IAccessService, Task>>(StringComparer.Ordinal)
+    // Every check of a project, for the organization and project of a route.
+    private static IReadOnlyDictionary<string, Func<TestHttpRequestData, IAccessService, string, string, Task>> RouteCheckCalls { get; } =
+        new Dictionary<string, Func<TestHttpRequestData, IAccessService, string, string, Task>>(StringComparer.Ordinal)
         {
-            ["project"] = (request, access) => request.CheckAccessToProjectAsync(access, Organization, Project, AccountRole.Reader, MachineScope.AnnotationRead),
-            ["project metadata"] = (request, access) => request.CheckAccessToProjectMetadataAsync(access, Organization, Project, AccountRole.Reader, MachineScope.AnnotationRead),
-            ["annotation"] = (request, access) => request.CheckAccessToAnnotationAsync(access, Organization, Project, "sbt.a", AccountRole.Reader, MachineScope.AnnotationRead),
-            ["annotations"] = (request, access) => request.CheckAccessToAnnotationsAsync(access, Organization, Project, ["sbt.a"], AccountRole.Reader, MachineScope.AnnotationRead),
-            ["user project"] = (request, access) => request.CheckUserAccessToProjectAsync(access, Organization, Project, AccountRole.Reader),
-            ["user key"] = (request, access) => request.CheckUserAccessToAsync(access, $"{Organization}.{Project}", AccountRole.Reader),
+            ["project"] = (request, access, organization, project) => request.CheckAccessToProjectAsync(access, organization, project, AccountRole.Reader, MachineScope.AnnotationRead),
+            ["project metadata"] = (request, access, organization, project) => request.CheckAccessToProjectMetadataAsync(access, organization, project, AccountRole.Reader, MachineScope.AnnotationRead),
+            ["annotation"] = (request, access, organization, project) => request.CheckAccessToAnnotationAsync(access, organization, project, "sbt.a", AccountRole.Reader, MachineScope.AnnotationRead),
+            ["annotations"] = (request, access, organization, project) => request.CheckAccessToAnnotationsAsync(access, organization, project, ["sbt.a"], AccountRole.Reader, MachineScope.AnnotationRead),
+            ["user project"] = (request, access, organization, project) => request.CheckUserAccessToProjectAsync(access, organization, project, AccountRole.Reader),
+            ["user key"] = (request, access, organization, project) => request.CheckUserAccessToAsync(access, $"{organization}.{project}", AccountRole.Reader),
         };
+
+    // Every check of a project, for the project web of acme.
+    private static IReadOnlyDictionary<string, Func<TestHttpRequestData, IAccessService, Task>> ProjectCheckCalls { get; } =
+        RouteCheckCalls.ToDictionary(
+            pair => pair.Key,
+            pair => (Func<TestHttpRequestData, IAccessService, Task>)((request, access) => pair.Value(request, access, Organization, Project)),
+            StringComparer.Ordinal);
 
     // Every check of a project, of a deleted organization and of a deleted project: 404 with the deletion, read fresh once.
     [Theory]
@@ -100,6 +117,39 @@ public class DeletedTargetAccessCheckTests
 
         refusal.Notice.Project.ShouldBe("web.legacy");
         deletions.Reads.ShouldBe([new DeletionRead(Organization, "web.legacy", false)]);
+    }
+
+    // A dotted organization or project of a route is no name (400 InvalidName, 424-241), whoever asks: the gate never reads
+    // the stamps of a missing organization acme.web, nor those of the legacy project its key would name.
+    [Theory]
+    [MemberData(nameof(NamedProjectChecks))]
+    public async Task CheckOfADottedOrganizationOrProject_IsRefusedByNameBeforeTheStampsAreRead(string check)
+    {
+        var deletions = new DeletedTargets().Project(Organization, DottedProject);
+
+        foreach (var (organization, project) in new[] { (Organization, DottedProject), (DottedOrganization, ProjectOfDottedOrganization) })
+        {
+            foreach (var request in new[] { TestRequests.User(services: deletions.Services()), TestRequests.Machine(services: deletions.Services(), organization: organization, project: project) })
+            {
+                var refusal = await Should.ThrowAsync<InvalidInputException>(() => RouteCheckCalls[check](request, new RoleAccess(AccountRole.Owner), organization, project));
+
+                refusal.ErrorCode.ShouldBe(ErrorCodes.InvalidName, check);
+            }
+        }
+
+        deletions.Reads.ShouldBeEmpty(check);
+    }
+
+    [Fact]
+    public async Task UserCheckOfADottedOrganizationName_IsRefusedByNameBeforeTheStampsAreRead()
+    {
+        var deletions = new DeletedTargets().Project(Organization, Project);
+
+        var refusal = await Should.ThrowAsync<InvalidInputException>(
+            () => TestRequests.User(services: deletions.Services()).CheckUserAccessToOrganizationAsync(new RoleAccess(AccountRole.Owner), $"{Organization}.{Project}", AccountRole.Reader));
+
+        refusal.ErrorCode.ShouldBe(ErrorCodes.InvalidName);
+        deletions.Reads.ShouldBeEmpty();
     }
 
     // The role first (D5): a member without the role is refused as before, and the stamps are not read. Debug builds skip

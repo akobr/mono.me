@@ -10,7 +10,7 @@ internal class TenantAccess : DispatchProxy
 {
     private static readonly Dictionary<string, Account> Accounts = new(StringComparer.Ordinal)
     {
-        [TenantWorld.UserA] = Member(TenantWorld.UserA, TenantWorld.OrganizationA),
+        [TenantWorld.UserA] = Member(TenantWorld.UserA, TenantWorld.OrganizationA, TenantWorld.LegacyProject),
         [TenantWorld.UserB] = Member(TenantWorld.UserB, TenantWorld.OrganizationB),
     };
 
@@ -47,19 +47,27 @@ internal class TenantAccess : DispatchProxy
         }
     }
 
-    // The owner of the organization and of its project app: two access points, as the store keeps them.
-    private static Account Member(string id, string organization)
+    // The owner of the organization and of its project app, and of the other projects given (a legacy dotted one): one
+    // access point each, as the store keeps them.
+    private static Account Member(string id, string organization, params string[] otherProjects)
     {
+        var accessMap = new Dictionary<string, AccountRole>(StringComparer.Ordinal)
+        {
+            [organization] = AccountRole.Owner,
+            [$"{organization}.{TenantWorld.Project}"] = AccountRole.Owner,
+        };
+
+        foreach (var project in otherProjects)
+        {
+            accessMap[$"{organization}.{project}"] = AccountRole.Owner;
+        }
+
         return new Account
         {
             Id = id,
             UserName = $"{id}@{organization}.test",
             Name = id,
-            AccessMap = new Dictionary<string, AccountRole>(StringComparer.Ordinal)
-            {
-                [organization] = AccountRole.Owner,
-                [$"{organization}.{TenantWorld.Project}"] = AccountRole.Owner,
-            },
+            AccessMap = accessMap,
         };
     }
 
