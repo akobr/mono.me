@@ -147,10 +147,10 @@ function Format-Answer {
         return "no answer ($($Answer.Error))"
     }
 
+    # A status the enum doesn't define (499, 520) has no name, and converting it would throw.
     $text = "$($Answer.StatusCode)"
-    $name = [System.Net.HttpStatusCode] $Answer.StatusCode
-    if ("$name" -cne "$($Answer.StatusCode)") {
-        $text += " $name"
+    if ([Enum]::IsDefined([System.Net.HttpStatusCode], [int] $Answer.StatusCode)) {
+        $text += " $([System.Net.HttpStatusCode] [int] $Answer.StatusCode)"
     }
 
     try {
@@ -299,7 +299,7 @@ function Invoke-GitHubGet {
 
     if ($answer.StatusCode -ne 200) {
         $path = ([uri] $Uri).PathAndQuery
-        throw "GitHub answered $(Format-Answer $answer) to GET $path. Check that the token may read the repository's actions (permission actions: read) and try again."
+        throw "GitHub answered $(Format-Answer $answer) to GET $path. Check that the token may read the repository's actions and commits (permissions actions: read and contents: read) and try again."
     }
 
     try {
@@ -484,14 +484,23 @@ function Find-ApiPackage {
         storyteller-api-functions-package-<commit>.
 
     .DESCRIPTION
-        Lists the repository's artifacts of that name and keeps one only when it is not expired, its run's branch is
-        main, the run is of the repository itself (no fork), and the run (GET /repos/{repo}/actions/runs/{id}) is of the
-        workflow -WorkflowPath (any @ref suffix ignored) with the event push or workflow_dispatch. A package uploaded by
-        a pull request, another branch, a fork or another workflow under the same name is never returned. The newest by
-        created_at wins.
+        Lists the repository's artifacts of that name and keeps one only when:
+
+        - it is not expired, and its expires_at is not earlier than now + -MinimumLifetime (an expires_at that is not
+          a date passes only without a minimum lifetime);
+        - its run's branch is main and the run is of the repository itself (no fork);
+        - the run (GET /repos/{repo}/actions/runs/{id}) is of the workflow -WorkflowPath (any @ref suffix ignored) with
+          the event push or workflow_dispatch;
+        - the run's head commit (workflow_run.head_sha) is on main: GET /repos/{repo}/compare/{head_sha}...main answers
+          the status ahead (main is ahead of it) or identical (it is main). A run on a tag named main has the branch
+          main too, so the branch alone doesn't prove it; a 404, behind or diverged skips the artifact. Asked once per
+          head commit.
+
+        A package uploaded by a pull request, another branch, a tag, a fork or another workflow under the same name is
+        never returned. The newest by created_at wins.
 
         Returns { Name, ArtifactId, RunId, CreatedAt, ExpiresAt } or $null. Throws when GitHub refuses or fails a
-        request.
+        request (the token needs actions: read and contents: read).
 
     .PARAMETER Repository
         owner/name, e.g. akobr/mono.me (github.repository).
@@ -508,8 +517,14 @@ function Find-ApiPackage {
     .PARAMETER WorkflowPath
         The workflow whose runs may hold the package.
 
+    .PARAMETER MinimumLifetime
+        How long the package must still be kept, e.g. while a deployment waits for its approval; none by default.
+
     .EXAMPLE
         Find-ApiPackage -Repository akobr/mono.me -Commit $commit -Token $env:GITHUB_TOKEN
+
+    .EXAMPLE
+        Find-ApiPackage -Repository akobr/mono.me -Commit $commit -Token $env:GITHUB_TOKEN -MinimumLifetime ([timespan]::FromDays(2))
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -530,7 +545,10 @@ function Find-ApiPackage {
         [string] $ApiUrl = 'https://api.github.com',
 
         [ValidateNotNullOrEmpty()]
-        [string] $WorkflowPath = $script:DefaultWorkflowPath
+        [string] $WorkflowPath = $script:DefaultWorkflowPath,
+
+        [ValidateScript({ $_ -ge [timespan]::Zero }, ErrorMessage = 'The minimum lifetime must not be negative.')]
+        [timespan] $MinimumLifetime = [timespan]::Zero
     )
 
     $name = $script:PackagePrefix + $Commit.ToLowerInvariant()
@@ -553,7 +571,9 @@ function Find-ApiPackage {
         }
     }
 
+    $keepUntil = [datetimeoffset]::UtcNow.Add($MinimumLifetime)
     $runs = @{}
+    $comparisons = @{}
     $candidates = foreach ($artifact in $artifacts) {
         $run = Get-Field $artifact 'workflow_run'
         $runId = Get-Field $run 'id'
@@ -565,6 +585,21 @@ function Find-ApiPackage {
             $runId -isnot [long] -or $artifactId -isnot [long] -or (Get-Field $run 'head_branch') -cne 'main' -or
             $repositoryId -isnot [long] -or $headRepositoryId -isnot [long] -or $repositoryId -ne $headRepositoryId) {
             Write-Verbose "Artifact $artifactId skipped: expired, of another branch or of a fork."
+            continue
+        }
+
+        # GitHub may mark an artifact expired late; and a package that expires while a deployment waits is no use.
+        $expiresAt = Get-Field $artifact 'expires_at'
+        $expires = [datetimeoffset]::MinValue
+        if ($expiresAt -is [string] -and [datetimeoffset]::TryParse($expiresAt, [cultureinfo]::InvariantCulture,
+                [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref] $expires)) {
+            if ($expires -lt $keepUntil) {
+                Write-Verbose "Artifact $artifactId skipped: it expires at $expiresAt, before $($keepUntil.ToString('o'))."
+                continue
+            }
+        }
+        elseif ($MinimumLifetime -gt [timespan]::Zero) {
+            Write-Verbose "Artifact $artifactId skipped: its expiry '$expiresAt' is not a date, so it may not last $MinimumLifetime."
             continue
         }
 
@@ -580,6 +615,26 @@ function Find-ApiPackage {
             continue
         }
 
+        # A run on a tag named main has the branch main too: its head commit must be on main (main or an ancestor of it).
+        $headSha = Get-Field $run 'head_sha'
+        if (-not (Test-Commit $headSha)) {
+            Write-Verbose "Artifact $artifactId skipped: run $runId names no head commit."
+            continue
+        }
+
+        $headSha = $headSha.ToLowerInvariant()
+        if (-not $comparisons.ContainsKey($headSha)) {
+            # base...head with base = the run's head: ahead when main is ahead of it, identical when it is main.
+            $comparison = Invoke-GitHubGet -Uri "$api/repos/$Repository/compare/${headSha}...main?per_page=1" -Token $Token
+            $status = Get-Field $comparison 'status'
+            $comparisons[$headSha] = if ($null -eq $comparison) { 'not found (404)' } elseif ($status -is [string]) { $status } else { 'unknown' }
+        }
+
+        if ($comparisons[$headSha] -cnotin 'ahead', 'identical') {
+            Write-Verbose "Artifact $artifactId skipped: the head $headSha of run $runId is not on main (compare with main: $($comparisons[$headSha]))."
+            continue
+        }
+
         $createdAt = Get-Field $artifact 'created_at'
         $created = [datetimeoffset]::MinValue
         if ($createdAt -isnot [string] -or -not [datetimeoffset]::TryParse($createdAt, [cultureinfo]::InvariantCulture,
@@ -592,7 +647,7 @@ function Find-ApiPackage {
             ArtifactId = $artifactId
             RunId      = $runId
             CreatedAt  = $createdAt
-            ExpiresAt  = Get-Field $artifact 'expires_at'
+            ExpiresAt  = $expiresAt
             Created    = $created
         }
     }
@@ -618,7 +673,8 @@ function Test-ApiDeployment {
            answer fails at once.
         2. Build: GET <base>/v1/health/build until Commit is -ExpectedCommit, within the same -TimeoutSeconds (an
            instance of the old build may still answer for a moment). 404 fails at once: the build predates the
-           endpoint.
+           endpoint. With -SkipBuildCheck it is not asked: the check is reported as skipped (Passed $null) and doesn't
+           count.
         3. Smoke read: GET <base>/v1/{organization}/{project}/{view}/configuration/{annotation key}/resolved with
            Authorization: ApiKey <key>. Passes on 200 without X-2S-Secrets-Withheld whose Content holds, at
            -SmokeProperty, a non-empty string that doesn't start with @. Fails at once on X-2S-Secrets-Withheld, a
@@ -626,13 +682,20 @@ function Test-ApiDeployment {
            KeyEncryptionUnavailable) for up to -SmokeTimeoutSeconds.
 
         Returns { Passed, ExpectedCommit, RunningCommit, BuiltAt, Release, StartedAt, FinishedAt,
-        Checks: [ { Name, Passed, Detail } ] }. Neither the API key nor the secret's value is ever printed or returned.
+        Checks: [ { Name, Passed, Detail } ] }; Passed is true when every check passed, the build check skipped by
+        -SkipBuildCheck aside. Neither the API key nor the secret's value is ever printed or returned. Throws before any
+        request when the parameters can't make a check: no -ExpectedCommit without -SkipBuildCheck, a smoke key that is
+        not a full key, an API key that is empty or has whitespace.
 
     .PARAMETER BaseUrl
         The base of the API (with or without a trailing /).
 
     .PARAMETER ExpectedCommit
-        The full commit (40 hex characters) that should run.
+        The full commit (40 hex characters) that should run. Required unless -SkipBuildCheck.
+
+    .PARAMETER SkipBuildCheck
+        Doesn't ask v1/health/build: for a check by hand of a build that predates the endpoint (a rollback by hand to a
+        commit from before 424-395). The result then says nothing about the commit that runs.
 
     .PARAMETER ExpectedProvider
         The identity provider the API must report.
@@ -660,6 +723,9 @@ function Test-ApiDeployment {
 
     .EXAMPLE
         $result = Test-ApiDeployment -ExpectedCommit $commit -SmokeKey $env:STORYTELLER_SMOKE_KEY -SmokeApiKey $key
+
+    .EXAMPLE
+        $result = Test-ApiDeployment -SkipBuildCheck -SmokeKey $env:STORYTELLER_SMOKE_KEY -SmokeApiKey $key
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -667,9 +733,11 @@ function Test-ApiDeployment {
         [ValidateNotNullOrEmpty()]
         [string] $BaseUrl = 'https://api.2s.42for.net/api',
 
-        [Parameter(Mandatory)]
+        # Required unless -SkipBuildCheck (checked in the body: a parameter can't be mandatory by another one's absence).
         [ValidatePattern('^[0-9a-fA-F]{40}$')]
         [string] $ExpectedCommit,
+
+        [switch] $SkipBuildCheck,
 
         [ValidateNotNullOrEmpty()]
         [string] $ExpectedProvider = 'AuthKit',
@@ -696,7 +764,11 @@ function Test-ApiDeployment {
         [int] $RequestTimeoutSeconds = 30
     )
 
-    # Both are checked before anything is called.
+    # All are checked before anything is called.
+    if (-not $SkipBuildCheck -and -not $ExpectedCommit) {
+        throw 'No expected commit: pass -ExpectedCommit with the full commit (40 hex characters) that should run, or -SkipBuildCheck to check a build that predates GET v1/health/build without its commit.'
+    }
+
     $smokePath = Get-SmokeRequestPath -SmokeKey $SmokeKey
     if ([string]::IsNullOrWhiteSpace($SmokeProperty)) {
         $SmokeProperty = 'secret'
@@ -710,7 +782,7 @@ function Test-ApiDeployment {
     }
 
     $base = $BaseUrl.TrimEnd('/')
-    $expected = $ExpectedCommit.ToLowerInvariant()
+    $expected = if ($ExpectedCommit) { $ExpectedCommit.ToLowerInvariant() } else { $null }
     $startedAt = [datetimeoffset]::UtcNow
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $checks = [System.Collections.Generic.List[object]]::new()
@@ -757,8 +829,11 @@ function Test-ApiDeployment {
 
     $checks.Add($check)
 
-    # 2. Build
-    if ($check.Passed) {
+    # 2. Build; skipped, the smoke read still follows a passed availability check.
+    if ($SkipBuildCheck) {
+        $checks.Add((ConvertTo-Check 'Build' $null 'Skipped (-SkipBuildCheck): the commit of the running build is not checked.'))
+    }
+    elseif ($check.Passed) {
         $uri = "$base/v1/health/build"
         $attempts = 0
         $last = $null
@@ -894,8 +969,10 @@ function Test-ApiDeployment {
         $checks.Add((ConvertTo-Check 'Smoke read' $null "Not run: the $failed check failed."))
     }
 
+    # A build check skipped by -SkipBuildCheck is the one check whose $null doesn't fail the result.
+    $counted = @($checks | Where-Object { -not ($SkipBuildCheck -and $_.Name -ceq 'Build') })
     [pscustomobject]@{
-        Passed         = -not ($checks | Where-Object { $_.Passed -ne $true })
+        Passed         = -not ($counted | Where-Object { $_.Passed -ne $true })
         ExpectedCommit = $expected
         RunningCommit  = $runningCommit
         BuiltAt        = $builtAt
