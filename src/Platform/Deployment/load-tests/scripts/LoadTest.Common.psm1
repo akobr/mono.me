@@ -23,11 +23,21 @@ $script:LoadTestNames = [pscustomobject]@{
 # The sizing sets of the plan (docs/Platform/Deployment/specs/2026-11-10 Load Testing of the Production API.md,
 # section 5): memory of an instance in MB, always-ready instances of the HTTP group, maximum instances.
 $script:SizingSets = [ordered]@{
-    A = [pscustomobject]@{ Name = 'A'; MemoryMB = 512; AlwaysReady = 1; MaximumInstances = 10; Purpose = 'production during the credit period: every profile' }
-    B = [pscustomobject]@{ Name = 'B'; MemoryMB = 2048; AlwaysReady = 1; MaximumInstances = 10; Purpose = 'bigger instances: the step profile' }
-    C = [pscustomobject]@{ Name = 'C'; MemoryMB = 512; AlwaysReady = 0; MaximumInstances = 10; Purpose = 'no always-ready instance: S5 only' }
-    D = [pscustomobject]@{ Name = 'D'; MemoryMB = 512; AlwaysReady = 1; MaximumInstances = 20; Purpose = 'more instances: the step profile' }
+    A = [pscustomobject]@{ Name = 'A'; MemoryMB = 512; AlwaysReady = 1; MaximumInstances = 10; CosmosMaxThroughput = 1000; Purpose = 'production during the credit period: every profile' }
+    B = [pscustomobject]@{ Name = 'B'; MemoryMB = 2048; AlwaysReady = 1; MaximumInstances = 10; CosmosMaxThroughput = 1000; Purpose = 'bigger instances: the step profile' }
+    C = [pscustomobject]@{ Name = 'C'; MemoryMB = 512; AlwaysReady = 0; MaximumInstances = 10; CosmosMaxThroughput = 1000; Purpose = 'no always-ready instance: S5 only' }
+    D = [pscustomobject]@{ Name = 'D'; MemoryMB = 512; AlwaysReady = 1; MaximumInstances = 20; CosmosMaxThroughput = 1000; Purpose = 'more instances: the step profile' }
+    # Not in the plan of 10 November: the database without its free-tier brake, to see how the API scales and what it
+    # really consumes (README.md, "Set E"). Never above 10,000 RU/s: see $script:CosmosCeiling.
+    E = [pscustomobject]@{ Name = 'E'; MemoryMB = 512; AlwaysReady = 1; MaximumInstances = 20; CosmosMaxThroughput = 10000; Purpose = 'unthrottled Cosmos DB: the step-high profile' }
 }
+
+# The database and its throughput rules. Autoscale can later go down to a tenth of the highest maximum ever set, so a
+# maximum above 10,000 RU/s would keep the database above the free tier (1000 RU/s) for good; above 10,000 RU/s Cosmos
+# DB may also split physical partitions, which can't be undone.
+$script:CosmosDatabase = '42.Platform.2S'
+$script:CosmosFreeTier = 1000
+$script:CosmosCeiling = 10000
 
 function Get-LoadTestName {
     [CmdletBinding()]
@@ -42,7 +52,7 @@ function Get-LoadTestSizingSet {
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)]
-        [ValidateSet('A', 'B', 'C', 'D')]
+        [ValidateSet('A', 'B', 'C', 'D', 'E')]
         [string] $Set
     )
 
@@ -119,6 +129,50 @@ function Get-LoadTestResourceId {
     }
 }
 
+
+function Get-LoadTestCosmosThroughput {
+    # The database's autoscale maximum and the lowest maximum Cosmos DB still allows (minimumThroughput).
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param()
+
+    $names = $script:LoadTestNames
+    $throughput = az cosmosdb sql database throughput show --resource-group $names.ResourceGroup `
+        --account-name $names.CosmosAccount --name $script:CosmosDatabase -o json | ConvertFrom-Json
+    [pscustomobject]@{
+        MaxThroughput     = [int]$throughput.resource.autoscaleSettings.maxThroughput
+        MinimumThroughput = [int]$throughput.resource.minimumThroughput
+    }
+}
+
+function Assert-LoadTestCosmosTarget {
+    # Refuses a maximum above the ceiling, and one below what Cosmos DB still allows.
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [int] $MaxThroughput
+    )
+
+    if ($MaxThroughput -gt $script:CosmosCeiling -or $MaxThroughput -lt $script:CosmosFreeTier) {
+        throw "The load test sets the database's maximum between $($script:CosmosFreeTier) and $($script:CosmosCeiling) RU/s only, not $MaxThroughput."
+    }
+
+    $current = Get-LoadTestCosmosThroughput
+    if ($current.MinimumThroughput -gt $MaxThroughput) {
+        throw "Cosmos DB allows the database no maximum below $($current.MinimumThroughput) RU/s now, so $MaxThroughput can't be set."
+    }
+
+    $current
+}
+
+function Get-LoadTestCosmosLimit {
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param()
+
+    [pscustomobject]@{ Database = $script:CosmosDatabase; FreeTier = $script:CosmosFreeTier; Ceiling = $script:CosmosCeiling }
+}
+
 function ConvertTo-PlainText {
     # sform colours its output even when redirected
     [CmdletBinding()]
@@ -135,4 +189,5 @@ function ConvertTo-PlainText {
 }
 
 Export-ModuleMember -Function Get-LoadTestName, Get-LoadTestSizingSet, Get-LoadTestFolder, Get-LoadTestStatePath, `
-    Assert-LoadTestProject, Select-LoadTestSubscription, Get-LoadTestResourceId, ConvertTo-PlainText
+    Assert-LoadTestProject, Select-LoadTestSubscription, Get-LoadTestResourceId, Get-LoadTestCosmosThroughput, `
+    Assert-LoadTestCosmosTarget, Get-LoadTestCosmosLimit, ConvertTo-PlainText

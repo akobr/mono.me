@@ -97,6 +97,7 @@ It stages `config/baseline.yaml` with `locustfile.py` and `data/keys.json` into 
 | 5 | B | `step` | 20 min | as 2 | 15.4 |
 | 6 | D | `step` | 20 min | as 2 | 15.4 |
 | 7 | A, then C | S5 | 2 × 5 × 20 min | `coldstart.py` | 0 |
+| 8 (optional, last) | E | `step-high` | 25 min | S2, S3, S4 at 25 → 400 requests a second, 2 engines | about 65 |
 
 About 63 virtual user hours in all. Between runs, give the API five quiet minutes, so the next report starts from the same state.
 
@@ -130,6 +131,32 @@ Azure Load Testing runs Locust in `LocalRunner` mode on each engine, which honou
 ```
 
 `-Wait` keeps them in order; stop the loop when a stage fails the criteria badly or throttles.
+
+### Set E: Cosmos DB without its brake
+
+Not in the original plan. Set A showed that Cosmos DB's 1000 RU/s (the free tier) is the limit and Flex never was: from 25 rps the database throttles, and the API's retries turn that into seconds of latency. Set E lifts the brake for one run to see how the API scales with instances, and what the traffic really consumes: the throughput a paid tier would need. **Run it last**, after A, B, D and S5, and only if the cost so far leaves room under the 30 USD stop rule.
+
+| Set | Memory (MB) | Always-ready | Maximum instances | Cosmos DB (autoscale maximum) | Runs |
+| --- | --- | --- | --- | --- | --- |
+| E | 512 | 1 | 20 | **10,000 RU/s** | `step-high` |
+
+```powershell
+./load-tests/scripts/Set-LoadTestSizing.ps1 -Set E                    # the owner variables of "Sizing sets"
+./load-tests/scripts/Invoke-LoadTest.ps1 -LoadProfile step-high -Set E -Wait
+./load-tests/scripts/Set-LoadTestSizing.ps1 -Set A                    # right after: Cosmos DB back to 1000 RU/s
+```
+
+- **`step-high`**: 25 → 50 → 100 → 200 → 400 requests a second, 5 minutes each (25 minutes), the S2 + S3 + S4 mix, on **2 engines** (each runs half of every stage). The same criteria and the 5 % auto-stop as `step`.
+- **What `-Set E` changes:** the Flex sizing of D, and Cosmos DB's two limits: the account's limit (`cosmosTotalThroughputLimit`, an inline override of the same `main.bicep` run, so the template stays the owner) and the database `42.Platform.2S`'s autoscale maximum (`az cosmosdb sql database throughput update`). Raising, the account's limit goes first; going back (`-Set A`, or any other set), the database goes first, because the account refuses a limit below the database's maximum. The what-if shows the account's `capacity` besides the site.
+- **Never above 10,000 RU/s.** Autoscale can later go down only to a tenth of the highest maximum ever set: 10,000 can return to 1,000, while 20,000 would keep the database at 2,000 RU/s or more for good, outside the free tier. Above 10,000 Cosmos DB may also split physical partitions. The scripts refuse any other maximum, print Cosmos DB's `minimumThroughput` before and after, and warn when it is above 1,000. Check it yourself too:
+
+  ```powershell
+  az cosmosdb sql database throughput show -g prod-2s-eusec-rg -a prod-2s-42fornet-cdb -n 42.Platform.2S --query "resource.{max:autoscaleSettings.maxThroughput, min:minimumThroughput}"
+  ```
+
+- **Cost:** autoscale bills the highest RU/s of each hour, the first 1000 free: up to about 9,000 billed RU/s for 1–2 hours, roughly 2–3 USD; plus the Flex executions of up to 400 rps and about 65 virtual user hours. `Invoke-LoadTest.ps1 -Set E` refuses to start unless the database runs at 10,000 RU/s, and every other set refuses unless it is back at 1,000.
+- **What to record:** per stage the real RU/s (Cosmos DB **Total Request Units** per minute ÷ 60), the normalized consumption and the `429`s (a hot partition range still throttles: one partition range gets at most 10,000 RU/s, and its share of the database's), the Flex instances, p95, and the cost per million requests with paid throughput.
+- **Afterwards:** `-Set A` right after the run, then the `minimumThroughput` check. `Remove-LoadTestResources.ps1` warns when the database is not back at 1,000 RU/s.
 
 ## S5: cold start
 
