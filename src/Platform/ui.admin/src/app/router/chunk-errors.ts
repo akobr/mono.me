@@ -45,14 +45,22 @@ export function installChunkErrorRecovery(router: Router, options: ChunkErrorRec
   const storage = options.storage ?? (() => window.sessionStorage)
   const now = options.now ?? Date.now
 
+  // Every navigation that completes; a return to the same page during the check counts too.
+  let navigations = 0
+  router.afterEach((_to, _from, failure) => {
+    if (!failure) {
+      navigations++
+    }
+  })
+
   router.onError(async (error, to) => {
     if (!isChunkLoadError(error)) {
       // A listener stops the router's own report of the errors of a navigation, so it is kept for the others.
       console.error(error)
       return
     }
-    // The page the user was on when the page asked for failed; the check below takes a request.
-    const from = router.currentRoute.value.fullPath
+    // The navigations so far, when the page asked for failed; the check below takes a request.
+    const before = navigations
     if (!(await check())) {
       console.error(error)
       failed()
@@ -60,7 +68,7 @@ export function installChunkErrorRecovery(router: Router, options: ChunkErrorRec
     }
     // The update notice of the check stays; without a reload the user decides. So it does when the user went on to
     // another page meanwhile: the reload would replace the page they chose.
-    if (router.currentRoute.value.fullPath !== from || !claimReload(storage, now())) {
+    if (navigations !== before || !claimReload(storage, now())) {
       return
     }
     // The leave guards asked about unsaved changes before the router loaded the page. The page stays editable during
