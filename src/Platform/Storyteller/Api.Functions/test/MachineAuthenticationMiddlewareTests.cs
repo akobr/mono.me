@@ -46,6 +46,11 @@ public class MachineAuthenticationMiddlewareTests
         called.ShouldBeTrue();
         _middleware.Response.ShouldBeNull();
         context.Items[FunctionContextItemKeys.MachineIdentity].ShouldBe(MachineId);
+
+        // The project the credentials were issued for, which the access checks match to the route (424-241).
+        context.Items[FunctionContextItemKeys.MachineOrganization].ShouldBe("org1");
+        context.Items[FunctionContextItemKeys.MachineProject].ShouldBe("proj1");
+        context.Items.ContainsKey(FunctionContextItemKeys.MachineCredentialKind).ShouldBeFalse();
     }
 
     [Fact]
@@ -146,6 +151,23 @@ public class MachineAuthenticationMiddlewareTests
         called.ShouldBeTrue();
         context.Items[FunctionContextItemKeys.MachineIdentity].ShouldBe(MachineId);
         context.Items[FunctionContextItemKeys.PresentingCertificateThumbprint].ShouldBe("SHARED");
+        context.Items[FunctionContextItemKeys.MachineOrganization].ShouldBe("org1");
+        context.Items[FunctionContextItemKeys.MachineProject].ShouldBe("proj1");
+    }
+
+    // The certificate names the project: the SAN's organization and project, as the validator read them.
+    [Fact]
+    public async Task Certificate_NamesTheProjectOfItsSan()
+    {
+        _policyStore.Policy = Enable(MachineCredentialKind.Certificate);
+        GiveMachine(MachineCredentialKind.Certificate);
+        _certificateValidator.Result = _certificateValidator.Result! with { Organization = "acme", Project = "billing" };
+
+        var (called, context) = await InvokeAsync(sendApiKey: false, sendCertificate: true);
+
+        called.ShouldBeTrue();
+        context.Items[FunctionContextItemKeys.MachineOrganization].ShouldBe("acme");
+        context.Items[FunctionContextItemKeys.MachineProject].ShouldBe("billing");
     }
 
     [Fact]
@@ -160,6 +182,8 @@ public class MachineAuthenticationMiddlewareTests
         called.ShouldBeFalse();
         _middleware.Response!.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         context.Items.ContainsKey(FunctionContextItemKeys.PresentingCertificateThumbprint).ShouldBeFalse();
+        context.Items.ContainsKey(FunctionContextItemKeys.MachineOrganization).ShouldBeFalse();
+        context.Items.ContainsKey(FunctionContextItemKeys.MachineProject).ShouldBeFalse();
     }
 
     [Fact]

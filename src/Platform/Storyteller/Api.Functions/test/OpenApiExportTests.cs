@@ -878,6 +878,26 @@ public class OpenApiExportTests
     // The settings of a project (424-266): three operations of one path under the Access tag, so the C# SDK keeps them
     // on its access client; the ETag of the reads and writes, the conditions and the answers; the merge patch with every
     // member optional and nullable, and members that describe the catalog rather than repeat it as enums.
+    // 424-241: every route with an organization answers 400 InvalidName for a name that is none, so every such operation
+    // documents a 400 (its own, or the ErrorResponse of InvalidNameResponseDocumentFilter), except the token endpoint.
+    [Fact]
+    public async Task Document_EveryOperationOfAnOrganization_DocumentsBadRequest()
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+
+        var missing = document.RootElement.GetProperty("paths").EnumerateObject()
+            .Where(path => path.Name.Contains("{organization}", StringComparison.Ordinal))
+            .SelectMany(path => path.Value.EnumerateObject().Select(operation => (Path: path.Name, Method: operation.Name, Operation: operation.Value)))
+            .Where(entry => entry.Operation.TryGetProperty("operationId", out var id) && id.GetString() != Definitions.RouteIds.Access.ExchangeMachineToken)
+            .Where(entry => !entry.Operation.GetProperty("responses").TryGetProperty("400", out _))
+            .Select(entry => $"{entry.Method.ToUpperInvariant()} {entry.Path}")
+            .ToList();
+
+        missing.ShouldBeEmpty();
+        Reference(PathOperation(document, Definitions.RouteIds.Views.GetViews).Operation, "400").ShouldBe("#/components/schemas/ErrorResponse");
+    }
+
     [Fact]
     public async Task Document_ProjectSettingsOperations_ArePublished()
     {
@@ -902,7 +922,7 @@ public class OpenApiExportTests
             operation.GetProperty("responses").GetProperty("200").GetProperty("headers").TryGetProperty("ETag", out _).ShouldBeTrue();
         }
 
-        ResponseNames(get.Operation).ShouldBe(["200", "304", "401", "403", "404", "500"], ignoreOrder: true);
+        ResponseNames(get.Operation).ShouldBe(["200", "304", "400", "401", "403", "404", "500"], ignoreOrder: true);
         ResponseNames(put.Operation).ShouldBe(["200", "400", "401", "403", "404", "409", "412", "413", "415", "500"], ignoreOrder: true);
         ResponseNames(patch.Operation).ShouldBe(["200", "400", "401", "403", "404", "409", "412", "413", "415", "500"], ignoreOrder: true);
         get.Operation.GetProperty("responses").GetProperty("304").GetProperty("headers").TryGetProperty("ETag", out _).ShouldBeTrue();

@@ -8,7 +8,10 @@ public class FunctionContextItemKeys
     // The MachineCredentialKind a machine identity was proven with, when it came from a bearer token.
     public const string MachineCredentialKind = nameof(MachineCredentialKind);
 
-    // The organization and project a machine bearer token names (Storyteller tokens of Federated machines).
+    // The organization and project the credentials of a machine were issued for: an API key or a certificate
+    // (MachineAuthenticationMiddleware), or the Storyteller token of a Federated machine (BearerAuthenticationMiddleware).
+    // Every machine identity has them except one of an identity provider's client-credentials token, which names no project
+    // (MachineCredentialScope).
     public const string MachineOrganization = nameof(MachineOrganization);
     public const string MachineProject = nameof(MachineProject);
     public const string PresentingCertificateThumbprint = nameof(PresentingCertificateThumbprint);

@@ -41,6 +41,10 @@ The findings of the review of pull request #182, which delivers the spec [Shared
   - the access checks are the gate (the account's access map for users, the point read of the machine for machines);
   - code that writes outside them must make sure the organization exists first.
 - No code change: no API path reaches the storage for an organization without an access point.
+  - Note (2026-12-06, 424-241): this did not hold for machines. The machine check split `"{organization}.{project}"` again, so
+    a machine of `acme/app` passed `acme.app/x` and wrote into the organization `acme.app`. Since 424-241 every route's names
+    are checked and a machine's credentials must name the route's project exactly
+    ([spec](../2026-12-06%20Exact%20Organization%20and%20Project%20in%20the%20Machine%20Access%20Check.md)).
 
 ### 5. Shared constants of the access points
 

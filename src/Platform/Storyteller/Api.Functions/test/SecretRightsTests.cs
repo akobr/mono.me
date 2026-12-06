@@ -5,6 +5,8 @@ using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Api.V1;
 using _42.Platform.Storyteller.KeyValues;
 
+using Microsoft.IdentityModel.Tokens;
+
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
 
 // Who may receive key/value secrets: the role of a user, the secrets scopes of a machine, and the mTLS rule of the
@@ -404,6 +406,29 @@ public class SecretRightsTests
 
         rights.CanReadSecrets.ShouldBeTrue();
         rights.CanWriteSecrets.ShouldBeFalse();
+        documents.Reads.ShouldBe([$"{Org}/{Project}/{TestRequests.MachineId}"]);
+    }
+
+    // Credentials of another organization or project (424-241): 401 before the machine or the key/value policy is read, also
+    // after an access check of the credentials' own project. (A case variant is no name: 400 InvalidName before this.)
+    [Theory]
+    [InlineData("globex", "billing")]
+    [InlineData("acme", "web")]
+    public async Task Machine_OfAnotherProject_IsUnauthorizedBeforeAnyRead(string organization, string project)
+    {
+        var (access, documents) = MachineAccessCheckTests.MachineDocuments.Create(new MachineAccess
+        {
+            Id = TestRequests.MachineId,
+            ObjectId = TestRequests.MachineId,
+            AccessKey = "***",
+            Scopes = [MachineScope.ConfigurationRead, MachineScope.SecretsRead],
+        });
+        var request = TestRequests.Machine();
+        await request.CheckAccessToProjectAsync(access, Org, Project, AccountRole.Reader, MachineScope.ConfigurationRead);
+
+        await Should.ThrowAsync<SecurityTokenException>(() => request.GetSecretRightsAsync(access, new MachineAccessCheckTests.NoKeyValuePolicies(), organization, project));
+        await Should.ThrowAsync<SecurityTokenException>(() => TestRequests.Machine().GetSecretRightsAsync(access, new MachineAccessCheckTests.NoKeyValuePolicies(), organization, project));
+
         documents.Reads.ShouldBe([$"{Org}/{Project}/{TestRequests.MachineId}"]);
     }
 
