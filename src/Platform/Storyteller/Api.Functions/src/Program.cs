@@ -142,10 +142,14 @@ var host = new HostBuilder()
         services.AddAzureStorageViewTransfers(context.Configuration);
 
         // Change events (ChangeEvents, off unless Enabled): the records of every write, the processor of the change-feed
-        // trigger over the views' logs (Cosmos DB), the parking of failing groups in AzureWebJobsStorage, and per instance
-        // the head monitor and the waiting slots of the watch.
+        // trigger over the views' logs (Cosmos DB), the parking of failing groups and the queue of the deliveries in
+        // AzureWebJobsStorage, the deliveries to webhooks (their HTTP client, its telemetry reduced to the host) and to
+        // Event Grid (with ChangeEvents:EventGrid:Endpoint), and per instance the head monitor and the waiting slots of
+        // the watch.
         services.AddChangeEvents(context.Configuration);
         services.AddAzureStorageChangeEvents(context.Configuration);
+        services.AddAzureStorageChangeEventDeliveries(context.Configuration);
+        services.AddChangeEventDeliveryChannels(context.Configuration);
         services.AddSingleton<ChangeEventHeadMonitor>();
         services.AddSingleton<ChangeEventWatchSlots>();
 

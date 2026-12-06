@@ -9,8 +9,9 @@ public static class ChangeEventsEntryPoint
     // The options, the mapper, the processor of the records and the reads of the watch. The records are written by the
     // store (Backend.CosmosDb registers its recorder, which is off until ChangeEvents:Enabled is set, and the event log
     // the processor appends to); the parking of failing groups comes from Backend.AzureStorage
-    // (AddAzureStorageChangeEvents). The signals of the deliveries are none until a deployment registers its own
-    // IChangeEventSignals. DbCreator calls none of this, so its seeds write no records.
+    // (AddAzureStorageChangeEvents). The signals of the deliveries are none until the host calls AddChangeEventDeliveries.
+    // DbCreator calls none of this, so its seeds write no records. The webhooks' endpoints and the
+    // cursors of the deliveries are stored by Backend.CosmosDb too.
     public static IServiceCollection AddChangeEvents(this IServiceCollection services, IConfiguration configuration)
     {
         const string section = ChangeEventsOptions.SectionName;
@@ -54,11 +55,8 @@ public static class ChangeEventsEntryPoint
                 + $"{nameof(ChangeEventWebhookOptions.SecretGraceHours)} between 0 and {ChangeEventWebhookOptions.MaxSecretGraceHours}, "
                 + $"and {nameof(ChangeEventWebhookOptions.MaxEventsPerDelivery)} between 1 and {ChangeEventWebhookOptions.MaxAllowedEventsPerDelivery}.")
             .Validate(
-                options => options.EventGrid is null
-                           || !options.EventGrid.IsConfigured
-                           || (Uri.TryCreate(options.EventGrid.Endpoint, UriKind.Absolute, out var endpoint)
-                               && (endpoint.Scheme == Uri.UriSchemeHttps || endpoint.Scheme == Uri.UriSchemeHttp)),
-                $"{section}:{nameof(ChangeEventsOptions.EventGrid)}:{nameof(ChangeEventGridOptions.Endpoint)} must be an absolute URL of a topic.")
+                options => options.EventGrid is null || !options.EventGrid.IsConfigured || ChangeEventGridOptions.IsValidEndpoint(options.EventGrid.Endpoint),
+                $"{section}:{nameof(ChangeEventsOptions.EventGrid)}:{nameof(ChangeEventGridOptions.Endpoint)} must be the absolute https URL of a topic (http only for a local emulator on a loopback address): the topic's key and every organization's events go with each page.")
             .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);
@@ -74,6 +72,24 @@ public static class ChangeEventsEntryPoint
         services.TryAddSingleton<ChangeEventWatcher>();
         services.TryAddSingleton<IChangeEventTokenKeyStore, InMemoryChangeEventTokenKeyStore>();
         services.TryAddSingleton<ChangeEventResumeTokenProtector>();
+
+        // The webhooks of the projects: their rules and their protected secrets and URLs, over the store's endpoints
+        // (IWebhookEndpointStore), the key/value protector and policies (Backend.CosmosDb).
+        services.TryAddSingleton<WebhookService>();
+        return services;
+    }
+
+    // The deliveries to webhooks and Event Grid (spec 424-49, sections 8.4 and 9): the signals after each append take the
+    // place of the no-op ones, and the deliverer runs the messages of the delivery queue. The host registers the queue
+    // (IChangeEventDeliveryQueue, Backend.AzureStorage), the HTTP sender of the webhooks (IWebhookSender) and, with a
+    // topic, the Event Grid sink (IChangeEventGridSink); the stores come from Backend.CosmosDb. Without this call the
+    // events stay in the logs for the watch only. Call it after or before AddChangeEvents.
+    public static IServiceCollection AddChangeEventDeliveries(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.RemoveAll<IChangeEventSignals>();
+        services.AddSingleton<IChangeEventSignals, ChangeEventDeliverySignals>();
+        services.TryAddSingleton<ChangeEventDeliverer>();
         return services;
     }
 }

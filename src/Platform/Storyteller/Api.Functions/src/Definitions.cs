@@ -187,6 +187,11 @@ public static class Definitions
             {
                 // A literal segment after the view, like the transfers: no route of a view takes it as a parameter.
                 public const string Watch = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/events";
+
+                // Project-scoped: the literal "events" takes the place of the view, so "events" is a reserved view name.
+                public const string Webhooks = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/events/webhooks";
+                public const string Webhook = $"{Webhooks}/{{{Parameters.Id}}}";
+                public const string WebhookSecret = $"{Webhook}/secret";
             }
         }
 
@@ -410,6 +415,12 @@ public static class Definitions
         public static class Events
         {
             public const string WatchChangeEvents = nameof(WatchChangeEvents);
+            public const string ListWebhooks = nameof(ListWebhooks);
+            public const string CreateWebhook = nameof(CreateWebhook);
+            public const string GetWebhook = nameof(GetWebhook);
+            public const string UpdateWebhook = nameof(UpdateWebhook);
+            public const string RotateWebhookSecret = nameof(RotateWebhookSecret);
+            public const string DeleteWebhook = nameof(DeleteWebhook);
         }
 
         public static class ConfigurationSchema
@@ -730,6 +741,21 @@ public static class Definitions
         public const string ResponseNotImplementedChangeEvents = "The deployment has not turned change events on, or its database has no container of change events yet (ErrorCode ChangeEventsNotConfigured).";
         public const string ResponseTooManyWatches = "The instance already holds the maximum of waiting watches of the project (ErrorCode TooManyWatches); Retry-After says when to come back with the same resume token. A watch without a resume token gets an empty page with its first token instead, so it loses nothing while it waits for a slot.";
         public const string ResponseForbiddenEvents = MetadataForbidden + " A machine needs the read scope of every kind it asks for: " + Scopes.Annotation.Read + " for annotation events, " + Scopes.Configuration.Read + " for configuration and keyvalue events; without types, one of the two, and it watches the kinds its scopes read (AccessDenied). A machine restricted to an annotation sees only the events of the annotation and its descendants, and asking it for keyvalue events is refused (AnnotationRestricted).";
+
+        // The webhooks of a project's change events (spec 424-49, section 8.3): Administrators only, every write after a
+        // recent sign-in; the URL and the signing secret are write-only.
+        public const string WebhookId = "The id of the webhook: a GUID of 32 lower-case hexadecimal digits.";
+        public const string ResponseWebhooks = "The webhooks of the project, the oldest first, with their settings and the state of their deliveries; never a URL (Endpoint names its host, Fingerprint tells two URLs apart) or a signing secret.";
+        public const string ResponseWebhook = "The webhook with its settings and the state of its deliveries; never its URL or signing secret.";
+        public const string ResponseWebhookWithSecret = "The webhook and its signing secret (Secret: whsec_ and the base64 of the 32 bytes of the HMAC-SHA256 key), which no other answer shows again. " + NoStore;
+        public const string ResponseBadRequestWebhook = "The body is not a webhook or a setting breaks a rule, such as a description of more than 256 characters (ErrorCode InvalidWebhook), the URL is not an absolute https URL on port 443 with a DNS host, without user information or a fragment and of at most 2,048 characters (ErrorCode InvalidWebhookUrl), a view name is not valid (ErrorCode InvalidName), or a type is neither a kind nor a known short type (ErrorCode InvalidEventType).";
+        public const string ResponseBodyTooLargeWebhook = "The request body is larger than 64 KiB (ErrorCode BodyTooLarge).";
+        public const string ResponseNotFoundWebhook = "The webhook does not exist (ErrorCode WebhookNotFound).";
+        public const string ResponseConflictWebhookCreate = "The project has the most webhooks it may have, 10 by default (ErrorCode WebhookLimitReached), or its key/value policy allows none of the levels Standard, Hsm and Byok, which protect the signing secret and the URL (ErrorCode ProtectionNotAllowed).";
+        public const string ResponseConflictWebhookWrite = "The webhook changed concurrently (ErrorCode Conflict): reload it and retry; or the project's key/value policy allows none of the levels Standard, Hsm and Byok, which protect the signing secret and the URL (ErrorCode ProtectionNotAllowed).";
+        public const string ResponseNotImplementedWebhookWrite = "The deployment has not turned change events on, or its database has no container of change events yet (ErrorCode ChangeEventsNotConfigured), or it has no key for the protection level of the signing secret and the URL (ErrorCode ProtectionNotConfigured).";
+        public const string ResponseForbiddenWebhooks = ResponseForbiddenUserOnly + " Webhooks need the Administrator role.";
+        public const string ResponseForbiddenWebhookSecret = ResponseForbiddenWebhooks + " A signing secret is refused when the token acts through an actor that may not reveal secrets (ErrorCode ActorRestricted).";
 
         public const string FederatedIssuerName = "The name of the trusted issuer: 1 to 63 lower-case letters, digits or hyphens.";
 

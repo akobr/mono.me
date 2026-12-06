@@ -129,6 +129,15 @@ param functionInstanceMemoryMB int = 512
 @minValue(0)
 param functionAlwaysReadyInstances int = 0
 
+@description('The change-feed trigger ProcessChangeRecords of the change events (docs/Platform/Storyteller/change-events.md) switched on (AzureWebJobs.ProcessChangeRecords.Disabled = false), and the role Cosmos DB Built-in Data Contributor of the API\'s identity on the database 42.Platform.2S, which the trigger reads the change feed and writes its leases with. The containers events and leases must exist first (DbCreator). Turn it on in a run of its own, before changeEventsEnabled: a listener that starts for the first time reads the change feed from that moment on, so the records written before it listens (while the role applies) would never be read. false (the default) keeps the trigger off; switched back to false, the role stays until it is removed by hand (runbook, "Turning change events on").')
+param changeEventsTriggerEnabled bool = false
+
+@description('Change events (docs/Platform/Storyteller/change-events.md): ChangeEvents__Enabled, so every write records its change and the watch, the webhooks and Event Grid work. Needs changeEventsTriggerEnabled, from an earlier run whose listener runs (runbook, "Turning change events on"). false (the default) keeps the feature off.')
+param changeEventsEnabled bool = false
+
+@description('The endpoint of the Event Grid custom topic that receives the change events of every organization (CloudEvents 1.0 input schema), e.g. https://<topic>.swedencentral-1.eventgrid.azure.net/api/events: ChangeEvents__EventGrid__Endpoint. Empty (the default) leaves it out and sends nothing to Event Grid. The topic is created by hand, and the API\'s identity needs EventGrid Data Sender on it (runbook, "Turning change events on").')
+param changeEventsEventGridEndpoint string = ''
+
 @description('The machine credential kinds turned off until mTLS exists (MachineAuth:DisabledCredentialKinds).')
 param disabledCredentialKinds string[] = [
   'Certificate'
@@ -238,6 +247,16 @@ var mcpTrustedClientIdsChecked = mcpEnabled && hasBlankEntry(mcpTrustedClientIds
 var mcpDeniedClientIdsChecked = mcpEnabled && hasBlankEntry(mcpDeniedClientIds)
   ? fail('mcpDeniedClientIds entries must not be blank with mcpEnabled: the API would not start.')
   : mcpDeniedClientIds
+
+// Records without a trigger that reads them are lost when they expire: the trigger comes first, in a run of its own.
+var changeEventsEnabledChecked = changeEventsEnabled && !changeEventsTriggerEnabled
+  ? fail('changeEventsEnabled needs changeEventsTriggerEnabled, turned on in an earlier run whose trigger listens (runbook, "Turning change events on").')
+  : changeEventsEnabled
+
+// The API refuses an endpoint that is not https at start, so a typo would stop it: the deployment fails first.
+var changeEventsEventGridEndpointChecked = !empty(changeEventsEventGridEndpoint) && !startsWith(changeEventsEventGridEndpoint, 'https://')
+  ? fail('changeEventsEventGridEndpoint must be the https endpoint of the topic, e.g. https://<topic>.swedencentral-1.eventgrid.azure.net/api/events, or empty.')
+  : changeEventsEventGridEndpoint
 
 func hasBlankEntry(values string[]) bool => !empty(filter(values, value => empty(trim(value))))
 
@@ -453,10 +472,25 @@ module mcp 'modules/mcp.bicep' = if (mcpEnabled) {
   }
 }
 
+// Change events: the data-plane role the change-feed trigger connects with, before the settings switch the trigger on
+// (the role itself can take a few minutes to apply; the host retries a listener that fails to start, and the feature
+// itself is switched on in a later run, once the listener runs).
+module changeEvents 'modules/change-events.bicep' = if (changeEventsTriggerEnabled) {
+  name: 'platform-change-events'
+  scope: group
+  params: {
+    cosmosAccountName: cosmos.outputs.name
+    principalId: identity.outputs.principalId
+  }
+}
+
 // Step 8.
 module functions 'modules/functions.bicep' = {
   name: 'platform-functions'
   scope: group
+  dependsOn: [
+    changeEvents
+  ]
   params: {
     planName: names.functionPlan
     appName: names.functionApp
@@ -471,6 +505,10 @@ module functions 'modules/functions.bicep' = {
     keyVaultName: keyVault.outputs.name
     keyVaultUri: keyVault.outputs.uri
     cosmosSecretName: keyVault.outputs.cosmosSecretName
+    cosmosEndpoint: cosmos.outputs.endpoint
+    changeEventsTriggerEnabled: changeEventsTriggerEnabled
+    changeEventsEnabled: changeEventsEnabledChecked
+    changeEventsEventGridEndpoint: changeEventsEventGridEndpointChecked
     apiHostName: apiHostName
     appHostName: appHostName
     authKitDomain: authKitDomain

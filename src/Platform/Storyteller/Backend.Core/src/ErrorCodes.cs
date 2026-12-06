@@ -154,8 +154,11 @@ public static class ErrorCodes
     public const string TooManyWatches = "TooManyWatches";
 
     // The webhooks of a project's change events (spec 424-49, section 8, with the delivery): a URL that breaks the rules
-    // (400), an endpoint that does not exist (404), and a project at its maximum of endpoints (409).
+    // (400), an endpoint that does not exist (404), and a project at its maximum of endpoints (409). InvalidWebhook is
+    // any other setting that breaks a rule (400): a description too long, too many views or types, or a body that is
+    // not a webhook; a view name that is not valid is InvalidName, an unknown type InvalidEventType.
     public const string InvalidWebhookUrl = "InvalidWebhookUrl";
     public const string WebhookNotFound = "WebhookNotFound";
     public const string WebhookLimitReached = "WebhookLimitReached";
+    public const string InvalidWebhook = "InvalidWebhook";
 }

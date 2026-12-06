@@ -42,6 +42,10 @@ public class ErrorResponseMappingTests
         { new GoneException("expired", ErrorCodes.ResumeTokenExpired), HttpStatusCode.Gone, ErrorCodes.ResumeTokenExpired },
         { new TooManyRequestsException("busy", ErrorCodes.TooManyWatches, TimeSpan.FromSeconds(25)), HttpStatusCode.TooManyRequests, ErrorCodes.TooManyWatches },
         { new TooManyRequestsException("busy", ErrorCodes.TooManyWatches), HttpStatusCode.TooManyRequests, ErrorCodes.TooManyWatches },
+        { new InvalidInputException("bad url", ErrorCodes.InvalidWebhookUrl), HttpStatusCode.BadRequest, ErrorCodes.InvalidWebhookUrl },
+        { new InvalidInputException("long description", ErrorCodes.InvalidWebhook), HttpStatusCode.BadRequest, ErrorCodes.InvalidWebhook },
+        { new NotFoundException("no webhook", ErrorCodes.WebhookNotFound), HttpStatusCode.NotFound, ErrorCodes.WebhookNotFound },
+        { new ConflictException("ten webhooks", ErrorCodes.WebhookLimitReached), HttpStatusCode.Conflict, ErrorCodes.WebhookLimitReached },
     };
 
     [Theory]

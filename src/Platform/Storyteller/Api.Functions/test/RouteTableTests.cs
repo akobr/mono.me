@@ -84,6 +84,13 @@ public partial class RouteTableTests
     [InlineData("GET v1/{}/{}/key-values/audit")]
     [InlineData("GET v1/{}/{}/usage/key-values")]
     [InlineData("GET v1/{}/{}/bindings")]
+    [InlineData("GET v1/{}/{}/{}/events")]
+    [InlineData("GET v1/{}/{}/events/webhooks")]
+    [InlineData("POST v1/{}/{}/events/webhooks")]
+    [InlineData("GET v1/{}/{}/events/webhooks/{}")]
+    [InlineData("PUT v1/{}/{}/events/webhooks/{}")]
+    [InlineData("DELETE v1/{}/{}/events/webhooks/{}")]
+    [InlineData("POST v1/{}/{}/events/webhooks/{}/secret")]
     public void Phase0cRoutes_AreRegistered(string expected)
     {
         var routes = typeof(AccessHttp).Assembly

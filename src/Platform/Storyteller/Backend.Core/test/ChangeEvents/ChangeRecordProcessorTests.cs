@@ -1,5 +1,7 @@
 using _42.Platform.Storyteller.Backend.Core.UnitTests.Transferring;
 using _42.Platform.Storyteller.ChangeEvents;
+using _42.Platform.Storyteller.KeyValues.Policy;
+using _42.Platform.Storyteller.KeyValues.Protection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -264,6 +266,13 @@ public class ChangeRecordProcessorTests
         services.AddSingleton<IChangeEventLog>(_log);
         services.AddSingleton<IChangeRecordParking>(_parking);
         services.AddSingleton<IChangeRecordReader>(new FakeChangeRecordReader());
+
+        // the webhooks' endpoints, the cursors and the key/value protection come from the store too
+        var policies = new FakeKeyValuePolicies();
+        services.AddSingleton<IWebhookEndpointStore>(new FakeWebhookEndpointStore());
+        services.AddSingleton<IChangeEventCursorStore>(new FakeChangeEventCursorStore());
+        services.AddSingleton<IValueProtector>(new FakeValueProtector());
+        services.AddSingleton<IKeyValuePolicyStore>(policies);
         services.AddChangeEvents(new ConfigurationBuilder().Build());
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 

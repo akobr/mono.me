@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Text;
@@ -48,15 +47,6 @@ public sealed class CosmosChangeEventLog : IChangeEventLog
 
     // The head and its envelope in a batch.
     private const int HeadAllowance = 1_000;
-
-    // Cosmos DB answers a point operation in a container (or a database) that does not exist with 404 and this
-    // substatus; a query or a ReadMany reads the container first and answers any 404 for it.
-    private const int OwnerResourceNotFound = 1003;
-
-    // A 404 of a read whose session the replica has not reached yet: transient, the container exists.
-    private const int ReadSessionNotAvailable = 1002;
-
-    private const string SubStatusHeader = "x-ms-substatus";
 
     private static readonly JsonSerializerSettings SizeSettings = new() { NullValueHandling = NullValueHandling.Ignore };
 
@@ -372,35 +362,10 @@ public sealed class CosmosChangeEventLog : IChangeEventLog
         return (-1, response.StatusCode);
     }
 
-    // A 404 of the container or the database, not of an item: the log has no container, so the feature is not set up. A
-    // point read answers 404 for a missing item too, so only its substatus tells; a query or a ReadMany never answers 404
-    // for items it does not find.
+    // A 404 of the container or the database, not of an item: the log has no container, so the feature is not set up.
     private static void ThrowIfContainerIsMissing(ResponseMessage response, LogPartition log, bool isPointRead = false)
     {
-        if (response.StatusCode != HttpStatusCode.NotFound)
-        {
-            return;
-        }
-
-        var subStatus = GetSubStatus(response);
-
-        if (isPointRead ? subStatus == OwnerResourceNotFound : subStatus != ReadSessionNotAvailable)
-        {
-            throw new FeatureNotConfiguredException(
-                $"The change events of {log} cannot be read or written: the container '{CosmosConstants.EventsContainerName}' does not exist. Run DbCreator (2sInitDb) to create it.",
-                ErrorCodes.ChangeEventsNotConfigured);
-        }
-    }
-
-    private static int GetSubStatus(ResponseMessage response)
-    {
-        if (response.Headers.TryGetValue(SubStatusHeader, out var value)
-            && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var subStatus))
-        {
-            return subStatus;
-        }
-
-        return 0;
+        EventsContainerResponses.ThrowIfContainerIsMissing(response, $"The change events of {log}", isPointRead);
     }
 
     private static long EstimateBytes(ChangeEventSegmentEntity segment)
@@ -534,7 +499,7 @@ public sealed class CosmosChangeEventLog : IChangeEventLog
         ThrowIfContainerIsMissing(response, log, isPointRead: true);
 
         // only a missing item is a log without a head yet; any other 404 (a session the replica has not reached) throws
-        if (response.StatusCode == HttpStatusCode.NotFound && GetSubStatus(response) == 0)
+        if (response.StatusCode == HttpStatusCode.NotFound && EventsContainerResponses.GetSubStatus(response.Headers) == 0)
         {
             return (null, response.Headers.Session);
         }

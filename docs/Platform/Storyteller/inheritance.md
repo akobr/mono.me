@@ -240,6 +240,8 @@ Limits that remain:
 
 A type-template write through the service invalidates every configuration that merges the template. A template item written directly into Cosmos leaves existing `CalculatedContent` in place. [templating.md](templating.md#cache) covers both cases.
 
+**Change events.** With [change events](change-events.md) on, every key an invalidation patches becomes a `configuration.changed` event with `Operation` `Invalidated`, `Cause` `Inherited` and the `Origin` of the invalidation: `{ "Kind": "Configuration", "Key" }` for a configuration write, `{ "Kind": "Template", "TypeCode" }` for a template write. Such an event means that the effective document **may** have changed: the invalidation clears every stored or cached configuration below the change, also one that overrides the changed value, and a descendant that has no item (never read, never written) gets no event, because its next read computes the new document anyway. A consumer reads the effective document again. The records of a chunk are written in the chunk's batch, so a patched key always has its event; the 404 fallback writes one record of the keys it patched after them, and when that fails the invalidation fails and stays pending, so it runs again (duplicates, not losses). The invalidation that a later request finishes (`PendingInvalidationId`) does not know the earlier writer, so its events carry no actor.
+
 The invalidation skips configuration items of soft-deleted annotations (`AnnotationDeletionId` set), so it never rewrites them and never pushes back their expiry. A restore clears `CalculatedContent` and `CalculatedContentHash` of every configuration it brings back, because templates or ancestors may have changed while the annotation was deleted.
 
 ## Other reads

@@ -9,4 +9,12 @@ public class ChangeEventGridOptions
     public string? Key { get; set; }
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(Endpoint);
+
+    // An absolute https URL; http only for a loopback host (a local emulator), as the key (aeg-sas-key) is sent in clear
+    // over http, which the client does not refuse as it refuses a bearer token.
+    public static bool IsValidEndpoint(string? endpoint)
+    {
+        return Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
+               && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback));
+    }
 }

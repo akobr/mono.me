@@ -37,4 +37,16 @@ public static class AzureStorageEntryPoint
             AzureStorageConnection.FromConfiguration(configuration, connectionName).GetQueue(ChangeEventNames.ParkedQueue)));
         return services;
     }
+
+    // The queue of the deliveries to webhooks and Event Grid, "change-event-deliveries" of the storage account, where the
+    // delivery function of the API reads the signals, the retries and the next pages.
+    public static IServiceCollection AddAzureStorageChangeEventDeliveries(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string connectionName = DefaultConnectionName)
+    {
+        services.TryAddSingleton<IChangeEventDeliveryQueue>(_ => new AzureQueueChangeEventDeliveryQueue(
+            AzureStorageConnection.FromConfiguration(configuration, connectionName).GetQueue(ChangeEventNames.DeliveryQueue)));
+        return services;
+    }
 }

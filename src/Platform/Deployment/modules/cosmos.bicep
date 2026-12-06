@@ -4,7 +4,8 @@
 // free-tier account. Provisioned throughput (the free tier does not apply to serverless), one region without zone
 // redundancy (charged), session consistency, continuous backup with the free 7-day tier.
 //
-// No database: DbCreator creates 42.Platform.2S with the containers core and organizations (step 16, after 424-230).
+// No database: DbCreator creates 42.Platform.2S with the containers core and organizations (step 16, after 424-230),
+// and events and leases of the change events (424-49).
 // Between this account and DbCreator, run the hierarchical partition key probe (step 5a).
 
 param name string
@@ -52,6 +53,7 @@ resource account 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
     minimalTlsVersion: 'Tls12'
     publicNetworkAccess: 'Enabled'
     // The API connects with the account key (CosmosDb:Connection); Entra RBAC for the data plane is a later hardening.
+    // Only the change-feed trigger of the change events connects as the identity (change-events.bicep).
     disableLocalAuth: false
     enableAutomaticFailover: false
     enableMultipleWriteLocations: false

@@ -12,6 +12,7 @@ internal sealed class FakeChangeEventLog : IChangeEventLog
     private readonly ConcurrentDictionary<string, ViewLog> _views = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, int> _failures = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, long> _expiredThrough = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, int> _hidden = new(StringComparer.Ordinal);
     private readonly ChangeEventMapper _mapper = new();
     private int _tokens;
 
@@ -36,6 +37,12 @@ internal sealed class FakeChangeEventLog : IChangeEventLog
     public void Expire(string organization, string project, string view, long through)
     {
         _expiredThrough[ViewKey(organization, project, view)] = through;
+    }
+
+    // Reads see the view as a replica behind the one that appended: its newest count events are not visible yet (0: all).
+    public void HideNewest(string organization, string project, string view, int count)
+    {
+        _hidden[ViewKey(organization, project, view)] = count;
     }
 
     // The sequences of the view's events, in the log's order.
@@ -94,7 +101,7 @@ internal sealed class FakeChangeEventLog : IChangeEventLog
 
     public Task<ChangeEventHead> GetHeadAsync(string organization, string project, string view, string? consistencyToken = null, CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(new ChangeEventHead(Head(ViewKey(organization, project, view)), NextToken()));
+        return Task.FromResult(new ChangeEventHead(VisibleHead(ViewKey(organization, project, view)), NextToken()));
     }
 
     public Task<ChangeEventLogPage> ReadAsync(string organization, string project, string view, long after, int limit, string? consistencyToken = null, CancellationToken cancellationToken = default)
@@ -107,7 +114,7 @@ internal sealed class FakeChangeEventLog : IChangeEventLog
         var key = ViewKey(organization, project, view);
         Reads.Enqueue((key, after, limit, consistencyToken));
 
-        var head = Head(key);
+        var head = VisibleHead(key);
         var token = NextToken();
 
         if (after >= head)
@@ -160,6 +167,11 @@ internal sealed class FakeChangeEventLog : IChangeEventLog
         {
             return log.Events.Count;
         }
+    }
+
+    private long VisibleHead(string key)
+    {
+        return Math.Max(0, Head(key) - _hidden.GetValueOrDefault(key));
     }
 
     private string NextToken()

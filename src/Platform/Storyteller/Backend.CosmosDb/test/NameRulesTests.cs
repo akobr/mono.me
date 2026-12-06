@@ -65,6 +65,7 @@ public class NameRulesTests
     [InlineData("key-values")]
     [InlineData("audit")]
     [InlineData("usage")]
+    [InlineData("events")]
     public void ReservedProjectAndViewNames_ThrowInvalidName(string name)
     {
         FluentActions.Invoking(() => NameRules.EnsureProjectName(name)).Should().Throw<InvalidInputException>();

@@ -120,6 +120,7 @@ public class ChangeEventsOptionsTests
     [InlineData("EventGrid:Endpoint", "")]
     [InlineData("EventGrid:Endpoint", "https://topic.westeurope-1.eventgrid.azure.net/api/events")]
     [InlineData("EventGrid:Endpoint", "http://localhost:7071/api/events")]
+    [InlineData("EventGrid:Endpoint", "http://127.0.0.1:6500/api/events")]
     public void AddChangeEvents_AcceptsTheEndsOfEveryRange(string setting, string value)
     {
         using var provider = Build(new Dictionary<string, string?> { [$"{Section}:{setting}"] = value });
@@ -127,7 +128,8 @@ public class ChangeEventsOptionsTests
         Should.NotThrow(() => provider.GetRequiredService<IOptions<ChangeEventsOptions>>().Value);
     }
 
-    // The value just outside every range is refused, with the setting named.
+    // The value just outside every range is refused, with the setting named; an Event Grid endpoint over http only for a
+    // local emulator, as the topic's key would go in clear with every page.
     [Theory]
     [InlineData("RecordRetentionHours", "23", "ChangeEvents:RecordRetentionHours")]
     [InlineData("RecordRetentionHours", "721", "ChangeEvents:RecordRetentionHours")]
@@ -158,6 +160,8 @@ public class ChangeEventsOptionsTests
     [InlineData("EventGrid:Endpoint", "topic.westeurope-1.eventgrid.azure.net", "ChangeEvents:EventGrid:Endpoint")]
     [InlineData("EventGrid:Endpoint", "/api/events", "ChangeEvents:EventGrid:Endpoint")]
     [InlineData("EventGrid:Endpoint", "ftp://topic.example.com/api/events", "ChangeEvents:EventGrid:Endpoint")]
+    [InlineData("EventGrid:Endpoint", "http://topic.westeurope-1.eventgrid.azure.net/api/events", "ChangeEvents:EventGrid:Endpoint")]
+    [InlineData("EventGrid:Endpoint", "http://10.0.0.4/api/events", "ChangeEvents:EventGrid:Endpoint")]
     public void AddChangeEvents_RefusesAValueOutOfRange(string setting, string value, string named)
     {
         using var provider = Build(new Dictionary<string, string?> { [$"{Section}:{setting}"] = value });

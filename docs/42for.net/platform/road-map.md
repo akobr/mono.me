@@ -42,6 +42,7 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 - The .NET [configuration provider](documentation/configuration) with Key Vault references, [Hosting](documentation/hosting), the [Aspire](documentation/aspire) integration and the [configuration formats](documentation/formats).
 - The [C# SDK](documentation/csharp-sdk) with client-side encryption, and the [TypeScript SDK](documentation/typescript-sdk).
 - A conformance suite that keeps the libraries in step, whatever the language.
+- Change events: a CloudEvent for every change of an annotation, a configuration or a key/value pair, and for the configurations that may have changed because an ancestor or a template did; a watch of a view that resumes where it stopped, webhooks signed as Standard Webhooks, and Azure Event Grid. Events name what changed, never a value. A deployment of your own turns them on; the hosted platform does not have them on yet.
 
 **Hosting**
 
@@ -59,13 +60,14 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 - **AI apps that may write.** A person will be able to allow an AI app to change a project through the MCP server.
 - **`sform` without .NET.** Standalone builds for Windows, Linux and macOS, an npm package, and `sform run`, which starts your app with its configuration in the environment, without writing it to disk.
 - **A configuration loader for Node.js** that refreshes while the app runs.
+- **Change events on the hosted platform,** with webhooks in the admin UI and `sform`, messages to Slack and Teams, and a log of the deliveries.
 - **A playground for the exhibition.** The apps of Fourth Wall Software, running and reading their configuration from the exhibition, with scenarios that change a value and show what happens.
 
 ## Only an idea
 
 - **Supervisor:** a watcher of the running applications, with their health, a stream of events, notifications by rules, and AI that spots anomalies.
 - **Scheduler:** starts the units of the catalog at their time or on their event. The units themselves exist already.
-- **Change events, webhooks and pushed refresh,** so an application learns about a change without asking.
+- **Pushed refresh,** so a running application gets a changed configuration the moment it changes, without asking.
 - **Approvals** before a change reaches a protected view.
 - **More places for values:** Azure App Configuration, HashiCorp Vault, Doppler or Infisical as stores, and secret references resolved in AWS and Google Cloud.
 - **OpenTelemetry tags** from the catalog, and bridges to feature flag libraries such as Microsoft.FeatureManagement and OpenFeature.

@@ -163,6 +163,11 @@ public static class EntryPoint
         services.TryAddSingleton<IChangeEventLog, CosmosChangeEventLog>();
         services.TryAddSingleton<IChangeRecordReader, CosmosChangeRecordReader>();
 
+        // The webhooks of the projects and the cursors of their deliveries, also in the container events; the rules of
+        // the webhooks (WebhookService) come with AddChangeEvents.
+        services.TryAddSingleton<IWebhookEndpointStore, CosmosWebhookEndpointStore>();
+        services.TryAddSingleton<IChangeEventCursorStore, CosmosChangeEventCursorStore>();
+
         // The key of the watch's resume tokens, shared by every instance (AddChangeEvents keeps this one and adds an
         // in-memory one only without it).
         services.AddSingleton<IChangeEventTokenKeyStore, CosmosChangeEventTokenKeyStore>();

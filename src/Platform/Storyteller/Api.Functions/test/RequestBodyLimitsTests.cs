@@ -2,6 +2,7 @@ using System.Text;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Federation;
 using _42.Platform.Storyteller.Api.V1;
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.KeyValues;
 
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
@@ -97,6 +98,24 @@ public class RequestBodyLimitsTests
         ];
 
         Bytes(rules).ShouldBeLessThanOrEqualTo(RequestBodyLimits.FederationRules);
+    }
+
+    // A webhook with its URL, description, views and types at their limits; a view name has no character to escape.
+    [Fact]
+    public void Webhook_HoldsAWebhookAtItsLimits()
+    {
+        const string origin = "https://hooks.example.com/";
+        var update = new WebhookUpdate
+        {
+            Url = origin + new string('"', WebhookRules.MaxUrlLength - origin.Length),
+            Description = new string('"', WebhookRules.MaxDescriptionLength),
+            Views = [.. Enumerable.Range(0, WebhookRules.MaxViews).Select(index => $"{index}".PadRight(63, 'v'))],
+            Types = [.. Enumerable.Range(0, WebhookRules.MaxTypes).Select(_ => ChangeEventTypes.AnnotationRestored)],
+            IncludeActor = true,
+            Enabled = false,
+        };
+
+        Bytes(update).ShouldBeLessThanOrEqualTo(RequestBodyLimits.Webhook);
     }
 
     // A lookup or restore of 100 keys as long as a Cosmos id.
