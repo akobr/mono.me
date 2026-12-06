@@ -19,7 +19,7 @@ namespace _42.Platform.Storyteller;
 // instances within 5 minutes.
 public class CosmosSharedCertificateStore : ISharedCertificateStore
 {
-    internal const string IdPrefix = "scr.";
+    private const string IdPrefix = "scr.";
 
     private static readonly TimeSpan ListExpiration = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan EmptyListExpiration = TimeSpan.FromSeconds(30);

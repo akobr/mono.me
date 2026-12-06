@@ -10,13 +10,10 @@ namespace _42.Platform.Storyteller;
 // delete write (424-437). Never cached: a renewed certificate is presented right after the renewal, to any instance, and
 // the certificate of a deleted machine must be refused. Another instance sees a write as soon as its read does (Session
 // consistency). It costs one point read per request with a certificate.
+// The certificate records that were kept next to the machines until 424-437 (mcert.) are neither written nor read any
+// more, and Cosmos DB removes each by its ttl, 30 days after its certificate expired.
 public class CosmosClientCertificateStore : IClientCertificateStore
 {
-    // The certificate records that were kept next to the machines until 424-437. Nothing writes or reads them any more,
-    // and Cosmos DB removes each by its ttl, 30 days after its certificate expired. Until then the list of the machines
-    // has to leave them out.
-    public const string RetiredRecordIdPrefix = "mcert.";
-
     private readonly IContainerRepositoryProvider _repositoryProvider;
     private readonly JsonSerializerOptions _serializerOptions;
 
