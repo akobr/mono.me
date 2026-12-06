@@ -279,7 +279,7 @@ public class TemplateHttp
 
         try
         {
-            var deleted = await _templates.DeleteTemplateAsync(organization, project, view, annotationType);
+            var deleted = await _templates.DeleteTemplateAsync(organization, project, view, annotationType, request.GetAuditActor());
             return deleted ? new OkResult() : new NotFoundResult();
         }
         catch (TemplateConcurrencyException ex)

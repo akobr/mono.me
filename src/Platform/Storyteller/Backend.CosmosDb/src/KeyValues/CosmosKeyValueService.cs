@@ -5,8 +5,10 @@ using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Binding;
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.Configuring;
 using _42.Platform.Storyteller.Entities;
+using _42.Platform.Storyteller.Entities.ChangeEvents;
 using _42.Platform.Storyteller.Entities.KeyValues;
 using _42.Platform.Storyteller.Json;
 using _42.Platform.Storyteller.KeyValues.Audit;
@@ -29,6 +31,9 @@ public class CosmosKeyValueService : IKeyValueService
     private const int MaxRetries = 8;
     private const int MaxBatchOperations = 100;
     private const int MaxImportBatchKeys = MaxBatchOperations / 2;
+
+    // with change events on, one operation of an import batch is the change record of its keys
+    private const int MaxImportBatchKeysWithRecord = (MaxBatchOperations - 1) / 2;
     private const int MaxImportItems = 1000;
     private const int MaxBulkKeys = 100;
     private const int MaxBulkPrefixKeys = 1000;
@@ -45,7 +50,9 @@ public class CosmosKeyValueService : IKeyValueService
     private readonly JsonContentDiffer _differ;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<CosmosKeyValueService> _logger;
+    private readonly ChangeRecorder? _changeRecorder;
 
+    // Without a change recorder (or with change events off) the writes record no changes.
     public CosmosKeyValueService(
         IContainerRepositoryProvider repositoryProvider,
         IValueProtector protector,
@@ -57,7 +64,8 @@ public class CosmosKeyValueService : IKeyValueService
         IKeyValueUsageRecorder? usage = null,
         TimeProvider? timeProvider = null,
         ILogger<CosmosKeyValueService>? logger = null,
-        IKeyValueMaintenanceService? maintenance = null)
+        IKeyValueMaintenanceService? maintenance = null,
+        ChangeRecorder? changeRecorder = null)
     {
         _repositoryProvider = repositoryProvider;
         _protector = protector;
@@ -70,7 +78,10 @@ public class CosmosKeyValueService : IKeyValueService
         _differ = new JsonContentDiffer(jsonSettingsProvider);
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger ?? NullLogger<CosmosKeyValueService>.Instance;
+        _changeRecorder = changeRecorder;
     }
+
+    private bool IsRecordingChanges => _changeRecorder is { IsEnabled: true };
 
     public async Task<KeyValuesResponse> ListAsync(string organization, string project, string view, KeyValueListRequest request)
     {
@@ -176,19 +187,15 @@ public class CosmosKeyValueService : IKeyValueService
                     Modified = AuditStamp.Of(caller.Actor, now),
                 };
 
-                try
-                {
-                    var response = await place.Container.CreateItemAsync(created, place.PartitionKey);
-                    LogCharge("create", place, response.RequestCharge);
-                    await RecordWriteAsync(place, caller, created, KeyValueAuditOperation.Create, previous: null);
-                    await RecordStandardKeyAsync(organization, project, protection, policy);
-                    return created.ToKeyValue(write.Value, now);
-                }
-                catch (CosmosException exception) when (exception.StatusCode == HttpStatusCode.Conflict)
+                if (!await TryCreateAsync(place, created, caller.Actor))
                 {
                     // created concurrently, the next attempt updates it
                     continue;
                 }
+
+                await RecordWriteAsync(place, caller, created, KeyValueAuditOperation.Create, previous: null);
+                await RecordStandardKeyAsync(organization, project, protection, policy);
+                return created.ToKeyValue(write.Value, now);
             }
 
             var targetProtection = write.Protection ?? existing.Content.Protection;
@@ -206,8 +213,10 @@ public class CosmosKeyValueService : IKeyValueService
                 return existing.ToKeyValue(write.Value, now);
             }
 
+            // a write over a deleted key brings it back: a create for whoever saw it deleted, as the import counts it
             var newContent = await _protector.ProtectAsync(place.Identity(normalizedKey, existing.Version + 1), targetProtection, write.Value, write.ContentType);
-            var updated = await TryWriteNextVersionAsync(place, existing, etag!, newContent, caller.Actor, now);
+            var operation = existing.IsDeleted ? ChangeOperations.Created : ChangeOperations.Updated;
+            var updated = await TryWriteNextVersionAsync(place, existing, etag!, newContent, caller.Actor, now, operation);
 
             if (updated is not null)
             {
@@ -248,7 +257,7 @@ public class CosmosKeyValueService : IKeyValueService
                     throw KeyValueErrors.SecretRightsRequired(existing.Key);
                 }
 
-                await PermanentlyDeleteAsync(place, existing, etag!);
+                await PermanentlyDeleteAsync(place, existing, etag!, caller.Actor);
                 await RecordWriteAsync(place, caller, existing, KeyValueAuditOperation.PermanentDelete, previous: null);
                 return true;
             }
@@ -685,6 +694,13 @@ public class CosmosKeyValueService : IKeyValueService
         };
     }
 
+    // The entry of a pair in a change record: the key in its stored casing, the version and the level after the change.
+    // Never anything of the value.
+    private static ChangeEntry ToChangeEntry(KeyValueEntity entity, string operation)
+    {
+        return ChangeEntry.ForKeyValue(entity.Key, operation, entity.Version, entity.Content.Protection);
+    }
+
     private Place GetPlace(string organization, string project, string view)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(organization);
@@ -881,7 +897,35 @@ public class CosmosKeyValueService : IKeyValueService
         batch.CreateItem(existing.ToVersion(remaining));
     }
 
-    private async Task<KeyValueEntity?> TryWriteNextVersionAsync(Place place, KeyValueEntity existing, string etag, StoredValue content, AuditActor actor, DateTimeOffset now)
+    // The first version of a key. With change events on, its change record commits in the same batch; off, the item is
+    // created alone, as before. False when another writer created the key first (409), which the caller retries.
+    private async Task<bool> TryCreateAsync(Place place, KeyValueEntity created, AuditActor actor)
+    {
+        var record = CreateChangeRecord(place, actor, created, ChangeOperations.Created);
+
+        if (record is not null)
+        {
+            // a batch answers the 409 with its status instead of throwing it
+            var batch = place.Container.CreateTransactionalBatch(place.PartitionKey);
+            batch.CreateItem(created);
+            _changeRecorder!.Add(batch, record);
+            return await TryExecuteWriteAsync(place, batch, "create", created.Id);
+        }
+
+        try
+        {
+            var response = await place.Container.CreateItemAsync(created, place.PartitionKey);
+            LogCharge("create", place, response.RequestCharge);
+            return true;
+        }
+        catch (CosmosException exception) when (exception.StatusCode == HttpStatusCode.Conflict)
+        {
+            return false;
+        }
+    }
+
+    // The operation names the write in its change record: Updated, Created for a deleted key, or Reprotected.
+    private async Task<KeyValueEntity?> TryWriteNextVersionAsync(Place place, KeyValueEntity existing, string etag, StoredValue content, AuditActor actor, DateTimeOffset now, string operation)
     {
         var updated = existing with
         {
@@ -895,6 +939,7 @@ public class CosmosKeyValueService : IKeyValueService
         var batch = place.Container.CreateTransactionalBatch(place.PartitionKey);
         await AddHistoryOfCurrentAsync(place, batch, existing, now, checkExists: false);
         batch.ReplaceItem(existing.Id, updated, new TransactionalBatchItemRequestOptions { IfMatchEtag = etag });
+        _changeRecorder?.Add(batch, CreateChangeRecord(place, actor, updated, operation));
 
         return await TryExecuteWriteAsync(place, batch, "update", existing.Id) ? updated : null;
     }
@@ -911,11 +956,12 @@ public class CosmosKeyValueService : IKeyValueService
         var batch = place.Container.CreateTransactionalBatch(place.PartitionKey);
         await AddHistoryOfCurrentAsync(place, batch, existing, now, checkExists: true);
         batch.ReplaceItem(existing.Id, deleted, new TransactionalBatchItemRequestOptions { IfMatchEtag = etag });
+        _changeRecorder?.Add(batch, CreateChangeRecord(place, actor, deleted, ChangeOperations.Deleted));
 
         return await TryExecuteWriteAsync(place, batch, "delete", existing.Id);
     }
 
-    private async Task<bool> TryRestoreAsync(Place place, KeyValueEntity existing, string etag)
+    private async Task<bool> TryRestoreAsync(Place place, KeyValueEntity existing, string etag, AuditActor actor)
     {
         var restored = existing with
         {
@@ -934,11 +980,13 @@ public class CosmosKeyValueService : IKeyValueService
             batch.DeleteItem(historyId);
         }
 
+        _changeRecorder?.Add(batch, CreateChangeRecord(place, actor, restored, ChangeOperations.Restored));
         return await TryExecuteWriteAsync(place, batch, "restore", existing.Id);
     }
 
     // Every version first, the catalog item last: a failure leaves the key in place, and the same request finishes the job.
-    private async Task PermanentlyDeleteAsync(Place place, KeyValueEntity existing, string etag)
+    // Only the delete of the catalog item carries the change record of the purge.
+    private async Task PermanentlyDeleteAsync(Place place, KeyValueEntity existing, string etag, AuditActor actor)
     {
         var normalizedKey = KeyValueRules.Normalize(existing.Key);
         var ids = await QueryIdsAsync(place, GetVersionIdPrefix(normalizedKey));
@@ -963,6 +1011,14 @@ public class CosmosKeyValueService : IKeyValueService
             }
         }
 
+        var record = CreateChangeRecord(place, actor, existing, ChangeOperations.Purged);
+
+        if (record is not null)
+        {
+            await DeleteWithRecordAsync(place, existing, etag, record);
+            return;
+        }
+
         try
         {
             var deleted = await place.Container.DeleteItemAsync<KeyValueEntity>(
@@ -978,6 +1034,30 @@ public class CosmosKeyValueService : IKeyValueService
         catch (CosmosException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
         {
             // already gone
+        }
+    }
+
+    // The delete of the catalog item with the change record of the purge in one batch, which answers as the delete alone
+    // did: another writer changed the key (412) is busy, and an item already gone (404) needs nothing, not even a record.
+    private async Task DeleteWithRecordAsync(Place place, KeyValueEntity existing, string etag, ChangeRecordEntity record)
+    {
+        var batch = place.Container.CreateTransactionalBatch(place.PartitionKey);
+        batch.DeleteItem(existing.Id, new TransactionalBatchItemRequestOptions { IfMatchEtag = etag });
+        _changeRecorder!.Add(batch, record);
+
+        using var response = await batch.ExecuteAsync();
+        LogCharge("purge", place, response.RequestCharge);
+
+        if (response.StatusCode == HttpStatusCode.PreconditionFailed)
+        {
+            throw KeyValueErrors.Busy(place.View, existing.Key, 1);
+        }
+
+        if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.NotFound)
+        {
+            throw new KeyValueStorageException(
+                $"Failed to delete '{existing.Id}' with status {response.StatusCode}: {response.ErrorMessage}",
+                response.StatusCode);
         }
     }
 
@@ -1191,7 +1271,7 @@ public class CosmosKeyValueService : IKeyValueService
                 return new KeyValueBulkItemResult { Key = key, Outcome = KeyValueBulkOutcome.Forbidden, ErrorCode = ErrorCodes.AccessDenied };
             }
 
-            if (await TryRestoreAsync(place, existing, etag!))
+            if (await TryRestoreAsync(place, existing, etag!, caller.Actor))
             {
                 await RecordWriteAsync(place, caller, existing with { Deleted = null }, KeyValueAuditOperation.Restore, previous: null);
                 return new KeyValueBulkItemResult { Key = key, Outcome = KeyValueBulkOutcome.Done, Version = existing.Version };
@@ -1216,7 +1296,7 @@ public class CosmosKeyValueService : IKeyValueService
             return new KeyValueBulkItemResult { Key = key, Outcome = KeyValueBulkOutcome.Forbidden, ErrorCode = ErrorCodes.AccessDenied };
         }
 
-        await PermanentlyDeleteAsync(place, existing, etag!);
+        await PermanentlyDeleteAsync(place, existing, etag!, caller.Actor);
         await RecordWriteAsync(place, caller, existing, KeyValueAuditOperation.Purge, previous: null);
         return new KeyValueBulkItemResult { Key = key, Outcome = KeyValueBulkOutcome.Done, Version = existing.Version };
     }
@@ -1257,7 +1337,7 @@ public class CosmosKeyValueService : IKeyValueService
 
             var plaintext = await _protector.UnprotectAsync(place.Identity(existing), existing.Content);
             var content = await _protector.ProtectAsync(place.Identity(KeyValueRules.Normalize(existing.Key), existing.Version + 1), target, plaintext, existing.Content.ContentType);
-            var updated = await TryWriteNextVersionAsync(place, existing, etag!, content, caller.Actor, now);
+            var updated = await TryWriteNextVersionAsync(place, existing, etag!, content, caller.Actor, now, ChangeOperations.Reprotected);
 
             if (updated is not null)
             {
@@ -1389,13 +1469,15 @@ public class CosmosKeyValueService : IKeyValueService
             }
         }
 
-        // writes in atomic batches of 50 keys (history and catalog item), a conflicting batch falls back to single writes
+        // writes in atomic batches of 50 keys (history and catalog item), or 49 and their change record with change events
+        // on; a conflicting batch falls back to single writes, which record their own changes
         var writes = plan
             .Select((item, index) => (Item: item, Index: index))
             .Where(entry => entry.Item.Action is KeyValueImportAction.Create or KeyValueImportAction.Update)
             .ToList();
+        var chunkSize = IsRecordingChanges ? MaxImportBatchKeysWithRecord : MaxImportBatchKeys;
 
-        foreach (var chunk in writes.Chunk(MaxImportBatchKeys))
+        foreach (var chunk in writes.Chunk(chunkSize))
         {
             var prepared = await PrepareImportWritesAsync(place, chunk.Select(entry => entry.Item).ToList(), caller, now);
             var batch = place.Container.CreateTransactionalBatch(place.PartitionKey);
@@ -1411,6 +1493,15 @@ public class CosmosKeyValueService : IKeyValueService
                     await AddHistoryOfCurrentAsync(place, batch, item.Existing, now, checkExists: false);
                     batch.ReplaceItem(entity.Id, entity, new TransactionalBatchItemRequestOptions { IfMatchEtag = item.Existing.ETag });
                 }
+            }
+
+            if (IsRecordingChanges)
+            {
+                // a deleted key written again is a create, as the plan counts it
+                var entries = prepared
+                    .Select(write => ToChangeEntry(write.Entity, write.Item.Action == KeyValueImportAction.Create ? ChangeOperations.Created : ChangeOperations.Updated))
+                    .ToList();
+                _changeRecorder!.Add(batch, CreateChangeRecord(place, caller.Actor, entries));
             }
 
             using var response = await batch.ExecuteAsync();
@@ -1610,6 +1701,20 @@ public class CosmosKeyValueService : IKeyValueService
         {
             _logger.LogWarning(exception, "Could not record the Standard key of {Organization}.{Project} in its policy", organization, project);
         }
+    }
+
+    // The change record of a write of one pair, in the partition of the view's pairs; null when change events are off.
+    private ChangeRecordEntity? CreateChangeRecord(Place place, AuditActor actor, KeyValueEntity entity, string operation)
+    {
+        return IsRecordingChanges
+            ? CreateChangeRecord(place, actor, [ToChangeEntry(entity, operation)])
+            : null;
+    }
+
+    // The actor without its display name, which a record never keeps.
+    private ChangeRecordEntity? CreateChangeRecord(Place place, AuditActor actor, IReadOnlyList<ChangeEntry> entries)
+    {
+        return _changeRecorder?.Create(place.Organization, place.PartitionKeyValue, place.Project, place.View, entries, ChangeActor.From(actor));
     }
 
     // Every write is metered; writes that touch a secret are audited.

@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Federation;
 using _42.Platform.Storyteller.Annotating;
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.Configuring;
 using _42.Platform.Storyteller.Json;
 using _42.Platform.Storyteller.KeyValues;
@@ -150,6 +151,11 @@ public static class EntryPoint
 
         // The settings of a project, on its access point; their changes go to the project's audit trail.
         services.AddSingleton<IProjectSettingsService, CosmosProjectSettingsService>();
+
+        // Change records: the recorder writes none until ChangeEvents:Enabled is set (AddChangeEvents binds the section;
+        // without it the options keep their defaults, so the feature stays off).
+        services.AddOptions<ChangeEventsOptions>();
+        services.TryAddSingleton<ChangeRecorder>();
 
         services.AddSingleton<IAnnotationService, CosmosAnnotationService>();
         services.AddSingleton<IConfigurationService, CosmosConfigurationService>();

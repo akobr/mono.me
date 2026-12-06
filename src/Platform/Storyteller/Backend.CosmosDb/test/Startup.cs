@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using _42.Platform.Storyteller.Annotating;
 using _42.Platform.Storyteller.Binding;
 using _42.Platform.Storyteller.Binding.Language;
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.DbCreator;
 using _42.Platform.Storyteller.DbCreator.Logic;
 using _42.Platform.Storyteller.KeyValues;
@@ -28,6 +29,16 @@ public class Startup : IAsyncLifetime, ITestContext
 
     // The local emulator, or a reused container of the vNext (default) or classic emulator: see CosmosTestEmulator.
     public CosmosTestEmulator Emulator { get; } = CosmosTestEmulator.FromEnvironment("backend-cosmosdb-unittests");
+
+    // Whether the shared services write change records (ChangeEvents:Enabled): on unless STORYTELLER_TESTS_CHANGE_EVENTS
+    // is false, so the suites run the record paths by default, and a run with it false (a job of
+    // Platform.Storyteller.CosmosDb.yml) runs them as a deployment without change events, the default of the platform.
+    // The tests of the records build their services with a recorder of their own (ChangeRecordTestHelpers), so they
+    // check the records in both runs.
+    public static bool AreChangeEventsOn { get; } = !string.Equals(
+        Environment.GetEnvironmentVariable("STORYTELLER_TESTS_CHANGE_EVENTS"),
+        "false",
+        StringComparison.OrdinalIgnoreCase);
 
     public async ValueTask InitializeAsync()
     {
@@ -93,7 +104,8 @@ public class Startup : IAsyncLifetime, ITestContext
             InitialData = [
                 new KeyValuePair<string, string>("cosmosDb:connection", connectionString),
                 new KeyValuePair<string, string>("cosmosDb:shouldAcceptAnyCertificate", "True"),
-                new KeyValuePair<string, string?>("cosmosDb:autoscaleMaxThroughput", null)
+                new KeyValuePair<string, string?>("cosmosDb:autoscaleMaxThroughput", null),
+                new KeyValuePair<string, string>("ChangeEvents:Enabled", AreChangeEventsOn ? "true" : "false"),
             ]
         });
     }
@@ -105,6 +117,7 @@ public class Startup : IAsyncLifetime, ITestContext
             .AddConsole()
             .AddFilter("_42.Platform.Storyteller.KeyValues", LogLevel.Debug));
         services.AddCosmosDbAnnotations(configuration);
+        services.AddChangeEvents(configuration);
 
         // every organization-wide query of the suite must filter on c.Organization (OrganizationQueryGuard)
         services.AddSingleton<RequestHandler, OrganizationQueryGuard>();

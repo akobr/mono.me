@@ -5,7 +5,9 @@ using System.Linq.Expressions;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.Entities;
+using _42.Platform.Storyteller.Entities.ChangeEvents;
 using _42.Platform.Storyteller.Entities.Configurations;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Azure.Cosmos.Linq;
@@ -69,14 +71,21 @@ internal static class ConfigurationCacheInvalidator
 
     /// <summary>
     /// Invalidates cached calculations of all configurations in the view which merge the view template of the given type.
+    /// The change records name the template of the type as their origin.
     /// </summary>
-    public static Task InvalidateForTemplateAsync(OrganizationContainer repository, string projectName, string viewName, string typeCode)
+    public static Task InvalidateForTemplateAsync(
+        OrganizationContainer repository,
+        string projectName,
+        string viewName,
+        string typeCode,
+        ChangeActor? actor = null,
+        ChangeRecorder? recorder = null)
     {
         var targets = GetTemplateAffectedTypeCodes(typeCode)
             .Select(code => new InvalidationTarget(code, BuildTemplatePredicate(projectName, viewName, [code])))
             .ToList();
 
-        return InvalidateAsync(repository, targets);
+        return InvalidateAsync(repository, projectName, viewName, targets, ChangeOrigin.Template(typeCode), actor, recorder);
     }
 
     /// <summary>
@@ -84,9 +93,23 @@ internal static class ConfigurationCacheInvalidator
     /// only after every item of the levels above it is patched, so a calculation that reads its item after the patch
     /// reads only ancestors that are patched already, and an item created after its level was queried was created
     /// after them. A failure stops before the next level.
+    /// With change events on, every batch of patches carries the change record of its keys (Invalidated, Inherited,
+    /// the origin and the actor of the write that caused the invalidation); the targets are in the project and view of
+    /// that write.
     /// </summary>
-    public static async Task InvalidateAsync(OrganizationContainer repository, IReadOnlyCollection<InvalidationTarget> targets)
+    public static async Task InvalidateAsync(
+        OrganizationContainer repository,
+        string projectName,
+        string viewName,
+        IReadOnlyCollection<InvalidationTarget> targets,
+        ChangeOrigin origin,
+        ChangeActor? actor = null,
+        ChangeRecorder? recorder = null)
     {
+        var recording = recorder?.IsEnabled == true
+            ? new InvalidationRecording(recorder, projectName, viewName, origin, actor)
+            : null;
+
         foreach (var level in targets.GroupBy(target => GetLevel(target.TypeCode)).OrderBy(level => level.Key))
         {
             var groups = new Dictionary<string, List<string>>(StringComparer.Ordinal);
@@ -96,7 +119,7 @@ internal static class ConfigurationCacheInvalidator
                 await CollectAsync(repository, target, groups);
             }
 
-            await PatchAsync(repository, groups);
+            await PatchAsync(repository, groups, recording);
         }
     }
 
@@ -135,42 +158,50 @@ internal static class ConfigurationCacheInvalidator
         }
     }
 
-    private static Task PatchAsync(OrganizationContainer repository, Dictionary<string, List<string>> groups)
-    {
-        return PatchAsync(
-            repository,
-            groups.Select(group => (repository.Key(group.Key), (IReadOnlyList<string>)group.Value)));
-    }
-
+    // The groups are keyed by the partition of their items, which is also the partition of their change records.
     private static async Task PatchAsync(
         OrganizationContainer repository,
-        IEnumerable<(PartitionKey PartitionKey, IReadOnlyList<string> Ids)> groups)
+        Dictionary<string, List<string>> groups,
+        InvalidationRecording? recording)
     {
         using var throttler = new SemaphoreSlim(MaxParallelBatches);
         var tasks = new List<Task>();
 
-        foreach (var (partitionKey, ids) in groups)
+        // a change record takes one operation of every batch
+        var chunkSize = recording is null ? MaxBatchOperations : MaxBatchOperations - 1;
+
+        foreach (var (partitionKeyValue, ids) in groups)
         {
-            foreach (var chunk in ids.Chunk(MaxBatchOperations))
+            foreach (var chunk in ids.Chunk(chunkSize))
             {
-                tasks.Add(PatchChunkAsync(repository.Container, partitionKey, chunk, throttler));
+                tasks.Add(PatchChunkAsync(repository, partitionKeyValue, chunk, recording, throttler));
             }
         }
 
         await Task.WhenAll(tasks);
     }
 
-    private static async Task PatchChunkAsync(Container container, PartitionKey partitionKey, string[] ids, SemaphoreSlim throttler)
+    private static async Task PatchChunkAsync(
+        OrganizationContainer repository,
+        string partitionKeyValue,
+        string[] ids,
+        InvalidationRecording? recording,
+        SemaphoreSlim throttler)
     {
         await throttler.WaitAsync();
 
         try
         {
+            var container = repository.Container;
+            var partitionKey = repository.Key(partitionKeyValue);
             var batch = container.CreateTransactionalBatch(partitionKey);
             foreach (var id in ids)
             {
                 batch.PatchItem(id, InvalidationPatch);
             }
+
+            // the record of the chunk is the last operation, so it commits only with every patch of the chunk
+            recording?.Recorder.Add(batch, recording.CreateRecord(repository.Organization, partitionKeyValue, ids));
 
             using var response = await batch.ExecuteAsync();
             if (response.IsSuccessStatusCode)
@@ -186,6 +217,8 @@ internal static class ConfigurationCacheInvalidator
             }
 
             // an item has been deleted meanwhile, fall back to one-by-one patching (deleted items are skipped)
+            var patchedIds = new List<string>(ids.Length);
+
             foreach (var id in ids)
             {
                 using var itemResponse = await container.PatchItemStreamAsync(id, partitionKey, InvalidationPatch);
@@ -195,11 +228,48 @@ internal static class ConfigurationCacheInvalidator
                         $"Invalidation of cached configuration '{id}' failed with status {itemResponse.StatusCode}: {itemResponse.ErrorMessage}",
                         itemResponse.StatusCode);
                 }
+
+                if (itemResponse.IsSuccessStatusCode)
+                {
+                    patchedIds.Add(id);
+                }
+            }
+
+            if (recording is not null && patchedIds.Count > 0)
+            {
+                await WriteFallbackRecordAsync(repository, partitionKeyValue, patchedIds, recording);
             }
         }
         finally
         {
             throttler.Release();
+        }
+    }
+
+    // One record of the keys the fallback patched, after the patches. Its failure fails the invalidation, which then
+    // stays pending and runs again: the keys get their events twice rather than never.
+    private static async Task WriteFallbackRecordAsync(
+        OrganizationContainer repository,
+        string partitionKeyValue,
+        IReadOnlyList<string> patchedIds,
+        InvalidationRecording recording)
+    {
+        var record = recording.CreateRecord(repository.Organization, partitionKeyValue, patchedIds);
+
+        if (record is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await recording.Recorder.WriteAsync(repository, record);
+        }
+        catch (CosmosException exception)
+        {
+            throw new ConfigurationStorageException(
+                $"The change record of the invalidated configurations in partition {partitionKeyValue} failed with status {exception.StatusCode}.",
+                exception.StatusCode);
         }
     }
 
@@ -237,5 +307,26 @@ internal static class ConfigurationCacheInvalidator
             anyType ?? Expression.Constant(false));
 
         return Expression.Lambda<Func<ConfigurationEntity, bool>>(body, config);
+    }
+
+    // The records of one invalidation: its view, origin and actor, and the recorder that writes them.
+    private sealed record class InvalidationRecording(ChangeRecorder Recorder, string Project, string View, ChangeOrigin Origin, ChangeActor? Actor)
+    {
+        private readonly string _idPrefix = $"{View}.{EntityIdPrefixTypes.Configuration}.";
+
+        // The record of the configuration items: each id is "{view}.cnf.{annotationKey}".
+        public ChangeRecordEntity? CreateRecord(string organization, string partitionKeyValue, IReadOnlyList<string> ids)
+        {
+            var entries = ids
+                .Select(id => ChangeEntry.ForConfiguration(GetAnnotationKey(id), ChangeOperations.Invalidated, ChangeCause.Inherited))
+                .ToList();
+
+            return Recorder.Create(organization, partitionKeyValue, Project, View, entries, Actor, Origin);
+        }
+
+        private string GetAnnotationKey(string id)
+        {
+            return id.StartsWith(_idPrefix, StringComparison.Ordinal) ? id[_idPrefix.Length..] : id;
+        }
     }
 }

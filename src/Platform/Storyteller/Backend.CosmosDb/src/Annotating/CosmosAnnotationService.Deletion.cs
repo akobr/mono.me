@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.Entities.Annotations;
 using Microsoft.Azure.Cosmos;
 
@@ -158,7 +159,7 @@ public partial class CosmosAnnotationService
 
     public Task<AnnotationPurgeResult> PurgeAnnotationAsync(FullKey fullKey, AuditActor actor)
     {
-        return RetryAsync(() => PurgeCoreAsync(fullKey));
+        return RetryAsync(() => PurgeCoreAsync(fullKey, actor));
     }
 
     public async Task<AnnotationHistory?> GetAnnotationHistoryAsync(FullKey fullKey)
@@ -233,7 +234,7 @@ public partial class CosmosAnnotationService
         var deletingKeys = deleting.Select(node => node.KeyText).ToHashSet(StringComparer.Ordinal);
         var descendantCount = deleting.Count - 1;
 
-        using var plan = new BatchPlan(store.Repository);
+        using var plan = new BatchPlan(store.Repository, changes: ChangeContext.For(_changeRecorder, fullKey, actor));
 
         foreach (var node in deleting)
         {
@@ -273,7 +274,10 @@ public partial class CosmosAnnotationService
             };
             var audit = plan.Keep(_audit.Prepare(node, [entry], ttl, out _));
             operations.Add(AnnotationAuditStore.Write(node, audit));
-            plan.Add(GetDeleteWave(node, root), node.PartitionKey, payloadBytes + audit.Length, operations);
+
+            // a configuration is hidden with its annotation
+            var configurationChange = node.Configuration is null ? null : ChangeOperations.Deleted;
+            plan.Add(GetDeleteWave(node, root), node.PartitionKey, payloadBytes + audit.Length, operations, () => ChangesOf(node, entry, configurationChange));
         }
 
         // the active parents outside of the deleted tree drop the names of their deleted children
@@ -461,13 +465,14 @@ public partial class CosmosAnnotationService
             }
         }
 
-        using var plan = new BatchPlan(store.Repository);
+        using var plan = new BatchPlan(store.Repository, changes: ChangeContext.For(_changeRecorder, fullKey, actor));
 
         foreach (var write in writes)
         {
             var node = write.Node;
             var stream = plan.Keep(_serializer.WriteAnnotation(write.Entity));
             var operations = new List<Action<TransactionalBatch>>();
+            string? configurationChange = null;
 
             if (write.Kind == PendingKind.Create)
             {
@@ -497,6 +502,7 @@ public partial class CosmosAnnotationService
                     }
 
                     operations.Add(batch => batch.PatchItem(node.ConfigurationId, patch));
+                    configurationChange = ChangeOperations.Restored;
 
                     var snapshotId = AnnotationItemIds.ConfigurationVersion(configuration.ViewName, configuration.AnnotationKey, configuration.Version);
 
@@ -509,7 +515,7 @@ public partial class CosmosAnnotationService
 
             var audit = plan.Keep(_audit.Prepare(node, [write.Entry], timeToLiveSeconds: null, out _));
             operations.Add(AnnotationAuditStore.Write(node, audit));
-            plan.Add(node.Key.Annotation.GetDepth(), node.PartitionKey, stream.Length + audit.Length, operations);
+            plan.Add(node.Key.Annotation.GetDepth(), node.PartitionKey, stream.Length + audit.Length, operations, () => ChangesOf(node, write.Entry, configurationChange));
         }
 
         AddRelationUpdates(plan, relations, updates);
@@ -542,7 +548,7 @@ public partial class CosmosAnnotationService
             PendingKind.Restore);
     }
 
-    private async Task<AnnotationPurgeResult> PurgeCoreAsync(FullKey fullKey)
+    private async Task<AnnotationPurgeResult> PurgeCoreAsync(FullKey fullKey, AuditActor actor)
     {
         var store = Store(fullKey.OrganizationName);
         var root = await store.LoadAsync(fullKey);
@@ -571,12 +577,13 @@ public partial class CosmosAnnotationService
             .Append(root)
             .ToList();
 
-        using var plan = new BatchPlan(store.Repository);
+        using var plan = new BatchPlan(store.Repository, changes: ChangeContext.For(_changeRecorder, fullKey, actor));
 
         foreach (var node in purging)
         {
             var operations = new List<Action<TransactionalBatch>>();
             var payloadBytes = 0L;
+            string? configurationChange = null;
 
             if (node.Configuration is { } configuration)
             {
@@ -588,6 +595,7 @@ public partial class CosmosAnnotationService
                 }
 
                 operations.Add(batch => batch.DeleteItem(node.ConfigurationId));
+                configurationChange = ChangeOperations.Deleted;
             }
 
             operations.Add(batch => batch.DeleteItem(node.AnnotationId, new TransactionalBatchItemRequestOptions { IfMatchEtag = node.ETag }));
@@ -597,7 +605,14 @@ public partial class CosmosAnnotationService
                 operations.Add(batch => batch.DeleteItem(node.AuditId));
             }
 
-            plan.Add(GetDeleteWave(node, root), node.PartitionKey, payloadBytes, operations);
+            // the audit goes with the annotation, so the entries come from the node: the purged root and its cascade
+            var cause = ReferenceEquals(node, root) ? ChangeCause.Direct : ChangeCause.Cascade;
+            plan.Add(
+                GetDeleteWave(node, root),
+                node.PartitionKey,
+                payloadBytes,
+                operations,
+                () => ChangesOf(node, ChangeOperations.Purged, cause, node.Entity?.Deletion?.DeletionId, configurationChange));
         }
 
         await plan.ExecuteAsync();

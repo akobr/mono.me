@@ -15,6 +15,9 @@ public class ContainerFactory : IContainerFactory
     // items of soft-deleted annotations), and the audit entries left out of the index.
     public const string AuditEntriesPath = "/Entries/*";
 
+    // The entries of the change records: the change-feed consumer reads a record whole and nothing queries its entries.
+    public const string ChangeRecordEntriesPath = "/Changes/*";
+
     // The audit stamps and actors are read with their items but never filtered or sorted on, so they stay out of the
     // index, where they would cost index terms on every write (on the emulator, an annotation write drops from about
     // 15 to 10 RU). Only the deletion times stay indexed: the deleted listings filter and sort on them.
@@ -183,7 +186,7 @@ public class ContainerFactory : IContainerFactory
             changed = true;
         }
 
-        foreach (var excludedPath in AuditStampPaths.Prepend(AuditEntriesPath))
+        foreach (var excludedPath in AuditStampPaths.Prepend(AuditEntriesPath).Append(ChangeRecordEntriesPath))
         {
             if (!policy.ExcludedPaths.Any(path => string.Equals(path.Path, excludedPath, StringComparison.Ordinal)))
             {

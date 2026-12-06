@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.Entities;
 using _42.Platform.Storyteller.Entities.Configurations;
 using _42.Platform.Storyteller.Json;
@@ -25,14 +26,19 @@ public class CosmosConfigurationTemplateService : IConfigurationTemplateService
     private readonly JsonSerializerSettings _serializerOptions;
     private readonly JsonContentDiffer _differ;
     private readonly TimeProvider _timeProvider;
+    private readonly ChangeRecorder? _changeRecorder;
 
+    // A template write records no change of its own (no template events yet); the invalidation it causes records the
+    // configurations it touches, with the template as their origin, unless change events are off.
     public CosmosConfigurationTemplateService(
         IContainerRepositoryProvider repositoryProvider,
         IJsonSerializationSettingsProvider jsonSettingsProvider,
         IOptions<JsonSerializerSettings> serializerOptions,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ChangeRecorder? changeRecorder = null)
     {
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _changeRecorder = changeRecorder;
         _repositoryProvider = repositoryProvider;
         _serializerOptions = serializerOptions.Value;
         _differ = new JsonContentDiffer(jsonSettingsProvider);
@@ -133,7 +139,7 @@ public class CosmosConfigurationTemplateService : IConfigurationTemplateService
         throw new TemplateConcurrencyException(project, view, annotationType, MaxRetries);
     }
 
-    public async Task<bool> DeleteTemplateAsync(string organization, string project, string view, string annotationType)
+    public async Task<bool> DeleteTemplateAsync(string organization, string project, string view, string annotationType, AuditActor? actor = null)
     {
         annotationType = NormalizeAnnotationType(annotationType);
         var repository = _repositoryProvider.GetOrganizationContainer(organization);
@@ -163,7 +169,7 @@ public class CosmosConfigurationTemplateService : IConfigurationTemplateService
                 continue;
             }
 
-            await InvalidateAsync(repository, partitionKey, project, view, annotationType, newStateEtag);
+            await InvalidateAsync(repository, partitionKey, project, view, annotationType, newStateEtag, ChangeActor.From(actor));
             return true;
         }
 
@@ -594,13 +600,13 @@ public class CosmosConfigurationTemplateService : IConfigurationTemplateService
             return null;
         }
 
-        await InvalidateAsync(repository, partitionKey, project, view, annotationType, createdStateEtag);
+        await InvalidateAsync(repository, partitionKey, project, view, annotationType, createdStateEtag, ChangeActor.From(modified.By));
         return template;
     }
 
     // Archives the stored version and writes the next one, guarded by the ETags of the template and its state. Returns
     // null on a concurrent change. restoredFrom marks a restore; any other write clears the mark.
-    private static async Task<GenerateTemplateEntity?> TryWriteNextVersionAsync(
+    private async Task<GenerateTemplateEntity?> TryWriteNextVersionAsync(
         OrganizationContainer repository,
         PartitionKey partitionKey,
         string project,
@@ -631,7 +637,7 @@ public class CosmosConfigurationTemplateService : IConfigurationTemplateService
             return null;
         }
 
-        await InvalidateAsync(repository, partitionKey, project, existing.ViewName, existing.Name, newStateEtag);
+        await InvalidateAsync(repository, partitionKey, project, existing.ViewName, existing.Name, newStateEtag, ChangeActor.From(modified.By));
         return updated;
     }
 
@@ -689,7 +695,8 @@ public class CosmosConfigurationTemplateService : IConfigurationTemplateService
         return response[response.Count - 1].ETag;
     }
 
-    private static Task CompletePendingInvalidationAsync(
+    // The actor of the write that left the invalidation pending is not known here.
+    private Task CompletePendingInvalidationAsync(
         OrganizationContainer repository,
         PartitionKey partitionKey,
         string project,
@@ -699,20 +706,21 @@ public class CosmosConfigurationTemplateService : IConfigurationTemplateService
         string? stateEtag)
     {
         return state?.IsInvalidationPending == true
-            ? InvalidateAsync(repository, partitionKey, project, view, annotationType, stateEtag!)
+            ? InvalidateAsync(repository, partitionKey, project, view, annotationType, stateEtag!, actor: null)
             : Task.CompletedTask;
     }
 
-    private static async Task InvalidateAsync(
+    private async Task InvalidateAsync(
         OrganizationContainer repository,
         PartitionKey partitionKey,
         string project,
         string view,
         string annotationType,
-        string stateEtag)
+        string stateEtag,
+        ChangeActor? actor)
     {
         // a failure leaves the pending flag set, a repeated request completes the invalidation
-        await ConfigurationCacheInvalidator.InvalidateForTemplateAsync(repository, project, view, annotationType);
+        await ConfigurationCacheInvalidator.InvalidateForTemplateAsync(repository, project, view, annotationType, actor, _changeRecorder);
 
         // clear the flag only if nobody changed the template meanwhile, otherwise their invalidation is still pending
         using var response = await repository.Container.PatchItemStreamAsync(

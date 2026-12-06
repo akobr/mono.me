@@ -20,7 +20,8 @@ public class CosmosConfigurationTemplateServiceTests(Startup startup)
     private const string View = Constants.DefaultViewName;
     private const string OtherView = "other";
 
-    // keep in sync with ConfigurationCacheInvalidator.MaxBatchOperations
+    // keep in sync with ConfigurationCacheInvalidator: 100 patches a batch, or 99 and the change record of their keys
+    // with change events on; a test above it by 5 crosses both
     private const int ConfigurationCacheInvalidatorLimit = 100;
 
     private IConfigurationTemplateService Templates => Context.Services.GetRequiredService<IConfigurationTemplateService>();
