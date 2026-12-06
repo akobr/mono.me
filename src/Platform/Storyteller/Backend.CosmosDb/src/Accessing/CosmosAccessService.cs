@@ -557,13 +557,11 @@ public class CosmosAccessService : IAccessService
     {
         var repository = _repositoryProvider.GetOrganizationContainer(organization);
 
-        // The machines' partition also holds the shared certificates, the access audit records and, until they expire,
-        // the certificate records of before 424-437; only the machines are listed.
-        var query = new QueryDefinition(
-                "SELECT * FROM ma WHERE NOT STARTSWITH(ma.id, @audit) AND NOT STARTSWITH(ma.id, @certificate) AND NOT STARTSWITH(ma.id, @shared)")
-            .WithParameter("@audit", AccessAuditEntity.IdPrefix)
-            .WithParameter("@certificate", CosmosClientCertificateStore.RetiredRecordIdPrefix)
-            .WithParameter("@shared", CosmosSharedCertificateStore.IdPrefix);
+        // The machines' partition also holds the shared certificates (scr.), the access audit records (aca.) and, until they
+        // expire, the certificate records of before 424-437 (mcert.). Only a machine document has an ObjectId (every writer
+        // of one sets it), so the list selects by it instead of leaving the others out by their prefixes: a kind of document
+        // added to the partition later stays out of the list without a change here (424-115).
+        var query = new QueryDefinition($"SELECT * FROM ma WHERE IS_DEFINED(ma.{nameof(MachineAccessEntity.ObjectId)})");
 
         using var iterator = repository.Container.GetItemQueryIterator<MachineAccessEntity>(
             query,
