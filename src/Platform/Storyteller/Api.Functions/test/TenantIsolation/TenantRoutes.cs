@@ -148,6 +148,9 @@ public static class TenantRoutes
         Api(nameof(ViewTransferHttp.StartViewImport), "view-transfers", body: "{}") with { ControlStatus = 400 },
         Api(nameof(ViewTransferHttp.GetViewImport), "view-transfers"),
 
+        // The watch answers 501 past the gate: the handler's default options leave change events off.
+        Api(nameof(ChangeEventsHttp.WatchChangeEvents), "change-events") with { ControlStatus = 501 },
+
         // An access point in the route: v1/access/points/{key}/...
         Key(nameof(AccessHttp.GetAccessPoint), "access-point", TenantGate.Api),
         Key(nameof(AccessHttp.PutAccessPoint), "access-point", TenantGate.Api, body: "{}"),

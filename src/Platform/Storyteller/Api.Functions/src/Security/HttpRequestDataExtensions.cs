@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 
 using _42.Platform.Storyteller.Accessing;
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Policy;
 
@@ -363,6 +364,45 @@ public static class HttpRequestDataExtensions
         params MachineScope[] moreScopes)
     {
         return CheckAccessAsync(@this, accessService, $"{organization}.{project}", minimalRole, static restriction => restriction.EnsureUnrestricted(), [scope, .. moreScopes], needsAnyScope: false);
+    }
+
+    // The change events of a view (the watch). Users need the role, never a scope, and watch the kinds they ask for (all
+    // without kinds). A machine needs the read scope of every kind it asks for (ChangeEventScopes); asking for none, one
+    // of the read scopes, and it watches the kinds its granted scopes read. A machine restricted to an annotation is
+    // admitted for annotation and configuration events, which the handler keeps to that annotation with the returned
+    // restriction; key/value events span the whole project, so asking for them is refused before any read (403
+    // AnnotationRestricted). Returns the restriction (None for users) and the kinds the caller watches.
+    public static async Task<(MachineAnnotationRestriction Restriction, IReadOnlySet<ChangeKind> Kinds)> CheckAccessToProjectEventsAsync(
+        this HttpRequestData @this,
+        IAccessService accessService,
+        string organization,
+        string project,
+        AccountRole minimalRole,
+        IReadOnlySet<ChangeKind>? kinds)
+    {
+        var restriction = await CheckAccessAsync(
+            @this,
+            accessService,
+            $"{organization}.{project}",
+            minimalRole,
+            reach =>
+            {
+                if (kinds?.Contains(ChangeKind.KeyValue) == true)
+                {
+                    reach.EnsureUnrestricted(ChangeEventScopes.KeyValueEventsSpanTheProject);
+                }
+            },
+            kinds is null ? ChangeEventScopes.ReadScopes : ChangeEventScopes.GetScopes(kinds),
+            needsAnyScope: kinds is null);
+
+        if (kinds is not null)
+        {
+            return (restriction, kinds);
+        }
+
+        return @this.IsApplicationIdentity()
+            ? (restriction, ChangeEventScopes.GetReadableKinds(@this.GetGrantedMachineScopes(), restriction.IsRestricted))
+            : (restriction, ChangeEventTypes.Kinds.ToHashSet());
     }
 
     // Project metadata without annotation data (the views, the binding catalog): every machine of the project reads it,

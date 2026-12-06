@@ -33,6 +33,8 @@ public class InitDbCommandTests
 
         _fixture.Containers.Verify(factory => factory.CreateContainerIfNotExistsAsync(It.IsAny<string>()), Times.Never);
         _fixture.Containers.Verify(factory => factory.EnsureOrganizationsContainerAsync(), Times.Never);
+        _fixture.Containers.Verify(factory => factory.EnsureEventsContainerAsync(), Times.Never);
+        _fixture.Containers.Verify(factory => factory.EnsureLeasesContainerAsync(), Times.Never);
     }
 
     [Fact]
@@ -56,6 +58,10 @@ public class InitDbCommandTests
         _fixture.Importer.Calls.ShouldHaveSingleItem().Organization.ShouldBe("42dotnet");
         _fixture.Records.Saves.ShouldBe(0);
         _annotations.Invocations.ShouldBeEmpty();
+
+        // the base run creates the containers of change events as well (the seed command leaves them alone)
+        _fixture.Containers.Verify(factory => factory.EnsureEventsContainerAsync(), Times.Once);
+        _fixture.Containers.Verify(factory => factory.EnsureLeasesContainerAsync(), Times.Once);
     }
 
     private InitDbCommand Command()

@@ -393,7 +393,7 @@ Each build-and-deploy below is **one script block** (`& { … }`): paste it whol
 
 ### 11.2 The database (DbCreator, once)
 
-Creates `42.Platform.2S` (autoscale up to 1000 RU/s), the containers `core` and `organizations`, and the organization `42dotnet` with you as its owner, then seeds the built-in data set `core` (the platform's own annotations of `42dotnet`) through the services of the API ([data sets](../Storyteller/data-sets.md)).
+Creates `42.Platform.2S` (autoscale up to 1000 RU/s), the containers `core`, `organizations`, `events` and `leases` (a database created before the last two gets them on the next run of DbCreator, with the limit back at `-1` as below), and the organization `42dotnet` with you as its owner, then seeds the built-in data set `core` (the platform's own annotations of `42dotnet`) through the services of the API ([data sets](../Storyteller/data-sets.md)).
 
 ```powershell
 & {
@@ -416,7 +416,7 @@ Creates `42.Platform.2S` (autoscale up to 1000 RU/s), the containers `core` and 
 **Check:**
 
 ```powershell
-az cosmosdb sql container list -g prod-2s-eusec-rg -a prod-2s-42fornet-cdb -d 42.Platform.2S --query "[].name" -o tsv   # core, organizations
+az cosmosdb sql container list -g prod-2s-eusec-rg -a prod-2s-42fornet-cdb -d 42.Platform.2S --query "[].name" -o tsv   # core, events, leases, organizations
 ```
 
 **Then cap the account** at the free tier, now that the containers exist (a capped account refuses containers without explicit throughput, so the limit couldn't be on before): set `cosmosTotalThroughputLimit = 1000` in `src/Platform/Deployment/parameters/prod.bicepparam`, commit it to `main` through a pull request, and run `main.bicep` (with the two `PLATFORM_OWNER_*` variables of phase 0):

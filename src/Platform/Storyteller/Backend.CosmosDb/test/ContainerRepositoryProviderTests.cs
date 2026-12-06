@@ -37,5 +37,11 @@ public class ContainerRepositoryProviderTests
         }
 
         provider.GetCore().Container.Id.Should().Be(CosmosConstants.CoreContainerName);
+
+        // the logs of the change events: the same scope over the container events, one container for every organization
+        var events = provider.GetEventsContainer("northwind");
+        events.Organization.Should().Be("northwind");
+        events.Container.Id.Should().Be(CosmosConstants.EventsContainerName);
+        provider.GetEventsContainer("contoso").Container.Should().BeSameAs(events.Container);
     }
 }

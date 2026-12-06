@@ -6,8 +6,11 @@ namespace _42.Platform.Storyteller.ChangeEvents;
 
 public static class ChangeEventsEntryPoint
 {
-    // The options and the mapper. The records are written by the store (Backend.CosmosDb registers its recorder, which is
-    // off until ChangeEvents:Enabled is set); DbCreator calls none of this, so its seeds write no records.
+    // The options, the mapper, the processor of the records and the reads of the watch. The records are written by the
+    // store (Backend.CosmosDb registers its recorder, which is off until ChangeEvents:Enabled is set, and the event log
+    // the processor appends to); the parking of failing groups comes from Backend.AzureStorage
+    // (AddAzureStorageChangeEvents). The signals of the deliveries are none until a deployment registers its own
+    // IChangeEventSignals. DbCreator calls none of this, so its seeds write no records.
     public static IServiceCollection AddChangeEvents(this IServiceCollection services, IConfiguration configuration)
     {
         const string section = ChangeEventsOptions.SectionName;
@@ -60,6 +63,17 @@ public static class ChangeEventsEntryPoint
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ChangeEventMapper>();
+        services.TryAddSingleton<IChangeEventSignals>(NoChangeEventSignals.Instance);
+        services.TryAddSingleton<ChangeRecordProcessor>();
+
+        // The replay of parked groups reads the records back through the store's IChangeRecordReader.
+        services.TryAddSingleton<ChangeRecordReplayer>();
+
+        // The reads of the watch over the same log; the host waits between them. Its resume tokens are sealed with a key
+        // every instance shares: the store's (Backend.CosmosDb), or one in memory for a host of one instance.
+        services.TryAddSingleton<ChangeEventWatcher>();
+        services.TryAddSingleton<IChangeEventTokenKeyStore, InMemoryChangeEventTokenKeyStore>();
+        services.TryAddSingleton<ChangeEventResumeTokenProtector>();
         return services;
     }
 }

@@ -23,6 +23,10 @@ public class SeedCommandTests
 
         exitCode.ShouldBe(ExitCodes.SUCCESS);
         _fixture.Containers.Verify(factory => factory.EnsureOrganizationsContainerAsync(), Times.Once);
+
+        // the containers of change events come from the base run: an account with a throughput limit refuses them
+        _fixture.Containers.Verify(factory => factory.EnsureEventsContainerAsync(), Times.Never);
+        _fixture.Containers.Verify(factory => factory.EnsureLeasesContainerAsync(), Times.Never);
         _fixture.Records.Records.Keys.ShouldBe(["fabrikam|invoicing-suite.meta|seed.default.base", "fabrikam|invoicing-suite.meta|seed.default.top"], ignoreOrder: true);
         _fixture.BulkWriter.Calls.ShouldHaveSingleItem().Options.Progress.ShouldBeSameAs(DataSetOutput.AnnotationProgress);
 
@@ -90,6 +94,8 @@ public class SeedCommandTests
         (await Command(sets: ["base"]).OnExecuteAsync()).ShouldBe(ExitCodes.ERROR_DATABASE_LAYOUT);
 
         _fixture.Containers.Verify(factory => factory.EnsureOrganizationsContainerAsync(), Times.Never);
+        _fixture.Containers.Verify(factory => factory.EnsureEventsContainerAsync(), Times.Never);
+        _fixture.Containers.Verify(factory => factory.EnsureLeasesContainerAsync(), Times.Never);
         _fixture.Access.Invocations.ShouldBeEmpty();
     }
 

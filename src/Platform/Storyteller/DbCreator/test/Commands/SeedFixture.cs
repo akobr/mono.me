@@ -40,6 +40,8 @@ internal sealed class SeedFixture
         Containers.Setup(factory => factory.FindLayoutProblemsAsync()).ReturnsAsync(() => LayoutProblems.ToList());
         Containers.Setup(factory => factory.CreateContainerIfNotExistsAsync(It.IsAny<string>())).ReturnsAsync(Container.Object);
         Containers.Setup(factory => factory.EnsureOrganizationsContainerAsync()).ReturnsAsync(Container.Object);
+        Containers.Setup(factory => factory.EnsureEventsContainerAsync()).ReturnsAsync(Container.Object);
+        Containers.Setup(factory => factory.EnsureLeasesContainerAsync()).ReturnsAsync(Container.Object);
     }
 
     public Mock<Container> Container { get; } = new();

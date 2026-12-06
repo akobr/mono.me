@@ -157,6 +157,16 @@ public static class EntryPoint
         services.AddOptions<ChangeEventsOptions>();
         services.TryAddSingleton<ChangeRecorder>();
 
+        // The logs of the views' change events in the container events, and the records read back by their ids for the
+        // replay of parked groups; the processor that uses them comes with AddChangeEvents.
+        services.TryAddSingleton<ChangeEventMapper>();
+        services.TryAddSingleton<IChangeEventLog, CosmosChangeEventLog>();
+        services.TryAddSingleton<IChangeRecordReader, CosmosChangeRecordReader>();
+
+        // The key of the watch's resume tokens, shared by every instance (AddChangeEvents keeps this one and adds an
+        // in-memory one only without it).
+        services.AddSingleton<IChangeEventTokenKeyStore, CosmosChangeEventTokenKeyStore>();
+
         services.AddSingleton<IAnnotationService, CosmosAnnotationService>();
         services.AddSingleton<IConfigurationService, CosmosConfigurationService>();
         services.AddSingleton<IConfigurationSchemaService, CosmosConfigurationSchemaService>();

@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using _42.Platform.Storyteller;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Api;
+using _42.Platform.Storyteller.Api.ChangeEvents;
 using _42.Platform.Storyteller.Api.ConditionalReads;
 using _42.Platform.Storyteller.Api.ErrorHandling;
 using _42.Platform.Storyteller.Api.ErrorReporting;
@@ -12,6 +13,7 @@ using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Annotating;
 using _42.Platform.Storyteller.Binding;
 using _42.Platform.Storyteller.Binding.Language;
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.Json;
 using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.Transferring;
@@ -138,6 +140,14 @@ var host = new HostBuilder()
         // Export and import of configurations: jobs in Cosmos DB, archives and the queue in AzureWebJobsStorage
         services.AddViewTransfers(context.Configuration);
         services.AddAzureStorageViewTransfers(context.Configuration);
+
+        // Change events (ChangeEvents, off unless Enabled): the records of every write, the processor of the change-feed
+        // trigger over the views' logs (Cosmos DB), the parking of failing groups in AzureWebJobsStorage, and per instance
+        // the head monitor and the waiting slots of the watch.
+        services.AddChangeEvents(context.Configuration);
+        services.AddAzureStorageChangeEvents(context.Configuration);
+        services.AddSingleton<ChangeEventHeadMonitor>();
+        services.AddSingleton<ChangeEventWatchSlots>();
 
         // Add authentication by API keys
         services.AddApiKeyMachineAccess();

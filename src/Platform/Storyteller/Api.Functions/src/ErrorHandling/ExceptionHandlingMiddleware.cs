@@ -114,9 +114,17 @@ public class ExceptionHandlingMiddleware : IFunctionsWorkerMiddleware
 
         var httpErrorResponse = httpReqData.CreateResponse(statusCode);
 
-        if (exception is ServiceUnavailableException { RetryAfter: { } retryAfter })
+        // 503 and 429 say when to come back.
+        var retryAfter = exception switch
         {
-            httpErrorResponse.Headers.Add("Retry-After", ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            ServiceUnavailableException e => e.RetryAfter,
+            TooManyRequestsException e => e.RetryAfter,
+            _ => null,
+        };
+
+        if (retryAfter is { } delay)
+        {
+            httpErrorResponse.Headers.Add("Retry-After", ((int)Math.Ceiling(delay.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         if (exception is StepUpRequiredException stepUp)

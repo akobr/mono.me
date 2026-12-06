@@ -85,7 +85,8 @@ public class SeedCommand
             var plan = _seeder.Plan(request);
             DataSetOutput.WritePlan(plan, options);
 
-            await _structure.EnsureContainersAsync();
+            // only the containers of the data: the containers of change events come from the base run
+            await _structure.EnsureDataContainersAsync();
             var run = await _seeder.SeedAsync(plan, options, cancellationToken);
 
             DataSetOutput.WriteRun(run, Stopwatch.GetElapsedTime(started));

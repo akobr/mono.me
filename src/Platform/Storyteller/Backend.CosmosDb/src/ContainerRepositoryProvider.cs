@@ -6,7 +6,8 @@ public class ContainerRepositoryProvider : IContainerRepositoryProvider
 {
     private readonly ICosmosClientProvider _clientProvider;
 
-    // Parallel requests of a cold worker ask for the same containers at once. Two entries at most: core and organizations.
+    // Parallel requests of a cold worker ask for the same containers at once. Three entries at most: core, organizations
+    // and events.
     private readonly ConcurrentDictionary<string, IContainerRepository> _cache = new();
 
     public ContainerRepositoryProvider(ICosmosClientProvider clientProvider)
@@ -23,6 +24,12 @@ public class ContainerRepositoryProvider : IContainerRepositoryProvider
     public OrganizationContainer GetOrganizationContainer(string organizationName)
     {
         return new OrganizationContainer(organizationName, GetContainer(CosmosConstants.OrganizationsContainerName).Container);
+    }
+
+    // The same scope over the container events, keyed like organizations.
+    public OrganizationContainer GetEventsContainer(string organizationName)
+    {
+        return new OrganizationContainer(organizationName, GetContainer(CosmosConstants.EventsContainerName).Container);
     }
 
     private IContainerRepository GetContainer(string containerName)

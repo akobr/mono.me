@@ -147,7 +147,7 @@ az lock create --name "do-not-delete" --lock-type CanNotDelete --resource-group 
 - Provisioned throughput (the default capacity mode): the free tier does not apply to serverless.
 - One region, no availability zones (zone redundancy is charged).
 - Continuous backup with the 7-day tier is free.
-- **No database is created here.** DbCreator creates the database `42.Platform.2S` with shared autoscale up to 1000 RU/s, and the containers `core` and `organizations` (step 16).
+- **No database is created here.** DbCreator creates the database `42.Platform.2S` with shared autoscale up to 1000 RU/s, and the containers `core`, `organizations`, `events` and `leases` (step 16).
 
 Check the free tier:
 
@@ -557,7 +557,7 @@ az functionapp deployment source config-zip -g "$RG" -n "$FUNC" --src .publish/a
 
 ### 16.2 The database (DbCreator, once per schema change)
 
-DbCreator creates the database `42.Platform.2S` (shared autoscale up to 1000 RU/s), the containers `core` and `organizations` (both with TTL on and no default expiry; an existing `core` gets it on the next run, so its [access audit](../Storyteller/access-audit.md) records expire), and seeds the organization `42dotnet` with you as its owner. It then seeds the built-in data set `core`, the platform's own annotations of `42dotnet`, through the services of the API as the `System` actor; a later run finds it seeded already ([data sets](../Storyteller/data-sets.md)).
+DbCreator creates the database `42.Platform.2S` (shared autoscale up to 1000 RU/s), the containers `core` and `organizations` (both with TTL on and no default expiry; an existing `core` gets it on the next run, so its [access audit](../Storyteller/access-audit.md) records expire) and the containers of the change events, `events` and `leases` ([containers](../Storyteller/annotation-lifecycle.md#containers); a database created before them gets them on the next run, which needs the account's throughput limit at `-1` as for the first run), and seeds the organization `42dotnet` with you as its owner. It then seeds the built-in data set `core`, the platform's own annotations of `42dotnet`, through the services of the API as the `System` actor; a later run finds it seeded already ([data sets](../Storyteller/data-sets.md)).
 
 ```sh
 export CosmosDb__Connection="$(az keyvault secret show --vault-name "$KV" --name cosmos-connection --query value -o tsv)"
@@ -600,7 +600,7 @@ The UI's `staticwebapp.config.json` gives the SPA fallback and the headers, with
 | HTTPS only | `curl -sI http://api.2s.42for.net/api/v1/auth/configuration` | a redirect to HTTPS |
 | CORS | `curl -sI -X OPTIONS -H "Origin: https://app.2s.42for.net" -H "Access-Control-Request-Method: GET" https://api.2s.42for.net/api/v1/auth/configuration` | `Access-Control-Allow-Origin: https://app.2s.42for.net` |
 | Sign-in | open `https://app.2s.42for.net`, sign in with your production account | the organization `42dotnet` is listed |
-| Containers | `az cosmosdb sql container list -g "$RG" -a "$COSMOS" -d 42.Platform.2S --query "[].name" -o tsv` | exactly `core` and `organizations` |
+| Containers | `az cosmosdb sql container list -g "$RG" -a "$COSMOS" -d 42.Platform.2S --query "[].name" -o tsv` | exactly `core`, `events`, `leases` and `organizations` |
 | Free tier | Cost Management after a day | Cosmos DB at 0 |
 | Secrets | in the UI, create a project and a Standard secret | **Settings → Secrets** shows the project's key; `az keyvault key list --vault-name "$KV"` lists a `kek-…` key |
 | Step-up | more than 10 minutes after signing in, reveal the secret in the UI; then `sform story kv get <key> --reveal` with a session older than 10 minutes | the UI asks to **Confirm it's you** and shows the value after the new sign-in; `sform` ends with `44` and `StepUpRequired` |

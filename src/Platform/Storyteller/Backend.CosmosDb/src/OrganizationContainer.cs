@@ -4,8 +4,9 @@ using Microsoft.Azure.Cosmos;
 namespace _42.Platform.Storyteller;
 
 // The data of one organization in the shared container "organizations", partitioned by /Organization and then by the
-// PartitionKey the items have always had. A thin scope: the call sites keep their SDK calls and take every partition key
-// and every organization-wide query option from here, so no caller builds a partition key of organization data itself.
+// PartitionKey the items have always had (or in the container "events", keyed the same way). A thin scope: the call sites
+// keep their SDK calls and take every partition key and every organization-wide query option from here, so no caller
+// builds a partition key of organization data itself.
 public sealed class OrganizationContainer : IContainerRepository
 {
     // The parameter of the predicate "c.Organization = @organization" every organization-wide query writes out.

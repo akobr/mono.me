@@ -202,6 +202,43 @@ public class OpenApiExportTests
             .ShouldBe("#/components/schemas/ViewImportExisting");
     }
 
+    // The watch of a view's change events: one read under the Events tag, with its own errors (410, 429, 501), and the
+    // page of CloudEvents with their lower-case attribute names, as the API writes them.
+    [Fact]
+    public async Task Document_HasTheWatchOfChangeEvents_UnderTheEventsTag()
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+
+        var operations = document.RootElement.GetProperty("paths").EnumerateObject()
+            .SelectMany(path => path.Value.EnumerateObject().Select(operation => (Path: path.Name, Method: operation.Name, Operation: operation.Value)))
+            .Where(operation => operation.Operation.GetProperty("tags").EnumerateArray().Any(tag => tag.GetString() == Definitions.Tags.Events))
+            .ToList();
+
+        var watch = operations.ShouldHaveSingleItem();
+        $"{watch.Method.ToUpperInvariant()} {watch.Path} {watch.Operation.GetProperty("operationId").GetString()}"
+            .ShouldBe("GET /v1/{organization}/{project}/{view}/events WatchChangeEvents");
+
+        var responses = watch.Operation.GetProperty("responses");
+        responses.EnumerateObject().Select(response => response.Name).ShouldBe(["200", "400", "401", "403", "410", "429", "500", "501"], ignoreOrder: true);
+        responses.GetProperty("200").GetProperty("content").GetProperty(Definitions.ContentTypes.Json).GetProperty("schema").GetProperty("$ref").GetString()
+            .ShouldBe("#/components/schemas/ChangeEventPage");
+
+        var parameters = watch.Operation.GetProperty("parameters").EnumerateArray()
+            .Where(parameter => parameter.GetProperty("in").GetString() == "query")
+            .ToDictionary(parameter => parameter.GetProperty("name").GetString()!);
+        parameters.Keys.ShouldBe([Definitions.Parameters.ResumeToken, Definitions.Parameters.Types, Definitions.Parameters.Wait], ignoreOrder: true);
+        parameters.Values.Where(parameter => parameter.TryGetProperty("required", out var required) && required.GetBoolean()).ShouldBeEmpty();
+        parameters[Definitions.Parameters.Wait].GetProperty("schema").GetProperty("type").GetString().ShouldBe("integer");
+
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        var page = schemas.GetProperty("ChangeEventPage").GetProperty("properties");
+        page.EnumerateObject().Select(property => property.Name).ShouldBe(["Events", "ResumeToken"], ignoreOrder: true);
+        page.GetProperty("Events").GetProperty("items").GetProperty("$ref").GetString().ShouldBe("#/components/schemas/ChangeCloudEvent");
+        schemas.GetProperty("ChangeCloudEvent").GetProperty("properties").EnumerateObject().Select(property => property.Name)
+            .ShouldBe(["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "sequence", "data"], ignoreOrder: true);
+    }
+
     // The token endpoint speaks OAuth: a form body and snake_case JSON, named the same in the document and on the wire.
     [Fact]
     public async Task Document_TokenExchange_UsesTheOAuthFormAndSnakeCaseModels()
@@ -1222,6 +1259,7 @@ public class OpenApiExportTests
             [Definitions.RouteIds.Transfers.GetViewExportArchive] = export,
             [Definitions.RouteIds.Transfers.StartViewImport] = import,
             [Definitions.RouteIds.Transfers.GetViewImport] = import,
+            [Definitions.RouteIds.Events.WatchChangeEvents] = (Definitions.Descriptions.ResponseForbiddenEvents, [Scopes.Annotation.Read, Scopes.Configuration.Read]),
         };
     }
 
