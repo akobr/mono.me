@@ -19,7 +19,6 @@ import { toTypedSchema } from '@/forms/typed-schema'
 import { useStepUpStore } from '@/composables/useStepUp'
 import { useTargetDeletion } from '@/composables/useTargetDeletion'
 import { useContextStore } from '@/stores/context'
-import { formatDate } from '@/utils/dates'
 import type { DeletionTarget } from '@/utils/deletion'
 import { errorMessage } from '@/utils/errors'
 import { hasOtherView } from '@/utils/modeling'
@@ -28,7 +27,8 @@ import { defaultViewName, isDefaultView } from '@/utils/views'
 // Views of the project (companion spec E5): registered views with description and creation, discovered views
 // (Administrators, ?discover=true) with Register, create, edit description and compare. Administrators delete a view
 // but the default one (424-390), and with Show deleted (?includeDeleted=true, a list of its own) see the deleted views
-// with Restore and Delete now until their purge starts. Every other view list (the switcher, Modeling) leaves them out.
+// until their purge ends, each with the state of its deletion and Restore and Delete now while the API offers them
+// (DeletedViewRow). Every other view list (the switcher, Modeling) leaves them out.
 const context = useContextStore()
 const queryClient = useQueryClient()
 const toast = useToast()
@@ -157,8 +157,6 @@ async function restoreView(view: View) {
   }
 }
 
-const purgeDay = (view: View) => (view.Deletion?.PurgeAfter ? formatDate(new Date(view.Deletion.PurgeAfter)) : '–')
-
 // A view list into a deleted project answers 404 ProjectDeleted: the layout shows the deleted project instead.
 const listError = computed(() => (isDeletedTarget(views.error.value) ? undefined : views.error.value))
 </script>
@@ -178,35 +176,15 @@ const listError = computed(() => (isDeletedTarget(views.error.value) ? undefined
       <ErrorState v-else-if="listError" :error="listError" @retry="views.refetch()" />
       <ul v-else class="divide-y divide-default rounded-md border border-default">
         <template v-for="view in rows" :key="view.Name">
-          <li v-if="view.Deletion" class="flex flex-wrap items-center gap-3 px-4 py-3">
-            <UIcon name="i-lucide-eye-off" class="size-4 text-muted" />
-            <span class="font-medium text-muted">{{ view.Name }}</span>
-            <UBadge label="deleted" color="error" variant="subtle" size="sm" />
-            <span class="min-w-0 flex-1 text-sm text-muted">
-              Deleted <RelativeTime :value="view.Deletion.DeletedAt" /> by
-              <AuditActorLink :actor="view.Deletion.DeletedBy" subtle />. Restorable until {{ purgeDay(view) }}.
-            </span>
-            <span class="flex gap-1">
-              <UButton
-                label="Restore"
-                icon="i-lucide-undo-2"
-                size="xs"
-                color="neutral"
-                variant="outline"
-                :aria-label="`Restore view ${view.Name}`"
-                :loading="restoring === view.Name"
-                :disabled="!!restoring && restoring !== view.Name"
-                @click="restoreView(view)"
-              />
-              <UButton
-                label="Delete now"
-                size="xs"
-                color="error"
-                variant="ghost"
-                @click="openDeletion(view, 'purge')"
-              />
-            </span>
-          </li>
+          <DeletedViewRow
+            v-if="view.Deletion"
+            :org="context.org!"
+            :project="context.project!"
+            :view="view"
+            :restoring="restoring"
+            @restore="restoreView"
+            @purge="openDeletion($event, 'purge')"
+          />
           <li v-else class="flex flex-wrap items-center gap-3 px-4 py-3">
             <UIcon name="i-lucide-eye" class="size-4 text-muted" />
             <RouterLink

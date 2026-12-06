@@ -2,6 +2,8 @@ import { isNavigationFailure, useRouter } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import {
   getAccount,
+  getRole,
+  hasRole,
   restoreAccessPoint,
   restoreView,
   type AccessPointDeletion,
@@ -38,17 +40,23 @@ const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.sli
 /** "Project acme.billing", "Organization acme", "View staging". */
 const named = (target: DeletionTarget) => `${capitalized(kindNoun(target.kind))} ${confirmationNameOf(target)}`
 
-/** Where a deleted target stays restorable from, for the toast of its delete. */
-const restorableFrom: Record<DeletionTarget['kind'], string> = {
-  Organization: 'Restorable on Organizations',
-  Project: "Restorable in the organization's settings",
-  View: 'Restorable on Views (Show deleted)',
-}
+/**
+ * Where a deleted target stays restorable from, for the toast of its delete: a project in its organization's settings
+ * for an Owner of the organization, else on Organizations, which lists the deleted projects no settings page shows.
+ */
+const restorableFrom = (target: DeletionTarget, ownsOrganization: boolean) =>
+  target.kind === 'Organization'
+    ? 'Restorable on Organizations'
+    : target.kind === 'View'
+      ? 'Restorable on Views (Show deleted)'
+      : ownsOrganization
+        ? "Restorable in the organization's settings"
+        : 'Restorable on Organizations'
 
 export const deletionTexts = {
   deleted: (target: DeletionTarget) => `${named(target)} deleted`,
-  restorable: (target: DeletionTarget, purgeAfter: string | undefined) =>
-    purgeAfter ? `${restorableFrom[target.kind]} until ${formatDate(new Date(purgeAfter))}.` : undefined,
+  restorable: (target: DeletionTarget, purgeAfter: string | undefined, ownsOrganization = true) =>
+    purgeAfter ? `${restorableFrom(target, ownsOrganization)} until ${formatDate(new Date(purgeAfter))}.` : undefined,
   restored: (target: DeletionTarget) => `${named(target)} restored`,
   restoreFailed: (target: DeletionTarget) => `${named(target)} was not restored`,
   undoFailed: 'Undo failed',
@@ -117,9 +125,11 @@ export function useTargetDeletion() {
     deletion: { PurgeAfter?: string; Status?: string },
     onUndone?: () => void,
   ) {
+    // Deleting a project leaves the organization's entry of the account as it was.
+    const ownsOrganization = hasRole(getRole(session.accessMap, target.org), 'Owner')
     toast.add({
       title: deletionTexts.deleted(target),
-      description: deletionTexts.restorable(target, deletion.PurgeAfter),
+      description: deletionTexts.restorable(target, deletion.PurgeAfter, ownsOrganization),
       color: 'success',
       icon: 'i-lucide-trash-2',
       duration: 10_000,

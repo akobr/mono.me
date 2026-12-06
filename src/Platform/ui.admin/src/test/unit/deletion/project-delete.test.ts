@@ -168,6 +168,22 @@ describe('Delete project in Settings', () => {
     expect(useSessionStore().accessMap).toHaveProperty(['acme.billing'], 'Owner')
   })
 
+  it('tells an Owner of the project only to restore it on Organizations, where it is listed', async () => {
+    const view = await mountSettings('acme', 'billing', (db) => {
+      db.accessPoints.acme!.AccessMap![db.user.id] = 'Contributor'
+      db.account!.AccessMap = { ...db.account!.AccessMap, acme: 'Contributor' }
+    })
+    await eventually(() => expect(text(dangerZone())).toContain('It can be restored from Organizations until'))
+    await openDelete()
+    await typeConfirmation('acme.billing')
+    button('Delete project', dialog()!)!.click()
+
+    await eventually(() => expect(view.route().path).toBe('/acme'))
+    await eventually(() => expect(body()).toContain('Project acme.billing deleted'))
+    expect(body()).toContain('Restorable on Organizations until')
+    expect(body()).not.toContain("Restorable in the organization's settings")
+  })
+
   it('goes to Organizations when nothing of the organization is left in the account', async () => {
     const view = await mountSettings('acme', 'billing', (db) => {
       delete db.accessPoints.acme!.AccessMap![db.user.id]

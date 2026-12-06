@@ -4,7 +4,7 @@ import { createApp } from 'vue'
 import { RouterView, type RouteRecordRaw } from 'vue-router'
 import { setupServer } from 'msw/node'
 import { mockHandlers } from '@/mock/all-handlers'
-import { loadDb, resetDb } from '@/mock/db'
+import { loadDb, resetDb, saveDb } from '@/mock/db'
 import { setStaleSignIn } from '@/mock/step-up'
 import ViewsPage from '@/pages/[org]/[project]/views.vue'
 import { useContextStore } from '@/stores/context'
@@ -145,5 +145,48 @@ describe('deleting views on Views', () => {
     await eventually(() => expect(body()).toContain('The purge of view staging starts'))
     expect(writes()).toContain('POST /acme/billing/views/staging/purge?confirm=staging')
     await eventually(() => expect(rows().some((row) => row.includes('staging'))).toBe(false))
+  })
+
+  // The tombstone of a view stays on the list until its purge ends (the mock purges at once, so the states are set
+  // here): the row reads the view's deletion and offers only what the API allows.
+  it.each([
+    {
+      state: 'a purge that has started',
+      job: { Status: 'Purging' },
+      text: 'Its purge has started; it can no longer be restored.',
+      restore: false,
+      purge: false,
+    },
+    {
+      state: 'a purge that failed',
+      job: { Status: 'Failed' },
+      text: 'Its purge has started and will be tried again; it can no longer be restored.',
+      restore: false,
+      purge: true,
+    },
+    {
+      state: 'a purge that was asked for',
+      job: { PurgeRequestedAt: new Date().toISOString() },
+      text: 'Its purge starts within a minute.',
+      restore: true,
+      purge: true,
+    },
+  ])('shows a deleted view with $state as the deletion has it', async ({ job, text: expected, restore, purge }) => {
+    await mountViews('acme', 'billing')
+    await deleteStaging()
+    createApp({}).runWithContext(() => useToast().clear())
+    const db = loadDb()
+    const deletion = db.viewDeletions!.find((candidate) => candidate.View === 'staging')!
+    Object.assign(deletion, job)
+    saveDb(db)
+
+    document.body.querySelector<HTMLButtonElement>('[role="switch"]')!.click()
+    await eventually(() =>
+      expect(requests).toContain(`GET /acme/billing/views/staging/deletion?id=${deletion.DeletionId}`),
+    )
+    await eventually(() => expect(rows().find((row) => row.includes('staging'))).toContain(expected))
+    expect(rows().find((row) => row.includes('staging'))).not.toContain('Restorable until')
+    expect(!!labelled('Restore view staging')).toBe(restore)
+    expect(!!button('Delete now', document.body.querySelector('ul.divide-y')!)).toBe(purge)
   })
 })

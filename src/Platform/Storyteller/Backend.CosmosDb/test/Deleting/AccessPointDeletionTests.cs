@@ -245,6 +245,47 @@ public class AccessPointDeletionTests(Startup startup)
         (await ReadRecordsAsync(projectKey)).Should().HaveCount(records.Count);
     }
 
+    // An Owner of the organization restores a project without a role in it, but reading its point (members, the machine
+    // authentication policy, the description, the settings) needs Administrator of the project: they get the key and the
+    // deletion only, of an active project and of a restored one. The project's own Owner gets the point.
+    [Fact]
+    public async Task RestoreProject_ByAnOrganizationOwnerWithoutARoleInIt_ReturnsOnlyTheKeyAndTheDeletion()
+    {
+        var (ownerId, organization, _) = await CreateOrganizationAsync();
+        var projectOwnerId = await CreateBareAccountAsync();
+        var projectKey = await CreateProjectAsync(organization, ownerId);
+        await GrantAsync(ownerId, projectOwnerId, projectKey, AccountRole.Owner);
+        await Access.RemoveMemberAsync(projectKey, ownerId, AccessCaller.Account(ownerId));
+        var stored = await ReadPointAsync(projectKey);
+        await ReplacePointAsync(stored with
+        {
+            Description = "Payroll",
+            MachineAuthentication = new MachineAuthenticationPolicy { CredentialKind = MachineCredentialKind.ApiKey },
+        });
+        var service = CreateService();
+
+        var active = await service.RestoreAccessPointAsync(projectKey, AccessCaller.Account(ownerId), TestContext.Current.CancellationToken);
+        await service.DeleteAccessPointAsync(projectKey, AccessCaller.Account(ownerId), TestContext.Current.CancellationToken);
+        var restored = await service.RestoreAccessPointAsync(projectKey, AccessCaller.Account(ownerId), TestContext.Current.CancellationToken);
+        await service.DeleteAccessPointAsync(projectKey, AccessCaller.Account(ownerId), TestContext.Current.CancellationToken);
+        var ofProjectOwner = await service.RestoreAccessPointAsync(projectKey, AccessCaller.Account(projectOwnerId), TestContext.Current.CancellationToken);
+
+        foreach (var point in new[] { active, restored })
+        {
+            point.Key.Should().Be(projectKey);
+            point.Deletion.Should().BeNull();
+            point.AccessMap.Should().BeEmpty();
+            point.MachineAuthentication.Should().BeNull();
+            point.Description.Should().BeNull();
+            point.Settings.Should().BeNull();
+        }
+
+        (await ReadPointAsync(projectKey)).AccessMap.Should().ContainKey(projectOwnerId, "only the answer is reduced");
+        ofProjectOwner.AccessMap.Should().ContainKey(projectOwnerId);
+        ofProjectOwner.MachineAuthentication!.CredentialKind.Should().Be(MachineCredentialKind.ApiKey);
+        ofProjectOwner.Description.Should().Be("Payroll");
+    }
+
     [Theory]
     [InlineData(DeletionStatus.Purging)]
     [InlineData(DeletionStatus.Failed)]
