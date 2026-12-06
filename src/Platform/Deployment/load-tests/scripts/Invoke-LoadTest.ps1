@@ -27,11 +27,11 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('baseline', 'step', 'spike', 'soak')]
+    [ValidateSet('baseline', 'step', 'spike', 'soak', 'step-high')]
     [string] $LoadProfile,
 
     [Parameter(Mandatory)]
-    [ValidateSet('A', 'B', 'C', 'D')]
+    [ValidateSet('A', 'B', 'C', 'D', 'E')]
     [string] $Set,
 
     [ValidateRange(1, 4)]
@@ -69,6 +69,11 @@ if (-not $SkipSizingCheck) {
         $current.maximumInstanceCount -ne $sizing.MaximumInstances) {
         throw ("$($names.FunctionApp) runs $($current.instanceMemoryMB) MB, always-ready $currentAlwaysReady, at most " +
             "$($current.maximumInstanceCount) instances, not set $Set; run Set-LoadTestSizing.ps1 -Set $Set first.")
+    }
+
+    $database = Get-LoadTestCosmosThroughput
+    if ($database.MaxThroughput -ne $sizing.CosmosMaxThroughput) {
+        throw "Cosmos DB runs at $($database.MaxThroughput) RU/s, not the $($sizing.CosmosMaxThroughput) of set $Set; run Set-LoadTestSizing.ps1 -Set $Set first."
     }
 }
 

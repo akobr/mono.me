@@ -110,6 +110,17 @@ else {
     Write-Host "$($names.LoadTest) doesn't exist; nothing to remove there."
 }
 
+# set E lifts the database's maximum: it must be back at the free tier
+$database = Get-LoadTestCosmosThroughput
+$limits = Get-LoadTestCosmosLimit
+if ($database.MaxThroughput -ne $limits.FreeTier) {
+    Write-Warning ("Cosmos DB still runs at $($database.MaxThroughput) RU/s: run Set-LoadTestSizing.ps1 -Set A, which puts the " +
+        "database and the account's limit back to $($limits.FreeTier) RU/s.")
+}
+elseif ($database.MinimumThroughput -gt $limits.FreeTier) {
+    Write-Warning "Cosmos DB allows the database no maximum below $($database.MinimumThroughput) RU/s: the free tier no longer covers it."
+}
+
 Write-Host ''
 Write-Host 'Left on purpose:'
 Write-Host "- the organization loadtest with the annotations and configurations of $project/$view (no route deletes an organization);"
