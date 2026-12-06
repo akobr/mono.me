@@ -31,17 +31,27 @@ public sealed partial class AnnotationTools(Sdk.IAnnotationsApiClient annotation
         + "the call is refused with the list, because a create would re-create it empty and leave its other descendants "
         + "deleted: restore_annotations restores it, recreateDeleted: true re-creates it.";
 
+    // The longest pattern the API's name queries take (NameQuery.PatternMaxLength of Backend.Core).
+    private const int NameQueryMaxLength = 256;
+
+    // The API's ErrorCode for a name query it refuses (or a continuation token that is not of the query).
+    private const string InvalidQueryCode = "InvalidQuery";
+
     private static readonly string[] DescendantKinds = ["usages", "contexts", "executions", "units", "units-of-execution", "all"];
 
-    private static readonly Dictionary<string, string[]> FindFilters = new(StringComparer.Ordinal)
+    // The filters of find_annotations each type takes, and the name query of its typed list each is sent as.
+    private static readonly Dictionary<string, (string Filter, string Query)[]> FindFilters = new(StringComparer.Ordinal)
     {
-        [AnnotationTypeCodes.Responsibility] = ["responsibility"],
-        [AnnotationTypeCodes.Subject] = ["subject"],
-        [AnnotationTypeCodes.Unit] = ["responsibility"],
-        [AnnotationTypeCodes.Usage] = ["subject", "responsibility"],
-        [AnnotationTypeCodes.Context] = ["subject", "context"],
-        [AnnotationTypeCodes.Execution] = ["subject", "responsibility", "context"],
-        [AnnotationTypeCodes.UnitOfExecution] = ["subject", "responsibility", "context", "unit"],
+        [AnnotationTypeCodes.Responsibility] = [("responsibility", "nameQuery")],
+        [AnnotationTypeCodes.Subject] = [("subject", "nameQuery")],
+        [AnnotationTypeCodes.Unit] = [("responsibility", "responsibilityNameQuery")],
+        [AnnotationTypeCodes.Usage] = [("subject", "subjectNameQuery"), ("responsibility", "responsibilityNameQuery")],
+        [AnnotationTypeCodes.Context] = [("subject", "subjectNameQuery"), ("context", "nameQuery")],
+        [AnnotationTypeCodes.Execution] = [("subject", "subjectNameQuery"), ("responsibility", "responsibilityNameQuery"), ("context", "contextNameQuery")],
+        [AnnotationTypeCodes.UnitOfExecution] =
+        [
+            ("subject", "subjectNameQuery"), ("responsibility", "responsibilityNameQuery"), ("context", "contextNameQuery"), ("unit", "unitNameQuery"),
+        ],
     };
 
     // The fields clearFields takes and their members in the editable document of a patch.
@@ -57,9 +67,6 @@ public sealed partial class AnnotationTools(Sdk.IAnnotationsApiClient annotation
         ("expiresAt", nameof(Sdk.Annotation.ExpiresAt)),
         ("timeZone", nameof(Sdk.Annotation.TimeZone)),
     ];
-
-    // How long one name may take to match a find_annotations pattern.
-    private static readonly TimeSpan PatternTimeout = TimeSpan.FromMilliseconds(100);
 
     [McpServerTool(Name = "list_annotations", Title = "List annotations", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
@@ -109,11 +116,13 @@ public sealed partial class AnnotationTools(Sdk.IAnnotationsApiClient annotation
     [Description(
         "Finds annotations of one type by the names in their keys. The filters each type takes: rst responsibility; "
         + "sbt subject; unt responsibility; usg subject and responsibility; cnt subject and context; exe subject, "
-        + "responsibility and context; uxe subject, responsibility, context and unit. A filter is an exact name, "
-        + "compared ignoring case, or a .NET regular expression when it starts with ^ or ends with $ (case-sensitive; "
-        + "(?i) ignores case); a pattern that takes too long to match is refused. Every annotation of the type is read "
-        + "and its key's names matched page by page, so matches can follow empty pages. Without filters it lists every "
-        + "annotation of the type. Only active ones unless includeInactive or includeDeleted adds the others. "
+        + "responsibility and context; uxe subject, responsibility, context and unit. The API matches them (its name "
+        + "queries). A filter is an exact name, compared ignoring case, or a .NET regular expression when it starts "
+        + "with ^ or ends with $ (case-sensitive; (?i) ignores case) of at most 256 characters, run on the "
+        + "non-backtracking engine: no backreferences, lookarounds, atomic groups or conditionals; a pattern the API "
+        + "refuses or that takes too long to match is an input error. The API filters every page it reads, so a page "
+        + "can be short or empty and still have a continuation token. Without filters it lists every annotation of the "
+        + "type. Only active ones unless includeInactive or includeDeleted adds the others. "
         + ManagementText.CompactItems + " " + ManagementText.Paged + " Needs the Reader role.")]
     public async Task<CallToolResult> FindAnnotations(
         [Description(ToolText.Organization)] string organization,
@@ -131,74 +140,152 @@ public sealed partial class AnnotationTools(Sdk.IAnnotationsApiClient annotation
         CancellationToken cancellationToken = default)
     {
         var type = TypeCodes.Parse(annotationType);
-        var filters = new Dictionary<string, Func<string, bool>?>(StringComparer.Ordinal)
+        var allowed = FindFilters[type];
+        var given = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
-            ["responsibility"] = Filter(responsibility, nameof(responsibility)),
-            ["subject"] = Filter(subject, nameof(subject)),
-            ["context"] = Filter(context, nameof(context)),
-            ["unit"] = Filter(unit, nameof(unit)),
+            ["responsibility"] = responsibility,
+            ["subject"] = subject,
+            ["context"] = context,
+            ["unit"] = unit,
         };
 
-        var allowed = FindFilters[type];
-        var refused = filters.Where(filter => filter.Value is not null && !allowed.Contains(filter.Key)).Select(filter => filter.Key).ToList();
+        var refused = given
+            .Where(filter => !string.IsNullOrWhiteSpace(filter.Value) && !allowed.Any(candidate => candidate.Filter == filter.Key))
+            .Select(filter => filter.Key)
+            .ToList();
 
         if (refused.Count > 0)
         {
             throw new ToolInputException(
-                $"annotationType {type} takes the filters {string.Join(" and ", allowed)}, not {string.Join(" and ", refused)}.");
+                $"annotationType {type} takes the filters {string.Join(" and ", allowed.Select(candidate => candidate.Filter))}, not {string.Join(" and ", refused)}.");
         }
 
-        var given = filters.Where(filter => filter.Value is not null).Select(filter => (Name: filter.Key, Match: filter.Value!)).ToList();
+        var responsibilityQuery = ToNameQuery(responsibility, nameof(responsibility));
+        var subjectQuery = ToNameQuery(subject, nameof(subject));
+        var contextQuery = ToNameQuery(context, nameof(context));
+        var unitQuery = ToNameQuery(unit, nameof(unit));
+        var sent = allowed.Where(candidate => !string.IsNullOrWhiteSpace(given[candidate.Filter])).ToList();
         var (inactive, deleted) = (Flag(includeInactive), Flag(includeDeleted));
 
-        // The names are matched here, not by the name queries of the typed routes: an exact name of this tool ignores
-        // case and its patterns are full .NET expressions, while the API compares exact names case-sensitively and
-        // runs patterns on the non-backtracking engine. A page is filtered before the host page takes its offset: a
-        // re-read of the same API page gives the same matches, so the host cursor stays in place.
+        // The filters are the name queries of the typed routes, so the API sends only the matches. The API's exact
+        // query compares case-sensitively, so an exact name of this tool, which ignores case, goes as an escaped,
+        // anchored pattern that turns on (?i); the API runs every pattern on its non-backtracking engine, with its own
+        // rules and limits, and only an exact query would narrow its read to a partition. A filtered page can be short
+        // or empty and still have a continuation token. The host cursor's offset indexes the filtered page, and a
+        // re-read of the same API page with the same queries gives the same matches, so the cursor stays in place.
         Func<string?, Task<(IReadOnlyList<Sdk.Annotation> Items, string? Next)>> read = type switch
         {
             AnnotationTypeCodes.Responsibility => async token =>
             {
-                var response = await annotations.GetResponsibilitiesAsync(organization, project, view, null, token, inactive, deleted, cancellationToken);
+                var response = await annotations.GetResponsibilitiesAsync(
+                    organization,
+                    project,
+                    view,
+                    nameQuery: responsibilityQuery,
+                    continuationToken: token,
+                    includeInactive: inactive,
+                    includeDeleted: deleted,
+                    cancellationToken: cancellationToken);
                 return (Items(response.Annotations), response.ContinuationToken);
             },
             AnnotationTypeCodes.Subject => async token =>
             {
-                var response = await annotations.GetSubjectsAsync(organization, project, view, null, token, inactive, deleted, cancellationToken);
+                var response = await annotations.GetSubjectsAsync(
+                    organization,
+                    project,
+                    view,
+                    nameQuery: subjectQuery,
+                    continuationToken: token,
+                    includeInactive: inactive,
+                    includeDeleted: deleted,
+                    cancellationToken: cancellationToken);
                 return (Items(response.Annotations), response.ContinuationToken);
             },
             AnnotationTypeCodes.Unit => async token =>
             {
-                var response = await annotations.GetUnitsAsync(organization, project, view, null, token, inactive, deleted, cancellationToken);
+                var response = await annotations.GetUnitsAsync(
+                    organization,
+                    project,
+                    view,
+                    responsibilityNameQuery: responsibilityQuery,
+                    continuationToken: token,
+                    includeInactive: inactive,
+                    includeDeleted: deleted,
+                    cancellationToken: cancellationToken);
                 return (Items(response.Annotations), response.ContinuationToken);
             },
             AnnotationTypeCodes.Usage => async token =>
             {
-                var response = await annotations.GetUsagesAsync(organization, project, view, null, null, token, inactive, deleted, cancellationToken);
+                var response = await annotations.GetUsagesAsync(
+                    organization,
+                    project,
+                    view,
+                    responsibilityNameQuery: responsibilityQuery,
+                    subjectNameQuery: subjectQuery,
+                    continuationToken: token,
+                    includeInactive: inactive,
+                    includeDeleted: deleted,
+                    cancellationToken: cancellationToken);
                 return (Items(response.Annotations), response.ContinuationToken);
             },
             AnnotationTypeCodes.Context => async token =>
             {
-                var response = await annotations.GetContextsAsync(organization, project, view, null, null, token, inactive, deleted, cancellationToken);
+                var response = await annotations.GetContextsAsync(
+                    organization,
+                    project,
+                    view,
+                    subjectNameQuery: subjectQuery,
+                    nameQuery: contextQuery,
+                    continuationToken: token,
+                    includeInactive: inactive,
+                    includeDeleted: deleted,
+                    cancellationToken: cancellationToken);
                 return (Items(response.Annotations), response.ContinuationToken);
             },
             AnnotationTypeCodes.Execution => async token =>
             {
-                var response = await annotations.GetExecutionsAsync(organization, project, view, null, null, null, token, inactive, deleted, cancellationToken);
+                var response = await annotations.GetExecutionsAsync(
+                    organization,
+                    project,
+                    view,
+                    responsibilityNameQuery: responsibilityQuery,
+                    subjectNameQuery: subjectQuery,
+                    contextNameQuery: contextQuery,
+                    continuationToken: token,
+                    includeInactive: inactive,
+                    includeDeleted: deleted,
+                    cancellationToken: cancellationToken);
                 return (Items(response.Annotations), response.ContinuationToken);
             },
             _ => async token =>
             {
-                var response = await annotations.GetUnitsOfExecutionAsync(organization, project, view, null, null, null, null, token, inactive, deleted, cancellationToken);
+                var response = await annotations.GetUnitsOfExecutionAsync(
+                    organization,
+                    project,
+                    view,
+                    responsibilityNameQuery: responsibilityQuery,
+                    unitNameQuery: unitQuery,
+                    subjectNameQuery: subjectQuery,
+                    contextNameQuery: contextQuery,
+                    continuationToken: token,
+                    includeInactive: inactive,
+                    includeDeleted: deleted,
+                    cancellationToken: cancellationToken);
                 return (Items(response.Annotations), response.ContinuationToken);
             },
         };
 
-        var page = await ApiPageReader.ReadAsync(continuationToken, limit, given.Count == 0 ? read : async token =>
+        // Every page read, so a pattern that runs into the API's timeout or budget on a later page is an input error too.
+        var page = await ApiPageReader.ReadAsync(continuationToken, limit, async token =>
         {
-            var (items, next) = await read(token);
-            IReadOnlyList<Sdk.Annotation> matches = items.Where(item => Matches(item, given)).ToList();
-            return (matches, next);
+            try
+            {
+                return await read(token);
+            }
+            catch (Sdk.ApiException<Sdk.ErrorResponse> exception) when (IsInvalidQuery(exception))
+            {
+                throw new ToolInputException(InvalidQueryMessage(exception.Result, sent));
+            }
         });
 
         return Summaries(page);
@@ -546,10 +633,11 @@ public sealed partial class AnnotationTools(Sdk.IAnnotationsApiClient annotation
         return ToolResults.Json(new HostPage.Page<AnnotationSummary>(AnnotationSummary.From(page.Items, DateTimeOffset.UtcNow), page.ContinuationToken));
     }
 
-    // An exact name, compared ignoring case, or a regular expression (^... or ...$) with a match timeout: a pattern that
-    // backtracks without end fails the call instead of holding the host. % patterns are refused rather than compared
-    // literally, because they read like SQL LIKE.
-    private static Func<string, bool>? Filter(string? value, string parameter)
+    // The name query a filter of find_annotations is sent as, null without one. A pattern (^... or ...$) goes as it is,
+    // for the API to check and run. An exact name goes as an escaped, anchored pattern that ignores case, because the
+    // API's exact query compares ordinally. % patterns are refused rather than sent as the API's contained text, which
+    // compares case-sensitively and reads like SQL LIKE.
+    private static string? ToNameQuery(string? value, string parameter)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -563,46 +651,46 @@ public sealed partial class AnnotationTools(Sdk.IAnnotationsApiClient annotation
             throw new ToolInputException($"'{parameter}' is an exact name or a regular expression that starts with ^ or ends with $; % patterns are not supported.");
         }
 
-        if (!text.StartsWith('^') && !text.EndsWith('$'))
+        if (text.StartsWith('^') || text.EndsWith('$'))
         {
-            return name => string.Equals(name, text, StringComparison.OrdinalIgnoreCase);
+            return text;
         }
 
-        Regex pattern;
+        var pattern = "^(?i)" + Regex.Escape(text) + "$";
 
-        try
-        {
-            pattern = new Regex(text, RegexOptions.None, PatternTimeout);
-        }
-        catch (ArgumentException exception)
-        {
-            throw new ToolInputException($"'{parameter}' is not a valid regular expression: {exception.Message}");
-        }
-
-        return name =>
-        {
-            try
-            {
-                return pattern.IsMatch(name);
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                throw new ToolInputException(
-                    $"'{parameter}' took too long to match the name '{name}'; simplify the pattern (nested repetitions such as (a+)+ backtrack without end).");
-            }
-        };
+        // the caller gave a name, so the API's refusal of a pattern it did not write would mislead
+        return pattern.Length <= NameQueryMaxLength
+            ? pattern
+            : throw new ToolInputException(
+                $"'{parameter}' is too long for an exact name ({text.Length} characters): the API matches it, ignoring case, as a pattern of at most {NameQueryMaxLength} characters.");
     }
 
-    private static bool Matches(Sdk.Annotation annotation, IReadOnlyList<(string Name, Func<string, bool> Match)> filters)
+    // A name query (or a continuation token) the API refused: its own ErrorCode, never another 400 or a 5xx.
+    private static bool IsInvalidQuery(Sdk.ApiException<Sdk.ErrorResponse> exception)
     {
-        return AnnotationKey.TryParse(annotation.AnnotationKey ?? string.Empty, out var key)
-            && filters.All(filter => filter.Match(filter.Name switch
-            {
-                "responsibility" => key.ResponsibilityName,
-                "subject" => key.SubjectName,
-                "context" => key.ContextName,
-                _ => key.UnitName,
-            }));
+        return exception.StatusCode == 400 && string.Equals(exception.Result?.ErrorCode, InvalidQueryCode, StringComparison.Ordinal);
+    }
+
+    // The API's message and hint (a 400 quotes only the pattern the caller sent), and how the filters were sent: the
+    // message names the API's parameters, not the tool's.
+    private static string InvalidQueryMessage(Sdk.ErrorResponse? error, IReadOnlyList<(string Filter, string Query)> sent)
+    {
+        var parts = new List<string>
+        {
+            string.IsNullOrWhiteSpace(error?.Message) ? "The API refused a name query or the continuation token (InvalidQuery)." : error.Message.Trim(),
+        };
+
+        if (!string.IsNullOrWhiteSpace(error?.Hint))
+        {
+            parts.Add(error.Hint.Trim());
+        }
+
+        if (sent.Count > 0)
+        {
+            parts.Add($"find_annotations sends {string.Join(" and ", sent.Select(filter => $"'{filter.Filter}' as {filter.Query}"))}.");
+        }
+
+        return string.Join(" ", parts);
     }
 
     private static bool IsGiven(JsonElement? element)
