@@ -48,6 +48,7 @@ project uses the project's path, a workflow that spans a whole area uses the are
 | `Platform.Cli.AutomationTests.yml` | the CLI automation tests |
 | `Platform.Deployment.yml` | the Azure deployment templates |
 | `Platform.Storyteller-conformance.yml` | the Storyteller conformance suite |
+| `Platform.Storyteller.Api.Functions.yml` | the Storyteller API: its deployment to production (tests, a package per commit, the check and the rollback) |
 | `Platform.Storyteller.Api.Functions.UnitTests.yml` | the unit tests of the Storyteller API, in Release and in Debug |
 | `Platform.Storyteller.CosmosDb.yml` | the Cosmos DB suites of the Storyteller backend |
 | `Platform.Storyteller.Mcp.yml` | the MCP server: its tests, its container image and its deployment |
@@ -71,7 +72,7 @@ project uses the project's path, a workflow that spans a whole area uses the are
 
 | Environment | Used by | Holds |
 |---|---|---|
-| `prod.42.Platform` | `Platform.UI.Admin`, `Platform.Storyteller.Mcp` (deploy) | the deployment identity and its approval |
+| `prod.42.Platform` | `Platform.UI.Admin`, `Platform.Storyteller.Mcp`, `Platform.Storyteller.Api.Functions` (deploy) | the deployment identity and its approval; the API key of the API's smoke machine (`STORYTELLER_SMOKE_API_KEY`) |
 | `prod.42.Docs.2s.42for.net` / `stage.42.Docs.2s.42for.net` | `Docs.2s.42for.net` | the Static Web App's token, production and the PR previews |
 | `prod.42.Platform.Storyteller.Sdk` | `Platform.Storyteller.Sdk-release` (publish jobs) | the variable `NUGET_USER` (nuget.org trusted publishing, no key), the secret `NPM_TOKEN` |
 | `prod.42.Platform.UI.Admin.AutomationTests` | `Platform.UI.Admin.AutomationTests` against a deployed target | the target's variables, the pool's passwords, BrowserStack and Testiny keys |
