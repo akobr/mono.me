@@ -151,7 +151,7 @@ public class TenantIsolationHttpTests
     // Members, invitations, grants and the creation of access points: the access service decides by the caller's role on the
     // access point (CosmosAccessServiceTests, CosmosInvitationServiceTests). A machine is refused before it; a user's request
     // reaches it with the caller's own account and B's access point, never another identity. The renewal of a certificate
-    // reaches the renewal service only for the certificate machine itself, with the route's organization
+    // reaches the renewal service only for the certificate machine itself, in the project its certificate names
     // (AccessIsolationTests.CertificateRenewal_...); the token exchange of federated machines is anonymous and resolves the
     // client in the route's project.
     [Theory]
@@ -210,9 +210,10 @@ public class TenantIsolationHttpTests
 
         if (route.Function == nameof(V1.CertificatesHttp.PostRenewCertificate))
         {
-            if (caller != TenantCaller.CertificateMachine)
+            // The certificate names its project; the route of another one is refused before the service (424-241).
+            if (caller != TenantCaller.CertificateMachine || target != A)
             {
-                return outcome.Status == 401 && outcome.Reached.Count == 0 ? null : "only the certificate machine itself renews";
+                return outcome.Status == 401 && outcome.Reached.Count == 0 ? null : "only the certificate machine itself renews, in its own project";
             }
 
             return outcome.Reached.Count == 1
