@@ -120,6 +120,7 @@ $env:PLATFORM_OWNER_OBJECT_ID = az ad signed-in-user show --query id -o tsv
 | B | 2048 | 1 | 10 | step |
 | C | 512 | 0 | 10 | S5 only |
 | D | 512 | 1 | 20 | step |
+| G | 2048 | 0 | 10 | S5 only: the cold start of 2048 MB instances (424-399) |
 
 It runs `main.bicep` with `parameters/prod.bicepparam` and three inline overrides (what-if first, then a confirmation): the template stays the owner and nothing is changed in the portal. The what-if must show only `functionAppConfig.scaleAndConcurrency` of `prod-2s-api-fa`. Wait two minutes after a change of memory or maximum. **Set A is the way back** after the last run. Cosmos DB stays at 1000 RU/s throughout: the test shows where the free tier ends.
 
@@ -188,6 +189,8 @@ $env:LOADTEST_READER_KEY = Get-AzKeyVaultSecret -VaultName prod-2s-42fornet-kv -
 python coldstart.py --cycles 5 --idle-minutes 20 --label A          # set A
 ./scripts/Set-LoadTestSizing.ps1 -Set C                            # the owner variables of "Sizing sets"
 python coldstart.py --cycles 5 --idle-minutes 20 --label C          # set C
+./scripts/Set-LoadTestSizing.ps1 -Set G                            # optional: 2048 MB, always-ready 0
+python coldstart.py --cycles 5 --idle-minutes 20 --label G          # set G
 Remove-Item Env:LOADTEST_READER_KEY
 ```
 
