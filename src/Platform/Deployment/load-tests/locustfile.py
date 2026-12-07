@@ -16,7 +16,8 @@ LOAD_PROFILE                 "step" turns on the step shape; anything else (or n
                              LOCUST_RUN_TIME
 STEP_STAGES, STEP_SECONDS    the stages in requests a second (default 10,25,50,100) and their length (default 300)
 STEP_SPAWN_RATE              users started a second between stages (default 10)
-ENGINE_INSTANCES             the engines of the test (default 1): each runs the whole shape, so it is divided
+ENGINE_INSTANCES             divides the shape's users (default 1). Keep 1 in Azure Load Testing: it spreads
+                             the shape's users over its engines itself (measured 6 December 2026)
 THROTTLE_STOP_SECONDS        stop when every second of this window had a 429 or 503 (default 60; 0 turns it off)
 LOAD_TEST_RUN_ID             the run id sent in X-Load-Test (default local-<UTC time>)
 KEYS_FILE                    the key catalogue (default keys.json next to this file, else data/keys.json)
@@ -296,7 +297,7 @@ if _setting("LOAD_PROFILE").lower() == "step":
     class StepShape(LoadTestShape):
         """The step profile: each stage of STEP_STAGES requests a second for STEP_SECONDS, then the test stops.
 
-        Each engine runs Locust's LocalRunner with the whole shape, so a stage is divided by ENGINE_INSTANCES.
+        Azure Load Testing spreads the users over its engines, so keep ENGINE_INSTANCES at 1 there.
         """
 
         def tick(self):

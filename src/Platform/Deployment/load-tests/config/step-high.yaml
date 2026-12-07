@@ -9,6 +9,8 @@ displayName: "2S API step-high: S2-S4, 25-400 rps, 2 engines"
 description: "25, 50, 100, 200, 400 requests a second, 5 minutes each; S2, S3, S4"
 testType: Locust
 testPlan: locustfile.py
+# Azure Load Testing spreads the shape's users over the engines (a run of step-highest with ENGINE_INSTANCES=8
+# sent an eighth of its stages), so the shape counts all users: ENGINE_INSTANCES stays 1.
 engineInstances: 2
 configurationFiles:
   - keys.json
@@ -28,9 +30,9 @@ env:
   - name: STEP_SPAWN_RATE
     value: "20"
   - name: ENGINE_INSTANCES
-    value: "2"
+    value: "1"
   - name: LOCUST_USERS
-    value: "200"
+    value: "400"
   - name: LOCUST_SPAWN_RATE
     value: "20"
   - name: LOCUST_RUN_TIME
