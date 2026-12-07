@@ -31,7 +31,7 @@ param(
     [string] $LoadProfile,
 
     [Parameter(Mandatory)]
-    [ValidateSet('A', 'B', 'C', 'D', 'E', 'F')]
+    [ValidateSet('A', 'B', 'C', 'D', 'E', 'F', 'G')]
     [string] $Set,
 
     [ValidateRange(1, 4)]

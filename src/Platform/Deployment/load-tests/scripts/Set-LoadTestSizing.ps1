@@ -14,6 +14,7 @@
     | D   | 512                      | 1                            | 20                           | the step profile |
     | E   | 512                      | 1                            | 20                           | step-high, with Cosmos DB at 10,000 RU/s |
     | F   | 2048                     | 1                            | 40                           | step-highest, with Cosmos DB at 10,000 RU/s |
+    | G   | 2048                     | 0                            | 10                           | S5 only (cold start of 2048 MB) |
 
     Sets E and F also lift the free-tier brake of Cosmos DB for its run: the account's limit (cosmosTotalThroughputLimit, an
     inline override of the same main.bicep run) and the autoscale maximum of the database 42.Platform.2S go to
@@ -38,7 +39,7 @@
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('A', 'B', 'C', 'D', 'E', 'F')]
+    [ValidateSet('A', 'B', 'C', 'D', 'E', 'F', 'G')]
     [string] $Set
 )
 
