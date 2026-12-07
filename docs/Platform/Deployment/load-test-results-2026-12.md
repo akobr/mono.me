@@ -3,7 +3,7 @@
 How far the production API of the 2S Platform goes and what its traffic costs, measured once with Azure Load Testing while the free credit paid for it ([424-244](https://linear.app/424fun/issue/424-244/load-test-the-production-api-with-azure-load-testing-during-the-credit)). The plan is [Load Testing of the Production API](specs/2026-11-10%20Load%20Testing%20of%20the%20Production%20API.md); the scripts and how to run them are in [`src/Platform/Deployment/load-tests`](../../../src/Platform/Deployment/load-tests/README.md).
 
 > [!NOTE]
-> **Done** (6–7 December 2026): the four profiles of set A, the step profile with bigger (B) and more (D) instances, and two sets outside the plan with Cosmos DB raised to 10,000 RU/s: E (512 MB) and F (2048 MB). S5 (cold start) has no recorded results, and Cost Management had not posted every charge of the runs yet when this was written (see [Cost](#cost)). The final conclusions and the recommendation are at the end.
+> **Done** (6–7 December 2026): the four profiles of set A, the step profile with bigger (B) and more (D) instances, and two sets outside the plan with Cosmos DB raised to 10,000 RU/s: E (512 MB) and F (2048 MB). S5 (cold start) ran on the evening of 7 December with sets A and C, and Cost Management had not posted every charge of the runs yet when this was written (see [Cost](#cost)). The final conclusions and the recommendation are at the end.
 
 ## Setup
 
@@ -184,12 +184,34 @@ F's p95 and p99 over the whole run are dominated by its overload stage; per stag
 
 ## S5: cold start
 
-| Set | Cycle 1 cold / warm (ms) | 2 | 3 | 4 | 5 | Median cold |
-| --- | --- | --- | --- | --- | --- | --- |
-| A (always-ready 1) | — | — | — | — | — | — |
-| C (always-ready 0) | — | — | — | — | — | — |
+`coldstart.py` against 512 MB instances on 7 December: 5 cycles a set, each a resolved configuration read (`S2`, with Standard secrets) after 20 minutes without a request of the script, then a warm read right after it. "Client" is the time measured on the caller's machine (from home, over the internet, a new TLS connection after the wait); "server" is the request's duration in Application Insights. The instance and its start come from Application Insights (`cloud_RoleInstance`, the host's "Host started" trace).
 
-No results of S5 were recorded during the credit period.
+| Set | Cycle | Cold, client (ms) | Cold, server (ms) | Warm, client (ms) | Instance of the cold request |
+| --- | --- | --- | --- | --- | --- |
+| A (always-ready 1), 18:55–20:15 UTC | 1 | 5,141 | 4,679 | 304 | the always-ready instance, its first request of this kind since the sizing change |
+| | 2 | 1,586 | 1,209 | 182 | the same, warm |
+| | 3 | 765 | 397 | 199 | the same |
+| | 4 | 770 | 373 | 109 | the same |
+| | 5 | 759 | 357 | 300 | the same |
+| C (always-ready 0), 20:48–22:08 UTC | 1 | 4,779 | 2,585 | 61 | **new**, host started 2 s after the request was sent |
+| | 2 | 4,987 | 2,799 | 87 | **new** |
+| | 3 | 3,358 | 2,852 | 301 | started 2 minutes earlier by another caller (not a cold start of the instance) |
+| | 4 | 4,976 | 2,769 | 63 | **new** |
+| | 5 | 5,255 | 3,001 | 61 | **new** |
+
+| Set | Median cold, client | Median warm, client |
+| --- | --- | --- |
+| A (always-ready 1), cycles 2–5 | **0.77 s** | 191 ms |
+| C (always-ready 0), the four new instances | **5.0 s** | 62 ms |
+
+### What S5 shows
+
+1. **Without an always-ready instance, the first request after a few idle minutes takes about 5 seconds** at 512 MB (4.8–5.3 s, four cold starts, each proven by a new instance whose host started with the request). About 2 s pass before the request reaches the app (the platform allocates an instance and starts the worker); the host itself starts in about 0.2 s; the first request on the fresh instance then takes 2.6–3.0 s (.NET compiling the code, the first Cosmos DB and Key Vault connections, empty caches).
+2. **With one always-ready instance, the same request takes about 0.8 s**: all ten requests of set A went to the always-ready instance, no instance started for them. About 0.4 s of it is the API (caches expired during the wait), about 0.4 s a new connection from the caller. Only the first request after the sizing change took 5.1 s, the warm-up of the code paths on a fresh instance, once after every deployment or restart.
+3. **Flex releases idle instances within minutes.** Requests of the token exchange (`PostUserToken`, the MCP server's or `sform`'s), which arrived during set C, often got a new instance only 3–5 minutes after the previous one; one of them warmed the instance of cycle 3 two minutes before its request, which is why cycle 3 is left out. Twenty idle minutes are far more than a cold start needs.
+4. **The timer functions don't warm the API.** `KeyValueProtectionTimer` (:15) and `PurgeViewTransfers` (:17) started instances of their own every hour and never the one that answered requests.
+5. **Warm requests were faster on the fresh instances** (33–61 ms server time in set C) than on the long-lived always-ready one (87–281 ms in set A), which had served the load tests before; not investigated.
+6. **Not measured yet:** 2048 MB with always-ready 0 (set G). The 2.6–3.0 s of the first request are CPU-bound and should shrink on a bigger instance; the about 2 s of the platform's start are not expected to.
 
 ## Limits found
 
@@ -249,11 +271,12 @@ The free monthly Flex grant (100,000 GB-seconds) covers about 1.8 million reques
 3. **2048 MB instances are 3–4 times faster at every load and cost the same per request.** Their execution time per request is the same 0.054 GB-seconds as 512 MB, because they finish four times sooner. Only an always-ready instance costs more: 20.74 instead of 5.18 USD a month.
 4. **More instances don't make up for small ones.** Flex scales out (to at least 15 instances in set F, most executions on on-demand instances in set E), but more 512 MB instances stay slow, and with 1000 RU/s more instances of any size add nothing (set D).
 5. **Logs are the largest cost per request** (about 15 of 18 USD per million requests) and hit the daily cap at load: about 5 KB per request, unsampled. The cap of 0.15 GB a day after the credit period keeps only about 30,000 requests a day.
-6. **The headroom is large for what it costs.** 10,000 RU/s and 2048 MB carry about 800 rps; autoscale bills only the hours above 1000 RU/s, so a sporadic peak costs cents.
+6. **A cold start costs about 5 s without an always-ready instance** (512 MB), against about 0.8 s with one (S5). Flex releases idle instances within minutes, so with always-ready 0 nearly every first request after a quiet spell is cold.
+7. **The headroom is large for what it costs.** 10,000 RU/s and 2048 MB carry about 800 rps; autoscale bills only the hours above 1000 RU/s, so a sporadic peak costs cents.
 
 ## Recommendation
 
-1. **Switch the API to 2048 MB instances** (`functionInstanceMemoryMB = 2048`) when the credit period ends and the always-ready instance goes back to 0. Per request it costs the same and answers 3–4 times faster; with no always-ready instance there is no fixed cost to it. Measure its cold start first (S5 with set C at 2048 MB), because nothing measured it yet. Keep `functionMaximumInstanceCount` at 10 as a cap on the cost, and raise it only for traffic above about 200 rps: set F used 6 instances at 200 rps and at least 15 from 400 rps.
+1. **Switch the API to 2048 MB instances** (`functionInstanceMemoryMB = 2048`) when the credit period ends and the always-ready instance goes back to 0. Per request it costs the same and answers 3–4 times faster; with no always-ready instance there is no fixed cost to it. Measure its cold start first with set G (2048 MB, always-ready 0): at 512 MB a cold start costs about 5 s (S5), and whether 2048 MB shortens it is not measured yet; if 5 s is too long for the first caller, keep one always-ready instance (20.74 USD a month at 2048 MB). Keep `functionMaximumInstanceCount` at 10 as a cap on the cost, and raise it only for traffic above about 200 rps: set F used 6 instances at 200 rps and at least 15 from 400 rps.
 2. **Keep Cosmos DB at the free tier's 1000 RU/s** until real traffic needs more than about 25 rps sustained. Then raise the autoscale maximum, never above 10,000 RU/s without accepting a higher floor (a tenth of the highest maximum ever set): 10,000 RU/s carries about 870 rps and bills only the hours above 1000 RU/s.
 3. **Cut the logs before real traffic arrives:** adaptive sampling in Application Insights, fewer traces per request, and switching off the Cosmos DB data-plane logs of the paid-services trial (424-245) with the rest of that trial. Without it the daily cap drops most telemetry at load, and the logs cost more than the API.
 4. **Make each request cheaper on Cosmos DB.** The Cosmos DB data-plane logs of a 15-minute window of set B (25,122 requests) show what a request of the mix costs: 3.35 point reads (1 RU each, 30 % of the RU), 1.09 queries (6 RU on average, 57 % of the RU), each preceded by a query-plan request to the gateway (no RU, but a round trip), and a few writes. The `core` container, with the accounts and access points, took only 141 reads in those 15 minutes: the access checks are cached already. The queries and the annotation list (the slowest request in every run) are where to start; the per-endpoint charges need measuring first.
