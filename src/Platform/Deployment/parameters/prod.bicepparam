@@ -60,11 +60,11 @@ param cosmosTotalThroughputLimit = 1000
 // The Cosmos DB key in the secret cosmos-connection; switch it only to rotate the other key (cookbook, step 7).
 param cosmosConnectionKey = 'primary'
 
-// The credit period of the free account, until 2026-12-07: switch these back to 5, 0 and '0.15' on 7 December
-// (runbook, "The credit period"). Only settings that can go back without a rebuild.
-param budgetAmount = 50
-param functionAlwaysReadyInstances = 1
-param logDailyCapGb = '1'
+// The values after the credit period of the free account, which ended on 2026-12-07 (runbook, "The credit period";
+// during it 50, 1 and '1'). No always-ready instance, so the free grants of Flex Consumption apply.
+param budgetAmount = 5
+param functionAlwaysReadyInstances = 0
+param logDailyCapGb = '0.15'
 
 // The size of the API's instances and their number (the templates' defaults, written out): the load test switches them
 // for its runs with inline overrides and sets them back (load-tests/scripts/Set-LoadTestSizing.ps1, 424-244).
