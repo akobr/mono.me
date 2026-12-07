@@ -16,17 +16,18 @@ param regionCode = 'eusec'
 
 param apiHostName = 'api.2s.42for.net'
 
-// The master switch: true from 5 December 2026, until the end of the credit period (7 December 2026).
+// The master switch: true from 5 December 2026. After the credit period (7 December 2026) only Defender stays on;
+// enabled = false once it goes off too.
 param enabled = true
 
-param availabilityTestEnabled = true
-// The plans' 30-day trial is free (malware scanning, left off, would not be), so Defender may stay on after the
-// credit period, until about 4 January 2027; switch it off before then.
+param availabilityTestEnabled = false
+// The plans' 30-day trial is free (malware scanning, left off, would not be), so Defender stays on after the credit
+// period, until about 4 January 2027; switch it off before then (enabled = false).
 param defenderEnabled = true
-param keyVaultAuditLogsEnabled = true
-param cosmosRequestLogsEnabled = true
-param storageLogsEnabled = true
-param alertsEnabled = true
+param keyVaultAuditLogsEnabled = false
+param cosmosRequestLogsEnabled = false
+param storageLogsEnabled = false
+param alertsEnabled = false
 
 // West Europe, North Europe, East US: two in Europe, one across the Atlantic. About 16.70 USD a month for the three.
 param availabilityTestLocations = [
