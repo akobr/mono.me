@@ -110,6 +110,36 @@ The Function App's average memory working set was 570–670 MB in all three runs
 3. **More instances change nothing.** D never scaled out: one instance (two for a moment at the start) served every stage, as in A, and its results equal A's within the noise of the runs (slightly worse p99 and maximum). Flex adds instances on concurrency, which the database's slowness never raised that far; the maximum of 10 was not the limit.
 4. **The ceiling is the database in all three.** Consumed throughput at 100 rps was about 1,000 RU/s in every set, with normalized consumption at 100 % from 25 rps. Only more Cosmos DB throughput, or fewer RU per request, moves it (set E measures the first).
 
+## Set F: a first run at an eighth of the load
+
+Set F is 2048 MB instances, at most 40 of them, with Cosmos DB's autoscale maximum raised to 10,000 RU/s (not in the plan of 10 November; README, "Set F"). Its first run of the `step-highest` profile (25 → 1600 rps in seven 5-minute stages, 8 engines, 2 requests a second per user) sent **only an eighth of each stage**: the profile divided its users by the 8 engines (`ENGINE_INSTANCES=8`), and Azure Load Testing spreads them over the engines itself, so they were divided twice. It sent 118,654 requests of the 955,500 planned; the users peaked at 100 and the load at about 200 rps. Fixed in the profile afterwards ([#257](https://github.com/akobr/mono.me/pull/257)); the run is still a clean measurement of 2048 MB instances with an unthrottled database up to 200 rps.
+
+| Run | Window (UTC) | Requests | Throughput | Errors | p50 / p95 (ms) | Virtual user hours | Criteria |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [`step-highest-f-20261206-1710`](https://portal.azure.com/#blade/Microsoft_Azure_CloudNativeTesting/TestRunReport.ReactView//resourceId/%2fsubscriptions%2f1b947c30-7654-46e9-ab7b-cc0dc14707ee%2fresourcegroups%2fprod-2s-eusec-rg%2fproviders%2fmicrosoft.loadtestservice%2floadtests%2fprod-2s-api-lt/testId/2s-api-step-highest/testRunId/step-highest-f-20261206-1710) | 2026-12-06 17:13–17:48 | 118,654 | 56.4 rps (35 min) | **0 %** | 19 / 160 | 47.2 | passed |
+
+Per stage, in 5-minute windows aligned to the stages (the client p95 from the report's clock-aligned buckets, approximate):
+
+| Stage (planned → sent) | p95 (ms) | Consumed RU/s | Normalized RU (max) | Cosmos DB 429s | Flex instances (max) |
+| --- | --- | --- | --- | --- | --- |
+| 25 → about 4 rps | 86 | 33 | 3 % | 0 | 1 |
+| 50 → about 6 rps | 87 | 71 | 3 % | 0 | 2 |
+| 100 → about 12 rps | 87 | 131 | 4 % | 0 | 1 |
+| 200 → about 25 rps | 169 | 228 | 12 % | 0 | 1 |
+| 400 → about 50 rps | 156 | 482 | 12 % | 0 | 1 |
+| 800 → about 100 rps | 171 | 987 | 20 % | 0 | 1 |
+| 1600 → about 200 rps | 125–200 | 1,992 | 54 % | 0 | 1 |
+
+Per request over the whole run (p50 / p95 in ms): `S2_configuration_resolved` 19 / 89, `S3_annotation_get` 14 / 71, `S3_annotation_list` 113 / 310, `S3_descendants` 35 / 123, `S4_annotation_put` 29 / 104.
+
+### What the run shows
+
+1. **Without the database's brake, the API holds 200 rps easily.** p95 stayed between 87 and 200 ms at every stage, with no error and no throttling, on **one** 2048 MB instance: Flex never needed a second one (one for a moment at the second stage). Where sets A, B and D degraded to p95 of 2–3 s at 100 rps, set F answered 200 rps with p95 under 200 ms.
+2. **The traffic costs about 10 RU a request**, the same as measured before: about 2,000 RU/s at 200 rps, 1,000 RU/s at 100 rps. So the 1000 RU/s of the free tier carry at most about 100 rps of this mix, and in practice less: the throttling of sets A, B and D began at about 570 RU/s.
+3. **The early throttling of the free tier is its size, not a hot partition.** With a maximum of 10,000 RU/s the busiest partition range was at 12 % at 50 rps and 54 % at 200 rps; at 1000 RU/s the same range was at 100 % from 25 rps. One physical partition takes all the traffic, and the normalized consumption is its share of the maximum, so it scales with the maximum. Autoscale at 10,000 RU/s leaves headroom for about 500 rps of this mix (54 % at 200 rps) before the partition reaches 100 %.
+4. **2048 MB is fast at every load measured.** The medians (S2 19 ms, a single annotation 14 ms) are lower still than set B's (37 and 23 ms), because no request waited for a throttled database. The annotation list remains the slowest request (p95 310 ms).
+5. **The API's own limit is not reached yet.** One instance at 200 rps neither slowed down nor scaled out, so Flex's scale-out and the API's limit stay open for the corrected run, which goes up to 1600 rps.
+
 ## S5: cold start
 
 | Set | Cycle 1 cold / warm (ms) | 2 | 3 | 4 | 5 | Median cold |
@@ -126,6 +156,7 @@ The Function App's average memory working set was 570–670 MB in all three runs
 | A | 25 rps of the mixed load; about 90 rps of configuration reads alone | Cosmos DB throughput (1000 RU/s shared, a hot partition range from 25 rps), not Flex |
 | B | **50 rps** of the mixed load (p95 about 190 ms, no `429`) | Cosmos DB throughput at 100 rps; faster requests delay the throttling |
 | D | 25 rps, as A | Cosmos DB throughput; Flex never added instances |
+| F (first run, an eighth of the load) | at least 200 rps (the highest load sent; p95 under 200 ms, no error) | not reached: one 2048 MB instance and 54 % of 10,000 RU/s at 200 rps |
 
 ## Cost
 
@@ -150,3 +181,4 @@ From Cost Management, the day after the runs, by resource.
 - **More instances (set D) don't help** today: Flex never scaled out, because one instance never reached its concurrency limit while the database set the pace.
 - The cost decides between A and B: a 2048 MB instance costs four times as much per second, both for the always-ready instance (billed all the time) and for executions, but it also finishes each request 3–4 times sooner, so the execution cost per request is roughly the same; the always-ready baseline is the difference. Cost Management fills the cost table, then a recommendation follows.
 - The levers, in order: find the hot partition range and cut the per-request reads behind it (caching the access and machine lookups); make the annotation list cheaper; consider 2048 MB instances for latency (Flex offers 512, 2048 and 4096 MB); and raise the Cosmos DB throughput above the free tier when traffic needs it (set E measures what it takes).
+- **With Cosmos DB unthrottled (set F), one 2048 MB instance served 200 rps with p95 under 200 ms and no error**, using about 2,000 RU/s (10 RU a request) and 54 % of a 10,000 RU/s maximum. The free tier's 1000 RU/s is therefore the whole explanation of the limits of sets A, B and D; the API itself has headroom well beyond them. The corrected run of set F measures where its own limit and Flex's scale-out start.
