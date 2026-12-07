@@ -89,6 +89,7 @@ export default defineConfig({
           { text: 'How to model', link: '/platform/modeling' },
           { text: 'Using the platform', link: '/platform/using-the-platform' },
           { text: 'Administration UI', link: '/platform/admin-ui' },
+          { text: 'Scalability', link: '/platform/scalability' },
           {
             text: 'Examples',
             collapsed: false,
