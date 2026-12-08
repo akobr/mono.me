@@ -23,6 +23,7 @@ public class EntityOrganizationTests
         "InvitationEntity",
         "CertificateAuthorityEntity",
         "TokenSigningKeyEntity",
+        "ChangeEventTokenKeyEntity",
     ];
 
     public static TheoryData<string> OrganizationEntityTypes()

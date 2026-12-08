@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Federation;
 using _42.Platform.Storyteller.Annotating;
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.Configuring;
 using _42.Platform.Storyteller.Json;
 using _42.Platform.Storyteller.KeyValues;
@@ -150,6 +151,26 @@ public static class EntryPoint
 
         // The settings of a project, on its access point; their changes go to the project's audit trail.
         services.AddSingleton<IProjectSettingsService, CosmosProjectSettingsService>();
+
+        // Change records: the recorder writes none until ChangeEvents:Enabled is set (AddChangeEvents binds the section;
+        // without it the options keep their defaults, so the feature stays off).
+        services.AddOptions<ChangeEventsOptions>();
+        services.TryAddSingleton<ChangeRecorder>();
+
+        // The logs of the views' change events in the container events, and the records read back by their ids for the
+        // replay of parked groups; the processor that uses them comes with AddChangeEvents.
+        services.TryAddSingleton<ChangeEventMapper>();
+        services.TryAddSingleton<IChangeEventLog, CosmosChangeEventLog>();
+        services.TryAddSingleton<IChangeRecordReader, CosmosChangeRecordReader>();
+
+        // The webhooks of the projects and the cursors of their deliveries, also in the container events; the rules of
+        // the webhooks (WebhookService) come with AddChangeEvents.
+        services.TryAddSingleton<IWebhookEndpointStore, CosmosWebhookEndpointStore>();
+        services.TryAddSingleton<IChangeEventCursorStore, CosmosChangeEventCursorStore>();
+
+        // The key of the watch's resume tokens, shared by every instance (AddChangeEvents keeps this one and adds an
+        // in-memory one only without it).
+        services.AddSingleton<IChangeEventTokenKeyStore, CosmosChangeEventTokenKeyStore>();
 
         services.AddSingleton<IAnnotationService, CosmosAnnotationService>();
         services.AddSingleton<IConfigurationService, CosmosConfigurationService>();

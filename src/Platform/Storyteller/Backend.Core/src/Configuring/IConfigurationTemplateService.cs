@@ -14,7 +14,8 @@ public interface IConfigurationTemplateService
 
     Task<ConfigurationTemplate> PatchTemplateAsync(string organization, string project, string view, string annotationType, JArray patchOperations, AuditActor actor);
 
-    Task<bool> DeleteTemplateAsync(string organization, string project, string view, string annotationType);
+    // The actor, when known, is the one of the change records of the configurations the delete invalidates.
+    Task<bool> DeleteTemplateAsync(string organization, string project, string view, string annotationType, AuditActor? actor = null);
 
     Task<IReadOnlyCollection<ConfigurationVersion>> GetTemplateVersionsAsync(string organization, string project, string view, string annotationType);
 

@@ -19,7 +19,8 @@ public class CosmosConfigurationInvalidationOrderTests(Startup startup)
 {
     private const string View = Constants.DefaultViewName;
 
-    // Cosmos DB limit of operations in one transactional batch (ConfigurationCacheInvalidator.MaxBatchOperations)
+    // Cosmos DB limit of operations in one transactional batch (ConfigurationCacheInvalidator.MaxBatchOperations); with
+    // change events on, one of them is the change record of the patched keys
     private const int MaxBatchOperations = 100;
 
     private static readonly Dictionary<string, int> Levels = new()
@@ -179,10 +180,10 @@ public class CosmosConfigurationInvalidationOrderTests(Startup startup)
         return $"{key.ViewName}.cnf.{key.Annotation}";
     }
 
-    // {view}.cnf.{code}.…
+    // {view}.cnf.{code}.…; the change record of the batch's keys belongs to no level
     private static int LevelOf(RecordedBatch batch)
     {
-        var levels = batch.Operations.Select(operation => Levels[operation.Id.Split('.')[2]]).Distinct().ToList();
+        var levels = batch.Writes.Select(operation => Levels[operation.Id.Split('.')[2]]).Distinct().ToList();
         levels.Should().ContainSingle("a batch holds the items of one level");
         return levels[0];
     }

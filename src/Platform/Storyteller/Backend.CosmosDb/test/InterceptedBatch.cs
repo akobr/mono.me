@@ -4,6 +4,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Entities;
 using _42.Platform.Storyteller.Entities.Access;
+using _42.Platform.Storyteller.Entities.ChangeEvents;
+using _42.Platform.Storyteller.Entities.KeyValues;
 using Microsoft.Azure.Cosmos;
 using Newtonsoft.Json.Linq;
 
@@ -16,7 +18,7 @@ public sealed class InterceptedBatch(TransactionalBatch inner, PartitionKey part
 
     public override TransactionalBatch CreateItem<T>(T item, TransactionalBatchItemRequestOptions requestOptions = null)
     {
-        _record.Add(BatchOperationKind.Create, IdOf(item), requestOptions);
+        _record.Add(BatchOperationKind.Create, IdOf(item), requestOptions, item is ChangeRecordEntity);
         inner.CreateItem(item, requestOptions);
         return this;
     }
@@ -87,12 +89,15 @@ public sealed class InterceptedBatch(TransactionalBatch inner, PartitionKey part
         return interceptor.ExecuteAsync(_record, () => inner.ExecuteAsync(requestOptions, cancellationToken));
     }
 
-    private static string IdOf<T>(T item)
+    internal static string IdOf<T>(T item)
     {
         return item switch
         {
             Entity entity => entity.Id,
             AccessAuditEntity record => record.Id,
+            ChangeRecordEntity change => change.Id,
+            KeyValueEntity keyValue => keyValue.Id,
+            KeyValueVersionEntity version => version.Id,
             AccessPointEntity point => point.Id,
             AccountEntity account => account.Id,
             MachineAccessEntity machine => machine.Id,

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.Entities.Annotations;
 using _42.Platform.Storyteller.Transferring;
 using Microsoft.Azure.Cosmos;
@@ -345,7 +346,8 @@ public partial class CosmosAnnotationService : IAnnotationBulkWriter
                 PendingKind.Create))
             .ToList();
 
-        await WriteBulkCreatesAsync(store, writes, options, commits, cancellationToken);
+        var changeContext = ChangeContext.For(_changeRecorder, organization, project, view, actor);
+        await WriteBulkCreatesAsync(store, writes, options, commits, changeContext, cancellationToken);
         await WriteBulkRelationsAsync(store, updates, options, commits, cancellationToken);
 
         return new BulkOutcome(results, ancestorsCreated, commits.ParentCount);
@@ -451,12 +453,14 @@ public partial class CosmosAnnotationService : IAnnotationBulkWriter
     }
 
     // The creates in waves by depth (roots first), each wave in plans of at most MaxUnitsPerPlan annotations, so only
-    // one plan's items are serialized at a time. A unit is the annotation and its audit, in one partition.
+    // one plan's items are serialized at a time. A unit is the annotation and its audit, in one partition, and with
+    // change events on the created entry of its key (changes), recorded with its batch.
     private async Task WriteBulkCreatesAsync(
         AnnotationItemStore store,
         IReadOnlyList<PendingWrite> writes,
         AnnotationBulkOptions options,
         BulkCommits commits,
+        ChangeContext? changes,
         CancellationToken cancellationToken)
     {
         var waves = writes
@@ -474,7 +478,7 @@ public partial class CosmosAnnotationService : IAnnotationBulkWriter
 
             foreach (var chunk in units.Chunk(options.MaxUnitsPerPlan))
             {
-                using var plan = new BatchPlan(store.Repository, options.MaxParallelBatches);
+                using var plan = new BatchPlan(store.Repository, options.MaxParallelBatches, changes);
 
                 foreach (var write in chunk)
                 {
@@ -486,8 +490,11 @@ public partial class CosmosAnnotationService : IAnnotationBulkWriter
                         wave.Key,
                         node.PartitionKey,
                         stream.Length + audit.Length,
-                        new BatchOperation(batch => batch.CreateItemStream(stream), _ => commits.AddKey(keyText)),
-                        new BatchOperation(AnnotationAuditStore.Write(node, audit)));
+                        [
+                            new BatchOperation(batch => batch.CreateItemStream(stream), _ => commits.AddKey(keyText)),
+                            new BatchOperation(AnnotationAuditStore.Write(node, audit)),
+                        ],
+                        () => ChangesOf(node, write.Entry));
                 }
 
                 await plan.ExecuteAsync(cancellationToken);

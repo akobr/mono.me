@@ -82,6 +82,16 @@ param exhibitionOrganization = 'fourth-wall'
 param exhibitionProject = 'toons-and-tyrants'
 param exhibitionOwner = 'user_01M75BRGA307NA3QWSH3JYZ8G3'
 
+// Change events (424-49; runbook, "Turning change events on"): off. The API gets the trigger's connection anyway (the
+// identity, no role while off), ChangeEvents__Enabled = false and the trigger disabled. They are turned on in two runs:
+// changeEventsTriggerEnabled first (it needs the containers events and leases, from a base run of DbCreator with the
+// throughput limit at -1, and adds the data-plane role of the API's identity on the database), then changeEventsEnabled
+// once the trigger listens, which roughly doubles the request units of every write. changeEventsEventGridEndpoint stays
+// '' until a topic exists (the template creates none).
+param changeEventsTriggerEnabled = false
+param changeEventsEnabled = false
+param changeEventsEventGridEndpoint = ''
+
 // The MCP server on Container Apps (docs/Platform/Deployment/runbook-mcp-server.md), off until its phase 4. Then:
 // mcpEnabled = true, mcpExchangeAppId the application id that New-TokenExchangeApplication.ps1 prints (phase 2) and
 // mcpInitialImage the image of the first build (phase 3). Once the app exists and its DNS records too (phase 6):

@@ -26,6 +26,8 @@ public static class ErrorResponseMapping
             FailedDependencyException e => (HttpStatusCode.FailedDependency, e.ErrorCode),
             FeatureNotConfiguredException e => (HttpStatusCode.NotImplemented, e.ErrorCode),
             ServiceUnavailableException e => (HttpStatusCode.ServiceUnavailable, e.ErrorCode),
+            GoneException e => (HttpStatusCode.Gone, e.ErrorCode),
+            TooManyRequestsException e => (HttpStatusCode.TooManyRequests, e.ErrorCode),
             JsonPatchException { Kind: JsonPatchFailureKind.TestFailed } e => (HttpStatusCode.PreconditionFailed, e.ErrorCode),
             JsonPatchException e => (HttpStatusCode.BadRequest, e.ErrorCode),
             _ => (HttpStatusCode.InternalServerError, null),

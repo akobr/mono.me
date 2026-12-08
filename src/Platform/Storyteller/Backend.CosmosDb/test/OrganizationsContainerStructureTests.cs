@@ -16,9 +16,10 @@ using Xunit;
 
 namespace _42.Platform.Storyteller.Backend.CosmosDb.UnitTests;
 
-// The layout of the database: core and organizations whatever the number of organizations, the hierarchical key of the
-// shared container, and DbCreator's refusal of a database with containers of the layout before it (org.{organization}).
-// The expected names and paths are written out, so a changed constant fails here instead of moving the layout.
+// The layout of the database: core, organizations, events and leases whatever the number of organizations, the
+// hierarchical key of the shared containers, the settings of events, and DbCreator's refusal of a database with containers
+// of the layout before it (org.{organization}). The expected names and paths are written out, so a changed constant fails
+// here instead of moving the layout.
 public class OrganizationsContainerStructureTests(Startup startup)
     : BaseTestsClass(startup)
 {
@@ -36,9 +37,9 @@ public class OrganizationsContainerStructureTests(Startup startup)
     private Database PlatformDatabase => Context.Services.GetRequiredService<ICosmosClientProvider>().Client.GetDatabase(CosmosConstants.DatabaseName);
 
     [Fact]
-    public async Task Setup_CreatesExactlyCoreAndOrganizations()
+    public async Task Setup_CreatesExactlyCoreOrganizationsEventsAndLeases()
     {
-        await ShouldHaveContainersAsync("core", "organizations");
+        await ShouldHaveTheContainersAsync();
     }
 
     [Fact]
@@ -49,6 +50,41 @@ public class OrganizationsContainerStructureTests(Startup startup)
 
         organizations.PartitionKeyPaths.Should().Equal("/Organization", "/PartitionKey");
         core.PartitionKeyPath.Should().Be("/PartitionKey", "core keeps its single-level key");
+    }
+
+    // The logs of the views: keyed like organizations, TTL on without a default expiry (the segments expire, the heads
+    // never do), and the events of the segments out of the index. The leases of the change-feed trigger: /id, as the
+    // trigger requires.
+    [Fact]
+    public async Task EventsAndLeases_HaveTheirKeysAndSettings()
+    {
+        var events = (await PlatformDatabase.GetContainer("events").ReadContainerAsync()).Resource;
+        var leases = (await PlatformDatabase.GetContainer("leases").ReadContainerAsync()).Resource;
+
+        events.PartitionKeyPaths.Should().Equal("/Organization", "/PartitionKey");
+        events.DefaultTimeToLive.Should().Be(-1);
+        events.IndexingPolicy.ExcludedPaths.Select(path => path.Path).Should().Contain("/Events/*");
+        events.IndexingPolicy.ExcludedPaths.Select(path => path.Path).Should().NotContain("/Changes/*", "the records are in organizations");
+        leases.PartitionKeyPath.Should().Be("/id");
+    }
+
+    // An events container that misses a setting (created before it existed) gets it on the next start of DbCreator.
+    [Fact]
+    public async Task EnsureEventsContainer_AnExistingContainerWithoutItsSettings_GetsThem()
+    {
+        var container = PlatformDatabase.GetContainer("events");
+        var stored = (await container.ReadContainerAsync()).Resource;
+        var excluded = stored.IndexingPolicy.ExcludedPaths.Single(path => path.Path == "/Events/*");
+        stored.IndexingPolicy.ExcludedPaths.Remove(excluded);
+        stored.DefaultTimeToLive = null;
+        await container.ReplaceContainerAsync(stored);
+
+        await Factory.EnsureEventsContainerAsync();
+
+        var settled = (await container.ReadContainerAsync()).Resource;
+        settled.DefaultTimeToLive.Should().Be(-1);
+        settled.IndexingPolicy.ExcludedPaths.Select(path => path.Path).Should().Contain("/Events/*");
+        settled.PartitionKeyPaths.Should().Equal("/Organization", "/PartitionKey");
     }
 
     [Fact]
@@ -72,7 +108,7 @@ public class OrganizationsContainerStructureTests(Startup startup)
         await Annotations.CreateAnnotationsFromStringAsync(organizations[0], ["payments"]);
         var subjectKey = FullKey.Create(AnnotationKey.CreateSubject("payments"), organizations[0], Constants.DefaultProjectName, Constants.DefaultViewName);
 
-        await ShouldHaveContainersAsync("core", "organizations");
+        await ShouldHaveTheContainersAsync();
         (await Annotations.GetAnnotationAsync(subjectKey)).Should().NotBeNull();
 
         foreach (var organization in organizations)
@@ -89,7 +125,7 @@ public class OrganizationsContainerStructureTests(Startup startup)
 
         var result = (await build.Should().NotThrowAsync()).Subject;
 
-        await ShouldHaveContainersAsync("core", "organizations");
+        await ShouldHaveTheContainersAsync();
         (await PlatformDatabase.GetContainer("organizations").ReadContainerAsync()).Resource
             .PartitionKeyPaths.Should().Equal("/Organization", "/PartitionKey");
         (await Factory.FindLayoutProblemsAsync()).Should().BeEmpty();
@@ -158,7 +194,7 @@ public class OrganizationsContainerStructureTests(Startup startup)
             refusal.Message.Should().Contain(legacyName);
 
             // refused before anything is written: the database holds what it held
-            await ShouldHaveContainersAsync("core", "organizations", legacyName);
+            await ShouldHaveTheContainersAsync(legacyName);
         }
         finally
         {
@@ -173,8 +209,9 @@ public class OrganizationsContainerStructureTests(Startup startup)
 
     private static FullKey Core(string key) => FullKey.Create(AnnotationKey.Parse(key), TestConstants.Organization, Constants.DefaultProjectName, Constants.DefaultViewName);
 
-    private async Task ShouldHaveContainersAsync(params string[] names)
+    // core, organizations, events and leases, and the others named.
+    private async Task ShouldHaveTheContainersAsync(params string[] others)
     {
-        (await Factory.GetContainerNamesAsync()).Should().BeEquivalentTo(names);
+        (await Factory.GetContainerNamesAsync()).Should().BeEquivalentTo(others.Prepend("leases").Prepend("events").Prepend("organizations").Prepend("core"));
     }
 }

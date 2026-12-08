@@ -31,7 +31,7 @@ internal sealed class FakeTemplateService(ExportReads? reads = null, ImportLog? 
 
     public Task<ConfigurationTemplate> PatchTemplateAsync(string organization, string project, string view, string annotationType, JArray patchOperations, AuditActor actor) => throw new NotSupportedException();
 
-    public Task<bool> DeleteTemplateAsync(string organization, string project, string view, string annotationType) => throw new NotSupportedException();
+    public Task<bool> DeleteTemplateAsync(string organization, string project, string view, string annotationType, AuditActor? actor = null) => throw new NotSupportedException();
 
     public Task<IReadOnlyCollection<ConfigurationVersion>> GetTemplateVersionsAsync(string organization, string project, string view, string annotationType) => throw new NotSupportedException();
 

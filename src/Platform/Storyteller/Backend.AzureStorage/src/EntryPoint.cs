@@ -1,6 +1,8 @@
+using _42.Platform.Storyteller.ChangeEvents;
 using _42.Platform.Storyteller.Transferring;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace _42.Platform.Storyteller;
 
@@ -20,6 +22,31 @@ public static class AzureStorageEntryPoint
             provider.GetRequiredService<AzureStorageConnection>().GetBlobContainer(ViewTransferNames.Container)));
         services.AddSingleton<IViewTransferQueue>(provider => new AzureQueueViewTransferQueue(
             provider.GetRequiredService<AzureStorageConnection>().GetQueue(ViewTransferNames.Queue)));
+        return services;
+    }
+
+    // The parking of change records whose group kept failing: their references in the queue "change-records-parked" of
+    // the storage account, where the replay function of the API reads them. The connection is read here, so a parking on
+    // another account than the transfers' does not change theirs.
+    public static IServiceCollection AddAzureStorageChangeEvents(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string connectionName = DefaultConnectionName)
+    {
+        services.TryAddSingleton<IChangeRecordParking>(_ => new AzureQueueChangeRecordParking(
+            AzureStorageConnection.FromConfiguration(configuration, connectionName).GetQueue(ChangeEventNames.ParkedQueue)));
+        return services;
+    }
+
+    // The queue of the deliveries to webhooks and Event Grid, "change-event-deliveries" of the storage account, where the
+    // delivery function of the API reads the signals, the retries and the next pages.
+    public static IServiceCollection AddAzureStorageChangeEventDeliveries(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string connectionName = DefaultConnectionName)
+    {
+        services.TryAddSingleton<IChangeEventDeliveryQueue>(_ => new AzureQueueChangeEventDeliveryQueue(
+            AzureStorageConnection.FromConfiguration(configuration, connectionName).GetQueue(ChangeEventNames.DeliveryQueue)));
         return services;
     }
 }

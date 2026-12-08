@@ -8,6 +8,8 @@ public static class PartitionKeys
     public const string TemplatePartitionSuffix = "template";
     public const string KeyValuesPartitionInfix = "kv";
     public const string TransferPartitionSuffix = "transfer";
+    public const string EventsPartitionInfix = "events";
+    public const string WebhooksPartitionSuffix = "webhooks";
 
     public static string GetResponsibility(string projectName, string responsibilityName)
     {
@@ -34,6 +36,18 @@ public static class PartitionKeys
     public static string GetTransfer(string projectName)
     {
         return $"{projectName}.{TransferPartitionSuffix}";
+    }
+
+    // The change event log of one view, in the container events (the partitions of organizations never meet it).
+    public static string GetEvents(string projectName, string viewName)
+    {
+        return $"{projectName}.{EventsPartitionInfix}.{viewName}";
+    }
+
+    // The webhooks of a project and the cursors of their deliveries, in the container events.
+    public static string GetWebhooks(string projectName)
+    {
+        return $"{projectName}.{WebhooksPartitionSuffix}";
     }
 
     public static string GetKey(IAnnotation annotation)

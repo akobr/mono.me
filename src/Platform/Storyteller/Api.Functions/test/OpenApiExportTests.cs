@@ -83,6 +83,12 @@ public class OpenApiExportTests
         Definitions.RouteIds.KeyValues.RemoveRecipient,
         Definitions.RouteIds.KeyValues.GetKeyValueAudit,
         Definitions.RouteIds.KeyValues.GetKeyValueUsage,
+        Definitions.RouteIds.Events.ListWebhooks,
+        Definitions.RouteIds.Events.CreateWebhook,
+        Definitions.RouteIds.Events.GetWebhook,
+        Definitions.RouteIds.Events.UpdateWebhook,
+        Definitions.RouteIds.Events.RotateWebhookSecret,
+        Definitions.RouteIds.Events.DeleteWebhook,
     ];
 
     // Without a bearer token: the token exchanges, the discovery of the Storyteller issuer, the public CA certificate and
@@ -200,6 +206,95 @@ public class OpenApiExportTests
 
         schemas.GetProperty("ViewImport").GetProperty("properties").GetProperty("Existing").GetProperty("$ref").GetString()
             .ShouldBe("#/components/schemas/ViewImportExisting");
+    }
+
+    // The watch of a view's change events: one read under the Events tag, with its own errors (410, 429, 501), and the
+    // page of CloudEvents with their lower-case attribute names, as the API writes them.
+    [Fact]
+    public async Task Document_HasTheWatchOfChangeEvents_UnderTheEventsTag()
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+
+        var operations = EventsOperations(document);
+        var watch = operations.Single(operation => operation.Operation.GetProperty("operationId").GetString() == Definitions.RouteIds.Events.WatchChangeEvents);
+        $"{watch.Method.ToUpperInvariant()} {watch.Path} {watch.Operation.GetProperty("operationId").GetString()}"
+            .ShouldBe("GET /v1/{organization}/{project}/{view}/events WatchChangeEvents");
+
+        var responses = watch.Operation.GetProperty("responses");
+        responses.EnumerateObject().Select(response => response.Name).ShouldBe(["200", "400", "401", "403", "410", "429", "500", "501"], ignoreOrder: true);
+        responses.GetProperty("200").GetProperty("content").GetProperty(Definitions.ContentTypes.Json).GetProperty("schema").GetProperty("$ref").GetString()
+            .ShouldBe("#/components/schemas/ChangeEventPage");
+
+        var parameters = watch.Operation.GetProperty("parameters").EnumerateArray()
+            .Where(parameter => parameter.GetProperty("in").GetString() == "query")
+            .ToDictionary(parameter => parameter.GetProperty("name").GetString()!);
+        parameters.Keys.ShouldBe([Definitions.Parameters.ResumeToken, Definitions.Parameters.Types, Definitions.Parameters.Wait], ignoreOrder: true);
+        parameters.Values.Where(parameter => parameter.TryGetProperty("required", out var required) && required.GetBoolean()).ShouldBeEmpty();
+        parameters[Definitions.Parameters.Wait].GetProperty("schema").GetProperty("type").GetString().ShouldBe("integer");
+
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        var page = schemas.GetProperty("ChangeEventPage").GetProperty("properties");
+        page.EnumerateObject().Select(property => property.Name).ShouldBe(["Events", "ResumeToken"], ignoreOrder: true);
+        page.GetProperty("Events").GetProperty("items").GetProperty("$ref").GetString().ShouldBe("#/components/schemas/ChangeCloudEvent");
+        schemas.GetProperty("ChangeCloudEvent").GetProperty("properties").EnumerateObject().Select(property => property.Name)
+            .ShouldBe(["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "sequence", "data"], ignoreOrder: true);
+    }
+
+    // The webhooks of a project under the Events tag too (spec 424-49, section 8.3): six operations on the project's
+    // literal "events", the URL in the bodies the client sends only, and the secret only in the answers of the create and
+    // the rotation.
+    [Fact]
+    public async Task Document_HasTheWebhooks_UnderTheEventsTag_WithoutAUrlOrASecretInTheirAnswers()
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+
+        EventsOperations(document)
+            .Select(operation => $"{operation.Method.ToUpperInvariant()} {operation.Path} {operation.Operation.GetProperty("operationId").GetString()}")
+            .ShouldBe(
+            [
+                "GET /v1/{organization}/{project}/{view}/events WatchChangeEvents",
+                "GET /v1/{organization}/{project}/events/webhooks ListWebhooks",
+                "POST /v1/{organization}/{project}/events/webhooks CreateWebhook",
+                "GET /v1/{organization}/{project}/events/webhooks/{id} GetWebhook",
+                "PUT /v1/{organization}/{project}/events/webhooks/{id} UpdateWebhook",
+                "DELETE /v1/{organization}/{project}/events/webhooks/{id} DeleteWebhook",
+                "POST /v1/{organization}/{project}/events/webhooks/{id}/secret RotateWebhookSecret",
+            ],
+            ignoreOrder: true);
+
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        var webhook = PropertyNames(schemas, "Webhook");
+        webhook.ShouldContain("Endpoint");
+        webhook.ShouldContain("Fingerprint");
+        webhook.ShouldNotContain("Url");
+        webhook.ShouldNotContain("Secret");
+        PropertyNames(schemas, "WebhookWithSecret").ShouldContain("Secret");
+        PropertyNames(schemas, "WebhookCreate").ShouldContain("Url");
+        PropertyNames(schemas, "WebhookUpdate").ShouldContain("Url");
+
+        var create = Operation(document, Definitions.RouteIds.Events.CreateWebhook).GetProperty("responses");
+        create.GetProperty("201").GetProperty("content").GetProperty(Definitions.ContentTypes.Json).GetProperty("schema").GetProperty("$ref").GetString()
+            .ShouldBe("#/components/schemas/WebhookWithSecret");
+        Operation(document, Definitions.RouteIds.Events.RotateWebhookSecret).GetProperty("responses").GetProperty("200").GetProperty("content")
+            .GetProperty(Definitions.ContentTypes.Json).GetProperty("schema").GetProperty("$ref").GetString().ShouldBe("#/components/schemas/WebhookWithSecret");
+
+        foreach (var routeId in new[] { Definitions.RouteIds.Events.GetWebhook, Definitions.RouteIds.Events.UpdateWebhook })
+        {
+            Operation(document, routeId).GetProperty("responses").GetProperty("200").GetProperty("content").GetProperty(Definitions.ContentTypes.Json)
+                .GetProperty("schema").GetProperty("$ref").GetString().ShouldBe("#/components/schemas/Webhook", routeId);
+        }
+
+        // the refusal of an actor under NoSecretReveal is documented where a secret is answered
+        foreach (var routeId in new[] { Definitions.RouteIds.Events.CreateWebhook, Definitions.RouteIds.Events.RotateWebhookSecret })
+        {
+            Operation(document, routeId).GetProperty("responses").GetProperty("403").GetProperty("description").GetString()
+                .ShouldBe(WithReadOnlyRefusal(Definitions.Descriptions.ResponseForbiddenWebhookSecret), routeId);
+        }
+
+        Operation(document, Definitions.RouteIds.Events.ListWebhooks).GetProperty("responses").GetProperty("403").GetProperty("description").GetString()
+            .ShouldBe(Definitions.Descriptions.ResponseForbiddenWebhooks);
     }
 
     // The token endpoint speaks OAuth: a form body and snake_case JSON, named the same in the document and on the wire.
@@ -1059,6 +1154,15 @@ public class OpenApiExportTests
         return method is not ("get" or "head" or "options") && !ReadOnlyOperations.All.Contains(operationId);
     }
 
+    // The operations under the tag Events, with their paths and methods.
+    private static List<(string Path, string Method, JsonElement Operation)> EventsOperations(JsonDocument document)
+    {
+        return document.RootElement.GetProperty("paths").EnumerateObject()
+            .SelectMany(path => path.Value.EnumerateObject().Select(operation => (Path: path.Name, Method: operation.Name, Operation: operation.Value)))
+            .Where(operation => operation.Operation.GetProperty("tags").EnumerateArray().Any(tag => tag.GetString() == Definitions.Tags.Events))
+            .ToList();
+    }
+
     private static List<string> PropertyNames(JsonElement schemas, string schema)
     {
         return schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(property => property.Name).ToList();
@@ -1222,6 +1326,7 @@ public class OpenApiExportTests
             [Definitions.RouteIds.Transfers.GetViewExportArchive] = export,
             [Definitions.RouteIds.Transfers.StartViewImport] = import,
             [Definitions.RouteIds.Transfers.GetViewImport] = import,
+            [Definitions.RouteIds.Events.WatchChangeEvents] = (Definitions.Descriptions.ResponseForbiddenEvents, [Scopes.Annotation.Read, Scopes.Configuration.Read]),
         };
     }
 

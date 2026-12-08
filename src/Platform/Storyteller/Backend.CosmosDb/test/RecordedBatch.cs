@@ -25,16 +25,22 @@ public sealed class RecordedBatch(PartitionKey partitionKey)
     // The wait the response asks for when BeforeBatch fails the batch with 429; the hook sets it.
     public TimeSpan? RetryAfter { get; set; }
 
-    // the cache invalidation patches items and does nothing else
-    public bool IsInvalidation => _operations.Count > 0 && _operations.All(operation => operation.Kind == BatchOperationKind.Patch);
+    // the cache invalidation patches items and does nothing else, besides the change record of the patched keys
+    public bool IsInvalidation => _operations.Any(operation => operation.Kind == BatchOperationKind.Patch)
+                                  && _operations.All(operation => operation.Kind == BatchOperationKind.Patch || operation.IsChangeRecord);
+
+    // The operations of the write itself, without its change record.
+    public IReadOnlyList<RecordedOperation> Writes => _operations.Where(operation => !operation.IsChangeRecord).ToList();
+
+    public bool HasChangeRecord => _operations.Any(operation => operation.IsChangeRecord);
 
     public bool Contains(BatchOperationKind kind, string id)
     {
         return _operations.Any(operation => operation.Kind == kind && operation.Id == id);
     }
 
-    internal void Add(BatchOperationKind kind, string id, TransactionalBatchItemRequestOptions requestOptions)
+    internal void Add(BatchOperationKind kind, string id, TransactionalBatchItemRequestOptions requestOptions, bool isChangeRecord = false)
     {
-        _operations.Add(new RecordedOperation(kind, id, requestOptions?.IfMatchEtag));
+        _operations.Add(new RecordedOperation(kind, id, requestOptions?.IfMatchEtag) { IsChangeRecord = isChangeRecord });
     }
 }

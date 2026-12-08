@@ -26,6 +26,7 @@ export const reservedProjectAndViewNames: ReadonlySet<string> = new Set([
   'key-values',
   'audit',
   'usage',
+  'events',
 ])
 
 const nameSchema = (kind: string, reserved: ReadonlySet<string>) =>

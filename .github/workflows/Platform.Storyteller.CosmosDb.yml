@@ -12,7 +12,9 @@ name: Platform.Storyteller.CosmosDb
 # runs them, and the seed's integration suite builds on them (the API's unit tests run in
 # Platform.Storyteller.Api.Functions.UnitTests.yml). By hand, vnext_runs runs the vNext
 # job several times at once on the same commit, a check that it is steady (424-310), and classic: false leaves out the
-# classic job.
+# classic job. The suites run with change events on (the shared services write a change record with every write,
+# 424-49); the job "change events off" runs Backend.CosmosDb on vNext once more with STORYTELLER_TESTS_CHANGE_EVENTS=false,
+# the platform's default, so the paths a deployment without change events takes are run by every suite too.
 on:
   pull_request:
     paths:
@@ -113,6 +115,36 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: storyteller-cosmos-vnext${{ strategy.job-total > 1 && format('-{0}', matrix.run) || '' }}
+          path: TestResults
+          if-no-files-found: ignore
+
+  change-events-off:
+    # Backend.CosmosDb as a deployment without change events writes (ChangeEvents:Enabled false, the default): the other
+    # jobs run it with them on. The tests of the records build their own recorder and run in both.
+    name: vNext emulator, change events off
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      STORYTELLER_TESTS_EMULATOR: vnext
+      STORYTELLER_TESTS_CHANGE_EVENTS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Backend.CosmosDb
+        run: dotnet test --project "$BACKEND_TESTS" --filter-not-trait "Emulator=Classic" --report-trx --results-directory TestResults/backend
+
+      - name: Test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: storyteller-cosmos-change-events-off
           path: TestResults
           if-no-files-found: ignore
 

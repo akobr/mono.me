@@ -90,6 +90,16 @@ public class RouteDispatchTests
     [InlineData("POST", Scope + "/configuration-schema/type/rst/versions/3/restore", nameof(ConfigurationSchemaHttp.RestoreSchemaVersion))]
     [InlineData("POST", Scope + "/configuration-schema/rst.billing/versions/3/restore", nameof(ConfigurationSchemaHttp.RestoreAnnotationSchemaVersion))]
     [InlineData("POST", Scope + "/configuration-schema/sbt.northwind/type/usg/versions/3/restore", nameof(ConfigurationSchemaHttp.RestoreDescendantTypeSchemaVersion))]
+    [InlineData("GET", Scope + "/events", nameof(ChangeEventsHttp.WatchChangeEvents))]
+    [InlineData("GET", "v1/acme/billing/events/events", nameof(ChangeEventsHttp.WatchChangeEvents))]
+    [InlineData("GET", "v1/acme/billing/key-values/events", nameof(ChangeEventsHttp.WatchChangeEvents))]
+    [InlineData("GET", "v1/acme/billing/events/webhooks", nameof(WebhooksHttp.ListWebhooks))]
+    [InlineData("POST", "v1/acme/billing/events/webhooks", nameof(WebhooksHttp.CreateWebhook))]
+    [InlineData("GET", "v1/acme/billing/events/webhooks/0f8fad5bd9cb469fa16570867728950e", nameof(WebhooksHttp.GetWebhook))]
+    [InlineData("PUT", "v1/acme/billing/events/webhooks/0f8fad5bd9cb469fa16570867728950e", nameof(WebhooksHttp.UpdateWebhook))]
+    [InlineData("DELETE", "v1/acme/billing/events/webhooks/0f8fad5bd9cb469fa16570867728950e", nameof(WebhooksHttp.DeleteWebhook))]
+    [InlineData("POST", "v1/acme/billing/events/webhooks/0f8fad5bd9cb469fa16570867728950e/secret", nameof(WebhooksHttp.RotateWebhookSecret))]
+    [InlineData("GET", "v1/acme/billing/webhooks/events", nameof(ChangeEventsHttp.WatchChangeEvents))]
     public void Request_MatchesExactlyItsFunction(string method, string path, string function)
     {
         Match(method, path).ShouldBe([function]);

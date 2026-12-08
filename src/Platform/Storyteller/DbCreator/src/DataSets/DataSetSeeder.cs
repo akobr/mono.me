@@ -61,7 +61,7 @@ public sealed class DataSetSeeder
 
     // Resolves the sets, the target and the owner, makes the target exist, then seeds every set after its
     // dependencies. A set that depends on a set with failures is not seeded. DataSetException for wrong input, before
-    // anything is written; the containers must exist (CoreDbStructureBuilder.EnsureContainersAsync).
+    // anything is written; the containers must exist (CoreDbStructureBuilder.EnsureDataContainersAsync).
     public async Task<DataSetRunResult> SeedAsync(DataSetSeedRequest request, CancellationToken cancellationToken = default)
     {
         return await SeedAsync(Plan(request), request.Options, cancellationToken);

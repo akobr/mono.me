@@ -142,4 +142,23 @@ public static class ErrorCodes
     // Export and import of a view: warnings of written documents.
     public const string AncestorCreated = "AncestorCreated";
     public const string AnnotationRecreated = "AnnotationRecreated";
+
+    // The watch of a view's change events: the deployment has not turned them on (501); a resume token that does not
+    // parse or names another view, or a value of types that is neither a kind nor a known type (400); a resume token
+    // whose next events are gone, so the client reads the state again and watches from the head (410); and more
+    // waiting watches of the project than an instance takes (429 with Retry-After).
+    public const string ChangeEventsNotConfigured = "ChangeEventsNotConfigured";
+    public const string InvalidResumeToken = "InvalidResumeToken";
+    public const string InvalidEventType = "InvalidEventType";
+    public const string ResumeTokenExpired = "ResumeTokenExpired";
+    public const string TooManyWatches = "TooManyWatches";
+
+    // The webhooks of a project's change events (spec 424-49, section 8, with the delivery): a URL that breaks the rules
+    // (400), an endpoint that does not exist (404), and a project at its maximum of endpoints (409). InvalidWebhook is
+    // any other setting that breaks a rule (400): a description too long, too many views or types, or a body that is
+    // not a webhook; a view name that is not valid is InvalidName, an unknown type InvalidEventType.
+    public const string InvalidWebhookUrl = "InvalidWebhookUrl";
+    public const string WebhookNotFound = "WebhookNotFound";
+    public const string WebhookLimitReached = "WebhookLimitReached";
+    public const string InvalidWebhook = "InvalidWebhook";
 }

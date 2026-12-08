@@ -181,6 +181,20 @@ public static class Definitions
             }
         }
 
+        public static class Events
+        {
+            public static class V1
+            {
+                // A literal segment after the view, like the transfers: no route of a view takes it as a parameter.
+                public const string Watch = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/{{{Parameters.View}}}/events";
+
+                // Project-scoped: the literal "events" takes the place of the view, so "events" is a reserved view name.
+                public const string Webhooks = $"v1/{{{Parameters.Organization}}}/{{{Parameters.Project}}}/events/webhooks";
+                public const string Webhook = $"{Webhooks}/{{{Parameters.Id}}}";
+                public const string WebhookSecret = $"{Webhook}/secret";
+            }
+        }
+
         public static class ConfigurationSchema
         {
             public static class V1
@@ -398,6 +412,17 @@ public static class Definitions
             public const string GetViewImport = nameof(GetViewImport);
         }
 
+        public static class Events
+        {
+            public const string WatchChangeEvents = nameof(WatchChangeEvents);
+            public const string ListWebhooks = nameof(ListWebhooks);
+            public const string CreateWebhook = nameof(CreateWebhook);
+            public const string GetWebhook = nameof(GetWebhook);
+            public const string UpdateWebhook = nameof(UpdateWebhook);
+            public const string RotateWebhookSecret = nameof(RotateWebhookSecret);
+            public const string DeleteWebhook = nameof(DeleteWebhook);
+        }
+
         public static class ConfigurationSchema
         {
             public const string GetConfigurationSchemas = nameof(GetConfigurationSchemas);
@@ -524,6 +549,9 @@ public static class Definitions
         public const string Include = "include";
         public const string Existing = "existing";
         public const string Name = "name";
+        public const string ResumeToken = "resumeToken";
+        public const string Types = "types";
+        public const string Wait = "wait";
 
         // Request headers; HeaderNames.IfNoneMatch and IfMatch are not constants, so attributes cannot use them.
         public const string IfNoneMatch = "If-None-Match";
@@ -539,6 +567,7 @@ public static class Definitions
         public const string Templates = nameof(Templates);
         public const string KeyValues = nameof(KeyValues);
         public const string Transfers = nameof(Transfers);
+        public const string Events = nameof(Events);
     }
 
     public static class Descriptions
@@ -701,6 +730,33 @@ public static class Definitions
         public const string ResponseTransferForbiddenImport = TransferForbidden + MachineNeedsTransfer + "the scopes of the direct writes of every included kind (" + Scopes.Annotation.Write + " and " + Scopes.Annotation.Manage + " for annotations, " + Scopes.Configuration.Write + " and " + Scopes.Schema.Write + " for schemas, " + Scopes.Configuration.Write + " and " + Scopes.Template.Write + " for templates and " + Scopes.Configuration.Write + " for configurations); reading an import needs the scopes of the kinds it includes. " + TransferForbiddenNames;
         public const string TransferInclude = "The kinds to import, comma-separated and case-insensitive: Annotations, Schemas, Templates, Configurations. Empty means all four. The files of the other kinds are counted as excluded.";
         public const string TransferExisting = "What happens to a document the view already has: Overwrite (default) writes the file as a new version, updates an annotation and re-creates a deleted one; Skip keeps the stored document. An equal document is Unchanged either way.";
+
+        // The watch of a view's change events (spec 424-49, section 7).
+        public const string ResumeToken = "The resumeToken of an earlier page of this view, opaque and sealed: it cannot be read or made by hand, and two tokens of one position differ. Without it the watch starts at the head of the view's log: only events after the request are returned. A token that does not unseal or names another view is a 400 (ErrorCode InvalidResumeToken).";
+        public const string EventTypes = "Comma-separated, in any case: the kinds annotation, configuration and keyvalue (every type of the kind, also one added later), or short types such as configuration.changed or annotation.deleted. An unknown value is a 400 (ErrorCode InvalidEventType). Default: every kind the caller may read.";
+        public const string WatchWait = "How long to wait for events when none are there, in whole seconds: 25 by default, 0 answers at once, values above the deployment's maximum (60 by default) are capped. Anything else is a 400 (ErrorCode InvalidQuery).";
+        public const string ResponseChangeEventPage = "At most 100 events by default (CloudEvents 1.0, in the order of the view's log) and the ResumeToken for the next request. When the wait ends without events, Events is empty; the token still moves over the events the caller's types or restriction left out. Clients ignore event types they do not know.";
+        public const string ResponseBadRequestEvents = "The resume token does not unseal or names another view (ErrorCode InvalidResumeToken), types has an unknown value (ErrorCode InvalidEventType), or wait is not a whole number of seconds (ErrorCode InvalidQuery).";
+        public const string ResponseGoneResumeToken = "The events after the resume token are gone, as the log keeps them for a limited time (ErrorCode ResumeTokenExpired): read the current state again and watch from the head, without a resume token.";
+        public const string ResponseNotImplementedChangeEvents = "The deployment has not turned change events on, or its database has no container of change events yet (ErrorCode ChangeEventsNotConfigured).";
+        public const string ResponseTooManyWatches = "The instance already holds the maximum of waiting watches of the project (ErrorCode TooManyWatches); Retry-After says when to come back with the same resume token. A watch without a resume token gets an empty page with its first token instead, so it loses nothing while it waits for a slot.";
+        public const string ResponseForbiddenEvents = MetadataForbidden + " A machine needs the read scope of every kind it asks for: " + Scopes.Annotation.Read + " for annotation events, " + Scopes.Configuration.Read + " for configuration and keyvalue events; without types, one of the two, and it watches the kinds its scopes read (AccessDenied). A machine restricted to an annotation sees only the events of the annotation and its descendants, and asking it for keyvalue events is refused (AnnotationRestricted).";
+
+        // The webhooks of a project's change events (spec 424-49, section 8.3): Administrators only, every write after a
+        // recent sign-in; the URL and the signing secret are write-only.
+        public const string WebhookId = "The id of the webhook: a GUID of 32 lower-case hexadecimal digits.";
+        public const string ResponseWebhooks = "The webhooks of the project, the oldest first, with their settings and the state of their deliveries; never a URL (Endpoint names its host, Fingerprint tells two URLs apart) or a signing secret.";
+        public const string ResponseWebhook = "The webhook with its settings and the state of its deliveries; never its URL or signing secret.";
+        public const string ResponseWebhookWithSecret = "The webhook and its signing secret (Secret: whsec_ and the base64 of the 32 bytes of the HMAC-SHA256 key), which no other answer shows again. " + NoStore;
+        public const string ResponseBadRequestWebhook = "The body is not a webhook or a setting breaks a rule, such as a description of more than 256 characters (ErrorCode InvalidWebhook), the URL is not an absolute https URL on port 443 with a DNS host, without user information or a fragment and of at most 2,048 characters (ErrorCode InvalidWebhookUrl), a view name is not valid (ErrorCode InvalidName), or a type is neither a kind nor a known short type (ErrorCode InvalidEventType).";
+        public const string ResponseBodyTooLargeWebhook = "The request body is larger than 64 KiB (ErrorCode BodyTooLarge).";
+        public const string ResponseNotFoundWebhook = "The webhook does not exist (ErrorCode WebhookNotFound).";
+        public const string ResponseConflictWebhookCreate = "The project has the most webhooks it may have, 10 by default (ErrorCode WebhookLimitReached), or its key/value policy allows none of the levels Standard, Hsm and Byok, which protect the signing secret and the URL (ErrorCode ProtectionNotAllowed).";
+        public const string ResponseConflictWebhookWrite = "The webhook changed concurrently (ErrorCode Conflict): reload it and retry; or the project's key/value policy allows none of the levels Standard, Hsm and Byok, which protect the signing secret and the URL (ErrorCode ProtectionNotAllowed).";
+        public const string ResponseNotImplementedWebhookWrite = "The deployment has not turned change events on, or its database has no container of change events yet (ErrorCode ChangeEventsNotConfigured), or it has no key for the protection level of the signing secret and the URL (ErrorCode ProtectionNotConfigured).";
+        public const string ResponseForbiddenWebhooks = ResponseForbiddenUserOnly + " Webhooks need the Administrator role.";
+        public const string ResponseForbiddenWebhookSecret = ResponseForbiddenWebhooks + " A signing secret is refused when the token acts through an actor that may not reveal secrets (ErrorCode ActorRestricted).";
+
         public const string FederatedIssuerName = "The name of the trusted issuer: 1 to 63 lower-case letters, digits or hyphens.";
 
         // The parts the 403 descriptions above are built from.

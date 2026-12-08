@@ -29,6 +29,9 @@ internal static class RequestBodyLimits
     // A key/value bulk request: at most 100 keys of 128 characters, or a prefix.
     public const int KeyValueBulk = 64 * 1024;
 
+    // A webhook: a URL of at most 2,048 characters, a description of 256, at most 100 views and 20 types.
+    public const int Webhook = 64 * 1024;
+
     // One key/value write: a value of at most 24,576 bytes, or a client-encrypted one of 49,152 characters.
     public const int KeyValueWrite = 512 * 1024;
 

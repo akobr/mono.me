@@ -27,12 +27,12 @@ The code is in `src/Platform/Storyteller/Api.Functions/src/ErrorReporting/`; the
 - **Information** and **Warning** become breadcrumbs of the invocation: the trail an event of the same invocation shows. Only the platform's own categories (`_42.…`) leave breadcrumbs below Warning; the Information of ASP.NET Core, `HttpClient`, the Azure SDK, Cosmos DB and the Functions worker quote URLs and stay out.
 - Breadcrumbs are kept only while an invocation runs. What is logged outside one (the key/value usage flush, refresh callbacks, the worker before and after the API's middlewares) leaves none, so another invocation's or another organization's trail never rides along; an error outside an invocation is an event without breadcrumbs.
 - **Debug** and **Trace** never reach Sentry.
-- Client errors are Warnings, not errors: a rejected request (`4xx` of a domain rule), a body that isn't valid JSON, a binding that can't be evaluated. So is a cancelled invocation (the caller went away, the host drains the instance, or the host's `functionTimeout` ran out; Application Insights keeps it).
+- Client errors are Warnings, not errors: a rejected request (`4xx` of a domain rule), a body that isn't valid JSON, a binding that can't be evaluated. That includes the codes of change events: `400` `InvalidResumeToken`, `InvalidEventType`, `InvalidWebhook` and `InvalidWebhookUrl`, `404 WebhookNotFound`, `409 WebhookLimitReached`, `410 ResumeTokenExpired` (the watch's token is older than the log) and `429 TooManyWatches` (with `Retry-After`); `501 ChangeEventsNotConfigured` is the deployment's, as every `501`. So is a cancelled invocation (the caller went away, the host drains the instance, or the host's `functionTimeout` ran out; Application Insights keeps it).
 - Sentry doesn't see: errors while the host starts (before Sentry exists), the Functions host's own failures (timeouts, restarts), and what the front end answers. Application Insights and Sentry's uptime monitor on `GET /api/v1/auth/configuration` cover them.
 
 ## What an event carries
 
-- **Transaction**: the route template of the function, never its URL: `PUT /api/v1/{organization}/{project}/{view}/key-values/{key}`, `queue ProcessViewTransfer`, `timer KeyValueProtectionTimer`. Events group by route.
+- **Transaction**: the route template of the function, never its URL: `PUT /api/v1/{organization}/{project}/{view}/key-values/{key}`, `queue ProcessViewTransfer`, `timer KeyValueProtectionTimer`. Events group by route. The functions of [change events](change-events.md) are `cosmosdb ProcessChangeRecords` (the change-feed trigger), `queue ReplayChangeRecords` and `queue AbandonChangeRecords` (parked groups and their poison queue), `queue DeliverChangeEvents` and `queue RecoverChangeEventDeliveries` (the deliveries to webhooks and Event Grid and their poison queue), and the routes `GET /api/v1/{organization}/{project}/{view}/events` and `… /api/v1/{organization}/{project}/events/webhooks[/{id}[/secret]]`.
 - **Environment**: the host's environment (`AZURE_FUNCTIONS_ENVIRONMENT`) in lower case, `production` like the admin UI.
 - **Release**: `42.Platform.Storyteller.Api.Functions@<version>`, the informational version of the build with its commit, e.g. `…@0.10.33-alpha+22da6eab60`.
 - **Tag** `function`: the function's name. No other tag.
@@ -48,7 +48,11 @@ Never sent:
 - the **request**: no URL, query string, headers (`Authorization` with `Bearer` or `ApiKey`, `Cookie`, `X-ARR-ClientCert`), cookies or body;
 - the **user** and the machine: no user, no installation id, no server name, no IP (`SendDefaultPii` is off);
 - tags other than `function`: a structured log argument, a logging scope or an `Exception.Data` entry would become a tag; extra values are filtered, and only Sentry's own contexts (`app`, `device`, `os`, `runtime`, `trace`, culture, memory and thread pool) and the API's `function` and `throttle` stay;
-- outgoing requests: no breadcrumbs of `HttpClient` calls, no events of their `5xx`, no trace headers to WorkOS, a federated issuer or Keycloak.
+- outgoing requests: no breadcrumbs of `HttpClient` calls, no events of their `5xx`, no trace headers to WorkOS, a federated issuer or Keycloak;
+- the URL of a webhook of [change events](change-events.md#webhooks), which is often a credential: the logs of a delivery name its host and fingerprint, the webhook client logs no request URI, and its dependency telemetry in Application Insights keeps only the method, the scheme and the host;
+- the platform's own telemetry to a webhook's receiver: its client sends no trace context (`traceparent`, `tracestate`, `baggage`), and Application Insights adds its `Request-Context` (the application id) and `Request-Id` to no outgoing request of the API (`SetComponentCorrelationHttpHeaders` off).
+
+A delivery to a webhook never fails its invocation for the receiver's answer: a refused, failed or timed-out POST becomes the webhook's state (`LastFailure`) and a retry. A failure of the platform (Cosmos DB, the vault, the queue) fails the invocation and is reported as an error. The queue messages of the change events, which their errors may quote, hold references only (organization, project, view, record ids, webhook id, sequences), never an event or a value.
 
 Texts (messages, exception values, breadcrumbs) are scrubbed before they are sent; each match becomes `[Filtered]`:
 
