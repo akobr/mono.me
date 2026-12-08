@@ -701,7 +701,7 @@ describe('the organization form of the wizard', () => {
     ])
   })
 
-  it('names the Privacy Policy without a link when the deployment names none', async () => {
+  it('leaves out the Privacy Policy when the deployment names none', async () => {
     start((db) => {
       delete db.agreements!.PrivacyPolicyUrl
     })
@@ -710,7 +710,7 @@ describe('the organization form of the wizard', () => {
     await click(radio('As a private person'))
 
     expect(text(document.body.querySelector('[data-sign-up-line]')!)).toBe(
-      'By creating an organization or joining the exhibition, you agree to the Customer License Agreement. The Privacy Policy says how we handle your personal data.',
+      'By creating an organization or joining the exhibition, you agree to the Customer License Agreement.',
     )
     expect(all('section[data-step="organization"] a').map(text)).toEqual(['Customer License Agreement'])
   })

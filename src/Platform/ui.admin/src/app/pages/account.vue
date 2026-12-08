@@ -197,7 +197,7 @@ const densities = [
               {{ agreementsCardTexts.none }}
             </li>
           </ul>
-          <template v-if="canSwitch || signedUpAs === 'Business'" #footer>
+          <template v-if="canSwitch || (signedUpAs === 'Business' && session.agreements)" #footer>
             <div v-if="canSwitch" class="flex justify-end">
               <UButton
                 :label="agreementsCardTexts.switchToBusiness"

@@ -384,6 +384,28 @@ public class AccountAgreementsTests(Startup startup)
         (await ReadETagAsync(id)).Should().Be(eTag);
     }
 
+    // The operator put a business back to a private person by an entry of its own. The person's later switch to business
+    // has the versions of the older business entry, and is written all the same: the account becomes a business again.
+    [Fact]
+    public async Task AcceptAgreements_SwitchToBusinessAfterTheOperatorsSwitchBack_IsWritten()
+    {
+        var id = NewAccountId();
+        await CreateRawAccountAsync(id, """
+            "Agreements": [
+              { "CustomerLicenseVersion": "0.1", "DataProcessingVersion": "0.1", "AcceptedAt": "2026-11-30T10:00:00+00:00", "Path": "Organization", "SignedUpAs": "Business", "AgeConfirmed": true },
+              { "CustomerLicenseVersion": "0.1", "AcceptedAt": "2026-12-01T08:00:00+00:00", "Path": "SignIn", "SignedUpAs": "Consumer" }
+            ]
+            """);
+        (await Access.GetAccountAsync(id))!.SignedUpAs.Should().Be(AgreementSignUps.Consumer);
+
+        var account = await Agreements.AcceptAgreementsAsync(id, Acceptance("0.1", "0.1", AgreementAcceptancePaths.SwitchToBusiness), AccessCaller.Account(id));
+
+        account.SignedUpAs.Should().Be(AgreementSignUps.Business);
+        account.Agreements.Should().HaveCount(3);
+        account.Agreements[^1].Should().Be(Accepted("0.1", "0.1", Start, AgreementAcceptancePaths.SwitchToBusiness));
+        (await Access.GetAccountAsync(id))!.SignedUpAs.Should().Be(AgreementSignUps.Business);
+    }
+
     // A business, or an account that accepted nothing yet, never becomes a private person here: nothing is written and
     // nobody is told, also for versions the account once accepted as a private person.
     [Theory]

@@ -12,6 +12,7 @@ import {
   hasAccepted,
   signedUpLine,
   signUpLine,
+  signUpLineSegments,
   signUpRequestOf,
   switchToBusinessTexts,
   versionLine,
@@ -90,6 +91,28 @@ describe('the line of the wizard', () => {
   it('names the CLA, and where the Privacy Policy is, for a private person', () => {
     expect(signUpLine('Consumer')).toBe(
       'By creating an organization or joining the exhibition, you agree to the Customer License Agreement. The Privacy Policy says how we handle your personal data.',
+    )
+  })
+})
+
+describe('the parts of the line of the wizard', () => {
+  const current = {
+    CustomerLicense: { Version: '0.1', Url: 'https://example.com/cla' },
+    DataProcessing: { Version: '0.1', Url: 'https://example.com/dpa' },
+    PrivacyPolicyUrl: 'https://example.com/privacy',
+  }
+  const textOf = (segments: { text: string }[]) => segments.map((segment) => segment.text).join('')
+
+  it('links the Privacy Policy for a private person when the deployment names one', () => {
+    expect(signUpLineSegments('Consumer', current)).toContainEqual({
+      text: 'Privacy Policy',
+      url: 'https://example.com/privacy',
+    })
+  })
+
+  it('leaves out the Privacy Policy when the deployment names none', () => {
+    expect(textOf(signUpLineSegments('Consumer', { ...current, PrivacyPolicyUrl: undefined }))).toBe(
+      'By creating an organization or joining the exhibition, you agree to the Customer License Agreement.',
     )
   })
 })

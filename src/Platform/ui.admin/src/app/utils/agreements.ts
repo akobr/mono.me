@@ -85,7 +85,8 @@ export interface SignUpLineSegment {
 
 /**
  * The line as the page renders it, part by part with its spaces, the documents as links where the deployment names
- * them; without the agreements, the texts alone.
+ * them; without the agreements, the texts alone. A private person reads where the Privacy Policy is only when the
+ * deployment names one: a sentence about a policy nobody can open helps nobody.
  */
 export function signUpLineSegments(signedUpAs?: SignedUpAs, current?: CurrentAgreements | null): SignUpLineSegment[] {
   const { start, and, privacyPolicyStart, privacyPolicyEnd } = signUpLineTexts
@@ -97,10 +98,10 @@ export function signUpLineSegments(signedUpAs?: SignedUpAs, current?: CurrentAgr
     segments.push({ text: ` ${and} ` }, { text: agreementLabels.dataProcessing, url: current?.DataProcessing.Url })
   }
   segments.push({ text: '.' })
-  if (signedUpAs === 'Consumer') {
+  if (signedUpAs === 'Consumer' && (current === undefined || current?.PrivacyPolicyUrl)) {
     segments.push(
       { text: ` ${privacyPolicyStart} ` },
-      { text: agreementLabels.privacyPolicy, url: current?.PrivacyPolicyUrl || undefined },
+      { text: agreementLabels.privacyPolicy, url: current?.PrivacyPolicyUrl ?? undefined },
       { text: ` ${privacyPolicyEnd}` },
     )
   }
