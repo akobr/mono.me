@@ -142,7 +142,7 @@ Write-Host ''
 Write-Host 'Left on purpose:'
 Write-Host "- the organization loadtest with the annotations and configurations of $project/$view (no route deletes an organization);"
 if ((Get-Variable locked -ValueOnly -ErrorAction Ignore) -gt 0) {
-    Write-Host "- $locked role assignment(s) of the deleted identity under a delete lock (az role assignment list --all --query \"[?principalName=='']\"; remove them with the lock lifted, or leave them: they grant nothing);"
+    Write-Host "- $locked role assignment(s) of the deleted identity under a delete lock (they grant nothing; remove them with the lock lifted, if you like);"
 }
 Write-Host "- the project's Standard key in $($names.KeyVault) (sform story kv policy -p $project shows its id)."
 Write-Host 'Next: Set-LoadTestSizing.ps1 -Set A, and on 7 December the runbook''s "The credit period".'
