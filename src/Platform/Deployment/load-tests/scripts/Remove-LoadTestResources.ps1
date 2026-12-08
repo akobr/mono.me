@@ -13,7 +13,8 @@
     3. deletes the vault secrets loadtest-reader-key and loadtest-writer-key (a soft delete: purge protection keeps them
        until the retention ends; the machines they belonged to are gone);
     4. removes the role assignments of the load testing identity, then the resource prod-2s-api-lt with its tests and
-       results (download the reports you link in the results first).
+       results (download the reports you link in the results first). An assignment under a delete lock (the Cosmos DB
+       account's do-not-delete) is kept with a warning: without its identity it grants nothing.
 
     Left on purpose, and printed at the end: the organization loadtest with its annotations and configurations (no
     route of the API deletes an organization or a project; it is a test organization, decision 10) and the project's
@@ -94,13 +95,29 @@ $exists = az resource list --resource-group $names.ResourceGroup --resource-type
 if ($exists) {
     $principalId = az load show --name $names.LoadTest --resource-group $names.ResourceGroup --query identity.principalId -o tsv
     if ($principalId) {
+        $locked = 0
         $assignments = @(az role assignment list --assignee $principalId --all --query '[].id' -o tsv)
+        $PSNativeCommandUseErrorActionPreference = $false
         foreach ($assignment in $assignments) {
             if ($PSCmdlet.ShouldProcess($assignment, 'az role assignment delete')) {
-                az role assignment delete --ids $assignment --output none
+                # A delete lock on the scope (the Cosmos DB account's do-not-delete) refuses the delete of its role
+                # assignments too. Kept then: once the resource and its identity are gone, the assignment grants
+                # nothing and shows as an unknown identity.
+                $output = az role assignment delete --ids $assignment --output none 2>&1
+                if ($LASTEXITCODE -ne 0) {
+                    if ("$output" -match 'ScopeLocked') {
+                        Write-Warning "Kept $assignment (its scope has a delete lock); it grants nothing once $($names.LoadTest) is gone."
+                        $locked++
+                    }
+                    else {
+                        throw "az role assignment delete failed for ${assignment}: $output"
+                    }
+                }
             }
         }
     }
+
+    $PSNativeCommandUseErrorActionPreference = $true
 
     if ($PSCmdlet.ShouldProcess($names.LoadTest, 'az load delete')) {
         az load delete --name $names.LoadTest --resource-group $names.ResourceGroup --yes --output none
@@ -124,6 +141,9 @@ elseif ($database.MinimumThroughput -gt $limits.FreeTier) {
 Write-Host ''
 Write-Host 'Left on purpose:'
 Write-Host "- the organization loadtest with the annotations and configurations of $project/$view (no route deletes an organization);"
+if ((Get-Variable locked -ValueOnly -ErrorAction Ignore) -gt 0) {
+    Write-Host "- $locked role assignment(s) of the deleted identity under a delete lock (az role assignment list --all --query \"[?principalName=='']\"; remove them with the lock lifted, or leave them: they grant nothing);"
+}
 Write-Host "- the project's Standard key in $($names.KeyVault) (sform story kv policy -p $project shows its id)."
 Write-Host 'Next: Set-LoadTestSizing.ps1 -Set A, and on 7 December the runbook''s "The credit period".'
 Write-Host "Subscription: $subscriptionId"
