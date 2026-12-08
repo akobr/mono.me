@@ -1,7 +1,5 @@
 # Scalability
 
-<!--@include: ./parts/early-access.md-->
-
 How much traffic can the 2S Platform take? We measured it, on the hosted platform itself, with **1.38 million requests** in December 2026. The short answer: **800 requests a second with a p95 of about 400 ms and no throttling**, errors under 1 % in every run, also while overloaded, and an architecture in which both halves, the API and the database, grow with the load.
 
 ## The numbers
@@ -87,17 +85,8 @@ flowchart LR
 | 1,000,000 RU/s | about 90,000, projected |
 
 ::: info Projections
-The last two rows are not measured. They follow from the cost of a request measured in every run (10–11 RU), and from the fact that both the API and Cosmos DB scale out horizontally. One limit stays per partition: a single logical partition of Cosmos DB, here the data under one responsibility or one subject of one project, takes up to 10,000 RU/s. That bounds one subtree, not an organization or the platform.
+The last two rows are not measured. They follow from the cost of a request measured in every run (10–11 RU), and from the fact that both the API and Cosmos DB scale out horizontally.
 :::
 
 - **Throughput follows traffic.** Cosmos DB's autoscale charges for the throughput an hour actually needed, and the API bills for the time it runs. A quiet platform costs almost nothing; a busy hour costs what it uses.
 - **Overload degrades gently.** When the database throttles, the API retries instead of failing the request. Callers see a slower answer, not an error, and the [libraries](/platform/documentation/) keep the last configuration they had if a refresh fails.
-
-## What's next
-
-The test also showed where to make each request cheaper and faster:
-- larger API instances: 3–4 times faster at the same cost per request;
-- fewer database reads per request;
-- a cheaper list of annotations, the slowest request in every run.
-
-They are planned next.
