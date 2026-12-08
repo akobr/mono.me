@@ -24,7 +24,7 @@ Measured on 6 and 7 December 2026, in 10 test runs. These are measurements, not 
   - single annotation reads, lists of annotations and reads of an annotation's descendants;
   - writes of annotations (3 %).
 - **Realistic data.** A test organization with 520 annotations in a full hierarchy, 50 configurations of a few KB with inheritance, and 75 key/value pairs, 50 of them secrets.
-- **Worst case for the platform.** Every request was a full read. The [libraries](/platform/documentation/) revalidate with an `ETag`, so an unchanged configuration costs a `304` and no evaluation; real clients are lighter than the test.
+- **Worst case for the platform.** Every request was a full read. The [libraries](/platform/documentation/) revalidate with an `ETag`, so an unchanged configuration costs a `304`, usually without being evaluated again; real clients are lighter than the test.
 - **Profiles.** A baseline, an hour-long soak, a spike from 0 to 100 requests a second in 30 seconds, and step profiles that doubled the load every 5 minutes, up to 1600 requests a second, on several sizes of the API and the database.
 
 ## Results
@@ -79,7 +79,7 @@ flowchart LR
 
 | Cosmos DB throughput | Requests a second of the test mix |
 | --- | --- |
-| 1,000 RU/s (free tier) | 25–90, measured |
+| 1,000 RU/s (free tier) | 25–50, measured (about 90 of configuration reads alone) |
 | 10,000 RU/s | 800 with p95 under 400 ms, measured; about 870 at most |
 | 100,000 RU/s | about 9,000, projected |
 | 1,000,000 RU/s | about 90,000, projected |
@@ -89,4 +89,4 @@ The last two rows are not measured. They follow from the cost of a request measu
 :::
 
 - **Throughput follows traffic.** Cosmos DB's autoscale charges for the throughput an hour actually needed, and the API bills for the time it runs. A quiet platform costs almost nothing; a busy hour costs what it uses.
-- **Overload degrades gently.** When the database throttles, the API retries instead of failing the request. Callers see a slower answer, not an error, and the [libraries](/platform/documentation/) keep the last configuration they had if a refresh fails.
+- **Overload degrades gently.** When the database throttles, the API retries instead of failing the request. Callers mostly see a slower answer: even at 1600 requests a second, past the database's limit, only 0.04 % of the requests failed. And the [libraries](/platform/documentation/) keep the last configuration they had if a refresh fails.
