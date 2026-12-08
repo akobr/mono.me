@@ -92,7 +92,7 @@ export default defineConfig({
           { text: 'Scalability', link: '/platform/scalability' },
           {
             text: 'Examples',
-            collapsed: false,
+            collapsed: true,
             items: [
               { text: 'How the examples are built', link: '/platform/examples/' },
               { text: 'B2B SaaS', link: '/platform/examples/b2b-saas' },
