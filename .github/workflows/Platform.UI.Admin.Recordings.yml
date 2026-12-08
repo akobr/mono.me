@@ -127,9 +127,10 @@ jobs:
           UITESTS_Recording__Review__Anthropic__ApiKey: ${{ secrets.UITESTS_ANTHROPIC_API_KEY }}
         shell: pwsh
         run: |
-          $arguments = @('-InImage', '-Force', '-Selection', (Get-Culture).TextInfo.ToTitleCase($env:SELECTION), '-Base', $env:BASE)
-          if ($env:CASES) { $arguments += @('-Cases', ($env:CASES -split ',' | ForEach-Object { $_.Trim() })) }
-          if ($env:AREA) { $arguments += @('-Area', $env:AREA) }
+          # A hashtable: a script binds the '-Name' strings of a splatted array positionally, not as parameter names
+          $arguments = @{ InImage = $true; Force = $true; Selection = (Get-Culture).TextInfo.ToTitleCase($env:SELECTION); Base = $env:BASE }
+          if ($env:CASES) { $arguments.Cases = @($env:CASES -split ',' | ForEach-Object { $_.Trim() }) }
+          if ($env:AREA) { $arguments.Area = $env:AREA }
           if (-not $env:UITESTS_Reporting__Testiny__ProjectId) { Remove-Item Env:UITESTS_Reporting__Testiny__ProjectId }
           if (-not $env:UITESTS_Recording__Review__Anthropic__ApiKey) { Remove-Item Env:UITESTS_Recording__Review__Anthropic__ApiKey -ErrorAction SilentlyContinue }
           ./src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 @arguments
