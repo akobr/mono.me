@@ -159,6 +159,20 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
         }
     }
 
+    // A deferred source whose first read has not finished: no read failed, and the platform has not answered.
+    internal bool IsAwaitingFirstRead
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _settings.Startup == StorytellerStartup.Deferred
+                    && _lastError is null
+                    && _snapshot.Origin != StorytellerConfigurationOrigin.Platform;
+            }
+        }
+    }
+
     // Whether a provider is attached, so the engine polls.
     internal bool IsRunning
     {
@@ -252,6 +266,16 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
         finally
         {
             EndRun(lifetime);
+        }
+    }
+
+    // The first read of a deferred source, when the host has started; it never waits and never throws. A source that has
+    // read already, or a blocking one, does nothing.
+    internal void StartFirstRead()
+    {
+        if (IsAwaitingFirstRead)
+        {
+            _ = TryRefreshAsync();
         }
     }
 
@@ -349,7 +373,15 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
 
         _loggerFactory.Use(loggerFactory);
 
-        if (Status is { IsDegraded: true } status)
+        if (IsAwaitingFirstRead)
+        {
+            // Not degraded: a deferred source has not read yet, and its first read logs its own outcome.
+            _logger.LogInformation(
+                "Started the configuration {Key} without waiting for the platform, from {Origin}; its first read runs when the host has started.",
+                ActiveKey,
+                Snapshot.Origin);
+        }
+        else if (Status is { IsDegraded: true } status)
         {
             _logger.LogWarning(
                 "The configuration {Key} is degraded: it comes from {Origin}, after {ConsecutiveFailures} consecutive failed reads. {Error}",
@@ -362,14 +394,16 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
         ConfigurationSnapshot snapshot;
         EngineLifetime? lifetime;
 
+        // The confirmed snapshot: a swapped one may still be rejected, and its pass logs it.
         lock (_lock)
         {
-            snapshot = _snapshot;
+            snapshot = _confirmed;
             lifetime = _lifetime;
         }
 
-        lifetime?.Reader.WarnUnboundBindings(snapshot.Identity, snapshot.Document?.Content as JToken);
+        lifetime?.Reader.WarnUnboundBindings(snapshot.Identity, SelectContent(snapshot));
         _substitution.WarnUnresolved(_logger, snapshot.Identity.Key, snapshot.Substitution);
+        ReportLeftOut(snapshot);
 
         // A no-store answer at the startup came before any logger, and its notice comes once per configuration: now.
         if (_cache is not null
@@ -440,6 +474,42 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
     private static InvalidOperationException StoppedException()
     {
         return new InvalidOperationException("The Storyteller configuration is stopped: every configuration root that used it was disposed.");
+    }
+
+    // The content the sections select from a snapshot's document: what its warnings are about.
+    private JToken? SelectContent(ConfigurationSnapshot snapshot)
+    {
+        return DocumentSections.Select(ContentApplication.ToToken(snapshot.Document?.Content), _settings.Sections);
+    }
+
+    // The names of the top-level members the sections leave out, never a value, so an application learns why a member it
+    // wrote does not reach IConfiguration.
+    private void ReportLeftOut(ConfigurationSnapshot snapshot)
+    {
+        if (_settings.Sections is null || snapshot.Document is null || !_logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var (count, paths) = DocumentSections.LeftOut(ContentApplication.ToToken(snapshot.Document.Content), _settings.Sections);
+
+        if (count == 0)
+        {
+            return;
+        }
+
+        var listed = string.Join(", ", paths);
+
+        if (count > paths.Count)
+        {
+            listed += ", …";
+        }
+
+        _logger.LogInformation(
+            "The configuration {Key} has {Count} top-level members outside the sections of the source, which are left out: {Members}.",
+            snapshot.Identity.Key,
+            count,
+            listed);
     }
 
     private DateTimeOffset Now()
@@ -627,33 +697,41 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
             {
                 try
                 {
-                    var cacheIdentity = await GetCacheIdentityAsync(identity, scope.Token).ConfigureAwait(false);
-                    entry = cacheIdentity is null ? null : _cache!.Read(cacheIdentity);
-
-                    // Only a protected entry's tag is sent: a plain entry is not authenticated.
-                    switch (await ReadAsync(lifetime, scope, identity, entry?.TrustedETag).ConfigureAwait(false))
+                    if (_settings.Startup == StorytellerStartup.Deferred)
                     {
-                        case ReadOutcome.Changed changed:
-                            MarkAnswered(lifetime);
-                            draft = await CreateSnapshotAsync(identity, changed.Document, changed.ETag, changed.CacheControl, StorytellerConfigurationOrigin.Platform, scope).ConfigureAwait(false);
-                            draft = draft with { WritesCache = true };
-                            break;
+                        // No request: the first read runs when the host has started, so no answer can fail the start.
+                        draft = await StartDeferredAsync(identity, scope).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        var cacheIdentity = await GetCacheIdentityAsync(identity, scope.Token).ConfigureAwait(false);
+                        entry = cacheIdentity is null ? null : _cache!.Read(cacheIdentity);
 
-                        case ReadOutcome.NotModified notModified when entry?.TrustedETag is not null:
-                            MarkAnswered(lifetime);
-                            _cache!.Revalidated(cacheIdentity!, notModified.CacheControl);
-                            draft = await CreateSnapshotAsync(identity, entry.Document, notModified.ETag, notModified.CacheControl, StorytellerConfigurationOrigin.Platform, scope).ConfigureAwait(false);
-                            break;
+                        // Only a protected entry's tag is sent: a plain entry is not authenticated.
+                        switch (await ReadAsync(lifetime, scope, identity, entry?.TrustedETag).ConfigureAwait(false))
+                        {
+                            case ReadOutcome.Changed changed:
+                                MarkAnswered(lifetime);
+                                draft = await CreateSnapshotAsync(identity, changed.Document, changed.ETag, changed.CacheControl, StorytellerConfigurationOrigin.Platform, scope).ConfigureAwait(false);
+                                draft = draft with { WritesCache = true };
+                                break;
 
-                        case ReadOutcome.NotModified:
-                            failure = UnexpectedNotModified(identity);
-                            isReadFailure = true;
-                            break;
+                            case ReadOutcome.NotModified notModified when entry?.TrustedETag is not null:
+                                MarkAnswered(lifetime);
+                                _cache!.Revalidated(cacheIdentity!, notModified.CacheControl);
+                                draft = await CreateSnapshotAsync(identity, entry.Document, notModified.ETag, notModified.CacheControl, StorytellerConfigurationOrigin.Platform, scope).ConfigureAwait(false);
+                                break;
 
-                        case ReadOutcome.Failure readFailure:
-                            failure = readFailure.ToException(identity.Key);
-                            isReadFailure = true;
-                            break;
+                            case ReadOutcome.NotModified:
+                                failure = UnexpectedNotModified(identity);
+                                isReadFailure = true;
+                                break;
+
+                            case ReadOutcome.Failure readFailure:
+                                failure = readFailure.ToException(identity.Key);
+                                isReadFailure = true;
+                                break;
+                        }
                     }
                 }
                 catch (StorytellerConfigurationException exception)
@@ -732,11 +810,19 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
         }
 
         WriteCache(lifetime, started);
-        lifetime.Reader.WarnUnboundBindings(identity, started.Document?.Content as JToken);
+        lifetime.Reader.WarnUnboundBindings(identity, SelectContent(started));
         _substitution.WarnUnresolved(_logger, identity.Key, started.Substitution);
+        ReportLeftOut(started);
 
         switch (started.Origin)
         {
+            case var origin when _settings.Startup == StorytellerStartup.Deferred:
+                _logger.LogInformation(
+                    "Started the configuration {Key} without waiting for the platform, from {Origin}; its first read runs when the host has started.",
+                    identity.Key,
+                    origin);
+                break;
+
             case StorytellerConfigurationOrigin.Platform:
                 _logger.LogInformation("Loaded the configuration {Key}, version {Version}, from the platform.", identity.Key, started.Document?.Version);
                 break;
@@ -757,7 +843,12 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
                 break;
         }
 
-        ArmTimer(lifetime);
+        // A deferred source polls only after its first read, which the host starts once it has started: a poll before
+        // that could apply a document that no IOptionsMonitor rolls back yet, and that ValidateOnStart then refuses.
+        if (_settings.Startup != StorytellerStartup.Deferred)
+        {
+            ArmTimer(lifetime);
+        }
     }
 
     // A transient failure at startup: the entry is usable only if it applies, references included. A resolution that
@@ -773,6 +864,30 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
             _logger.LogWarning("The cache entry of the configuration {Key} cannot be applied, so it is not used. {Error}", identity.Key, exception.Message);
             return null;
         }
+    }
+
+    // A deferred start reads nothing. The cache entry stands in when it applies, as after a transient failure of a blocking
+    // start, and the source starts empty otherwise, also when the entry runs out of ReadTimeout. Only a stop escapes.
+    private async Task<ConfigurationSnapshot> StartDeferredAsync(DocumentIdentity identity, RunScope scope)
+    {
+        if (_cache is not null)
+        {
+            try
+            {
+                if (await GetCacheIdentityAsync(identity, scope.Token).ConfigureAwait(false) is { } cacheIdentity
+                    && _cache.Read(cacheIdentity) is { } entry
+                    && await TryUseCacheEntryAsync(identity, entry, scope).ConfigureAwait(false) is { } cached)
+                {
+                    return cached;
+                }
+            }
+            catch (OperationCanceledException) when (scope.IsTimedOut)
+            {
+                _logger.LogWarning("The cache entry of the configuration {Key} was not read within the ReadTimeout of {ReadTimeout}, so it is not used.", identity.Key, _settings.ReadTimeout);
+            }
+        }
+
+        return ConfigurationSnapshot.Empty(identity);
     }
 
     // A refresh (key null) or a switch: steps 1-4 under the run gate, then 5-6 on the notification lane. A run started from
@@ -888,12 +1003,25 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
             if (error is not null)
             {
                 Fail(lifetime, error);
-                _logger.LogWarning(
-                    "Reading the configuration {Key} failed ({Class}); the configuration {ActiveKey} stays applied. {Error}",
-                    identity.Key,
-                    error.IsTransient ? "transient" : "definitive",
-                    ActiveKey,
-                    error.Message);
+
+                if (Snapshot.Origin == StorytellerConfigurationOrigin.Empty)
+                {
+                    _logger.LogWarning(
+                        "Reading the configuration {Key} failed ({Class}); nothing from the platform is applied yet. {Error}",
+                        identity.Key,
+                        error.IsTransient ? "transient" : "definitive",
+                        error.Message);
+                }
+                else
+                {
+                    _logger.LogWarning(
+                        "Reading the configuration {Key} failed ({Class}); the configuration {ActiveKey} stays applied. {Error}",
+                        identity.Key,
+                        error.IsTransient ? "transient" : "definitive",
+                        ActiveKey,
+                        error.Message);
+                }
+
                 return new RunResult(RunState.Failed, error);
             }
 
@@ -1210,13 +1338,14 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
         };
     }
 
-    // Step 3, shared with the document service.
+    // Step 3, shared with the document service; every path of the engine applies the sections here, the secret rotation
+    // of a 304 included.
     private Task<(IReadOnlyDictionary<string, string> Data, SubstitutionResult? Substitution)> ApplyContentAsync(
         DocumentIdentity identity,
         Configuration document,
         RunScope scope)
     {
-        return ContentApplication.ApplyAsync(_substitution, identity, document, scope, _settings.ReadTimeout);
+        return ContentApplication.ApplyAsync(_substitution, identity, document, scope, _settings.ReadTimeout, _settings.Sections);
     }
 
     // Step 5, one pass on the lane: every provider publishes the snapshot and reloads, outside every lock of the engine.
@@ -1292,16 +1421,29 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
         }
 
         WriteCache(lifetime, snapshot);
+        var isNewDocument = !ReferenceEquals(snapshot.Document, before.Document);
 
         if (!ReferenceEquals(snapshot.Data, before.Data))
         {
             _logger.LogInformation("Applied version {Version} of the configuration {Key}.", snapshot.Document?.Version, snapshot.Identity.Key);
 
-            if (!ReferenceEquals(snapshot.Document, before.Document))
+            if (isNewDocument)
             {
-                lifetime.Reader.WarnUnboundBindings(snapshot.Identity, snapshot.Document?.Content as JToken);
+                lifetime.Reader.WarnUnboundBindings(snapshot.Identity, SelectContent(snapshot));
                 _substitution.WarnUnresolved(_logger, snapshot.Identity.Key, snapshot.Substitution);
             }
+        }
+        else if (before.Origin != StorytellerConfigurationOrigin.Platform && snapshot.Origin == StorytellerConfigurationOrigin.Platform)
+        {
+            // The first answer of the platform held what was applied already: an empty document, or sections that hold
+            // what the cache or the other sources did.
+            _logger.LogInformation("Loaded the configuration {Key}, version {Version}, from the platform.", snapshot.Identity.Key, snapshot.Document?.Version);
+        }
+
+        // A new document of the platform; a 304, a secret rotation and a rollback keep the document.
+        if (isNewDocument)
+        {
+            ReportLeftOut(snapshot);
         }
     }
 

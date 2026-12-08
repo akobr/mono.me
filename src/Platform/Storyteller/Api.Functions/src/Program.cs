@@ -8,6 +8,7 @@ using _42.Platform.Storyteller.Api.ErrorReporting;
 using _42.Platform.Storyteller.Api.Exhibitions;
 using _42.Platform.Storyteller.Api.Json;
 using _42.Platform.Storyteller.Api.OpenApi;
+using _42.Platform.Storyteller.Api.OwnConfiguration;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Annotating;
 using _42.Platform.Storyteller.Binding;
@@ -61,6 +62,11 @@ var host = new HostBuilder()
         {
             configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
         }
+
+        // The API's own configuration from the platform, with OwnConfiguration__Enabled=true, in Development only for now:
+        // only its sections (the exhibition), below every other source, and deferred, so the API never waits for its own
+        // answer.
+        configuration.AddOwnConfiguration(context.HostingEnvironment);
     })
     .ConfigureServices((context, services) =>
     {
@@ -68,6 +74,9 @@ var host = new HostBuilder()
         // platforms. Nothing of the API is registered for a refused build; the exception ends the worker before it connects to
         // the host, which logs its message (a logger is not wired yet).
         DevelopmentAuthenticationGuard.Ensure(context.HostingEnvironment);
+
+        // The logger of the own configuration, and its first read once the host has started; nothing without the source.
+        services.AddStorytellerConfiguration();
 
         // Registered after the OpenAPI extension's own singleton, so this one is used.
         // The extension's schema dictionary throws if two documents are built at once.

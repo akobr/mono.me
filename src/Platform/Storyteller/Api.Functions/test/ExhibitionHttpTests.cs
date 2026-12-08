@@ -447,6 +447,56 @@ public class ExhibitionHttpTests
         access.Points[ProjectKey].AccessMap.Keys.ShouldBe([OwnerId]);
     }
 
+    // The API's own configuration can change the exhibition while the API runs: the worker creates the handler for every
+    // invocation, and each takes the exhibition of that moment.
+    [Fact]
+    public async Task AChangedExhibition_AppliesToTheNextInvocation()
+    {
+        var access = new RecordingAccess();
+        access.AddProject();
+        var exhibition = ExhibitionSettings();
+        var before = Http(access, exhibition: exhibition);
+
+        exhibition.Value = new ExhibitionOptions();
+
+        (await before.GetExhibition(TestRequests.User())).ShouldBeOfType<OkObjectResult>();
+        (await Http(access, exhibition: exhibition).GetExhibition(TestRequests.User())).ShouldBeOfType<NotFoundResult>();
+    }
+
+    // A change between the check of the owner and the join never joins a project that was not checked.
+    [Fact]
+    public async Task JoinExhibition_JoinsTheExhibitionItChecked_WhenItChangesMeanwhile()
+    {
+        var access = new RecordingAccess();
+        access.AddProject();
+        var exhibition = ExhibitionSettings();
+        var http = Http(access, exhibition: exhibition);
+
+        exhibition.Value = new ExhibitionOptions { Organization = "other-org", Project = "other-project", Owner = "other-owner" };
+        (await http.JoinExhibition(TestRequests.User("POST"))).ShouldBeOfType<OkObjectResult>();
+
+        access.Calls.ShouldAllBe(call => !call.Contains("other-", StringComparison.Ordinal));
+        access.Points[ProjectKey].AccessMap.ShouldContainKey(UserId);
+    }
+
+    // A document of the API's own configuration whose exhibition fails the validation is rolled back by the provider;
+    // until then the monitor throws, and the exhibition is not offered.
+    [Fact]
+    public async Task AnExhibitionThatFailsTheValidation_IsNotOffered_AndWarnsByTheNamesOfTheSettings()
+    {
+        var access = new RecordingAccess();
+        access.AddProject();
+        var logger = new CapturingLogger<ExhibitionHttp>();
+        var exhibition = ExhibitionSettings();
+        exhibition.Failure = new OptionsValidationException(string.Empty, typeof(ExhibitionOptions), ["Exhibition:Owner must have no surrounding white space."]);
+
+        var result = await Http(access, logger, exhibition: exhibition).GetExhibition(TestRequests.User());
+
+        result.ShouldBeOfType<NotFoundResult>();
+        access.Calls.ShouldBeEmpty();
+        ShouldWarnByTheNamesOfTheSettings(logger, count: 1, "Exhibition:Organization", "Exhibition:Project", "Exhibition:Owner");
+    }
+
     // The handler of a deployment with an exhibition, under the provider; AuthKit keys accounts by the sub as it is.
     // The wait before another attempt of the join is recorded and skipped, unless the test gives its own.
     private static ExhibitionHttp Http(
@@ -454,12 +504,13 @@ public class ExhibitionHttpTests
         CapturingLogger<ExhibitionHttp>? logger = null,
         IdentityProviderKind provider = IdentityProviderKind.AuthKit,
         List<TimeSpan>? delays = null,
-        Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<TimeSpan, CancellationToken, Task>? delay = null,
+        IOptionsMonitor<ExhibitionOptions>? exhibition = null)
     {
         return new ExhibitionHttp(
             access,
             logger ?? new CapturingLogger<ExhibitionHttp>(),
-            exhibitionOptions: ExhibitionSettings(),
+            exhibitionOptions: exhibition ?? ExhibitionSettings(),
             authOptions: Options.Create(new UserAuthenticationOptions { Provider = provider }))
         {
             Delay = delay ?? ((wait, _) =>
@@ -470,9 +521,9 @@ public class ExhibitionHttpTests
         };
     }
 
-    private static IOptions<ExhibitionOptions> ExhibitionSettings()
+    private static TestOptionsMonitor<ExhibitionOptions> ExhibitionSettings()
     {
-        return Options.Create(new ExhibitionOptions { Organization = Organization, Project = Project, Owner = OwnerId });
+        return new TestOptionsMonitor<ExhibitionOptions>(new ExhibitionOptions { Organization = Organization, Project = Project, Owner = OwnerId });
     }
 
     // A user's token without the name claims, which only a registration needs.

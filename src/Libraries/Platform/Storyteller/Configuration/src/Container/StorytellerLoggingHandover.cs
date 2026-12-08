@@ -7,7 +7,8 @@ namespace _42.Platform.Storyteller.Sdk.Configuring.Container;
 
 // The provider starts before the container and its logger factory exist. At the start of the host, the container's
 // factory goes to every engine that was given none, which then reports a degraded start; at the end it goes back,
-// because the host disposes the factory before the configuration.
+// because the host disposes the factory before the configuration. Once the host has started, a deferred source reads
+// for the first time.
 internal sealed class StorytellerLoggingHandover : IHostedLifecycleService
 {
     private readonly IConfiguration _configuration;
@@ -37,8 +38,16 @@ internal sealed class StorytellerLoggingHandover : IHostedLifecycleService
         return Task.CompletedTask;
     }
 
+    // The first read of a deferred source, without waiting for it: Host.StartAsync has validated the options of
+    // ValidateOnStart, so their monitors exist and roll back a document that does not bind, and the other hosted services
+    // have started (a Functions worker is connected, so an API can answer its own read).
     public Task StartedAsync(CancellationToken cancellationToken)
     {
+        foreach (var engine in _engines)
+        {
+            engine.StartFirstRead();
+        }
+
         return Task.CompletedTask;
     }
 
