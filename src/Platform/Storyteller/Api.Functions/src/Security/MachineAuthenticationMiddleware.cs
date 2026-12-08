@@ -228,6 +228,11 @@ public class MachineAuthenticationMiddleware : IFunctionsWorkerMiddleware
         context.Items[FunctionContextItemKeys.CachedClaims] = claims;
         context.Items[FunctionContextItemKeys.MachineIdentity] = machineAccessId;
 
+        // The project the credentials were issued for: the access checks require the route's to be exactly this one
+        // (MachineCredentialScope), so the machine never acts under another organization or project.
+        context.Items[FunctionContextItemKeys.MachineOrganization] = organization;
+        context.Items[FunctionContextItemKeys.MachineProject] = project;
+
         if (certResult is not null)
         {
             context.Items[FunctionContextItemKeys.PresentingCertificateThumbprint] = certResult.Thumbprint;

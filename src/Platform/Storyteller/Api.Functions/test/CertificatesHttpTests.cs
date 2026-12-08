@@ -182,6 +182,35 @@ public class CertificatesHttpTests
         renewal.Calls.ShouldBe([$"acme.billing:{TestRequests.MachineId}:ABCD"]);
     }
 
+    // The certificate names its project (424-241): a route of another organization or project, also by case, is refused
+    // with 401 before the renewal service, like a certificate of another machine.
+    [Theory]
+    [InlineData("globex", "billing")]
+    [InlineData("acme", "web")]
+    [InlineData("acme", "Billing")]
+    public async Task PostRenewCertificate_RouteOfAnotherProjectThanTheCertificates_IsUnauthorized(string organization, string project)
+    {
+        var renewal = new RecordingRenewal();
+        var http = CreateHttp(sharedCertService: null, renewal: renewal);
+
+        var result = await http.PostRenewCertificate(TestRequests.Machine([], "POST", mtls: true), organization, project, TestRequests.MachineId);
+
+        result.ShouldBeOfType<UnauthorizedResult>();
+        renewal.Calls.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task PostRenewCertificate_CredentialsWithoutAProject_AreUnauthorized()
+    {
+        var renewal = new RecordingRenewal();
+        var http = CreateHttp(sharedCertService: null, renewal: renewal);
+
+        var result = await http.PostRenewCertificate(TestRequests.Machine([], "POST", mtls: true, organization: null, project: null), "acme", "billing", TestRequests.MachineId);
+
+        result.ShouldBeOfType<UnauthorizedResult>();
+        renewal.Calls.ShouldBeEmpty();
+    }
+
     // The body is the CertificateRenewalResult of the OpenAPI document, which the SDKs read (Pkcs12 in base64 and Password,
     // not the Certificate and CertificatePassword of a machine create), with its Outcome and without nulls.
     [Fact]
