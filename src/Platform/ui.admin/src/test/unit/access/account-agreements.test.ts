@@ -262,6 +262,13 @@ describe('how the account signed up', () => {
     expect(cardButton('Switch to business')).toBeTruthy()
   })
 
+  it('sends a business nowhere while the deployment asks for no agreements', async () => {
+    server.use(http.get(agreementsUrl, () => new HttpResponse(null, { status: 404 })))
+    await mountAccount([acceptance('0.1', 'Organization', at)])
+
+    expect(notes()).toEqual(['You signed up as a business.'])
+  })
+
   it('offers no switch while the deployment asks for no agreements', async () => {
     server.use(http.get(agreementsUrl, () => new HttpResponse(null, { status: 404 })))
     await mountAccount([consumerAcceptance('0.1', 'Organization', at)])

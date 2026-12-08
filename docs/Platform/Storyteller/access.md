@@ -406,7 +406,7 @@ The account id comes from the caller's token under the deployment's provider: th
 
 A deployment may ask its users to accept two agreements: the Customer License Agreement and the Data Processing Agreement. The settings name their current versions and where they are published. Creating an organization or joining the exhibition creates the account, and accepts them. An account that exists accepts them once, through a question of the admin UI. The account keeps a record of every acceptance: the versions, when, how, and in which capacity.
 
-A person who signs up says whether they sign up as a business or as a private person, and confirms that they are at least 18 (CLA 1 and 2). A business customer accepts both agreements. A private person uses the platform mainly outside their trade, business or profession, and accepts only the Customer License Agreement: the privacy policy covers their personal data. Sole traders are business customers.
+A person who signs up says whether they sign up as a business or as a private person, and confirms that they are at least 18 (CLA 1 and 2). A business customer accepts both agreements. A private person uses the platform mainly outside their trade, business or profession, and accepts only the Customer License Agreement: the privacy policy covers their personal data. Sole traders are business customers. Only a sign-up asks the age: an account created by an invitation, by DbCreator or before this record accepts in the question at sign-in, which doesn't ask it, so its acceptances have no `AgeConfirmed`. A client that acts for the person (the MCP server) can't create an account, so the age is never confirmed for someone else.
 
 | Method | Route | Needs | Result |
 | --- | --- | --- | --- |

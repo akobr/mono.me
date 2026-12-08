@@ -158,7 +158,10 @@ public class CosmosAccessService : IAccessService
                 throw new ConflictException(BusinessToConsumerRefusedMessage, ErrorCodes.BusinessToConsumerRefused);
             }
 
-            if (account.Agreements.Any(entry => IsSameAcceptance(entry, acceptance)))
+            // Nothing to write only while the account is still in the capacity of the request: an operator may have put
+            // a business back to a private person (an entry of its own), and its later switch to business must be
+            // written even when an older business entry has the same versions.
+            if (account.SignedUpAs == acceptance.SignedUpAs && account.Agreements.Any(entry => IsSameAcceptance(entry, acceptance)))
             {
                 return account;
             }
