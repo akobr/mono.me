@@ -58,6 +58,11 @@ public static class PlainOutputExtensions
             @this.WriteErrorLine(KeyValueConsoleExtensions.MtlsRequiredHint);
         }
 
+        if (DeletionErrors.HintOf(exception, errorCode) is { } hint)
+        {
+            @this.WriteErrorLine(hint);
+        }
+
         return KeyValueConsoleExtensions.ExitCodeOf(status);
     }
 

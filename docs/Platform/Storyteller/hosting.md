@@ -847,7 +847,7 @@ See [Annotation restriction of machines](authentication.md#annotation-restrictio
 ## Errors and logging
 
 - **One exception type.** Failures throw `StorytellerConfigurationException`, with `Key`, `StatusCode`, `ErrorCode`, `IsTransient` and the inner exception, classified as the provider's are (see [Failure classes](configuration-provider.md#failure-classes)). Messages name the key and the fix, never an answer's body or a value.
-- **The catalog's words.** A `403` with `AnnotationRestricted` says that a machine restricted to an annotation reads that annotation and its descendants only; another `403` that the machine needs `Annotation.Read`; a `404` that the annotation does not exist.
+- **The catalog's words.** A `403` with `AnnotationRestricted` says that a machine restricted to an annotation reads that annotation and its descendants only; another `403` that the machine needs `Annotation.Read`; a `404` that the annotation does not exist. A `404` with `OrganizationDeleted`, `ProjectDeleted` or `ViewDeleted` says that the organization, project or view of the key is deleted, followed by the platform's message of until when it can be restored (a list names its ancestor's key); it is definitive and never taken for a missing annotation.
 - **Logs** contain keys, statuses, error codes and counts, never values or documents.
 
 | Category | Logs |

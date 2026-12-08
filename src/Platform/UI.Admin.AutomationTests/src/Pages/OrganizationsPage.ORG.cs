@@ -16,6 +16,10 @@ namespace _42.Platform.UI.Admin.AutomationTests.Pages;
 // OnboardingPage.ExhibitionChoiceDescriptionText) and the button "Join the exhibition", a button and not a link, so
 // ListedAsync lists no project for it. The page asks for the exhibition once per page load; a deployment without one
 // (or any failure of the request) shows no card.
+// Recently deleted organizations (424-390): below the cards, the section with that heading lists the organizations the
+// user deleted and may still restore, each with its key, "Deleted <when> with <n> project(s). Restorable until
+// <date>." and the button "Restore" (named "Restore <org>"), which toasts "Organization <org> restored" and lists the
+// organization's card again; no section without one.
 public sealed partial class OrganizationsPage
 {
     // The heading (h2) of the offer of the exhibition.
@@ -36,6 +40,11 @@ public sealed partial class OrganizationsPage
     public ILocator ExhibitionOfferHeading => app.Page.GetByRole(AriaRole.Heading, new() { Name = ExhibitionOfferHeadingText, Exact = true, Level = 2 });
 
     public ILocator JoinExhibitionButton => app.Page.GetByRole(AriaRole.Button, new() { Name = JoinExhibitionText, Exact = true });
+
+    public ILocator RecentlyDeletedHeading => app.Page.GetByRole(AriaRole.Heading, new() { Name = "Recently deleted organizations", Exact = true, Level = 2 });
+
+    // The section of Recently deleted organizations; none while the user may restore no organization.
+    public ILocator RecentlyDeleted => app.Page.Locator("section").Filter(new() { Has = RecentlyDeletedHeading });
 
     // A required field's accessible name ends in '*' ("Organization*").
     public ILocator NewOrganizationName => NewOrganizationDialog.GetByRole(AriaRole.Textbox, new() { NameRegex = OrganizationLabel() });
@@ -68,6 +77,20 @@ public sealed partial class OrganizationsPage
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(badge);
         return Organization(organization).Locator("xpath=..").GetByText(badge, new() { Exact = true });
+    }
+
+    // The item of a deleted organization under Recently deleted organizations, by its key.
+    public ILocator DeletedOrganization(string organization)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(organization);
+        return RecentlyDeleted.GetByRole(AriaRole.Listitem).Filter(new() { Has = app.Page.GetByText(organization, new() { Exact = true }) });
+    }
+
+    // "Restore" of a deleted organization, named "Restore <org>".
+    public ILocator RestoreOrganizationButton(string organization)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(organization);
+        return RecentlyDeleted.GetByRole(AriaRole.Button, new() { Name = $"Restore {organization}", Exact = true });
     }
 
     // Opens "New organization" (labelled from 640 px, icon-only below) and returns once its dialog shows.

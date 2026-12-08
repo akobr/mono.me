@@ -30,4 +30,8 @@ public class FunctionContextItemKeys
     // How recent the sign-in of a user is (a SignInRecency), judged by the bearer middleware against Auth:StepUp for every
     // user it stores, never for a machine.
     public const string SignInRecency = nameof(SignInRecency);
+
+    // The deletion state of the organization and project the access check of the request read (with the stamps of the
+    // project's views), so the check of a view (EnsureViewActiveAsync) needs no second read.
+    public const string DeletionState = nameof(DeletionState);
 }

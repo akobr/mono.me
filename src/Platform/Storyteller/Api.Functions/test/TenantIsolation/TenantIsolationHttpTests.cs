@@ -45,8 +45,9 @@ public class TenantIsolationHttpTests
 
     public static TheoryData<string, TenantCaller> ServiceFunctions => Matrix(TenantGate.Service);
 
-    // A's control: the request to A gets past the gate (a machine on a function for users only is refused there too). B:
-    // refused, and no service of the handler was called, for every name of B.
+    // A's control: the request to A gets past the gate (a machine on a function for users only is refused there too, and so
+    // is the delegated user on a function no actor may call). B: refused, and no service of the handler was called, for
+    // every name of B.
     [Theory]
     [MemberData(nameof(ApiFunctions))]
     public async Task ApiFunction_OfAnotherOrganization_IsRefusedBeforeAnyService(string function, TenantCaller caller)
@@ -58,27 +59,26 @@ public class TenantIsolationHttpTests
         {
             var control = await TenantPipeline.InvokeAsync(world, route, caller, A);
             var machineOfUsersOnly = route.UsersOnly && TenantWorld.IsMachine(caller);
-
-            if (machineOfUsersOnly)
-            {
-                control.ShouldSatisfyAllConditions(
-                    () => control.Status.ShouldBe(403, $"{function} is for users only: {control}"),
-                    () => control.Reached.ShouldBeEmpty());
-            }
-            else
-            {
-                // Past the gate: a service was reached, or the function answered with the one status its representative
-                // request gets from its own check (TenantRoute.ControlStatus); any other answer is a fault of the request.
-                control.ShouldSatisfyAllConditions(
-                    () => control.IsRefused.ShouldBeFalse($"{caller} of A on {function} of A: {control}"),
-                    () => (control.Reached.Count > 0 || control.Status == route.ControlStatus).ShouldBeTrue($"{caller} of A on {function} of A: {control}"));
-            }
+            ControlProblem(route, caller, control).ShouldBeNull($"{caller} of A on {function} of A: {control}");
 
             var failures = new List<string>();
 
             foreach (var target in TargetsOfB(route))
             {
                 var outcome = await TenantPipeline.InvokeAsync(world, route, caller, target);
+
+                // A project of A by its key, whatever its name: the Owner of A manages it as A's own, and the service is
+                // asked for that project of A, never for B.
+                if (route.OrganizationOwnersManageProjects && IsProjectOfA(target))
+                {
+                    if ((ControlProblem(route, caller, outcome) ?? AskedForOtherThan(target, outcome)) is { } problem)
+                    {
+                        failures.Add($"{target}: {outcome} ({problem}, as a project of A)");
+                    }
+
+                    continue;
+                }
+
                 var expected = machineOfUsersOnly ? 403 : TenantWorld.IsMachine(caller) ? 401 : 403;
 
                 if (outcome.Status != expected || outcome.Reached.Count > 0)
@@ -141,6 +141,51 @@ public class TenantIsolationHttpTests
                 outcome.Reached[0].Values.ShouldContain(target.Project, $"{target}: {outcome}");
             }
         });
+    }
+
+    // A request to A: a machine on a function for users only is refused (403, nothing reached), and so is the delegated
+    // user on a function no actor may call (403 ActorRestricted). Any other request gets past the gate: a service was
+    // reached, or the function answered with the one status its representative request gets from its own check
+    // (TenantRoute.ControlStatus); any other answer is a fault of the request.
+    private static string? ControlProblem(TenantRoute route, TenantCaller caller, TenantOutcome control)
+    {
+        if (route.UsersOnly && TenantWorld.IsMachine(caller))
+        {
+            return control.Status == 403 && control.Reached.Count == 0 ? null : $"{route.Function} is for users only";
+        }
+
+        if (route.ActorsRefused && caller == TenantCaller.DelegatedUser)
+        {
+            return control.Status == 403 && control.Reached.Count == 0 && control.Detail?.Contains(ErrorCodes.ActorRestricted, StringComparison.Ordinal) == true
+                ? null
+                : $"{route.Function} refuses every actor with {ErrorCodes.ActorRestricted}";
+        }
+
+        return !control.IsRefused && (control.Reached.Count > 0 || control.Status == route.ControlStatus) ? null : "the request gets past the gate";
+    }
+
+    // The key names a project ("organization.project") of the organization A.
+    private static bool IsProjectOfA(TenantTarget target)
+    {
+        var segments = target.Key.Trim().ToLowerInvariant().Split('.', 2);
+        return segments.Length == 2 && segments[0] == TenantWorld.OrganizationA;
+    }
+
+    // Every service call of a request for a project of A names that project's key (trimmed and lower-cased, as the API
+    // hands it over) and nothing of B: neither B nor a key in B.
+    private static string? AskedForOtherThan(TenantTarget target, TenantOutcome outcome)
+    {
+        var key = target.Key.Trim().ToLowerInvariant();
+
+        return outcome.Reached.All(call => call.Values.Contains(key, StringComparer.Ordinal) && !call.Values.Any(IsOfB))
+            ? null
+            : $"the service is asked for '{key}' of A only";
+
+        static bool IsOfB(string value)
+        {
+            return string.Equals(value, TenantWorld.OrganizationB, StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith($"{TenantWorld.OrganizationB}.", StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     private static string? ServiceProblem(TenantRoute route, TenantCaller caller, TenantTarget target, TenantOutcome outcome)

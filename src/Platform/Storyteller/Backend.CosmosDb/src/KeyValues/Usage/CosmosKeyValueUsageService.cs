@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities;
 using _42.Platform.Storyteller.KeyValues.Audit;
 using _42.Platform.Storyteller.KeyValues.Usage;
@@ -27,6 +28,7 @@ public class CosmosKeyValueUsageService : IKeyValueUsageService
     private readonly KeyValueOptions _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<CosmosKeyValueUsageService> _logger;
+    private readonly IDeletionStateReader _deletionState;
 
     public CosmosKeyValueUsageService(
         IKeyValueUsageRecorder recorder,
@@ -36,7 +38,8 @@ public class CosmosKeyValueUsageService : IKeyValueUsageService
         IContainerRepositoryProvider repositoryProvider,
         IOptions<KeyValueOptions> options,
         TimeProvider? timeProvider = null,
-        ILogger<CosmosKeyValueUsageService>? logger = null)
+        ILogger<CosmosKeyValueUsageService>? logger = null,
+        IDeletionStateReader? deletionState = null)
     {
         _recorder = recorder;
         _store = store;
@@ -46,6 +49,7 @@ public class CosmosKeyValueUsageService : IKeyValueUsageService
         _options = options.Value;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger ?? NullLogger<CosmosKeyValueUsageService>.Instance;
+        _deletionState = deletionState ?? DeletionStateReader.None;
     }
 
     public async Task FlushAsync(CancellationToken cancellationToken = default)
@@ -55,20 +59,39 @@ public class CosmosKeyValueUsageService : IKeyValueUsageService
 
         foreach (var group in increments.GroupBy(increment => (increment.Organization, increment.Project)))
         {
-            var counters = group
-                .GroupBy(increment => increment.Meter, StringComparer.Ordinal)
-                .ToDictionary(meter => meter.Key, meter => meter.Sum(increment => increment.Count), StringComparer.Ordinal);
+            var kept = group.ToList();
 
             try
             {
+                // the counts of a deleted project, or of an earlier project of the same name, are dropped
+                var state = await _deletionState.GetStateAsync(group.Key.Organization, group.Key.Project, allowCached: true, cancellationToken);
+                kept = kept.Where(increment => state.AcceptsBufferedWrite(view: null, increment.FirstRecordedAt)).ToList();
+
+                if (kept.Count < group.Count())
+                {
+                    _logger.LogInformation(
+                        "Dropped {Count} key/value usage counter(s) of {Organization}.{Project}: the project is deleted, gone or newer than the counts",
+                        group.Count() - kept.Count,
+                        group.Key.Organization,
+                        group.Key.Project);
+                }
+
+                if (kept.Count == 0)
+                {
+                    continue;
+                }
+
+                var counters = kept
+                    .GroupBy(increment => increment.Meter, StringComparer.Ordinal)
+                    .ToDictionary(meter => meter.Key, meter => meter.Sum(increment => increment.Count), StringComparer.Ordinal);
                 await _store.IncrementAsync(group.Key.Organization, group.Key.Project, day, counters, cancellationToken);
             }
             catch (Exception exception) when (exception is CosmosException or KeyValueStorageException or TimeoutException)
             {
-                // the counts go back and are flushed next time; a crash loses at most one interval
-                foreach (var (meter, count) in counters)
+                // the counts go back, as old as they were, and are flushed next time; a crash loses at most one interval
+                foreach (var increment in kept)
                 {
-                    _recorder.Add(group.Key.Organization, group.Key.Project, meter, count);
+                    _recorder.Return(increment);
                 }
 
                 _logger.LogWarning(exception, "Could not flush the key/value usage of {Organization}.{Project}", group.Key.Organization, group.Key.Project);
@@ -105,8 +128,18 @@ public class CosmosKeyValueUsageService : IKeyValueUsageService
                 gauges[KeyValueUsageMeters.StorageBytes] = gauges.GetValueOrDefault(KeyValueUsageMeters.StorageBytes) + row.Bytes;
             }
 
+            // a deleted project of an active organization gets no gauges (the catalog leaves deleted organizations out)
+            var deleted = gaugesPerProject.Count == 0
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : await _deletionState.GetDeletedKeysAsync(gaugesPerProject.Keys.Select(project => $"{organization}.{project}"), cancellationToken);
+
             foreach (var (project, gauges) in gaugesPerProject)
             {
+                if (deleted.Contains($"{organization}.{project}"))
+                {
+                    continue;
+                }
+
                 foreach (var meter in KeyValueUsageMeters.Gauges)
                 {
                     gauges.TryAdd(meter, 0);

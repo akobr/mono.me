@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.67.46605
  */
 
 export * from "./accessAuditEntry";
@@ -14,6 +14,9 @@ export * from "./accessAuditTargetKind";
 export * from "./accessPoint";
 export * from "./accessPointAccessMap";
 export * from "./accessPointCreate";
+export * from "./accessPointDeletion";
+export * from "./accessPointDeletionKind";
+export * from "./accessPointDeletionStatus";
 export * from "./accessPointMember";
 export * from "./accessPointMemberRole";
 export * from "./accessPointUpdate";
@@ -105,7 +108,18 @@ export * from "./configurationVersion";
 export * from "./context";
 export * from "./contextAnnotationType";
 export * from "./dateOnly";
+export * from "./deleteAccessPointParams";
 export * from "./deleteKeyValueParams";
+export * from "./deleteViewParams";
+export * from "./deletionList";
+export * from "./deletionNotice";
+export * from "./deletionNoticeKind";
+export * from "./deletionPreview";
+export * from "./deletionPreviewKind";
+export * from "./deletionProgress";
+export * from "./deletionProgressStage";
+export * from "./deletionReport";
+export * from "./deletionReportItems";
 export * from "./diffHunk";
 export * from "./diffLine";
 export * from "./diffLineType";
@@ -123,6 +137,7 @@ export * from "./federatedIssuerRequiredClaims";
 export * from "./federationRule";
 export * from "./federationRuleClaims";
 export * from "./getAccessAuditParams";
+export * from "./getAccessPointDeletionParams";
 export * from "./getAnnotationParams";
 export * from "./getAnnotationSchemaVersionDiffCustomParams";
 export * from "./getAnnotationSchemaVersionDiffParams";
@@ -153,6 +168,7 @@ export * from "./getTemplateVersionDiffParams";
 export * from "./getUnitsOfExecutionParams";
 export * from "./getUnitsParams";
 export * from "./getUsagesParams";
+export * from "./getViewDeletionParams";
 export * from "./getViewsParams";
 export * from "./hsmSettings";
 export * from "./hsmSettingsBackend";
@@ -233,12 +249,16 @@ export * from "./projectTypeAppearanceMergePatch";
 export * from "./protectionKeyInfo";
 export * from "./publicJsonWebKey";
 export * from "./publicJsonWebKeySet";
+export * from "./purgeAccessPointParams";
+export * from "./purgeViewParams";
 export * from "./responsibility";
 export * from "./responsibilityAnnotationType";
+export * from "./restoreAccessPointParams";
 export * from "./restoreAnnotationSchemaVersionParams";
 export * from "./restoreConfigurationVersionParams";
 export * from "./restoreDescendantTypeSchemaVersionParams";
 export * from "./restoreSchemaVersionParams";
+export * from "./restoreViewParams";
 export * from "./rewrapStatus";
 export * from "./rewrapStatusProtection";
 export * from "./rsaJsonWebKey";
@@ -274,6 +294,8 @@ export * from "./versionRestoreResultOutcome";
 export * from "./view";
 export * from "./viewArchiveContent";
 export * from "./viewCreate";
+export * from "./viewDeletion";
+export * from "./viewDeletionStatus";
 export * from "./viewExport";
 export * from "./viewExportCreate";
 export * from "./viewExportCreateFormat";

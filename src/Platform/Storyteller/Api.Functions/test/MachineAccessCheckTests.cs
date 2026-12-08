@@ -749,7 +749,7 @@ public class MachineAccessCheckTests
 
     private static ServiceProvider PolicyServices(IMachineAuthenticationPolicyStore store)
     {
-        return new ServiceCollection()
+        return new ServiceCollection().WithNoDeletions()
             .AddSingleton(store)
             .AddSingleton(Options.Create(new MachineAuthenticationOptions()))
             .BuildServiceProvider();

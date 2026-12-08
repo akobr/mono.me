@@ -14,7 +14,8 @@ namespace _42.Platform.Storyteller.Api.Security;
 // answers the refusal. It comes before the role checks and the step-up: a method rule refuses uniformly and reveals
 // nothing about roles, no new sign-in or role lifts it, and it covers the writes that need no role, the role checks of
 // the services and DEV_AUTH builds. Machines, direct users, anonymous endpoints and timers pass unchanged. Every HTTP
-// trigger declares its methods and the host names the function, so neither can be spoofed.
+// trigger declares its methods and the host names the function, so neither can be spoofed. The functions no actor may
+// call (ActorRefusedOperations) are refused with ActorRestricted, the code their handlers give every other actor.
 public class ActorRestrictionMiddleware : IFunctionsWorkerMiddleware
 {
     public const string ReadOnlyMessage = "The token acts for the person through a client app that may only read; the change is refused.";
@@ -45,7 +46,7 @@ public class ActorRestrictionMiddleware : IFunctionsWorkerMiddleware
                     request.TryGetDelegatedActor(out var actorId) ? actorId : null,
                     DelegationLogScope.ClientOf(context),
                     ActorRestrictions.ReadOnly);
-                throw ReadOnlyRefused();
+                throw ActorRefusedOperations.All.Contains(functionName) ? ActorRefusedOperations.Refused() : ReadOnlyRefused();
             }
         }
 

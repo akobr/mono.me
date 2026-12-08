@@ -65,6 +65,27 @@ public class InvitationsHttpTests
         service.Calls.ShouldBe(["accept:inv-1"]);
     }
 
+    // The account is answered as GET v1/access/account answers it: without its deleted targets (spec 424-390, D6).
+    [Fact]
+    public async Task Accept_AnswersTheAccountWithoutItsDeletedTargets()
+    {
+        var service = new RecordingInvitations
+        {
+            AcceptedMap = new Dictionary<string, AccountRole> { ["acme"] = AccountRole.Owner, ["acme.web"] = AccountRole.Owner, ["globex.app"] = AccountRole.Reader },
+        };
+        var http = CreateHttp(service, IdentityProviderKind.AuthKit);
+        var request = Request([new("sub", "user_01"), new("email", "ada@example.com"), new("email_verified", "true")]);
+        var deletions = new DeletedTargets().Project("acme", "web");
+        request.FunctionContext.InstanceServices = deletions.Services();
+
+        var result = await http.AcceptInvitation(request, "inv-1");
+
+        result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<Account>().AccessMap.ShouldBe(
+            new Dictionary<string, AccountRole> { ["acme"] = AccountRole.Owner, ["globex.app"] = AccountRole.Reader },
+            ignoreOrder: true);
+        deletions.KeyReads.ShouldBe(["acme", "acme.web", "globex.app"], ignoreOrder: true);
+    }
+
     // The invitee's join is recorded in the access audit with the request's invocation id as its correlation id.
     [Fact]
     public async Task Accept_PassesTheInvocationIdAsTheCorrelationId()
@@ -423,7 +444,7 @@ public class InvitationsHttpTests
     // user token.
     private static TestHttpRequestData Request(List<Claim> claims, string? body = null, bool contentType = true, bool delegatedActor = false)
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var headers = body is not null && contentType ? FunctionTestDoubles.JsonContentType() : null;
         var (context, request) = FunctionTestDoubles.CreateRequest(services, headers, body: body);
         claims.Add(new Claim("scp", Scopes.User.Impersonation));
@@ -465,6 +486,9 @@ public class InvitationsHttpTests
 
         public Exception? CreateError { get; init; }
 
+        // The access map of the account an acceptance answers; none by default.
+        public IReadOnlyDictionary<string, AccountRole>? AcceptedMap { get; init; }
+
         public Task<Invitation> CreateInvitationAsync(string accessPointKey, InvitationCreate model, string actorId, string? actorName)
         {
             Calls.Add($"create:{accessPointKey}:{actorId}");
@@ -490,7 +514,7 @@ public class InvitationsHttpTests
                 Id = invitee.AccountId,
                 UserName = invitee.Email ?? string.Empty,
                 Name = invitee.Name ?? string.Empty,
-                AccessMap = new Dictionary<string, AccountRole>(),
+                AccessMap = AcceptedMap ?? new Dictionary<string, AccountRole>(),
             });
         }
 

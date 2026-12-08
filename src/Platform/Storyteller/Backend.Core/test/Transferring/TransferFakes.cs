@@ -106,6 +106,14 @@ internal sealed class InMemoryArchiveStorage(TimeProvider time) : IViewArchiveSt
         old.ForEach(name => Archives.Remove(name));
         return Task.FromResult(old.Count);
     }
+
+    public Task<int> DeleteByPrefixAsync(string prefix, CancellationToken cancellationToken = default)
+    {
+        ViewTransferNames.EnsureArchivePrefix(prefix);
+        var names = Archives.Keys.Where(name => name.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+        names.ForEach(name => Archives.Remove(name));
+        return Task.FromResult(names.Count);
+    }
 }
 
 internal sealed class RecordingTransferQueue : IViewTransferQueue

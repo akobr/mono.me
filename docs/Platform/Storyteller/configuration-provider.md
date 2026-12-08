@@ -196,7 +196,7 @@ The first `Load()` of a source runs the startup read. It blocks the caller, runs
 | Class | Failures |
 | --- | --- |
 | Transient | A network error, an attempt timeout, `ReadTimeout`, an open circuit; `408`, `424`, `429` and `5xx` except `501` and `505`; a `2xx` whose body does not parse; a `304` to a read that sent no tag the provider can apply; a credential that is `Unavailable`, or that throws anything but `StorytellerAuthenticationException`; a resolver failure marked transient |
-| Definitive | `400`, `401`, `403`, `404` (with or without a body, `AnnotationDeleted` included), `422`, `501`, `505`, a redirect (never followed), and any other `4xx`; a credential failure with the reason `Configuration` or `Rejected`; an invalid document; any other resolver failure |
+| Definitive | `400`, `401`, `403`, `404` (with or without a body, `AnnotationDeleted`, `OrganizationDeleted`, `ProjectDeleted` and `ViewDeleted` included), `422`, `501`, `505`, a redirect (never followed), and any other `4xx`; a credential failure with the reason `Configuration` or `Rejected`; an invalid document; any other resolver failure |
 | Withheld | `X-2S-Secrets-Withheld` on a resolved read, handled as definitive |
 
 Every failure is a `StorytellerConfigurationException` with `Key`, `StatusCode`, `ErrorCode` (from the platform's `ErrorResponse`), `IsTransient`, and the inner exception. Messages name the key, the status and the fix, never a secret. `conformance/errors.json` in the [conformance suite](conformance.md) pins the mapping of each answer, at the startup and at a refresh, for the providers of every language.
@@ -210,6 +210,7 @@ Every failure is a `StorytellerConfigurationException` with `Key`, `StatusCode`,
   | `step-up-required` | A person's token (a token file) whose sign-in is older than the API's window ([step-up](authentication.md#recent-sign-in-step-up)) | Sign in again, or use a machine credential, which the step-up never affects |
 
   An application usually reads with a machine credential, and a machine meets only `mtls-required`. A reason the provider does not know fails the same way, with the reason named.
+- **A deleted organization, project or view.** A person's token that reads into a deleted organization, project or view gets `404 OrganizationDeleted`, `ProjectDeleted` or `ViewDeleted`, and the message names it before the platform's own words, which say until when an Owner can restore it: `The project of @acme.billing.default.sbt.northwind is deleted (404 ProjectDeleted): The project 'acme.billing' was deleted on …; it is restorable until ….` A machine of a deleted organization or project gets `401` (its credentials no longer count) and, of a deleted view, `404 ViewDeleted` for that view only. Each is definitive and classified by its status alone; `Hosting`'s reads word them the same way.
 - **Unbound bindings.** A machine without `Secrets.Read` gets secret bindings as their `@…` expressions, without the header. In `Resolved` mode the provider logs one warning per applied document, with the count and up to 20 JSON paths of the strings that start with `@`, never their values. The strings are applied as written.
 
 ## Flattening

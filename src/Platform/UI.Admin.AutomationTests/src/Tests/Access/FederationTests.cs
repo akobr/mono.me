@@ -406,7 +406,8 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(issuers.IssuerCell(name, "Key source")).ToHaveTextAsync("JWKS URI");
     }
 
-    // Deletes the machines the test created, then its trusted issuers (rules may name them), project by project.
+    // Deletes the machines the test created, then its trusted issuers (rules may name them), project by project, then the
+    // disposable project.
     protected override async Task CleanUpAsync()
     {
         foreach (var project in createdMachines.Select(machine => machine.Routes).Concat(addedIssuers.Select(issuer => issuer.Routes)).Distinct())
@@ -423,6 +424,8 @@ public sealed partial class FederationTests : PlatformTest
                 await machines.TrustedIssuers.DeleteIssuerIfListedAsync(name);
             }
         }
+
+        await base.CleanUpAsync();
     }
 
     // The project's token endpoint, which New machine presets as the audience: <API base>/v1/<org>/<project>/access/token.

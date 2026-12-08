@@ -163,6 +163,7 @@ public class KeyValueAuditAndUsageTests(Startup startup)
     public async Task Usage_CountsRevealsOfSecretVersionsAndDiffs()
     {
         var project = $"kv-usage-ver-{Guid.NewGuid().ToString("N")[..8]}";
+        await Context.CreateAccessPointAsync(Org, project);
         await KeyValues.SetAsync(Org, project, View, "s", new KeyValueWrite { Protection = KeyValueProtection.Standard, Value = "1" }, Admin);
         await KeyValues.SetAsync(Org, project, View, "s", new KeyValueWrite { Value = "2" }, Admin);
         await KeyValues.SetAsync(Org, project, View, "p", new KeyValueWrite { Protection = KeyValueProtection.Public, Value = "1" }, Admin);
@@ -189,6 +190,7 @@ public class KeyValueAuditAndUsageTests(Startup startup)
     public async Task BindingReads_AreAggregatedPerActorKeyAndHour()
     {
         var project = $"kv-bind-audit-{Guid.NewGuid().ToString("N")[..8]}";
+        await Context.CreateAccessPointAsync(Org, project);
         await KeyValues.SetAsync(Org, project, View, "s", new KeyValueWrite { Protection = KeyValueProtection.Standard, Value = "v" }, Admin);
         await KeyValues.SetAsync(Org, project, View, "p", new KeyValueWrite { Protection = KeyValueProtection.Public, Value = "v" }, Admin);
         var machine = new KeyValueCaller(AuditActor.Machine("m1"), true, true, KeyValueChannel.MachineMtls);
@@ -240,6 +242,7 @@ public class KeyValueAuditAndUsageTests(Startup startup)
     public async Task BindingReadsThroughAnActor_AreAggregatedApartFromDirectOnes()
     {
         var project = $"kv-bind-via-{Guid.NewGuid().ToString("N")[..8]}";
+        await Context.CreateAccessPointAsync(Org, project);
         await KeyValues.SetAsync(Org, project, View, "s", new KeyValueWrite { Protection = KeyValueProtection.Standard, Value = "v" }, Admin);
         var direct = new KeyValueCaller(AuditActor.Account("ada", "Ada"), true, true, KeyValueChannel.User);
         var throughMcp = direct with { Actor = direct.Actor with { Via = "mcp" } };
@@ -270,6 +273,7 @@ public class KeyValueAuditAndUsageTests(Startup startup)
     public async Task Usage_CountersFlushAndTheSnapshotCountsKeys()
     {
         var project = $"kv-usage-{Guid.NewGuid().ToString("N")[..12]}";
+        await Context.CreateAccessPointAsync(Org, project);
         await KeyValues.SetAsync(Org, project, View, "a", new KeyValueWrite { Protection = KeyValueProtection.Public, Value = "1" }, Admin);
         await KeyValues.SetAsync(Org, project, View, "a", new KeyValueWrite { Value = "2" }, Admin);
         await KeyValues.SetAsync(Org, project, View, "ref", new KeyValueWrite { Protection = KeyValueProtection.Public, Value = "kv://vault/name", ContentType = KeyValueContentTypes.SecretReference }, Admin);

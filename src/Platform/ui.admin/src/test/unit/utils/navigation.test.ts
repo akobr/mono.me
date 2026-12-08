@@ -176,13 +176,33 @@ describe('organization section', () => {
       .items.map((item) => item.label)
 
   it.each([
-    ['Owner', ['Overview', 'Members', 'Audit']],
+    ['Owner', ['Overview', 'Members', 'Audit', 'Organization settings']],
     ['Administrator', ['Overview', 'Members', 'Audit']],
     ['Contributor', ['Overview']],
     ['Reader', ['Overview']],
     ['None', ['Overview']],
   ] as const)('shows %s the entries of their role', (role, labels) => {
     expect(organizationEntries(role)).toEqual(labels)
+  })
+
+  it('opens the settings of the organization last, for Owners, under a name no other entry has', () => {
+    const owner = buildNavigation({
+      org: 'acme',
+      project: 'billing',
+      view: 'default',
+      projectRole: 'Owner',
+      orgRole: 'Owner',
+    })
+    const settings = owner.find((section) => section.id === 'org')!.items.at(-1)
+    expect(settings).toEqual({
+      label: 'Organization settings',
+      icon: 'i-lucide-sliders-horizontal',
+      to: '/acme/settings',
+      minRole: 'Owner',
+      locked: false,
+    })
+    const labels = owner.flatMap((section) => section.items.map((item) => item.label))
+    expect(labels.filter((label) => label === 'Settings')).toHaveLength(1)
   })
 
   it('opens the access audit of the organization after Members, for Administrators', () => {

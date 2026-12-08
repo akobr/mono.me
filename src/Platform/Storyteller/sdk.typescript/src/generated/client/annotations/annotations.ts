@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.58.51142
+ * OpenAPI spec version: 0.10.67.46605
  */
 import type {
   Annotation,
@@ -22,6 +22,8 @@ import type {
   AnnotationsResponseUnit,
   AnnotationsResponseUnitOfExecution,
   AnnotationsResponseUsage,
+  DeleteViewParams,
+  DeletionPreview,
   GetAnnotationParams,
   GetAnnotationsParams,
   GetContextsParams,
@@ -33,9 +35,13 @@ import type {
   GetUnitsOfExecutionParams,
   GetUnitsParams,
   GetUsagesParams,
+  GetViewDeletionParams,
   GetViewsParams,
+  PurgeViewParams,
+  RestoreViewParams,
   View,
   ViewCreate,
+  ViewDeletion,
   ViewUpdate,
 } from "../../model";
 
@@ -885,6 +891,242 @@ export const getAnnotationHistory = async (
   );
 };
 
+export const getGetViewDeletionPreviewUrl = (
+  organization: string,
+  project: string,
+  view: string,
+) => {
+  return `/v1/${encodeURIComponent(String(organization))}/${encodeURIComponent(String(project))}/views/${encodeURIComponent(String(view))}/deletion-preview`;
+};
+
+/**
+ * What deleting the view would remove: the counts of its annotations, configurations, public pairs and secrets. The counts are kept for up to 3 minutes (CountedAt). Needs the Administrator role of the project.
+ */
+export const getViewDeletionPreview = async (
+  organization: string,
+  project: string,
+  view: string,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<DeletionPreview> => {
+  return storytellerFetch<DeletionPreview>(
+    getGetViewDeletionPreviewUrl(organization, project, view),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getDeleteViewUrl = (
+  organization: string,
+  project: string,
+  view: string,
+  params: DeleteViewParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/v1/${encodeURIComponent(String(organization))}/${encodeURIComponent(String(project))}/views/${encodeURIComponent(String(view))}?${stringifiedParams}`
+    : `/v1/${encodeURIComponent(String(organization))}/${encodeURIComponent(String(project))}/views/${encodeURIComponent(String(view))}`;
+};
+
+/**
+ * Deletes the view. It is gone from the lists of views and refused at once, and restorable until PurgeAfter (Deletion:RetentionDays after the delete); then the purge removes its annotations, configurations, schemas, templates, pairs, key/value audit, transfers and archives in the background. The view default is never deleted. Needs the Administrator role of the project, a recent sign-in, the view's name typed again in confirm, and no actor.
+ */
+export const deleteView = async (
+  organization: string,
+  project: string,
+  view: string,
+  params: DeleteViewParams,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<ViewDeletion> => {
+  return storytellerFetch<ViewDeletion>(
+    getDeleteViewUrl(organization, project, view, params),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getUpdateViewUrl = (
+  organization: string,
+  project: string,
+  view: string,
+) => {
+  return `/v1/${encodeURIComponent(String(organization))}/${encodeURIComponent(String(project))}/views/${encodeURIComponent(String(view))}`;
+};
+
+/**
+ * Sets the description of a view and registers it when needed. Needs Administrator.
+ */
+export const updateView = async (
+  organization: string,
+  project: string,
+  view: string,
+  viewUpdate?: ViewUpdate,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<View> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return storytellerFetch<View>(getUpdateViewUrl(organization, project, view), {
+    ...options,
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(viewUpdate),
+  });
+};
+
+export const getGetViewDeletionUrl = (
+  organization: string,
+  project: string,
+  view: string,
+  params?: GetViewDeletionParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/v1/${encodeURIComponent(String(organization))}/${encodeURIComponent(String(project))}/views/${encodeURIComponent(String(view))}/deletion?${stringifiedParams}`
+    : `/v1/${encodeURIComponent(String(organization))}/${encodeURIComponent(String(project))}/views/${encodeURIComponent(String(view))}/deletion`;
+};
+
+/**
+ * The latest deletion of the view, or the one with id, while the project is the one whose view was deleted (a later project of the same name never shows it). Needs the Administrator role of the project; CanRestore says whether the view can be restored now.
+ */
+export const getViewDeletion = async (
+  organization: string,
+  project: string,
+  view: string,
+  params?: GetViewDeletionParams,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<ViewDeletion> => {
+  return storytellerFetch<ViewDeletion>(
+    getGetViewDeletionUrl(organization, project, view, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getRestoreViewUrl = (
+  organization: string,
+  project: string,
+  view: string,
+  params: RestoreViewParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/v1/${encodeURIComponent(String(organization))}/${encodeURIComponent(String(project))}/views/${encodeURIComponent(String(view))}/restore?${stringifiedParams}`
+    : `/v1/${encodeURIComponent(String(organization))}/${encodeURIComponent(String(project))}/views/${encodeURIComponent(String(view))}/restore`;
+};
+
+/**
+ * Restores the deleted view with all its data while its purge has not started (also after PurgeAfter until the purge claims it); a view that had a registration is registered again. A view that is not deleted is answered as it is. Needs the Administrator role of the project, a recent sign-in, the view's name typed again in confirm, and no actor.
+ */
+export const restoreView = async (
+  organization: string,
+  project: string,
+  view: string,
+  params: RestoreViewParams,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<View> => {
+  return storytellerFetch<View>(
+    getRestoreViewUrl(organization, project, view, params),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getPurgeViewUrl = (
+  organization: string,
+  project: string,
+  view: string,
+  params: PurgeViewParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/v1/${encodeURIComponent(String(organization))}/${encodeURIComponent(String(project))}/views/${encodeURIComponent(String(view))}/purge?${stringifiedParams}`
+    : `/v1/${encodeURIComponent(String(organization))}/${encodeURIComponent(String(project))}/views/${encodeURIComponent(String(view))}/purge`;
+};
+
+/**
+ * Delete now: the purge of the deleted view starts at once, without waiting for PurgeAfter; it can no longer be restored once the purge starts. Needs the Administrator role of the project, a recent sign-in, the view's name typed again in confirm, and no actor.
+ */
+export const purgeView = async (
+  organization: string,
+  project: string,
+  view: string,
+  params: PurgeViewParams,
+  options?: Parameters<typeof storytellerFetch>[1],
+): Promise<ViewDeletion> => {
+  return storytellerFetch<ViewDeletion>(
+    getPurgeViewUrl(organization, project, view, params),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
 export const getGetViewsUrl = (
   organization: string,
   project: string,
@@ -906,7 +1148,7 @@ export const getGetViewsUrl = (
 };
 
 /**
- * Registered views of the project and "default". With discover=true (Administrator), also views found in the project's data.
+ * Registered views of the project and "default". With discover=true (Administrator), also views found in the project's data; with includeDeleted=true (Administrator), also the deleted views with their Deletion.
  */
 export const getViews = async (
   organization: string,
@@ -965,55 +1207,5 @@ export const createView = async (
       ...getHeaders(options?.headers),
     },
     body: JSON.stringify(viewCreate),
-  });
-};
-
-export const getUpdateViewUrl = (
-  organization: string,
-  project: string,
-  view: string,
-) => {
-  return `/v1/${encodeURIComponent(String(organization))}/${encodeURIComponent(String(project))}/views/${encodeURIComponent(String(view))}`;
-};
-
-/**
- * Sets the description of a view and registers it when needed. Needs Administrator.
- */
-export const updateView = async (
-  organization: string,
-  project: string,
-  view: string,
-  viewUpdate?: ViewUpdate,
-  options?: Parameters<typeof storytellerFetch>[1],
-): Promise<View> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-  return storytellerFetch<View>(getUpdateViewUrl(organization, project, view), {
-    ...options,
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      ...getHeaders(options?.headers),
-    },
-    body: JSON.stringify(viewUpdate),
   });
 };

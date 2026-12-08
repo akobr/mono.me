@@ -11,7 +11,8 @@ public static class PlatformCategories
     // [PhoneOnly]: skipped at App.PhoneWidth (640 px) and wider.
     public const string PhoneOnly = "PhoneOnly";
 
-    // [DisposableProject]: creates a project in the target's organization (PlatformTest.CreateDisposableProjectAsync).
+    // [DisposableProject]: creates a project in the target's organization (PlatformTest.CreateDisposableProjectAsync), or
+    // an organization of its own (PlatformTest.CreateDisposableOrganizationAsync), and deletes it when it ends.
     public const string DisposableProject = "DisposableProject";
 
     // [CertificateKinds]: needs the credential kind Certificate or CertificateAndApiKey, which a deployment may turn off

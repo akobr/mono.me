@@ -92,6 +92,15 @@
       { "Email": "cli-test-reader-2@42for.software", "DisplayName": "CLI Reader2", "Roles": [ "Reader" ] }
     ]
   },
+  // The purge of the disposable projects and organizations earlier runs left behind (Maintenance/, the category
+  // Maintenance): off, so nothing is deleted unless a run asks for it with --test-parameter Maintenance:Purge=true (or
+  // UITESTS_Maintenance__Purge=true). Only those of runs older than OlderThanHours; no delete or purge starts after
+  // BudgetSeconds.
+  "Maintenance": {
+    "Purge": false,
+    "OlderThanHours": 24,
+    "BudgetSeconds": 420
+  },
   "Reporting": {
     "Enabled": false,
     "Systems": [],

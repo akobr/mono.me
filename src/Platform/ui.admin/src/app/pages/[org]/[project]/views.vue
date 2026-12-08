@@ -3,35 +3,54 @@ import { computed, ref } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { useForm } from 'vee-validate'
 import { z } from 'zod'
-import { createView, hasErrorCode, updateView, type View } from '@42for.net/2splatform.sdk'
+import {
+  createView,
+  hasErrorCode,
+  isDeletedTarget,
+  updateView,
+  type AccessPointDeletion,
+  type View,
+  type ViewDeletion,
+} from '@42for.net/2splatform.sdk'
 import { useGetViews } from '@42for.net/2splatform.sdk/vue-query'
 import { invalidateByPath } from '@42for.net/2splatform.sdk/vue-query'
 import { viewNameSchema } from '@/forms/names.schema'
 import { toTypedSchema } from '@/forms/typed-schema'
+import { useStepUpStore } from '@/composables/useStepUp'
+import { useTargetDeletion } from '@/composables/useTargetDeletion'
 import { useContextStore } from '@/stores/context'
+import type { DeletionTarget } from '@/utils/deletion'
 import { errorMessage } from '@/utils/errors'
 import { hasOtherView } from '@/utils/modeling'
 import { defaultViewName, isDefaultView } from '@/utils/views'
 
 // Views of the project (companion spec E5): registered views with description and creation, discovered views
-// (Administrators, ?discover=true) with Register, create, edit description and compare.
+// (Administrators, ?discover=true) with Register, create, edit description and compare. Administrators delete a view
+// but the default one (424-390), and with Show deleted (?includeDeleted=true, a list of its own) see the deleted views
+// until their purge ends, each with the state of its deletion and Restore and Delete now while the API offers them
+// (DeletedViewRow). Every other view list (the switcher, Modeling) leaves them out.
 const context = useContextStore()
 const queryClient = useQueryClient()
 const toast = useToast()
 const canAdmin = useCan('manageAccess')
+const stepUp = useStepUpStore()
+const deletion = useTargetDeletion()
+const showDeleted = ref(false)
 
 const views = useGetViews(
   () => context.org ?? '',
   () => context.project ?? '',
-  () => ({ discover: canAdmin.value }),
+  () => ({ discover: canAdmin.value, ...(canAdmin.value && showDeleted.value ? { includeDeleted: true } : {}) }),
   { query: { enabled: () => !!context.project, meta: { silent: true } } },
 )
+const rows = computed(() => views.data.value ?? [])
+const activeViews = computed(() => rows.value.filter((view) => !view.Deletion))
 
 // Compare opens Compare views of the default view (this page has no view of its own) with the view of the row as ?to=.
 // The default view's own row has nothing to compare with, and without another view it is the only row (424-64). Every
 // member compares: Compare views is a tab of Modeling, which a Reader browses read-only (424-272).
 const compareHint = computed(() =>
-  hasOtherView(views.data.value, defaultViewName)
+  hasOtherView(activeViews.value, defaultViewName)
     ? 'The other views are compared with this one'
     : 'The project has no other view to compare with',
 )
@@ -91,6 +110,55 @@ function edit(view: View) {
   editing.value = view
   description.value = view.Description ?? ''
 }
+
+// Delete, and Delete now of a deleted view: the dialog opens for the view of the click after a recent sign-in is known.
+const deletionTarget = ref<DeletionTarget>()
+const deletionMode = ref<'delete' | 'purge'>('delete')
+const deletionOpen = ref(false)
+const restoring = ref<string>()
+
+const viewTarget = (view: View): DeletionTarget => ({
+  kind: 'View',
+  org: context.org!,
+  project: context.project!,
+  view: view.Name!,
+})
+
+async function openDeletion(view: View, mode: 'delete' | 'purge') {
+  const target = viewTarget(view)
+  if ((await stepUp.ensureRecentSignIn()) && target.org === context.org && target.project === context.project) {
+    deletionTarget.value = target
+    deletionMode.value = mode
+    deletionOpen.value = true
+  }
+}
+
+async function deletionDone(result: AccessPointDeletion | ViewDeletion) {
+  const target = deletionTarget.value
+  if (!target) {
+    return
+  }
+  if (deletionMode.value === 'purge') {
+    await deletion.purgeRequested(target)
+  } else {
+    await deletion.viewDeleted(target, result as ViewDeletion)
+  }
+}
+
+async function restoreView(view: View) {
+  if (restoring.value || !(await stepUp.ensureRecentSignIn())) {
+    return
+  }
+  restoring.value = view.Name
+  try {
+    await deletion.restore(viewTarget(view))
+  } finally {
+    restoring.value = undefined
+  }
+}
+
+// A view list into a deleted project answers 404 ProjectDeleted: the layout shows the deleted project instead.
+const listError = computed(() => (isDeletedTarget(views.error.value) ? undefined : views.error.value))
 </script>
 
 <template>
@@ -98,50 +166,79 @@ function edit(view: View) {
     <template #header>
       <AppNavbar title="Views">
         <template #right>
+          <USwitch v-if="canAdmin" v-model="showDeleted" label="Show deleted" size="sm" />
           <UButton v-if="canAdmin" label="New view" icon="i-lucide-plus" @click="creating = true" />
         </template>
       </AppNavbar>
     </template>
     <template #body>
       <LoadingState v-if="views.isPending.value" />
-      <ErrorState v-else-if="views.isError.value" :error="views.error.value" @retry="views.refetch()" />
+      <ErrorState v-else-if="listError" :error="listError" @retry="views.refetch()" />
       <ul v-else class="divide-y divide-default rounded-md border border-default">
-        <li v-for="view in views.data.value" :key="view.Name" class="flex flex-wrap items-center gap-3 px-4 py-3">
-          <UIcon name="i-lucide-eye" class="size-4 text-muted" />
-          <RouterLink
-            :to="`/${context.org}/${context.project}/${view.Name}/annotations`"
-            class="font-medium hover:underline"
-            >{{ view.Name }}</RouterLink
-          >
-          <UBadge v-if="view.IsDefault" label="production" color="primary" variant="subtle" size="sm" />
-          <UBadge v-if="!view.IsRegistered" label="discovered" color="warning" variant="subtle" size="sm" />
-          <span class="min-w-0 flex-1 truncate text-sm text-muted">{{ view.Description }}</span>
-          <RelativeTime v-if="view.Created" :value="view.Created.At" class="text-xs text-dimmed" />
-          <span class="flex gap-1">
-            <UTooltip :text="compareHint" :disabled="!isDefaultView(view.Name)">
-              <UButton
-                :to="`/${context.org}/${context.project}/${defaultViewName}/modeling/compare?to=${view.Name}`"
-                :disabled="isDefaultView(view.Name)"
-                label="Compare"
-                size="xs"
-                color="neutral"
-                variant="ghost"
-              />
-            </UTooltip>
-            <template v-if="canAdmin">
-              <UButton
-                v-if="!view.IsRegistered"
-                label="Register"
-                size="xs"
-                color="neutral"
-                variant="outline"
-                @click="save(view, view.Description)"
-              />
-              <UButton v-else label="Edit" size="xs" color="neutral" variant="ghost" @click="edit(view)" />
-            </template>
-          </span>
-        </li>
+        <template v-for="view in rows" :key="view.Name">
+          <DeletedViewRow
+            v-if="view.Deletion"
+            :org="context.org!"
+            :project="context.project!"
+            :view="view"
+            :restoring="restoring"
+            @restore="restoreView"
+            @purge="openDeletion($event, 'purge')"
+          />
+          <li v-else class="flex flex-wrap items-center gap-3 px-4 py-3">
+            <UIcon name="i-lucide-eye" class="size-4 text-muted" />
+            <RouterLink
+              :to="`/${context.org}/${context.project}/${view.Name}/annotations`"
+              class="font-medium hover:underline"
+              >{{ view.Name }}</RouterLink
+            >
+            <UBadge v-if="view.IsDefault" label="production" color="primary" variant="subtle" size="sm" />
+            <UBadge v-if="!view.IsRegistered" label="discovered" color="warning" variant="subtle" size="sm" />
+            <span class="min-w-0 flex-1 truncate text-sm text-muted">{{ view.Description }}</span>
+            <RelativeTime v-if="view.Created" :value="view.Created.At" class="text-xs text-dimmed" />
+            <span class="flex gap-1">
+              <UTooltip :text="compareHint" :disabled="!isDefaultView(view.Name)">
+                <UButton
+                  :to="`/${context.org}/${context.project}/${defaultViewName}/modeling/compare?to=${view.Name}`"
+                  :disabled="isDefaultView(view.Name)"
+                  label="Compare"
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                />
+              </UTooltip>
+              <template v-if="canAdmin">
+                <UButton
+                  v-if="!view.IsRegistered"
+                  label="Register"
+                  size="xs"
+                  color="neutral"
+                  variant="outline"
+                  @click="save(view, view.Description)"
+                />
+                <UButton v-else label="Edit" size="xs" color="neutral" variant="ghost" @click="edit(view)" />
+                <UButton
+                  v-if="!isDefaultView(view.Name)"
+                  label="Delete"
+                  size="xs"
+                  color="error"
+                  variant="ghost"
+                  :aria-label="`Delete view ${view.Name}`"
+                  @click="openDeletion(view, 'delete')"
+                />
+              </template>
+            </span>
+          </li>
+        </template>
       </ul>
+
+      <DeletionDialog
+        v-if="deletionTarget"
+        v-model:open="deletionOpen"
+        :target="deletionTarget"
+        :mode="deletionMode"
+        @done="deletionDone"
+      />
 
       <UModal
         v-model:open="creating"

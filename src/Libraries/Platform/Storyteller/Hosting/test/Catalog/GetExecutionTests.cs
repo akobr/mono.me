@@ -102,6 +102,9 @@ public sealed class GetExecutionTests : IDisposable
     [InlineData(HttpStatusCode.Forbidden, TestAnnotations.ErrorJson, "The machine may not read {key}; it needs Annotation.Read on the project (403 AccessDenied): No. Ask the owner.", false)]
     [InlineData(HttpStatusCode.Forbidden, TestAnnotations.RestrictedJson, "The machine may not read {key}: a machine restricted to an annotation reads that annotation and its descendants only (403 AnnotationRestricted): Restricted.", false)]
     [InlineData(HttpStatusCode.Unauthorized, null, "The platform refused the credentials of the read of {key}; set the variables of a machine the project knows, or a credential in code (401).", false)]
+    [InlineData(HttpStatusCode.NotFound, """{ "Message": "Deleted.", "ErrorCode": "OrganizationDeleted" }""", "The organization of {key} is deleted (404 OrganizationDeleted): Deleted.", false)]
+    [InlineData(HttpStatusCode.NotFound, """{ "Message": "Deleted.", "ErrorCode": "ProjectDeleted" }""", "The project of {key} is deleted (404 ProjectDeleted): Deleted.", false)]
+    [InlineData(HttpStatusCode.NotFound, """{ "Message": "Deleted.", "ErrorCode": "ViewDeleted" }""", "The view of {key} is deleted (404 ViewDeleted): Deleted.", false)]
     [InlineData(HttpStatusCode.InternalServerError, TestAnnotations.ErrorJson, "Reading {key} failed (500 AccessDenied): No. Ask the owner.", true)]
     [InlineData(HttpStatusCode.OK, "<html>Sign in to the Wi-Fi</html>", "The answer to the read of {key} did not parse as an annotation (200): check that the endpoint is the Storyteller API base, /api included, and that nothing in between rewrites the response.", true)]
     public async Task OtherFailures_ThrowWithTheCatalogsWords(HttpStatusCode status, string? body, string message, bool isTransient)

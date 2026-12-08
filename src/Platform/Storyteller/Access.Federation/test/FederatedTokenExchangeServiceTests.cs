@@ -1,5 +1,6 @@
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Federation;
+using _42.Platform.Storyteller.Deleting;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -26,6 +27,7 @@ public sealed class FederatedTokenExchangeServiceTests : IDisposable
     private readonly FederationOptions _options = new() { Issuer = "urn:storyteller:2s.test", Audience = "urn:storyteller:2s.test:api" };
     private readonly MachineAuthenticationOptions _machineOptions = new();
     private readonly TokenSigningKeyProvider _keyProvider;
+    private readonly StateReader _deletion = new();
     private readonly FederatedTokenExchangeService _exchange;
 
     public FederatedTokenExchangeServiceTests()
@@ -41,7 +43,8 @@ public sealed class FederatedTokenExchangeServiceTests : IDisposable
             new StorytellerTokenIssuer(_keyProvider, options, _time),
             options,
             Options.Create(_machineOptions),
-            NullLogger<FederatedTokenExchangeService>.Instance);
+            NullLogger<FederatedTokenExchangeService>.Instance,
+            _deletion);
 
         SetPolicy(MachineCredentialKind.ApiKey, MachineCredentialKind.Federated);
         SetIssuers(GitHubIssuer());
@@ -217,6 +220,39 @@ public sealed class FederatedTokenExchangeServiceTests : IDisposable
 
         ShouldBeNotAccepted(await _exchange.ExchangeAsync(Request()));
 
+        _issuers.Verify(store => store.ListAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        VerifyNoMachineRead();
+    }
+
+    // A deleted project, or a project of a deleted organization, is refused as a missing one: nothing tells the caller
+    // that it is deleted (424-390).
+    [Fact]
+    public async Task DeletedProject_IsNotAccepted_WithoutReadingIssuersOrTheMachine()
+    {
+        _access.Setup(service => service.GetAccessPointAsync($"{Organization}.{Project}")).ReturnsAsync(new AccessPoint
+        {
+            Key = $"{Organization}.{Project}",
+            AccessMap = new Dictionary<string, AccountRole>(),
+            MachineAuthentication = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.Federated], CredentialKind = MachineCredentialKind.Federated },
+            Deletion = Notice(DeletionTargetKind.Project),
+        });
+
+        var result = await _exchange.ExchangeAsync(Request());
+
+        ShouldBeNotAccepted(result);
+        result.ErrorDescription.ShouldNotBeNull().ShouldNotContain("delete", Case.Insensitive);
+        _issuers.Verify(store => store.ListAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        VerifyNoMachineRead();
+    }
+
+    [Fact]
+    public async Task ProjectOfADeletedOrganization_IsNotAccepted_WithoutReadingIssuersOrTheMachine()
+    {
+        _deletion.State = new DeletionState(Notice(DeletionTargetKind.Organization), null, new Dictionary<string, DeletionNotice>());
+
+        ShouldBeNotAccepted(await _exchange.ExchangeAsync(Request()));
+
+        _deletion.Reads.ShouldBe([(Organization, Project, true)], "the machine path may take the instance's copy");
         _issuers.Verify(store => store.ListAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         VerifyNoMachineRead();
     }
@@ -476,6 +512,17 @@ public sealed class FederatedTokenExchangeServiceTests : IDisposable
         return _key.Sign(payload, kid: kid);
     }
 
+    private static DeletionNotice Notice(DeletionTargetKind kind) => new()
+    {
+        Kind = kind,
+        Organization = Organization,
+        Project = kind == DeletionTargetKind.Organization ? null : Project,
+        DeletionId = "d1",
+        DeletedAt = DateTimeOffset.UnixEpoch,
+        DeletedBy = AuditActor.Account("ada"),
+        PurgeAfter = DateTimeOffset.UnixEpoch.AddDays(14),
+    };
+
     private void SetPolicy(params MachineCredentialKind[] kinds)
     {
         _access.Setup(service => service.GetAccessPointAsync($"{Organization}.{Project}")).ReturnsAsync(new AccessPoint
@@ -495,5 +542,23 @@ public sealed class FederatedTokenExchangeServiceTests : IDisposable
     {
         _access.Verify(service => service.GetMachineAccessAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
         _access.Verify(service => service.GetMachineAccessesAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
+
+    private sealed class StateReader : IDeletionStateReader
+    {
+        public DeletionState State { get; set; } = DeletionState.None;
+
+        public List<(string Organization, string? Project, bool AllowCached)> Reads { get; } = [];
+
+        public Task<DeletionState> GetStateAsync(string organization, string? project, bool allowCached, CancellationToken cancellationToken = default)
+        {
+            Reads.Add((organization, project, allowCached));
+            return Task.FromResult(State);
+        }
+
+        public Task<IReadOnlySet<string>> GetDeletedKeysAsync(IEnumerable<string> accessPointKeys, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
     }
 }

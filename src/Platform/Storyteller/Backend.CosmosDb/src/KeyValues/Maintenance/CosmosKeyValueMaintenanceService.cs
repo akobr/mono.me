@@ -6,6 +6,7 @@ using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities;
 using _42.Platform.Storyteller.KeyValues.Audit;
 using _42.Platform.Storyteller.KeyValues.Policy;
@@ -31,6 +32,7 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
     private readonly KeyValueOptions _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<CosmosKeyValueMaintenanceService> _logger;
+    private readonly IDeletionStateReader _deletionState;
 
     public CosmosKeyValueMaintenanceService(
         IKeyValuePolicyStore policies,
@@ -39,7 +41,8 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
         IOptions<KeyValueOptions> options,
         IKeyValueAuditLog? audit = null,
         TimeProvider? timeProvider = null,
-        ILogger<CosmosKeyValueMaintenanceService>? logger = null)
+        ILogger<CosmosKeyValueMaintenanceService>? logger = null,
+        IDeletionStateReader? deletionState = null)
     {
         _policies = policies;
         _providers = providers.ToDictionary(provider => provider.Protection);
@@ -48,11 +51,14 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
         _options = options.Value;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger ?? NullLogger<CosmosKeyValueMaintenanceService>.Instance;
+        _deletionState = deletionState ?? DeletionStateReader.None;
     }
 
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
-        foreach (var (organization, project, _) in await _policies.ListAsync(cancellationToken))
+        // the list leaves out deleted projects and the projects of deleted organizations; a project deleted during the run
+        // is refused by the checks before every key and every write below, and skipped
+        foreach (var (organization, project, _, _) in await _policies.ListAsync(cancellationToken))
         {
             try
             {
@@ -62,6 +68,14 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
                 {
                     await RewrapAsync(organization, project, pending.Protection, cancellationToken);
                 }
+            }
+            catch (TargetDeletedException)
+            {
+                _logger.LogInformation("The key/value maintenance skipped {Organization}.{Project}: it was deleted during the run", organization, project);
+            }
+            catch (NotFoundException)
+            {
+                _logger.LogInformation("The key/value maintenance skipped {Organization}.{Project}: it was purged during the run", organization, project);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -86,7 +100,8 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
             return policy;
         }
 
-        var scope = new KeyValueScope(organization, project);
+        // from the same cached read of the access point as the policy: the keys of the project's instance
+        var scope = await _policies.GetScopeAsync(organization, project, cancellationToken);
         var updated = policy;
 
         foreach (var level in new[] { KeyValueProtection.Standard, KeyValueProtection.Hsm })
@@ -102,6 +117,12 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
             if (known is null && level == KeyValueProtection.Hsm)
             {
                 continue;
+            }
+
+            if (known is null)
+            {
+                // no key is created for a deleted target
+                await EnsureActiveAsync(organization, project, cancellationToken);
             }
 
             var info = known is null
@@ -159,8 +180,6 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
             return await _policies.GetAsync(organization, project, cancellationToken);
         }
 
-        var scope = new KeyValueScope(organization, project);
-
         for (var attempt = 0; ; attempt++)
         {
             // past the cache: the caller's copy had no key, and another instance may have recorded it meanwhile
@@ -170,6 +189,9 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
             {
                 return policy;
             }
+
+            // the read above refreshed the cached scope with the policy
+            var scope = await _policies.GetScopeAsync(organization, project, cancellationToken);
 
             // read fresh: the write has just wrapped with the key, and the provider's ensured info is stale after a rotation
             var info = await provider.GetKeyInfoAsync(scope, policy, cancellationToken);
@@ -182,6 +204,8 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
 
             try
             {
+                // nothing is recorded into a deleted target
+                await EnsureActiveAsync(organization, project, cancellationToken);
                 return await _policies.SetAsync(organization, project, recorded, AccessCaller.System, cancellationToken);
             }
             catch (ConflictException exception) when (exception.ErrorCode == ErrorCodes.PolicyVersionMismatch && attempt < 2)
@@ -192,6 +216,11 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
             catch (NotFoundException)
             {
                 // a project without an access point has no policy to record into
+                return policy;
+            }
+            catch (TargetDeletedException)
+            {
+                // a deleted project keeps its policy as it is; its purge removes the key
                 return policy;
             }
         }
@@ -206,7 +235,7 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
 
         // past the cache: the end of the run compares the stored re-wrap with this one
         var policy = await _policies.GetCurrentAsync(organization, project, cancellationToken);
-        var scope = new KeyValueScope(organization, project);
+        var scope = await _policies.GetScopeAsync(organization, project, cancellationToken);
         var info = await provider.GetKeyInfoAsync(scope, policy, cancellationToken);
         var now = _timeProvider.GetUtcNow();
         var status = policy.Rewrap is { CompletedAt: null } pending && pending.Protection == protection
@@ -230,6 +259,8 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
 
         while (iterator.HasMoreResults)
         {
+            // no envelope of a deleted target is written, also by a run that started before the delete
+            await EnsureActiveAsync(organization, project, cancellationToken);
             var page = await iterator.ReadNextAsync(cancellationToken);
 
             await Task.WhenAll(page.Select(async row =>
@@ -333,6 +364,9 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
 
     private async Task<KeyValuePolicy> SaveAsync(string organization, string project, KeyValuePolicy policy, CancellationToken cancellationToken)
     {
+        // the policy of a deleted target is not saved (the store refuses it too)
+        await EnsureActiveAsync(organization, project, cancellationToken);
+
         for (var attempt = 0; attempt < 3; attempt++)
         {
             try
@@ -354,6 +388,20 @@ public class CosmosKeyValueMaintenanceService : IKeyValueMaintenanceService
         }
 
         throw new ConflictException($"The policy of '{organization}.{project}' keeps changing; the maintenance retries later.", ErrorCodes.PolicyVersionMismatch);
+    }
+
+    // Read fresh, right before a key is created or a policy or an envelope is written: TargetDeletedException when the
+    // project, its organization or both are deleted, and NotFoundException when the project's point is gone (purged and
+    // its stub expired, alone or with its organization), so no key is created under a purged name that no policy records.
+    private async Task EnsureActiveAsync(string organization, string project, CancellationToken cancellationToken)
+    {
+        var state = await _deletionState.GetStateAsync(organization, project, allowCached: false, cancellationToken);
+        state.EnsureActive();
+
+        if (!state.ProjectExists)
+        {
+            throw new NotFoundException($"The project '{organization}.{project}' does not exist.");
+        }
     }
 
     private async Task AuditAsync(string organization, string project, KeyValueAuditOperation operation, string? detail, CancellationToken cancellationToken)

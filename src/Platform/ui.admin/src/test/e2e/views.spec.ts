@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { goto, isMobile, openApp } from './support'
+import { deleteView, goto, isMobile, openApp } from './support'
 
 declare global {
   interface Window {
@@ -932,4 +932,88 @@ test('Stop ends a copy after the key that is under way, and Try again copies the
   await expect(notReached).toHaveCount(0)
   await expect(rows.first()).toHaveText(/^\s*Configuration\s*exe\.\S+Unchanged\s*$/)
   await expect(dialog.getByRole('button', { name: 'Compare with staging', exact: true })).toBeVisible()
+})
+
+// Deleting views (424-390, spec section 19): an Administrator deletes any view of the project but the default one, and
+// Show deleted lists the deleted views with Restore and Delete now until their purge starts. Every other view list
+// leaves them out; the mock API purges at once when Delete now asks for it.
+
+const restorableDay = String.raw`\d{4}-\d{2}-\d{2}`
+const showDeleted = (page: Page) => page.getByRole('switch', { name: 'Show deleted', exact: true })
+/** The row of a deleted view under Show deleted, by its Restore button. */
+const deletedRow = (page: Page, view: string) =>
+  page.getByRole('listitem').filter({ has: page.getByRole('button', { name: `Restore view ${view}`, exact: true }) })
+
+test('an Administrator deletes a view, and Show deleted lists it until it is restored', async ({ page }) => {
+  await openApp(page, '/acme/billing/views')
+  await expect(page.getByRole('link', { name: 'staging', exact: true })).toBeVisible()
+  // The default view always exists: its row offers no Delete.
+  await expect(page.getByRole('button', { name: 'Delete view default', exact: true })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Delete view staging', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Delete staging?', exact: true })
+  await expect(dialog.getByText('It deletes', { exact: true })).toBeVisible()
+  await expect(dialog.getByText(/^\d+ annotations?$/)).toBeVisible()
+  const field = dialog.getByRole('textbox', { name: 'Type staging to confirm', exact: true })
+  await expect(field).toHaveAttribute('placeholder', 'staging')
+  const submit = dialog.getByRole('button', { name: 'Delete view', exact: true })
+  await expect(submit).toBeDisabled()
+  await field.fill('staging')
+  await submit.click()
+
+  await expect(page.getByText('View staging deleted', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText(new RegExp(String.raw`^Restorable on Views \(Show deleted\) until ${restorableDay}\.$`)),
+  ).toBeVisible()
+  await expect(page.getByRole('link', { name: 'staging', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'default', exact: true })).toBeVisible()
+
+  await showDeleted(page).click()
+  const deleted = deletedRow(page, 'staging')
+  await expect(deleted.getByText('deleted', { exact: true })).toBeVisible()
+  await expect(deleted).toContainText(new RegExp(String.raw`by Ada Lovelace\. Restorable until ${restorableDay}\.`))
+  await expect(deleted.getByRole('button', { name: 'Delete now', exact: true })).toBeVisible()
+
+  await deleted.getByRole('button', { name: 'Restore view staging', exact: true }).click()
+  await expect(page.getByText('View staging restored', { exact: true })).toBeVisible()
+  await expect(deletedRow(page, 'staging')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'staging', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete view staging', exact: true })).toBeVisible()
+
+  // The view is back with its annotations.
+  await goto(page, '/acme/billing/staging/configurations')
+  await expect(page.getByRole('heading', { name: /was deleted$/ })).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Filter annotations' })).toBeVisible()
+})
+
+test('Delete now purges a deleted view, which Show deleted then no longer lists', async ({ page }) => {
+  await openApp(page, '/acme/billing/views')
+  await deleteView(page, 'acme.billing', 'staging')
+  await goto(page, '/acme/billing/views')
+  await expect(page.getByRole('link', { name: 'staging', exact: true })).toHaveCount(0)
+
+  await showDeleted(page).click()
+  await deletedRow(page, 'staging').getByRole('button', { name: 'Delete now', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Delete staging now?', exact: true })
+  await expect(
+    dialog.getByText(
+      'Its purge starts within a minute and cannot be undone: everything in the view is removed for good.',
+    ),
+  ).toBeVisible()
+  // Delete now shows no counts: the view is deleted already.
+  await expect(dialog.getByText('It deletes', { exact: true })).toHaveCount(0)
+  await dialog.getByRole('textbox', { name: 'Type staging to confirm', exact: true }).fill('staging')
+  await dialog.getByRole('button', { name: 'Delete now', exact: true }).click()
+
+  await expect(page.getByText('The purge of view staging starts', { exact: true })).toBeVisible()
+  await expect(deletedRow(page, 'staging')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'staging', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'default', exact: true })).toBeVisible()
+})
+
+test('a Reader gets neither Delete nor Show deleted on Views', async ({ page }) => {
+  await openApp(page, '/northwind/portal/views')
+  await expect(page.getByRole('link', { name: 'default', exact: true })).toBeVisible()
+  await expect(showDeleted(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Delete view / })).toHaveCount(0)
 })

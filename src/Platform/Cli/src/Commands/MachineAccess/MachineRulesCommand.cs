@@ -88,7 +88,7 @@ public class MachineRulesCommand : FederationCommandBase
                 MachineId,
                 rules);
         }
-        catch (ApiException exception) when (exception.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException exception) when (exception.StatusCode == (int)HttpStatusCode.NotFound && !exception.IsDeletedTarget())
         {
             return WriteNotFound();
         }
@@ -109,7 +109,7 @@ public class MachineRulesCommand : FederationCommandBase
                 Context.ProjectName,
                 MachineId);
         }
-        catch (ApiException exception) when (exception.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException exception) when (exception.StatusCode == (int)HttpStatusCode.NotFound && !exception.IsDeletedTarget())
         {
             return WriteNotFound();
         }

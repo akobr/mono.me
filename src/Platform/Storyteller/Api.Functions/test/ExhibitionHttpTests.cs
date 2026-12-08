@@ -409,6 +409,70 @@ public class ExhibitionHttpTests
         access.Points[ProjectKey].AccessMap.Keys.ShouldBe([OwnerId]);
     }
 
+    // A deleted exhibition (its project, or the project's organization) is not offered or joined: the same 404, nothing
+    // written, and a Warning that names the settings. The stamps are read fresh, as for every user (spec 424-390, 14).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BothRoutes_DeletedProjectOrOrganization_AreNotFoundAndWarn(bool organization)
+    {
+        var access = new RecordingAccess();
+        access.AddProject();
+        var logger = new CapturingLogger<ExhibitionHttp>();
+        var http = Http(access, logger);
+        var deletions = organization ? new DeletedTargets().Organization(Organization) : new DeletedTargets().Project(Organization, Project);
+
+        (await http.GetExhibition(TestRequests.User(services: deletions.Services()))).ShouldBeOfType<NotFoundResult>();
+        (await http.JoinExhibition(TestRequests.User("POST", services: deletions.Services()))).ShouldBeOfType<NotFoundResult>();
+
+        access.Calls.ShouldBe([$"point:{ProjectKey}", $"point:{ProjectKey}"]);
+        access.Created.ShouldBeNull();
+        deletions.Reads.ShouldBe([new DeletionRead(Organization, Project, false), new DeletionRead(Organization, Project, false)]);
+        ShouldWarnByTheNamesOfTheSettings(logger, count: 2, "Exhibition:Organization", "Exhibition:Project");
+        logger.Entries.ShouldAllBe(entry => entry.Message.Contains("is deleted", StringComparison.Ordinal));
+    }
+
+    // Deleted between the look-up and the join: the service refuses the join, and the exhibition is not offered (404).
+    [Fact]
+    public async Task JoinExhibition_ProjectDeletedBeforeTheJoin_IsNotFound()
+    {
+        var access = new RecordingAccess
+        {
+            JoinFailure = new TargetDeletedException(DeletedTargets.Notice(DeletionTargetKind.Project, Organization, Project)),
+        };
+        access.AddProject();
+        access.AddAccount(UserId);
+        var logger = new CapturingLogger<ExhibitionHttp>();
+        var http = Http(access, logger);
+
+        (await http.JoinExhibition(TestRequests.User("POST"))).ShouldBeOfType<NotFoundResult>();
+
+        access.Calls.ShouldBe([$"point:{ProjectKey}", $"account:{UserId}", $"join:{ProjectKey}:{UserId}:Reader"]);
+        access.Points[ProjectKey].AccessMap.Keys.ShouldBe([OwnerId]);
+        logger.Entries.ShouldHaveSingleItem().Message.ShouldContain("is deleted", Case.Sensitive);
+    }
+
+    // The joined account is answered as GET v1/access/account answers it: without its deleted targets.
+    [Fact]
+    public async Task JoinExhibition_AnswersTheAccountWithoutItsDeletedTargets()
+    {
+        var access = new RecordingAccess();
+        access.AddProject();
+        access.AddAccount(UserId);
+        access.Accounts[UserId] = access.Accounts[UserId] with
+        {
+            AccessMap = new Dictionary<string, AccountRole> { ["gone"] = AccountRole.Owner, ["gone.app"] = AccountRole.Owner, ["kept"] = AccountRole.Owner },
+        };
+        var http = Http(access);
+        var deletions = new DeletedTargets().Organization("gone");
+
+        var result = await http.JoinExhibition(TestRequests.User("POST", services: deletions.Services()));
+
+        result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<Account>().AccessMap.ShouldBe(
+            new Dictionary<string, AccountRole> { ["kept"] = AccountRole.Owner, [ProjectKey] = AccountRole.Reader },
+            ignoreOrder: true);
+    }
+
     // The exhibition is for people: a machine is refused in every build, also one whose credentials carry every scope
     // and User.Impersonation, before the service is asked.
     [Fact]
@@ -478,7 +542,7 @@ public class ExhibitionHttpTests
     // A user's token without the name claims, which only a registration needs.
     private static TestHttpRequestData UserWithoutNames()
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var services = FunctionTestDoubles.RequestServices;
         var (context, request) = FunctionTestDoubles.CreateRequest(services, method: "POST");
         context.Items[FunctionContextItemKeys.CachedClaims] = new List<Claim>
         {
@@ -538,6 +602,9 @@ public class ExhibitionHttpTests
         public int JoinConflicts { get; set; }
 
         public string JoinConflictCode { get; init; } = ErrorCodes.Conflict;
+
+        // What every join throws: the service's refusal of a deleted target, for one.
+        public Exception? JoinFailure { get; init; }
 
         // The project of the settings, owned by the configured owner unless another member is given.
         public void AddProject(string memberId = OwnerId, AccountRole role = AccountRole.Owner, string? description = null)
@@ -614,6 +681,11 @@ public class ExhibitionHttpTests
         public Task<AccountRole> JoinAccessPointAsync(string accessPointKey, string accountId, AccountRole role, AccessCaller caller, string? detail = null)
         {
             Calls.Add($"join:{accessPointKey}:{accountId}:{role}");
+
+            if (JoinFailure is not null)
+            {
+                return Task.FromException<AccountRole>(JoinFailure);
+            }
 
             if (JoinConflicts > 0)
             {

@@ -16,16 +16,34 @@ public static class ErrorCodes
     public const string AnnotationRestricted = "AnnotationRestricted";
 
     // A token acts for the user through an actor (the MCP server) whose restrictions refuse the operation, such as
-    // NoSecretReveal for a request of secret values.
+    // NoSecretReveal for a request of secret values; or through any actor, whatever its restrictions, for an operation that
+    // needs the person's own sign-in: the delete, restore and purge of an organization, a project or a view (403).
     public const string ActorRestricted = "ActorRestricted";
 
     // A token acts for the user through an actor for a client app that may only read (the restriction ReadOnly): every
-    // change is refused, before the role checks (403). Neither a new sign-in nor a role lifts it.
+    // change is refused, before the role checks (403), but those no actor may make, which answer ActorRestricted as for
+    // every actor. Neither a new sign-in nor a role lifts it.
     public const string ActorReadOnly = "ActorReadOnly";
 
     // The operation needs a recent sign-in of the user (Auth:StepUp, RFC 9470): 401 with WWW-Authenticate. Signing in
     // again helps, unlike every 403.
     public const string StepUpRequired = "StepUpRequired";
+
+    // Deleting an organization, a project or a view (with a restore window and a background purge).
+    // ConfirmationRequired: the confirm parameter of a delete, restore or purge is missing or names another target
+    // (400). OrganizationDeleted, ProjectDeleted, ViewDeleted: the target or its organization or project is deleted
+    // (404, 409 for a create of its name); Details hold the deletion notice. DeletionInProgress: the purge has started,
+    // so it can no longer be restored (409). ExhibitionInUse: the deployment's exhibition uses the target (409).
+    // DefaultViewProtected: the view default is never deleted (409). TargetNotDeleted: a purge of a target that is not
+    // deleted (409).
+    public const string ConfirmationRequired = "ConfirmationRequired";
+    public const string OrganizationDeleted = "OrganizationDeleted";
+    public const string ProjectDeleted = "ProjectDeleted";
+    public const string ViewDeleted = "ViewDeleted";
+    public const string DeletionInProgress = "DeletionInProgress";
+    public const string ExhibitionInUse = "ExhibitionInUse";
+    public const string DefaultViewProtected = "DefaultViewProtected";
+    public const string TargetNotDeleted = "TargetNotDeleted";
 
     public const string AccountExists = "AccountExists";
     public const string AccessPointExists = "AccessPointExists";

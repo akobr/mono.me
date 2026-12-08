@@ -54,7 +54,8 @@ import { resolveTypeAppearances, type TypeAppearances } from '@/utils/type-appea
 // format (424-23) and the names, colors and icons of the annotation types (424-13) are the project's settings on the
 // server, for everyone in the project (424-266): every member reads them, Administrators change them in one draft with
 // one Save. The secrets settings of the old Secrets page (spec 29.6: allowed levels, the keys, the customer key and the
-// recipients) are the last section since 424-35; every reader sees them, Administrators change them.
+// recipients) follow since 424-35; every reader sees them, Administrators change them. The Danger zone (Delete project,
+// 424-390) is the last section, for the Owners of the project and of its organization.
 const context = useContextStore()
 const preferences = usePreferencesStore()
 const queryClient = useQueryClient()
@@ -64,6 +65,10 @@ const session = useSessionStore()
 const isMember = (projectKey: string) => roleRank(session.accessMap[projectKey]) > 0
 const canAdmin = useCan('manageAccess')
 const canManageSettings = useCan('manageProject')
+// Delete project (424-390): the Owners of the project and of its organization.
+const canOwnProject = useCan('owner')
+const canOwnOrganization = useCan('owner', 'org')
+const canDelete = computed(() => canOwnProject.value || canOwnOrganization.value)
 
 // The saved settings, as the API answered them (the defaults until the first answer), and the draft of the three
 // settings: it follows the saved ones until it is changed, and starts again from them in another project. The rest of
@@ -874,6 +879,12 @@ async function downloadCa() {
             <RecipientsCard :recipients="recipients" :editable="canAdmin" />
           </template>
         </section>
+
+        <ProjectDangerZone
+          v-if="canDelete && context.org && context.project"
+          :org="context.org"
+          :project="context.project"
+        />
       </div>
     </template>
   </UDashboardPanel>

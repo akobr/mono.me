@@ -125,6 +125,27 @@ export function stepUpMaxAge(error: unknown): number | undefined {
   return typeof maxAge === 'number' && Number.isInteger(maxAge) && maxAge >= 0 ? maxAge : undefined
 }
 
+/** The ErrorCode of a request into a deleted organization, or into a project or view of one. */
+export const organizationDeletedCode = 'OrganizationDeleted'
+
+/** The ErrorCode of a request into a deleted project, or into a view of one; a 409 for a new project of the deleted name. */
+export const projectDeletedCode = 'ProjectDeleted'
+
+/** The ErrorCode of a request into a deleted view; a 409 for a write that would register it again (createView, updateView). */
+export const viewDeletedCode = 'ViewDeleted'
+
+const deletedTargetCodes: ReadonlySet<string> = new Set([organizationDeletedCode, projectDeletedCode, viewDeletedCode])
+
+/**
+ * True for the 404 (or 409) of a request into a deleted organization, project or view: the error code is
+ * organizationDeletedCode, projectDeletedCode or viewDeletedCode, and Details of the body hold the deletion (Kind,
+ * Organization, Project, View, DeletionId, DeletedAt, DeletedBy and PurgeAfter, the end of the restore window). Only a
+ * caller who may act on the target learns of the deletion; anyone else gets the usual 403 or 404. A machine of a deleted
+ * organization or project gets a 401 without a body instead. Definitive, as every 404: isTransientError is false.
+ */
+export const isDeletedTarget = (error: unknown): error is StorytellerError =>
+  (isNotFound(error) || isConflict(error)) && error.errorCode !== undefined && deletedTargetCodes.has(error.errorCode)
+
 /**
  * True for a failure worth trying again later, as the .NET configuration provider classifies it: a network failure or
  * a timeout (status 0), 408, 424, 429, a 5xx other than 501 and 505, and a 2xx that was not the answer the SDK

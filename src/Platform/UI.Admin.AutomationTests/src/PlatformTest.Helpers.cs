@@ -6,8 +6,9 @@ using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.AutomationTests;
 
-// The helpers of the tests: a disposable project for project-wide changes, the recorders of what the page copies and
-// fetches (init scripts: install them before the first navigation), downloads, the mock API and a second page.
+// The helpers of the tests: a disposable project for project-wide changes (a disposable organization, its deletion at
+// the end and a fresh sign-in are in PlatformTest.ORG.cs), the recorders of what the page copies and fetches (init
+// scripts: install them before the first navigation), downloads, the mock API and a second page.
 public abstract partial class PlatformTest
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
@@ -24,8 +25,9 @@ public abstract partial class PlatformTest
     // A new project in Target:Organization for a test that changes project-wide state (mode P, [DisposableProject]):
     // New project on the organization overview with a generated key (PlatformData.ProjectKey()), as an Owner of the
     // organization ([UserRole(Role.Owner)]). Returns once the toast "Project <key> created" showed and the project's
-    // annotations opened (the app's own landing), with the project's routes in its default view. The project stays in
-    // the organization; the report's properties name it.
+    // annotations opened (the app's own landing), with the project's routes in its default view. On a deployed target
+    // the project is deleted and purged when the test ends (CleanUpAsync; one that the API's step-up refuses is left to
+    // the maintenance purge); the report's properties name it.
     protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description = null)
     {
         if (!User.HasRole(OwnerRole))
@@ -41,6 +43,7 @@ public abstract partial class PlatformTest
         var overview = new OrganizationOverview(App, organization);
         await overview.OpenAsync();
         await overview.CreateProjectAsync(project, description);
+        DeleteDisposableTargetAtCleanup($"{created.Organization}.{project}");
         await Expect(App.Toast($"Project {project} created")).ToBeVisibleAsync();
         await App.ExpectAtAsync(created.Annotations);
         await new AnnotationsPage(App, created).WaitForCatalogAsync();

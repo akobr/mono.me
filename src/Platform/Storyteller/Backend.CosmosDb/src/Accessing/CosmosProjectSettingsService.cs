@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities.Access;
 using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Audit;
@@ -170,6 +171,10 @@ public sealed class CosmosProjectSettingsService : IProjectSettingsService
             {
                 throw NotFound(organization, project);
             }
+
+            // the caller's role was decided before the call; a deleted project or organization is refused before its
+            // condition, which a restore would not change
+            await DeletedAccessPoints.EnsureActiveAsync(repository.Container, entity, _serializerOptions, cancellationToken);
 
             var stored = entity.Settings?.ToModel() ?? new ProjectSettings();
 

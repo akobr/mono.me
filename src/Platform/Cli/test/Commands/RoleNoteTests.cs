@@ -63,8 +63,8 @@ public partial class RoleNoteTests
 
         descriptions.Count.ShouldBeGreaterThan(100);
 
-        // The 11 notes of 424-222, those of story export and import, and the 21 of 424-275.
-        notes.ShouldBeGreaterThanOrEqualTo(34);
+        // The 11 notes of 424-222, those of story export and import, the 21 of 424-275, and the 8 of 424-390.
+        notes.ShouldBeGreaterThanOrEqualTo(42);
         wrong.ShouldBeEmpty();
     }
 
@@ -114,6 +114,13 @@ public partial class RoleNoteTests
     [InlineData("account machine delete", "Delete a machine access (for contributors).")]
     [InlineData("account machine machine-auth", "Show or set the authentication policy (for contributors).")]
     [InlineData("account machine rules", "Show or replace the federation rules (for contributors).")]
+    [InlineData("account points delete", "Delete an organization or a project (for owners).")]
+    [InlineData("account points deleted", "List the deleted organizations and projects (for owners).")]
+    [InlineData("account points restore", "Restore a deleted organization or project (for owners).")]
+    [InlineData("account points purge", "Purge a deleted organization or project now (for owners).")]
+    [InlineData("story views create", "Create a view (for administrators).")]
+    [InlineData("story views delete", "Delete a view (for administrators).")]
+    [InlineData("story views restore", "Restore a deleted view (for administrators).")]
     public void ParentList_GivesTheCommandOneLine(string path, string description)
     {
         var command = HelpTexts.Command<PlatformCommand>(path);
@@ -161,6 +168,14 @@ public partial class RoleNoteTests
     [InlineData("account machine machine-auth")]
     [InlineData("account machine rules")]
     [InlineData("account points create")]
+    [InlineData("account points delete")]
+    [InlineData("account points deleted")]
+    [InlineData("account points restore")]
+    [InlineData("account points purge")]
+    [InlineData("story views list")]
+    [InlineData("story views create")]
+    [InlineData("story views delete")]
+    [InlineData("story views restore")]
     public void Help_StartsWithTheDescription_AndEndsWithTheDetail_AfterTheOptions(string path)
     {
         var command = HelpTexts.Command<PlatformCommand>(path);
@@ -213,6 +228,14 @@ public partial class RoleNoteTests
     [InlineData("account machine machine-auth", "A user needs the Contributor role on the project to show the policy, and the Administrator role to set it. A machine cannot show or set it, whatever its scopes.")]
     [InlineData("account machine rules", "A user needs the Contributor role on the project; to replace the rules of a machine with a secrets scope the ContributorWithSecrets role, and with a management scope the Administrator role. A machine cannot show or replace the rules, whatever its scopes.")]
     [InlineData("account points create", "A new organization is created with the project, and you become the Owner of both. A project in an existing organization needs the Owner role on the organization. A machine cannot create a project, whatever its scopes.")]
+    [InlineData("account points delete", "A user needs the Owner role on the organization, or for a project on the project or its organization, and a recent sign-in. A machine cannot delete, whatever its scopes.")]
+    [InlineData("account points purge", "A user needs the Owner role on the organization, or for a project on the project or its organization, and a recent sign-in. A machine cannot purge, whatever its scopes.")]
+    [InlineData("account points restore", "A user needs the Owner role on the organization, or for a project on the project or its organization, and a recent sign-in. A machine cannot restore, whatever its scopes.")]
+    [InlineData("account points deleted", "A user sees the deletions of the organizations they own, and of the projects they own or whose organization they own. A machine cannot list them, whatever its scopes.")]
+    [InlineData("story views list", "A user needs the Reader role on the project, and the Administrator role for --include-deleted. A machine needs no role but the scope Annotation.Read or Configuration.Read, and cannot use --include-deleted.")]
+    [InlineData("story views create", "A user needs the Administrator role on the project. A machine cannot create a view, whatever its scopes.")]
+    [InlineData("story views delete", "A user needs the Administrator role on the project and a recent sign-in. A machine cannot delete a view, whatever its scopes.")]
+    [InlineData("story views restore", "A user needs the Administrator role on the project and a recent sign-in. A machine cannot restore a view, whatever its scopes.")]
     public void Detail_EndsWithTheRoles_InFullSentences(string path, string roles)
     {
         var detail = HelpTexts.Command<PlatformCommand>(path).ExtendedHelpText!.ReplaceLineEndings("\n");
@@ -251,6 +274,11 @@ public partial class RoleNoteTests
     [InlineData("story kv recipients remove", "Values already encrypted for it stay readable with its private key until they are encrypted again")]
     [InlineData("account machine machine-auth", "the machine authentication policy of the project")]
     [InlineData("account machine rules", "the rules of the federated machine")]
+    [InlineData("account points delete", "recent sign-in", "restore window", "annotations, configurations, key/value pairs, machines, keys, archives, invitations and memberships", "your default project, sform clears it")]
+    [InlineData("account points purge", "recent sign-in", "restore window", "annotations, configurations, key/value pairs, machines, keys, archives, invitations and memberships")]
+    [InlineData("account points restore", "recent sign-in", "restore window")]
+    [InlineData("story views delete", "recent sign-in", "restore window", "annotations, configurations, schemas, templates, key/value pairs with their audit", "The view default is never deleted.", "-v, when given, has to name the same view")]
+    [InlineData("story views restore", "recent sign-in", "restore window", "-v, when given, has to name the same view")]
     public void Detail_KeepsWhatTheDescriptionSaid(string path, params string[] parts)
     {
         var detail = HelpTexts.Unwrap(HelpTexts.Command<PlatformCommand>(path).ExtendedHelpText);
@@ -273,6 +301,7 @@ public partial class RoleNoteTests
         "credential-kind",
         "An enabled credential kind (for administrators). One of ApiKey, Certificate, CertificateAndApiKey, ClientCredentials, or Federated; repeat the option or separate the kinds by commas. The kinds given replace the enabled ones.")]
     [InlineData("story kv set", "secret", "A secret (for contributors with secrets). It gets the project's default secret level unless --protection is given.")]
+    [InlineData("story views list", "include-deleted", "Also list the deleted views (for administrators).")]
     public void Option_EndsItsFirstSentenceWithTheNote(string path, string longName, string description)
     {
         var option = HelpTexts.Command<PlatformCommand>(path).Options.Single(option => option.LongName == longName);

@@ -71,6 +71,12 @@ public sealed class CliData
         return Slug("prj");
     }
 
+    // The name of a disposable organization (CliTest.CreateDisposableOrganizationAsync), "cli-<runId>-org-…".
+    public string OrganizationName()
+    {
+        return Slug("org");
+    }
+
     public string ViewName()
     {
         return Slug("view");

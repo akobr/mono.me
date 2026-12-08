@@ -120,7 +120,7 @@ public class KeyValueSetCommand : KeyValueCommandBase
             // the write keeps the stored level; the value is still read and encrypted for that level
             return (null, Enum.Parse<KeyValueProtection>(existing.Protection.ToString()));
         }
-        catch (ApiException exception) when (exception.StatusCode == (int)HttpStatusCode.NotFound)
+        catch (ApiException exception) when (exception.StatusCode == (int)HttpStatusCode.NotFound && !exception.IsDeletedTarget())
         {
             Console.WriteLine("New key, stored as Public; use --secret or --protection for a secret.".ThemedLowlight(Console.Theme));
             return (KeyValueProtection.Public, KeyValueProtection.Public);

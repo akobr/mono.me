@@ -55,6 +55,7 @@ public partial class ConfigurationSchemaHttp
         string annotationType)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryValidateAnnotationType(annotationType, out var badRequestResult))
         {
@@ -96,6 +97,7 @@ public partial class ConfigurationSchemaHttp
         string annotationType)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Contributor, MachineScope.ConfigurationWrite, MachineScope.SchemaWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryValidateAnnotationType(annotationType, out var badRequestResult))
         {
@@ -166,6 +168,7 @@ public partial class ConfigurationSchemaHttp
         string annotationType)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Contributor, MachineScope.ConfigurationWrite, MachineScope.SchemaWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryValidateAnnotationType(annotationType, out var badRequestResult))
         {
@@ -206,6 +209,7 @@ public partial class ConfigurationSchemaHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryValidateAnnotationKey(key, out var badRequestResult))
         {
@@ -247,6 +251,7 @@ public partial class ConfigurationSchemaHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Contributor, MachineScope.ConfigurationWrite, MachineScope.SchemaWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryValidateAnnotationKey(key, out var badRequestResult))
         {
@@ -317,6 +322,7 @@ public partial class ConfigurationSchemaHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Contributor, MachineScope.ConfigurationWrite, MachineScope.SchemaWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryValidateAnnotationKey(key, out var badRequestResult))
         {
@@ -359,6 +365,7 @@ public partial class ConfigurationSchemaHttp
         string annotationType)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryValidateAnnotationKey(key, out var badRequestResult))
         {
@@ -407,6 +414,7 @@ public partial class ConfigurationSchemaHttp
         string annotationType)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Contributor, MachineScope.ConfigurationWrite, MachineScope.SchemaWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryValidateAnnotationKey(key, out var badRequestResult))
         {
@@ -486,6 +494,7 @@ public partial class ConfigurationSchemaHttp
         string annotationType)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Contributor, MachineScope.ConfigurationWrite, MachineScope.SchemaWrite);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryValidateAnnotationKey(key, out var badRequestResult))
         {
@@ -531,6 +540,7 @@ public partial class ConfigurationSchemaHttp
         string key)
     {
         await request.CheckAccessToAnnotationAsync(_access, organization, project, key, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         if (!TryValidateAnnotationKey(key, out var badRequestResult))
         {

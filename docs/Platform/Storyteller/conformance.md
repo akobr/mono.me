@@ -36,6 +36,8 @@ The suite has one SemVer, `version` in `suite.json`, for all its files. A provid
 
 Version `1.1.0` added the kind `project-settings`.
 
+Version `1.2.0` added the error vectors `404 OrganizationDeleted`, `404 ProjectDeleted` and `404 ViewDeleted` of a deleted organization, project or view.
+
 ## Kinds
 
 ### `flattening`
@@ -119,6 +121,7 @@ How an answer of the platform to a configuration read becomes the failure a prov
 The vectors cover:
 
 - the mappings of study section 3.12: `401`, `403 MtlsRequired`, `404 AnnotationInactive`, `422 binding.*` and `503`;
+- the codes of a deleted target: `404 OrganizationDeleted`, `404 ProjectDeleted` and `404 ViewDeleted` are definitive and keep their codes, as `404 AnnotationDeleted` does;
 - the rest of the classification. `408`, `424`, `429` and every `5xx` except `501` and `505` are transient; every other status is definitive.
 
 A `3xx` is left out, because HttpClient and `fetch` treat redirects differently before any SDK code runs.

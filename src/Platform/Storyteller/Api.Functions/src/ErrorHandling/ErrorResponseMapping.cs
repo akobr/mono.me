@@ -18,6 +18,7 @@ public static class ErrorResponseMapping
             AccessDeniedException e => (HttpStatusCode.Forbidden, e.ErrorCode),
             StepUpRequiredException e => (HttpStatusCode.Unauthorized, e.ErrorCode),
             NotFoundException e => (HttpStatusCode.NotFound, e.ErrorCode),
+            TargetDeletedException e => (e.AsConflict ? HttpStatusCode.Conflict : HttpStatusCode.NotFound, e.ErrorCode),
             ConflictException e => (HttpStatusCode.Conflict, e.ErrorCode),
             InvalidInputException e => (HttpStatusCode.BadRequest, e.ErrorCode),
             MachineAccessNotSupportedException e => (HttpStatusCode.BadRequest, e.ErrorCode),
@@ -56,8 +57,8 @@ public static class ErrorResponseMapping
         return new ObjectResult(response) { StatusCode = (int)statusCode };
     }
 
-    // The failing items of an import, the problems of invalid project settings, and the current version of project
-    // settings whose If-Match named another.
+    // The failing items of an import, the problems of invalid project settings, the current version of project settings
+    // whose If-Match named another, and the deletion notice of a deleted target (without its actor for a machine).
     private static object? DetailsOf(Exception exception)
     {
         return exception switch
@@ -66,6 +67,7 @@ public static class ErrorResponseMapping
             StepUpRequiredException e => new StepUpDetails(e.MaxAgeSeconds),
             ProjectSettingsInvalidException e => e.Problems,
             ProjectSettingsPreconditionFailedException e => new ProjectSettingsVersionDetails(e.CurrentVersion),
+            TargetDeletedException e => DeletedTargetDetails.Of(e),
             _ => null,
         };
     }

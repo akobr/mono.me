@@ -15,7 +15,8 @@ namespace _42.Platform.Storyteller.Api.OpenApi.Filters;
 /// <para>
 /// The 403 of every such operation that is not a <c>GET</c> and not in <c>ReadOnlyOperations</c>,
 /// declared or added here, ends with the refusal of the restriction <c>ReadOnly</c>
-/// (<c>ErrorCode</c> <c>ActorReadOnly</c>).
+/// (<c>ErrorCode</c> <c>ActorReadOnly</c>), except for the operations no actor may call
+/// (<c>ActorRefusedOperations</c>), whose 403 ends with their refusal (<c>ErrorCode</c> <c>ActorRestricted</c>).
 /// </para>
 /// </summary>
 public class ForbiddenResponseDocumentFilter : IDocumentFilter
@@ -57,9 +58,13 @@ public class ForbiddenResponseDocumentFilter : IDocumentFilter
                 operation.Responses[ForbiddenStatusCode] = forbidden;
             }
 
-            if (IsRefusedUnderReadOnly(method, operation))
+            if (IsRefusedToEveryActor(operation))
             {
-                AppendReadOnly(forbidden);
+                Append(forbidden, Definitions.Descriptions.ForbiddenActorRefused);
+            }
+            else if (IsRefusedUnderReadOnly(method, operation))
+            {
+                Append(forbidden, Definitions.Descriptions.ForbiddenActorReadOnly);
             }
         }
     }
@@ -78,18 +83,23 @@ public class ForbiddenResponseDocumentFilter : IDocumentFilter
             && (operation.OperationId is null || !ReadOnlyOperations.All.Contains(operation.OperationId));
     }
 
+    // As ActorRestrictionMiddleware and the handlers decide; the operation ids of ActorRefusedOperations are their
+    // function names.
+    private static bool IsRefusedToEveryActor(OpenApiOperation operation)
+    {
+        return operation.OperationId is not null && ActorRefusedOperations.All.Contains(operation.OperationId);
+    }
+
     // Once, also for a response object that two operations share.
-    private static void AppendReadOnly(OpenApiResponse response)
+    private static void Append(OpenApiResponse response, string sentence)
     {
         var description = response.Description ?? string.Empty;
 
-        if (description.EndsWith(Definitions.Descriptions.ForbiddenActorReadOnly, StringComparison.Ordinal))
+        if (description.EndsWith(sentence, StringComparison.Ordinal))
         {
             return;
         }
 
-        response.Description = description.Length == 0
-            ? Definitions.Descriptions.ForbiddenActorReadOnly
-            : $"{description} {Definitions.Descriptions.ForbiddenActorReadOnly}";
+        response.Description = description.Length == 0 ? sentence : $"{description} {sentence}";
     }
 }

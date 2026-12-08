@@ -2,10 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing.Federation;
 using _42.Platform.Storyteller.Accessing.Model;
+using _42.Platform.Storyteller.Deleting;
 using _42.Platform.Storyteller.Entities.Access;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Options;
@@ -122,15 +125,23 @@ public class CosmosAccessService : IAccessService
             throw new NotFoundException($"The account '{accountId}' doesn't exist.");
         }
 
-        var accessPointIds = account.AccessMap
+        var keys = account.AccessMap
             .Where(pair => pair.Value >= AccountRole.Administrator)
-            .Select(pair => $"apt.{pair.Key}")
-            .ToList();
+            .Select(pair => pair.Key)
+            .ToHashSet(StringComparer.Ordinal);
 
-        if (accessPointIds.Count == 0)
+        if (keys.Count == 0)
         {
             return [];
         }
+
+        // The organizations of the projects are read in the same query: a project of a deleted organization is deleted
+        // too, so it is left out with the deleted points.
+        var accessPointIds = keys
+            .Concat(keys.Select(CosmosDeletionStateReader.OrganizationOf))
+            .Distinct(StringComparer.Ordinal)
+            .Select(key => $"{AccessPointEntity.IdPrefix}{key}")
+            .ToList();
 
         var repository = _repositoryProvider.GetCore();
         var query = new QueryDefinition("SELECT * FROM ap WHERE ARRAY_CONTAINS(@ids, ap.id)");
@@ -149,7 +160,12 @@ public class CosmosAccessService : IAccessService
             resultList.AddRange(await iterator.ReadNextAsync());
         }
 
-        return resultList.Select(entity => entity.ToAccessPoint());
+        var pointsByKey = resultList.ToDictionary(entity => entity.Key, StringComparer.Ordinal);
+
+        return resultList
+            .Where(entity => keys.Contains(entity.Key) && !DeletedAccessPoints.IsDeleted(entity, pointsByKey))
+            .Select(entity => entity.ToAccessPoint())
+            .ToList();
     }
 
     public async Task<AccessPoint?> GetAccessPointAsync(string key)
@@ -190,31 +206,46 @@ public class CosmosAccessService : IAccessService
             return [];
         }
 
-        // Only the key, the description and the settings: the members and the policies of the projects stay unread.
-        // A key whose access point is missing finds no document and is left out.
+        // Only the key, the description, the settings and the deletion stamp: the members and the policies of the projects
+        // stay unread. A key whose access point is missing finds no document and is left out. The organizations of the
+        // projects are read in the same query, for their stamps: a deleted point and every project of a deleted
+        // organization are left out.
+        var organizations = roles.Keys
+            .Select(CosmosDeletionStateReader.OrganizationOf)
+            .ToHashSet(StringComparer.Ordinal);
         var repository = _repositoryProvider.GetCore();
-        var query = new QueryDefinition("SELECT ap.Key, ap.Description, ap.Settings FROM ap WHERE ARRAY_CONTAINS(@ids, ap.id)")
-            .WithParameter("@ids", roles.Keys.Select(key => $"apt.{key}").ToList());
+        var query = new QueryDefinition("SELECT ap.Key, ap.Description, ap.Settings, ap.Deletion FROM ap WHERE ARRAY_CONTAINS(@ids, ap.id)")
+            .WithParameter("@ids", roles.Keys.Concat(organizations).Select(key => $"{AccessPointEntity.IdPrefix}{key}").ToList());
         using var iterator = repository.Container.GetItemQueryIterator<ProjectDescriptionRow>(
             query,
             requestOptions: new QueryRequestOptions { PartitionKey = new PartitionKey(MAIN_PARTITION_KEY) });
 
-        var projects = new List<ProjectSummary>();
+        var rows = new List<ProjectDescriptionRow>();
 
         while (iterator.HasMoreResults)
         {
-            foreach (var project in await iterator.ReadNextAsync())
+            rows.AddRange(await iterator.ReadNextAsync());
+        }
+
+        var deletedOrganizations = rows
+            .Where(row => organizations.Contains(row.Key) && row.Deletion is not null)
+            .Select(row => row.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        var projects = new List<ProjectSummary>();
+
+        foreach (var project in rows)
+        {
+            if (roles.TryGetValue(project.Key, out var role)
+                && project.Deletion is null
+                && !deletedOrganizations.Contains(CosmosDeletionStateReader.OrganizationOf(project.Key)))
             {
-                if (roles.TryGetValue(project.Key, out var role))
+                projects.Add(new ProjectSummary
                 {
-                    projects.Add(new ProjectSummary
-                    {
-                        Key = project.Key,
-                        Role = role,
-                        Description = project.Description,
-                        Settings = project.Settings?.ToModel() ?? new ProjectSettings(),
-                    });
-                }
+                    Key = project.Key,
+                    Role = role,
+                    Description = project.Description,
+                    Settings = project.Settings?.ToModel() ?? new ProjectSettings(),
+                });
             }
         }
 
@@ -247,6 +278,9 @@ public class CosmosAccessService : IAccessService
             {
                 throw new NotFoundException($"The project '{key}' doesn't exist.");
             }
+
+            // The caller's role was decided before the call; a deleted project or organization is refused.
+            await EnsureActiveAsync(entity);
 
             var updated = entity with { Description = description };
             var batch = repository.Container.CreateTransactionalBatch(partitionKey)
@@ -328,13 +362,17 @@ public class CosmosAccessService : IAccessService
 
     public async Task<IReadOnlyList<AccessPointMember>> GetMembersAsync(string accessPointKey, string actorId)
     {
-        var point = await GetAccessPointAsync(accessPointKey)
+        var entity = await DeletedAccessPoints.ReadAsync(_repositoryProvider.GetCore().Container, accessPointKey, _serializerOptions)
             ?? throw new NotFoundException($"The access point '{accessPointKey}' doesn't exist.");
+        var point = entity.ToAccessPoint();
 
         if (point.AccessMap.GetValueOrDefault(actorId, AccountRole.None) < AccountRole.Administrator)
         {
             throw new AccessDeniedException($"The account '{actorId}' can't list the members of '{accessPointKey}'.");
         }
+
+        // After the role: only an Administrator learns that the point or its organization is deleted.
+        await EnsureActiveAsync(entity);
 
         var accounts = await GetAccountProfilesAsync(point.AccessMap.Keys);
 
@@ -494,6 +532,10 @@ public class CosmosAccessService : IAccessService
         var partitionKeyValue = $"{model.Project}.access";
         var partitionKey = repository.Key(partitionKeyValue);
 
+        // The caller's role was decided before the call. Before any credential exists at a provider: no machine is added
+        // to a deleted project or a project of a deleted organization.
+        await EnsureActiveAsync(model.Organization, model.Project);
+
         var machineAccess = await MachineAccessService.CreateMachineAccessAsync(model);
 
         var accessKey = machineAccess.AccessKey;
@@ -566,6 +608,10 @@ public class CosmosAccessService : IAccessService
         var repository = _repositoryProvider.GetOrganizationContainer(organization);
         var partitionKeyValue = $"{project}.access";
         var partitionKey = repository.Key(partitionKeyValue);
+
+        // The caller's role was decided before the call; the machine of a deleted target gets no new credential.
+        await EnsureActiveAsync(organization, project);
+
         var machineAccess = await repository.Container.TryReadItemAsync(
             appId,
             partitionKey,
@@ -842,6 +888,13 @@ public class CosmosAccessService : IAccessService
         return ids.Take(max).ToList();
     }
 
+    // The instance of a new project: 12 lower-case hex characters, random. DbCreator's seed of a missing project point
+    // takes one too.
+    internal static string NewInstance()
+    {
+        return Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6));
+    }
+
     // The rule of view descriptions: trimmed, and a blank one is none. No length rule.
     private static string? NormalizeDescription(string? description)
     {
@@ -910,6 +963,11 @@ public class CosmosAccessService : IAccessService
             var point = pointEntity.ToAccessPoint();
             var account = accountEntity.ToAccount();
             var decision = decide(point, account);
+
+            // After the role decision, so only a caller who may manage the point learns that it, or its organization, is
+            // deleted; also for a change that would change nothing. A deletion of the point itself moves its ETag, so a
+            // delete between this read and the batch fails the batch and the next attempt refuses.
+            await EnsureActiveAsync(pointEntity);
 
             if (!decision.IsChange)
             {
@@ -986,14 +1044,23 @@ public class CosmosAccessService : IAccessService
             var organizationAccessPoint = organizationEntity?.ToAccessPoint();
 
             // Only new names are checked: projects of an organization created before the rules can still be added.
-            // A dotted name is never an organization, even when it matches an existing project.
+            // A dotted name is never an organization, even when it matches an existing project or a project's stub: it
+            // is refused before the stub's answer below, which would tell that such a project was purged just now.
             if (organizationAccessPoint is null || model.Organization.Contains('.'))
             {
                 NameRules.EnsureOrganizationName(model.Organization);
             }
 
+            // The stub a purge leaves keeps the name until its ttl expires, for everyone (it has no members).
+            if (organizationEntity is not null && organizationEntity.IsStub())
+            {
+                throw new ConflictException($"The name of the organization '{model.Organization}' is not free yet.", ErrorCodes.AccessPointExists);
+            }
+
             NameRules.EnsureProjectName(model.Project);
 
+            // The role comes before the deletion: anyone but an Owner gets this refusal, for a deleted organization as for
+            // an active one, so only its Owners learn that it is deleted.
             if (organizationAccessPoint is not null
                 && (!organizationAccessPoint.AccessMap.TryGetValue(model.OwnerId, out var role)
                 || role != AccountRole.Owner))
@@ -1001,11 +1068,34 @@ public class CosmosAccessService : IAccessService
                 throw new AccessDeniedException($"The account '{model.OwnerId}' doesn't have owner rights to the organization '{model.Organization}'.");
             }
 
-            var accessPointKey = $"{model.Organization}.{model.Project}";
-
-            if (await GetAccessPointAsync(accessPointKey) is not null)
+            if (organizationAccessPoint?.Deletion is { } organizationDeletion)
             {
-                throw new ConflictException($"The access point '{accessPointKey}' already exists.", ErrorCodes.AccessPointExists);
+                throw new TargetDeletedException(organizationDeletion);
+            }
+
+            var accessPointKey = $"{model.Organization}.{model.Project}";
+            var existingProject = await repository.Container.TryReadItemAsync(
+                $"{AccessPointEntity.IdPrefix}{accessPointKey}",
+                partitionKey,
+                stream => stream.DeserializeSystemTextJson<AccessPointEntity>(_serializerOptions));
+
+            if (existingProject is not null)
+            {
+                // A deleted project's name tells its Owners and the organization's Owners that it is deleted (restorable);
+                // a stub's name is not free yet, for everyone.
+                if (existingProject.ToDeletionNotice() is { } projectDeletion
+                    && !existingProject.IsStub()
+                    && (existingProject.AccessMap.GetValueOrDefault(model.OwnerId, AccountRole.None) == AccountRole.Owner
+                        || organizationAccessPoint?.AccessMap.GetValueOrDefault(model.OwnerId, AccountRole.None) == AccountRole.Owner))
+                {
+                    throw new TargetDeletedException(projectDeletion, asConflict: true);
+                }
+
+                throw new ConflictException(
+                    existingProject.IsStub()
+                        ? $"The name of the project '{accessPointKey}' is not free yet."
+                        : $"The access point '{accessPointKey}' already exists.",
+                    ErrorCodes.AccessPointExists);
             }
 
             var (account, accountETag) = newAccount is not null
@@ -1018,38 +1108,47 @@ public class CosmosAccessService : IAccessService
             var batch = repository.Container.CreateTransactionalBatch(partitionKey);
 
             // An organization is its access point in core: its data lives in the shared container organizations, so
-            // creating one creates no container.
+            // creating one creates no container. A new point is created at the time of its creation record, so the
+            // access audit read from that time on (bounded by CreatedAt) starts with the record.
             if (organizationAccessPoint is null)
             {
+                var organizationRecord = _audit.ForAccessPoint(model.Organization, new AccessAuditChange(AccessAuditAction.AccessPointCreated, caller)
+                {
+                    Target = owner,
+                    NewValue = AccessAuditValues.Role(AccountRole.Owner),
+                });
                 batch.CreateItem(new AccessPointEntity
                 {
                     Key = model.Organization,
                     AccessMap = new() { { model.OwnerId, AccountRole.Owner } },
+                    CreatedAt = organizationRecord.ToEntry().Time,
                 });
-                batch.CreateItem(_audit.ForAccessPoint(model.Organization, new AccessAuditChange(AccessAuditAction.AccessPointCreated, caller)
-                {
-                    Target = owner,
-                    NewValue = AccessAuditValues.Role(AccountRole.Owner),
-                }));
+                batch.CreateItem(organizationRecord);
             }
             else
             {
                 batch.ReplaceItem(organizationEntity!.Id, organizationEntity, new TransactionalBatchItemRequestOptions { IfMatchEtag = organizationETag });
             }
 
+            var description = NormalizeDescription(model.ProjectDescription);
+            var projectRecord = _audit.ForAccessPoint(accessPointKey, new AccessAuditChange(AccessAuditAction.AccessPointCreated, caller)
+            {
+                Target = owner,
+                NewValue = AccessAuditValues.Role(AccountRole.Owner),
+                Detail = AccessAuditValues.Text(description),
+            });
+
+            // A new project gets its own instance: a later project of the same name has other key-encryption keys.
             var accessPointEntity = new AccessPointEntity
             {
                 Key = accessPointKey,
                 AccessMap = new() { { model.OwnerId, AccountRole.Owner } },
-                Description = NormalizeDescription(model.ProjectDescription),
+                Description = description,
+                CreatedAt = projectRecord.ToEntry().Time,
+                Instance = NewInstance(),
             };
             batch.CreateItem(accessPointEntity);
-            batch.CreateItem(_audit.ForAccessPoint(accessPointKey, new AccessAuditChange(AccessAuditAction.AccessPointCreated, caller)
-            {
-                Target = owner,
-                NewValue = AccessAuditValues.Role(AccountRole.Owner),
-                Detail = AccessAuditValues.Text(accessPointEntity.Description),
-            }));
+            batch.CreateItem(projectRecord);
 
             if (account is not null)
             {
@@ -1111,6 +1210,25 @@ public class CosmosAccessService : IAccessService
         return AccessAuditValues.Machine(machine.CredentialKind, machine.Scopes, machine.AnnotationKey, machine.UsesSharedCertificate, machine.CertificateThumbprint);
     }
 
+    // Throws TargetDeletedException when the point, or a project's organization, is deleted; the organization's point is
+    // read fresh.
+    private Task EnsureActiveAsync(AccessPointEntity point)
+    {
+        return DeletedAccessPoints.EnsureActiveAsync(_repositoryProvider.GetCore().Container, point, _serializerOptions);
+    }
+
+    // The same for a project addressed by its names (the points are read fresh, in one ReadMany).
+    private async Task EnsureActiveAsync(string organization, string project)
+    {
+        var state = await CosmosDeletionStateReader.ReadStateAsync(
+            _repositoryProvider.GetCore().Container,
+            organization,
+            project,
+            _serializerOptions,
+            CancellationToken.None);
+        state.EnsureActive();
+    }
+
     private async Task<Dictionary<string, AccountProfile>> GetAccountProfilesAsync(IEnumerable<string> accountIds)
     {
         var ids = accountIds.ToList();
@@ -1167,5 +1285,8 @@ public class CosmosAccessService : IAccessService
 
         // Absent until the first settings write: the defaults.
         public ProjectSettingsEntity? Settings { get; init; }
+
+        // The stamp of a deleted point (a project's, or its organization's read in the same query).
+        public AccessPointDeletionEntity? Deletion { get; init; }
     }
 }

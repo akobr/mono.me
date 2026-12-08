@@ -294,6 +294,82 @@ public class ApiErrorsTests
         result.Text().ShouldNotContain(Marker);
     }
 
+    // 424-390: a route that does not declare its 404 leaves the body of a deleted target as text; its code, message and
+    // hint are read, its Details (who deleted it) are not.
+    [Theory]
+    [InlineData(404, "OrganizationDeleted")]
+    [InlineData(404, "ProjectDeleted")]
+    [InlineData(404, "ViewDeleted")]
+    [InlineData(409, "ProjectDeleted")]
+    public void PlainException_OfADeletedTarget_KeepsItsCodeAndMessage(int status, string code)
+    {
+        var exception = new Sdk.ApiException(
+            "The HTTP status code of the response was not expected.",
+            status,
+            $$"""{"Message":"The project 'house.main' was deleted on 2026-12-01 08:00:00Z; it is restorable until 2026-12-31 08:00:00Z.","Hint":"Restore it.","ErrorCode":"{{code}}","Details":{"DeletedBy":{"Name":"{{Marker}}"} } }""",
+            NoHeaders,
+            null);
+
+        var result = ApiErrors.ToResult(exception);
+
+        result.IsError.ShouldBe(true);
+        result.Text().ShouldBe(
+            $"Storyteller API answered {status} {code}: The project 'house.main' was deleted on 2026-12-01 08:00:00Z; it is restorable until "
+            + "2026-12-31 08:00:00Z. Hint: Restore it.");
+        result.StructuredContent!.Value.GetProperty("ErrorCode").GetString().ShouldBe(code);
+        result.StructuredContent.Value.GetRawText().ShouldNotContain(Marker);
+        ApiErrors.GetErrorCode(exception).ShouldBe(code);
+        ApiErrors.IsDeletedTarget(exception).ShouldBeTrue();
+        ApiErrors.IsNotFound(exception).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void TypedException_OfADeletedTarget_IsNoMissingItem()
+    {
+        var exception = Error(404, new Sdk.ErrorResponse { Message = "The view is deleted.", ErrorCode = "ViewDeleted", Details = Marker });
+
+        ApiErrors.IsDeletedTarget(exception).ShouldBeTrue();
+        ApiErrors.IsNotFound(exception).ShouldBeFalse();
+        ApiErrors.ToResult(exception).Text().ShouldBe("Storyteller API answered 404 ViewDeleted: The view is deleted.");
+    }
+
+    [Fact]
+    public void ADeletedTarget_WithoutAMessage_HasTheFixedMessage()
+    {
+        var exception = new Sdk.ApiException("Not found.", 404, """{"ErrorCode":"OrganizationDeleted"}""", NoHeaders, null);
+
+        ApiErrors.ToResult(exception).Text().ShouldBe($"Storyteller API answered 404 OrganizationDeleted: {ApiErrors.DeletedTargetMessage}");
+    }
+
+    // Only the codes of a deletion are read from text, and only on a 404 or a 409.
+    [Theory]
+    [InlineData(404, "KeyValueNotFound")]
+    [InlineData(404, Marker)]
+    [InlineData(403, "ProjectDeleted")]
+    [InlineData(400, "ViewDeleted")]
+    public void PlainException_OfAnythingElse_StaysUnread(int status, string code)
+    {
+        var exception = new Sdk.ApiException("Refused.", status, $$"""{"Message":"{{Marker}}","ErrorCode":"{{code}}"}""", NoHeaders, null);
+
+        ApiErrors.GetErrorCode(exception).ShouldBeNull();
+        ApiErrors.IsDeletedTarget(exception).ShouldBeFalse();
+        ApiErrors.ToResult(exception).Text().ShouldNotContain(Marker);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Not Found")]
+    [InlineData("{ not json")]
+    [InlineData("""{"ErrorCode":42}""")]
+    [InlineData("""["ProjectDeleted"]""")]
+    public void PlainNotFound_WithoutADeletionCode_IsAMissingItem(string body)
+    {
+        var exception = new Sdk.ApiException("Not found.", 404, body, NoHeaders, null);
+
+        ApiErrors.IsNotFound(exception).ShouldBeTrue();
+        ApiErrors.IsDeletedTarget(exception).ShouldBeFalse();
+    }
+
     [Theory]
     [InlineData(600, "10 minutes")]
     [InlineData(60, "1 minute")]

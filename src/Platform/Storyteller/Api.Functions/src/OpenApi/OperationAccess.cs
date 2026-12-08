@@ -24,6 +24,12 @@ internal static class OperationAccess
         Definitions.RouteIds.Access.SetMemberRole,
         Definitions.RouteIds.Access.RemoveMember,
         Definitions.RouteIds.Access.GetAccessAudit,
+        Definitions.RouteIds.Access.GetAccessPointDeletionPreview,
+        Definitions.RouteIds.Access.DeleteAccessPoint,
+        Definitions.RouteIds.Access.GetAccessPointDeletion,
+        Definitions.RouteIds.Access.GetDeletions,
+        Definitions.RouteIds.Access.RestoreAccessPoint,
+        Definitions.RouteIds.Access.PurgeAccessPoint,
         Definitions.RouteIds.Access.GetInvitations,
         Definitions.RouteIds.Access.CreateInvitation,
         Definitions.RouteIds.Access.ResendInvitation,
@@ -51,6 +57,11 @@ internal static class OperationAccess
         Definitions.RouteIds.Annotations.PurgeAnnotation,
         Definitions.RouteIds.Views.CreateView,
         Definitions.RouteIds.Views.UpdateView,
+        Definitions.RouteIds.Views.GetViewDeletionPreview,
+        Definitions.RouteIds.Views.DeleteView,
+        Definitions.RouteIds.Views.GetViewDeletion,
+        Definitions.RouteIds.Views.RestoreView,
+        Definitions.RouteIds.Views.PurgeView,
         Definitions.RouteIds.KeyValues.PurgeKeyValues,
         Definitions.RouteIds.KeyValues.SetKeyValuePolicy,
         Definitions.RouteIds.KeyValues.GetByokSetup,
@@ -65,8 +76,8 @@ internal static class OperationAccess
     StringComparer.Ordinal);
 
     // These answer 401 StepUpRequired with the RFC 9470 challenge when the user's sign-in is not recent (Auth:StepUp): role
-    // and member changes, machine credentials, and the reads and writes of secret values. Restore and purge of key/values
-    // report it per item instead (200).
+    // and member changes, machine credentials, the reads and writes of secret values, and the delete, restore and purge of an
+    // organization, a project or a view. Restore and purge of key/values report it per item instead (200).
     public static readonly FrozenSet<string> StepUp = FrozenSet.ToFrozenSet(
     [
         Definitions.RouteIds.Access.GrantUserAccess,
@@ -79,6 +90,12 @@ internal static class OperationAccess
         Definitions.RouteIds.Access.IssueSharedCertificate,
         Definitions.RouteIds.Access.SetFederatedIssuer,
         Definitions.RouteIds.Access.SetMachineFederationRules,
+        Definitions.RouteIds.Access.DeleteAccessPoint,
+        Definitions.RouteIds.Access.RestoreAccessPoint,
+        Definitions.RouteIds.Access.PurgeAccessPoint,
+        Definitions.RouteIds.Views.DeleteView,
+        Definitions.RouteIds.Views.RestoreView,
+        Definitions.RouteIds.Views.PurgeView,
         Definitions.RouteIds.KeyValues.GetKeyValue,
         Definitions.RouteIds.KeyValues.SetKeyValue,
         Definitions.RouteIds.KeyValues.DeleteKeyValue,

@@ -117,6 +117,34 @@ public class ForbiddenResponseDocumentFilterTests
         operation.Responses["403"].Description.ShouldBe(Definitions.Descriptions.ResponseForbidden);
     }
 
+    // Spec 424-390, decision 10: the delete, restore and purge of an organization, a project or a view refuse every actor
+    // with ActorRestricted, a ReadOnly one too, so their 403 names that instead of ActorReadOnly, once, whether the filter
+    // adds the 403 or the operation declares its own.
+    [Theory]
+    [InlineData(OperationType.Delete, nameof(DeletionHttp.DeleteAccessPoint))]
+    [InlineData(OperationType.Post, nameof(DeletionHttp.RestoreAccessPoint))]
+    [InlineData(OperationType.Post, nameof(DeletionHttp.PurgeAccessPoint))]
+    [InlineData(OperationType.Delete, nameof(ViewDeletionHttp.DeleteView))]
+    [InlineData(OperationType.Post, nameof(ViewDeletionHttp.RestoreView))]
+    [InlineData(OperationType.Post, nameof(ViewDeletionHttp.PurgeView))]
+    public void Apply_OperationNoActorMayCall_NamesActorRestrictedInIts403(OperationType method, string operationId)
+    {
+        var added = Operation(Definitions.SecuritySchemas.Manual);
+        added.OperationId = operationId;
+        var declared = Operation(Definitions.SecuritySchemas.Manual);
+        declared.OperationId = operationId;
+        declared.Responses["403"] = new OpenApiResponse { Description = "custom" };
+
+        new ForbiddenResponseDocumentFilter().Apply(null!, Document(added, method));
+        new ForbiddenResponseDocumentFilter().Apply(null!, Document(declared, method));
+        new ForbiddenResponseDocumentFilter().Apply(null!, Document(declared, method));
+
+        added.Responses["403"].Description.ShouldBe($"{Definitions.Descriptions.ResponseForbidden} {Definitions.Descriptions.ForbiddenActorRefused}");
+        declared.Responses["403"].Description.ShouldBe($"custom {Definitions.Descriptions.ForbiddenActorRefused}");
+        declared.Responses["403"].Description.ShouldNotContain("ActorReadOnly");
+        Definitions.Descriptions.ForbiddenActorRefused.ShouldContain("ErrorCode ActorRestricted");
+    }
+
     // No bearer token of a person reaches them: no 403 at all.
     [Theory]
     [InlineData(Definitions.SecuritySchemas.Mtls)]

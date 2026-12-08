@@ -55,12 +55,21 @@ export const useProjectSettingsStore = defineStore('project-settings', () => {
     state.value = {}
   }
 
+  /** Forgets the settings of one project, a deleted one (424-390): nothing of it stays in this browser. */
+  function forget(projectKey: string): void {
+    sources.delete(projectKey)
+    if (projectKey in state.value) {
+      const { [projectKey]: _forgotten, ...others } = state.value
+      state.value = others
+    }
+  }
+
   const current = computed(() => settingsOf(context.projectKey))
   // The zone new annotations start in, one this browser's Intl knows (UTC for a zone newer than the browser).
   const defaultTimeZone = computed(() => usableTimeZone(current.value.defaultTimeZone))
   const dateFormat = computed(() => current.value.dateFormat)
 
-  return { state, receive, settingsOf, loaded, version, clear, current, defaultTimeZone, dateFormat }
+  return { state, receive, settingsOf, loaded, version, clear, forget, current, defaultTimeZone, dateFormat }
 })
 
 // The next user never sees the settings of the previous one's projects.

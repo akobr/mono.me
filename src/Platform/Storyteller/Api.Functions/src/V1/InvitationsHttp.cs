@@ -198,7 +198,7 @@ public class InvitationsHttp
     {
         request.EnsureUser();
         var account = await _invitations.AcceptInvitationAsync(id, await ResolveInviteeAsync(request), request.FunctionContext.InvocationId);
-        return new OkObjectResult(account);
+        return new OkObjectResult(await request.WithoutDeletedTargetsAsync(account));
     }
 
     [Function(nameof(DeclineInvitation))]

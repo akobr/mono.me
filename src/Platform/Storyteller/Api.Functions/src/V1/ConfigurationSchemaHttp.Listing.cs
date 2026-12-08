@@ -32,6 +32,7 @@ public partial class ConfigurationSchemaHttp
         string view)
     {
         await request.CheckAccessToProjectAsync(_access, organization, project, AccountRole.Reader, MachineScope.ConfigurationRead);
+        await request.EnsureViewActiveAsync(organization, project, view);
 
         var schemas = await _schemaService.ListSchemasAsync(organization, project, view);
         return new OkObjectResult(schemas);

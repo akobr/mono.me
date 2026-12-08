@@ -1,6 +1,6 @@
 # Test Cases of the Admin UI
 
-The functional test cases of the admin UI in Testiny project `2SP` (id 1) and the automated test of each, in `src/Platform/UI.Admin.AutomationTests/src/Tests/`. Every case has type Functional, status Ready for Test and automation Automated. Each Testiny folder is a folder of `Tests/`, and each sub-folder is a test class. The case's steps are in Testiny and in the plan [2026-11-02 Initial Test Cases of the Admin UI and Their Automation](specs/2026-11-02%20Initial%20Test%20Cases%20of%20the%20Admin%20UI%20and%20Their%20Automation.md), which also lists what is not automated and why; the steps of the cases of the onboarding wizard (ACC-SGN-06 to ACC-SGN-13) are in section 6 of the plan [2026-11-15 Onboarding Wizard with EU Hosting, Security and the Exhibition](../ui.admin/specs/2026-11-15%20Onboarding%20Wizard%20with%20EU%20Hosting,%20Security%20and%20the%20Exhibition.md), and the steps of joining and leaving the exhibition and a project after onboarding (ORG-ORG-03, ORG-ORG-04 and ACC-MEM-05 to ACC-MEM-07) in section 5 of the plan [2026-11-22 Join or Leave the Exhibition After Onboarding](../ui.admin/specs/2026-11-22%20Join%20or%20Leave%20the%20Exhibition%20After%20Onboarding.md); the steps of MOD-TAB-03, NAV-MNU-05 and ORG-VEW-04, rewritten when Readers got Modeling read-only, and the exhibition's promise of ACC-SGN-10 are in section 7 of the plan [2026-11-22 Read-only Modeling for Readers](../ui.admin/specs/2026-11-22%20Read-only%20Modeling%20for%20Readers.md). How to run and write the tests: [automation-tests.md](automation-tests.md).
+The functional test cases of the admin UI in Testiny project `2SP` (id 1) and the automated test of each, in `src/Platform/UI.Admin.AutomationTests/src/Tests/`. Every case has type Functional, status Ready for Test and automation Automated. Each Testiny folder is a folder of `Tests/`, and each sub-folder is a test class. The case's steps are in Testiny and in the plan [2026-11-02 Initial Test Cases of the Admin UI and Their Automation](specs/2026-11-02%20Initial%20Test%20Cases%20of%20the%20Admin%20UI%20and%20Their%20Automation.md), which also lists what is not automated and why; the steps of the cases of the onboarding wizard (ACC-SGN-06 to ACC-SGN-13) are in section 6 of the plan [2026-11-15 Onboarding Wizard with EU Hosting, Security and the Exhibition](../ui.admin/specs/2026-11-15%20Onboarding%20Wizard%20with%20EU%20Hosting,%20Security%20and%20the%20Exhibition.md), and the steps of joining and leaving the exhibition and a project after onboarding (ORG-ORG-03, ORG-ORG-04 and ACC-MEM-05 to ACC-MEM-07) in section 5 of the plan [2026-11-22 Join or Leave the Exhibition After Onboarding](../ui.admin/specs/2026-11-22%20Join%20or%20Leave%20the%20Exhibition%20After%20Onboarding.md); the steps of MOD-TAB-03, NAV-MNU-05 and ORG-VEW-04, rewritten when Readers got Modeling read-only, and the exhibition's promise of ACC-SGN-10 are in section 7 of the plan [2026-11-22 Read-only Modeling for Readers](../ui.admin/specs/2026-11-22%20Read-only%20Modeling%20for%20Readers.md). The cases of deleting and restoring organizations, projects and views (ORG-DEL-01 to ORG-DEL-07) are planned in section 20 of [2026-12-06 Delete an Organization, a Project or a View with a Restore Window and a Background Purge](../Storyteller/specs/2026-12-06%20Delete%20an%20Organization,%20a%20Project%20or%20a%20View%20with%20a%20Restore%20Window%20and%20a%20Background%20Purge.md); their steps are in Testiny and in the snapshot `src/Platform/UI.Admin.AutomationTests/src/Narration/case-steps.json`. How to run and write the tests: [automation-tests.md](automation-tests.md).
 
 - **Reference**: `<section>-<sub-folder>-<n>`; it starts the Testiny precondition and the comment above the test.
 - **Priority**: Elementary (the section's PR-gate test, `[Elementary]`), High, Medium or Low.
@@ -16,14 +16,14 @@ The functional test cases of the admin UI in Testiny project `2SP` (id 1) and th
   - D: desktop only (`[DesktopOnly]`).
   - Ph: phone only (`[PhoneOnly]`).
   - M: mock only (`[MockOnly]`).
-  - P: in a disposable project (`[DisposableProject]`).
+  - P: in a disposable project, or an organization of its own, that the test creates and, on a deployed target, deletes and purges when it ends (`[DisposableProject]`).
 
-245 cases:
+252 cases:
 
 | Section | Folder | Cases |
 |---|---|---|
 | [Access](#access) | `Tests/Access` | 43 |
-| [Organizations and Projects](#organizations-and-projects) | `Tests/Projects` | 12 |
+| [Organizations and Projects](#organizations-and-projects) | `Tests/Projects` | 19 |
 | [Navigation](#navigation) | `Tests/Navigation` | 23 |
 | [Annotations](#annotations) | `Tests/Annotations` | 34 |
 | [Configurations](#configurations) | `Tests/Configurations` | 28 |
@@ -143,6 +143,20 @@ The cases of the onboarding wizard (ACC-SGN-06 to ACC-SGN-13) are in the class's
 | ORG-VEW-03 | 36 | New view validates the name and rejects an existing view | Medium | Admin | B | `Views_CreateInvalid_ShowsNameErrors` |
 | ORG-VEW-04 | 37 | A Reader lists the views and compares them, without managing actions | Medium | Reader | B | `Views_Reader_ListsWithoutManagingActions` |
 | ORG-VEW-05 | 38 | A Contributor compares views but cannot create, register or edit them | Low | Contributor | B | `Views_Contributor_ComparesWithoutManaging` |
+
+### Delete and Restore (`DeletionTests`)
+
+| Reference | Testiny | Title | Priority | Role | Mode | Test |
+|---|---|---|---|---|---|---|
+| ORG-DEL-01 | 535 | An Owner deletes a project from its Danger zone, and Undo of the toast restores it | High | Owner | B,P | `Deletion_ProjectFromDangerZone_UndoRestoresIt` |
+| ORG-DEL-02 | 536 | A deleted project is listed in the organization's Recently deleted and restored from there | High | Owner | B,P | `Deletion_ProjectRestoredFromRecentlyDeleted_ReopensIt` |
+| ORG-DEL-03 | 537 | Delete now purges a deleted project, whose deep link then shows it purged | Medium | Owner | B,P | `Deletion_DeleteNow_PurgesTheProject` |
+| ORG-DEL-04 | 538 | An Owner deletes an organization with its projects, its deep link shows the deletion, and Organizations restores it | High | Any | B,P | `Deletion_Organization_RestoredOnOrganizations` |
+| ORG-DEL-05 | 539 | Delete a view on Views, see its deep link, and restore it with Show deleted | High | Owner | B,P | `Deletion_View_ShowDeletedRestoresIt` |
+| ORG-DEL-06 | 540 | A deep link into a deleted project shows the deletion, and Restore opens the page again | Medium | Owner | B,P | `Deletion_DeepLinkToDeletedProject_RestoreReopensIt` |
+| ORG-DEL-07 | 541 | Below Owner a member gets no Danger zone and no organization settings | Medium | Reader | B | `Deletion_BelowOwner_NoDangerZoneOrOrganizationSettings` |
+
+A delete, a restore and a purge need a sign-in within the API's step-up window, so on a deployed target each of these tests signs in afresh first (`SignInRecentlyAsync`). ORG-DEL-04 deletes an organization of its own (`CreateDisposableOrganizationAsync`; New organization is for any user), the others a disposable project. ORG-DEL-03 waits on a deployed target until the API's worker purged the project (at most six minutes). ORG-DEL-07 stands for every role below Owner with a Reader: the mock has no user who is exactly an Administrator, and the pool's Admin may be an Owner.
 
 ## Navigation
 

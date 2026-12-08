@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,8 +14,8 @@ namespace _42.Platform.Storyteller.DbCreator.DataSets;
 // Makes the target of a seed exist, through the access model and the view registry as the API does: the owner's
 // account, a missing organization and project with the owner as Owner, and a view other than "default". An existing
 // project is used as it is (its access is not changed), and only when the owner administers it, which also lets the
-// seed give it the project settings of a set when it has none (the API's rule for them). The data services check none
-// of this, so it runs first.
+// seed give it the project settings of a set when it has none (the API's rule for them). A deleted organization, project
+// or view is never seeded nor created again. The data services check none of this, so it runs first.
 public sealed class DataSetProvisioner
 {
     private readonly IAccessService _access;
@@ -26,10 +29,11 @@ public sealed class DataSetProvisioner
         _logger = logger;
     }
 
-    // DataSetException, before anything is written, for a name that breaks the rules and for a missing project of an
-    // organization the owner does not own (the seed never takes an organization over); also for a name or an access
-    // that the access model or the view registry refuses after all. A dry run writes nothing and reports what it would
-    // create.
+    // DataSetException, before anything is written, for a name that breaks the rules, for a deleted organization,
+    // project or view (restorable, or purged with its name not free yet), and for a missing project of an organization
+    // the owner does not own (the seed never takes an organization over); also for a name, an access or a deletion that
+    // the access model or the view registry refuses after all. A dry run writes nothing, refuses the same, and reports
+    // what it would create.
     public async Task<DataSetProvisioning> ProvisionAsync(
         DataSetTarget target,
         DataSetOwner owner,
@@ -42,6 +46,19 @@ public sealed class DataSetProvisioner
         var projectPoint = await _access.GetAccessPointAsync(target.ProjectKey);
 
         target.EnsureNames(isNewOrganization: organizationPoint is null);
+
+        // ancestor first: a project of a deleted organization is deleted with it, a view of a deleted project too
+        EnsureNotDeleted(organizationPoint?.Deletion ?? projectPoint?.Deletion);
+
+        // the views of an existing project, deleted ones included, so a deleted view is refused before any write; a new
+        // project has none
+        IReadOnlyList<View>? views = null;
+
+        if (projectPoint is not null && !target.IsDefaultView)
+        {
+            views = await _views.GetViewsAsync(target.Organization, target.Project, discover: false, includeDeleted: true);
+            EnsureNotDeleted(views.FirstOrDefault(view => view.Name == target.View)?.Deletion);
+        }
 
         if (projectPoint is null
             && organizationPoint is not null
@@ -91,16 +108,28 @@ public sealed class DataSetProvisioner
                 }, AccessCaller.System);
                 _logger.LogInformation("Created the project {ProjectKey} with the owner {AccountId}.", target.ProjectKey, owner.Id);
             }
+            catch (TargetDeletedException exception)
+            {
+                // the organization was deleted in the meantime
+                throw Deleted(exception.Notice, exception);
+            }
             catch (ConflictException exception) when (exception.ErrorCode == ErrorCodes.AccessPointExists)
             {
-                // created by someone else in the meantime: used as it is, when the owner administers it
+                // created by someone else in the meantime: used as it is, when it is active and the owner administers it;
+                // a name deleted or purged in the meantime (not free yet) is refused
                 isProjectCreated = false;
                 var createdPoint = await _access.GetAccessPointAsync(target.ProjectKey);
+                var currentOrganization = await _access.GetAccessPointAsync(target.Organization);
+                EnsureNotDeleted(currentOrganization?.Deletion ?? createdPoint?.Deletion, exception);
 
                 if (createdPoint is not null)
                 {
                     EnsureAdministers(createdPoint, target, owner);
                 }
+            }
+            catch (ConflictException exception)
+            {
+                throw new DataSetException(exception.Message, exception);
             }
             catch (AccessDeniedException exception)
             {
@@ -117,7 +146,7 @@ public sealed class DataSetProvisioner
 
         if (!target.IsDefaultView)
         {
-            var views = await _views.GetViewsAsync(target.Organization, target.Project, discover: false);
+            views ??= await _views.GetViewsAsync(target.Organization, target.Project, discover: false, includeDeleted: true);
             isViewRegistered = !views.Any(view => view.Name == target.View && view.IsRegistered);
 
             if (isViewRegistered && !dryRun)
@@ -135,6 +164,15 @@ public sealed class DataSetProvisioner
                 {
                     isViewRegistered = false;
                 }
+                catch (ConflictException exception)
+                {
+                    throw new DataSetException(exception.Message, exception);
+                }
+                catch (TargetDeletedException exception)
+                {
+                    // the view, its project or its organization was deleted in the meantime (409 ViewDeleted, or 404)
+                    throw Deleted(exception.Notice, exception);
+                }
                 catch (InvalidInputException exception)
                 {
                     throw new DataSetException(exception.Message, exception);
@@ -147,6 +185,31 @@ public sealed class DataSetProvisioner
             isProjectCreated && organizationPoint is null,
             isProjectCreated,
             isViewRegistered);
+    }
+
+    // DataSetException for a deleted target: its stamp, the ancestor's first.
+    private static void EnsureNotDeleted(DeletionNotice? deletion, Exception? innerException = null)
+    {
+        if (deletion is not null)
+        {
+            throw Deleted(deletion, innerException);
+        }
+    }
+
+    private static DataSetException Deleted(DeletionNotice deletion, Exception? innerException)
+    {
+        var target = deletion.Kind switch
+        {
+            DeletionTargetKind.Organization => $"the organization '{deletion.Organization}'",
+            DeletionTargetKind.Project => $"the project '{deletion.Organization}.{deletion.Project}'",
+            _ => $"the view '{deletion.View}' of the project '{deletion.Organization}.{deletion.Project}'",
+        };
+
+        return new DataSetException(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"Nothing is seeded: {target} was deleted on {deletion.DeletedAt:u} (restorable until {deletion.PurgeAfter:u}). Restore it first, or seed another target."),
+            innerException);
     }
 
     private static void EnsureAdministers(AccessPoint project, DataSetTarget target, DataSetOwner owner)

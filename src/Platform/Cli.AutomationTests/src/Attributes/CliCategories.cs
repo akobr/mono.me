@@ -29,4 +29,7 @@ public static class CliCategories
 
     // The checks of the coverage of sform's command tree and of the catalogue (Coverage/), which need no target.
     public const string Coverage = "Coverage";
+
+    // [Maintenance]: the housekeeping of the target (Maintenance/), skipped unless Maintenance:Purge is true.
+    public const string Maintenance = "Maintenance";
 }
