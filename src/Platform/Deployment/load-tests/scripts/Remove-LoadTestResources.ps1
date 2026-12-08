@@ -68,10 +68,15 @@ if ($PSCmdlet.ShouldProcess("$project/$view", 'delete and purge every key/value 
     $empty = Join-Path ([IO.Path]::GetTempPath()) "loadtest-empty-$([guid]::NewGuid().ToString('N')).json"
     try {
         Set-Content -Path $empty -Value '{ "Format": "2s.key-values.v1", "Items": [] }' -Encoding utf8NoBOM
+        # 42 is sform's "no work needed": nothing left to delete or purge (a second run)
+        $PSNativeCommandUseErrorActionPreference = $false
         sform story kv import $empty --mode replace -p $project -v $view -y
+        if ($LASTEXITCODE -notin 0, 42) { throw "sform story kv import failed with exit code $LASTEXITCODE." }
         sform story kv purge --prefix '' -p $project -v $view -y
+        if ($LASTEXITCODE -notin 0, 42) { throw "sform story kv purge failed with exit code $LASTEXITCODE." }
     }
     finally {
+        $PSNativeCommandUseErrorActionPreference = $true
         Remove-Item $empty -ErrorAction SilentlyContinue
     }
 }
