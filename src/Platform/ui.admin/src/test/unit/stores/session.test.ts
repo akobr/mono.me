@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import type { AuthService } from '@/boot/auth'
 import { setBootState } from '@/boot/state'
-import { onSignOut, useSessionStore } from '@/stores/session'
+import { agreementsRetryMs, onSignOut, useSessionStore } from '@/stores/session'
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
@@ -109,6 +109,34 @@ describe('the agreements of the session', () => {
     expect(session.agreements).toBeNull()
     expect(session.agreementsError).toBeUndefined()
     expect(session.agreementsDue).toBe(false)
+  })
+
+  it('tries a failed load again on a later call, once the retry delay passed', async () => {
+    setBootState({ status: 'ready', auth: auth() })
+    let calls = 0
+    server.use(
+      http.get(agreementsUrl, () =>
+        ++calls === 1 ? HttpResponse.json({ Message: 'Down' }, { status: 503 }) : HttpResponse.json(current),
+      ),
+    )
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    try {
+      const session = useSessionStore()
+      await session.loadAgreements()
+      expect(session.agreementsStatus).toBe('error')
+
+      now.mockReturnValue(1_000_000 + agreementsRetryMs - 1)
+      await session.loadAgreements()
+      expect(calls).toBe(1)
+
+      now.mockReturnValue(1_000_000 + agreementsRetryMs)
+      await session.loadAgreements()
+      expect(calls).toBe(2)
+      expect(session.agreementsStatus).toBe('ready')
+      expect(session.agreements).toEqual(current)
+    } finally {
+      now.mockRestore()
+    }
   })
 
   it('keeps a failure until a forced load, which may find them', async () => {

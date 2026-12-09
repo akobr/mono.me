@@ -28,6 +28,9 @@ export function onSignOut(hook: SignOutHook): () => void {
   return () => signOutHooks.delete(hook)
 }
 
+/** How long a failed load of the agreements waits before a navigation tries it again (424-279). */
+export const agreementsRetryMs = 30_000
+
 export const useSessionStore = defineStore('session', () => {
   const user = shallowRef<AuthUser | null>(getAuthService()?.getUser() ?? null)
   const account = shallowRef<Account | null>(null)
@@ -38,6 +41,8 @@ export const useSessionStore = defineStore('session', () => {
   const agreementsStatus = ref<AgreementsStatus>('unknown')
   const agreementsError = shallowRef<unknown>()
   let agreementsPending: Promise<void> | undefined
+  /** When the last load of the agreements failed; a later navigation tries again after agreementsRetryMs. */
+  let agreementsFailedAt = 0
 
   const status = computed(() => (user.value ? 'signedIn' : 'signedOut'))
   const accessMap = computed<AccountAccessMap>(() => account.value?.AccessMap ?? {})
@@ -87,13 +92,15 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   /**
-   * Loads GET v1/access/agreements once per session (424-279); 404 means the deployment asks for none. A failure stays
-   * until a forced load, so the question is not asked this session. A forced load keeps the agreements it has until the
+   * Loads GET v1/access/agreements once per session (424-279); 404 means the deployment asks for none. A failure is
+   * tried again by a later navigation, at most every agreementsRetryMs, so an account that has not accepted is asked once
+   * the API answers again; until then the question is not asked. A forced load keeps the agreements it has until the
    * answer comes, and keeps them when it fails (its error in agreementsError), so an open question neither closes and
    * opens again nor closes on a failed reload.
    */
   async function loadAgreements(force = false): Promise<void> {
-    if (!force && agreementsStatus.value !== 'unknown' && agreementsStatus.value !== 'loading') {
+    const retry = agreementsStatus.value === 'error' && Date.now() - agreementsFailedAt >= agreementsRetryMs
+    if (!force && !retry && agreementsStatus.value !== 'unknown' && agreementsStatus.value !== 'loading') {
       return
     }
 
@@ -112,6 +119,7 @@ export const useSessionStore = defineStore('session', () => {
         if (!force || agreementsStatus.value !== 'ready' || isNotFound(error)) {
           agreements.value = null
           agreementsStatus.value = isNotFound(error) ? 'none' : 'error'
+          agreementsFailedAt = Date.now()
         }
       } finally {
         agreementsPending = undefined

@@ -9,7 +9,7 @@ import { errorMessage } from '@/utils/errors'
  * The one-time question of an account that hasn't accepted the current agreements (424-279): one created before them,
  * through an invitation, or before a new version. It can't be dismissed: the account accepts, or signs out. The guard
  * loads the account and the agreements before the first page renders, so the question shows with the shell, and a
- * failed load of the agreements asks nothing this session.
+ * failed load of the agreements asks nothing until a later navigation loads them.
  */
 const session = useSessionStore()
 

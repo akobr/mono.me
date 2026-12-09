@@ -30,7 +30,7 @@ export async function authGuard(to: RouteLocationNormalized): Promise<boolean | 
   }
 
   // Started together, the account first, so the requests go out in the same order every time. A failed load of the
-  // agreements asks nothing this session: the store keeps the failure until the next session.
+  // agreements asks nothing for now: a later navigation tries it again (agreementsRetryMs).
   await Promise.all([session.loadAccount(), session.loadAgreements()])
 
   if (session.accountStatus === 'missing') {

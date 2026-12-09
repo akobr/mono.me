@@ -48,8 +48,10 @@ export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
   /** The project the user created, when they did. */
   let ownPath: string | undefined
 
-  /** The agreements are known: loaded, or the deployment asks for none. */
-  const agreementsKnown = () => session.agreementsStatus === 'ready' || session.agreementsStatus === 'none'
+  /** The agreements are known: loaded, or the deployment asks for none, and no reload of them failed since. */
+  const agreementsKnown = () =>
+    (session.agreementsStatus === 'ready' || session.agreementsStatus === 'none') &&
+    session.agreementsError === undefined
   /** The versions of the agreements the page shows; none for a deployment that asks for none. */
   const versions = () => versionsOf(session.agreements)
 
@@ -60,7 +62,8 @@ export function useOnboardingEnd(exhibition: () => Exhibition | undefined) {
    */
   async function agreementsOutdated(): Promise<void> {
     await session.loadAgreements(true)
-    agreementsChanged.value = true
+    // A reload that failed keeps the old versions: the page shows the failure with Retry instead, and holds both ends.
+    agreementsChanged.value = session.agreementsError === undefined
     state.value = 'idle'
   }
 

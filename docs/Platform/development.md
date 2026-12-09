@@ -91,7 +91,7 @@ dotnet user-secrets set "Legal:CustomerLicenseVersion" "0.2"
 dotnet user-secrets set "Legal:CustomerLicenseEffectiveFrom" "2027-01-01"
 ```
 
-To run without agreements, as a self-hosted deployment does, set `Legal:CustomerLicenseVersion`, `Legal:CustomerLicenseUrl`, `Legal:DataProcessingVersion` and `Legal:DataProcessingUrl` to empty values as user secrets. One to three of the four, a date without them, or a value out of its format stop the API at its start.
+To run without agreements, as a self-hosted deployment does, set `Legal:CustomerLicenseVersion`, `Legal:CustomerLicenseUrl`, `Legal:DataProcessingVersion` and `Legal:DataProcessingUrl` to empty values as user secrets, and remove the effective dates you set (`dotnet user-secrets remove "Legal:CustomerLicenseEffectiveFrom"`, and the same for `Legal:DataProcessingEffectiveFrom`). One to three of the four, a date without them, or a value out of its format stop the API at its start.
 
 ## 5. MCP server settings
 
