@@ -194,7 +194,7 @@ public class CosmosAccessService : IAccessService
                     stream => stream.DeserializeSystemTextJson<AccountEntity>(_serializerOptions));
                 var recorded = latest?.ToAccount();
 
-                if (recorded is not null && recorded.Agreements.Any(entry => IsSameVersions(entry, acceptance)))
+                if (recorded is not null && recorded.SignedUpAs == acceptance.SignedUpAs && recorded.Agreements.Any(entry => IsSameAcceptance(entry, acceptance)))
                 {
                     return recorded;
                 }

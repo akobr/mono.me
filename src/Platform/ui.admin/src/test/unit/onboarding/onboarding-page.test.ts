@@ -1407,6 +1407,7 @@ describe('the agreements of the wizard', () => {
 
   it('shows a failed reload of agreements that changed, holds both ends, and goes on after a Retry', async () => {
     const view = await mountWizard('/onboarding?step=organization&join=1')
+    await answer()
     await fill('globex', 'portal')
     publish('0.2')
     server.use(
