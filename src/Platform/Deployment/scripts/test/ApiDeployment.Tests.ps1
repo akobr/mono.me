@@ -19,7 +19,7 @@ BeforeAll {
     $script:Commit = '63ed4d860cd2d5f7644c906d9430b6c285055498'
     $script:Previous = '4fb6fdad0' + ('1' * 31)
     $script:Other = 'b' * 40
-    $script:ApiKeyText = 'sk_smoke_Q7x9Lm2Vn4Rt8Zp1'
+    $script:ApiKeyText = '2s.sk_smoke.Q7x9Lm2Vn4Rt8Zp1'
     $script:SecretValue = 'smoke-secret-value-5c1e'
     $script:Release = '42.Platform.Storyteller.Api.Functions@0.10.63-alpha+63ed4d860c'
     $script:SmokeKey = '@42dotnet.deploy-check.default.rst.api'
@@ -664,7 +664,20 @@ Describe 'Test-ApiDeployment' {
     It 'refuses a smoke key that is not a full key, before any request' {
         Add-HealthyApi
 
-        { Invoke-Check -Overrides @{ SmokeKey = '@42dotnet.deploy-check.default' } } | Should -Throw '*not a full key*'
+        foreach ($key in '@42dotnet.deploy-check.default', '@42dotnet.deploy-check.default.rst', '@42dotnet.deploy-check.rst.api',
+            '@42dotnet.deploy-check.default.rst.api.more', '@42dotnet.deploy-check.default.xyz.api') {
+            { Invoke-Check -Overrides @{ SmokeKey = $key } } | Should -Throw '*not a full key*' -Because $key
+        }
+
+        @(Get-FakeRequest).Count | Should -Be 0
+    }
+
+    It 'refuses an API key that is not an AccessKey, before any request: <Case>' -TestCases @(
+        @{ Case = 'the id of the machine'; Key = '5f0c8a52-6f0e-4a53-9d1f-0d4f3b1c2a11' }
+        @{ Case = 'without its secret'; Key = '2s.bWFjaGluZQ' }
+        @{ Case = 'whitespace'; Key = '2s.bWFjaGluZQ.Q7x9 Lm2V' }
+    ) {
+        { Invoke-Check -Overrides @{ SmokeApiKey = (ConvertTo-TestSecureString $Key) } } | Should -Throw '*not an AccessKey*'
         @(Get-FakeRequest).Count | Should -Be 0
     }
 }
@@ -956,7 +969,13 @@ Describe 'Set-GitHubEnvironment.ps1' {
         $key = ConvertTo-TestSecureString 'sk_smoke Q7x9'
 
         { & $script:EnvironmentPath -DeploymentClientId 'id' -BaseAccountId 'user_01' -SmokeApiKey $key } |
-            Should -Throw '*has whitespace*'
+            Should -Throw '*not an AccessKey*'
+    }
+
+    It 'refuses a smoke key that is not a full key, without repeating it' {
+        $thrown = { & $script:EnvironmentPath -DeploymentClientId 'id' -BaseAccountId 'user_01' -SmokeKey $script:ApiKeyText } |
+            Should -Throw '*not a full key*' -PassThru
+        $thrown.Exception.Message | Should -Not -Match ([regex]::Escape($script:ApiKeyText))
     }
 
     It 'goes on with no API key, an empty one and a well-formed one' {
@@ -991,7 +1010,7 @@ Describe 'Wait-ApiDeploymentEnd' {
         $requests[0].Headers['Authorization'] | Should -BeExactly "Bearer $($script:Token)"
     }
 
-    It 'gives up at the deadline without throwing while the status is <Status>' -TestCases @(@{ Status = 0 }, @{ Status = 2 }, @{ Status = 5 }) {
+    It 'gives up at the deadline without throwing while the status is <Status>' -TestCases @(@{ Status = 0 }, @{ Status = 2 }, @{ Status = 5 }, @{ Status = 9999999999 }) {
         Add-FakeRoute '/api/deployments/latest' @(@{ Json = @{ status = $Status } })
 
         $result = Wait-ApiDeploymentEnd @script:WaitArguments
@@ -1004,6 +1023,7 @@ Describe 'Wait-ApiDeploymentEnd' {
         @{ Case = '403'; Answer = @{ Status = 403 } }
         @{ Case = '404'; Answer = @{ Status = 404 } }
         @{ Case = 'not JSON'; Answer = @{ Body = '<html>' } }
+        @{ Case = 'a status that is no number'; Answer = @{ Json = @{ status = 'done' } } }
     ) {
         Add-FakeRoute '/api/deployments/latest' @($Answer)
 
@@ -1172,6 +1192,13 @@ Describe 'Format-ApiDeploymentSummary' {
         $markdown | Should -Match 'Previous commit \| unknown'
     }
 
+    It 'says when nothing was deployed' {
+        $markdown = Format-ApiDeploymentSummary -Commit $script:Commit -PreviousCommit $script:Previous -Repository $script:Repository -NotDeployed
+
+        $markdown | Should -Match 'Not deployed.*production was not changed'
+        $markdown | Should -Not -Match 'failed before its check'
+    }
+
     It 'says when the deployment failed before its check' {
         $plan = [pscustomobject]@{ Action = 'Redeploy'; Commit = $script:Previous; PackageRunId = 201; Reason = 'r' }
 
@@ -1187,6 +1214,8 @@ Describe 'Test-ApiDeployment.ps1' {
         Clear-FakeApi
         $script:SavedKey = $env:STORYTELLER_SMOKE_API_KEY
         $script:SavedSmokeKey = $env:STORYTELLER_SMOKE_KEY
+        $script:SavedSmokeProperty = $env:STORYTELLER_SMOKE_PROPERTY
+        $env:STORYTELLER_SMOKE_PROPERTY = $null
         $env:STORYTELLER_SMOKE_API_KEY = $script:ApiKeyText
         $env:STORYTELLER_SMOKE_KEY = $script:SmokeKey
         $script:ResultFile = Join-Path ([System.IO.Path]::GetTempPath()) "api-check-$([guid]::NewGuid()).json"
@@ -1195,6 +1224,7 @@ Describe 'Test-ApiDeployment.ps1' {
     AfterEach {
         $env:STORYTELLER_SMOKE_API_KEY = $script:SavedKey
         $env:STORYTELLER_SMOKE_KEY = $script:SavedSmokeKey
+        $env:STORYTELLER_SMOKE_PROPERTY = $script:SavedSmokeProperty
         Remove-Item -Path $script:ResultFile -Force -ErrorAction SilentlyContinue
     }
 
@@ -1240,10 +1270,10 @@ Describe 'Test-ApiDeployment.ps1' {
     }
 
     It 'writes a failed result and throws when the check can not run: <Case>' -TestCases @(
-        @{ Case = 'a smoke key that is not a full key'; Changes = @{ SmokeKey = 'not-a-full-key' }; ApiKey = 'sk_smoke_Q7x9Lm2Vn4Rt8Zp1'; Expected = '*not a full key*' }
-        @{ Case = 'an API key with whitespace'; Changes = @{}; ApiKey = 'sk_smoke Q7x9Lm2Vn4Rt8Zp1'; Expected = '*empty or has whitespace*' }
-        @{ Case = 'no smoke key'; Changes = @{ SmokeKey = '' }; ApiKey = 'sk_smoke_Q7x9Lm2Vn4Rt8Zp1'; Expected = '*No smoke key*' }
-        @{ Case = 'no expected commit'; Changes = @{ ExpectedCommit = $null }; ApiKey = 'sk_smoke_Q7x9Lm2Vn4Rt8Zp1'; Expected = '*No expected commit*-SkipBuildCheck*' }
+        @{ Case = 'a smoke key that is not a full key'; Changes = @{ SmokeKey = 'not-a-full-key' }; ApiKey = '2s.sk_smoke.Q7x9Lm2Vn4Rt8Zp1'; Expected = '*not a full key*' }
+        @{ Case = 'an API key with whitespace'; Changes = @{}; ApiKey = '2s.sk_smoke Q7x9Lm2Vn4Rt8Zp1'; Expected = '*not an AccessKey*' }
+        @{ Case = 'no smoke key'; Changes = @{ SmokeKey = '' }; ApiKey = '2s.sk_smoke.Q7x9Lm2Vn4Rt8Zp1'; Expected = '*No smoke key*' }
+        @{ Case = 'no expected commit'; Changes = @{ ExpectedCommit = $null }; ApiKey = '2s.sk_smoke.Q7x9Lm2Vn4Rt8Zp1'; Expected = '*No expected commit*-SkipBuildCheck*' }
     ) {
         Add-HealthyApi
         $env:STORYTELLER_SMOKE_API_KEY = $ApiKey
@@ -1312,7 +1342,7 @@ Describe 'Test-ApiDeployment.ps1' {
     }
 
     It 'masks the API key in the failed result and the error when a message holds it' {
-        # a smoke key that is not a full key and holds the API key: the module's message names the smoke key
+        # the API key inside a smoke key: the start message names the smoke key, the module's error doesn't
         Add-HealthyApi
 
         $thrown = $null
@@ -1328,11 +1358,11 @@ Describe 'Test-ApiDeployment.ps1' {
         $output = $printed -join "`n"
         $output | Should -Match ([regex]::Escape('smoke key ops.***,'))
         $output | Should -Not -Match ([regex]::Escape($script:ApiKeyText))
-        $thrown.Exception.Message | Should -BeLike "*'ops.``*``*``*' is not a full key*"
+        $thrown.Exception.Message | Should -BeLike '*The smoke key is not a full key*'
         $thrown.Exception.Message | Should -Not -Match ([regex]::Escape($script:ApiKeyText))
         $text = Get-Content -Path $script:ResultFile -Raw
         $text | Should -Not -Match ([regex]::Escape($script:ApiKeyText))
-        ($text | ConvertFrom-Json).Checks[0].Detail | Should -BeLike "The check could not run: The smoke key 'ops.``*``*``*' is not a full key*"
+        ($text | ConvertFrom-Json).Checks[0].Detail | Should -BeLike 'The check could not run: The smoke key is not a full key*'
         @(Get-FakeRequest).Count | Should -Be 0
     }
 
@@ -1343,8 +1373,8 @@ Describe 'Test-ApiDeployment.ps1' {
     }
 
     It 'refuses <Case> with -ValidateOnly, without a call' -TestCases @(
-        @{ Case = 'a smoke key that is not a full key'; Key = '42dotnet.deploy-check'; ApiKey = 'sk_smoke'; Expected = '*not a full key*' }
-        @{ Case = 'an API key with whitespace'; Key = '@42dotnet.deploy-check.default.rst.api'; ApiKey = 'sk smoke'; Expected = '*has whitespace*' }
+        @{ Case = 'a smoke key that is not a full key'; Key = '42dotnet.deploy-check'; ApiKey = '2s.bWFjaGluZQ.Q7x9'; Expected = '*not a full key*' }
+        @{ Case = 'an API key with whitespace'; Key = '@42dotnet.deploy-check.default.rst.api'; ApiKey = '2s.bWFjaGluZQ.Q7 x9'; Expected = '*not an AccessKey*' }
     ) {
         $env:STORYTELLER_SMOKE_API_KEY = $ApiKey
 

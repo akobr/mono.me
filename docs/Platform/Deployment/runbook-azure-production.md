@@ -375,7 +375,7 @@ Each build-and-deploy below is **one script block** (`& { … }`): paste it whol
 
 The workflow **Platform.Storyteller.Api.Functions** ([`.github/workflows/Platform.Storyteller.Api.Functions.yml`](../../../.github/workflows/Platform.Storyteller.Api.Functions.yml), [spec](specs/2026-12-06%20Deploy%20the%20Storyteller%20API%20from%20GitHub.md)) deploys the API. Every merge to `main` that changes the API or a project it builds on runs its unit tests, builds a Release package once per commit (the artifact `storyteller-api-functions-package-<commit>`, kept 30 days) and waits for your approval in `prod.42.Platform`. Then it deploys that package to `prod-2s-api-fa` as the deployment identity (`az functionapp deployment source config-zip`, One Deploy), checks it, and puts the build that ran before back when the deployment or the check fails ([Rolling back the API](#rolling-back-the-api)). It never runs `main.bicep` and never changes an app setting. The manual block at the end of this phase is the fallback for when GitHub can't.
 
-**The check** ([`Test-ApiDeployment.ps1`](../../../src/Platform/Deployment/scripts/Test-ApiDeployment.ps1)), in this order, for up to 5 minutes: `GET v1/auth/configuration` answers `200` with `"Provider":"AuthKit"`; `GET v1/health/build` reports the commit just deployed; and a read-only machine of `42dotnet.deploy-check` reads a configuration whose Standard secret resolves. A broken Key Vault identity, as in [424-244](https://linear.app/424fun/issue/424-244/load-test-the-production-api-with-azure-load-testing-during-the-credit), fails there.
+**The check** ([`Test-ApiDeployment.ps1`](../../../src/Platform/Deployment/scripts/Test-ApiDeployment.ps1)), in this order, for up to 5 minutes and one more for the last: `GET v1/auth/configuration` answers `200` with `"Provider":"AuthKit"`; `GET v1/health/build` reports the commit just deployed; and a read-only machine of `42dotnet.deploy-check` reads a configuration whose Standard secret resolves. A broken Key Vault identity, as in [424-244](https://linear.app/424fun/issue/424-244/load-test-the-production-api-with-azure-load-testing-during-the-credit), fails there.
 
 **In a new environment**, where no API, database or admin UI runs yet, the smoke configuration below can't exist before the first deployment: deploy the API the first time with the manual block at the end of this phase (checked with `curl.exe -s https://api.2s.42for.net/api/v1/auth/configuration` only), do 11.2 and 11.3, then set up the smoke check; from then on the workflow deploys. Production, which runs a build deployed by hand, only needs the smoke check before the workflow's first run.
 
@@ -450,6 +450,8 @@ From then on, every merge to `main` that changes the API waits for your approval
 ./src/Platform/Deployment/scripts/Test-ApiDeployment.ps1 -BaseUrl https://api.2s.42for.net/api -ExpectedCommit (git rev-parse HEAD) `
   -SmokeKey '@42dotnet.deploy-check.default.rst.api' -SmokeApiKey (Read-Host -AsSecureString 'AccessKey of the smoke machine')
 ```
+
+Add `-SmokeProperty` when the environment sets `STORYTELLER_SMOKE_PROPERTY`: the script doesn't read GitHub's variables.
 
 ### 11.2 The database (DbCreator, once)
 
@@ -580,7 +582,7 @@ git log --oneline origin/main -- src/Platform/Storyteller src/Libraries/Platform
 gh workflow run Platform.Storyteller.Api.Functions.yml --repo akobr/mono.me --ref main -f ref=<commit>
 ```
 
-Then approve the `deploy` job (**Actions → Platform.Storyteller.Api.Functions**). A commit whose package was built in the last 30 days is deployed as it is, without its tests and build; an older one is tested and built again from its source first. The input must be a commit of `main`: a branch, a tag or a commit of another branch stops the run before anything is built.
+Then approve the `deploy` job (**Actions → Platform.Storyteller.Api.Functions**). A commit whose package still has 2 days of its 30 left is deployed as it is, without its tests and build; another one is tested and built again from its source first. The input must be a commit of `main`: a branch, a tag or a commit of another branch stops the run before anything is built.
 
 A rollback changes the code only. Before you go back past a change, check what it needs:
 
