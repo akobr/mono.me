@@ -29,7 +29,7 @@
 
 .EXAMPLE
     ./scripts/Set-GitHubEnvironment.ps1 -DeploymentClientId <appId> -BaseAccountId user_01... `
-        -SmokeKey '@42dotnet.deploy-check.default.rst.api' -SmokeApiKey (Read-Host -AsSecureString 'API key of the smoke machine') `
+        -SmokeKey '@42dotnet.deploy-check.default.rst.storyteller-api' -SmokeApiKey (Read-Host -AsSecureString 'API key of the smoke machine') `
         -SentryOrganization 42fornet
 #>
 [CmdletBinding()]

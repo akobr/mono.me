@@ -391,23 +391,23 @@ The smoke configuration has a project of its own, `deploy-check`, in the platfor
    $view = 'default'
    sform story kv policy set --require-mtls false -p $project                    # secrets for API-key machines, in this project only
    sform story kv set deploy.check --protection standard -p $project -v $view    # asks for the value: any random text
-   sform story set rst.api -p $project -v $view
+   sform story set rst.storyteller-api -p $project -v $view
    '{ "secret": "@secret(deploy.check)" }' | Set-Content smoke.json
-   sform story config set rst.api -i smoke.json -p $project -v $view; Remove-Item smoke.json
-   sform story config rst.api -r -p $project -v $view                            # "secret" shows the value, not the expression
-   sform account machine create -p $project -k ApiKey -r --scope secrets-read -a rst.api   # prints the AccessKey once
+   sform story config set rst.storyteller-api -i smoke.json -p $project -v $view; Remove-Item smoke.json
+   sform story config rst.storyteller-api -r -p $project -v $view                            # "secret" shows the value, not the expression
+   sform account machine create -p $project -k ApiKey -r --scope secrets-read -a rst.storyteller-api   # prints the AccessKey once
    ```
 
-   `@secret(…)` declines a public pair, so a pair turned public fails the check too, and the check refuses a property that is not bound this way: a literal would prove nothing about the vault. The machine reads `rst.api` and what lies below it, and no key/value pair directly.
+   `@secret(…)` declines a public pair, so a pair turned public fails the check too, and the check refuses a property that is not bound this way: a literal would prove nothing about the vault. The machine reads `rst.storyteller-api` and what lies below it, and no key/value pair directly.
 3. The key of the configuration and the machine's `AccessKey` into the environment (with the two values of phase 10, signed in to `az` and `gh` as there):
 
    ```powershell
    ./src/Platform/Deployment/scripts/Set-GitHubEnvironment.ps1 -DeploymentClientId '<$deployment.ClientId>' -BaseAccountId '<user_01…>' `
-     -SmokeKey '@42dotnet.deploy-check.default.rst.api' -SmokeApiKey (Read-Host -AsSecureString 'AccessKey') `
+     -SmokeKey '@42dotnet.deploy-check.default.rst.storyteller-api' -SmokeApiKey (Read-Host -AsSecureString 'AccessKey') `
      -SentryOrganization '<the Sentry organization slug>'
    ```
 
-   Or by hand: `gh variable set STORYTELLER_SMOKE_KEY --repo akobr/mono.me --env prod.42.Platform --body '@42dotnet.deploy-check.default.rst.api'` and `gh secret set STORYTELLER_SMOKE_API_KEY --repo akobr/mono.me --env prod.42.Platform` (it asks for the value). `STORYTELLER_SMOKE_PROPERTY` (the property of the secret, `secret` when unset) and `SENTRY_ORGANIZATION` (a link to the build's Sentry release in the run's summary) are optional. Without the key or the secret, the `deploy` job stops before it deploys anything.
+   Or by hand: `gh variable set STORYTELLER_SMOKE_KEY --repo akobr/mono.me --env prod.42.Platform --body '@42dotnet.deploy-check.default.rst.storyteller-api'` and `gh secret set STORYTELLER_SMOKE_API_KEY --repo akobr/mono.me --env prod.42.Platform` (it asks for the value). `STORYTELLER_SMOKE_PROPERTY` (the property of the secret, `secret` when unset) and `SENTRY_ORGANIZATION` (a link to the build's Sentry release in the run's summary) are optional. Without the key or the secret, the `deploy` job stops before it deploys anything.
 
 #### The first run
 
@@ -448,7 +448,7 @@ From then on, every merge to `main` that changes the API waits for your approval
 
 ```powershell
 ./src/Platform/Deployment/scripts/Test-ApiDeployment.ps1 -BaseUrl https://api.2s.42for.net/api -ExpectedCommit (git rev-parse HEAD) `
-  -SmokeKey '@42dotnet.deploy-check.default.rst.api' -SmokeApiKey (Read-Host -AsSecureString 'AccessKey of the smoke machine')
+  -SmokeKey '@42dotnet.deploy-check.default.rst.storyteller-api' -SmokeApiKey (Read-Host -AsSecureString 'AccessKey of the smoke machine')
 ```
 
 Add `-SmokeProperty` when the environment sets `STORYTELLER_SMOKE_PROPERTY`: the script doesn't read GitHub's variables.
