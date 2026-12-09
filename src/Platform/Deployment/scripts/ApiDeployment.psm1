@@ -258,7 +258,7 @@ function Get-SmokeRequestPath {
 
     $parts = $key.Split('.', 4)
     if ($parts.Count -lt 4 -or ($parts | Where-Object { [string]::IsNullOrWhiteSpace($_) })) {
-        throw "The smoke key '$SmokeKey' is not a full key @{organization}.{project}.{view}.{annotation key}. Set STORYTELLER_SMOKE_KEY (or -SmokeKey) to e.g. @42dotnet.main.deploy-check.rst.api."
+        throw "The smoke key '$SmokeKey' is not a full key @{organization}.{project}.{view}.{annotation key}. Set STORYTELLER_SMOKE_KEY (or -SmokeKey) to e.g. @42dotnet.deploy-check.default.rst.api."
     }
 
     $segments = $parts | ForEach-Object { [uri]::EscapeDataString($_) }
