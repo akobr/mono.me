@@ -71,7 +71,7 @@
     Where to write the result as JSON.
 
 .EXAMPLE
-    $env:STORYTELLER_SMOKE_KEY = '@42dotnet.main.deploy-check.rst.api'
+    $env:STORYTELLER_SMOKE_KEY = '@42dotnet.deploy-check.default.rst.api'
     ./scripts/Test-ApiDeployment.ps1 -ExpectedCommit (git rev-parse HEAD) -SmokeApiKey (Read-Host -AsSecureString 'API key of the smoke machine')
 
 .EXAMPLE

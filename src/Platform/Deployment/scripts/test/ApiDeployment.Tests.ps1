@@ -22,8 +22,8 @@ BeforeAll {
     $script:ApiKeyText = 'sk_smoke_Q7x9Lm2Vn4Rt8Zp1'
     $script:SecretValue = 'smoke-secret-value-5c1e'
     $script:Release = '42.Platform.Storyteller.Api.Functions@0.10.63-alpha+63ed4d860c'
-    $script:SmokeKey = '@42dotnet.main.deploy-check.rst.api'
-    $script:SmokePath = '/api/v1/42dotnet/main/deploy-check/configuration/rst.api/resolved'
+    $script:SmokeKey = '@42dotnet.deploy-check.default.rst.api'
+    $script:SmokePath = '/api/v1/42dotnet/deploy-check/default/configuration/rst.api/resolved'
     $script:Repository = 'akobr/mono.me'
     $script:Token = 'ghs_fake_token_0123456789'
 
@@ -500,7 +500,7 @@ Describe 'Test-ApiDeployment' {
     }
 
     It 'fails with -SkipBuildCheck when the <Case>' -TestCases @(
-        @{ Case = 'smoke read fails'; Route = '/api/v1/42dotnet/main/deploy-check/configuration/rst.api/resolved'; Answer = @{ Status = 403; Json = @{ ErrorCode = 'AccessDenied' } }; Failed = 2; NotRun = $null }
+        @{ Case = 'smoke read fails'; Route = '/api/v1/42dotnet/deploy-check/default/configuration/rst.api/resolved'; Answer = @{ Status = 403; Json = @{ ErrorCode = 'AccessDenied' } }; Failed = 2; NotRun = $null }
         @{ Case = 'availability fails'; Route = '/api/v1/auth/configuration'; Answer = @{ Json = @{ Provider = 'EntraId' } }; Failed = 0; NotRun = 2 }
     ) {
         Add-HealthyApi
@@ -647,8 +647,8 @@ Describe 'Test-ApiDeployment' {
     }
 
     It 'takes the smoke key <SmokeKey>, the base URL <Suffix> and the property <Property>' -TestCases @(
-        @{ SmokeKey = '@42dotnet.main.deploy-check.rst.api'; Suffix = 'api'; Property = 'secret'; Path = '/api/v1/42dotnet/main/deploy-check/configuration/rst.api/resolved'; Content = @{ secret = 'v' } }
-        @{ SmokeKey = '42dotnet.main.deploy-check.rst.api'; Suffix = 'api/'; Property = ''; Path = '/api/v1/42dotnet/main/deploy-check/configuration/rst.api/resolved'; Content = @{ secret = 'v' } }
+        @{ SmokeKey = '@42dotnet.deploy-check.default.rst.api'; Suffix = 'api'; Property = 'secret'; Path = '/api/v1/42dotnet/deploy-check/default/configuration/rst.api/resolved'; Content = @{ secret = 'v' } }
+        @{ SmokeKey = '42dotnet.deploy-check.default.rst.api'; Suffix = 'api/'; Property = ''; Path = '/api/v1/42dotnet/deploy-check/default/configuration/rst.api/resolved'; Content = @{ secret = 'v' } }
         @{ SmokeKey = '@ops.check.main.unt.api.worker'; Suffix = 'api'; Property = 'deploy.secret'; Path = '/api/v1/ops/check/main/configuration/unt.api.worker/resolved'; Content = @{ deploy = @{ secret = 'v' } } }
         @{ SmokeKey = '@ops.a b.default.rst.api'; Suffix = 'api'; Property = 'secret'; Path = '/api/v1/ops/a%20b/default/configuration/rst.api/resolved'; Content = @{ secret = 'v' } }
     ) {
@@ -664,7 +664,7 @@ Describe 'Test-ApiDeployment' {
     It 'refuses a smoke key that is not a full key, before any request' {
         Add-HealthyApi
 
-        { Invoke-Check -Overrides @{ SmokeKey = '@42dotnet.main.deploy-check' } } | Should -Throw '*not a full key*'
+        { Invoke-Check -Overrides @{ SmokeKey = '@42dotnet.deploy-check.default' } } | Should -Throw '*not a full key*'
         @(Get-FakeRequest).Count | Should -Be 0
     }
 }
@@ -1289,8 +1289,8 @@ Describe 'Test-ApiDeployment.ps1' {
     }
 
     It 'refuses <Case> with -ValidateOnly, without a call' -TestCases @(
-        @{ Case = 'a smoke key that is not a full key'; Key = '42dotnet.main'; ApiKey = 'sk_smoke'; Expected = '*not a full key*' }
-        @{ Case = 'an API key with whitespace'; Key = '@42dotnet.main.deploy-check.rst.api'; ApiKey = 'sk smoke'; Expected = '*has whitespace*' }
+        @{ Case = 'a smoke key that is not a full key'; Key = '42dotnet.deploy-check'; ApiKey = 'sk_smoke'; Expected = '*not a full key*' }
+        @{ Case = 'an API key with whitespace'; Key = '@42dotnet.deploy-check.default.rst.api'; ApiKey = 'sk smoke'; Expected = '*has whitespace*' }
     ) {
         $env:STORYTELLER_SMOKE_API_KEY = $ApiKey
 

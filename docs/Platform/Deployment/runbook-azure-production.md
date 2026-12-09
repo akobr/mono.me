@@ -375,26 +375,21 @@ Each build-and-deploy below is **one script block** (`& { … }`): paste it whol
 
 The workflow **Platform.Storyteller.Api.Functions** ([`.github/workflows/Platform.Storyteller.Api.Functions.yml`](../../../.github/workflows/Platform.Storyteller.Api.Functions.yml), [spec](specs/2026-12-06%20Deploy%20the%20Storyteller%20API%20from%20GitHub.md)) deploys the API. Every merge to `main` that changes the API or a project it builds on runs its unit tests, builds a Release package once per commit (the artifact `storyteller-api-functions-package-<commit>`, kept 30 days) and waits for your approval in `prod.42.Platform`. Then it deploys that package to `prod-2s-api-fa` as the deployment identity (`az functionapp deployment source config-zip`, One Deploy), checks it, and puts the build that ran before back when the deployment or the check fails ([Rolling back the API](#rolling-back-the-api)). It never runs `main.bicep` and never changes an app setting. The manual block at the end of this phase is the fallback for when GitHub can't.
 
-**The check** ([`Test-ApiDeployment.ps1`](../../../src/Platform/Deployment/scripts/Test-ApiDeployment.ps1)), in this order, for up to 5 minutes: `GET v1/auth/configuration` answers `200` with `"Provider":"AuthKit"`; `GET v1/health/build` reports the commit just deployed; and a read-only machine of `42dotnet.main` reads a configuration whose Standard secret resolves. A broken Key Vault identity, as in [424-244](https://linear.app/424fun/issue/424-244/load-test-the-production-api-with-azure-load-testing-during-the-credit), fails there.
+**The check** ([`Test-ApiDeployment.ps1`](../../../src/Platform/Deployment/scripts/Test-ApiDeployment.ps1)), in this order, for up to 5 minutes: `GET v1/auth/configuration` answers `200` with `"Provider":"AuthKit"`; `GET v1/health/build` reports the commit just deployed; and a read-only machine of `42dotnet.deploy-check` reads a configuration whose Standard secret resolves. A broken Key Vault identity, as in [424-244](https://linear.app/424fun/issue/424-244/load-test-the-production-api-with-azure-load-testing-during-the-credit), fails there.
 
 **In a new environment**, where no API, database or admin UI runs yet, the smoke configuration below can't exist before the first deployment: deploy the API the first time with the manual block at the end of this phase (checked with `curl.exe -s https://api.2s.42for.net/api/v1/auth/configuration` only), do 11.2 and 11.3, then set up the smoke check; from then on the workflow deploys. Production, which runs a build deployed by hand, only needs the smoke check before the workflow's first run.
 
 #### Before the first run: the smoke check
 
-The smoke configuration lives with the platform's own data: the organization `42dotnet`, its project `main` (both from DbCreator, 11.2) and a view of its own, `deploy-check`, which the first write creates. The view keeps its data apart from `default`, but two things are not per view:
+The smoke configuration has a project of its own, `deploy-check`, in the platform's organization `42dotnet` (from DbCreator, 11.2). The check needs a key/value policy that delivers secrets to API-key machines (production has no mTLS), and that policy applies to every machine and view of its project: keep nothing else in `42dotnet.deploy-check`, and leave the policy of `42dotnet.main` as it is. As the Owner, with a sign-in of the last 10 minutes (the secret and the machine need a [recent sign-in](../../42for.net/cli/sform.md#sign-in); a refresh keeps the old time): sign out in the admin UI, run `sform account logout`, then `sform account`, approve the new code, and run the commands below within 10 minutes:
 
-- **The key/value policy is the project's.** Step 2 lets it deliver secrets to machines without a certificate (production has no mTLS), so **every** API-key or federated machine of `42dotnet.main` with `Secrets.Read` receives the secrets it can reach, in every view. Look at the project's machines first (**Settings → Machines**, or `sform account machine -p 42dotnet.main`), and give `Secrets.Read` there only to machines that should have them.
-- **A machine restricted to an annotation reaches it in every view.** The smoke machine is restricted to `rst.api`, so keep that key for this check: don't use `rst.api` in another view of the project.
-
-As the Owner, with a sign-in of the last 10 minutes (the secret and the machine need a [recent sign-in](../../42for.net/cli/sform.md#sign-in); a refresh keeps the old time): sign out in the admin UI, run `sform account logout`, then `sform account`, approve the new code, and run the commands below within 10 minutes:
-
-1. Check that nothing else uses `rst.api` in `42dotnet.main` (the set `core` doesn't).
+1. Create the project `deploy-check` in the organization `42dotnet` in the admin UI.
 2. The policy, the secret, the configuration and the machine:
 
    ```powershell
-   $project = '42dotnet.main'
-   $view = 'deploy-check'
-   sform story kv policy set --require-mtls false -p $project                    # secrets for API-key machines, in every view of the project
+   $project = '42dotnet.deploy-check'
+   $view = 'default'
+   sform story kv policy set --require-mtls false -p $project                    # secrets for API-key machines, in this project only
    sform story kv set deploy.check --protection standard -p $project -v $view    # asks for the value: any random text
    sform story set rst.api -p $project -v $view
    '{ "secret": "@secret(deploy.check)" }' | Set-Content smoke.json
@@ -408,11 +403,11 @@ As the Owner, with a sign-in of the last 10 minutes (the secret and the machine 
 
    ```powershell
    ./src/Platform/Deployment/scripts/Set-GitHubEnvironment.ps1 -DeploymentClientId '<$deployment.ClientId>' -BaseAccountId '<user_01…>' `
-     -SmokeKey '@42dotnet.main.deploy-check.rst.api' -SmokeApiKey (Read-Host -AsSecureString 'AccessKey') `
+     -SmokeKey '@42dotnet.deploy-check.default.rst.api' -SmokeApiKey (Read-Host -AsSecureString 'AccessKey') `
      -SentryOrganization '<the Sentry organization slug>'
    ```
 
-   Or by hand: `gh variable set STORYTELLER_SMOKE_KEY --repo akobr/mono.me --env prod.42.Platform --body '@42dotnet.main.deploy-check.rst.api'` and `gh secret set STORYTELLER_SMOKE_API_KEY --repo akobr/mono.me --env prod.42.Platform` (it asks for the value). `STORYTELLER_SMOKE_PROPERTY` (the property of the secret, `secret` when unset) and `SENTRY_ORGANIZATION` (a link to the build's Sentry release in the run's summary) are optional. Without the key or the secret, the `deploy` job stops before it deploys anything.
+   Or by hand: `gh variable set STORYTELLER_SMOKE_KEY --repo akobr/mono.me --env prod.42.Platform --body '@42dotnet.deploy-check.default.rst.api'` and `gh secret set STORYTELLER_SMOKE_API_KEY --repo akobr/mono.me --env prod.42.Platform` (it asks for the value). `STORYTELLER_SMOKE_PROPERTY` (the property of the secret, `secret` when unset) and `SENTRY_ORGANIZATION` (a link to the build's Sentry release in the run's summary) are optional. Without the key or the secret, the `deploy` job stops before it deploys anything.
 
 #### The first run
 
@@ -453,7 +448,7 @@ From then on, every merge to `main` that changes the API waits for your approval
 
 ```powershell
 ./src/Platform/Deployment/scripts/Test-ApiDeployment.ps1 -BaseUrl https://api.2s.42for.net/api -ExpectedCommit (git rev-parse HEAD) `
-  -SmokeKey '@42dotnet.main.deploy-check.rst.api' -SmokeApiKey (Read-Host -AsSecureString 'AccessKey of the smoke machine')
+  -SmokeKey '@42dotnet.deploy-check.default.rst.api' -SmokeApiKey (Read-Host -AsSecureString 'AccessKey of the smoke machine')
 ```
 
 ### 11.2 The database (DbCreator, once)
