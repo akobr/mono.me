@@ -33,6 +33,7 @@ public sealed partial class SignInTests
     [MockOnly("the hook that publishes new versions of the agreements of the mock")]
     public async Task Agreements_NewVersions_AskedOnceAndListed()
     {
+        await Step(1, "Open /orgs, call window.storytellerMock.setAgreements('0.2', '0.2') and reload");
         var organizations = new OrganizationsPage(App, Routes);
         await organizations.OpenAsync();
         var agreements = new AgreementsDialog(App);
@@ -56,19 +57,25 @@ public sealed partial class SignInTests
         await Expect(agreements.SignOutButton).ToBeVisibleAsync();
         await Expect(agreements.CloseButton).ToHaveCountAsync(0);
 
+        await Step(2, "Press Escape");
+
         // It can't be dismissed.
         await Page.Keyboard.PressAsync("Escape");
         await Expect(agreements.Root).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Accept and continue\"");
         await agreements.AcceptAsync();
         await App.WaitForReadyAsync();
         await Expect(App.UserMenu).ToHaveAccessibleNameAsync("User menu for Ada Lovelace");
+
+        await Step(4, "Reload");
 
         // Asked once: the next page load asks nothing.
         await Page.ReloadAsync();
         await App.WaitForReadyAsync();
         await Expect(agreements.Root).ToHaveCountAsync(0);
 
+        await Step(5, "Open /account");
         var account = new AccountPage(App, Routes);
         await account.OpenAsync();
         await Expect(account.SignedUpLine).ToHaveTextAsync(AccountPage.SignedUpAsBusinessText);
@@ -97,6 +104,8 @@ public sealed partial class SignInTests
         var project = PlatformData.ProjectKey();
         var created = new AppRoutes(organization, project, AppRoutes.DefaultView);
 
+        await Step(1, "Sign up as a private person as in ACC-SGN-16, then open /account");
+
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "new-user");
         var onboarding = new OnboardingPage(app, created);
@@ -111,6 +120,7 @@ public sealed partial class SignInTests
         await Expect(account.SwitchToBusinessButton).ToBeVisibleAsync();
         await Expect(account.ToPrivatePersonNote).ToHaveCountAsync(0);
 
+        await Step(2, "Click \"Switch to business\"");
         var dialog = await account.OpenSwitchToBusinessAsync();
         await Expect(dialog.Description).ToHaveTextAsync(SwitchToBusinessDialog.DescriptionText);
         await Expect(dialog.Documents).ToHaveCountAsync(BusinessDocuments.Length);
@@ -125,6 +135,7 @@ public sealed partial class SignInTests
         await Expect(dialog.CancelButton).ToBeVisibleAsync();
         await Expect(dialog.ConfirmButton).ToBeVisibleAsync();
 
+        await Step(3, "Click \"Sign up as a business\"");
         await dialog.ConfirmAsync();
         await Expect(app.Toast(SwitchToBusinessDialog.DoneText)).ToBeVisibleAsync();
         await Expect(account.SignedUpLine).ToHaveTextAsync(AccountPage.SignedUpAsBusinessText);
