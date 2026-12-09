@@ -8,6 +8,7 @@
 // biome-ignore lint: disable
 export {}
 declare global {
+  const agreementsRetryMs: typeof import('./stores/session').agreementsRetryMs
   const capabilityRoles: typeof import('./composables/useRole').capabilityRoles
   const catalogProgressText: typeof import('./stores/catalog').catalogProgressText
   const checkTimeout: typeof import('./stores/app-update').checkTimeout

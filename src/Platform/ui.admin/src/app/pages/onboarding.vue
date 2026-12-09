@@ -88,7 +88,12 @@ const joinPending = computed(() => join.value && hasExhibition.value === true &&
 // The agreements of the last step and their links (424-279). The guard loaded them with the account; this only loads
 // them when it did not. Both ways to end wait until they are known: loaded, or none for the deployment.
 void session.loadAgreements()
-const agreementsPending = computed(() => session.agreementsStatus !== 'ready' && session.agreementsStatus !== 'none')
+// A reload that failed (after versions that changed) keeps the old agreements: the ends wait for a Retry too.
+const agreementsPending = computed(
+  () =>
+    (session.agreementsStatus !== 'ready' && session.agreementsStatus !== 'none') ||
+    session.agreementsError !== undefined,
+)
 const retryingAgreements = ref(false)
 async function retryAgreements() {
   retryingAgreements.value = true
@@ -294,7 +299,7 @@ watch(
               >.
             </p>
             <UAlert
-              v-else-if="session.agreementsStatus === 'error'"
+              v-if="session.agreementsError !== undefined"
               role="alert"
               color="warning"
               variant="subtle"

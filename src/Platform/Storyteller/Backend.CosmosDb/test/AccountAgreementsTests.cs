@@ -354,6 +354,33 @@ public class AccountAgreementsTests(Startup startup)
         (await Access.GetAccountAsync(id)).Should().BeEquivalentTo(account);
     }
 
+    // The same acceptance lands concurrently before the last replace (a second tab): the account has it, so the call
+    // answers with the account, not with Conflict.
+    [Fact]
+    public async Task AcceptAgreements_SameAcceptanceLandsBeforeTheLastReplace_ReturnsTheAccount()
+    {
+        var pointKey = await CreateProjectAsync();
+        var id = await CreateOldAccountAsync();
+        var interceptor = new ReplaceInterceptor(id, async replace =>
+        {
+            if (replace == 1)
+            {
+                await Access.GrantPermissionAsync(Permission(id, pointKey, AccountRole.Reader), Owner);
+            }
+            else
+            {
+                await Agreements.AcceptAgreementsAsync(id, Acceptance("0.1", "0.1", AgreementAcceptancePaths.SignIn), AccessCaller.Account(id));
+            }
+        });
+        using var client = interceptor.CreateClient(CosmosOptions);
+
+        var account = await AgreementsOn(client).AcceptAgreementsAsync(id, Acceptance("0.1", "0.1", AgreementAcceptancePaths.SignIn), AccessCaller.Account(id));
+
+        interceptor.Replaces.Should().Be(2);
+        account.Agreements.Should().Equal(Accepted("0.1", "0.1", Start, AgreementAcceptancePaths.SignIn));
+        (await Access.GetAccountAsync(id)).Should().BeEquivalentTo(account);
+    }
+
     [Fact]
     public async Task AcceptAgreements_MembershipChangedBeforeEveryReplace_ThrowsConflict()
     {

@@ -153,24 +153,34 @@ Notes:
 
 ## Agreements
 
-`getAgreements()` reads the current agreements of the deployment (`GET v1/access/agreements`): `CustomerLicense` and `DataProcessing`, each with its `Version`, `Url` and, when set, `EffectiveFrom` (`yyyy-MM-dd`). A deployment that asks for none answers `404` (`isNotFound`). The client shows them and sends their versions: `createAccount` takes `CustomerLicenseVersion` and `DataProcessingVersion`, `joinExhibition(agreementVersions?)` takes them as its optional body (they count only when the join creates the account), and `acceptAgreements(agreementVersions)` records the acceptance of an account that exists (`POST v1/access/account/agreements`; not through an actor). `Account.Agreements` lists what the account accepted, oldest first: both versions, `AcceptedAt` and `Path` (`Organization`, `Exhibition` or `SignIn`).
+`getAgreements()` reads the current agreements of the deployment (`GET v1/access/agreements`): `CustomerLicense` and `DataProcessing`, each with its `Version`, `Url` and, when set, `EffectiveFrom` (`yyyy-MM-dd`). A deployment that asks for none answers `404` (`isNotFound`). The client shows them and sends their versions: `createAccount` takes `CustomerLicenseVersion` and `DataProcessingVersion`, `joinExhibition(agreementVersions?, options?)` takes them as its optional body (they count only when the join creates the account; the body comes first, so request options such as a `signal` go second: `joinExhibition(undefined, { signal })`), and `acceptAgreements(agreementVersions)` records the acceptance of an account that exists (`POST v1/access/account/agreements`; not through an actor). `Account.Agreements` lists what the account accepted, oldest first: both versions, `AcceptedAt` and `Path` (`Organization`, `Exhibition` or `SignIn`).
 
 Versions that are not the current ones, or missing, answer `409` with `errorCode` `AgreementVersionsOutdated`, and nothing is written. `isAgreementVersionsOutdated(error)` is true for it (also `agreementVersionsOutdatedCode`): read the agreements again, show them, and send the new versions. Its message names the current ones. A `409` with `Conflict` on the same routes is a concurrent change, worth trying again; this one is not. The rules are in `docs/Platform/Storyteller/access.md#agreements`.
 
+Send the versions only after the person read the documents and chose to accept them: the API records the acceptance of what the client says it showed.
+
 ```ts
-import { acceptAgreements, getAgreements, isAgreementVersionsOutdated } from '@42for.net/2splatform.sdk'
+import { acceptAgreements, getAgreements, isAgreementVersionsOutdated, type CurrentAgreements } from '@42for.net/2splatform.sdk'
 
-const current = await getAgreements()
+// showAgreements: your UI shows both documents (their Url and Version) and resolves to true when the person accepts.
+async function accept(showAgreements: (current: CurrentAgreements) => Promise<boolean>) {
+  let current = await getAgreements()
 
-try {
-  const account = await acceptAgreements({
-    CustomerLicenseVersion: current.CustomerLicense.Version,
-    DataProcessingVersion: current.DataProcessing.Version,
-  })
-} catch (error) {
-  if (isAgreementVersionsOutdated(error)) {
-    // the agreements changed since they were read: read and show them again
+  while (await showAgreements(current)) {
+    try {
+      return await acceptAgreements({
+        CustomerLicenseVersion: current.CustomerLicense.Version,
+        DataProcessingVersion: current.DataProcessing.Version,
+      })
+    } catch (error) {
+      if (!isAgreementVersionsOutdated(error)) {
+        throw error
+      }
+      current = await getAgreements() // they changed while shown: show the new ones and ask again
+    }
   }
+
+  return undefined // the person did not accept
 }
 ```
 

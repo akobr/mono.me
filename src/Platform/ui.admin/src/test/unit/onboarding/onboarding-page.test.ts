@@ -1311,6 +1311,33 @@ describe('the agreements of the wizard', () => {
     ])
   })
 
+  it('shows a failed reload of agreements that changed, holds both ends, and goes on after a Retry', async () => {
+    const view = await mountWizard('/onboarding?step=organization&join=1')
+    await fill('globex', 'portal')
+    publish('0.2')
+    server.use(
+      http.get(agreementsUrl, () => HttpResponse.json({ Message: 'The database is down.' }, { status: 500 }), {
+        once: true,
+      }),
+    )
+
+    await submit()
+
+    // Not "the agreements changed": the page could not load the new ones, so it says why and offers Retry.
+    await eventually(() => expect(alerts()).toEqual(['The agreements did not load. The database is down. Retry']))
+    expect(button('Create and continue')?.disabled).toBe(true)
+    expect(button('Continue with the exhibition only')?.disabled).toBe(true)
+    expect(fields().map((field) => field.value)).toEqual(['globex', 'portal', ''])
+
+    await click(button('Retry'))
+
+    await eventually(() => expect(links()).toEqual(['https://example.com/cla/0.2', 'https://example.com/dpa/0.2']))
+    expect(alerts()).toEqual([])
+    expect(button('Create and continue')?.disabled).toBe(false)
+    await submit()
+    await eventually(() => expect(view.route().fullPath).toBe(ownPath))
+  })
+
   it('shows agreements that changed before the join of the exhibition only, without reading the account', async () => {
     const view = await mountWizard('/onboarding?step=organization&join=1')
     publish('0.2')

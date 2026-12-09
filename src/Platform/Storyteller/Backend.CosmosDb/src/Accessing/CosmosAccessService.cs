@@ -168,6 +168,19 @@ public class CosmosAccessService : IAccessService
 
             if (attempt >= maxAttempts)
             {
+                // The change that won may be the same acceptance (a second tab, a double click): then it is recorded,
+                // and the caller gets the account as for any acceptance that was already there.
+                var (latest, _) = await repository.Container.TryReadItemWithETagAsync(
+                    accountId,
+                    partitionKey,
+                    stream => stream.DeserializeSystemTextJson<AccountEntity>(_serializerOptions));
+                var recorded = latest?.ToAccount();
+
+                if (recorded is not null && recorded.Agreements.Any(entry => IsSameVersions(entry, acceptance)))
+                {
+                    return recorded;
+                }
+
                 throw new ConflictException($"The account '{accountId}' was changed concurrently, try again.", ErrorCodes.Conflict);
             }
         }
