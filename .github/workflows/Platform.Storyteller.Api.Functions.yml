@@ -118,7 +118,8 @@ jobs:
           echo "The commit \`$commit\`." >> "$GITHUB_STEP_SUMMARY"
 
       # A commit is built once: a redeployment or a rollback reuses its package (and skips the tests that gated it). A
-      # package that expires within 2 days is built again, so it can't expire while the deployment waits for approval.
+      # package that expires within 2 days is built again, so it doesn't expire during a usual wait for the approval; after
+      # a longer one the download in deploy fails, before anything is deployed, and says what to do.
       - name: Look for the commit's package
         id: package
         shell: pwsh
@@ -312,6 +313,13 @@ jobs:
           sparse-checkout: src/Platform/Deployment/scripts
           persist-credentials: false
 
+      # A malformed key would fail the check after the deployment, and the check of the rollback too. Nothing is called.
+      - name: Validate the smoke settings
+        shell: pwsh
+        env:
+          STORYTELLER_SMOKE_API_KEY: ${{ secrets.STORYTELLER_SMOKE_API_KEY }}
+        run: ./src/Platform/Deployment/scripts/Test-ApiDeployment.ps1 -ValidateOnly -SmokeKey $env:SMOKE_KEY
+
       # What serves now is what a failed check puts back: the commit the running build reports. Empty when it predates
       # GET v1/health/build or doesn't answer; then no rollback is possible.
       - name: Record the running build
@@ -329,12 +337,35 @@ jobs:
               Write-Host '::warning::The running build reports no commit (GET v1/health/build); a failed check could not be rolled back.'
           }
 
+      # The concurrency group orders deployments by their arrival, not by commit: a run with slower tests, or one that is
+      # run again, could put an older commit over a newer one. Read here, after the approval and inside the group, so no
+      # other run deploys in between. Only an explicit ref goes back.
+      - name: Refuse an older commit than the running one
+        if: inputs.ref == '' && steps.previous.outputs.commit != ''
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ steps.previous.outputs.commit }}
+        run: |
+          Import-Module ./src/Platform/Deployment/scripts/ApiDeployment.psm1 -Force
+          if (Test-ApiCommitSuperseded -Commit $env:COMMIT -RunningCommit $env:PREVIOUS -Repository $env:GITHUB_REPOSITORY `
+                  -Token $env:GITHUB_TOKEN -ApiUrl $env:GITHUB_API_URL) {
+              Write-Host "::error::Production already runs $env:PREVIOUS, which is newer than $env:COMMIT; nothing was deployed. To go back on purpose, run the workflow by hand with ref=$env:COMMIT."
+              exit 1
+          }
+
       - uses: actions/download-artifact@v4
+        id: download
         with:
           name: storyteller-api-functions-package-${{ env.COMMIT }}
           run-id: ${{ env.PACKAGE_RUN_ID }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/package
+
+      - name: Explain a missing package
+        if: failure() && steps.download.outcome == 'failure'
+        run: |
+          echo "::error::The package of $COMMIT could not be downloaded; nothing was deployed. If it expired during the wait for the approval (30 days after its build), start a new run by hand: without ref for the head of main, or with ref=$COMMIT to test and build this commit again."
 
       - name: Check the package
         id: package
@@ -381,7 +412,7 @@ jobs:
           echo "Deployed \`api-$COMMIT.zip\` to \`$APP_NAME\` at $(date -u +%Y-%m-%dT%H:%M:%SZ)." >> "$GITHUB_STEP_SUMMARY"
 
       # The API answers with the provider, GET v1/health/build reports the commit, and the smoke machine reads a configuration
-      # with a Standard secret (a broken Key Vault identity fails here). The API key reaches this step only.
+      # with a Standard secret (a broken Key Vault identity fails here). The API key reaches the validation and the checks only.
       - name: Check
         id: check
         shell: pwsh

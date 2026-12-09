@@ -89,6 +89,13 @@ BeforeAll {
 
                     $bytes = [System.Text.Encoding]::UTF8.GetBytes([string] $Answer.Body)
                     $response.ContentLength64 = $bytes.Length
+                    if ($Answer.StallBody) {
+                        # the headers and one byte, then nothing until the client gives up
+                        $response.OutputStream.Write($bytes, 0, 1)
+                        $response.OutputStream.Flush()
+                        return
+                    }
+
                     if ($bytes.Length -gt 0) {
                         $response.OutputStream.Write($bytes, 0, $bytes.Length)
                     }
@@ -128,7 +135,7 @@ BeforeAll {
 
                     $route = $State.Routes["$($request.HttpMethod) $path"]
                     if ($null -eq $route) {
-                        $answer = @{ Status = 404; Body = ''; ContentType = $null; Headers = @{}; DelayMs = 0 }
+                        $answer = @{ Status = 404; Body = ''; ContentType = $null; Headers = @{}; DelayMs = 0; StallBody = $false }
                     }
                     else {
                         $answer = $route.Answers[[Math]::Min($route.Next, $route.Answers.Count - 1)]
@@ -173,7 +180,7 @@ BeforeAll {
     }
 
     # A route answers with its answers in order, the last one again and again. An answer: Status (200), Json (an object
-    # sent as JSON) or Body (text), Headers, DelayMs.
+    # sent as JSON) or Body (text), Headers, DelayMs, StallBody (the headers and one byte of the body only).
     function Add-FakeRoute([string] $Path, [object[]] $Answers, [string] $Method = 'GET') {
         $prepared = foreach ($answer in $Answers) {
             $body = ''
@@ -193,6 +200,7 @@ BeforeAll {
                 ContentType = $contentType
                 Headers     = if ($answer.Contains('Headers')) { $answer.Headers } else { @{} }
                 DelayMs     = if ($answer.Contains('DelayMs')) { [int] $answer.DelayMs } else { 0 }
+                StallBody   = $answer.Contains('StallBody')
             }
         }
 
@@ -208,12 +216,14 @@ BeforeAll {
         param(
             [string] $Commit = $script:Commit,
             [string] $SmokePath = $script:SmokePath,
-            [hashtable] $Content = @{ secret = $script:SecretValue }
+            [hashtable] $Content = @{ secret = $script:SecretValue },
+            [hashtable] $Bound = @{ secret = '@secret(deploy.check)' }
         )
 
         Add-FakeRoute '/api/v1/auth/configuration' @(@{ Json = @{ Provider = 'AuthKit'; ClientId = 'client_01' } })
         Add-FakeRoute '/api/v1/health/build' @(@{ Json = @{ Commit = $Commit; BuiltAt = '2026-12-06T10:00:00+00:00'; Release = $script:Release } })
         Add-FakeRoute $SmokePath @(@{ Json = @{ AnnotationKey = 'rst.api'; Version = 3; Content = $Content } })
+        Add-FakeRoute ($SmokePath -replace '/resolved$', '') @(@{ Json = @{ AnnotationKey = 'rst.api'; Version = 3; Content = $Bound } })
     }
 
     function Invoke-Check {
@@ -534,6 +544,50 @@ Describe 'Test-ApiDeployment' {
         $clock.Elapsed.TotalSeconds | Should -BeLessThan 6
     }
 
+    It 'fails on a body that stalls after its headers' {
+        Add-HealthyApi
+        Add-FakeRoute '/api/v1/auth/configuration' @(@{ Json = @{ Provider = 'AuthKit' }; StallBody = $true })
+
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        $result = Invoke-Check -Overrides @{ TimeoutSeconds = 2; RequestTimeoutSeconds = 1 }
+        $clock.Stop()
+
+        $result.Checks[0].Passed | Should -BeFalse
+        $result.Checks[0].Detail | Should -BeLike '*no answer*'
+        $clock.Elapsed.TotalSeconds | Should -BeLessThan 6
+    }
+
+    It 'fails the smoke read of a value that is not bound to a secret: <Case>' -TestCases @(
+        @{ Case = 'a literal'; Value = 'smoke-secret-value-5c1e' }
+        @{ Case = 'the default source, which takes public pairs'; Value = '@deploy.check' }
+        @{ Case = 'a public pair'; Value = '@public(deploy.check)' }
+        @{ Case = 'an interpolation'; Value = '@[x @secret(deploy.check)]' }
+    ) {
+        Add-HealthyApi -Bound @{ secret = $Value }
+
+        $result = Invoke-Check
+
+        $result.Passed | Should -BeFalse
+        $result.Checks[2].Detail | Should -BeLike "*'secret' of the smoke configuration is not bound to a secret*"
+        $result | ConvertTo-Json -Depth 10 | Should -Not -Match ([regex]::Escape($script:SecretValue))
+    }
+
+    It 'retries the read of the binding: 503, then 200' {
+        Add-HealthyApi
+        $path = $script:SmokePath -replace '/resolved$', ''
+        Add-FakeRoute $path @(@{ Status = 503 }, @{ Json = @{ Content = @{ secret = '@secret(deploy.check)' } } })
+
+        (Invoke-Check).Passed | Should -BeTrue
+        @(Get-FakeRequest $path).Count | Should -Be 2
+    }
+
+    It 'fails when the binding can not be read' {
+        Add-HealthyApi
+        Add-FakeRoute ($script:SmokePath -replace '/resolved$', '') @(@{ Status = 403; Json = @{ ErrorCode = 'AccessDenied' } })
+
+        (Invoke-Check).Checks[2].Detail | Should -BeLike '*with its bindings answered 403 Forbidden (ErrorCode AccessDenied)*'
+    }
+
     It 'fails at once when the provider is another' {
         Add-HealthyApi
         Add-FakeRoute '/api/v1/auth/configuration' @(@{ Json = @{ Provider = 'EntraId' } })
@@ -598,7 +652,8 @@ Describe 'Test-ApiDeployment' {
         @{ SmokeKey = '@ops.check.main.unt.api.worker'; Suffix = 'api'; Property = 'deploy.secret'; Path = '/api/v1/ops/check/main/configuration/unt.api.worker/resolved'; Content = @{ deploy = @{ secret = 'v' } } }
         @{ SmokeKey = '@ops.a b.default.rst.api'; Suffix = 'api'; Property = 'secret'; Path = '/api/v1/ops/a%20b/default/configuration/rst.api/resolved'; Content = @{ secret = 'v' } }
     ) {
-        Add-HealthyApi -SmokePath $Path -Content $Content
+        $bound = if ($Property -eq 'deploy.secret') { @{ deploy = @{ secret = '@(deploy.check, secret)' } } } else { @{ secret = '@secret(deploy.check)' } }
+        Add-HealthyApi -SmokePath $Path -Content $Content -Bound $bound
 
         $result = Invoke-Check -Overrides @{ BaseUrl = "$($script:Fake.Url)$Suffix"; SmokeKey = $SmokeKey; SmokeProperty = $Property }
 
@@ -859,6 +914,57 @@ Describe 'Find-ApiPackage' {
 
         { Find-ApiPackage -Repository $script:Repository -Commit $script:Commit -Token $script:Token -ApiUrl $script:Fake.Url } |
             Should -Throw '*GitHub answered 403 Forbidden*compare*contents: read*'
+    }
+}
+
+Describe 'Test-ApiCommitSuperseded' {
+    BeforeEach {
+        Clear-FakeApi
+    }
+
+    It 'is <Expected> when the running commit is <Case>' -TestCases @(
+        @{ Case = 'newer'; Status = 'ahead'; HttpStatus = 200; Expected = $true }
+        @{ Case = 'older'; Status = 'behind'; HttpStatus = 200; Expected = $false }
+        @{ Case = 'the same'; Status = 'identical'; HttpStatus = 200; Expected = $false }
+        @{ Case = 'on another line'; Status = 'diverged'; HttpStatus = 200; Expected = $false }
+        @{ Case = 'unknown to GitHub'; Status = ''; HttpStatus = 404; Expected = $false }
+    ) {
+        Add-FakeRoute "/repos/$($script:Repository)/compare/$($script:Commit)...$($script:Other)" @(@{ Status = $HttpStatus; Json = @{ status = $Status } })
+
+        Test-ApiCommitSuperseded -Commit $script:Commit -RunningCommit $script:Other -Repository $script:Repository `
+            -Token $script:Token -ApiUrl $script:Fake.Url | Should -Be $Expected
+        @(Get-FakeRequest).Count | Should -Be 1
+    }
+
+    It 'throws when GitHub fails' {
+        Add-FakeRoute "/repos/$($script:Repository)/compare/$($script:Commit)...$($script:Other)" @(@{ Status = 500 })
+
+        { Test-ApiCommitSuperseded -Commit $script:Commit -RunningCommit $script:Other -Repository $script:Repository `
+                -Token $script:Token -ApiUrl $script:Fake.Url } | Should -Throw '*GitHub answered 500*'
+    }
+}
+
+# az and gh are fakes that throw: the script must stop at its own checks, or at the first call of az.
+Describe 'Set-GitHubEnvironment.ps1' {
+    BeforeAll {
+        function az { throw 'az was called' }
+        function gh { throw 'gh was called' }
+        $script:EnvironmentPath = Join-Path $PSScriptRoot '..' 'Set-GitHubEnvironment.ps1'
+    }
+
+    It 'refuses an API key with whitespace before it calls az or gh' {
+        $key = ConvertTo-TestSecureString 'sk_smoke Q7x9'
+
+        { & $script:EnvironmentPath -DeploymentClientId 'id' -BaseAccountId 'user_01' -SmokeApiKey $key } |
+            Should -Throw '*has whitespace*'
+    }
+
+    It 'goes on with no API key, an empty one and a well-formed one' {
+        { & $script:EnvironmentPath -DeploymentClientId 'id' -BaseAccountId 'user_01' } | Should -Throw 'az was called'
+        foreach ($key in [securestring]::new(), $script:ApiKey) {
+            { & $script:EnvironmentPath -DeploymentClientId 'id' -BaseAccountId 'user_01' -SmokeApiKey $key } |
+                Should -Throw 'az was called'
+        }
     }
 }
 
@@ -1156,19 +1262,39 @@ Describe 'Test-ApiDeployment.ps1' {
         Add-HealthyApi
 
         $thrown = $null
+        $printed = [System.Collections.Generic.List[string]]::new()
         try {
             & $script:WrapperPath -BaseUrl "$($script:Fake.Url)api" -ExpectedCommit $script:Commit `
-                -SmokeKey "ops.$($script:ApiKeyText)" -ResultPath $script:ResultFile 6>$null
+                -SmokeKey "ops.$($script:ApiKeyText)" -ResultPath $script:ResultFile 6>&1 | ForEach-Object { $printed.Add("$_") }
         }
         catch {
             $thrown = $_
         }
 
+        $output = $printed -join "`n"
+        $output | Should -Match ([regex]::Escape('smoke key ops.***,'))
+        $output | Should -Not -Match ([regex]::Escape($script:ApiKeyText))
         $thrown.Exception.Message | Should -BeLike "*'ops.``*``*``*' is not a full key*"
         $thrown.Exception.Message | Should -Not -Match ([regex]::Escape($script:ApiKeyText))
         $text = Get-Content -Path $script:ResultFile -Raw
         $text | Should -Not -Match ([regex]::Escape($script:ApiKeyText))
         ($text | ConvertFrom-Json).Checks[0].Detail | Should -BeLike "The check could not run: The smoke key 'ops.``*``*``*' is not a full key*"
+        @(Get-FakeRequest).Count | Should -Be 0
+    }
+
+    It 'calls nothing with -ValidateOnly and well-formed settings' {
+        & $script:WrapperPath -BaseUrl "$($script:Fake.Url)api" -ValidateOnly 6>$null
+
+        @(Get-FakeRequest).Count | Should -Be 0
+    }
+
+    It 'refuses <Case> with -ValidateOnly, without a call' -TestCases @(
+        @{ Case = 'a smoke key that is not a full key'; Key = 'ops.deploy-check'; ApiKey = 'sk_smoke'; Expected = '*not a full key*' }
+        @{ Case = 'an API key with whitespace'; Key = '@ops.deploy-check.default.rst.api'; ApiKey = 'sk smoke'; Expected = '*has whitespace*' }
+    ) {
+        $env:STORYTELLER_SMOKE_API_KEY = $ApiKey
+
+        { & $script:WrapperPath -BaseUrl "$($script:Fake.Url)api" -SmokeKey $Key -ValidateOnly 6>$null } | Should -Throw $Expected
         @(Get-FakeRequest).Count | Should -Be 0
     }
 
