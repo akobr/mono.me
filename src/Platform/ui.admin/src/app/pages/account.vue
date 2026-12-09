@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
 import { useColorMode } from '@vueuse/core'
-import { acceptAgreements, isAgreementVersionsOutdated } from '@42for.net/2splatform.sdk'
+import { acceptAgreements, isAgreementVersionsOutdated, isNotFound } from '@42for.net/2splatform.sdk'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useSessionStore } from '@/stores/session'
 import {
@@ -85,6 +85,15 @@ async function switchToBusiness() {
         switchChanged.value = true
       } else {
         switchFailure.value = session.agreementsError
+      }
+    } else if (isNotFound(error)) {
+      // The deployment may ask for no agreements any more: then there is nothing to switch to, and the confirmation
+      // closes as after a reload that finds none. Otherwise the 404 stays in the confirmation.
+      await session.loadAgreements(true)
+      if (session.agreementsStatus === 'none') {
+        switchOpen.value = false
+      } else {
+        switchFailure.value = error
       }
     } else {
       switchFailure.value = error

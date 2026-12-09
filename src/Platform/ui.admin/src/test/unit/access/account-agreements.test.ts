@@ -354,6 +354,42 @@ describe('Switch to business', () => {
     expect(cardButton('Switch to business')).toBeUndefined()
   })
 
+  it('closes after a 404 of the switch when the deployment asks for no agreements any more', async () => {
+    await mountAccount([consumerAcceptance('0.1', 'Organization', at)])
+    server.use(
+      http.get(agreementsUrl, () => new HttpResponse(null, { status: 404 })),
+      http.post(acceptUrl, () =>
+        HttpResponse.json(
+          { Message: 'The deployment asks for no agreements.', ErrorCode: 'NotFound' },
+          { status: 404 },
+        ),
+      ),
+    )
+
+    await click(cardButton('Switch to business'))
+    await eventually(() => expect(dialog()).toBeTruthy())
+    await click(dialogButton('Sign up as a business'))
+
+    await eventually(() => expect(dialog()).toBeNull())
+    expect(cardButton('Switch to business')).toBeUndefined()
+  })
+
+  it('keeps a 404 of the switch in the confirmation while the deployment still asks for agreements', async () => {
+    await mountAccount([consumerAcceptance('0.1', 'Organization', at)])
+    server.use(
+      http.post(acceptUrl, () =>
+        HttpResponse.json({ Message: "The account 'user_1' doesn't exist.", ErrorCode: 'NotFound' }, { status: 404 }),
+      ),
+    )
+
+    await click(cardButton('Switch to business'))
+    await eventually(() => expect(dialog()).toBeTruthy())
+    await click(dialogButton('Sign up as a business'))
+
+    await eventually(() => expect(dialogAlerts().join(' ')).toContain("The account 'user_1' doesn't exist."))
+    expect(dialog()).toBeTruthy()
+  })
+
   it('shows agreements that changed while it was open, and signs up with the new versions', async () => {
     const record = [consumerAcceptance('0.1', 'Organization', at)]
     await mountAccount(record)
