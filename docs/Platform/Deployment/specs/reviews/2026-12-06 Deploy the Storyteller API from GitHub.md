@@ -129,6 +129,18 @@ A second review, of the commit `16ca61ed2`, with three important points and some
 
 Pester: 115 passed, twice. API unit tests: 4337 passed and 1 skipped in Release, 4338 passed in Debug. The commands of the new step read the status of the last deployment of `prod-2s-api-fa` (as the owner, read-only); the deployment identity runs them for the first time when a deployment fails.
 
+### 14. CodeRabbit's second review (9 December)
+
+Eighteen comments on the push of sections 12 and 13. Done: the smoke key is checked as the API parses it (a key without its view passed before) and the API key as an AccessKey, both by one function in the setup, before the deployment and in the check; the setup's error doesn't repeat the key; the base URL must be https; the summary says when nothing was deployed; a deployment status outside the known numbers can't throw; the tests don't read `STORYTELLER_SMOKE_PROPERTY` of the shell; five places in the docs. Declined:
+
+- **No rollback unless the failed deployment has ended**: then a build that failed stays for certain. Tried, the rollback is refused at worst, and its check says what serves.
+- **No automatic deployment while the running commit can't be read**: a merge that repairs a production that doesn't answer must get through; the reviewer sees the warning.
+- **The exact package of the running build for a rollback**: a commit's second package is the same tested source, built again only when the first is about to expire.
+- **No attempt after the shared deadline**: on purpose, every check makes at least one attempt, at most 30 s.
+- **A result file for an `-ExpectedCommit` that is not a commit**: the parameter's own error says it, and the workflow only passes a resolved commit.
+
+Pester: 122 passed, twice.
+
 ### Verification
 
 - `dotnet test --project src/Platform/Storyteller/Api.Functions/test/Api.Functions.UnitTests.csproj -c Release`: 4337 tests, 4336 passed, 1 skipped (Debug only); `-c Debug`: 4337 passed. After the surrogate fix, the `Health` namespace: 52 passed.

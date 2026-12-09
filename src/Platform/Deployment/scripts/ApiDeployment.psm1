@@ -257,8 +257,11 @@ function Get-SmokeRequestPath {
     }
 
     $parts = $key.Split('.', 4)
-    if ($parts.Count -lt 4 -or ($parts | Where-Object { [string]::IsNullOrWhiteSpace($_) })) {
-        throw "The smoke key '$SmokeKey' is not a full key @{organization}.{project}.{view}.{annotation key}. Set STORYTELLER_SMOKE_KEY (or -SmokeKey) to e.g. @42dotnet.deploy-check.default.rst.api."
+    # The annotation key by its type code and number of names (AnnotationKey.IsValid of the API): a key without its view
+    # would have four parts too. The message doesn't repeat the value, which may be the API key by mistake.
+    if ($parts.Count -lt 4 -or ($parts | Where-Object { [string]::IsNullOrWhiteSpace($_) }) -or
+        $parts[3] -notmatch '^((rst|sbt)(\.[^.]+){1}|(unt|usg|cnt)(\.[^.]+){2}|exe(\.[^.]+){3}|uxe(\.[^.]+){4})$') {
+        throw 'The smoke key is not a full key @{organization}.{project}.{view}.{annotation key}. Set STORYTELLER_SMOKE_KEY (or -SmokeKey) to e.g. @42dotnet.deploy-check.default.rst.api.'
     }
 
     $segments = $parts | ForEach-Object { [uri]::EscapeDataString($_) }
@@ -780,7 +783,7 @@ function Assert-ApiSmokeSetting {
         Throws when the smoke key or the API key of the smoke machine can't make a check; calls nothing.
 
     .DESCRIPTION
-        Checks what is given: -SmokeKey must be a full key, -SmokeApiKey not empty and without whitespace. Whether they
+        Checks what is given: -SmokeKey must be a full key, -SmokeApiKey have the form of an AccessKey. Whether they
         work is what Test-ApiDeployment finds out.
 
     .PARAMETER SmokeKey
@@ -801,10 +804,11 @@ function Assert-ApiSmokeSetting {
 
     if ($PSBoundParameters.ContainsKey('SmokeApiKey')) {
         $plain = [System.Net.NetworkCredential]::new('', $SmokeApiKey).Password
-        $unusable = [string]::IsNullOrEmpty($plain) -or $plain -match '\s'
+        # the form of StructuredApiKey of the API, which a machine's id or a key with whitespace doesn't have
+        $usable = $plain -cmatch '^2s\.[A-Za-z0-9_-]+=*\.\S+$'
         $plain = $null
-        if ($unusable) {
-            throw 'The API key of the smoke machine is empty or has whitespace in it. Set STORYTELLER_SMOKE_API_KEY (or -SmokeApiKey) to the key of the smoke machine alone.'
+        if (-not $usable) {
+            throw 'The API key of the smoke machine is not an AccessKey (2s.<machine>.<secret>, without whitespace). Set STORYTELLER_SMOKE_API_KEY (or -SmokeApiKey) to the key of the smoke machine alone.'
         }
     }
 }
@@ -838,7 +842,7 @@ function Test-ApiDeployment {
         Checks: [ { Name, Passed, Detail } ] }; Passed is true when every check passed, the build check skipped by
         -SkipBuildCheck aside. Neither the API key nor the secret's value is ever printed or returned. Throws before any
         request when the parameters can't make a check: no -ExpectedCommit without -SkipBuildCheck, a smoke key that is
-        not a full key, an API key that is empty or has whitespace.
+        not a full key, an API key that is not an AccessKey.
 
     .PARAMETER BaseUrl
         The base of the API (with or without a trailing /).
@@ -1191,7 +1195,7 @@ function Wait-ApiDeploymentEnd {
     )
 
     # 0 pending, 1 building, 2 deploying and 5 (cancelled, another one is in progress) go on
-    $ended = @{ -1 = 'was cancelled'; 3 = 'failed'; 4 = 'succeeded'; 6 = 'partly succeeded' }
+    $ended = @{ '-1' = 'was cancelled'; '3' = 'failed'; '4' = 'succeeded'; '6' = 'partly succeeded' }
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $unreadable = 0
     do {
@@ -1209,8 +1213,8 @@ function Wait-ApiDeploymentEnd {
 
         if ($status -is [long]) {
             $unreadable = 0
-            if ($ended.ContainsKey([int] $status)) {
-                return [pscustomobject]@{ Ended = $true; Detail = "The deployment $($ended[[int] $status]) (after $(Format-Duration $clock))." }
+            if ($ended.ContainsKey("$status")) {
+                return [pscustomobject]@{ Ended = $true; Detail = "The deployment $($ended["$status"]) (after $(Format-Duration $clock))." }
             }
         }
         else {
@@ -1375,6 +1379,9 @@ function Format-ApiDeploymentSummary {
     .PARAMETER SentryOrganization
         The slug of the Sentry organization, for the release link.
 
+    .PARAMETER NotDeployed
+        The job stopped before the deployment step.
+
     .EXAMPLE
         Format-ApiDeploymentSummary -Commit $commit -Repository akobr/mono.me -CheckResult $result >> $env:GITHUB_STEP_SUMMARY
     #>
@@ -1408,7 +1415,9 @@ function Format-ApiDeploymentSummary {
 
         [AllowNull()]
         [AllowEmptyString()]
-        [string] $SentryOrganization
+        [string] $SentryOrganization,
+
+        [switch] $NotDeployed
     )
 
     $commitText = Format-Commit $Commit $Repository
@@ -1422,6 +1431,9 @@ function Format-ApiDeploymentSummary {
     }
     elseif ($null -ne $CheckResult) {
         $lines.Add("**Failed**: the check of $commitText failed. The run stays failed.")
+    }
+    elseif ($NotDeployed) {
+        $lines.Add("**Not deployed**: the job stopped before the deployment of $commitText; production was not changed.")
     }
     else {
         $lines.Add("**Failed**: the deployment of $commitText failed before its check. The run stays failed.")

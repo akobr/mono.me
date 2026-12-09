@@ -81,12 +81,12 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
 # Checked before anything changes.
-if ($SmokeKey -and $SmokeKey.Trim() -notmatch '^@?[^.\s]+\.[^.\s]+\.[^.\s]+\.\S+$') {
-    throw "-SmokeKey '$SmokeKey' is not a full key @{organization}.{project}.{view}.{annotation key}, e.g. @42dotnet.deploy-check.default.rst.api."
+Import-Module (Join-Path $PSScriptRoot 'ApiDeployment.psm1') -Force
+if ($SmokeKey) {
+    Assert-ApiSmokeSetting -SmokeKey $SmokeKey
 }
 
 if ($null -ne $SmokeApiKey -and $SmokeApiKey.Length -gt 0) {
-    Import-Module (Join-Path $PSScriptRoot 'ApiDeployment.psm1') -Force
     Assert-ApiSmokeSetting -SmokeApiKey $SmokeApiKey
 }
 

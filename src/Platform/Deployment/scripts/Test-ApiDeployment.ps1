@@ -25,7 +25,7 @@
     -ResultPath writes the result as JSON: { Passed, ExpectedCommit, RunningCommit, BuiltAt, Release, StartedAt,
     FinishedAt, Checks: [ { Name, Passed, Detail } ] }. The script throws (exit code 1) when the check fails, after the
     report and the result file. When the check can't run at all (no smoke key or API key, a smoke key that is not a full
-    key, an API key with whitespace, anything unexpected), the result file still gets a failed result with one check,
+    key, an API key that is not an AccessKey, anything unexpected), the result file still gets a failed result with one check,
     Check, whose detail says why, and the script throws.
 
 .PARAMETER BaseUrl
@@ -219,7 +219,7 @@ try {
     $result = Test-ApiDeployment @checkParameters
 }
 catch {
-    # The check could not run (no smoke key or API key, a smoke key that is not a full key, an API key with whitespace,
+    # The check could not run (no smoke key or API key, a smoke key that is not a full key, an API key that is not an AccessKey,
     # anything unexpected): a failed result still goes to -ResultPath, so the job summary says why. The module's messages
     # never hold the API key; it is taken out here once more in case an unexpected one does.
     $failure = $_
