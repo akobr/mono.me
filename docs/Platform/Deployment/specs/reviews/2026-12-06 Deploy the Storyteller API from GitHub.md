@@ -55,9 +55,9 @@ As specified. The summary links the commits, the package's run, both checks and 
 
 ### 7. The smoke project, its machine and the GitHub environment
 
-`Set-GitHubEnvironment.ps1` has `-SmokeKey`, `-SmokeProperty`, `-SmokeApiKey` (`SecureString`, written to `gh secret set` through standard input) and `-SentryOrganization`, checked before any `az` or `gh` call; empty ones leave the environment as it is. The runbook gives the `sform` commands for the project `42dotnet.deploy-check` (policy, Standard pair, annotation, configuration from a file, the machine restricted to `rst.api` with `-a`).
+`Set-GitHubEnvironment.ps1` has `-SmokeKey`, `-SmokeProperty`, `-SmokeApiKey` (`SecureString`, written to `gh secret set` through standard input) and `-SentryOrganization`, checked before any `az` or `gh` call; empty ones leave the environment as it is. The runbook gives the `sform` commands for the project `42dotnet.deploy-check` (policy, Standard pair, annotation, configuration from a file, the machine restricted to `rst.storyteller-api` with `-a`).
 
-Deviation, decided on 9 December: the project is `deploy-check` in the platform's own organization, `@42dotnet.deploy-check.default.rst.api`, not the spec's example `ops.deploy-check`. It stays a project of its own, as its policy delivers secrets to every API-key machine of the project.
+Deviation, decided on 9 December: the project is `deploy-check` in the platform's own organization, `@42dotnet.deploy-check.default.rst.storyteller-api`, not the spec's example `ops.deploy-check`. It stays a project of its own, as its policy delivers secrets to every API-key machine of the project.
 
 ### 8. `Platform.Storyteller.Api.Functions.UnitTests.yml`
 

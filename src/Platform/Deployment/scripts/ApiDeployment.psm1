@@ -261,7 +261,7 @@ function Get-SmokeRequestPath {
     # would have four parts too. The message doesn't repeat the value, which may be the API key by mistake.
     if ($parts.Count -lt 4 -or ($parts | Where-Object { [string]::IsNullOrWhiteSpace($_) }) -or
         $parts[3] -notmatch '^((rst|sbt)(\.[^.]+){1}|(unt|usg|cnt)(\.[^.]+){2}|exe(\.[^.]+){3}|uxe(\.[^.]+){4})$') {
-        throw 'The smoke key is not a full key @{organization}.{project}.{view}.{annotation key}. Set STORYTELLER_SMOKE_KEY (or -SmokeKey) to e.g. @42dotnet.deploy-check.default.rst.api.'
+        throw 'The smoke key is not a full key @{organization}.{project}.{view}.{annotation key}. Set STORYTELLER_SMOKE_KEY (or -SmokeKey) to e.g. @42dotnet.deploy-check.default.rst.storyteller-api.'
     }
 
     $segments = $parts | ForEach-Object { [uri]::EscapeDataString($_) }
