@@ -1,6 +1,6 @@
 {
   "project": 1,
-  "readOn": "2026-12-06",
+  "readOn": "2026-12-09",
   "cases": [
     {
       "id": "1",
@@ -2864,6 +2864,46 @@
         { "number": 1, "action": "On /<org> click 'New project' and create the generated project", "expected": "Toast 'Project <project> created'; its annotations open" },
         { "number": 2, "action": "Open /<org>/<project>/settings", "expected": "'Your role' shows 'Owner'" },
         { "number": 3, "action": "Look at the footer of the Project card", "expected": "The text 'You are the only Owner of this project. Make another member an Owner before you leave.'; the button 'Leave project' is disabled" }
+      ]
+    },
+    {
+      "id": "515",
+      "test": "SignInTests.Agreements_NewVersions_AskedOnceAndListed",
+      "steps": [
+        { "number": 1, "action": "Open /orgs, call window.storytellerMock.setAgreements('0.2', '0.2') and reload", "expected": "Over the shell the dialog 'Our agreements changed' with 'New versions of the agreements apply to your account. Read them, then accept them to continue.'; 'Customer License Agreement' with 'Version 0.2' and 'Data Processing Agreement' with 'Version 0.2', each a link in a new tab; the buttons 'Accept and continue' and 'Sign out'; no Close" },
+        { "number": 2, "action": "Press Escape", "expected": "The dialog stays open" },
+        { "number": 3, "action": "Click 'Accept and continue'", "expected": "The dialog closes; 'User menu for Ada Lovelace'" },
+        { "number": 4, "action": "Reload", "expected": "No dialog" },
+        { "number": 5, "action": "Open /account", "expected": "The card 'Agreements' says 'You signed up as a business.' and lists two acceptances, newest first: 'Customer License Agreement 0.2 and Data Processing Agreement 0.2 as a business' with 'Accepted <date and time> when you signed in', then 'Customer License Agreement 0.1 and Data Processing Agreement 0.1 as a business' with 'Accepted <date and time> when you created your organization'" }
+      ]
+    },
+    {
+      "id": "516",
+      "test": "SignInTests.Onboarding_WithoutSignUpAnswers_EndsNothing",
+      "steps": [
+        { "number": 1, "action": "Open /onboarding?step=organization with the 'new-user' scenario", "expected": "Heading 'Create your organization'; the question 'How do you sign up?' with neither answer chosen; the box 'I am at least 18 years old.' not checked" },
+        { "number": 2, "action": "Fill 'Organization' and 'First project' with the generated names and click 'Create and continue'", "expected": "Errors 'Choose how you sign up.' and 'Confirm that you are at least 18.'; the focus is on the first answer, 'As a business'; the URL stays /onboarding and no account is created" },
+        { "number": 3, "action": "Choose 'As a business' and click 'Create and continue'", "expected": "'Choose how you sign up.' is gone; 'Confirm that you are at least 18.' stays and the focus is on the box; no account is created" },
+        { "number": 4, "action": "Check 'I am at least 18 years old.' and click 'Create and continue'", "expected": "URL /<org>/<project>/default/annotations" }
+      ]
+    },
+    {
+      "id": "517",
+      "test": "SignInTests.Onboarding_PrivatePerson_AcceptsLicenseWithoutDataProcessing",
+      "steps": [
+        { "number": 1, "action": "Open /onboarding?step=organization with the 'new-user' scenario", "expected": "The line 'By creating an organization or joining the exhibition, you agree to the Customer License Agreement.'" },
+        { "number": 2, "action": "Choose 'As a private person' and check 'I am at least 18 years old.'", "expected": "The line reads 'By creating an organization or joining the exhibition, you agree to the Customer License Agreement. The Privacy Policy says how we handle your personal data.' with the links 'Customer License Agreement' (https://42for.software/legal/customer-license-agreement) and 'Privacy Policy' (https://42for.software/legal/privacy-policy), each in a new tab; no 'Data Processing Agreement'" },
+        { "number": 3, "action": "Fill 'Organization' and 'First project' with the generated names and click 'Create and continue'", "expected": "URL /<org>/<project>/default/annotations; the request creating the account has SignedUpAs 'Consumer', AgeConfirmed true and no DataProcessingVersion" },
+        { "number": 4, "action": "Open /account", "expected": "The card 'Agreements' says 'You signed up as a private person.' and lists one acceptance: 'Customer License Agreement 0.1 as a private person' with 'Accepted <date and time> when you created your organization'; the button 'Switch to business'" }
+      ]
+    },
+    {
+      "id": "518",
+      "test": "SignInTests.Account_PrivatePerson_SwitchesToBusiness",
+      "steps": [
+        { "number": 1, "action": "Sign up as a private person as in ACC-SGN-16, then open /account", "expected": "'You signed up as a private person.' and the button 'Switch to business'" },
+        { "number": 2, "action": "Click 'Switch to business'", "expected": "The dialog 'Switch to business' with 'A business customer accepts the Data Processing Agreement too. Read it, then sign up as a business.', the Customer License Agreement and the Data Processing Agreement with their versions and links, 'Only the operator of the platform can change a business account back to a private person.', and the buttons 'Cancel' and 'Sign up as a business' (and the dialog's Close)" },
+        { "number": 3, "action": "Click 'Sign up as a business'", "expected": "Toast 'You signed up as a business.'; the card says 'You signed up as a business.' and lists two acceptances, newest first: 'Customer License Agreement 0.1 and Data Processing Agreement 0.1 as a business' with 'Accepted <date and time> when you switched to business', then 'Customer License Agreement 0.1 as a private person' with 'Accepted <date and time> when you created your organization'; no 'Switch to business', and 'To change to a private person, ask the operator of the platform.'" }
       ]
     }
   ]

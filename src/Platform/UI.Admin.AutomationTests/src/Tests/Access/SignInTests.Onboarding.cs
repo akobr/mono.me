@@ -462,6 +462,8 @@ public sealed partial class SignInTests
         var created = new AppRoutes(organization, project, AppRoutes.DefaultView);
         await InstallRequestRecorderAsync();
 
+        await Step(1, "Open /onboarding?step=organization with the \"new-user\" scenario");
+
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "new-user");
         var onboarding = new OnboardingPage(app, created);
@@ -471,6 +473,8 @@ public sealed partial class SignInTests
         await Expect(onboarding.SignUpOption(OnboardingPage.AsBusiness)).Not.ToBeCheckedAsync();
         await Expect(onboarding.SignUpOption(OnboardingPage.AsPrivatePerson)).Not.ToBeCheckedAsync();
         await Expect(onboarding.AgeCheckbox).Not.ToBeCheckedAsync();
+
+        await Step(2, "Fill \"Organization\" and \"First project\" with the generated names and click \"Create and continue\"");
 
         // The focus goes to the question's first answer.
         await onboarding.OrganizationField.FillAsync(organization);
@@ -482,6 +486,7 @@ public sealed partial class SignInTests
         await app.ExpectAtAsync(created.Onboarding);
         await ExpectNoRequestAsync(IsAccountCreate, "the creation of the account");
 
+        await Step(3, "Choose \"As a business\" and click \"Create and continue\"");
         await onboarding.ChooseSignUpAsync(OnboardingPage.AsBusiness);
         await onboarding.SubmitAsync();
         await Expect(onboarding.FieldError(OnboardingPage.MissingSignUpError)).ToBeHiddenAsync();
@@ -490,6 +495,7 @@ public sealed partial class SignInTests
         await app.ExpectAtAsync(created.Onboarding);
         await ExpectNoRequestAsync(IsAccountCreate, "the creation of the account");
 
+        await Step(4, "Check \"I am at least 18 years old.\" and click \"Create and continue\"");
         await onboarding.ConfirmAgeAsync();
         await onboarding.SubmitAsync();
         await app.ExpectAtAsync(created.Annotations);
@@ -511,18 +517,22 @@ public sealed partial class SignInTests
         var created = new AppRoutes(organization, project, AppRoutes.DefaultView);
         await InstallRequestRecorderAsync();
 
+        await Step(1, "Open /onboarding?step=organization with the \"new-user\" scenario");
+
         // Not PlatformTest.App: its first navigation would add the default scenario.
         var app = new App(Page, "new-user");
         var onboarding = new OnboardingPage(app, created);
         await onboarding.OpenAsync("organization");
         await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsNoAnswerText);
 
+        await Step(2, "Choose \"As a private person\" and check \"I am at least 18 years old.\"");
         await onboarding.AnswerAsync(OnboardingPage.AsPrivatePerson);
         await Expect(onboarding.Agreements).ToHaveTextAsync(OnboardingPage.AgreementsPrivatePersonText);
         await onboarding.ExpectLinksAsync(
             ("Customer License Agreement", "https://42for.software/legal/customer-license-agreement"),
             ("Privacy Policy", "https://42for.software/legal/privacy-policy"));
 
+        await Step(3, "Fill \"Organization\" and \"First project\" with the generated names and click \"Create and continue\"");
         await onboarding.CreateAsync(organization, project);
         await app.ExpectAtAsync(created.Annotations);
 
@@ -540,6 +550,7 @@ public sealed partial class SignInTests
             await Assert.That(withDataProcessing).IsFalse();
         }
 
+        await Step(4, "Open /account");
         var account = new AccountPage(app, created);
         await account.OpenAsync();
         await Expect(account.SignedUpLine).ToHaveTextAsync(AccountPage.SignedUpAsPrivatePersonText);
