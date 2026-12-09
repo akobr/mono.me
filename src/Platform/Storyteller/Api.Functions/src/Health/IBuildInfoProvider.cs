@@ -1,3 +1,5 @@
+using _42.Platform.Storyteller.Api.V1.Models;
+
 namespace _42.Platform.Storyteller.Api.Health;
 
 public interface IBuildInfoProvider

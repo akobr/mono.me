@@ -1,6 +1,7 @@
 using System.IO.Abstractions.TestingHelpers;
 
 using _42.Platform.Storyteller.Api.Health;
+using _42.Platform.Storyteller.Api.V1.Models;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;

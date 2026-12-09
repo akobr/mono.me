@@ -1138,6 +1138,92 @@ function Test-ApiDeployment {
     }
 }
 
+function Wait-ApiDeploymentEnd {
+    <#
+    .SYNOPSIS
+        Waits until the app's latest deployment has ended, before a rollback starts another one.
+
+    .DESCRIPTION
+        az functionapp deployment source config-zip also fails when only the CLI gave up waiting, while the deployment goes
+        on: a rollback would be refused (409), or the new build would finish after it. Reads the status of the latest
+        deployment until it has ended (failed, succeeded, partly succeeded or cancelled).
+
+        Returns { Ended, Detail } and never throws: a status that can't be read (3 times in a row) or a deployment that is
+        still running at the deadline must not keep a rollback from being tried.
+
+    .PARAMETER StatusUrl
+        https://<scm host>/api/deployments/latest, which the CLI reads too.
+
+    .PARAMETER Token
+        An Entra token for https://appservice.azure.com.
+
+    .PARAMETER TimeoutSeconds
+        How long to wait.
+
+    .PARAMETER RetryIntervalSeconds
+        The pause between reads.
+
+    .PARAMETER RequestTimeoutSeconds
+        The timeout of one read.
+
+    .EXAMPLE
+        Wait-ApiDeploymentEnd -StatusUrl "https://$scmHost/api/deployments/latest" -Token $token
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string] $StatusUrl,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string] $Token,
+
+        [ValidateRange(1, 3600)]
+        [int] $TimeoutSeconds = 600,
+
+        [ValidateRange(0, 600)]
+        [double] $RetryIntervalSeconds = 10,
+
+        [ValidateRange(1, 600)]
+        [int] $RequestTimeoutSeconds = 30
+    )
+
+    # 0 pending, 1 building, 2 deploying and 5 (cancelled, another one is in progress) go on
+    $ended = @{ -1 = 'was cancelled'; 3 = 'failed'; 4 = 'succeeded'; 6 = 'partly succeeded' }
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    $unreadable = 0
+    do {
+        $answer = Invoke-HttpGet -Uri $StatusUrl -Headers @{ Authorization = "Bearer $Token" } `
+            -TimeoutSeconds (Get-RequestTimeout $clock $TimeoutSeconds $RequestTimeoutSeconds)
+        $status = $null
+        if ($answer.StatusCode -in 200, 202) {
+            try {
+                $status = Get-Field (ConvertFrom-JsonText -Text $answer.Body) 'status'
+            }
+            catch {
+                $status = $null
+            }
+        }
+
+        if ($status -is [long]) {
+            $unreadable = 0
+            if ($ended.ContainsKey([int] $status)) {
+                return [pscustomobject]@{ Ended = $true; Detail = "The deployment $($ended[[int] $status]) (after $(Format-Duration $clock))." }
+            }
+        }
+        else {
+            $unreadable++
+            if ($unreadable -ge 3) {
+                return [pscustomobject]@{ Ended = $false; Detail = "The status of the deployment can't be read; the last answer: $((Format-Answer $answer).Replace($Token, '***'))." }
+            }
+        }
+    } while (Wait-NextAttempt $clock $TimeoutSeconds $RetryIntervalSeconds)
+
+    [pscustomobject]@{ Ended = $false; Detail = "The deployment is still running after $TimeoutSeconds s." }
+}
+
 function Get-ApiRollbackPlan {
     <#
     .SYNOPSIS
@@ -1406,4 +1492,4 @@ function Format-ApiDeploymentSummary {
     ($lines -join "`n") + "`n"
 }
 
-Export-ModuleMember -Function Get-ApiBuild, Find-ApiPackage, Test-ApiCommitSuperseded, Assert-ApiSmokeSetting, Test-ApiDeployment, Get-ApiRollbackPlan, Format-ApiDeploymentSummary
+Export-ModuleMember -Function Get-ApiBuild, Find-ApiPackage, Test-ApiCommitSuperseded, Assert-ApiSmokeSetting, Test-ApiDeployment, Wait-ApiDeploymentEnd, Get-ApiRollbackPlan, Format-ApiDeploymentSummary

@@ -968,6 +968,60 @@ Describe 'Set-GitHubEnvironment.ps1' {
     }
 }
 
+Describe 'Wait-ApiDeploymentEnd' {
+    BeforeEach {
+        Clear-FakeApi
+        $script:WaitArguments = @{ StatusUrl = "$($script:Fake.Url)api/deployments/latest"; Token = $script:Token; TimeoutSeconds = 2; RetryIntervalSeconds = 0.1; RequestTimeoutSeconds = 1 }
+    }
+
+    It 'waits while the deployment runs, until it <Word>' -TestCases @(
+        @{ Status = 4; Word = 'succeeded' }
+        @{ Status = 3; Word = 'failed' }
+        @{ Status = 6; Word = 'partly succeeded' }
+        @{ Status = -1; Word = 'was cancelled' }
+    ) {
+        Add-FakeRoute '/api/deployments/latest' @(@{ Status = 202; Json = @{ status = 1 } }, @{ Json = @{ status = 2 } }, @{ Json = @{ status = $Status } })
+
+        $result = Wait-ApiDeploymentEnd @script:WaitArguments
+
+        $result.Ended | Should -BeTrue
+        $result.Detail | Should -BeLike "The deployment $Word*"
+        $requests = @(Get-FakeRequest '/api/deployments/latest')
+        $requests.Count | Should -Be 3
+        $requests[0].Headers['Authorization'] | Should -BeExactly "Bearer $($script:Token)"
+    }
+
+    It 'gives up at the deadline without throwing while the status is <Status>' -TestCases @(@{ Status = 0 }, @{ Status = 2 }, @{ Status = 5 }) {
+        Add-FakeRoute '/api/deployments/latest' @(@{ Json = @{ status = $Status } })
+
+        $result = Wait-ApiDeploymentEnd @script:WaitArguments
+
+        $result.Ended | Should -BeFalse
+        $result.Detail | Should -BeExactly 'The deployment is still running after 2 s.'
+    }
+
+    It 'gives up after three answers without a status: <Case>' -TestCases @(
+        @{ Case = '403'; Answer = @{ Status = 403 } }
+        @{ Case = '404'; Answer = @{ Status = 404 } }
+        @{ Case = 'not JSON'; Answer = @{ Body = '<html>' } }
+    ) {
+        Add-FakeRoute '/api/deployments/latest' @($Answer)
+
+        $result = Wait-ApiDeploymentEnd @script:WaitArguments -ErrorAction Stop
+
+        $result.Ended | Should -BeFalse
+        $result.Detail | Should -BeLike "*can't be read*"
+        $result.Detail | Should -Not -Match ([regex]::Escape($script:Token))
+        @(Get-FakeRequest '/api/deployments/latest').Count | Should -Be 3
+    }
+
+    It 'reads on after an answer without a status' {
+        Add-FakeRoute '/api/deployments/latest' @(@{ Status = 503 }, @{ Status = 503 }, @{ Json = @{ status = 2 } }, @{ Status = 503 }, @{ Json = @{ status = 4 } })
+
+        (Wait-ApiDeploymentEnd @script:WaitArguments).Ended | Should -BeTrue
+    }
+}
+
 Describe 'Get-ApiRollbackPlan' {
     BeforeEach {
         Clear-FakeApi

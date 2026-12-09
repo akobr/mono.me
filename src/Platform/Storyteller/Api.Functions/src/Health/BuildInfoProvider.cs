@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using System.Text.Json;
 
 using _42.Platform.Storyteller.Api.ErrorReporting;
+using _42.Platform.Storyteller.Api.V1.Models;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;

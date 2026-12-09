@@ -1,4 +1,4 @@
-namespace _42.Platform.Storyteller.Api.Health;
+namespace _42.Platform.Storyteller.Api.V1.Models;
 
 // The build of the running API (GET v1/health/build): which commit runs, so a deployment can check it. Nothing of a tenant.
 public record class BuildInfo
