@@ -397,7 +397,7 @@ The smoke read needs a project of its own: its key/value policy delivers secrets
    sform account machine create -p $project -k ApiKey -r --scope secrets-read -a rst.api   # prints the AccessKey once
    ```
 
-   `@secret(…)` declines a public pair, so a pair turned public fails the check too. The machine reads that one annotation and nothing else.
+   `@secret(…)` declines a public pair, so a pair turned public fails the check too, and the check refuses a property that is not bound this way: a literal would prove nothing about the vault. The machine reads that one annotation and nothing else.
 3. The key of the configuration and the machine's `AccessKey` into the environment (with the two values of phase 10, signed in to `az` and `gh` as there):
 
    ```powershell
@@ -418,9 +418,9 @@ curl.exe -s https://api.2s.42for.net/api/v1/health/build   # {"Commit":"<the com
 
 The first run can't roll back: the build it replaces predates `v1/health/build`, so no previous commit is known (its summary says so). If its check fails, put that build back by hand ([Rolling back the API](#rolling-back-the-api), a build from before 424-395).
 
-From then on, every merge to `main` that changes the API waits for your approval. Deployments queue one at a time, and a newer one that waits replaces an older waiting one: approve the newest. If `Deploy` fails with `AuthorizationFailed`, the deployment identity lacks Website Contributor on `prod-2s-api-fa` (phase 4's what-if); the CLI's slow start (about 50 s, while it tries to read the plan, where the identity has no role) is expected.
+From then on, every merge to `main` that changes the API waits for your approval. Deployments queue one at a time, and one that arrives while another waits replaces it: approve the newest. The order is that of arrival, so a run with slower tests can also replace a newer one that waits (it shows as cancelled): then run the workflow by hand with an empty `ref`. A commit older than the one that runs is refused after the approval, unless you gave it as `ref`. A wait of weeks can outlive the package (30 days): the job then stops before it deploys; start a new run. If `Deploy` fails with `AuthorizationFailed`, the deployment identity lacks Website Contributor on `prod-2s-api-fa` (phase 4's what-if); the CLI's slow start (about 50 s, while it tries to read the plan, where the identity has no role) is expected.
 
-**A rollback drill**, once, after a second deployment by the workflow (so the build that runs reports its commit and has a package): set `STORYTELLER_SMOKE_PROPERTY` to a property that doesn't exist (`gh variable set STORYTELLER_SMOKE_PROPERTY --repo akobr/mono.me --env prod.42.Platform --body missing`), merge a change of the API (or run the workflow with `ref` of another commit of 424-395 or later), approve, and watch the check fail on the smoke read, the previous package go back, and its check fail the same way; the summary shows both. Then `gh variable delete STORYTELLER_SMOKE_PROPERTY --repo akobr/mono.me --env prod.42.Platform` and run the workflow again.
+**A rollback drill**, once, after a second deployment by the workflow (so the build that runs reports its commit and has a package): note the value of `STORYTELLER_SMOKE_PROPERTY` if it is set (`gh variable get STORYTELLER_SMOKE_PROPERTY --repo akobr/mono.me --env prod.42.Platform`), then set it to a property that doesn't exist (`gh variable set STORYTELLER_SMOKE_PROPERTY --repo akobr/mono.me --env prod.42.Platform --body missing`), merge a change of the API (or run the workflow with `ref` of another commit of 424-395 or later), approve, and watch the check fail on the smoke read, the previous package go back, and its check fail the same way; the summary shows both. Then set the noted value again or, if there was none, `gh variable delete STORYTELLER_SMOKE_PROPERTY --repo akobr/mono.me --env prod.42.Platform`, and run the workflow again.
 
 #### By hand, when GitHub can't
 
@@ -587,7 +587,7 @@ A rollback changes the code only. Before you go back past a change, check what i
 - **The MCP server**: a build from before 424-302 ignores the client lists of the token exchange; turn the exchange off first (`mcpEnabled = false`, [runbook of the MCP server](runbook-mcp-server.md#10-rolling-back), "The API rolled back past 424-302").
 - **The stored data**: a build older than a change of the stored data (such as the shared `organizations` container of 424-230) can't read it.
 
-**A build from before 424-395**, or **when GitHub can't**: `git switch --detach <commit>`, the manual block of phase 11.1, then `git switch main` and the check from there (a commit before 424-395 has no `Test-ApiDeployment.ps1`), with `-ExpectedCommit <commit>`, or with `-SkipBuildCheck` instead for a build from before 424-395, which can't report its commit: the check then reads the configuration endpoint and the smoke configuration only. The workflow can't roll back to such a build later either (it reports no commit).
+**A build from before 424-395**, or **when GitHub can't**: `git switch --detach <commit>`, the manual block of phase 11.1, then `git switch main` and the check from there (a commit before 424-395 has no `Test-ApiDeployment.ps1`), with `-ExpectedCommit (git rev-parse <commit>)` (it takes the full commit only), or with `-SkipBuildCheck` instead for a build from before 424-395, which can't report its commit: the check then reads the configuration endpoint and the smoke configuration only. The workflow can't roll back to such a build later either (it reports no commit).
 
 ## The credit period (until 7 December 2026)
 

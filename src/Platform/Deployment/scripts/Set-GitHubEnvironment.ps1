@@ -85,6 +85,11 @@ if ($SmokeKey -and $SmokeKey.Trim() -notmatch '^@?[^.\s]+\.[^.\s]+\.[^.\s]+\.\S+
     throw "-SmokeKey '$SmokeKey' is not a full key @{organization}.{project}.{view}.{annotation key}, e.g. @ops.deploy-check.default.rst.api."
 }
 
+if ($null -ne $SmokeApiKey -and $SmokeApiKey.Length -gt 0) {
+    Import-Module (Join-Path $PSScriptRoot 'ApiDeployment.psm1') -Force
+    Assert-ApiSmokeSetting -SmokeApiKey $SmokeApiKey
+}
+
 if ($SentryOrganization -and $SentryOrganization -notmatch '^[A-Za-z0-9_-]+$') {
     throw "-SentryOrganization '$SentryOrganization' is not the slug of a Sentry organization (the part before .sentry.io)."
 }

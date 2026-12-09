@@ -560,6 +560,8 @@ Always a Release build: a Debug build (`DEV_AUTH`) skips the checks of users and
 
 ```sh
 dotnet publish src/Platform/Storyteller/Api.Functions/src -c Release -o .publish/api
+# the time of the build for GET v1/health/build (the commit is compiled in)
+printf '{"Commit":"%s","BuiltAt":"%s"}\n' "$(git rev-parse HEAD)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > .publish/api/build.json
 (cd .publish/api && zip -r ../api.zip .)
 az functionapp deployment source config-zip -g "$RG" -n "$FUNC" --src .publish/api.zip
 ```

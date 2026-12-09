@@ -91,6 +91,25 @@ Four reviewers (workflow, PowerShell, API, docs), each finding checked by an adv
 
 Refuted: a smoke key without its view would throw before a result is written (it doesn't: it is split into four parts and the read answers `404`, reported as such; and the wrapper now writes a result for any throw).
 
+### 12. CodeRabbit's review of the pull request (9 December)
+
+Twelve comments on [#252](https://github.com/akobr/mono.me/pull/252), each checked against the code: eleven fixed, one declined.
+
+| Comment | Checked | Done |
+|---|---|---|
+| `-TimeoutSec` doesn't cover the body | reproduced: a body sent byte by byte held a 2 s timeout for 8 s | `Invoke-HttpGet` uses `HttpClient`, whose `Timeout` covers the whole answer |
+| An older commit can be deployed over a newer one | real: the concurrency group orders by arrival | `Test-ApiCommitSuperseded` after the approval; only an explicit `ref` goes back |
+| Malformed smoke settings are found after the deployment | real for a key with fewer than four parts and an API key with whitespace | `Test-ApiDeployment.ps1 -ValidateOnly` before the deployment |
+| The smoke read passes for a literal | real: the resolved read doesn't tell | the configuration without `/resolved` must hold `@secret(<key>)` there; this needs no further scope |
+| `Set-GitHubEnvironment.ps1` stores an API key with whitespace | real | refused before `az` or `gh` is called |
+| The start message prints an API key given as `-SmokeKey` | real, on a console (GitHub masks its secrets) | masked |
+| A package can expire during a long approval | real, but it stops before the deployment; the approval may wait as long as the artifact lives, so no margin closes it | the job says what to do |
+| The Pester check accepts 5.0 to 5.4, the import doesn't | real, not on today's runners | the same range |
+| The drill deletes a property that was set; the manual check takes the full commit only; the cookbook's package has no `build.json` | real | runbook, cookbook |
+| The smoke read may come from an instance of the old build | **declined**: the app uses Flex Consumption's default update strategy, Recreate, which restarts all instances and is documented as "one version runs at a time", and `config-zip` waits a minute more | a note in `Test-ApiDeployment`: RollingUpdate would need the build in the smoke answer |
+
+A run that arrives later still replaces one that waits for its approval, also a newer one; GitHub's concurrency groups can't order by commit. The runbook says what to do. Pester: 104 passed, twice, on Windows. The changed workflows are linted by the next run of `Platform.Deployment.yml`.
+
 ### Verification
 
 - `dotnet test --project src/Platform/Storyteller/Api.Functions/test/Api.Functions.UnitTests.csproj -c Release`: 4337 tests, 4336 passed, 1 skipped (Debug only); `-c Debug`: 4337 passed. After the surrogate fix, the `Health` namespace: 52 passed.

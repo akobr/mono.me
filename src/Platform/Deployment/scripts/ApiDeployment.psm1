@@ -99,33 +99,52 @@ function Get-Field {
 
 function Invoke-HttpGet {
     # One GET; an answer of any status, or StatusCode 0 with the error when nothing answered (a connection error or a
-    # timeout). Only the given headers are sent.
+    # timeout). Only the given headers and a User-Agent (GitHub requires one) are sent. HttpClient, not Invoke-WebRequest:
+    # its Timeout covers the whole answer with its body, while -TimeoutSec ends with the headers, so a body that stalls
+    # would hold the check, and with it the rollback, past every deadline.
     param(
         [string] $Uri,
         [hashtable] $Headers = @{},
         [int] $TimeoutSeconds
     )
 
+    $client = [System.Net.Http.HttpClient]::new()
+    $response = $null
     try {
-        $response = Invoke-WebRequest -Uri $Uri -Method Get -Headers $Headers -SkipHttpErrorCheck `
-            -TimeoutSec $TimeoutSeconds -ErrorAction Stop -Verbose:$false
+        $client.Timeout = [timespan]::FromSeconds($TimeoutSeconds)
+        $null = $client.DefaultRequestHeaders.TryAddWithoutValidation('User-Agent', 'ApiDeployment')
+        foreach ($name in $Headers.Keys) {
+            $null = $client.DefaultRequestHeaders.TryAddWithoutValidation($name, [string] $Headers[$name])
+        }
+
+        # returns once the body is read, too
+        $response = $client.GetAsync($Uri).GetAwaiter().GetResult()
+
+        # PowerShell hashtables compare keys case-insensitively, as HTTP header names are.
+        $responseHeaders = @{}
+        foreach ($header in $response.Headers.GetEnumerator()) {
+            $responseHeaders[$header.Key] = @($header.Value) -join ', '
+        }
+
+        $body = [System.Text.Encoding]::UTF8.GetString($response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult())
+        [pscustomobject]@{ StatusCode = [int] $response.StatusCode; Headers = $responseHeaders; Body = $body; Error = $null }
     }
     catch {
-        return [pscustomobject]@{ StatusCode = 0; Headers = @{}; Body = ''; Error = $_.Exception.Message }
-    }
+        # the exception of the call, without PowerShell's wrapper around it
+        $exception = $_.Exception
+        if ($exception -is [System.Management.Automation.MethodInvocationException] -and $exception.InnerException) {
+            $exception = $exception.InnerException
+        }
 
-    # PowerShell hashtables compare keys case-insensitively, as HTTP header names are.
-    $responseHeaders = @{}
-    foreach ($header in $response.Headers.GetEnumerator()) {
-        $responseHeaders[$header.Key] = @($header.Value) -join ', '
+        [pscustomobject]@{ StatusCode = 0; Headers = @{}; Body = ''; Error = $exception.Message }
     }
+    finally {
+        if ($null -ne $response) {
+            $response.Dispose()
+        }
 
-    $body = ''
-    if ($null -ne $response.RawContentStream) {
-        $body = [System.Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray())
+        $client.Dispose()
     }
-
-    [pscustomobject]@{ StatusCode = [int] $response.StatusCode; Headers = $responseHeaders; Body = $body; Error = $null }
 }
 
 function Test-TransientAnswer {
@@ -268,6 +287,44 @@ function Resolve-JsonPath {
     }
 
     [pscustomobject]@{ Found = $true; Value = $current }
+}
+
+function Get-SmokeBindingProblem {
+    # Why the smoke property is not bound to a secret, or $null when it is: the configuration without its bindings
+    # resolved must hold @secret(key) or @(key, secret) there. The resolved value alone can't tell a secret from a literal
+    # or a public pair. The message never holds the value, as a literal may be a secret itself.
+    param(
+        [string] $Uri,
+        [hashtable] $Headers,
+        [string] $Property,
+        [System.Diagnostics.Stopwatch] $Clock,
+        [double] $DeadlineSeconds,
+        [double] $RetryIntervalSeconds,
+        [int] $RequestTimeoutSeconds
+    )
+
+    do {
+        $answer = Invoke-HttpGet -Uri $Uri -Headers $Headers `
+            -TimeoutSeconds (Get-RequestTimeout $Clock $DeadlineSeconds $RequestTimeoutSeconds)
+        if ($answer.StatusCode -eq 200) {
+            try {
+                $content = Get-Field (ConvertFrom-JsonText -Text $answer.Body) 'Content'
+            }
+            catch {
+                $content = $null
+            }
+
+            $found = Resolve-JsonPath -Json $content -Path $Property
+            if ($found.Found -and $found.Value -is [string] -and
+                $found.Value -match '^@(secret\(\s*[\w.]+\s*\)|\(\s*[\w.]+\s*,\s*secret\s*\))\s*$') {
+                return $null
+            }
+
+            return "'$Property' of the smoke configuration is not bound to a secret: it must be @secret(<key>), or the check proves nothing about the vault."
+        }
+    } while ((Test-TransientAnswer $answer) -and (Wait-NextAttempt $Clock $DeadlineSeconds $RetryIntervalSeconds))
+
+    "The read of the smoke configuration with its bindings answered $(Format-Answer $answer)."
 }
 
 function ConvertTo-Check {
@@ -660,6 +717,98 @@ function Find-ApiPackage {
     $newest | Select-Object -Property Name, ArtifactId, RunId, CreatedAt, ExpiresAt
 }
 
+function Test-ApiCommitSuperseded {
+    <#
+    .SYNOPSIS
+        Whether production already runs a later commit than the one about to be deployed.
+
+    .DESCRIPTION
+        Deployments take their turn by when they get to the deploy job, not by commit: a run whose tests took longer, or
+        that was run again, may come after a newer one. Compares the two commits on GitHub; $true when -RunningCommit has
+        -Commit in its history and is not the same. $false for the same commit, a newer one, and a running commit that
+        GitHub doesn't know or that is on another line (a build deployed by hand). Throws when GitHub refuses or fails.
+
+    .PARAMETER Commit
+        The full commit about to be deployed.
+
+    .PARAMETER RunningCommit
+        The full commit that runs (Get-ApiBuild).
+
+    .PARAMETER Repository
+        owner/name (github.repository).
+
+    .PARAMETER Token
+        A GitHub token that may read the repository's contents.
+
+    .PARAMETER ApiUrl
+        The GitHub REST API (github.api_url).
+
+    .EXAMPLE
+        Test-ApiCommitSuperseded -Commit $commit -RunningCommit $build.Commit -Repository akobr/mono.me -Token $env:GITHUB_TOKEN
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)]
+        [ValidatePattern('^[0-9a-fA-F]{40}$')]
+        [string] $Commit,
+
+        [Parameter(Mandatory)]
+        [ValidatePattern('^[0-9a-fA-F]{40}$')]
+        [string] $RunningCommit,
+
+        [Parameter(Mandatory)]
+        [ValidatePattern('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')]
+        [string] $Repository,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string] $Token,
+
+        [ValidateNotNullOrEmpty()]
+        [string] $ApiUrl = 'https://api.github.com'
+    )
+
+    $range = "$($Commit.ToLowerInvariant())...$($RunningCommit.ToLowerInvariant())"
+    $comparison = Invoke-GitHubGet -Uri "$($ApiUrl.TrimEnd('/'))/repos/$Repository/compare/${range}?per_page=1" -Token $Token
+    (Get-Field $comparison 'status') -ceq 'ahead'
+}
+
+function Assert-ApiSmokeSetting {
+    <#
+    .SYNOPSIS
+        Throws when the smoke key or the API key of the smoke machine can't make a check; calls nothing.
+
+    .DESCRIPTION
+        Checks what is given: -SmokeKey must be a full key, -SmokeApiKey not empty and without whitespace. Whether they
+        work is what Test-ApiDeployment finds out.
+
+    .PARAMETER SmokeKey
+        @{organization}.{project}.{view}.{annotation key}, the @ optional.
+
+    .PARAMETER SmokeApiKey
+        The API key of the smoke machine.
+
+    .EXAMPLE
+        Assert-ApiSmokeSetting -SmokeKey $env:STORYTELLER_SMOKE_KEY -SmokeApiKey $key
+    #>
+    [CmdletBinding()]
+    param([string] $SmokeKey, [securestring] $SmokeApiKey)
+
+    if ($PSBoundParameters.ContainsKey('SmokeKey')) {
+        $null = Get-SmokeRequestPath -SmokeKey $SmokeKey
+    }
+
+    if ($PSBoundParameters.ContainsKey('SmokeApiKey')) {
+        $plain = [System.Net.NetworkCredential]::new('', $SmokeApiKey).Password
+        $unusable = [string]::IsNullOrEmpty($plain) -or $plain -match '\s'
+        $plain = $null
+        if ($unusable) {
+            throw 'The API key of the smoke machine is empty or has whitespace in it. Set STORYTELLER_SMOKE_API_KEY (or -SmokeApiKey) to the key of the smoke machine alone.'
+        }
+    }
+}
+
 function Test-ApiDeployment {
     <#
     .SYNOPSIS
@@ -679,7 +828,11 @@ function Test-ApiDeployment {
            Authorization: ApiKey <key>. Passes on 200 without X-2S-Secrets-Withheld whose Content holds, at
            -SmokeProperty, a non-empty string that doesn't start with @. Fails at once on X-2S-Secrets-Withheld, a
            missing property, an unresolved expression and other 4xx (401, 403, 404); retries timeouts and 5xx (e.g. 503
-           KeyEncryptionUnavailable) for up to -SmokeTimeoutSeconds.
+           KeyEncryptionUnavailable) for up to -SmokeTimeoutSeconds. Then the same configuration without /resolved must
+           hold @secret(<key>) (or @(<key>, secret)) at -SmokeProperty: a literal or a public pair proves nothing.
+
+        The smoke read is taken to come from the build of check 2: the app updates with Flex Consumption's default
+        strategy, Recreate, which runs one version at a time. With RollingUpdate that would no longer hold.
 
         Returns { Passed, ExpectedCommit, RunningCommit, BuiltAt, Release, StartedAt, FinishedAt,
         Checks: [ { Name, Passed, Detail } ] }; Passed is true when every check passed, the build check skipped by
@@ -769,16 +922,10 @@ function Test-ApiDeployment {
         throw 'No expected commit: pass -ExpectedCommit with the full commit (40 hex characters) that should run, or -SkipBuildCheck to check a build that predates GET v1/health/build without its commit.'
     }
 
+    Assert-ApiSmokeSetting -SmokeKey $SmokeKey -SmokeApiKey $SmokeApiKey
     $smokePath = Get-SmokeRequestPath -SmokeKey $SmokeKey
     if ([string]::IsNullOrWhiteSpace($SmokeProperty)) {
         $SmokeProperty = 'secret'
-    }
-
-    $plain = [System.Net.NetworkCredential]::new('', $SmokeApiKey).Password
-    $unusable = [string]::IsNullOrEmpty($plain) -or $plain -match '\s'
-    $plain = $null
-    if ($unusable) {
-        throw 'The API key of the smoke machine is empty or has whitespace in it. Set STORYTELLER_SMOKE_API_KEY (or -SmokeApiKey) to the key of the smoke machine alone.'
     }
 
     $base = $BaseUrl.TrimEnd('/')
@@ -930,7 +1077,15 @@ function Test-ApiDeployment {
                         $check = ConvertTo-Check 'Smoke read' $false "'$SmokeProperty' was not resolved: it is still an @ expression (the pair is missing, public, or not readable by the machine)."
                     }
                     else {
-                        $check = ConvertTo-Check 'Smoke read' $true "The secret at '$SmokeProperty' resolved (attempt $attempts, $(Format-Duration $smokeClock)); its value is not shown."
+                        $problem = Get-SmokeBindingProblem -Uri ($uri -replace '/resolved$', '') -Headers $headers `
+                            -Property $SmokeProperty -Clock $smokeClock -DeadlineSeconds $SmokeTimeoutSeconds `
+                            -RetryIntervalSeconds $RetryIntervalSeconds -RequestTimeoutSeconds $RequestTimeoutSeconds
+                        $check = if ($problem) {
+                            ConvertTo-Check 'Smoke read' $false $problem.Replace($plain, '***')
+                        }
+                        else {
+                            ConvertTo-Check 'Smoke read' $true "The secret bound at '$SmokeProperty' resolved (attempt $attempts, $(Format-Duration $smokeClock)); its value is not shown."
+                        }
                     }
 
                     $found = $null
@@ -1251,4 +1406,4 @@ function Format-ApiDeploymentSummary {
     ($lines -join "`n") + "`n"
 }
 
-Export-ModuleMember -Function Get-ApiBuild, Find-ApiPackage, Test-ApiDeployment, Get-ApiRollbackPlan, Format-ApiDeploymentSummary
+Export-ModuleMember -Function Get-ApiBuild, Find-ApiPackage, Test-ApiCommitSuperseded, Assert-ApiSmokeSetting, Test-ApiDeployment, Get-ApiRollbackPlan, Format-ApiDeploymentSummary

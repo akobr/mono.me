@@ -11,7 +11,8 @@
        -TimeoutSeconds: a cold start, the restart after a deployment).
     2. Build: v1/health/build reports -ExpectedCommit (within the same -TimeoutSeconds); skipped with -SkipBuildCheck.
     3. Smoke read: the resolved configuration -SmokeKey, read with the API key of the smoke machine, holds a resolved
-       Standard secret at -SmokeProperty (timeouts and 5xx retried for up to -SmokeTimeoutSeconds).
+       secret at -SmokeProperty, bound there with @secret(<key>) (timeouts and 5xx retried for up to
+       -SmokeTimeoutSeconds).
 
     The deployment workflow Platform.Storyteller.Api.Functions.yml runs it after each deployment and rollback; run it
     after a deployment by hand too (runbook, phase 11.1). The smoke project, its machine and the environment entries are
@@ -36,6 +37,10 @@
 .PARAMETER SkipBuildCheck
     Doesn't check the commit of the running build: for a check by hand of a build that predates GET v1/health/build
     (a rollback by hand to a commit from before 424-395). The availability and the smoke read decide alone.
+
+.PARAMETER ValidateOnly
+    Only checks that the smoke key and the API key are given and well-formed, and calls nothing: the workflow does so
+    before it deploys. The running build is not asked, so a deployment that repairs it is not held back.
 
 .PARAMETER ExpectedProvider
     The identity provider the API must report.
@@ -85,6 +90,8 @@ param(
     [string] $ExpectedCommit,
 
     [switch] $SkipBuildCheck,
+
+    [switch] $ValidateOnly,
 
     [ValidateNotNullOrEmpty()]
     [string] $ExpectedProvider = 'AuthKit',
@@ -145,7 +152,7 @@ function Hide-SmokeApiKey {
 $startedAt = [datetimeoffset]::UtcNow
 $ownsKey = $false
 try {
-    if (-not $SkipBuildCheck -and -not $ExpectedCommit) {
+    if (-not $SkipBuildCheck -and -not $ValidateOnly -and -not $ExpectedCommit) {
         throw 'No expected commit: pass -ExpectedCommit (git rev-parse HEAD), or -SkipBuildCheck to check a build that predates GET v1/health/build without its commit.'
     }
 
@@ -180,8 +187,14 @@ try {
         $SmokeApiKey.MakeReadOnly()
     }
 
+    if ($ValidateOnly) {
+        Assert-ApiSmokeSetting -SmokeKey $SmokeKey -SmokeApiKey $SmokeApiKey
+        Write-Host 'The smoke key and the API key of the smoke machine are well-formed; nothing was called.'
+        return
+    }
+
     $target = if ($SkipBuildCheck) { 'without checking the commit of its build (-SkipBuildCheck)' } else { "for the commit $($ExpectedCommit.ToLowerInvariant())" }
-    Write-Host "Checking $BaseUrl $target (smoke key $SmokeKey, property $SmokeProperty)."
+    Write-Host (Hide-SmokeApiKey -Text "Checking $BaseUrl $target (smoke key $SmokeKey, property $SmokeProperty)." -Key $SmokeApiKey)
     $checkParameters = @{
         BaseUrl               = $BaseUrl
         ExpectedProvider      = $ExpectedProvider
