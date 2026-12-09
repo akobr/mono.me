@@ -78,7 +78,10 @@ async function switchToBusiness() {
       // As the question of the agreements: the confirmation shows the new versions, and the person signs up again. A
       // reload that fails keeps the versions shown, and says why.
       await session.loadAgreements(true)
-      if (session.agreementsError === undefined) {
+      if (session.agreementsStatus === 'none') {
+        // The deployment asks for no agreements any more: there is nothing to switch to, and the button goes too.
+        switchOpen.value = false
+      } else if (session.agreementsError === undefined) {
         switchChanged.value = true
       } else {
         switchFailure.value = session.agreementsError

@@ -334,6 +334,26 @@ describe('Switch to business', () => {
     expect(useSessionStore().account?.SignedUpAs).toBe('Consumer')
   })
 
+  it('closes when the deployment asks for no agreements any more, and offers no switch', async () => {
+    await mountAccount([consumerAcceptance('0.1', 'Organization', at)])
+    server.use(
+      http.get(agreementsUrl, () => new HttpResponse(null, { status: 404 })),
+      http.post(acceptUrl, () =>
+        HttpResponse.json(
+          { Message: 'The agreements changed.', ErrorCode: 'AgreementVersionsOutdated' },
+          { status: 409 },
+        ),
+      ),
+    )
+
+    await click(cardButton('Switch to business'))
+    await eventually(() => expect(dialog()).toBeTruthy())
+    await click(dialogButton('Sign up as a business'))
+
+    await eventually(() => expect(dialog()).toBeNull())
+    expect(cardButton('Switch to business')).toBeUndefined()
+  })
+
   it('shows agreements that changed while it was open, and signs up with the new versions', async () => {
     const record = [consumerAcceptance('0.1', 'Organization', at)]
     await mountAccount(record)
