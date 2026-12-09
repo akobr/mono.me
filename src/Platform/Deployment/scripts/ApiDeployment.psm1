@@ -258,7 +258,7 @@ function Get-SmokeRequestPath {
 
     $parts = $key.Split('.', 4)
     if ($parts.Count -lt 4 -or ($parts | Where-Object { [string]::IsNullOrWhiteSpace($_) })) {
-        throw "The smoke key '$SmokeKey' is not a full key @{organization}.{project}.{view}.{annotation key}. Set STORYTELLER_SMOKE_KEY (or -SmokeKey) to e.g. @ops.deploy-check.default.rst.api."
+        throw "The smoke key '$SmokeKey' is not a full key @{organization}.{project}.{view}.{annotation key}. Set STORYTELLER_SMOKE_KEY (or -SmokeKey) to e.g. @42dotnet.main.deploy-check.rst.api."
     }
 
     $segments = $parts | ForEach-Object { [uri]::EscapeDataString($_) }
@@ -1055,7 +1055,7 @@ function Test-ApiDeployment {
                 if ($answer.StatusCode -eq 200) {
                     $withheld = $answer.Headers['X-2S-Secrets-Withheld']
                     if ($withheld) {
-                        $check = ConvertTo-Check 'Smoke read' $false "The secrets were withheld (X-2S-Secrets-Withheld: $(Format-Cell $withheld)): the key/value policy of the smoke project must deliver secrets to API-key machines (sform story kv policy set --require-mtls false)."
+                        $check = ConvertTo-Check 'Smoke read' $false "The secrets were withheld (X-2S-Secrets-Withheld: $(Format-Cell $withheld)): the key/value policy of the smoke configuration's project must deliver secrets to API-key machines (sform story kv policy set --require-mtls false)."
                         break
                     }
 

@@ -29,7 +29,7 @@
 
 .EXAMPLE
     ./scripts/Set-GitHubEnvironment.ps1 -DeploymentClientId <appId> -BaseAccountId user_01... `
-        -SmokeKey '@ops.deploy-check.default.rst.api' -SmokeApiKey (Read-Host -AsSecureString 'API key of the smoke machine') `
+        -SmokeKey '@42dotnet.main.deploy-check.rst.api' -SmokeApiKey (Read-Host -AsSecureString 'API key of the smoke machine') `
         -SentryOrganization 42fornet
 #>
 [CmdletBinding()]
@@ -82,7 +82,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 
 # Checked before anything changes.
 if ($SmokeKey -and $SmokeKey.Trim() -notmatch '^@?[^.\s]+\.[^.\s]+\.[^.\s]+\.\S+$') {
-    throw "-SmokeKey '$SmokeKey' is not a full key @{organization}.{project}.{view}.{annotation key}, e.g. @ops.deploy-check.default.rst.api."
+    throw "-SmokeKey '$SmokeKey' is not a full key @{organization}.{project}.{view}.{annotation key}, e.g. @42dotnet.main.deploy-check.rst.api."
 }
 
 if ($null -ne $SmokeApiKey -and $SmokeApiKey.Length -gt 0) {
