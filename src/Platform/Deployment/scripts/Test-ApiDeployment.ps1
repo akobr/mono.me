@@ -15,7 +15,7 @@
        -SmokeTimeoutSeconds).
 
     The deployment workflow Platform.Storyteller.Api.Functions.yml runs it after each deployment and rollback; run it
-    after a deployment by hand too (runbook, phase 11.1). The smoke project, its machine and the environment entries are
+    after a deployment by hand too (runbook, phase 11.1). The smoke configuration, its machine and the environment entries are
     in the runbook (section 7 of the spec).
 
     The smoke key comes from -SmokeKey or the variable STORYTELLER_SMOKE_KEY, the property from -SmokeProperty or
@@ -71,7 +71,7 @@
     Where to write the result as JSON.
 
 .EXAMPLE
-    $env:STORYTELLER_SMOKE_KEY = '@ops.deploy-check.default.rst.api'
+    $env:STORYTELLER_SMOKE_KEY = '@42dotnet.main.deploy-check.rst.api'
     ./scripts/Test-ApiDeployment.ps1 -ExpectedCommit (git rev-parse HEAD) -SmokeApiKey (Read-Host -AsSecureString 'API key of the smoke machine')
 
 .EXAMPLE
