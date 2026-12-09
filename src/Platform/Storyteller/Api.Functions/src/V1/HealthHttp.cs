@@ -3,6 +3,7 @@ using System.Net;
 using _42.Platform.Storyteller.Api.Health;
 using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.Security;
+using _42.Platform.Storyteller.Api.V1.Models;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;

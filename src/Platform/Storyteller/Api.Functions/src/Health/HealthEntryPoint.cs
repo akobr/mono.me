@@ -11,7 +11,7 @@ public static class HealthEntryPoint
     public static IServiceCollection AddBuildInfo(this IServiceCollection services)
     {
         services.TryAddSingleton<IFileSystem, FileSystem>();
-        services.AddSingleton<IBuildInfoProvider, BuildInfoProvider>();
+        services.TryAddSingleton<IBuildInfoProvider, BuildInfoProvider>();
         return services;
     }
 }

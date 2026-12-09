@@ -6,6 +6,7 @@ using System.Text.Json;
 using _42.Platform.Storyteller.Api.ErrorReporting;
 using _42.Platform.Storyteller.Api.Health;
 using _42.Platform.Storyteller.Api.V1;
+using _42.Platform.Storyteller.Api.V1.Models;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;

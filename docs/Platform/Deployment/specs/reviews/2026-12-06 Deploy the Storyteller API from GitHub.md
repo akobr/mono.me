@@ -10,7 +10,7 @@ This review covers the implementation of the spec [Deploy the Storyteller API fr
 
 - `Definitions.cs`: `Routes.Health.V1.Build = "v1/health/build"`, `RouteIds.Health.GetBuild`, `Tags.Health`.
 - `V1/HealthHttp.cs`: `GetBuild`, anonymous (`AuthorizationLevel.Anonymous`, no `[OpenApiSecurity]`, no guard), `request.MarkNoStore()` on every answer, `200` with `BuildInfo` or `404`. Besides the spec's `200` and `404` it documents the `500` of `ErrorResponse`, as 147 of the 150 operations do.
-- `Health/BuildInfo.cs` (`Commit`, `BuiltAt`, `Release`; `null` left out), `Health/IBuildInfoProvider.cs`, `Health/BuildInfoProvider.cs` (internal, a singleton), `Health/HealthEntryPoint.cs` (`AddBuildInfo()`: `TryAddSingleton<IFileSystem, FileSystem>`, the provider), called from `Program.cs` after `AddExhibition`.
+- `V1/Models/BuildInfo.cs` (`Commit`, `BuiltAt`, `Release`; `null` left out), `Health/IBuildInfoProvider.cs`, `Health/BuildInfoProvider.cs` (internal, a singleton), `Health/HealthEntryPoint.cs` (`AddBuildInfo()`: `TryAddSingleton<IFileSystem, FileSystem>`, the provider), called from `Program.cs` after `AddExhibition`.
 - The sources as the spec says: the assembly's `ThisAssembly.GitCommitId` wins; `build.json` (through `IFileSystem`, at `AppContext.BaseDirectory`) adds `BuiltAt` when its `Commit` is the assembly's, or gives both when the assembly has none; an ignored file logs one Warning with a reason (`it is not valid JSON`, `it cannot be read`, `it has no valid Commit`, `it names another commit than the assembly`), never its content. `Release` only while `IsErrorReportingEnabled()`. Decisions made on the way: the file is read on the first request (not at start) and kept; commits are trimmed and lower-cased; a `BuiltAt` that is no ISO 8601 date is left out silently; an unreadable file (`IOException`, `UnauthorizedAccessException`) is ignored like a malformed one.
 - The review found that a `Commit` with a lone surrogate escape (`"\uD800"`) passes `JsonDocument.Parse` but makes `GetString()` throw `InvalidOperationException`, which the `Lazy` would have cached as a `500` for the life of the process; it is now ignored as invalid JSON (commit `392243253`).
 - Packages: `TestableIO.System.IO.Abstractions.Wrappers` in the API, `…TestingHelpers` in its tests (versions already central).
@@ -110,7 +110,24 @@ Twelve comments on [#252](https://github.com/akobr/mono.me/pull/252), each check
 | The drill deletes a property that was set; the manual check takes the full commit only; the cookbook's package has no `build.json` | real | runbook, cookbook |
 | The smoke read may come from an instance of the old build | **declined**: the app uses Flex Consumption's default update strategy, Recreate, which restarts all instances and is documented as "one version runs at a time", and `config-zip` waits a minute more | a note in `Test-ApiDeployment`: RollingUpdate would need the build in the smoke answer |
 
-A run that arrives later still replaces one that waits for its approval, also a newer one; GitHub's concurrency groups can't order by commit. The runbook says what to do. Pester: 104 passed, twice, on Windows. The changed workflows are linted by the next run of `Platform.Deployment.yml`.
+GitHub's concurrency groups can't order by commit; how they treat a run that waits for its approval is in section 13. Pester: 104 passed, twice, on Windows. The changed workflows are linted by the next run of `Platform.Deployment.yml`.
+
+### 13. Grok's review of the pull request (9 December)
+
+A second review, of the commit `16ca61ed2`, with three important points and some nits. Checked:
+
+| Point | Checked | Done |
+|---|---|---|
+| A rollback can collide with a deployment that goes on after the CLI gave up | real: `_check_zip_deployment_status_flex` of the Azure CLI fails with "the deployment operation is still on-going" | `Wait-ApiDeploymentEnd` before the rollback (up to 10 minutes; it never blocks the rollback), the job's timeout 75 minutes. A late success is rolled back too, not checked as the review suggests: one path, and the run is red anyway |
+| Does a run that waits for approval hold the concurrency group? | **yes, the workflow's comment and the runbook were wrong.** GitHub's docs don't say; the MCP server's workflow has the same setup and shows it: its run of 5 December *waits*, the one of 9 December is *pending* and can't be approved | comment and runbook: reject the older run, then approve the newest |
+| Pin the actions by commit | valid: a tag can move | every action of the workflow, also in `build`, which makes the package. The repository has no Dependabot configuration, so updates are by hand |
+| Pester's fallback version | valid, unused on today's runners | 5.9.2, the version of the local runs |
+| `BuildInfo` next to the other wire models; `TryAddSingleton` for the provider | valid | `V1/Models/BuildInfo.cs`; `HealthEntryPoint` |
+| The unit tests run twice on a merge | true, left: the push trigger of the unit tests covers more than the deployment's paths (the tests themselves), and a gate must not depend on another run | — |
+| A test needs the git history | declined: without it the versioning fails the build, so the test never runs | — |
+| `404` for an unknown commit | declined: on purpose, both mean "unknown" to the check | — |
+
+Pester: 115 passed, twice. API unit tests: 4337 passed and 1 skipped in Release, 4338 passed in Debug. The commands of the new step read the status of the last deployment of `prod-2s-api-fa` (as the owner, read-only); the deployment identity runs them for the first time when a deployment fails.
 
 ### Verification
 
