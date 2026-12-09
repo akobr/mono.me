@@ -144,7 +144,8 @@ export const signUpIncompleteCode = 'SignUpIncomplete'
  * True for the 400 of a request that creates an account (creating an account, the join of the exhibition that creates
  * one) in a deployment that asks for the agreements, without SignedUpAs Business or Consumer or without AgeConfirmed
  * true; and of accepting the agreements with a SignedUpAs that is neither. Ask the person, and send the answer with the
- * versions. The API checks it before the versions, so an older client that sends only the versions gets this one.
+ * versions. The API checks it before the versions, so an older client that creates an account with only the versions
+ * (in a deployment that asks for the agreements) gets this one.
  */
 export const isSignUpIncomplete = (error: unknown): error is StorytellerError =>
   hasStatus(400)(error) && error.errorCode === signUpIncompleteCode
