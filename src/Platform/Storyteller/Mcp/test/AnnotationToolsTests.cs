@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using _42.Platform.Storyteller.Mcp.Tools;
 
 using Moq;
@@ -456,38 +458,183 @@ public class AnnotationToolsTests
         page.Value<int>("Count").ShouldBe(1);
     }
 
-    [Fact]
-    public async Task FindAnnotations_MatchesTheNamesInTheHost_NotThroughTheApiQueries()
+    [Theory]
+    [InlineData("rst", null, "crm", null, null, "nameQuery=^(?i)crm$")]
+    [InlineData("sbt", "northwind", null, null, null, "nameQuery=^(?i)northwind$")]
+    [InlineData("unt", null, "^crm", null, null, "responsibilityNameQuery=^crm")]
+    [InlineData("usg", "northwind", "crm", null, null, "responsibilityNameQuery=^(?i)crm$ subjectNameQuery=^(?i)northwind$")]
+    [InlineData("CNT", "northwind", null, " ^prod ", null, "subjectNameQuery=^(?i)northwind$ nameQuery=^prod")]
+    [InlineData("exe", "northwind", "crm", "prod", null, "responsibilityNameQuery=^(?i)crm$ subjectNameQuery=^(?i)northwind$ contextNameQuery=^(?i)prod$")]
+    [InlineData("uxe", "northwind", "crm", "prod", "billing", "responsibilityNameQuery=^(?i)crm$ unitNameQuery=^(?i)billing$ subjectNameQuery=^(?i)northwind$ contextNameQuery=^(?i)prod$")]
+    [InlineData("uxe", null, null, null, "^bill", "responsibilityNameQuery= unitNameQuery=^bill subjectNameQuery= contextNameQuery=")]
+    [InlineData("exe", " ", null, "", null, "responsibilityNameQuery= subjectNameQuery= contextNameQuery=")]
+    public async Task FindAnnotations_SendsTheFiltersAsTheApisNameQueries(string type, string? subject, string? responsibility, string? context, string? unit, string queries)
     {
-        // the tool matches the names in the host, so no API name query is sent and every context comes back
-        _api.Setup(api => api.GetContextsAsync(Organization, Project, ViewName, null, null, null, null, null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new Sdk.AnnotationsResponse_Context
-            {
-                Annotations =
-                [
-                    new Sdk.Context { AnnotationKey = "cnt.northwind.prod", Name = "prod" },
-                    new Sdk.Context { AnnotationKey = "cnt.northwind.preprod", Name = "preprod" },
-                    new Sdk.Context { AnnotationKey = "cnt.contoso.prod", Name = "prod" },
-                    new Sdk.Context { AnnotationKey = "cnt.NorthWind.production", Name = "production" },
-                    new Sdk.Context { AnnotationKey = "cnt.northwind.Prod", Name = "Prod" },
-                ],
-            });
+        var calls = TypedLists((_, _) => ApiPage(null, OtherKey(type)));
 
-        var page = (await Tools.FindAnnotations(Organization, Project, "CNT", subject: "northwind", context: " ^prod ")).Structured();
+        var page = (await Tools.FindAnnotations(Organization, Project, type, subject: subject, responsibility: responsibility, context: context, unit: unit)).Structured();
 
-        // the exact name ignores case, the pattern does not
-        Keys(page).ShouldBe(new[] { "cnt.northwind.prod", "cnt.NorthWind.production" });
+        calls.ShouldHaveSingleItem().Queries.ShouldBe(queries);
+
+        // the API filtered the page, so the host returns what it got, also names the filters do not match
+        Keys(page).ShouldBe(new[] { OtherKey(type) });
+    }
+
+    [Theory]
+    [InlineData(" northwind ", "^(?i)northwind$")]
+    [InlineData("a.b+c", @"^(?i)a\.b\+c$")]
+    [InlineData("north wind", @"^(?i)north\ wind$")]
+    [InlineData(" ^prod ", "^prod")]
+    [InlineData("prod$", "prod$")]
+    [InlineData("(?i)^prod$", "(?i)^prod$")]
+    public async Task FindAnnotations_SendsAnExactNameAsAnEscapedPatternThatIgnoresCase_AndAPatternAsItIs(string filter, string query)
+    {
+        var calls = TypedLists((_, _) => ApiPage(null));
+
+        await Tools.FindAnnotations(Organization, Project, "sbt", subject: filter);
+
+        calls.ShouldHaveSingleItem().Queries.ShouldBe($"nameQuery={query}");
+    }
+
+    [Theory]
+    [InlineData("northwind", "northwind", true)]
+    [InlineData("northwind", "NorthWind", true)]
+    [InlineData("northwind", "northwind2", false)]
+    [InlineData("northwind", "old-northwind", false)]
+    [InlineData("a.b+c", "A.B+C", true)]
+    [InlineData("a.b+c", "aXbbc", false)]
+    public async Task FindAnnotations_ExactName_MatchesOnTheApisEngine_TheNameInAnyCase_AndNothingElse(string filter, string name, bool matches)
+    {
+        var calls = TypedLists((_, _) => ApiPage(null));
+
+        await Tools.FindAnnotations(Organization, Project, "sbt", subject: filter);
+
+        // the options of a name query's pattern in the API (NameQuery of Backend.Core)
+        var pattern = new Regex(calls.ShouldHaveSingleItem().Queries["nameQuery=".Length..], RegexOptions.NonBacktracking | RegexOptions.CultureInvariant);
+        pattern.IsMatch(name).ShouldBe(matches);
+    }
+
+    [Theory]
+    [InlineData("a", 250)]
+    [InlineData(".", 125)]
+    public async Task FindAnnotations_ExactNameWhosePatternTheApiTakes_IsSent(string character, int count)
+    {
+        var calls = TypedLists((_, _) => ApiPage(null));
+
+        await Tools.FindAnnotations(Organization, Project, "sbt", subject: string.Concat(Enumerable.Repeat(character, count)));
+
+        // the API's longest pattern, 256 characters
+        calls.ShouldHaveSingleItem().Queries.Length.ShouldBe("nameQuery=".Length + 256);
+    }
+
+    [Theory]
+    [InlineData("a", 251)]
+    [InlineData(".", 126)]
+    public async Task FindAnnotations_ExactNameWhosePatternIsLongerThanTheApiTakes_IsRefused_WithoutACall(string character, int count)
+    {
+        var calls = TypedLists((_, _) => ApiPage(null));
+
+        (await Should.ThrowAsync<ToolInputException>(() => Tools.FindAnnotations(Organization, Project, "sbt", subject: string.Concat(Enumerable.Repeat(character, count)))))
+            .Message.ShouldContain("'subject' is too long for an exact name");
+        calls.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("unt", null, "billing")]
+    [InlineData("rst", "northwind", null)]
+    [InlineData("rst", "%northwind", null)]
+    public async Task FindAnnotations_FilterTheTypeDoesNotTake_IsRefused(string type, string? subject, string? unit)
+    {
+        (await Should.ThrowAsync<ToolInputException>(() => Tools.FindAnnotations(Organization, Project, type, subject: subject, unit: unit)))
+            .Message.ShouldContain("takes the filters");
+    }
+
+    [Theory]
+    [InlineData("%prod")]
+    [InlineData("prod%")]
+    [InlineData(" %prod% ")]
+    public async Task FindAnnotations_PercentPattern_IsRefused_WithoutACall(string pattern)
+    {
+        var calls = TypedLists((_, _) => ApiPage(null));
+
+        (await Should.ThrowAsync<ToolInputException>(() => Tools.FindAnnotations(Organization, Project, "sbt", subject: pattern)))
+            .Message.ShouldContain("% patterns are not supported");
+        calls.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("sbt", "^(prod", null, "'subject' as nameQuery")]
+    [InlineData("cnt", "northwind", "^(?<=x)prod", "'subject' as subjectNameQuery and 'context' as nameQuery")]
+    [InlineData("uxe", null, "^prod", "'context' as contextNameQuery")]
+    public async Task FindAnnotations_InvalidQuery_IsAnInputError_ThatSaysHowTheFiltersWereSent(string type, string? subject, string? context, string sent)
+    {
+        TypedLists((_, _) => throw ApiError(400, "InvalidQuery", " The nameQuery is not a valid regular expression. ", "Simplify the pattern."));
+
+        (await Should.ThrowAsync<ToolInputException>(() => Tools.FindAnnotations(Organization, Project, type, subject: subject, context: context)))
+            .Message.ShouldBe($"The nameQuery is not a valid regular expression. Simplify the pattern. find_annotations sends {sent}.");
     }
 
     [Fact]
-    public async Task FindAnnotations_PagesTheMatches_AcrossApiPages()
+    public async Task FindAnnotations_InvalidQueryWithoutFilters_IsTheApisMessageAlone()
     {
-        var tokens = new List<string?>();
-        _api.Setup(api => api.GetSubjectsAsync(Organization, Project, ViewName, null, It.IsAny<string>(), null, null, It.IsAny<CancellationToken>()))
-            .Callback<string, string, string, string, string, bool?, bool?, CancellationToken>((_, _, _, _, token, _, _, _) => tokens.Add(token))
-            .ReturnsAsync((string _, string _, string _, string _, string token, bool? _, bool? _, CancellationToken _) => token is null
-                ? Subjects("api-2", "a1", "b1", "a2", "b2", "a3")
-                : Subjects(null, "b3", "a4"));
+        // a continuation token the API refuses answers the same code
+        var calls = TypedLists((_, _) => throw ApiError(400, "InvalidQuery", "The continuation token is not valid; list again without it."));
+
+        (await Should.ThrowAsync<ToolInputException>(() => Tools.FindAnnotations(Organization, Project, "rst", continuationToken: HostPage.Encode(new HostPage.Cursor("api-bad", 0)))))
+            .Message.ShouldBe("The continuation token is not valid; list again without it.");
+        calls.ShouldHaveSingleItem().Token.ShouldBe("api-bad");
+    }
+
+    [Fact]
+    public async Task FindAnnotations_InvalidQueryWithoutAMessage_HasAFixedOne()
+    {
+        TypedLists((_, _) => throw ApiError(400, "InvalidQuery", message: null));
+
+        (await Should.ThrowAsync<ToolInputException>(() => Tools.FindAnnotations(Organization, Project, "sbt", subject: "^a")))
+            .Message.ShouldBe("The API refused a name query or the continuation token (InvalidQuery). find_annotations sends 'subject' as nameQuery.");
+    }
+
+    [Fact]
+    public async Task FindAnnotations_InvalidQueryOnALaterPageRead_IsAnInputErrorToo()
+    {
+        // the first page is empty, so the call reads the next one, where the pattern runs into the API's budget
+        var calls = TypedLists((call, _) => call == 0
+            ? ApiPage("api-2")
+            : throw ApiError(400, "InvalidQuery", "The nameQuery took too long to match the names; simplify the pattern."));
+
+        (await Should.ThrowAsync<ToolInputException>(() => Tools.FindAnnotations(Organization, Project, "sbt", subject: "^a")))
+            .Message.ShouldStartWith("The nameQuery took too long");
+        calls.Select(call => call.Token).ShouldBe(new[] { null, "api-2" });
+    }
+
+    [Theory]
+    [InlineData(400, "InvalidKey")]
+    [InlineData(400, null)]
+    [InlineData(500, "InvalidQuery")]
+    public async Task FindAnnotations_OtherApiErrors_AreNotInputErrors(int status, string? errorCode)
+    {
+        TypedLists((_, _) => throw ApiError(status, errorCode));
+
+        (await Should.ThrowAsync<Sdk.ApiException<Sdk.ErrorResponse>>(() => Tools.FindAnnotations(Organization, Project, "sbt", subject: "^a")))
+            .StatusCode.ShouldBe(status);
+    }
+
+    [Fact]
+    public async Task FindAnnotations_BadRequestWithoutAnErrorBody_IsNotAnInputError()
+    {
+        TypedLists((_, _) => throw new Sdk.ApiException("Bad request.", 400, "InvalidQuery", NoHeaders, null));
+
+        var exception = await Should.ThrowAsync<Sdk.ApiException>(() => Tools.FindAnnotations(Organization, Project, "sbt", subject: "^a"));
+
+        exception.ShouldNotBeOfType<Sdk.ApiException<Sdk.ErrorResponse>>();
+        exception.StatusCode.ShouldBe(400);
+    }
+
+    [Fact]
+    public async Task FindAnnotations_PagesTheApisMatches_WithTheSameQueriesOnEveryRead()
+    {
+        // the API answers only the matches: a page of three and a last page of one
+        var calls = TypedLists((_, token) => token is null ? ApiPage("api-2", "sbt.a1", "sbt.a2", "sbt.a3") : ApiPage(null, "sbt.a4"));
 
         var first = (await Tools.FindAnnotations(Organization, Project, "sbt", subject: "^a", limit: 2)).Structured();
         var second = (await Tools.FindAnnotations(Organization, Project, "sbt", subject: "^a", limit: 2, continuationToken: first.Value<string>("ContinuationToken"))).Structured();
@@ -497,34 +644,42 @@ public class AnnotationToolsTests
         Keys(second).ShouldBe(new[] { "sbt.a3" });
         Keys(third).ShouldBe(new[] { "sbt.a4" });
         third["ContinuationToken"].ShouldBeNull();
-        tokens.ShouldBe(new[] { null, null, "api-2" });
+
+        // the second call reads the first API page again and takes it from the host cursor's offset
+        calls.ShouldBe(new (string?, string)[] { (null, "nameQuery=^a"), (null, "nameQuery=^a"), ("api-2", "nameQuery=^a") });
     }
 
     [Fact]
-    public async Task FindAnnotations_PatternThatTakesTooLong_IsAnInputError()
+    public async Task FindAnnotations_SkipsAnEmptyFilteredPage_AndKeepsTheTokenOfAShortOne()
     {
-        _api.Setup(api => api.GetSubjectsAsync(Organization, Project, ViewName, null, null, null, null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Subjects(null, new string('a', 40) + "!"));
+        // pages the API filtered: an empty one with a token, a short one with a token, and the last one
+        var calls = TypedLists((_, token) => token switch
+        {
+            null => ApiPage("api-2"),
+            "api-2" => ApiPage("api-3", "sbt.a1"),
+            _ => ApiPage(null, "sbt.a2"),
+        });
 
-        (await Should.ThrowAsync<ToolInputException>(() => Tools.FindAnnotations(Organization, Project, "sbt", subject: "^(a+)+$")))
-            .Message.ShouldContain("took too long");
+        var first = (await Tools.FindAnnotations(Organization, Project, "sbt", subject: "^a")).Structured();
+        var second = (await Tools.FindAnnotations(Organization, Project, "sbt", subject: "^a", continuationToken: first.Value<string>("ContinuationToken"))).Structured();
+
+        Keys(first).ShouldBe(new[] { "sbt.a1" });
+        HostPage.Decode(first.Value<string>("ContinuationToken")).ShouldBe(new HostPage.Cursor("api-3", 0));
+        Keys(second).ShouldBe(new[] { "sbt.a2" });
+        second["ContinuationToken"].ShouldBeNull();
+        calls.Select(call => call.Token).ShouldBe(new[] { null, "api-2", "api-3" });
     }
 
-    [Theory]
-    [InlineData("unt", null, "billing")]
-    [InlineData("rst", "northwind", null)]
-    public async Task FindAnnotations_FilterTheTypeDoesNotTake_IsRefused(string type, string? subject, string? unit)
+    [Fact]
+    public async Task FindAnnotations_AfterTheEmptyPagesOfOneCall_AnswersNoItems_WithAContinuationToken()
     {
-        (await Should.ThrowAsync<ToolInputException>(() => Tools.FindAnnotations(Organization, Project, type, subject: subject, unit: unit)))
-            .Message.ShouldContain("takes the filters");
-    }
+        var calls = TypedLists((call, _) => ApiPage($"api-{call + 2}"));
 
-    [Theory]
-    [InlineData("^(prod")]
-    [InlineData("%prod")]
-    public async Task FindAnnotations_InvalidPattern_IsRefused(string pattern)
-    {
-        await Should.ThrowAsync<ToolInputException>(() => Tools.FindAnnotations(Organization, Project, "sbt", subject: pattern));
+        var page = (await Tools.FindAnnotations(Organization, Project, "sbt", subject: "^a")).Structured();
+
+        Keys(page).ShouldBeEmpty();
+        HostPage.Decode(page.Value<string>("ContinuationToken")).ShouldBe(new HostPage.Cursor($"api-{ApiPageReader.MaxEmptyPages + 1}", 0));
+        calls.Count.ShouldBe(ApiPageReader.MaxEmptyPages);
     }
 
     [Theory]
@@ -600,14 +755,102 @@ public class AnnotationToolsTests
         };
     }
 
+    // A key of the type whose names match none of the filters of the tests.
+    private static string OtherKey(string type)
+    {
+        return type.ToLowerInvariant() switch
+        {
+            "rst" => "rst.other",
+            "sbt" => "sbt.other",
+            "unt" => "unt.other.other",
+            "usg" => "usg.other.other",
+            "cnt" => "cnt.other.other",
+            "exe" => "exe.other.other.other",
+            _ => "uxe.other.other.other.other",
+        };
+    }
+
+    // A page as the API answers it, filtered: its continuation token and the keys of its annotations.
+    private static (string? Next, string[] Keys) ApiPage(string? next, params string[] keys)
+    {
+        return (next, keys);
+    }
+
+    // Sets up the seven typed lists. Each call records its continuation token and its name queries ("parameter=query"
+    // in the SDK's order, empty for none), then answers page(call, token), or throws what page throws.
+    private List<(string? Token, string Queries)> TypedLists(Func<int, string?, (string? Next, string[] Keys)> page)
+    {
+        var calls = new List<(string? Token, string Queries)>();
+
+        (List<T> Items, string? Next) Read<T>(string? token, params (string Parameter, string? Query)[] queries)
+            where T : Sdk.Annotation, new()
+        {
+            calls.Add((token, string.Join(" ", queries.Select(query => $"{query.Parameter}={query.Query}"))));
+            var (next, keys) = page(calls.Count - 1, token);
+            return (keys.Select(key => new T { AnnotationKey = key, Name = key.Split('.')[^1] }).ToList(), next);
+        }
+
+        _api.Setup(api => api.GetResponsibilitiesAsync(Organization, Project, ViewName, It.IsAny<string>(), It.IsAny<string>(), null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, string _, string _, string nameQuery, string token, bool? _, bool? _, CancellationToken _) =>
+            {
+                var (items, next) = Read<Sdk.Responsibility>(token, ("nameQuery", nameQuery));
+                return new Sdk.AnnotationsResponse_Responsibility { Annotations = items, ContinuationToken = next, Count = items.Count };
+            });
+        _api.Setup(api => api.GetSubjectsAsync(Organization, Project, ViewName, It.IsAny<string>(), It.IsAny<string>(), null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, string _, string _, string nameQuery, string token, bool? _, bool? _, CancellationToken _) =>
+            {
+                var (items, next) = Read<Sdk.Subject>(token, ("nameQuery", nameQuery));
+                return new Sdk.AnnotationsResponse_Subject { Annotations = items, ContinuationToken = next, Count = items.Count };
+            });
+        _api.Setup(api => api.GetUnitsAsync(Organization, Project, ViewName, It.IsAny<string>(), It.IsAny<string>(), null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, string _, string _, string responsibilityNameQuery, string token, bool? _, bool? _, CancellationToken _) =>
+            {
+                var (items, next) = Read<Sdk.Unit>(token, ("responsibilityNameQuery", responsibilityNameQuery));
+                return new Sdk.AnnotationsResponse_Unit { Annotations = items, ContinuationToken = next, Count = items.Count };
+            });
+        _api.Setup(api => api.GetUsagesAsync(Organization, Project, ViewName, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, string _, string _, string responsibilityNameQuery, string subjectNameQuery, string token, bool? _, bool? _, CancellationToken _) =>
+            {
+                var (items, next) = Read<Sdk.Usage>(token, ("responsibilityNameQuery", responsibilityNameQuery), ("subjectNameQuery", subjectNameQuery));
+                return new Sdk.AnnotationsResponse_Usage { Annotations = items, ContinuationToken = next, Count = items.Count };
+            });
+        _api.Setup(api => api.GetContextsAsync(Organization, Project, ViewName, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, string _, string _, string subjectNameQuery, string nameQuery, string token, bool? _, bool? _, CancellationToken _) =>
+            {
+                var (items, next) = Read<Sdk.Context>(token, ("subjectNameQuery", subjectNameQuery), ("nameQuery", nameQuery));
+                return new Sdk.AnnotationsResponse_Context { Annotations = items, ContinuationToken = next, Count = items.Count };
+            });
+        _api.Setup(api => api.GetExecutionsAsync(Organization, Project, ViewName, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, string _, string _, string responsibilityNameQuery, string subjectNameQuery, string contextNameQuery, string token, bool? _, bool? _, CancellationToken _) =>
+            {
+                var (items, next) = Read<Sdk.Execution>(
+                    token, ("responsibilityNameQuery", responsibilityNameQuery), ("subjectNameQuery", subjectNameQuery), ("contextNameQuery", contextNameQuery));
+                return new Sdk.AnnotationsResponse_Execution { Annotations = items, ContinuationToken = next, Count = items.Count };
+            });
+        _api.Setup(api => api.GetUnitsOfExecutionAsync(
+                Organization, Project, ViewName, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, string _, string _, string responsibilityNameQuery, string unitNameQuery, string subjectNameQuery, string contextNameQuery, string token, bool? _, bool? _, CancellationToken _) =>
+            {
+                var (items, next) = Read<Sdk.UnitOfExecution>(
+                    token,
+                    ("responsibilityNameQuery", responsibilityNameQuery),
+                    ("unitNameQuery", unitNameQuery),
+                    ("subjectNameQuery", subjectNameQuery),
+                    ("contextNameQuery", contextNameQuery));
+                return new Sdk.AnnotationsResponse_UnitOfExecution { Annotations = items, ContinuationToken = next, Count = items.Count };
+            });
+
+        return calls;
+    }
+
     private static IEnumerable<string?> Keys(JObject page)
     {
         return page["Items"]!.Select(item => item.Value<string>("AnnotationKey"));
     }
 
-    private static Sdk.ApiException<Sdk.ErrorResponse> ApiError(int status, string errorCode)
+    private static Sdk.ApiException<Sdk.ErrorResponse> ApiError(int status, string? errorCode, string? message = "Refused.", string? hint = null)
     {
-        return new Sdk.ApiException<Sdk.ErrorResponse>("Refused.", status, string.Empty, NoHeaders, new Sdk.ErrorResponse { Message = "Refused.", ErrorCode = errorCode }, null);
+        return new Sdk.ApiException<Sdk.ErrorResponse>("Refused.", status, string.Empty, NoHeaders, new Sdk.ErrorResponse { Message = message, ErrorCode = errorCode, Hint = hint }, null);
     }
 
     // A patch of the key answers 404 with the code (the key is missing or deleted); other keys are patched.
