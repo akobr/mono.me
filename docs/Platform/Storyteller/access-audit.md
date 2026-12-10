@@ -54,7 +54,7 @@ The record's `id` is `aca.{yyyyMMddHHmmssfffffff}.{guid}`, so the order of the i
 - **A trusted issuer's delete** deletes the version it read (with its ETag) and reads it again once on a concurrent change, so the record describes what was deleted.
 - **The machine authentication policy** is replaced with its ETag (it used to be an upsert without one, which could lose a membership changed at the same moment) and retried once on a concurrent change.
 
-The partitions that hold records also hold what the API lists, so the lists skip them: the machines of a project (`GET …/access/machines` also skips the `mcert.` certificate records and the `scr.` shared certificates) and the trusted issuers, whose count of `FederationValidation.MaxIssuersPerProject` they do not take part in.
+The partitions that hold records also hold what the API lists, so the lists skip them: the machines of a project and the trusted issuers, whose count of `FederationValidation.MaxIssuersPerProject` they do not take part in. `GET …/access/machines` selects the machine documents, the ones with an `ObjectId`, so it shows no record, no `mcert.` certificate record and no `scr.` shared certificate (see [authentication.md](authentication.md#limits-shared-by-every-kind)).
 
 ## Reading the trail
 

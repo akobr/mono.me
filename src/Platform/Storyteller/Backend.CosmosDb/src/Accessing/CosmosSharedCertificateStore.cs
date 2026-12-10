@@ -18,7 +18,7 @@ namespace _42.Platform.Storyteller;
 // certificates and 30 seconds when it is empty. A revocation is seen by other instances within 5 minutes.
 public class CosmosSharedCertificateStore : ISharedCertificateStore
 {
-    internal const string IdPrefix = "scr.";
+    private const string IdPrefix = "scr.";
 
     private static readonly TimeSpan ListExpiration = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan EmptyListExpiration = TimeSpan.FromSeconds(30);

@@ -2050,11 +2050,13 @@ When the Cosmos write after a successful create fails, Storyteller asks WorkOS t
 
 ### Limits shared by every kind
 
-`GET v1/{organization}/{project}/access/machines` runs `SELECT *` on `{project}.access` and returns the whole list in one response. `sform machine` does the same. A project that holds a large share of a few hundred thousand machines exhausts the function memory and the response. The query has no page size and no continuation token.
+`GET v1/{organization}/{project}/access/machines` reads every machine document of `{project}.access` and returns the whole list in one response. `sform account machine` does the same. A project that holds a large share of a few hundred thousand machines exhausts the function memory and the response. The query has no page size and no continuation token.
+
+The partition `{project}.access` also holds the certificate records (`mcert.{thumbprint}`), the shared certificates (`scr.{thumbprint}`) and the access audit records of both (`aca.…`). The list selects the documents that have an `ObjectId` (`IS_DEFINED(ma.ObjectId)`). Every machine document has one, and none of the other documents does. So the list shows only machines, and a kind of document added to the partition later stays out of it too. The partial document that a failed API key creation can leave behind has an `ObjectId`, so it stays listed and can be deleted (see [access-audit.md](access-audit.md)).
 
 `GET v1/{organization}/{project}/access/machines/{id}` point-reads `{project}.access`, the same partition reset and delete use.
 
-`MachineIds` accepts a GUID, a WorkOS `client_…` id, or a Keycloak client id `42.sform.{organization}.{project}.{32 hex}`. An Entra appId and a federated machine id are GUIDs, so they pass. Organization and project in the Keycloak id are one segment each (`A-Za-z0-9_-`).
+`MachineIds` accepts a GUID, a WorkOS `client_…` id, or a Keycloak client id `42.sform.{organization}.{project}.{32 hex}`. An Entra appId and a federated machine id are GUIDs, so they pass. Organization and project in the Keycloak id are one segment each (`A-Za-z0-9_-`). The ids of the other documents of the partition (`mcert.…`, `scr.…`, `aca.…`) match none of these forms. Get, reset, delete and the federation rules of a machine therefore answer `400` (`Invalid machine id.`) for them. The check runs after the check of the caller's role on the project, which refuses a caller below Contributor first, and before the machine is read.
 
 ### The other kinds at the same size
 

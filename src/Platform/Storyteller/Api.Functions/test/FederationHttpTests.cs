@@ -891,12 +891,17 @@ public class FederationHttpTests
         _access.Calls.ShouldNotContain(call => call.StartsWith("rules:", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task PutRules_InvalidMachineId_IsBadRequest()
+    // Also the ids of the other documents of the machines' partition (certificate records, shared certificates, access
+    // audit records): refused before the machine is read or its rules are written (424-115).
+    [Theory]
+    [InlineData("../other")]
+    [MemberData(nameof(AccessPartitionDocumentIds.All), MemberType = typeof(AccessPartitionDocumentIds))]
+    public async Task PutRules_InvalidMachineId_IsBadRequest(string id)
     {
-        var result = await Http.PutMachineFederationRules(RulesRequest([Rule()]), Org, Project, "../other");
+        var result = await Http.PutMachineFederationRules(RulesRequest([Rule()]), Org, Project, id);
 
         result.ShouldBeOfType<BadRequestObjectResult>().Value.ShouldBeOfType<ErrorResponse>().Message.ShouldBe(Definitions.Errors.InvalidMachineId);
+        _access.Calls.ShouldNotContain(call => call.StartsWith("get:", StringComparison.Ordinal) || call.StartsWith("rules:", StringComparison.Ordinal));
     }
 
     // The rules decide which workload gets the tokens of the machine, and with them its scopes, so replacing them needs
