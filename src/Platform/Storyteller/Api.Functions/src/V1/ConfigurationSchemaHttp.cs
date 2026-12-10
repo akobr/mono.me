@@ -138,7 +138,7 @@ public partial class ConfigurationSchemaHttp
         }
         catch (SchemaConcurrencyException ex)
         {
-            return new ConflictObjectResult(new ErrorResponse(ex.Message));
+            return ToConflictResult(ex);
         }
     }
 
@@ -179,7 +179,7 @@ public partial class ConfigurationSchemaHttp
         }
         catch (SchemaConcurrencyException ex)
         {
-            return new ConflictObjectResult(new ErrorResponse(ex.Message));
+            return ToConflictResult(ex);
         }
     }
 
@@ -289,7 +289,7 @@ public partial class ConfigurationSchemaHttp
         }
         catch (SchemaConcurrencyException ex)
         {
-            return new ConflictObjectResult(new ErrorResponse(ex.Message));
+            return ToConflictResult(ex);
         }
     }
 
@@ -330,7 +330,7 @@ public partial class ConfigurationSchemaHttp
         }
         catch (SchemaConcurrencyException ex)
         {
-            return new ConflictObjectResult(new ErrorResponse(ex.Message));
+            return ToConflictResult(ex);
         }
     }
 
@@ -456,7 +456,7 @@ public partial class ConfigurationSchemaHttp
         }
         catch (SchemaConcurrencyException ex)
         {
-            return new ConflictObjectResult(new ErrorResponse(ex.Message));
+            return ToConflictResult(ex);
         }
     }
 
@@ -504,7 +504,7 @@ public partial class ConfigurationSchemaHttp
         }
         catch (SchemaConcurrencyException ex)
         {
-            return new ConflictObjectResult(new ErrorResponse(ex.Message));
+            return ToConflictResult(ex);
         }
     }
 
@@ -577,6 +577,14 @@ public partial class ConfigurationSchemaHttp
             .ToList();
 
         return new ConflictObjectResult(new SchemaValidationErrorResponse(ex.Message, errorDetails));
+    }
+
+    // A write, delete or restore that lost to concurrent changes on every retry: 409 with ErrorCode Conflict, as every
+    // other conflict of the API, so a client tells it from a failed compliance check by the code too (424-76). The
+    // body stays an ErrorResponse; the PUTs declare their 409 as SchemaValidationErrorResponse, which has the code too.
+    private static ConflictObjectResult ToConflictResult(SchemaConcurrencyException ex)
+    {
+        return new ConflictObjectResult(new ErrorResponse(ex.Message) { ErrorCode = ErrorCodes.Conflict });
     }
 
     private static bool IsForce(HttpRequestData request)

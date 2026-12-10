@@ -19,7 +19,8 @@ using Newtonsoft.Json.Linq;
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
 
 // The write of a descendant-type schema whose type cannot descend from the key: the service's InvalidInputException
-// leaves the handler, and ExceptionHandlingMiddleware answers it with 400 and InvalidKey.
+// leaves the handler, and ExceptionHandlingMiddleware answers it with 400 and InvalidKey. A write or delete that lost a
+// concurrency race is a 409 with ErrorCode Conflict.
 public class ConfigurationSchemaHttpTests
 {
     private const string Org = "acme";
@@ -91,6 +92,37 @@ public class ConfigurationSchemaHttpTests
         schemas.Writes.ShouldBe(["rst.payments exe"]);
     }
 
+    // 424-76: a write or delete that lost to concurrent changes on every retry is a 409 with ErrorCode Conflict, as the
+    // restore of a version and every other conflict of the API; the message is the service's.
+    [Theory]
+    [InlineData("set type")]
+    [InlineData("delete type")]
+    [InlineData("set annotation")]
+    [InlineData("delete annotation")]
+    [InlineData("set descendant")]
+    [InlineData("delete descendant")]
+    public async Task WriteOrDelete_LostToConcurrentChanges_IsAConflictWithItsCode(string operation)
+    {
+        var race = new SchemaConcurrencyException(Project, View, "default.cfs.t.exe", 3);
+        var http = Throwing(race);
+        var request = Request(Services());
+
+        var result = operation switch
+        {
+            "set type" => await http.SetConfigurationSchema(request, Org, Project, View, "exe"),
+            "delete type" => await http.DeleteConfigurationSchema(request, Org, Project, View, "exe"),
+            "set annotation" => await http.SetAnnotationSchema(request, Org, Project, View, "rst.payments"),
+            "delete annotation" => await http.DeleteAnnotationSchema(request, Org, Project, View, "rst.payments"),
+            "set descendant" => await http.SetDescendantTypeSchema(request, Org, Project, View, "rst.payments", "exe"),
+            "delete descendant" => await http.DeleteDescendantTypeSchema(request, Org, Project, View, "rst.payments", "exe"),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation)),
+        };
+
+        var error = result.ShouldBeOfType<ConflictObjectResult>().Value.ShouldBeOfType<ErrorResponse>();
+        error.ErrorCode.ShouldBe(ErrorCodes.Conflict);
+        error.Message.ShouldBe(race.Message);
+    }
+
     [Fact]
     public async Task Document_DescribesInvalidKey_OnTheDescendantTypeWriteOnly()
     {
@@ -119,6 +151,14 @@ public class ConfigurationSchemaHttpTests
         var schemas = DispatchProxy.Create<IConfigurationSchemaService, DescendantSchemaProxy>();
         var http = new ConfigurationSchemaHttp(schemas, new RoleAccess(AccountRole.Contributor), NullLogger<ConfigurationSchemaHttp>.Instance);
         return (http, (DescendantSchemaProxy)(object)schemas);
+    }
+
+    // A handler whose schema service throws the given exception on every call.
+    private static ConfigurationSchemaHttp Throwing(Exception exception)
+    {
+        var schemas = DispatchProxy.Create<IConfigurationSchemaService, VersionRestoreHttpTests.ThrowingProxy>();
+        ((VersionRestoreHttpTests.ThrowingProxy)(object)schemas).Exception = exception;
+        return new ConfigurationSchemaHttp(schemas, new RoleAccess(AccountRole.Contributor), NullLogger<ConfigurationSchemaHttp>.Instance);
     }
 
     private static ServiceProvider Services()

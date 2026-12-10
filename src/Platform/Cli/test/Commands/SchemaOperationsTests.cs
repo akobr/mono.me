@@ -22,15 +22,37 @@ using Xunit;
 namespace _42.Platform.Cli.UnitTests.Commands;
 
 // How the schema commands report a refusal of the API (424-69): the server's message and code of an ErrorResponse,
-// the configurations of a failed compliance check, and the text of the exception when there is no message.
+// the configurations of a failed compliance check, and the text of the exception when there is no message. A lost
+// concurrency race (424-76) prints the server's message and its code on every layer, also on the save of edit.
 public class SchemaOperationsTests
 {
     // the OpenAPI descriptions the SDK puts in the message of the exception, which the output must not show
     private const string BadRequest = "The request is not well formed.";
     private const string BadRequestDescendantType = "The request is not well formed, or the descendant type cannot descend from the annotation key (ErrorCode InvalidKey).";
 
+    // The 409 of a PUT and of a restore is read as a SchemaValidationErrorResponse, also when the server sent the
+    // ErrorResponse of a lost race; the 409 of a DELETE as an ErrorResponse.
+    private const string WriteConflict = "Existing configurations are not compliant with the provided schema. A concurrent modification is returned as ErrorResponse.";
+    private const string DeleteConflict = "A concurrent modification prevented the deletion.";
+    private const string RestoreConflict = "Stored configurations of the view do not comply with the version (force=true restores it anyway), or the schema was changed concurrently too many times (ErrorCode Conflict), and the request can be repeated.";
+    private const string RestoreConflictOfAnnotation = "Stored configurations do not comply with the version (force=true restores it anyway), the annotation is deleted (ErrorCode AnnotationDeleted), or the schema was changed concurrently too many times (ErrorCode Conflict), and the request can be repeated.";
+
     private const string CannotDescend = "The type rst cannot descend from exe.s.r.c, so it has no descendant-type schema there.";
     private const string InvalidSchema = "Invalid JSON Schema: Error converting value 5 to type 'JsonObjectType'. Path 'type'.";
+    private const string NotCompliant = "One or more existing configurations are not compliant with the provided schema.";
+
+    // the message of SchemaConcurrencyException, which the API sends with ErrorCode Conflict
+    private const string ConcurrentChange = "Failed to update schema 'exe' in project 'proj1' and view 'default' after multiple retries (3) due to concurrent modifications.";
+    private const string ConflictCode = "Conflict";
+
+    private static readonly string[] NonCompliantLines =
+    [
+        $"! {NotCompliant}",
+        "exe.northwind.invoicing.prod (default)",
+        "  #/currency: PropertyRequired",
+    ];
+
+    private static readonly string[] LostRaceLines = [$"! {ConcurrentChange}", $"Error code: {ConflictCode}"];
 
     private readonly AnnotationCommandFixture _fixture = new();
     private readonly Mock<ISchemasApiClient> _api = new(MockBehavior.Strict);
@@ -85,7 +107,7 @@ public class SchemaOperationsTests
     public async Task Edit_SaveOfASchemaTheServerCannotParse_PrintsTheMessage(string layerName)
     {
         var layer = Enum.Parse<SchemaLayer>(layerName);
-        SetupGet(layer);
+        SetupGet(layer).ReturnsAsync(StoredSchema());
         SetupEditor();
         SetupSet(layer).ThrowsAsync(Error(400, BadRequest, InvalidSchema));
 
@@ -100,7 +122,7 @@ public class SchemaOperationsTests
     public async Task DescendantEdit_SaveOfATypeThatCannotDescend_PrintsTheMessageAndTheCode()
     {
         // the reads take any pair, so a schema stored before 424-59 opens, and only its save is refused
-        SetupGet(SchemaLayer.Descendant, "exe.s.r.c", "rst");
+        SetupGet(SchemaLayer.Descendant, "exe.s.r.c", "rst").ReturnsAsync(StoredSchema());
         SetupEditor();
         _api
             .Setup(api => api.SetDescendantTypeSchemaAsync("org1", "proj1", "default", "exe.s.r.c", "rst", false, It.IsAny<object>()))
@@ -158,59 +180,100 @@ public class SchemaOperationsTests
         ShouldNotDumpTheException();
     }
 
-    [Fact]
-    public async Task Set_FailedComplianceCheck_ListsTheConfigurations()
+    [Theory]
+    [InlineData(nameof(SchemaLayer.Type))]
+    [InlineData(nameof(SchemaLayer.Annotation))]
+    [InlineData(nameof(SchemaLayer.Descendant))]
+    public async Task Set_FailedComplianceCheck_ListsTheConfigurations(string layerName)
     {
-        var response = new SchemaValidationErrorResponse
-        {
-            Message = "One or more existing configurations are not compliant with the provided schema.",
-            Errors =
-            [
-                new SchemaValidationErrorDetail
-                {
-                    AnnotationKey = "exe.northwind.invoicing.prod",
-                    ViewName = "default",
-                    Errors = ["#/currency: PropertyRequired"],
-                },
-            ],
-        };
-        SetupSet(SchemaLayer.Type).ThrowsAsync(new ApiException<SchemaValidationErrorResponse>(
-            "Existing configurations are not compliant with the provided schema.",
-            409,
-            string.Empty,
-            new Dictionary<string, IEnumerable<string>>(),
-            response,
-            null));
+        var layer = Enum.Parse<SchemaLayer>(layerName);
+        SetupSet(layer).ThrowsAsync(NonCompliant());
 
-        var exitCode = await Set(SchemaLayer.Type);
+        var exitCode = await Set(layer);
 
         exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
-        Lines.ShouldBe(
-        [
-            "! One or more existing configurations are not compliant with the provided schema.",
-            "exe.northwind.invoicing.prod (default)",
-            "  #/currency: PropertyRequired",
-        ]);
+        Lines.ShouldBe(NonCompliantLines);
     }
 
-    [Fact]
-    public async Task Set_ConcurrentChange_PrintsTheServerMessage()
+    [Theory]
+    [InlineData(nameof(SchemaLayer.Type))]
+    [InlineData(nameof(SchemaLayer.Annotation))]
+    [InlineData(nameof(SchemaLayer.Descendant))]
+    public async Task Edit_FailedComplianceCheckOnSave_ListsTheConfigurations(string layerName)
     {
-        // The server sends an ErrorResponse, but the SDK reads every 409 of a write as a SchemaValidationErrorResponse:
-        // a message and no entries, which TryWrite does not take; its message is printed (424-215).
-        var exception = new ApiException<SchemaValidationErrorResponse>(
-            "Existing configurations are not compliant with the provided schema. A concurrent modification is returned as ErrorResponse.",
-            409,
-            string.Empty,
-            new Dictionary<string, IEnumerable<string>>(),
-            new SchemaValidationErrorResponse { Message = "The schema was changed by another writer." },
-            null);
-        SetupSet(SchemaLayer.Type).ThrowsAsync(exception);
+        var layer = Enum.Parse<SchemaLayer>(layerName);
+        SetupGet(layer).ReturnsAsync(StoredSchema());
+        SetupEditor();
+        SetupSet(layer).ThrowsAsync(NonCompliant());
 
-        var exitCode = await Set(SchemaLayer.Type);
+        var exitCode = await Edit(layer);
 
         exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
-        Lines.ShouldBe(["! The schema was changed by another writer."]);
+        Lines.ShouldBe(NonCompliantLines);
+    }
+
+    // A lost concurrency race (424-76): the server sends an ErrorResponse with ErrorCode Conflict, but the SDK reads
+    // every 409 of a PUT as a SchemaValidationErrorResponse. It has a message and no entries, so TryWrite leaves it to
+    // WriteApiError, which prints the message and the code with the exit code of the status (424-215).
+    [Theory]
+    [InlineData(nameof(SchemaLayer.Type))]
+    [InlineData(nameof(SchemaLayer.Annotation))]
+    [InlineData(nameof(SchemaLayer.Descendant))]
+    public async Task Set_ConcurrentChange_PrintsTheServerMessageAndTheCode(string layerName)
+    {
+        var layer = Enum.Parse<SchemaLayer>(layerName);
+        SetupSet(layer).ThrowsAsync(LostRace(WriteConflict, ConflictCode));
+
+        var exitCode = await Set(layer);
+
+        exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        Lines.ShouldBe(LostRaceLines);
+        ShouldNotDumpTheException(WriteConflict);
+    }
+
+    // An API before 424-76 sends the lost race without a code: the message alone.
+    [Theory]
+    [InlineData(nameof(SchemaLayer.Type))]
+    [InlineData(nameof(SchemaLayer.Annotation))]
+    [InlineData(nameof(SchemaLayer.Descendant))]
+    public async Task Set_ConcurrentChangeWithoutACode_PrintsTheServerMessage(string layerName)
+    {
+        var layer = Enum.Parse<SchemaLayer>(layerName);
+        SetupSet(layer).ThrowsAsync(LostRace(WriteConflict, errorCode: null));
+
+        var exitCode = await Set(layer);
+
+        exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        Lines.ShouldBe([$"! {ConcurrentChange}"]);
+        ShouldNotDumpTheException(WriteConflict);
+    }
+
+    [Theory]
+    [InlineData(nameof(SchemaLayer.Type))]
+    [InlineData(nameof(SchemaLayer.Annotation))]
+    [InlineData(nameof(SchemaLayer.Descendant))]
+    public async Task Edit_ConcurrentChangeOnSave_PrintsTheServerMessageAndTheCode(string layerName)
+    {
+        var layer = Enum.Parse<SchemaLayer>(layerName);
+        var calls = new List<string>();
+        JObject? sent = null;
+        SetupGet(layer).Callback(() => calls.Add("get")).ReturnsAsync(StoredSchema());
+        SetupEditor(() => calls.Add("edit"));
+        SetupSet(layer)
+            .Callback(new InvocationAction(invocation =>
+            {
+                calls.Add("put");
+                sent = invocation.Arguments.OfType<JObject>().Single();
+            }))
+            .ThrowsAsync(LostRace(WriteConflict, ConflictCode));
+
+        var exitCode = await Edit(layer);
+
+        exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        Lines.ShouldBe(LostRaceLines);
+        ShouldNotDumpTheException(WriteConflict);
+        calls.ShouldBe(["get", "edit", "put"]);
+        JToken.DeepEquals(sent, EditedSchema()).ShouldBeTrue();
     }
 
     // D2 of the CLI test cases (SCH-DEF-02, SCH-DEF-03): a Reader, or a machine without Schema.Write.
@@ -280,23 +343,27 @@ public class SchemaOperationsTests
         Lines.ShouldBe(["The schema for 'exe' has not been found."]);
     }
 
-    [Fact]
-    public async Task Delete_ConcurrentChange_PrintsTheMessage()
+    [Theory]
+    [InlineData(nameof(SchemaLayer.Type))]
+    [InlineData(nameof(SchemaLayer.Annotation))]
+    [InlineData(nameof(SchemaLayer.Descendant))]
+    public async Task Delete_ConcurrentChange_PrintsTheMessageAndTheCode(string layerName)
     {
-        _api
-            .Setup(api => api.DeleteConfigurationSchemaAsync("org1", "proj1", "default", "exe"))
-            .ThrowsAsync(Error(409, "A concurrent modification prevented the deletion.", "The schema was changed by another writer."));
+        var layer = Enum.Parse<SchemaLayer>(layerName);
+        var (type, key) = Target(layer);
+        SetupDelete(layer).ThrowsAsync(Error(409, DeleteConflict, ConcurrentChange, ConflictCode));
 
         var exitCode = await SchemaOperations.DeleteAsync(
             _fixture.Console.Object,
             _api.Object,
             _fixture.Context.Object,
-            SchemaLayer.Type,
-            "exe",
-            null);
+            layer,
+            type,
+            key);
 
         exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
-        Lines.ShouldBe(["! The schema was changed by another writer."]);
+        Lines.ShouldBe(LostRaceLines);
+        ShouldNotDumpTheException(DeleteConflict);
     }
 
     // 424-221: schema type|annotation|descendant restore … --version N [-f|--force], through each command. Restored is 0,
@@ -421,6 +488,23 @@ public class SchemaOperationsTests
     [InlineData(nameof(SchemaLayer.Type))]
     [InlineData(nameof(SchemaLayer.Annotation))]
     [InlineData(nameof(SchemaLayer.Descendant))]
+    public async Task Restore_ConcurrentChange_PrintsTheMessageAndTheCode(string layerName)
+    {
+        var layer = Enum.Parse<SchemaLayer>(layerName);
+        var description = layer == SchemaLayer.Type ? RestoreConflict : RestoreConflictOfAnnotation;
+        SetupRestore(layer, 1, false).ThrowsAsync(LostRace(description, ConflictCode));
+
+        var exitCode = await RestoreCommand(layer, 1, false).OnExecuteAsync();
+
+        exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        Lines.ShouldBe(LostRaceLines);
+        ShouldNotDumpTheException(description);
+    }
+
+    [Theory]
+    [InlineData(nameof(SchemaLayer.Type))]
+    [InlineData(nameof(SchemaLayer.Annotation))]
+    [InlineData(nameof(SchemaLayer.Descendant))]
     public async Task Restore_UnknownVersion_PrintsTheMessageAndTheCode(string layerName)
     {
         var layer = Enum.Parse<SchemaLayer>(layerName);
@@ -498,6 +582,54 @@ public class SchemaOperationsTests
             null);
     }
 
+    // A lost race of a PUT or a restore as the SDK throws it: the result has the server's message, the code when the API
+    // sends one, and no entries.
+    private static ApiException<SchemaValidationErrorResponse> LostRace(string description, string? errorCode)
+    {
+        return new ApiException<SchemaValidationErrorResponse>(
+            description,
+            409,
+            string.Empty,
+            new Dictionary<string, IEnumerable<string>>(),
+            new SchemaValidationErrorResponse { Message = ConcurrentChange, ErrorCode = errorCode },
+            null);
+    }
+
+    // A failed compliance check of a PUT: the message and one configuration that does not comply.
+    private static ApiException<SchemaValidationErrorResponse> NonCompliant()
+    {
+        return new ApiException<SchemaValidationErrorResponse>(
+            WriteConflict,
+            409,
+            string.Empty,
+            new Dictionary<string, IEnumerable<string>>(),
+            new SchemaValidationErrorResponse
+            {
+                Message = NotCompliant,
+                Errors =
+                [
+                    new SchemaValidationErrorDetail
+                    {
+                        AnnotationKey = "exe.northwind.invoicing.prod",
+                        ViewName = "default",
+                        Errors = ["#/currency: PropertyRequired"],
+                    },
+                ],
+            },
+            null);
+    }
+
+    private static ConfigurationSchema StoredSchema()
+    {
+        return new ConfigurationSchema { Version = 1, Content = new JObject { ["type"] = "object" } };
+    }
+
+    // the document the editor returns, which differs from the stored one
+    private static JObject EditedSchema()
+    {
+        return new JObject { ["type"] = 5 };
+    }
+
     private static (string? Type, string? Key) Target(SchemaLayer layer)
     {
         return layer switch
@@ -508,11 +640,11 @@ public class SchemaOperationsTests
         };
     }
 
-    private void ShouldNotDumpTheException()
+    private void ShouldNotDumpTheException(string description = BadRequest)
     {
         Lines.ShouldNotContain(line => line.Contains("Error occurred:"));
-        Lines.ShouldNotContain(line => line.Contains("Status: 400"));
-        Lines.ShouldNotContain(line => line.Contains(BadRequest));
+        Lines.ShouldNotContain(line => line.Contains("Status: "));
+        Lines.ShouldNotContain(line => line.Contains(description));
     }
 
     private ISetup<ISchemasApiClient, Task<VersionRestoreResult>> SetupRestore(SchemaLayer layer, int version, bool force)
@@ -584,22 +716,33 @@ public class SchemaOperationsTests
         };
     }
 
-    private void SetupGet(SchemaLayer layer, string? key = null, string? type = null)
+    private ISetup<ISchemasApiClient, Task<ConfigurationSchema>> SetupGet(SchemaLayer layer, string? key = null, string? type = null)
     {
         var target = Target(layer);
         key ??= target.Key;
         type ??= target.Type;
-        var stored = new ConfigurationSchema { Version = 1, Content = new JObject { ["type"] = "object" } };
 
-        _ = layer switch
+        return layer switch
         {
-            SchemaLayer.Type => _api.Setup(api => api.GetConfigurationSchemaAsync("org1", "proj1", "default", type!)).ReturnsAsync(stored),
-            SchemaLayer.Annotation => _api.Setup(api => api.GetAnnotationSchemaAsync("org1", "proj1", "default", key!)).ReturnsAsync(stored),
-            _ => _api.Setup(api => api.GetDescendantTypeSchemaAsync("org1", "proj1", "default", key!, type!)).ReturnsAsync(stored),
+            SchemaLayer.Type => _api.Setup(api => api.GetConfigurationSchemaAsync("org1", "proj1", "default", type!)),
+            SchemaLayer.Annotation => _api.Setup(api => api.GetAnnotationSchemaAsync("org1", "proj1", "default", key!)),
+            _ => _api.Setup(api => api.GetDescendantTypeSchemaAsync("org1", "proj1", "default", key!, type!)),
         };
     }
 
-    private void SetupEditor()
+    private ISetup<ISchemasApiClient, Task> SetupDelete(SchemaLayer layer)
+    {
+        var (type, key) = Target(layer);
+
+        return layer switch
+        {
+            SchemaLayer.Type => _api.Setup(api => api.DeleteConfigurationSchemaAsync("org1", "proj1", "default", type!)),
+            SchemaLayer.Annotation => _api.Setup(api => api.DeleteAnnotationSchemaAsync("org1", "proj1", "default", key!)),
+            _ => _api.Setup(api => api.DeleteDescendantTypeSchemaAsync("org1", "proj1", "default", key!, type!)),
+        };
+    }
+
+    private void SetupEditor(Action? onEdit = null)
     {
         _editor
             .Setup(editor => editor.EditJsonAsync(
@@ -609,7 +752,8 @@ public class SchemaOperationsTests
                 It.IsAny<string>(),
                 false,
                 It.IsAny<bool>()))
-            .ReturnsAsync(new JsonEditResult(new JObject { ["type"] = 5 }, ExitCodes.SUCCESS));
+            .Callback(() => onEdit?.Invoke())
+            .ReturnsAsync(new JsonEditResult(EditedSchema(), ExitCodes.SUCCESS));
     }
 
     private Task<int> Set(SchemaLayer layer)
