@@ -44,7 +44,6 @@ Each entry names the paths, the upstream, what was changed, and the license with
 
 Names and logos of others belong to their owners and are not under the MIT License of this repository. Among them:
 
-- The Huddlestock name and logo (`docs/42for.net/huddlestock_white.svg`, on the home page of 42for.net).
 - The Microsoft logo (`icon.png` of the `OpenApi.Core` package in `.packages`), the Azure Functions logo (`icon.png` of the `Worker.Extensions.OpenApi` package), and the names of Microsoft products such as .NET, Azure and Visual Studio.
 - Tetris, a trademark of The Tetris Company. Cetris (`src/Games/Cetris`) is a game for the command line in the style of Tetris, not affiliated with The Tetris Company.
 
