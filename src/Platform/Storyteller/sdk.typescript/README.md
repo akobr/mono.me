@@ -112,7 +112,7 @@ npm run build          # tsup → dist/ (ESM + .d.ts per entry point)
 npm run prepare:local  # npm ci and npm run build, each only when its inputs changed (--force: always)
 ```
 
-`npm pack` and `npm publish` first run `prepack` (`scripts/copy-license.mjs`), which copies the repository's `LICENSE` (MIT) into `src/`, so the tarball carries the license text. The copy is git-ignored.
+`npm pack` and `npm publish` first run `prepack` (`scripts/copy-license.mjs`), which copies the repository's `LICENSE` (MIT) into `src/`, so the tarball carries the license text. The copy is git-ignored. The published package leaves the script out, so `prepack` skips it there and `npm pack` of an extracted package keeps its `LICENSE`.
 
 To generate from a specific document: `SPEC=../open.api.v0.10.65.json npm run generate` (PowerShell: `$env:SPEC='../open.api.v0.10.65.json'; npm run generate`). The package version follows `info.version` of the document (`0.10.65.44797` → `0.10.65`).
 

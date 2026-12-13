@@ -1,6 +1,6 @@
 # JSON-e specification suite
 
-Both files are copied unchanged from their upstreams and keep their licenses (the rest of the repository is under its own MIT license):
+Both files are copied unchanged from their upstreams and keep their licenses (for the rest of the repository, see the root `LICENSE` and `THIRD-PARTY-NOTICES.md`, which lists the other parts from others too):
 
 | File | Upstream | License |
 |---|---|---|
