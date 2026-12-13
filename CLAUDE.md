@@ -25,7 +25,7 @@ Personal mono-repository by Ales Kobr. All projects live under `src/`, documenta
 ```
 mono.me.second/
 ├── 42.mono.slnx              # Solution file (all projects listed here)
-├── Directory.Build.props     # Global MSBuild props (RepoRoot, MonoMeRoot for the shared StyleCop files and package icon when another repo imports it, StyleCop, NuGet packaging defaults)
+├── Directory.Build.props     # Global MSBuild props (RepoRoot, MonoMeRoot for the shared StyleCop files, package icon, LICENSE and THIRD-PARTY-NOTICES.md when another repo imports it, StyleCop, NuGet packaging defaults)
 ├── Directory.Packages.props  # Central NuGet version catalog (keep alphabetical, no grouping)
 ├── LICENSE                   # MIT (Copyright (c) 2021-2026 Ales Kobr and 42for Software AB, one line each), GitHub's template text so GitHub detects it
 ├── THIRD-PARTY-NOTICES.md    # The parts from others with their licenses (not covered by LICENSE)

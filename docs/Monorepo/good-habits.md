@@ -59,7 +59,7 @@ If you need to implement any custom steps during the build or somehow affect the
 The root `Directory.Build.props` knows two roots:
 
 - `RepoRoot` is the root of the repository that builds the project. The relative project paths, the `.artifacts` output and the docs `package-readme.md` come from it.
-- `MonoMeRoot` is always the folder of the root `Directory.Build.props` itself. The shared build files come from it: `stylecop.json`, `src/.stylecop/GlobalStylecopSuppressions.cs` and the package icon `.asset/42logo-128.png`.
+- `MonoMeRoot` is always the folder of the root `Directory.Build.props` itself. The shared build files come from it: `stylecop.json`, `src/.stylecop/GlobalStylecopSuppressions.cs`, the package icon `.asset/42logo-128.png`, and `LICENSE` and `THIRD-PARTY-NOTICES.md`, which every package carries next to the `PackageLicenseExpression` (MIT) and the `Authors` of the same file. A repository that imports the props for code of another owner or under another license overrides all four.
 
 Within this repository both are the same folder. Another repository can keep mono.me as a git submodule and build its own projects with the same rules. Its `Directory.Build.props` sets `RepoRoot` to its own root and then imports `mono.me/Directory.Build.props`, and its `Directory.Packages.props` imports `mono.me/Directory.Packages.props`. Set `RepoRoot` as a normal property before the import, never as a global property (`-p:` or a `.rsp` file). A global property would flow into the referenced mono.me projects and give them the wrong root.
 
