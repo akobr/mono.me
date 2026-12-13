@@ -27,7 +27,7 @@ mono.me.second/
 ├── 42.mono.slnx              # Solution file (all projects listed here)
 ├── Directory.Build.props     # Global MSBuild props (RepoRoot, MonoMeRoot for the shared StyleCop files and package icon when another repo imports it, StyleCop, NuGet packaging defaults)
 ├── Directory.Packages.props  # Central NuGet version catalog (keep alphabetical, no grouping)
-├── LICENSE                   # MIT (Copyright (c) 2021-2026 Ales Kobr), GitHub's template text so GitHub detects it
+├── LICENSE                   # MIT (Copyright (c) 2021-2026 Ales Kobr and 42for Software AB, one line each), GitHub's template text so GitHub detects it
 ├── THIRD-PARTY-NOTICES.md    # The parts from others with their licenses (not covered by LICENSE)
 ├── global.json               # .NET SDK pin (10.0.401 or a newer .NET 10 SDK, no previews), MSBuild SDK versions, test runner (Microsoft.Testing.Platform)
 ├── mrepo.json                # Monorepo tooling config (items, types, release rules)

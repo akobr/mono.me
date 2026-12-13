@@ -169,7 +169,7 @@ export default defineConfig({
     ],
     footer: {
       message: 'Released under the <a href="https://github.com/akobr/mono.me/blob/main/LICENSE">MIT License</a>.',
-      copyright: 'Copyright © 2021-2026 Ales Kobr'
+      copyright: 'Copyright © 2021-2026 Ales Kobr and 42for Software AB'
     }
   }
 })
