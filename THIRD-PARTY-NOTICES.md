@@ -1,6 +1,6 @@
 # Third-party notices
 
-The code of this repository is under the MIT License in [`LICENSE`](LICENSE) (Copyright (c) 2021-2026 Ales Kobr). The parts listed here come from others. They keep their own licenses, and `LICENSE` does not cover them. Every NuGet package of the repository carries this file next to `LICENSE`.
+The code of this repository is under the MIT License in [`LICENSE`](LICENSE) (Copyright (c) 2021-2026 Ales Kobr and 42for Software AB). The parts listed here come from others. They keep their own licenses, and `LICENSE` does not cover them. Every NuGet package of the repository carries this file next to `LICENSE`.
 
 Each entry names the paths, the upstream, what was changed, and the license with its copyright line. The full texts of the MIT licenses are in [License texts](#license-texts); the other licenses are kept next to the parts they cover.
 
