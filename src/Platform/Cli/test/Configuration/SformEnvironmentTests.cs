@@ -25,6 +25,22 @@ public class SformEnvironmentTests
         environment.IsDeviceCodeJson.ShouldBeFalse();
         environment.BrowserCommand.ShouldBeNull();
         environment.BrowserVariable.ShouldBeNull();
+        environment.IsQrCodeOff.ShouldBeFalse();
+    }
+
+    // Only never leaves the QR code out; auto, and any other value, keeps it.
+    [Theory]
+    [InlineData("never", true)]
+    [InlineData("NEVER", true)]
+    [InlineData(" Never ", true)]
+    [InlineData("auto", false)]
+    [InlineData("always", false)]
+    [InlineData("", false)]
+    public void QrCode_IsOffOnlyForNever(string value, bool expected)
+    {
+        _environment[SformVariables.QR_CODE] = value;
+
+        Read(Home).IsQrCodeOff.ShouldBe(expected);
     }
 
     [Theory]

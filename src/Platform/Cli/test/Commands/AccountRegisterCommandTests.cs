@@ -8,6 +8,7 @@ using _42.Platform.Cli.Commands.Account;
 using _42.Platform.Cli.Configuration;
 using _42.Platform.Cli.UnitTests.Configuration;
 using _42.Platform.Storyteller.Sdk;
+using Microsoft.Extensions.Options;
 using Moq;
 using Sharprompt;
 using Shouldly;
@@ -33,6 +34,9 @@ public class AccountRegisterCommandTests
     private const string ConsumerLine = $"By creating the account, you accept the Customer License Agreement 0.1 ({LicenseUrl}).";
     private const string PrivacyLine = $"The Privacy Policy says how we handle your personal data ({PrivacyUrl}).";
 
+    private const string LocalApi = "http://localhost:7071/api";
+    private const string DocumentationLine = "The documentation is at https://42for.net/platform/documentation/.";
+
     private readonly MockFileSystem _fileSystem = new(new Dictionary<string, MockFileData>(), MockUnixSupport.Path(@"C:\work"));
     private readonly RecordingConsole _console = new();
     private readonly Mock<IAccessApiClient> _accessApi = new(MockBehavior.Strict);
@@ -45,6 +49,7 @@ public class AccountRegisterCommandTests
     private SelectOptions<string>? _signUpOptions;
     private ConfirmOptions? _ageOptions;
     private AccountCreate? _sent;
+    private string _baseUrl = LocalApi;
 
     public AccountRegisterCommandTests()
     {
@@ -89,6 +94,8 @@ public class AccountRegisterCommandTests
             BusinessLine,
             "! Account ada@example.com (Ada) has been created.",
             "Default project set to contoso.payments with default view.",
+            string.Empty,
+            DocumentationLine,
         ]);
         _prompts.ShouldBe([(SignUpQuestion, 0), (AgeQuestion, 0), (OrganizationQuestion, 1), (ProjectQuestion, 1)]);
         _sent.ShouldNotBeNull();
@@ -139,6 +146,8 @@ public class AccountRegisterCommandTests
             .. agreementLines,
             "! Account ada@example.com (Ada) has been created.",
             "Default project set to contoso.payments with default view.",
+            string.Empty,
+            DocumentationLine,
         ]);
         _prompts.ShouldBe([(SignUpQuestion, 0), (AgeQuestion, 0), (OrganizationQuestion, agreementLines.Length), (ProjectQuestion, agreementLines.Length)]);
         _sent.ShouldNotBeNull();
@@ -180,6 +189,8 @@ public class AccountRegisterCommandTests
         _console.Lines.ShouldBe([
             "! Account ada@example.com (Ada) has been created.",
             "Default project set to contoso.payments with default view.",
+            string.Empty,
+            DocumentationLine,
         ]);
         _prompts.ShouldBe([(OrganizationQuestion, 0), (ProjectQuestion, 0)]);
         _sent.ShouldNotBeNull();
@@ -187,6 +198,90 @@ public class AccountRegisterCommandTests
         _sent.AgeConfirmed.ShouldBeNull();
         _sent.CustomerLicenseVersion.ShouldBeNull();
         _sent.DataProcessingVersion.ShouldBeNull();
+    }
+
+    // After the account is created on the hosted platform: its admin UI, the exhibition and the documentation.
+    [Theory]
+    [InlineData("https://api.2s.42for.net/api")]
+    [InlineData("HTTPS://API.2S.42FOR.NET/api/")]
+    public async Task Register_OnTheHostedApi_EndsWithTheNextSteps(string baseUrl)
+    {
+        _baseUrl = baseUrl;
+        _accessApi.Setup(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(Error(404));
+        Creates();
+
+        var exitCode = await Execute();
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        _console.Lines.ShouldBe([
+            "! Account ada@example.com (Ada) has been created.",
+            "Default project set to contoso.payments with default view.",
+            string.Empty,
+            "Next steps on the hosted 2S Platform:",
+            "  Admin UI:       https://app.2s.42for.net",
+            "  Exhibition:     https://exhibition.2s.42for.net (the live demo, read-only)",
+            "  Documentation:  https://42for.net/platform/documentation/",
+        ]);
+        _console.Lines.ShouldAllBe(line => !line.Contains("account register"));
+    }
+
+    // Another platform (a local API, a deployment elsewhere, a look-alike host) has an admin UI sform does not know: only the
+    // documentation, which fits every deployment.
+    [Theory]
+    [InlineData(LocalApi)]
+    [InlineData("https://api.2s.42for.net.example.com/api")]
+    [InlineData("http://api.2s.42for.net/api")]
+    public async Task Register_OnAnotherApi_EndsWithTheDocumentationOnly(string baseUrl)
+    {
+        _baseUrl = baseUrl;
+        _accessApi.Setup(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(Error(404));
+        Creates();
+
+        await Execute();
+
+        _console.Lines.TakeLast(2).ShouldBe([string.Empty, DocumentationLine]);
+        _console.Lines.ShouldNotContain(line => line.Contains("app.2s.42for.net") || line.Contains("exhibition"));
+    }
+
+    // Nothing was created: no next steps for a registered user, a declined age or changed agreements.
+    [Fact]
+    public async Task Register_OfARegisteredUser_WritesNoNextSteps()
+    {
+        _baseUrl = "https://api.2s.42for.net/api";
+        _accessApi.Setup(api => api.GetAccountAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new _42.Platform.Storyteller.Sdk.Account { Id = "1", Name = "Ada", UserName = "ada@example.com" });
+
+        var exitCode = await Execute();
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        _console.Lines.ShouldBe(["! You are already registered as ada@example.com #1"]);
+    }
+
+    [Fact]
+    public async Task Register_UnderTheAge_OnTheHostedApi_WritesNoNextSteps()
+    {
+        _baseUrl = "https://api.2s.42for.net/api";
+        _isAdult = false;
+        _accessApi.Setup(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Agreements("0.1", "0.2"));
+
+        await Execute();
+
+        _console.Lines.ShouldBe(["! You must be at least 18 to sign up."]);
+    }
+
+    [Fact]
+    public async Task Register_WithOutdatedVersions_OnTheHostedApi_WritesNoNextSteps()
+    {
+        _baseUrl = "https://api.2s.42for.net/api";
+        _accessApi.SetupSequence(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Agreements("0.1", "0.1"))
+            .ReturnsAsync(Agreements("0.2", "0.3"));
+        _accessApi.Setup(api => api.CreateAccountAsync(It.IsAny<AccountCreate>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(Error(409, "AgreementVersionsOutdated"));
+
+        await Execute();
+
+        _console.Lines.ShouldNotContain(line => line.Contains("Next steps") || line.Contains("documentation"));
     }
 
     // The agreements changed between the read and the create: the new ones are shown, and nothing was created.
@@ -316,6 +411,11 @@ public class AccountRegisterCommandTests
     private Task<int> Execute()
     {
         var store = new UserSettingsStore(_fileSystem, UserSettingsStoreTests.SettingsPath, UserSettingsStoreTests.LegacyPaths());
-        return new AccountRegisterCommand(_console.Object, _accessApi.Object, _authentication.Object, store).OnExecuteAsync();
+        return new AccountRegisterCommand(
+            _console.Object,
+            _accessApi.Object,
+            _authentication.Object,
+            store,
+            Options.Create(new GeneralOptions { BaseUrl = _baseUrl })).OnExecuteAsync();
     }
 }
