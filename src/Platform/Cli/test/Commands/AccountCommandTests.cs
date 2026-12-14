@@ -484,7 +484,8 @@ public class AccountCommandTests
             new CommandContext(stored, machine),
             SformEnvironment.FromEnvironment(_ => null, paths),
             Mock.Of<IBrowserLauncher>(MockBehavior.Strict),
-            Mock.Of<IQrCodeWriter>(MockBehavior.Strict))
+            Mock.Of<IQrCodeWriter>(MockBehavior.Strict),
+            Options.Create(new GeneralOptions { BaseUrl = "https://api.2s.42for.net/api" }))
         {
             OpenBrowser = openBrowser,
         };

@@ -9,6 +9,7 @@ using _42.Platform.Cli.Output;
 using _42.Platform.Cli.Services;
 using _42.Platform.Storyteller.Sdk;
 using McMaster.Extensions.CommandLineUtils;
+using Microsoft.Extensions.Options;
 using Sharprompt;
 
 namespace _42.Platform.Cli.Commands.Account;
@@ -28,17 +29,20 @@ public class AccountRegisterCommand : BaseCommand
     private readonly IAccessApiClient _accessApi;
     private readonly IAuthenticationService _authentication;
     private readonly IUserSettingsStore _settings;
+    private readonly GeneralOptions _general;
 
     public AccountRegisterCommand(
         IExtendedConsole console,
         IAccessApiClient accessApi,
         IAuthenticationService authentication,
-        IUserSettingsStore settings)
+        IUserSettingsStore settings,
+        IOptions<GeneralOptions> generalOptions)
         : base(console)
     {
         _accessApi = accessApi;
         _authentication = authentication;
         _settings = settings;
+        _general = generalOptions.Value;
     }
 
     public override async Task<int> OnExecuteAsync()
@@ -145,6 +149,7 @@ public class AccountRegisterCommand : BaseCommand
             " view.");
 
         AccountSetCommand.SaveDefaultProject(Console, _settings, organizationName, projectName);
+        Console.WriteNextSteps(HostedPlatform.IsHostedApi(_general.BaseUrl));
         return ExitCodes.SUCCESS;
     }
 

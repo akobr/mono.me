@@ -112,7 +112,7 @@ public class RedirectedInputTests
         var authentication = new Mock<IAuthenticationService>(MockBehavior.Strict);
         authentication.Setup(service => service.GetSignedInUserAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new SignedInUser("user_01", "ada@example.com", null));
         _accessApi.Setup(api => api.GetAccountAsync()).ThrowsAsync(NotFound());
-        var command = new AccountRegisterCommand(_console.Object, _accessApi.Object, authentication.Object, Settings());
+        var command = new AccountRegisterCommand(_console.Object, _accessApi.Object, authentication.Object, Settings(), Options.Create(new GeneralOptions()));
 
         await ShouldStop(command.OnExecuteAsync(), ExitCodes.WARNING_INTERACTION_NEEDED);
 
@@ -126,7 +126,7 @@ public class RedirectedInputTests
     public async Task AccountRegister_OfARegisteredUser_SaysSoWithoutATerminal()
     {
         _accessApi.Setup(api => api.GetAccountAsync()).ReturnsAsync(new _42.Platform.Storyteller.Sdk.Account { Id = "7", UserName = "ada@example.com" });
-        var command = new AccountRegisterCommand(_console.Object, _accessApi.Object, Mock.Of<IAuthenticationService>(MockBehavior.Strict), Settings());
+        var command = new AccountRegisterCommand(_console.Object, _accessApi.Object, Mock.Of<IAuthenticationService>(MockBehavior.Strict), Settings(), Options.Create(new GeneralOptions()));
 
         (await command.OnExecuteAsync()).ShouldBe(ExitCodes.SUCCESS);
         _console.ErrorText.ShouldBeEmpty();

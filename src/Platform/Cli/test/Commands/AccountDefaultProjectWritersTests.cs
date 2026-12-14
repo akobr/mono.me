@@ -117,7 +117,7 @@ public class AccountDefaultProjectWritersTests
         _accessApi.Setup(api => api.CreateAccountAsync(It.IsAny<AccountCreate>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new _42.Platform.Storyteller.Sdk.Account { Id = "1", Name = "Ada", UserName = "ada@example.com" });
 
-        var exitCode = await new AccountRegisterCommand(_console.Object, _accessApi.Object, _authentication.Object, CreateStore()).OnExecuteAsync();
+        var exitCode = await new AccountRegisterCommand(_console.Object, _accessApi.Object, _authentication.Object, CreateStore(), Options.Create(new GeneralOptions())).OnExecuteAsync();
 
         exitCode.ShouldBe(ExitCodes.SUCCESS);
         Stored().ShouldBeJson("""{"access":{"organizationName":"contoso","projectName":"payments","viewName":"default"}}""");
@@ -138,7 +138,7 @@ public class AccountDefaultProjectWritersTests
         _accessApi.Setup(api => api.CreateAccountAsync(It.IsAny<AccountCreate>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new _42.Platform.Storyteller.Sdk.Account { Id = "1", Name = "Ada", UserName = "ada@example.com" });
 
-        var exitCode = await new AccountRegisterCommand(_console.Object, _accessApi.Object, _authentication.Object, CreateStore()).OnExecuteAsync();
+        var exitCode = await new AccountRegisterCommand(_console.Object, _accessApi.Object, _authentication.Object, CreateStore(), Options.Create(new GeneralOptions())).OnExecuteAsync();
 
         exitCode.ShouldBe(ExitCodes.SUCCESS);
         _console.Lines.ShouldContain(line => line.StartsWith($"! The default project could not be saved: The settings file {SettingsPath} is damaged: "));

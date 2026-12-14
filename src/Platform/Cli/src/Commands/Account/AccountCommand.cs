@@ -49,6 +49,7 @@ public class AccountCommand : BaseCommand
     private readonly SformEnvironment _environment;
     private readonly IBrowserLauncher _browser;
     private readonly IQrCodeWriter _qrCode;
+    private readonly GeneralOptions _general;
 
     public AccountCommand(
         IExtendedConsole console,
@@ -59,7 +60,8 @@ public class AccountCommand : BaseCommand
         ICommandContext context,
         SformEnvironment environment,
         IBrowserLauncher browser,
-        IQrCodeWriter qrCode)
+        IQrCodeWriter qrCode,
+        IOptions<GeneralOptions> generalOptions)
         : base(console)
     {
         _accessApi = accessApi;
@@ -70,6 +72,7 @@ public class AccountCommand : BaseCommand
         _environment = environment;
         _browser = browser;
         _qrCode = qrCode;
+        _general = generalOptions.Value;
     }
 
     [Option("-b|--browser", CommandOptionType.NoValue, Description = "Open the sign-in page in the browser: the program in SFORM_BROWSER or BROWSER, else the default browser.")]
@@ -77,6 +80,9 @@ public class AccountCommand : BaseCommand
 
     [Option("-o|--organization", CommandOptionType.SingleValue, Description = "The id of the organization to sign in to, needed without a terminal when you belong to several.")]
     public string? Organization { get; set; }
+
+    // The admin UI and the exhibition of the hosted platform are named only for its API (general.baseUrl).
+    private bool IsHostedApi => HostedPlatform.IsHostedApi(_general.BaseUrl);
 
     public override async Task<int> OnExecuteAsync()
     {
@@ -92,6 +98,9 @@ public class AccountCommand : BaseCommand
 
         var organization = string.IsNullOrWhiteSpace(Organization) ? null : Organization.Trim();
 
+        // Only a new sign-in shows the next steps: sform account is also how people and scripts check a stored session.
+        var signedInNow = false;
+
         try
         {
             var user = await _authentication.GetSignedInUserAsync();
@@ -100,6 +109,7 @@ public class AccountCommand : BaseCommand
             {
                 user = await _authentication.LoginWithDeviceCodeAsync(ShowSignInPromptAsync, SelectOrganizationAsync, organization);
                 Console.WriteImportant($"You have been logged in as {user.UserName}");
+                signedInNow = true;
             }
             else if (organization is not null && !string.Equals(user.OrganizationId, organization, StringComparison.OrdinalIgnoreCase))
             {
@@ -135,10 +145,11 @@ public class AccountCommand : BaseCommand
         }
         catch (ApiException e) when (e.StatusCode is (int)HttpStatusCode.NotFound)
         {
-            Console.Write(
+            Console.WriteLine(
                 "You account is not registered, to create a registration call ",
                 "sform account register ".ThemedHighlight(Console.Theme),
                 "command.");
+            Console.WriteOnboarding(IsHostedApi, _qrCode);
             return ExitCodes.WARNING_INTERACTION_NEEDED;
         }
 
@@ -152,6 +163,7 @@ public class AccountCommand : BaseCommand
                 "No default project is set, please call ",
                 "sform account set".ThemedHighlight(Console.Theme),
                 " command.");
+            WriteNextStepsAfter(signedInNow);
             return ExitCodes.WARNING_INTERACTION_NEEDED;
         }
 
@@ -163,6 +175,7 @@ public class AccountCommand : BaseCommand
             (_accessDefault.ViewName ?? Platform.Storyteller.Constants.DefaultViewName).ThemedHighlight(Console.Theme),
             " view.");
         Console.WriteLine("You can change it by command sform account set.".ThemedLowlight(Console.Theme));
+        WriteNextStepsAfter(signedInNow);
         return ExitCodes.SUCCESS;
     }
 
@@ -178,6 +191,14 @@ public class AccountCommand : BaseCommand
             MachineSignInKind.Federated => "workload identity federation",
             _ => kind.ToString(),
         };
+    }
+
+    private void WriteNextStepsAfter(bool signedInNow)
+    {
+        if (signedInNow)
+        {
+            Console.WriteNextSteps(IsHostedApi);
+        }
     }
 
     // Non-interactive: no device code, no prompt and no account call, which machines are not allowed. A deprecated

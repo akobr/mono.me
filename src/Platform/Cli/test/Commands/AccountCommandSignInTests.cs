@@ -22,8 +22,8 @@ using Xunit;
 namespace _42.Platform.Cli.UnitTests.Commands;
 
 // The user sign-in of sform account: the device code prompt (text, the QR code, and the JSON line of
-// SFORM_DEVICE_CODE_OUTPUT), -b with SFORM_BROWSER, -o, several organizations without a terminal, and the exit codes of a
-// failed sign-in.
+// SFORM_DEVICE_CODE_OUTPUT), -b with SFORM_BROWSER, -o, several organizations without a terminal, the exit codes of a
+// failed sign-in, and the next steps after it (or the admin UI's onboarding for an account that does not exist yet).
 public class AccountCommandSignInTests
 {
     private static readonly string Home = MockUnixSupport.Path(@"C:\state\ada");
@@ -36,12 +36,27 @@ public class AccountCommandSignInTests
 
     private static readonly SignedInUser Ada = new("user_01", "ada@example.com", "Ada Lovelace");
 
+    private const string HostedApi = "https://api.2s.42for.net/api";
+    private const string LocalApi = "http://localhost:7071/api";
+    private const string DocumentationLine = "The documentation is at https://42for.net/platform/documentation/.";
+    private const string UnregisteredLine = "You account is not registered, to create a registration call sform account register command.";
+
+    private static readonly string[] HostedNextSteps =
+    [
+        string.Empty,
+        "Next steps on the hosted 2S Platform:",
+        "  Admin UI:       https://app.2s.42for.net",
+        "  Exhibition:     https://exhibition.2s.42for.net (the live demo, read-only)",
+        "  Documentation:  https://42for.net/platform/documentation/",
+    ];
+
     private readonly RecordingConsole _console = new();
     private readonly Mock<IAccessApiClient> _accessApi = new(MockBehavior.Strict);
     private readonly Mock<IAuthenticationService> _authentication = new(MockBehavior.Strict);
     private readonly Mock<IBrowserLauncher> _browser = new(MockBehavior.Strict);
     private readonly Mock<IQrCodeWriter> _qrCode = new();
     private readonly Dictionary<string, string> _environment = new();
+    private string? _baseUrl = LocalApi;
 
     public AccountCommandSignInTests()
     {
@@ -405,11 +420,153 @@ public class AccountCommandSignInTests
         _console.Lines.ShouldNotContain(line => line.Contains("SFORM_TOKEN_STORE"));
     }
 
+    // A new sign-in on the hosted platform ends with where to go next, after the default project.
+    [Fact]
+    public async Task NextSteps_AfterANewSignIn_OnTheHostedApi_FollowTheDefaultProject()
+    {
+        _baseUrl = HostedApi;
+        SignInShowing();
+
+        var exitCode = await Execute();
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        _console.Lines.TakeLast(HostedNextSteps.Length + 2).ShouldBe([
+            "Default project set to house.stored with default view.",
+            "You can change it by command sform account set.",
+            .. HostedNextSteps,
+        ]);
+        _console.Lines.ShouldAllBe(line => !line.Contains("account register"));
+        _qrCode.Verify(writer => writer.TryWrite(HostedPlatform.AdminUi, It.IsAny<object[]>()), Times.Never);
+    }
+
+    // Without a default project the exit code stays 43: the next steps follow the hint to set one.
+    [Fact]
+    public async Task NextSteps_AfterANewSignIn_WithoutADefaultProject_FollowTheHint()
+    {
+        _baseUrl = HostedApi;
+        SignInShowing();
+
+        var exitCode = await Execute(defaults: new AccessDefaultOptions());
+
+        exitCode.ShouldBe(ExitCodes.WARNING_INTERACTION_NEEDED);
+        _console.Lines.TakeLast(HostedNextSteps.Length + 1).ShouldBe([
+            "! No default project is set, please call sform account set command.",
+            .. HostedNextSteps,
+        ]);
+        _console.Lines.ShouldAllBe(line => !line.Contains("account register"));
+    }
+
+    // Another platform (a local API, a deployment elsewhere, a look-alike host) has an admin UI sform does not know.
+    [Theory]
+    [InlineData(LocalApi)]
+    [InlineData("https://api.2s.42for.net.example.com/api")]
+    [InlineData(null)]
+    public async Task NextSteps_AfterANewSignIn_OnAnotherApi_AreTheDocumentation(string? baseUrl)
+    {
+        _baseUrl = baseUrl;
+        SignInShowing();
+
+        var exitCode = await Execute();
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        _console.Lines.TakeLast(3).ShouldBe([
+            "You can change it by command sform account set.",
+            string.Empty,
+            DocumentationLine,
+        ]);
+        _console.Lines.ShouldNotContain(line => line.Contains("app.2s.42for.net") || line.Contains("exhibition"));
+    }
+
+    // sform account is also how people and scripts check a stored session: no links on every run.
+    [Fact]
+    public async Task NextSteps_AfterAStoredSession_AreLeftOut()
+    {
+        _baseUrl = HostedApi;
+        StoredSession(Ada);
+
+        var exitCode = await Execute();
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        _console.Lines[^1].ShouldBe("You can change it by command sform account set.");
+        _console.Lines.ShouldNotContain(line => line.Contains("Next steps") || line.Contains("documentation"));
+    }
+
+    // The sentence keeps its words (the automation tests and scripts read it); on the hosted platform the admin UI's onboarding
+    // follows, with the QR code of the admin UI, then the documentation.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Unregistered_OnTheHostedApi_OffersTheAdminUi(bool storedSession)
+    {
+        _baseUrl = HostedApi;
+        Unregistered();
+
+        if (storedSession)
+        {
+            StoredSession(Ada);
+        }
+        else
+        {
+            SignInShowing();
+        }
+
+        string? caption = null;
+        _qrCode
+            .Setup(writer => writer.TryWrite(HostedPlatform.AdminUi, It.IsAny<object[]>()))
+            .Callback<Uri, object[]>((_, elements) => caption = RecordingConsole.ToText(elements))
+            .Returns(true);
+
+        var exitCode = await Execute();
+
+        exitCode.ShouldBe(ExitCodes.WARNING_INTERACTION_NEEDED);
+        _console.Lines.TakeLast(4).ShouldBe([
+            UnregisteredLine,
+            "Or create it in the admin UI at https://app.2s.42for.net; its onboarding also offers the exhibition.",
+            "Then choose your default project with sform account set.",
+            DocumentationLine,
+        ]);
+        caption.ShouldBe("To open the admin UI on your phone, scan this QR code:");
+        _qrCode.Verify(writer => writer.TryWrite(HostedPlatform.AdminUi, It.IsAny<object[]>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Unregistered_OnAnotherApi_IsTheSentenceAndTheDocumentation()
+    {
+        Unregistered();
+        SignInShowing();
+
+        var exitCode = await Execute();
+
+        exitCode.ShouldBe(ExitCodes.WARNING_INTERACTION_NEEDED);
+        _console.Lines.TakeLast(2).ShouldBe([UnregisteredLine, DocumentationLine]);
+        _qrCode.Verify(writer => writer.TryWrite(HostedPlatform.AdminUi, It.IsAny<object[]>()), Times.Never);
+    }
+
+    // In a terminal the QR code of the admin UI is drawn after the onboarding lines, and holds its address.
+    [Fact]
+    public async Task Unregistered_InATerminal_DrawsTheQrCodeOfTheAdminUi()
+    {
+        _baseUrl = HostedApi;
+        Unregistered();
+        StoredSession(Ada);
+        _console.UseInnerConsole(redirectedInput: false);
+
+        await Execute(qrCode: Terminal(120, 40));
+
+        _console.Lines.ShouldContain("To open the admin UI on your phone, scan this QR code:");
+        QrCodeDecoder.Decode(QrCodeDecoder.LinesOf(_console.OutputText)).ShouldBe("https://app.2s.42for.net/");
+    }
+
     private void StoredSession(SignedInUser user)
     {
         _authentication
             .Setup(authentication => authentication.GetSignedInUserAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(user);
+    }
+
+    private void Unregistered()
+    {
+        _accessApi.Setup(api => api.GetAccountAsync()).ThrowsAsync(AnnotationCommandFixture.Error(404));
     }
 
     private void SignInShowing(DeviceCodePrompt? prompt = null)
@@ -443,12 +600,17 @@ public class AccountCommandSignInTests
         return SformEnvironment.FromEnvironment(name => _environment.GetValueOrDefault(name), paths);
     }
 
-    private Task<int> Execute(bool openBrowser = false, string? organization = null, string? home = null, IQrCodeWriter? qrCode = null)
+    private Task<int> Execute(
+        bool openBrowser = false,
+        string? organization = null,
+        string? home = null,
+        IQrCodeWriter? qrCode = null,
+        AccessDefaultOptions? defaults = null)
     {
         var fileSystem = new MockFileSystem();
         var paths = CliPaths.Create(fileSystem, home, MockUnixSupport.Path(@"C:\tools\sform"), () => MockUnixSupport.Path(@"C:\Users\ada"));
         var machine = TestMachines.Create(new Dictionary<string, string>(), fileSystem, new ScriptedHttpHandler());
-        var stored = Options.Create(new AccessDefaultOptions { OrganizationName = "house", ProjectName = "stored" });
+        var stored = Options.Create(defaults ?? new AccessDefaultOptions { OrganizationName = "house", ProjectName = "stored" });
         var command = new AccountCommand(
             _console.Object,
             _accessApi.Object,
@@ -458,7 +620,8 @@ public class AccountCommandSignInTests
             new CommandContext(stored, machine),
             SformEnvironment.FromEnvironment(name => _environment.GetValueOrDefault(name), paths),
             _browser.Object,
-            qrCode ?? _qrCode.Object)
+            qrCode ?? _qrCode.Object,
+            Options.Create(new GeneralOptions { BaseUrl = _baseUrl! }))
         {
             OpenBrowser = openBrowser,
             Organization = organization,
