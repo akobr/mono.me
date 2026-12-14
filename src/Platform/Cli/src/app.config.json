@@ -1,7 +1,8 @@
 {
   "general": {
     "baseUrl": "http://localhost:7071/api",
-    "userAgent": "42.sform.cli"
+    "userAgent": "42.sform.cli",
+    "showHelpLinks": true
   },
   "authentication": {
     "provider": "AuthKit",

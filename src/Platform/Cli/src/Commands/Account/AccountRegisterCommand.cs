@@ -149,7 +149,7 @@ public class AccountRegisterCommand : BaseCommand
             " view.");
 
         AccountSetCommand.SaveDefaultProject(Console, _settings, organizationName, projectName);
-        Console.WriteNextSteps(HostedPlatform.IsHostedApi(_general.BaseUrl));
+        Console.WriteNextSteps(_general);
         return ExitCodes.SUCCESS;
     }
 

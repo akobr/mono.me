@@ -46,7 +46,7 @@ public class AccountCommandSignInTests
         string.Empty,
         "Next steps on the hosted 2S Platform:",
         "  Admin UI:       https://app.2s.42for.net",
-        "  Exhibition:     https://exhibition.2s.42for.net (the live demo, read-only)",
+        "  Exhibition:     https://exhibition.2s.42for.net (the live demo)",
         "  Documentation:  https://42for.net/platform/documentation/",
     ];
 
@@ -57,6 +57,7 @@ public class AccountCommandSignInTests
     private readonly Mock<IQrCodeWriter> _qrCode = new();
     private readonly Dictionary<string, string> _environment = new();
     private string? _baseUrl = LocalApi;
+    private bool _showHelpLinks = true;
 
     public AccountCommandSignInTests()
     {
@@ -444,7 +445,7 @@ public class AccountCommandSignInTests
         _console.Lines.ShouldNotContain(line => line.Contains("SFORM_TOKEN_STORE"));
     }
 
-    // A new sign-in on the hosted platform ends with where to go next, after the default project.
+    // A sign-in on the hosted platform ends with where to go next, after the default project.
     [Fact]
     public async Task NextSteps_AfterANewSignIn_OnTheHostedApi_FollowTheDefaultProject()
     {
@@ -501,9 +502,9 @@ public class AccountCommandSignInTests
         _console.Lines.ShouldNotContain(line => line.Contains("app.2s.42for.net") || line.Contains("exhibition"));
     }
 
-    // sform account is also how people and scripts check a stored session: no links on every run.
+    // A stored session ("already logged in") ends with the same links, with or without a default project.
     [Fact]
-    public async Task NextSteps_AfterAStoredSession_AreLeftOut()
+    public async Task NextSteps_AfterAStoredSession_FollowTheDefaultProject()
     {
         _baseUrl = HostedApi;
         StoredSession(Ada);
@@ -511,8 +512,88 @@ public class AccountCommandSignInTests
         var exitCode = await Execute();
 
         exitCode.ShouldBe(ExitCodes.SUCCESS);
+        _console.Lines.ShouldContain("! You are already logged in as ada@example.com");
+        _console.Lines.TakeLast(HostedNextSteps.Length + 1).ShouldBe([
+            "You can change it by command sform account set.",
+            .. HostedNextSteps,
+        ]);
+        _authentication.Verify(
+            authentication => authentication.LoginWithDeviceCodeAsync(
+                It.IsAny<Func<DeviceCodePrompt, Task>>(),
+                It.IsAny<Func<IReadOnlyList<OrganizationChoice>, Task<string>>?>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task NextSteps_AfterAStoredSession_WithoutADefaultProject_FollowTheHint()
+    {
+        _baseUrl = HostedApi;
+        StoredSession(Ada);
+
+        var exitCode = await Execute(defaults: new AccessDefaultOptions());
+
+        exitCode.ShouldBe(ExitCodes.WARNING_INTERACTION_NEEDED);
+        _console.Lines.TakeLast(HostedNextSteps.Length + 1).ShouldBe([
+            "! No default project is set, please call sform account set command.",
+            .. HostedNextSteps,
+        ]);
+    }
+
+    // general.showHelpLinks false: no links after any sign-in, on the hosted API or any other.
+    [Theory]
+    [InlineData(HostedApi, false)]
+    [InlineData(HostedApi, true)]
+    [InlineData(LocalApi, false)]
+    public async Task NextSteps_WithoutHelpLinks_AreLeftOut(string baseUrl, bool storedSession)
+    {
+        _baseUrl = baseUrl;
+        _showHelpLinks = false;
+
+        if (storedSession)
+        {
+            StoredSession(Ada);
+        }
+        else
+        {
+            SignInShowing();
+        }
+
+        var exitCode = await Execute();
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
         _console.Lines[^1].ShouldBe("You can change it by command sform account set.");
-        _console.Lines.ShouldNotContain(line => line.Contains("Next steps") || line.Contains("documentation"));
+        _console.Lines.ShouldNotContain(line => line.Contains("Next steps") || line.Contains("documentation") || line.Contains("42for.net"));
+    }
+
+    [Fact]
+    public async Task NextSteps_WithoutHelpLinks_AndWithoutADefaultProject_AreLeftOut()
+    {
+        _baseUrl = HostedApi;
+        _showHelpLinks = false;
+        StoredSession(Ada);
+
+        var exitCode = await Execute(defaults: new AccessDefaultOptions());
+
+        exitCode.ShouldBe(ExitCodes.WARNING_INTERACTION_NEEDED);
+        _console.Lines[^1].ShouldBe("! No default project is set, please call sform account set command.");
+    }
+
+    // general.showHelpLinks false: the unregistered sentence alone, without the onboarding, the documentation or a QR code.
+    [Fact]
+    public async Task Unregistered_WithoutHelpLinks_IsTheSentenceAlone()
+    {
+        _baseUrl = HostedApi;
+        _showHelpLinks = false;
+        Unregistered();
+        StoredSession(Ada);
+
+        var exitCode = await Execute();
+
+        exitCode.ShouldBe(ExitCodes.WARNING_INTERACTION_NEEDED);
+        _console.Lines[^1].ShouldBe(UnregisteredLine);
+        _qrCode.Verify(writer => writer.TryWrite(It.IsAny<Uri>(), It.IsAny<object[]>()), Times.Never);
     }
 
     // The sentence keeps its words (the automation tests and scripts read it); on the hosted platform the admin UI's onboarding
@@ -650,7 +731,7 @@ public class AccountCommandSignInTests
             SformEnvironment.FromEnvironment(name => _environment.GetValueOrDefault(name), paths),
             _browser.Object,
             qrCode ?? _qrCode.Object,
-            Options.Create(new GeneralOptions { BaseUrl = _baseUrl! }))
+            Options.Create(new GeneralOptions { BaseUrl = _baseUrl!, ShowHelpLinks = _showHelpLinks }))
         {
             OpenBrowser = openBrowser,
             Organization = organization,

@@ -50,6 +50,7 @@ public class AccountRegisterCommandTests
     private ConfirmOptions? _ageOptions;
     private AccountCreate? _sent;
     private string _baseUrl = LocalApi;
+    private bool _showHelpLinks = true;
 
     public AccountRegisterCommandTests()
     {
@@ -219,7 +220,7 @@ public class AccountRegisterCommandTests
             string.Empty,
             "Next steps on the hosted 2S Platform:",
             "  Admin UI:       https://app.2s.42for.net",
-            "  Exhibition:     https://exhibition.2s.42for.net (the live demo, read-only)",
+            "  Exhibition:     https://exhibition.2s.42for.net (the live demo)",
             "  Documentation:  https://42for.net/platform/documentation/",
         ]);
         _console.Lines.ShouldAllBe(line => !line.Contains("account register"));
@@ -241,6 +242,26 @@ public class AccountRegisterCommandTests
 
         _console.Lines.TakeLast(2).ShouldBe([string.Empty, DocumentationLine]);
         _console.Lines.ShouldNotContain(line => line.Contains("app.2s.42for.net") || line.Contains("exhibition"));
+    }
+
+    // general.showHelpLinks false: the account is created and the default project saved, without the links.
+    [Theory]
+    [InlineData("https://api.2s.42for.net/api")]
+    [InlineData(LocalApi)]
+    public async Task Register_WithoutHelpLinks_EndsWithTheDefaultProject(string baseUrl)
+    {
+        _baseUrl = baseUrl;
+        _showHelpLinks = false;
+        _accessApi.Setup(api => api.GetAgreementsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(Error(404));
+        Creates();
+
+        var exitCode = await Execute();
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        _console.Lines.ShouldBe([
+            "! Account ada@example.com (Ada) has been created.",
+            "Default project set to contoso.payments with default view.",
+        ]);
     }
 
     // Nothing was created: no next steps for a registered user, a declined age or changed agreements.
@@ -416,6 +437,6 @@ public class AccountRegisterCommandTests
             _accessApi.Object,
             _authentication.Object,
             store,
-            Options.Create(new GeneralOptions { BaseUrl = _baseUrl })).OnExecuteAsync();
+            Options.Create(new GeneralOptions { BaseUrl = _baseUrl, ShowHelpLinks = _showHelpLinks })).OnExecuteAsync();
     }
 }

@@ -4,16 +4,21 @@ using _42.Platform.Cli.Configuration;
 namespace _42.Platform.Cli.Output;
 
 // Where to go after sform account: the admin UI, the exhibition and the documentation of the hosted platform, or the
-// documentation alone for any other API (HostedPlatform). No line names account register, which the automation tests' target
-// check reads as an account that does not exist.
+// documentation alone for any other API (HostedPlatform), unless general.showHelpLinks is false. No line names account
+// register, which the automation tests' target check reads as an account that does not exist.
 internal static class NextStepsConsoleExtensions
 {
-    // After a new sign-in to an account, and after sform account register created one.
-    public static void WriteNextSteps(this IExtendedConsole @this, bool hostedApi)
+    // After a sign-in to an account, new or stored, and after sform account register created one.
+    public static void WriteNextSteps(this IExtendedConsole @this, GeneralOptions general)
     {
+        if (!general.ShowHelpLinks)
+        {
+            return;
+        }
+
         @this.WriteLine();
 
-        if (!hostedApi)
+        if (!HostedPlatform.IsHostedApi(general.BaseUrl))
         {
             @this.WriteDocumentation();
             return;
@@ -24,15 +29,20 @@ internal static class NextStepsConsoleExtensions
         @this.WriteLine(
             "  Exhibition:     ",
             HostedPlatform.Exhibition.OriginalString.ThemedHighlight(@this.Theme),
-            " (the live demo, read-only)".ThemedLowlight(@this.Theme));
+            " (the live demo)".ThemedLowlight(@this.Theme));
         @this.WriteLine("  Documentation:  ", HostedPlatform.Documentation.OriginalString.ThemedHighlight(@this.Theme));
     }
 
     // After the sentence that the account is not registered: on the hosted platform, the admin UI creates it too, and a phone
     // opens it from the QR code, which ends the output, as its size check counts only the line after it.
-    public static void WriteOnboarding(this IExtendedConsole @this, bool hostedApi, IQrCodeWriter qrCode)
+    public static void WriteOnboarding(this IExtendedConsole @this, GeneralOptions general, IQrCodeWriter qrCode)
     {
-        if (!hostedApi)
+        if (!general.ShowHelpLinks)
+        {
+            return;
+        }
+
+        if (!HostedPlatform.IsHostedApi(general.BaseUrl))
         {
             @this.WriteDocumentation();
             return;
