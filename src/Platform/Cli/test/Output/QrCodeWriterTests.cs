@@ -178,22 +178,25 @@ public class QrCodeWriterTests
 
     // The caption of the prompt names the user code, so it stays in view: the height counts its lines as the toolkit wraps
     // them. At 44 columns it takes three lines, at 80 two, so 80 × 24 holds it with the code and the line where sform waits.
+    // The hint names the least width and the height there, a size that always holds the code.
     [Theory]
-    [InlineData(2 + CodeColumns + 1, 24, "The terminal is too small for a QR code; it needs 44 columns and 25 lines.")]
-    [InlineData(80, 23, "The terminal is too small for a QR code; it needs 44 columns and 24 lines.")]
-    [InlineData(40, 40, "The terminal is too small for a QR code; it needs 44 columns and 25 lines.")]
-    [InlineData(null, null, "The terminal is too small for a QR code; it needs 44 columns and 25 lines.")]
-    public void ATerminalTooShortForTheWrappedCaption_SaysSo(int? columns, int? rows, string hint)
+    [InlineData(2 + CodeColumns + 1, 24)]
+    [InlineData(80, 23)]
+    [InlineData(120, 22)]
+    [InlineData(40, 40)]
+    [InlineData(null, null)]
+    public void ATerminalTooShortForTheWrappedCaption_SaysSo(int? columns, int? rows)
     {
         _columns = columns;
         _rows = rows;
 
         TryWrite(caption: PromptCaption()).ShouldBeFalse();
 
-        _console.Lines.ShouldBe([hint]);
+        _console.Lines.ShouldBe(["The terminal is too small for a QR code; it needs 44 columns and 25 lines."]);
         _console.OutputText.ShouldBeEmpty();
     }
 
+    // The first is the size of the hint.
     [Theory]
     [InlineData(2 + CodeColumns + 1, 25)]
     [InlineData(80, 24)]

@@ -173,7 +173,7 @@ public class AccountCommandSignInTests
         caption.ShouldBe("Or scan this QR code with your phone to open the page, then enter the code BCDF-GHJK there:");
     }
 
-    // The code comes after the text of the prompt, which keeps its lines, and before the browser opens.
+    // The code comes after the text of the prompt, which keeps its lines, and after the browser opens: it ends the prompt.
     [Fact]
     public async Task QrCode_InATerminal_FollowsTheTextOfThePrompt_AndHoldsTheCompleteAddress()
     {
@@ -197,7 +197,25 @@ public class AccountCommandSignInTests
         _console.OutputAtLines[caption].ShouldBe(0);
         QrCodeDecoder.Decode(QrCodeDecoder.LinesOf(_console.OutputText)).ShouldBe(Prompt.VerificationUriComplete!.AbsoluteUri);
         _browser.Verify(browser => browser.TryOpen(Prompt.VerificationUriComplete!), Times.Once);
-        outputAtTheBrowser.ShouldBe(_console.OutputText);
+        outputAtTheBrowser.ShouldBe(string.Empty);
+    }
+
+    // A browser that cannot start says so above the code, so nothing follows the code but the line where sform waits.
+    [Fact]
+    public async Task QrCode_FollowsTheNoticeOfABrowserThatCannotStart()
+    {
+        SignInShowing();
+        _console.UseInnerConsole(redirectedInput: false);
+        _browser.Setup(browser => browser.TryOpen(It.IsAny<Uri>())).Returns(false);
+
+        await Execute(openBrowser: true, qrCode: Terminal(120, 40));
+
+        var lines = _console.Lines.ToList();
+        var notice = lines.IndexOf("The browser could not be opened, please open the address manually.");
+        notice.ShouldBe(lines.IndexOf("The code expires in 10 minute(s).") + 1);
+        lines.IndexOf("Or scan this QR code with your phone to open the page with the code BCDF-GHJK filled in:").ShouldBe(notice + 1);
+        _console.OutputAtLines[notice + 1].ShouldBe(0);
+        _console.OutputAtLines[notice + 2].ShouldBe(_console.OutputText.Length);
     }
 
     // Without a code, no caption either: the prompt is the text alone.
@@ -498,7 +516,7 @@ public class AccountCommandSignInTests
     }
 
     // The sentence keeps its words (the automation tests and scripts read it); on the hosted platform the admin UI's onboarding
-    // follows, with the QR code of the admin UI, then the documentation.
+    // follows, then the documentation, and last the QR code of the admin UI.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -548,7 +566,7 @@ public class AccountCommandSignInTests
         _qrCode.Verify(writer => writer.TryWrite(HostedPlatform.AdminUi, It.IsAny<object[]>()), Times.Never);
     }
 
-    // In a terminal the QR code of the admin UI is drawn after the onboarding lines, and holds its address.
+    // In a terminal the QR code of the admin UI ends the output, after the documentation, and holds its address.
     [Fact]
     public async Task Unregistered_InATerminal_DrawsTheQrCodeOfTheAdminUi()
     {
@@ -559,12 +577,12 @@ public class AccountCommandSignInTests
 
         await Execute(qrCode: Terminal(120, 40));
 
-        var lines = _console.Lines.ToList();
-        var caption = lines.IndexOf("To open the admin UI on your phone, scan this QR code:");
-        caption.ShouldBe(lines.IndexOf("Then choose your default project with sform account set.") + 1);
-        _console.OutputAtLines[caption].ShouldBe(0);
-        lines.IndexOf(DocumentationLine).ShouldBe(caption + 1);
-        _console.OutputAtLines[caption + 1].ShouldBe(_console.OutputText.Length);
+        _console.Lines.TakeLast(3).ShouldBe([
+            "Then choose your default project with sform account set.",
+            DocumentationLine,
+            "To open the admin UI on your phone, scan this QR code:",
+        ]);
+        _console.OutputAtLines[^1].ShouldBe(0);
         QrCodeDecoder.Decode(QrCodeDecoder.LinesOf(_console.OutputText)).ShouldBe("https://app.2s.42for.net/");
     }
 
