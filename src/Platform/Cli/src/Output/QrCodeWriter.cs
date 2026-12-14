@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using _42.CLI.Toolkit.Output;
 using _42.Platform.Cli.Configuration;
+using Alba.CsConsoleFormat;
 using Net.Codecrete.QrCodeGenerator;
 
 namespace _42.Platform.Cli.Output;
@@ -60,12 +62,14 @@ public sealed class QrCodeWriter : IQrCodeWriter
         }
 
         // A spare column: in the Windows console host a line that fills the last column moves the cursor down by itself,
-        // and the line end would leave an empty row inside the code. The caption and the line where sform waits stay in
-        // view with the code; a window of unknown height scrolls back.
+        // and the line end would leave an empty row inside the code. The caption (which names the user code) and the line
+        // where sform waits stay in view with the code, so the height counts the caption's lines as the toolkit wraps them
+        // at this width, or at the least width when the window is narrower; a window of unknown height scrolls back.
         var columns = INDENT.Length + lines[0].Length + 1;
-        var rows = lines.Count + 2;
+        var width = _terminal.Columns();
+        var rows = CountCaptionLines(caption, Math.Max(width ?? 0, columns)) + lines.Count + 1;
 
-        if (_terminal.Columns() is not { } width || width < columns || (_terminal.Rows() is { } height && height < rows))
+        if (width is null || width < columns || (_terminal.Rows() is { } height && height < rows))
         {
             _console.WriteLine($"The terminal is too small for a QR code; it needs {columns} columns and {rows} lines.".ThemedLowlight(_console.Theme));
             return false;
@@ -74,6 +78,45 @@ public sealed class QrCodeWriter : IQrCodeWriter
         _console.WriteLine(caption);
         WriteCode(lines);
         return true;
+    }
+
+    // The lines the toolkit wraps the caption into in a window of the width: words on lines of the width less its margin of
+    // two columns on each side, and a word longer than a line broken across lines.
+    internal static int CountCaptionLines(object[] caption, int width)
+    {
+        var room = Math.Max(1, width - (2 * INDENT.Length));
+        var text = string.Concat(caption.Select(element => element switch
+        {
+            Span span => span.Text,
+            _ => element?.ToString(),
+        }));
+        var count = 1;
+        var used = 0;
+
+        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (used == 0)
+            {
+                used = word.Length;
+            }
+            else if (used + 1 + word.Length <= room)
+            {
+                used += 1 + word.Length;
+            }
+            else
+            {
+                count++;
+                used = word.Length;
+            }
+
+            while (used > room)
+            {
+                count++;
+                used -= room;
+            }
+        }
+
+        return count;
     }
 
     private void WriteCode(IReadOnlyList<string> lines)
