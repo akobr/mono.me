@@ -326,6 +326,12 @@ public class AccountCommand : BaseCommand
 
         Console.WriteLine($"The code expires in {Math.Max(1, (int)Math.Round(prompt.ExpiresIn.TotalMinutes))} minute(s).".ThemedLowlight(Console.Theme));
 
+        if (OpenBrowser && !_browser.TryOpen(prompt.VerificationUriComplete ?? prompt.VerificationUri))
+        {
+            Console.WriteLine("The browser could not be opened, please open the address manually.".ThemedLowlight(Console.Theme));
+        }
+
+        // Last, so the QR code ends the prompt: its size check counts the caption, the code and the line where sform waits.
         // The caption names the user code, so it stays in view with the QR code: the person compares it with the page
         // (RFC 8628, 3.3.1). Without a complete address (Entra ID), the page asks for the code.
         var userCode = prompt.UserCode.ThemedHighlight(Console.Theme);
@@ -334,11 +340,6 @@ public class AccountCommand : BaseCommand
             prompt.VerificationUriComplete is not null
                 ? ["Or scan this QR code with your phone to open the page with the code ", userCode, " filled in:"]
                 : ["Or scan this QR code with your phone to open the page, then enter the code ", userCode, " there:"]);
-
-        if (OpenBrowser && !_browser.TryOpen(prompt.VerificationUriComplete ?? prompt.VerificationUri))
-        {
-            Console.WriteLine("The browser could not be opened, please open the address manually.".ThemedLowlight(Console.Theme));
-        }
 
         return Task.CompletedTask;
     }

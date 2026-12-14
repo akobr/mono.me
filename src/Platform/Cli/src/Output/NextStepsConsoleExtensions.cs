@@ -29,23 +29,25 @@ internal static class NextStepsConsoleExtensions
     }
 
     // After the sentence that the account is not registered: on the hosted platform, the admin UI creates it too, and a phone
-    // opens it from the QR code.
+    // opens it from the QR code, which ends the output, as its size check counts only the line after it.
     public static void WriteOnboarding(this IExtendedConsole @this, bool hostedApi, IQrCodeWriter qrCode)
     {
-        if (hostedApi)
+        if (!hostedApi)
         {
-            @this.WriteLine(
-                "Or create it in the admin UI at ",
-                HostedPlatform.AdminUi.OriginalString.ThemedHighlight(@this.Theme),
-                "; its onboarding also offers the exhibition.");
-            @this.WriteLine(
-                "Then choose your default project with ",
-                "sform account set".ThemedHighlight(@this.Theme),
-                ".");
-            qrCode.TryWrite(HostedPlatform.AdminUi, "To open the admin UI on your phone, scan this QR code:");
+            @this.WriteDocumentation();
+            return;
         }
 
+        @this.WriteLine(
+            "Or create it in the admin UI at ",
+            HostedPlatform.AdminUi.OriginalString.ThemedHighlight(@this.Theme),
+            "; its onboarding also offers the exhibition.");
+        @this.WriteLine(
+            "Then choose your default project with ",
+            "sform account set".ThemedHighlight(@this.Theme),
+            ".");
         @this.WriteDocumentation();
+        qrCode.TryWrite(HostedPlatform.AdminUi, "To open the admin UI on your phone, scan this QR code:");
     }
 
     private static void WriteDocumentation(this IExtendedConsole @this)
