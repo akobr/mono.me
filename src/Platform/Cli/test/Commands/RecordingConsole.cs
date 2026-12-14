@@ -17,6 +17,7 @@ namespace _42.Platform.Cli.UnitTests.Commands;
 internal sealed class RecordingConsole
 {
     private readonly List<string> _lines = [];
+    private readonly List<int> _outputAtLines = [];
     private readonly List<RecordedTable> _tables = [];
     private readonly StringBuilder _pending = new();
     private readonly StringWriter _error = new();
@@ -37,6 +38,7 @@ internal sealed class RecordingConsole
             {
                 _pending.Append(string.Concat(elements.Select(ToText)));
                 _lines.Add(_pending.ToString());
+                _outputAtLines.Add(_output.GetStringBuilder().Length);
                 _pending.Clear();
             });
         Mock.Setup(console => console.Write(It.IsAny<object[]>()))
@@ -70,6 +72,10 @@ internal sealed class RecordingConsole
     public IReadOnlyList<string> Lines => _lines;
 
     public IReadOnlyList<RecordedTable> Tables => _tables;
+
+    // For each of Lines, the length of OutputText when it was written: the order of the lines and what went to the inner
+    // console as it is.
+    public IReadOnlyList<int> OutputAtLines => _outputAtLines;
 
     // What went to standard error of the inner console, after UseInnerConsole.
     public string ErrorText => _error.ToString();

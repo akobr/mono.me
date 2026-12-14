@@ -40,6 +40,7 @@ public class QrCodeWriterTests
         TryWrite().ShouldBeTrue();
 
         _console.Lines.ShouldBe([Caption]);
+        _console.OutputAtLines.ShouldBe([0]);
         var written = OutputLines();
         written.Count.ShouldBe(CodeLines);
         written.ShouldAllBe(line => line.StartsWith(QrCodeWriter.INDENT + QrCodeWriter.BASIC_COLOR_ESCAPE, StringComparison.Ordinal)
@@ -175,7 +176,98 @@ public class QrCodeWriterTests
         OutputLines().Count.ShouldBe(CodeLines);
     }
 
+    // The caption of the prompt names the user code, so it stays in view: the height counts its lines as the toolkit wraps
+    // them. At 44 columns it takes three lines, at 80 two, so 80 × 24 holds it with the code and the line where sform waits.
+    [Theory]
+    [InlineData(2 + CodeColumns + 1, 24, "The terminal is too small for a QR code; it needs 44 columns and 25 lines.")]
+    [InlineData(80, 23, "The terminal is too small for a QR code; it needs 44 columns and 24 lines.")]
+    [InlineData(40, 40, "The terminal is too small for a QR code; it needs 44 columns and 25 lines.")]
+    [InlineData(null, null, "The terminal is too small for a QR code; it needs 44 columns and 25 lines.")]
+    public void ATerminalTooShortForTheWrappedCaption_SaysSo(int? columns, int? rows, string hint)
+    {
+        _columns = columns;
+        _rows = rows;
+
+        TryWrite(caption: PromptCaption()).ShouldBeFalse();
+
+        _console.Lines.ShouldBe([hint]);
+        _console.OutputText.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(2 + CodeColumns + 1, 25)]
+    [InlineData(80, 24)]
+    [InlineData(120, 23)]
+    public void ATerminalTallEnoughForTheWrappedCaption_Draws(int columns, int rows)
+    {
+        _columns = columns;
+        _rows = rows;
+
+        TryWrite(caption: PromptCaption()).ShouldBeTrue();
+
+        OutputLines().Count.ShouldBe(CodeLines);
+    }
+
+    // Words on lines of the width less the margins of two columns each, as Alba wraps the toolkit's lines.
+    [Theory]
+    [InlineData(44, 3)]
+    [InlineData(80, 2)]
+    [InlineData(95, 1)]
+    public void CaptionLines_AreTheWrappedLinesOfItsText(int width, int expected)
+    {
+        QrCodeWriter.CountCaptionLines(PromptCaption(), width).ShouldBe(expected);
+    }
+
+    // The count is the toolkit's own: its documents get a margin of two columns on each side, and Alba wraps them at the
+    // width of the console. From 32 columns, the least width of any code (version 1, 29 columns with the quiet zone).
+    [Fact]
+    public void CaptionLines_AreTheLinesAlbaRendersTheCaptionInto()
+    {
+        var mismatches = new List<string>();
+
+        for (var width = 32; width <= 130; width++)
+        {
+            var document = new Alba.CsConsoleFormat.Document { Margin = new Alba.CsConsoleFormat.Thickness(2, 0, 2, 0) };
+            document.Children.Add(PromptCaption());
+            var text = Alba.CsConsoleFormat.ConsoleRenderer.RenderDocumentToText(
+                document,
+                new Alba.CsConsoleFormat.TextRenderTarget(),
+                new Alba.CsConsoleFormat.Rect(0, 0, width, Alba.CsConsoleFormat.Size.Infinity));
+            var rendered = text.Split('\n').Count(line => line.Trim().Length > 0);
+            var counted = QrCodeWriter.CountCaptionLines(PromptCaption(), width);
+
+            if (counted != rendered)
+            {
+                mismatches.Add($"{width} columns: {counted} lines counted, {rendered} rendered:\n{text}");
+            }
+        }
+
+        mismatches.ShouldBeEmpty(string.Join("\n", mismatches));
+    }
+
+    [Theory]
+    [InlineData("", 44, 1)]
+    [InlineData("a", 5, 1)]
+    [InlineData("a b", 5, 2)]
+    [InlineData("abcdefghij", 8, 3)]
+    [InlineData("  spaced   words  ", 80, 1)]
+    public void CaptionLines_OfEdgeCases(string text, int width, int expected)
+    {
+        QrCodeWriter.CountCaptionLines([text], width).ShouldBe(expected);
+    }
+
     // Building the writer reads nothing of the terminal: McMaster builds sform account as the parent of every account command.
+    // A strict console without setups throws on any read, so the public constructor of Startup reads nothing either.
+    [Fact]
+    public void Building_WithTheConsoleOfStartup_ReadsNothingOfIt()
+    {
+        var console = new Mock<_42.CLI.Toolkit.Output.IExtendedConsole>(MockBehavior.Strict);
+
+        _ = new QrCodeWriter(console.Object, Environment());
+
+        console.Invocations.ShouldBeEmpty();
+    }
+
     [Fact]
     public void Building_ReadsNoTerminal()
     {
@@ -188,7 +280,18 @@ public class QrCodeWriterTests
         reads.ShouldBe(0);
     }
 
-    private bool TryWrite(Uri? address = null)
+    // The caption of the prompt with a complete address, with the user code highlighted.
+    private object[] PromptCaption()
+    {
+        return
+        [
+            "Or scan this QR code with your phone to open the page with the code ",
+            new Alba.CsConsoleFormat.Span("RRGQ-BJVS"),
+            " filled in:",
+        ];
+    }
+
+    private bool TryWrite(Uri? address = null, object[]? caption = null)
     {
         var terminal = new QrCodeTerminal(
             () => _writesToConsole,
@@ -197,7 +300,7 @@ public class QrCodeWriterTests
             () => _takesEscapeCodes,
             name => _environment.GetValueOrDefault(name));
 
-        return new QrCodeWriter(_console.Object, Environment(), terminal).TryWrite(address ?? new Uri(Address), Caption);
+        return new QrCodeWriter(_console.Object, Environment(), terminal).TryWrite(address ?? new Uri(Address), caption ?? [Caption]);
     }
 
     private SformEnvironment Environment()

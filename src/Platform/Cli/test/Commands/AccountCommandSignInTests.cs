@@ -26,6 +26,11 @@ namespace _42.Platform.Cli.UnitTests.Commands;
 // failed sign-in, and the next steps after it (or the admin UI's onboarding for an account that does not exist yet).
 public class AccountCommandSignInTests
 {
+    private const string HostedApi = "https://api.2s.42for.net/api";
+    private const string LocalApi = "http://localhost:7071/api";
+    private const string DocumentationLine = "The documentation is at https://42for.net/platform/documentation/.";
+    private const string UnregisteredLine = "You account is not registered, to create a registration call sform account register command.";
+
     private static readonly string Home = MockUnixSupport.Path(@"C:\state\ada");
 
     private static readonly DeviceCodePrompt Prompt = new(
@@ -35,11 +40,6 @@ public class AccountCommandSignInTests
         TimeSpan.FromSeconds(599));
 
     private static readonly SignedInUser Ada = new("user_01", "ada@example.com", "Ada Lovelace");
-
-    private const string HostedApi = "https://api.2s.42for.net/api";
-    private const string LocalApi = "http://localhost:7071/api";
-    private const string DocumentationLine = "The documentation is at https://42for.net/platform/documentation/.";
-    private const string UnregisteredLine = "You account is not registered, to create a registration call sform account register command.";
 
     private static readonly string[] HostedNextSteps =
     [
@@ -179,7 +179,11 @@ public class AccountCommandSignInTests
     {
         SignInShowing();
         _console.UseInnerConsole(redirectedInput: false);
-        _browser.Setup(browser => browser.TryOpen(Prompt.VerificationUriComplete!)).Returns(true);
+        string? outputAtTheBrowser = null;
+        _browser
+            .Setup(browser => browser.TryOpen(Prompt.VerificationUriComplete!))
+            .Callback(() => outputAtTheBrowser = _console.OutputText)
+            .Returns(true);
 
         var exitCode = await Execute(openBrowser: true, qrCode: Terminal(120, 40));
 
@@ -190,8 +194,10 @@ public class AccountCommandSignInTests
         _console.Lines.ShouldContain("Or open https://auth.example.com/device?user_code=BCDF-GHJK&x=1 with the code filled in.");
         expires.ShouldBeGreaterThanOrEqualTo(0);
         caption.ShouldBe(expires + 1);
+        _console.OutputAtLines[caption].ShouldBe(0);
         QrCodeDecoder.Decode(QrCodeDecoder.LinesOf(_console.OutputText)).ShouldBe(Prompt.VerificationUriComplete!.AbsoluteUri);
         _browser.Verify(browser => browser.TryOpen(Prompt.VerificationUriComplete!), Times.Once);
+        outputAtTheBrowser.ShouldBe(_console.OutputText);
     }
 
     // Without a code, no caption either: the prompt is the text alone.
@@ -553,7 +559,12 @@ public class AccountCommandSignInTests
 
         await Execute(qrCode: Terminal(120, 40));
 
-        _console.Lines.ShouldContain("To open the admin UI on your phone, scan this QR code:");
+        var lines = _console.Lines.ToList();
+        var caption = lines.IndexOf("To open the admin UI on your phone, scan this QR code:");
+        caption.ShouldBe(lines.IndexOf("Then choose your default project with sform account set.") + 1);
+        _console.OutputAtLines[caption].ShouldBe(0);
+        lines.IndexOf(DocumentationLine).ShouldBe(caption + 1);
+        _console.OutputAtLines[caption + 1].ShouldBe(_console.OutputText.Length);
         QrCodeDecoder.Decode(QrCodeDecoder.LinesOf(_console.OutputText)).ShouldBe("https://app.2s.42for.net/");
     }
 
