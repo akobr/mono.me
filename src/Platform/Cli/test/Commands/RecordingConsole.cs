@@ -79,6 +79,9 @@ internal sealed class RecordingConsole
 
     public IReadOnlyList<string> ErrorLines => ErrorText.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
+    // The inner console of UseInnerConsole, for the colors a command sets on it; null before.
+    public Mock<IConsole>? Inner { get; private set; }
+
     // An inner console (Console.Console) whose standard output and error are recorded; with redirectedInput, the
     // standard input is redirected and reads the given text, as for a pipe or a job without a terminal.
     public RecordingConsole UseInnerConsole(bool redirectedInput, string input = "")
@@ -89,6 +92,7 @@ internal sealed class RecordingConsole
         inner.SetupGet(console => console.Out).Returns(_output);
         inner.SetupGet(console => console.In).Returns(new StringReader(input));
         Mock.SetupGet(console => console.Console).Returns(inner.Object);
+        Inner = inner;
         return this;
     }
 

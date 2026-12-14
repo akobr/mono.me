@@ -19,6 +19,9 @@ public sealed class SformEnvironment
     // SFORM_DEVICE_CODE_OUTPUT=json, in any case: the device code prompt is also one JSON line on standard error.
     public bool IsDeviceCodeJson { get; private init; }
 
+    // SFORM_QR_CODE=never, in any case: no QR code is drawn. Any other value, or none, is auto.
+    public bool IsQrCodeOff { get; private init; }
+
     // The value of SFORM_BROWSER (a program), or of BROWSER (a list of commands) when SFORM_BROWSER is not set; null opens
     // the default browser. BrowserLauncher reads it by BrowserVariable.
     public string? BrowserCommand { get; private init; }
@@ -53,6 +56,10 @@ public sealed class SformEnvironment
             IsDeviceCodeJson = string.Equals(
                 Read(getVariable, SformVariables.DEVICE_CODE_OUTPUT),
                 SformVariables.DEVICE_CODE_OUTPUT_JSON,
+                StringComparison.OrdinalIgnoreCase),
+            IsQrCodeOff = string.Equals(
+                Read(getVariable, SformVariables.QR_CODE),
+                SformVariables.QR_CODE_NEVER,
                 StringComparison.OrdinalIgnoreCase),
             BrowserCommand = browser,
             BrowserVariable = browser is null ? null : browserVariable,
