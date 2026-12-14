@@ -12,7 +12,7 @@ pageClass: dev-guide
 
 ```bash
 dotnet tool install 42.Platform.Cli --global --prerelease
-sform account                   # sign in through your browser
+sform account                   # sign in through your browser, or scan the QR code with your phone
 sform account set -p house.main # the default project (and -v for a view)
 ```
 
