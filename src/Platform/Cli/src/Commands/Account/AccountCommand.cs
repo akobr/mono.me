@@ -81,9 +81,6 @@ public class AccountCommand : BaseCommand
     [Option("-o|--organization", CommandOptionType.SingleValue, Description = "The id of the organization to sign in to, needed without a terminal when you belong to several.")]
     public string? Organization { get; set; }
 
-    // The admin UI and the exhibition of the hosted platform are named only for its API (general.baseUrl).
-    private bool IsHostedApi => HostedPlatform.IsHostedApi(_general.BaseUrl);
-
     public override async Task<int> OnExecuteAsync()
     {
         if (_machine.IsConfigured)
@@ -98,9 +95,6 @@ public class AccountCommand : BaseCommand
 
         var organization = string.IsNullOrWhiteSpace(Organization) ? null : Organization.Trim();
 
-        // Only a new sign-in shows the next steps: sform account is also how people and scripts check a stored session.
-        var signedInNow = false;
-
         try
         {
             var user = await _authentication.GetSignedInUserAsync();
@@ -109,7 +103,6 @@ public class AccountCommand : BaseCommand
             {
                 user = await _authentication.LoginWithDeviceCodeAsync(ShowSignInPromptAsync, SelectOrganizationAsync, organization);
                 Console.WriteImportant($"You have been logged in as {user.UserName}");
-                signedInNow = true;
             }
             else if (organization is not null && !string.Equals(user.OrganizationId, organization, StringComparison.OrdinalIgnoreCase))
             {
@@ -149,7 +142,7 @@ public class AccountCommand : BaseCommand
                 "You account is not registered, to create a registration call ",
                 "sform account register ".ThemedHighlight(Console.Theme),
                 "command.");
-            Console.WriteOnboarding(IsHostedApi, _qrCode);
+            Console.WriteOnboarding(_general, _qrCode);
             return ExitCodes.WARNING_INTERACTION_NEEDED;
         }
 
@@ -163,7 +156,7 @@ public class AccountCommand : BaseCommand
                 "No default project is set, please call ",
                 "sform account set".ThemedHighlight(Console.Theme),
                 " command.");
-            WriteNextStepsAfter(signedInNow);
+            Console.WriteNextSteps(_general);
             return ExitCodes.WARNING_INTERACTION_NEEDED;
         }
 
@@ -175,7 +168,7 @@ public class AccountCommand : BaseCommand
             (_accessDefault.ViewName ?? Platform.Storyteller.Constants.DefaultViewName).ThemedHighlight(Console.Theme),
             " view.");
         Console.WriteLine("You can change it by command sform account set.".ThemedLowlight(Console.Theme));
-        WriteNextStepsAfter(signedInNow);
+        Console.WriteNextSteps(_general);
         return ExitCodes.SUCCESS;
     }
 
@@ -191,14 +184,6 @@ public class AccountCommand : BaseCommand
             MachineSignInKind.Federated => "workload identity federation",
             _ => kind.ToString(),
         };
-    }
-
-    private void WriteNextStepsAfter(bool signedInNow)
-    {
-        if (signedInNow)
-        {
-            Console.WriteNextSteps(IsHostedApi);
-        }
     }
 
     // Non-interactive: no device code, no prompt and no account call, which machines are not allowed. A deprecated

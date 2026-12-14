@@ -64,12 +64,52 @@ public sealed class StartupConfigurationTests : IDisposable
         }
     }
 
+    // general.showHelpLinks: true in the app.config.json that ships, false where a deployment or a user sets it, and true
+    // without the key.
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("false", false)]
+    [InlineData("False", false)]
+    [InlineData("true", true)]
+    public void ShowHelpLinks_IsTrueUnlessSetToFalse(string? value, bool expected)
+    {
+        var settings = value is null ? [] : new[] { ("general:showHelpLinks", value) };
+
+        Bind(Build(withVariables: false, settings)).ShowHelpLinks.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void ShowHelpLinks_IsInTheAppConfigThatShips()
+    {
+        var configuration = Build();
+
+        configuration["general:showHelpLinks"].ShouldNotBeNull();
+        Bind(configuration).ShowHelpLinks.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ShowHelpLinks_WithoutTheKey_IsTrue()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection([new KeyValuePair<string, string?>("general:baseUrl", "https://api.example.com/api")])
+            .Build();
+
+        Bind(configuration).ShowHelpLinks.ShouldBeTrue();
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_home))
         {
             Directory.Delete(_home, recursive: true);
         }
+    }
+
+    private static GeneralOptions Bind(IConfiguration configuration)
+    {
+        var options = new GeneralOptions();
+        configuration.GetSection(ConfigurationSections.GENERAL).Bind(options);
+        return options;
     }
 
     private IConfigurationRoot Build(bool withVariables = false, params (string Key, string Value)[] settings)
