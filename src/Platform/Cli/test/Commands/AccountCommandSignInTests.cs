@@ -1,14 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.IO.Abstractions.TestingHelpers;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Cli.Authentication;
 using _42.Platform.Cli.Commands;
 using _42.Platform.Cli.Commands.Account;
 using _42.Platform.Cli.Configuration;
+using _42.Platform.Cli.Output;
 using _42.Platform.Cli.Services;
 using _42.Platform.Cli.UnitTests.Authentication;
+using _42.Platform.Cli.UnitTests.Output;
 using _42.Platform.Storyteller.Sdk;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -18,8 +21,9 @@ using Xunit;
 
 namespace _42.Platform.Cli.UnitTests.Commands;
 
-// The user sign-in of sform account: the device code prompt (text, and the JSON line of SFORM_DEVICE_CODE_OUTPUT), -b
-// with SFORM_BROWSER, -o, several organizations without a terminal, and the exit codes of a failed sign-in.
+// The user sign-in of sform account: the device code prompt (text, the QR code, and the JSON line of
+// SFORM_DEVICE_CODE_OUTPUT), -b with SFORM_BROWSER, -o, several organizations without a terminal, and the exit codes of a
+// failed sign-in.
 public class AccountCommandSignInTests
 {
     private static readonly string Home = MockUnixSupport.Path(@"C:\state\ada");
@@ -36,6 +40,7 @@ public class AccountCommandSignInTests
     private readonly Mock<IAccessApiClient> _accessApi = new(MockBehavior.Strict);
     private readonly Mock<IAuthenticationService> _authentication = new(MockBehavior.Strict);
     private readonly Mock<IBrowserLauncher> _browser = new(MockBehavior.Strict);
+    private readonly Mock<IQrCodeWriter> _qrCode = new();
     private readonly Dictionary<string, string> _environment = new();
 
     public AccountCommandSignInTests()
@@ -116,6 +121,95 @@ public class AccountCommandSignInTests
         await Execute();
 
         _console.ErrorText.ShouldBeEmpty();
+    }
+
+    // The caption names the user code, so it stays in view with the QR code.
+    [Fact]
+    public async Task QrCode_OfTheCompleteAddress_NamesTheUserCode()
+    {
+        SignInShowing();
+        string? caption = null;
+        _qrCode
+            .Setup(writer => writer.TryWrite(Prompt.VerificationUriComplete!, It.IsAny<object[]>()))
+            .Callback<Uri, object[]>((_, elements) => caption = RecordingConsole.ToText(elements))
+            .Returns(true);
+
+        var exitCode = await Execute();
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        caption.ShouldBe("Or scan this QR code with your phone to open the page with the code BCDF-GHJK filled in:");
+        _qrCode.Verify(writer => writer.TryWrite(It.IsAny<Uri>(), It.IsAny<object[]>()), Times.Once);
+    }
+
+    // Entra ID gives no complete address: the code opens the page, which asks for the user code.
+    [Fact]
+    public async Task QrCode_WithoutTheCompleteAddress_IsOfTheVerificationAddress()
+    {
+        var prompt = Prompt with { VerificationUriComplete = null };
+        SignInShowing(prompt);
+        string? caption = null;
+        _qrCode
+            .Setup(writer => writer.TryWrite(prompt.VerificationUri, It.IsAny<object[]>()))
+            .Callback<Uri, object[]>((_, elements) => caption = RecordingConsole.ToText(elements))
+            .Returns(true);
+
+        await Execute();
+
+        caption.ShouldBe("Or scan this QR code with your phone to open the page, then enter the code BCDF-GHJK there:");
+    }
+
+    // The code comes after the text of the prompt, which keeps its lines, and before the browser opens.
+    [Fact]
+    public async Task QrCode_InATerminal_FollowsTheTextOfThePrompt_AndHoldsTheCompleteAddress()
+    {
+        SignInShowing();
+        _console.UseInnerConsole(redirectedInput: false);
+        _browser.Setup(browser => browser.TryOpen(Prompt.VerificationUriComplete!)).Returns(true);
+
+        var exitCode = await Execute(openBrowser: true, qrCode: Terminal(120, 40));
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        var expires = _console.Lines.ToList().IndexOf("The code expires in 10 minute(s).");
+        var caption = _console.Lines.ToList().IndexOf("Or scan this QR code with your phone to open the page with the code BCDF-GHJK filled in:");
+        _console.Lines.ShouldContain("To sign in, open https://auth.example.com/device and enter the code BCDF-GHJK.");
+        _console.Lines.ShouldContain("Or open https://auth.example.com/device?user_code=BCDF-GHJK&x=1 with the code filled in.");
+        expires.ShouldBeGreaterThanOrEqualTo(0);
+        caption.ShouldBe(expires + 1);
+        QrCodeDecoder.Decode(QrCodeDecoder.LinesOf(_console.OutputText)).ShouldBe(Prompt.VerificationUriComplete!.AbsoluteUri);
+        _browser.Verify(browser => browser.TryOpen(Prompt.VerificationUriComplete!), Times.Once);
+    }
+
+    // Without a code, no caption either: the prompt is the text alone.
+    [Fact]
+    public async Task QrCode_ThatCannotBeDrawn_LeavesTheTextAlone()
+    {
+        SignInShowing();
+        _console.UseInnerConsole(redirectedInput: true);
+        _environment[SformVariables.QR_CODE] = "never";
+
+        await Execute(qrCode: Terminal(120, 40));
+
+        _console.Lines.ShouldNotContain(line => line.Contains("QR code"));
+        _console.OutputText.ShouldBeEmpty();
+        _console.Lines.ShouldContain("To sign in, open https://auth.example.com/device and enter the code BCDF-GHJK.");
+    }
+
+    // The contract for programs stays the first output: the JSON line is on standard error before the code is drawn.
+    [Fact]
+    public async Task QrCode_WithJsonOutput_ComesAfterTheJsonLine()
+    {
+        _environment[SformVariables.DEVICE_CODE_OUTPUT] = "json";
+        SignInShowing();
+        _console.UseInnerConsole(redirectedInput: true);
+        string? errorAtTheCode = null;
+        _qrCode
+            .Setup(writer => writer.TryWrite(It.IsAny<Uri>(), It.IsAny<object[]>()))
+            .Callback(() => errorAtTheCode = _console.ErrorText)
+            .Returns(true);
+
+        await Execute();
+
+        errorAtTheCode.ShouldNotBeNull().ShouldStartWith("""{"userCode":"BCDF-GHJK",""");
     }
 
     [Fact]
@@ -334,7 +428,22 @@ public class AccountCommandSignInTests
                 });
     }
 
-    private Task<int> Execute(bool openBrowser = false, string? organization = null, string? home = null)
+    // The real writer in a console of the size, which takes escape codes.
+    private QrCodeWriter Terminal(int columns, int rows)
+    {
+        return new QrCodeWriter(
+            _console.Object,
+            Environment(),
+            new QrCodeTerminal(() => true, () => columns, () => rows, () => true, name => _environment.GetValueOrDefault(name)));
+    }
+
+    private SformEnvironment Environment(string? home = null)
+    {
+        var paths = CliPaths.Create(new MockFileSystem(), home, MockUnixSupport.Path(@"C:\tools\sform"), () => MockUnixSupport.Path(@"C:\Users\ada"));
+        return SformEnvironment.FromEnvironment(name => _environment.GetValueOrDefault(name), paths);
+    }
+
+    private Task<int> Execute(bool openBrowser = false, string? organization = null, string? home = null, IQrCodeWriter? qrCode = null)
     {
         var fileSystem = new MockFileSystem();
         var paths = CliPaths.Create(fileSystem, home, MockUnixSupport.Path(@"C:\tools\sform"), () => MockUnixSupport.Path(@"C:\Users\ada"));
@@ -348,7 +457,8 @@ public class AccountCommandSignInTests
             machine,
             new CommandContext(stored, machine),
             SformEnvironment.FromEnvironment(name => _environment.GetValueOrDefault(name), paths),
-            _browser.Object)
+            _browser.Object,
+            qrCode ?? _qrCode.Object)
         {
             OpenBrowser = openBrowser,
             Organization = organization,

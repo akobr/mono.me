@@ -84,6 +84,7 @@ namespace _42.Platform.Cli
             services.AddSingleton<IProjectSettingsProvider>(provider => provider.GetRequiredService<ProjectSettingsProvider>());
             services.AddSingleton<IProjectSettingsCache>(provider => provider.GetRequiredService<ProjectSettingsProvider>());
             services.AddSingleton<IBrowserLauncher, BrowserLauncher>();
+            services.AddSingleton<IQrCodeWriter, QrCodeWriter>();
             services.AddSingleton<TransferPolling>();
 
             // McMaster's constructor injection ignores the default value of an optional parameter: every parameter of a

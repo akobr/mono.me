@@ -32,9 +32,15 @@ namespace _42.Platform.Cli.Commands.Account;
     typeof(AccountSettingsCommand),
     typeof(AccountLogoutCommand))]
 
-[Command(CommandNames.ACCOUNT, CommandNames.ACCESS, CommandNames.LOGIN, Description = "Manage your account and access to 2S platform services.")]
+[Command(CommandNames.ACCOUNT, CommandNames.ACCESS, CommandNames.LOGIN, Description = "Manage your account and access to 2S platform services.", ExtendedHelpText = HELP_TEXT)]
 public class AccountCommand : BaseCommand
 {
+    internal const string HELP_TEXT = """
+
+        In a terminal large enough for it, the sign-in also draws a QR code of the sign-in page, for a phone to scan.
+        Set SFORM_QR_CODE=never to leave it out.
+        """;
+
     private readonly IAccessApiClient _accessApi;
     private readonly IAuthenticationService _authentication;
     private readonly AccessDefaultOptions _accessDefault;
@@ -42,6 +48,7 @@ public class AccountCommand : BaseCommand
     private readonly ICommandContext _context;
     private readonly SformEnvironment _environment;
     private readonly IBrowserLauncher _browser;
+    private readonly IQrCodeWriter _qrCode;
 
     public AccountCommand(
         IExtendedConsole console,
@@ -51,7 +58,8 @@ public class AccountCommand : BaseCommand
         IMachineSignIn machine,
         ICommandContext context,
         SformEnvironment environment,
-        IBrowserLauncher browser)
+        IBrowserLauncher browser,
+        IQrCodeWriter qrCode)
         : base(console)
     {
         _accessApi = accessApi;
@@ -61,6 +69,7 @@ public class AccountCommand : BaseCommand
         _context = context;
         _environment = environment;
         _browser = browser;
+        _qrCode = qrCode;
     }
 
     [Option("-b|--browser", CommandOptionType.NoValue, Description = "Open the sign-in page in the browser: the program in SFORM_BROWSER or BROWSER, else the default browser.")]
@@ -295,6 +304,15 @@ public class AccountCommand : BaseCommand
         }
 
         Console.WriteLine($"The code expires in {Math.Max(1, (int)Math.Round(prompt.ExpiresIn.TotalMinutes))} minute(s).".ThemedLowlight(Console.Theme));
+
+        // The caption names the user code, so it stays in view with the QR code: the person compares it with the page
+        // (RFC 8628, 3.3.1). Without a complete address (Entra ID), the page asks for the code.
+        var userCode = prompt.UserCode.ThemedHighlight(Console.Theme);
+        _qrCode.TryWrite(
+            prompt.VerificationUriComplete ?? prompt.VerificationUri,
+            prompt.VerificationUriComplete is not null
+                ? ["Or scan this QR code with your phone to open the page with the code ", userCode, " filled in:"]
+                : ["Or scan this QR code with your phone to open the page, then enter the code ", userCode, " there:"]);
 
         if (OpenBrowser && !_browser.TryOpen(prompt.VerificationUriComplete ?? prompt.VerificationUri))
         {

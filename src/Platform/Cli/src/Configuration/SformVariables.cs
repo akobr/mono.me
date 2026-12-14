@@ -39,7 +39,12 @@ public static class SformVariables
     // project or builtin: whether the console output follows the project settings, over output.projectSettings.
     public const string PROJECT_SETTINGS = "SFORM_PROJECT_SETTINGS";
 
+    // auto or never: the QR code of the sign-in page in the device code prompt of `sform account` (QrCodeWriter).
+    public const string QR_CODE = "SFORM_QR_CODE";
+
     // The values.
     public const string TOKEN_STORE_FILE = "file";
     public const string DEVICE_CODE_OUTPUT_JSON = "json";
+    public const string QR_CODE_AUTO = "auto";
+    public const string QR_CODE_NEVER = "never";
 }

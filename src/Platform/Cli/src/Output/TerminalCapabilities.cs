@@ -24,6 +24,7 @@ internal static class TerminalCapabilities
     public const string KONSOLE_VERSION = "KONSOLE_VERSION";
 
     private const int Utf8CodePage = 65001;
+    private const string DumbTerm = "dumb";
 
     private static readonly HashSet<string> TrueColorTerms = new(StringComparer.OrdinalIgnoreCase) { "truecolor", "24bit" };
 
@@ -68,6 +69,12 @@ internal static class TerminalCapabilities
             || IsSet(getVariable, KONSOLE_VERSION)
             || (getVariable(TERM_PROGRAM)?.Trim() is { Length: > 0 } program && EmojiTermPrograms.Contains(program))
             || (getVariable(TERM)?.Trim() is { Length: > 0 } term && EmojiTerms.Contains(term));
+    }
+
+    // TERM=dumb: a terminal that declares no colors and no cursor control, such as the shell of Emacs.
+    public static bool IsDumb(Func<string, string?> getVariable)
+    {
+        return string.Equals(getVariable(TERM)?.Trim(), DumbTerm, StringComparison.OrdinalIgnoreCase);
     }
 
     // Whether text written with the encoding reaches the terminal as UTF-8 (an emoji would be '?' in a code page).

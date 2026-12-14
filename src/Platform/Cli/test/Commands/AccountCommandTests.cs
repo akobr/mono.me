@@ -10,6 +10,7 @@ using _42.Platform.Cli.Authentication;
 using _42.Platform.Cli.Commands;
 using _42.Platform.Cli.Commands.Account;
 using _42.Platform.Cli.Configuration;
+using _42.Platform.Cli.Output;
 using _42.Platform.Cli.Services;
 using _42.Platform.Cli.UnitTests.Authentication;
 using _42.Platform.Storyteller.Sdk;
@@ -482,7 +483,8 @@ public class AccountCommandTests
             machine,
             new CommandContext(stored, machine),
             SformEnvironment.FromEnvironment(_ => null, paths),
-            Mock.Of<IBrowserLauncher>(MockBehavior.Strict))
+            Mock.Of<IBrowserLauncher>(MockBehavior.Strict),
+            Mock.Of<IQrCodeWriter>(MockBehavior.Strict))
         {
             OpenBrowser = openBrowser,
         };
