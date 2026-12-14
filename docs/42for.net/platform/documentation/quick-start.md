@@ -12,7 +12,7 @@ Five steps from "never heard of it" to a .NET service whose options change while
 
 ```bash
 dotnet tool install 42.Platform.Cli --global --prerelease
-sform account                 # prints an address and a code: confirm them in your browser
+sform account                 # prints an address, a code and a QR code: confirm them in your browser or on your phone
 sform account set -p house.main
 ```
 

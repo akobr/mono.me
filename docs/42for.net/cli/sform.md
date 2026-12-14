@@ -16,6 +16,10 @@ Sign in with your account. The tool prints an address and a code, and waits whil
 
 When the browser cannot be started, `sform` says so and waits for the sign-in all the same.
 
+**A QR code for your phone.** In a terminal, the prompt also draws a QR code under the address and the code, black on white, so you can sign in on your phone instead of opening or copying the address. Where the sign-in service gives an address with the code filled in (AuthKit), the QR code holds that address, and its caption names the code, so you compare it with the page: "Or scan this QR code with your phone to open the page with the code `<code>` filled in:". Where it gives none (Entra ID), the QR code opens the sign-in page, which asks for the code: "Or scan this QR code with your phone to open the page, then enter the code `<code>` there:". The address, the code and `-b` stay as they are, so any of them works.
+
+The QR code takes about 44 columns and 23 lines of the terminal for the address of AuthKit (fewer for shorter addresses). A smaller window gets one line instead, "The terminal is too small for a QR code; it needs `<columns>` columns and `<lines>` lines.", and the sign-in goes on: enlarge the window and run `sform account` again if you want it. `sform` draws no QR code when its output is not a terminal (a pipe, a file, a CI job, see [Run without a terminal](#run-without-a-terminal)), with `NO_COLOR` set, with `TERM=dumb`, or with `SFORM_QR_CODE=never`, which leaves it out everywhere. A terminal that draws the block characters `█▀▄` two cells wide (an "ambiguous width" setting, or some CJK fonts) shows a QR code a phone cannot read: set `SFORM_QR_CODE=never` there.
+
 ``` powershell
 sform account
 sform account --browser
@@ -29,6 +33,10 @@ A declined sign-in ends with exit code `44`, a code that expired before you conf
 Every other command uses the stored session and refreshes it silently. `sform account logout` signs you out.
 
 **A new account.** After your first sign-in, `sform account` says that your account is not registered and ends with exit code `43`. `sform account register` creates it in a terminal: it asks for the name of your organization and of its first project, and makes that project your default project. On a platform that asks for agreements, it first asks two questions. "How do you sign up?" takes "As a business (a company, a sole trader, or for my employer)" or "As a private person (for myself, outside any business)"; no answer is preselected, so you pick one with the arrow keys. "Are you at least 18 years old?" takes `y` or `n`: a no prints "You must be at least 18 to sign up.", creates nothing and ends with exit code `40`. Then, before the names, it names the agreements your answer accepts, with their versions and links. As a business, that is "By creating the account, you accept the Customer License Agreement `<version>` (`<url>`) and the Data Processing Agreement `<version>` (`<url>`)." As a private person, it is the Customer License Agreement alone, followed by "The Privacy Policy says how we handle your personal data (`<url>`)." when the platform names one. Creating the account accepts these versions: `sform` sends your answer (`SignedUpAs`: `Business` or `Consumer`), the confirmed age (`AgeConfirmed`) and the versions, as a private person without a version of the Data Processing Agreement, and the account keeps which ones it accepted, when, and how you signed up. When they change while you answer, no account is created: `sform` shows the new versions of the agreements of your answer and their links and ends with exit code `2`, so you read them and run the command again (when the platform stopped asking for them meanwhile, it only asks you to run it again). A platform that asks for no agreements, such as one you host yourself, asks neither question and names none. For a registered account, `sform account register` says so and ends with `0`.
+
+On the hosted 2S Platform (`general.baseUrl` is `https://api.2s.42for.net/api`), the message about an account that is not registered goes on with the other way to create it: the onboarding of the admin UI at `https://app.2s.42for.net`, which also offers the [exhibition](../platform/live-demo.md), with a QR code of the admin UI for your phone; then `sform account set` picks the default project. Every platform ends it with the address of this documentation.
+
+**Next steps.** A new sign-in to an account (also one without a default project, which still ends with `43`) and an account that `sform account register` created end with where to go next. On the hosted platform, these are the admin UI (`https://app.2s.42for.net`), the exhibition (`https://exhibition.2s.42for.net`, the live demo, read-only) and the documentation (`https://42for.net/platform/documentation/`). On any other platform, such as one you host yourself or a local API, it is the documentation alone, as `sform` does not know where its admin UI is. A stored session prints no next steps, so `sform account` stays short when you only check that you are signed in.
 
 **A recent sign-in.** Where the platform turns it on (by default a deployment that signs in with AuthKit; not with Entra ID or Keycloak, and not a local Debug build of the API), reading or writing secret values, changing roles and members, inviting people, and creating or resetting machines need a sign-in of the last 10 minutes, unless the platform sets another window. A refresh keeps the time of your sign-in, so a session older than that gets "This needs a recent sign-in: a sign-in counts for 10 minutes.", the error code `StepUpRequired` and a hint, and ends with exit code `44`. A resolved configuration is the exception: it is still read, with the secret bindings as their expressions, and `sform` warns about it (exit code `0`; `story config export` stops with `2`, see [Read a configuration](#read-a-configuration)). `sform account logout` clears only the session of `sform`, and a code you approve in a browser that is still signed in may not count as a new sign-in. So:
 
@@ -605,6 +613,8 @@ A missing value ends with `2`, as when it is missing on the command line; a conf
 
 Without any console at all, as when a program redirects standard input, output and error, `sform` writes its output as plain text: lines of at most `COLUMNS` characters (250 when it is not set), without trailing spaces.
 
+With standard output redirected, `sform account` draws no QR code: the prompt is its address, its code and the expiry, as without a QR code (see [Sign in](#sign-in)).
+
 ### Output for scripts
 
 These commands write their payload to standard output as it is, in UTF-8, without the margin and the line wrapping of the other output. A successful run writes nothing else there: its notes go to standard error, so a pipe or a redirect gets the payload alone, however long its lines are:
@@ -677,11 +687,12 @@ The session is encrypted for your user: with DPAPI on Windows, in the Keychain o
 | `SFORM_TOKEN_STORE` | `file`: the session as a plain file in `SFORM_HOME`; ignored without `SFORM_HOME` |
 | `SFORM_DEVICE_CODE_OUTPUT` | `json`: the device code prompt also as one JSON line on standard error |
 | `SFORM_BROWSER`, then `BROWSER` | The program `sform account --browser` opens the sign-in page with, see [Sign in](#sign-in) |
+| `SFORM_QR_CODE` | `never`: no QR codes in `sform account` (the sign-in page, and the admin UI for an account that is not registered); `auto`, the default, draws them in a terminal large enough, see [Sign in](#sign-in) |
 | `SFORM_<section>__<key>` | A setting of `app.config.json` for this run, e.g. `SFORM_general__baseUrl` for the address of the API; it wins over the files. Because it decides where your sign-in goes, every command says on standard error when the API address (`general.baseUrl`) or a sign-in setting (`authentication.*`) comes from the environment |
 | `COLUMNS` | The width of the output when `sform` has no console at all |
 | `SFORM_PROJECT_SETTINGS` | `project` or `builtin`: whether the console output follows the project settings. It wins over `output.projectSettings`, see [Turn them off](#turn-them-off) |
 | `SFORM_ICONS` | `auto`, `always` or `never`: the icons of the project's types in the console output. It wins over `output.icons`, see [Project settings](#project-settings) |
-| `NO_COLOR` | Any value: no colors of the project's types; the other colors of `sform` stay |
+| `NO_COLOR` | Any value: no colors of the project's types and no QR codes of `sform account`; the other colors of `sform` stay |
 | `DO_NOT_TRACK`, `SFORM_TELEMETRY_OPTOUT` | Turn telemetry and the error reports off, see [Telemetry](#telemetry) |
 
 ``` bash
