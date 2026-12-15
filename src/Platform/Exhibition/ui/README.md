@@ -89,13 +89,15 @@ src/
 │   ├── pages/             # file-based routes: / (the wizard), /callback, /apps, /apps/[app], /scenarios,
 │   │                      #   /scenarios/[id], and the page that is not found
 │   ├── components/        # auto-imported: shell/ (header, footer, banners, the live region), common/ (the
-│   │                      #   empty, error and loading states), wizard/ (a component per step), apps/ (AppShell
+│   │                      #   empty, error and loading states), wizard/ (a component per step, and WizardSignUp:
+│   │                      #   the question of a join that creates the account), apps/ (AppShell
 │   │                      #   with its parts in shell/, AppPanel, ActNotice, BrandFill, TenantEffectCard, AppCard,
 │   │                      #   and a folder per application: cad/, crm/, hr/, social/), scenarios/ (the catalog and
 │   │                      #   the player)
 │   ├── mock/              # the mock of the e2e mode: state, auth, registry, apps + stage (the mock applications
 │   │                      #   and Director), fixtures/ (the real answers of the backends), modules/
-│   └── utils/             # wizard (every text and link of the wizard), apps (the four applications),
+│   └── utils/             # wizard (every text and link of the wizard), agreements (the line below the join
+│                          #   and what the join sends), apps (the four applications),
 │                          #   admin-links, return-to, errors, changes (two polls compared), effects (an effect
 │                          #   read from a tenant), brand (the brand fill), tenants, values, shell-texts,
 │                          #   app-session, server-clock
@@ -114,16 +116,25 @@ src/
 | `isSignedIn`, `user` | Whether somebody is signed in, and their name, email and picture |
 | `membership`, `isMember` | Of a signed-in person: `missing` (no account yet), `notMember`, `member`; `unknown` otherwise |
 | `exhibition`, `exhibitionState` | The organization, project and description as the API offers them; `offered`, `closed` (its 404), `loading`, `error` |
+| `agreements`, `agreementsState`, `agreementsError` | The current agreements of the deployment, read only for a person without an account: `ready`, `none` (its `404`: the deployment asks for none), `loading`, `error`; `unknown` for everyone else |
+| `asksAgreements` | The account is missing and the deployment has agreements: the exhibition step asks how the person signs up |
+| `loadAgreements(force?)` | `GET v1/access/agreements`, once; forced, it reads again and keeps what it has when that fails, with the failure in `agreementsError` |
 | `canStart` | Signed in, and a member while the exhibition is offered: who may start a run |
 | `getAccessToken()` | The token of the signed-in person, for the Director's two `POST` routes; `undefined` for a visitor |
 | `adminLinks`, `adminLinkTo(path, view?)`, `adminHome` | Links below `{adminUrl}/{organization}/{project}/{view}/`: the exhibition (`default`) and its stage |
 | `setStageView(view)` | The view of the stage, once the Director named it; `stage` until then |
-| `join()` | `POST v1/access/exhibition/join`; answers `joined` or `closed`, throws any other failure |
+| `join(answer?)` | `POST v1/access/exhibition/join`, with the acceptance of the agreements while `asksAgreements`; answers `joined`, `closed` or `agreementsChanged`, throws any other failure |
 | `signIn(returnTo)`, `signUp(returnTo)`, `signOut()` | Only the wizard's buttons call the first two; `signOut()` returns to `/` |
 | `expire()` | The session ended: a `401` that survived a refresh. Signs out with a notice, never redirects, and ends the session at AuthKit in the background (`endSession()` of the auth service), so a reload does not sign the same person in again. Call it for a `401` of the Director too |
 | `notice`, `dismissNotice()` | `sessionEnded`, which the layout shows as a banner |
 
-- **Nothing redirects by surprise.** `getAccount()`, `getExhibition()` and `joinExhibition()` are called only for a signed-in person. A `401` of the SDK or a failed refresh of AuthKit calls `expire()`.
+- **Nothing redirects by surprise.** `getAccount()`, `getExhibition()`, `getAgreements()` and `joinExhibition()` are called only for a signed-in person. A `401` of the SDK or a failed refresh of AuthKit calls `expire()`.
+- **The agreements of a new account.** A join that creates the account accepts the agreements of the deployment (`docs/Platform/Storyteller/access.md#agreements`). So the session reads them when `getAccount()` answers `404`, and for nobody else. The exhibition step then asks how the person signs up (as a business, or as a private person) and that they are at least 18, and sends nothing until both are answered. The join sends `signUpRequestOf(...)` of `app/utils/agreements.ts`: the versions that the step showed (both for a business, the Customer License Agreement for a private person), `SignedUpAs` and `AgeConfirmed: true`. The line below the button follows the answer, and its links are the API's.
+  - `409 AgreementVersionsOutdated`: the versions changed while the page was open. The session reads them again and answers `agreementsChanged`; nothing was created, and the step says so and keeps the answers.
+  - `400 SignUpIncomplete`: the API asks for the answers, so the account is missing, whatever the session knew. It reads the agreements when it knew of none, and the step shows the API's sentence.
+  - Agreements that did not load hold the join, with **Retry**: a join would name no versions, or old ones.
+  - A person who has an account is asked nothing: the API accepts nothing with their join. The admin UI asks an account that has not accepted the current versions.
+  - The question and its wording repeat the admin UI's (`OnboardingSignUp.vue`, `app/utils/onboarding.ts`, `app/utils/agreements.ts`), and change with them.
 - **The return of a sign-in** is a same-origin path (`safeReturnTo`, which also refuses a path that the address parser would turn into `//host`); `/callback` waits for the session and goes there. A sign-in that did not complete goes to the account step with the reason.
 - **Back from AuthKit.** A browser shows the account step again from its back/forward cache, as it was when it left. The step listens to `pageshow` and frees its two buttons. Playwright switches that cache off, so only a unit test sees it.
 - **A page that needs an account** sends the visitor to the wizard with itself as the target (`app/utils/wizard.ts`). Signed out: `router.push(accountStepFor(route.fullPath))`, which is `/?step=account&then=…`. Signed in without the membership: `exhibitionStepFor(route.fullPath)`, which is `/?step=exhibition&then=…`, where the join is. The wizard returns to the target once `canStart` is true.
@@ -314,14 +325,16 @@ A state is who the visitor is to the 2S API:
 
 | State | The mock 2S API |
 | --- | --- |
-| `signed-out` (default) | Nobody is signed in; the three user calls answer `401` |
-| `signed-in` | Signed in, no account yet (`GET v1/access/account` is `404`), the exhibition offered |
+| `signed-out` (default) | Nobody is signed in; the user calls answer `401` |
+| `signed-in` | Signed in, no account yet (`GET v1/access/account` is `404`), the exhibition offered. The join creates the account, so the step asks for the agreements |
 | `member` | Signed in, a Reader of `fourth-wall.toons-and-tyrants` |
 | `closed` | Signed in, no account, the exhibition closed (`404`) |
 
 - `?mock-state=<name>` in the address picks a state at a page load and then leaves the address. The tab keeps the state in `sessionStorage` with what the visitor did since (a sign-in, a join), so a reload continues from there.
 - `npm run dev:mock -- --state=<name>` starts new tabs in a state.
 - `window.exhibitionMock.setState(name)` and `.reset()` (back to the state of the launch) change it from the console or a test; load the page again afterwards.
+- **The agreements** of the mock are production's: the version `0.1` of both, with the three addresses of `42for.software/legal`. A join that creates the account answers as the API does: `400 SignUpIncomplete` without `SignedUpAs` and `AgeConfirmed: true`, then `409 AgreementVersionsOutdated` for other versions, with the API's messages. The account it creates carries `SignedUpAs` and its acceptance with the path `Exhibition`.
+- `window.exhibitionMock.changeAgreements(version = '0.2')` changes the current version of both agreements, as a deployment that publishes new ones: the join of a page that is open then answers `409`. `changeAgreements(null)` makes the mock ask for none (`404`); load the page again afterwards. A fresh state starts with `0.1`.
 - `window.exhibitionMock.failNextJoin(status = 500)` makes the next join fail once (`409` or `500`).
 - `window.exhibitionMock.platformDown(down = true)` answers `503` to every call of the mock 2S API. The app keeps the discovery for five minutes in `sessionStorage`, so remove `2s-exhibition:auth-configuration:*` there to see a sign-in that is unavailable.
 
@@ -406,17 +419,17 @@ export default defineMockModule({
 | `test/unit/` | What it holds |
 | --- | --- |
 | `api/` | The fixtures against the Zod schemas (also for a member that a schema would drop), the clients of the applications and the Director with their errors |
-| `utils/` | The comparison of two polls and the marks (`changes`), the state and the mark of an effect read from a tenant's view (`effects`), the brand fill (at least 4.5:1 on any color), values, admin links, `safeReturnTo` |
-| `stores/` | The session's states and its end without a redirect, the activity and the pause of the polling, the feeds of the applications and the stage with a clock in the hands of the test |
-| `wizard/`, `pages/`, `shell/`, `router/` | The wizard's steps and texts, the join and its failures, the target of `?then=`, the account step after Back from the sign-in, the callback, the header and the banners, the theme's two overrides, the title of every page and the focus on a change of page. `wizard/admin-wording.test.ts` reads the admin UI's `app/utils/onboarding.ts`: the wizard repeats its links and its sentence about hosting, and the two change together (`docs/Platform/Deployment/decisions.md`) |
+| `utils/` | The comparison of two polls and the marks (`changes`), the state and the mark of an effect read from a tenant's view (`effects`), the brand fill (at least 4.5:1 on any color), values, admin links, `safeReturnTo`, and the agreements: the line for each answer, what each capacity sends, the two field errors (`agreements`) |
+| `stores/` | The session's states and its end without a redirect, the agreements (read only for a missing account, their `404` and their failure, the body of the join for each capacity, the two refusals), the activity and the pause of the polling, the feeds of the applications and the stage with a clock in the hands of the test |
+| `wizard/`, `pages/`, `shell/`, `router/` | The wizard's steps and texts, the join and its failures, the question of a join that creates the account (its errors and the focus, the line for each answer, **Retry**, agreements that changed, nobody asked who has an account), the target of `?then=`, the account step after Back from the sign-in, the callback, the header and the banners, the theme's two overrides, the title of every page and the focus on a change of page. `wizard/admin-wording.test.ts` reads the admin UI's `app/utils/onboarding.ts` and `app/utils/agreements.ts`: the wizard repeats its links, its sentence about hosting and its question about the agreements, and they change together (`docs/Platform/Deployment/decisions.md`) |
 | `apps/` | The shell and the compact card as components, and a folder per application: its schemas against the fixtures, its logic, its mock actions, the page on the mock, and what the page says of each answer in the live region |
 | `scenarios/` | The player's logic (`player`), the catalog, and the player on the mock from **Start** to **Put it back**, with a refused step, a failed run, a busy stage and the Director's refusals. What the mock does not play is answered by the test itself (`server.use(...)`): a limit of one scenario, a catalog in which every scenario rests, a run that failed before its first write |
-| `mock/` | The mock's states and handlers, the mock applications and a run of the mock Director |
+| `mock/` | The mock's states and handlers, its agreements with both refusals of a join and `changeAgreements`, the mock applications and a run of the mock Director |
 | `boot/`, `build/` | The configuration and its error screen, the sign-in's boot, and what only a deployment would show: the CSP, the environment configuration, the deploy script run with Node, the options of `dev:mock`, the pre-bundling of the dev server, the favicon, the focus ring |
 
 | `test/e2e/` | What it plays |
 | --- | --- |
-| `wizard.spec.ts` | The wizard signed out through step 3 and into an application without a sign-in or a refused call, a sign-in from the account step, the join to "You are in", a failed join with **Try again**, a closed exhibition, a platform that is down, the target of `?then=`, **Sign out** |
+| `wizard.spec.ts` | The wizard signed out through step 3 and into an application without a sign-in or a refused call, a sign-in from the account step, the join as a business to "You are in", a join that waits for both answers and then joins a private person, agreements that change under an open page, a deployment without agreements, a failed join with **Try again**, a closed exhibition, a platform that is down, the target of `?then=`, **Sign out** |
 | `navigation.spec.ts` | The header on a desktop and behind the menu of a phone, the pages with their titles, the focus on a change of page, the theme button |
 | `app-shell.spec.ts` | The shell on `/apps/crm`: the switcher, the settings, the configuration, **Pause updates**, the pause after three quiet minutes (with Playwright's clock), an application that asks for a breath (`429`), one that wakes up, a value that changes, a tenant that is disabled |
 | `cad.spec.ts`, `crm.spec.ts`, `hr.spec.ts`, `social.spec.ts` | Each application: its parts, every action with its refusals, the keyboard, reduced motion, and its scenarios as a visitor watches them without a reload |
@@ -424,6 +437,8 @@ export default defineMockModule({
 | `accessibility.spec.ts` | Axe (WCAG 2.1 A and AA, serious and critical) on every screen in the light and the dark theme: a table of the screens as a visitor first meets them, then the screens that something has to happen for. The other specs ask axe after each of their own states, also while `rebrand-acme` is applied. Also what axe cannot see: a solid button and a link of the header under the keyboard's focus |
 
 `npm run test:e2e` builds the app in the `e2e` mode and serves it with `vite preview` on port 4184. Set `PLAYWRIGHT_CHANNEL=chrome` to use an installed Chrome instead of `npx playwright install chromium`. A change of the mock's stage reaches a page with its next poll, so the suite waits for real polls and takes about three minutes.
+
+A spec that joins as a person without an account answers the question first: `joinAs(page)` of `test/e2e/support.ts` (as a business; `joinAs(page, 'As a private person')`), or `answerSignUp(page)` before its own click.
 
 **One spec against a server that runs already.** `npm run test:e2e` builds into `dist/` and serves port 4184, so two runs at once collide. With `E2E_BASE_URL` the suite builds nothing and starts no server:
 
@@ -438,7 +453,7 @@ A dev server reloads its pages when a file is saved, which resets a page in the 
 
 | File | What it has |
 | --- | --- |
-| `test/helpers.ts` | `mountInApp(Component, { path, routes, props, stubs })` (a component in `<UApp>` with a router and Vue Query; `stubs` replace parts that have tests of their own), `settle()`, `byText()`, `bootSession(fakeAuth())` for a signed-in session, `handlers` for the three user calls of the 2S API in `msw/node` |
+| `test/helpers.ts` | `mountInApp(Component, { path, routes, props, stubs })` (a component in `<UApp>` with a router and Vue Query; `stubs` replace parts that have tests of their own), `settle()`, `byText()`, `bootSession(fakeAuth())` for a signed-in session, `handlers` for the four user calls of the 2S API in `msw/node` (a missing account needs `handlers.agreements()` too: without a value the deployment asks for none; `handlers.join(value, sent)` collects what each join sent), `agreements` and `refusal(status, code)` |
 | `test/mock-backends.ts` | `useMockBackends(state?)` at the top of a test file: the whole mock in `msw/node` at the addresses of `mockConfig`, as in the browser; `mockHooks()` (what `window.exhibitionMock` has), `bootMockSession()` (the mock's visitor signed in to the SPA) |
 | `test/backends.ts` | `fakeBackends()`: a `fetch` whose answers and timing the test writes itself (`json`, `problem`, `never`, `networkFailure`, `deferred`), for tests with fake timers |
 | `test/answers.ts` | Answers made from the fixtures: `tenantsOf(app, change?)`, `tenantOf(app, key, change?)`, `scenarioOf(id)`, `catalog()`, `stageOf(change?)`, `runOf(change?)` |

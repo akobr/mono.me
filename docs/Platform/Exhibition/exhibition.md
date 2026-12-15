@@ -672,6 +672,7 @@ No route has a guard: every page is open. A header on every page links the wizar
 - **The SPA mounts without waiting for the 2S API.** The sign-in boots in the background: `GET v1/auth/configuration`, then the AuthKit client with the redirect URI `<origin>/callback`. The applications and the catalog work while it boots and when it fails.
 - **States:** `loading`; `unavailable` (the API or AuthKit failed; **Retry**); `signedOut`; and `signedIn` with the account `missing` (`getAccount()` answers `404`), `notMember`, or `member` (a role on `{organization}.{project}` of `getExhibition()` in the account's `AccessMap`).
 - **`getAccount()`, `getExhibition()` and `joinExhibition()` are called only when signed in.** `joinExhibition()` answers the account, which the SPA takes.
+- **`getAgreements()` is called only for a person without an account.** Their join creates the account, which accepts the [agreements](../Storyteller/access.md#agreements) of the deployment. A `404` means that the deployment asks for none. A member, and a person who has an account, cause no such request.
 - **Nothing redirects by surprise.** A `401` of the SDK or of the Director, or a failed refresh, sets the session to `signedOut` with a notice. Only the buttons of the wizard start a sign-in.
 - **A session that ended is ended at AuthKit too.** After such a `401` the AuthKit client would still hold the session, and a reload would sign the same person in again. So the SPA ends it there in the background, without leaving the page.
 - **The return.** The `state` of a sign-in carries where the visitor was, a same-origin path through `safeReturnTo`. It takes a path only: an absolute address is refused, and so is a path that the address parser would turn into `//host`. A sign-in that did not complete returns to the account step with the reason.
@@ -683,7 +684,7 @@ Five steps, in the pattern of the admin UI's onboarding: a list of numbered step
 
 1. **Welcome.** Fourth Wall Software, Acme Corp and Globex in three sentences, and what the next minutes hold.
 2. **An account.** **Create an account** (`signUp()`) and **I have one** (`signIn()`), with the note that a new account sets up an authenticator app. A visitor who comes back from AuthKit's page with the browser's Back finds both buttons working. Signed in, the step names the person and points to the next one.
-3. **The exhibition.** Signed out, it says what the exhibition is and points to step 2. Signed in, **Join the exhibition** calls `joinExhibition()`, which also creates the account. Above the button stand two facts in a sentence each, with their links: where the data is hosted, and who signs people in. Below it stands the line about the Customer License Agreement and the Data Processing Agreement. A member sees "You are in" and links to the admin UI: the exhibition and its stage. A `404` says that the exhibition is closed for now; a failed join shows **Try again**; in each case the wizard goes on.
+3. **The exhibition.** Signed out, it says what the exhibition is and points to step 2. Signed in, **Join the exhibition** calls `joinExhibition()`, which also creates the account. Above the button stand two facts in a sentence each, with their links: where the data is hosted, and who signs people in. A person without an account is also asked for [the agreements](#the-agreements-of-a-new-account), between the facts and the button. A member sees "You are in" and links to the admin UI: the exhibition and its stage. A `404` says that the exhibition is closed for now; a failed join shows **Try again**; in each case the wizard goes on.
 4. **The applications.** One card per application: what it is, who uses it, one thing to try, and how to read it.
 5. **The scenarios.** The player with the first scenario of the catalog, in place, and the way to all scenarios.
 
@@ -691,6 +692,20 @@ Five steps, in the pattern of the admin UI's onboarding: a list of numbered step
 - **Starting a run** needs the sign-in, and the membership while the exhibition is offered. A visitor who presses **Start** signed out goes to step 2 with the target (`/?step=account&then=/scenarios/{id}`). One who is signed in and lacks the membership goes to step 3 (`/?step=exhibition&then=…`), where the join is: step 2 has nothing for them to do. The spec sends both to step 2.
 - **The target** travels through the steps and the sign-in. Once the visitor may start, the wizard goes there and replaces its own address, so the browser's Back does not return to a wizard that sends them away again. Only a path of the SPA's origin counts as a target.
 - **The wording of the two facts** is in `app/utils/wizard.ts`. It repeats the admin UI's `app/utils/onboarding.ts`, and the two change together ([decisions](../Deployment/decisions.md#the-wording-about-hosting-and-sign-in-in-the-admin-ui)); a unit test of the SPA reads the admin UI's file and fails when they part.
+
+#### The agreements of a new account
+
+A join that creates the account accepts the agreements of the deployment: the Customer License Agreement and, for a business, the Data Processing Agreement ([access](../Storyteller/access.md#agreements)). The API refuses such a join without the answers below, so the exhibition step asks them of every signed-in person who has no account yet. It is the question of the admin UI's onboarding, in the same words.
+
+- **The question** stands between the two facts and the button: "How do you sign up?" with **As a business** and **As a private person**, and the box "I am at least 18 years old." Nothing is answered for the person.
+- **The join waits for both answers.** Without them **Join the exhibition** sends nothing: each missing answer shows its error, and the focus goes to the first one.
+- **The line below the button follows the answer.** It names the Customer License Agreement alone until the person answered, both agreements for a business, and for a private person the Customer License Agreement and where the Privacy Policy is (when the deployment names one). The links are those of `GET v1/access/agreements`, so a new version needs no change of the SPA. The line is a polite live region.
+- **What the join sends:** the versions that the step showed (both for a business, the Customer License Agreement for a private person), `SignedUpAs` (`Business` or `Consumer`) and `AgeConfirmed: true`. The account then records the acceptance with the path `Exhibition`.
+- **Agreements that changed.** New versions that arrive while the page is open make the API answer `409` `AgreementVersionsOutdated`. Nothing was created. The step reads the agreements again, says "The agreements changed since you opened this page. Review them, then try again.", and keeps the answers.
+- **Agreements that did not load** hold the join, with **Retry**: a join would name no versions, or old ones.
+- **`400` `SignUpIncomplete`** from a join that the step sent without the answers (the deployment got agreements since the page loaded, or the account is gone): the step shows the API's sentence, reads the agreements and asks.
+- **Who is not asked.** A person who has an account sees no question and no line: the API accepts nothing with their join. An account that has not accepted the current versions is asked by the admin UI at its next sign-in there, not by the playground. A deployment without agreements shows neither.
+- **Where it lives:** the wording in `app/utils/wizard.ts` (`wizardTexts.exhibition.signUp` and `.agreements`), the line and the request in `app/utils/agreements.ts`, the question in `components/wizard/WizardSignUp.vue`. They repeat the admin UI's `app/utils/onboarding.ts`, `app/utils/agreements.ts` and `OnboardingSignUp.vue`, and the unit test above fails when the wording parts.
 
 ### The applications and the scenarios
 
@@ -777,6 +792,7 @@ The player is one component. On `/scenarios/[id]` it plays the scenario of the a
 `npm run dev:mock` runs the SPA without any backend, on port 5184. MSW answers in the browser: the SDK's calls, the four applications and the Director.
 
 - **States** are who the visitor is to the 2S API: `signed-out` (the default, with `401` for the user-only calls), `signed-in`, `member` and `closed`. `?mock-state=<name>` picks one for the tab, and `npm run dev:mock -- --state=<name>` for new tabs.
+- **The agreements** of the mock are production's: the version `0.1` of both, with the addresses of `42for.software/legal`. The mock join of a visitor without an account refuses as the API does (`400` `SignUpIncomplete`, `409` `AgreementVersionsOutdated`), so `signed-in` shows the question.
 - **`window.exhibitionMock`** has the hooks of the tests and of a developer, listed below. Each module of the mock declares its own (`app/mock/modules/`).
 - **The mock's behavior.** A run sets the `expect` values of its effects on the mock tenants, holds and restores. Nothing runs in the background: the mock works a run out from the clock when somebody asks.
 - **The admin UI is not mocked.** Its links lead nowhere.
@@ -786,6 +802,7 @@ The player is one component. On `/scenarios/[id]` it plays the scenario of the a
 | --- | --- |
 | `setState(name)`, `reset()` | The state of the visitor, and back to the state of the launch. Load the page again afterwards |
 | `failNextJoin(status = 500)` | The next join fails once, with `409` or `500` |
+| `changeAgreements(version = '0.2')` | The current version of both agreements changes: the join of an open page answers `409` `AgreementVersionsOutdated`. With `null` the mock asks for no agreements; load the page again afterwards |
 | `platformDown(down = true)` | Every call of the mock 2S API answers `503` |
 | `startRunAsOther(scenarioId)` | Another visitor starts a scenario: a busy stage with a run that is not this tab's. It answers `false` when the stage is not free |
 | `setHold(seconds?)` | The hold of the runs that start from now on, so nobody waits a minute. Without a value each scenario has its own again |
