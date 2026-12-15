@@ -4,10 +4,10 @@ import { setupServer } from 'msw/node'
 import { configureApi } from '@/boot/api'
 import { onSignOut, useSessionStore } from '@/stores/session'
 import { testConfig } from '../../config'
-import { accountOf, api, bootSession, fakeAuth, handlers, settle } from '../../helpers'
+import { accountOf, agreements, api, bootSession, fakeAuth, handlers, refusal, settle } from '../../helpers'
 
-// The session of spec 5.3: the states of the sign-in, the three user calls that only a signed-in person makes, and
-// a session that ends without a redirect.
+// The session of spec 5.3: the states of the sign-in, the user calls that only a signed-in person makes (the
+// agreements only for one without an account), and a session that ends without a redirect.
 
 /** Every request the tests did not expect fails them: a visitor must cause none. */
 const requests: string[] = []
@@ -122,7 +122,7 @@ describe('a visitor who is signed out', () => {
 
 describe('a person who is signed in', () => {
   it('has no account yet: the account is missing', async () => {
-    server.use(handlers.account(404), handlers.exhibition())
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
 
     const session = await bootSession()
 
@@ -137,7 +137,14 @@ describe('a person who is signed in', () => {
       project: 'toons-and-tyrants',
       description: 'Toons & Tyrants: the demo project.',
     })
-    expect(requests.toSorted()).toEqual(['GET /api/v1/access/account', 'GET /api/v1/access/exhibition'])
+    // The join would create the account, so the session asks whether the deployment has agreements: it has none.
+    expect(session.agreementsState).toBe('none')
+    expect(session.asksAgreements).toBe(false)
+    expect(requests.toSorted()).toEqual([
+      'GET /api/v1/access/account',
+      'GET /api/v1/access/agreements',
+      'GET /api/v1/access/exhibition',
+    ])
   })
 
   it('has an account without the exhibition: not a member', async () => {
@@ -168,7 +175,7 @@ describe('a person who is signed in', () => {
   })
 
   it('finds the exhibition closed: its 404 asks for no membership', async () => {
-    server.use(handlers.account(404), handlers.exhibition(404))
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition(404))
 
     const session = await bootSession()
 
@@ -220,6 +227,143 @@ describe('a person who is signed in', () => {
   })
 })
 
+describe('the agreements', () => {
+  it('are read for a person without an account, and the session then asks for them', async () => {
+    server.use(handlers.account(404), handlers.agreements(agreements), handlers.exhibition())
+
+    const session = await bootSession()
+
+    expect(session.agreementsState).toBe('ready')
+    expect(session.agreements).toEqual(agreements)
+    expect(session.agreementsError).toBeUndefined()
+    expect(session.asksAgreements).toBe(true)
+    expect(requests.toSorted()).toEqual([
+      'GET /api/v1/access/account',
+      'GET /api/v1/access/agreements',
+      'GET /api/v1/access/exhibition',
+    ])
+  })
+
+  it.each([
+    ['a member', accountOf()],
+    ['a person with an account who is no member', accountOf({ 'acme.billing': 'Owner' })],
+  ])('are not read for %s: the join accepts nothing for them', async (_who, account) => {
+    server.use(handlers.account(account), handlers.exhibition())
+
+    const session = await bootSession()
+
+    expect(session.agreementsState).toBe('unknown')
+    expect(session.agreements).toBeNull()
+    expect(session.asksAgreements).toBe(false)
+    expect(requests.toSorted()).toEqual(['GET /api/v1/access/account', 'GET /api/v1/access/exhibition'])
+  })
+
+  it('are not read when the account did not load: nobody knows yet whether the join creates it', async () => {
+    server.use(handlers.account(503), handlers.exhibition())
+
+    const session = await bootSession()
+
+    expect(session.agreementsState).toBe('unknown')
+    expect(requests.toSorted()).toEqual(['GET /api/v1/access/account', 'GET /api/v1/access/exhibition'])
+  })
+
+  it('are none in a deployment that answers 404, which is no failure', async () => {
+    server.use(handlers.account(404), handlers.agreements(404), handlers.exhibition())
+
+    const session = await bootSession()
+
+    expect(session.agreementsState).toBe('none')
+    expect(session.agreements).toBeNull()
+    expect(session.agreementsError).toBeUndefined()
+    expect(session.asksAgreements).toBe(false)
+  })
+
+  it('keep a failure apart from a 404, and load on Retry', async () => {
+    server.use(handlers.account(404), handlers.agreements(503), handlers.exhibition())
+
+    const session = await bootSession()
+
+    expect(session.agreementsState).toBe('error')
+    expect(session.agreements).toBeNull()
+    expect(session.agreementsError).toMatchObject({ status: 503 })
+    expect(session.asksAgreements).toBe(false)
+
+    server.use(handlers.agreements(agreements))
+    await session.loadAgreements(true)
+
+    expect(session.agreementsState).toBe('ready')
+    expect(session.agreementsError).toBeUndefined()
+    expect(session.asksAgreements).toBe(true)
+  })
+
+  it('are read once: another load asks the API for nothing, a forced one does', async () => {
+    server.use(handlers.account(404), handlers.agreements(agreements), handlers.exhibition())
+    const session = await bootSession()
+    requests.length = 0
+
+    await session.loadAgreements()
+    expect(requests).toEqual([])
+
+    await session.loadAgreements(true)
+    expect(requests).toEqual(['GET /api/v1/access/agreements'])
+  })
+
+  it('share one read between those who ask at once', async () => {
+    server.use(handlers.account(404), handlers.agreements(agreements), handlers.exhibition())
+    const session = await bootSession()
+    requests.length = 0
+
+    await Promise.all([session.loadAgreements(true), session.loadAgreements(true)])
+
+    expect(requests).toEqual(['GET /api/v1/access/agreements'])
+  })
+
+  it('keep what they have when a forced load fails, with the failure', async () => {
+    server.use(handlers.account(404), handlers.agreements(agreements), handlers.exhibition())
+    const session = await bootSession()
+    server.use(handlers.agreements(500))
+
+    await session.loadAgreements(true)
+
+    expect(session.agreementsState).toBe('ready')
+    expect(session.agreements).toEqual(agreements)
+    expect(session.agreementsError).toMatchObject({ status: 500 })
+    expect(session.asksAgreements).toBe(true)
+  })
+
+  it('go when a forced load finds that the deployment asks for none any more', async () => {
+    server.use(handlers.account(404), handlers.agreements(agreements), handlers.exhibition())
+    const session = await bootSession()
+    server.use(handlers.agreements(404))
+
+    await session.loadAgreements(true)
+
+    expect(session.agreementsState).toBe('none')
+    expect(session.agreements).toBeNull()
+    expect(session.asksAgreements).toBe(false)
+  })
+
+  it('are forgotten with the person', async () => {
+    server.use(handlers.account(404), handlers.agreements(agreements), handlers.exhibition())
+    const session = await bootSession()
+
+    await session.signOut()
+
+    expect(session.agreements).toBeNull()
+    expect(session.agreementsState).toBe('unknown')
+    expect(session.asksAgreements).toBe(false)
+  })
+
+  it('are not asked of a visitor who is signed out', async () => {
+    const session = await bootSession(fakeAuth(null))
+
+    await session.loadAgreements(true)
+
+    expect(session.agreementsState).toBe('unknown')
+    expect(requests).toEqual([])
+  })
+})
+
 describe('the links to the admin UI', () => {
   it('lead a member to the exhibition and to its stage', async () => {
     server.use(handlers.account(accountOf()), handlers.exhibition())
@@ -251,7 +395,7 @@ describe('the links to the admin UI', () => {
   })
 
   it('lead someone who is not a member to the admin UI itself', async () => {
-    server.use(handlers.account(404), handlers.exhibition())
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
 
     const session = await bootSession()
 
@@ -262,7 +406,7 @@ describe('the links to the admin UI', () => {
 
 describe('the join', () => {
   it('takes the account that the API answers, without asking for it again', async () => {
-    server.use(handlers.account(404), handlers.exhibition())
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
     const session = await bootSession()
     requests.length = 0
     server.use(handlers.join(accountOf()))
@@ -277,7 +421,7 @@ describe('the join', () => {
   })
 
   it('finds the exhibition closed by a 404', async () => {
-    server.use(handlers.account(404), handlers.exhibition())
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
     const session = await bootSession()
     server.use(handlers.join(404))
 
@@ -290,7 +434,7 @@ describe('the join', () => {
   })
 
   it.each([409, 500])('throws a %s for the page to show, and changes nothing', async (status) => {
-    server.use(handlers.account(404), handlers.exhibition())
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
     const session = await bootSession()
     server.use(handlers.join(status))
 
@@ -298,6 +442,147 @@ describe('the join', () => {
 
     expect(session.exhibitionState).toBe('offered')
     expect(session.membership).toBe('missing')
+  })
+})
+
+describe('the join that creates the account', () => {
+  it('sends the acceptance of a business: both versions, the capacity and the age', async () => {
+    server.use(handlers.account(404), handlers.agreements(agreements), handlers.exhibition())
+    const session = await bootSession()
+    const sent: unknown[] = []
+    server.use(handlers.join(accountOf(), sent))
+
+    expect(await session.join({ signedUpAs: 'Business', ageConfirmed: true })).toBe('joined')
+
+    expect(sent).toEqual([
+      { CustomerLicenseVersion: '0.3', DataProcessingVersion: '0.2', SignedUpAs: 'Business', AgeConfirmed: true },
+    ])
+    expect(session.membership).toBe('member')
+    // The account exists now: nothing is left to ask.
+    expect(session.asksAgreements).toBe(false)
+  })
+
+  it('sends the acceptance of a private person: the Customer License Agreement alone', async () => {
+    server.use(handlers.account(404), handlers.agreements(agreements), handlers.exhibition())
+    const session = await bootSession()
+    const sent: unknown[] = []
+    server.use(handlers.join(accountOf(), sent))
+
+    expect(await session.join({ signedUpAs: 'Consumer', ageConfirmed: true })).toBe('joined')
+
+    expect(sent).toEqual([{ CustomerLicenseVersion: '0.3', SignedUpAs: 'Consumer', AgeConfirmed: true }])
+  })
+
+  it('sends no body for an account that exists, whatever the answer: the API accepts nothing for it', async () => {
+    server.use(handlers.account(accountOf({ 'acme.billing': 'Owner' })), handlers.exhibition())
+    const session = await bootSession()
+    const sent: unknown[] = []
+    server.use(handlers.join(accountOf(), sent))
+
+    expect(await session.join({ signedUpAs: 'Business', ageConfirmed: true })).toBe('joined')
+
+    expect(sent).toEqual([null])
+  })
+
+  it('sends no body in a deployment without agreements', async () => {
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
+    const session = await bootSession()
+    const sent: unknown[] = []
+    server.use(handlers.join(accountOf(), sent))
+
+    expect(await session.join({ signedUpAs: 'Business', ageConfirmed: true })).toBe('joined')
+
+    expect(sent).toEqual([null])
+  })
+
+  it.each([
+    ['no answer', undefined],
+    ['no capacity', { ageConfirmed: true }],
+    ['no age', { signedUpAs: 'Business', ageConfirmed: false }],
+  ] as const)('invents nothing for %s: the request has no body, and the API refuses it', async (_what, answer) => {
+    server.use(handlers.account(404), handlers.agreements(agreements), handlers.exhibition())
+    const session = await bootSession()
+    const sent: unknown[] = []
+    server.use(handlers.join(refusal(400, 'SignUpIncomplete', 'Say how you sign up.'), sent))
+
+    await expect(session.join(answer)).rejects.toMatchObject({ status: 400, message: 'Say how you sign up.' })
+
+    expect(sent).toEqual([null])
+    expect(session.membership).toBe('missing')
+    expect(session.asksAgreements).toBe(true)
+  })
+
+  it('loads the agreements again when the API refuses the versions, and creates nothing', async () => {
+    server.use(handlers.account(404), handlers.agreements(agreements), handlers.exhibition())
+    const session = await bootSession()
+    const next = { ...agreements, CustomerLicense: { ...agreements.CustomerLicense, Version: '0.4' } }
+    server.use(handlers.agreements(next), handlers.join(refusal(409, 'AgreementVersionsOutdated')))
+    requests.length = 0
+
+    expect(await session.join({ signedUpAs: 'Business', ageConfirmed: true })).toBe('agreementsChanged')
+
+    expect(session.agreements).toEqual(next)
+    expect(session.agreementsError).toBeUndefined()
+    expect(session.membership).toBe('missing')
+    expect(session.exhibitionState).toBe('offered')
+    expect(requests).toEqual(['POST /api/v1/access/exhibition/join', 'GET /api/v1/access/agreements'])
+
+    // The next join names the versions that are current now.
+    const sent: unknown[] = []
+    server.use(handlers.join(accountOf(), sent))
+    expect(await session.join({ signedUpAs: 'Business', ageConfirmed: true })).toBe('joined')
+    expect(sent).toEqual([
+      { CustomerLicenseVersion: '0.4', DataProcessingVersion: '0.2', SignedUpAs: 'Business', AgeConfirmed: true },
+    ])
+  })
+
+  it('keeps the versions it showed, with the failure, when that load fails', async () => {
+    server.use(handlers.account(404), handlers.agreements(agreements), handlers.exhibition())
+    const session = await bootSession()
+    server.use(handlers.agreements(503), handlers.join(refusal(409, 'AgreementVersionsOutdated')))
+
+    expect(await session.join({ signedUpAs: 'Consumer', ageConfirmed: true })).toBe('agreementsChanged')
+
+    expect(session.agreements).toEqual(agreements)
+    expect(session.agreementsError).toMatchObject({ status: 503 })
+  })
+
+  it('takes another 409 of the join as a failure, not as agreements that changed', async () => {
+    server.use(handlers.account(404), handlers.agreements(agreements), handlers.exhibition())
+    const session = await bootSession()
+    server.use(handlers.join(refusal(409, 'Conflict')))
+    requests.length = 0
+
+    await expect(session.join({ signedUpAs: 'Business', ageConfirmed: true })).rejects.toMatchObject({ status: 409 })
+
+    expect(requests).toEqual(['POST /api/v1/access/exhibition/join'])
+  })
+
+  it('learns from SignUpIncomplete that the deployment has agreements now, and throws the refusal', async () => {
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
+    const session = await bootSession()
+    expect(session.asksAgreements).toBe(false)
+    server.use(handlers.agreements(agreements), handlers.join(refusal(400, 'SignUpIncomplete')))
+
+    await expect(session.join()).rejects.toMatchObject({ status: 400 })
+
+    expect(session.membership).toBe('missing')
+    expect(session.agreements).toEqual(agreements)
+    expect(session.asksAgreements).toBe(true)
+  })
+
+  it('learns from SignUpIncomplete that an account it knew is gone', async () => {
+    server.use(handlers.account(accountOf({ 'acme.billing': 'Owner' })), handlers.exhibition())
+    const session = await bootSession()
+    expect(session.membership).toBe('notMember')
+    server.use(handlers.agreements(agreements), handlers.join(refusal(400, 'SignUpIncomplete')))
+
+    await expect(session.join()).rejects.toMatchObject({ status: 400 })
+
+    expect(session.account).toBeNull()
+    expect(session.accountState).toBe('missing')
+    expect(session.membership).toBe('missing')
+    expect(session.asksAgreements).toBe(true)
   })
 })
 
@@ -363,7 +648,7 @@ describe('a session that ends', () => {
   })
 
   it('signs out with a notice after a 401 of the join, and the page gets the failure', async () => {
-    server.use(handlers.account(404), handlers.exhibition())
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
     const auth = fakeAuth()
     const session = wireApi()
     await session.boot(async () => auth)

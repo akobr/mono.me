@@ -3,7 +3,8 @@ import { safeReturnTo } from './return-to'
 /**
  * The steps, the texts and every link of the wizard, so a change of the wording is this one file. The two facts of
  * the exhibition step (where the data is hosted, who signs people in) repeat docs/Platform/Deployment/decisions.md
- * and the admin UI's app/utils/onboarding.ts: change them together.
+ * and the admin UI's app/utils/onboarding.ts, and the question about the agreements repeats that file and the admin
+ * UI's app/utils/agreements.ts: change them together.
  */
 
 export type WizardStep = 'welcome' | 'account' | 'exhibition' | 'apps' | 'scenarios'
@@ -68,12 +69,6 @@ export interface WizardLink {
   label: string
   to: string
 }
-
-/** The agreements a visitor accepts with the account that the join creates. */
-export const agreementLinks = {
-  license: { label: 'Customer License Agreement', to: 'https://42for.software/legal/customer-license-agreement' },
-  dataProcessing: { label: 'Data Processing Agreement', to: 'https://42for.software/legal/data-processing-agreement' },
-} as const
 
 /** A fact that stands above the join, with the pages that have the details. */
 export interface WizardFact {
@@ -148,9 +143,34 @@ export const wizardTexts = {
     loading: 'Asking the platform for the exhibition…',
     notLoaded: 'The exhibition did not load',
     join: 'Join the exhibition',
-    /** The line about the agreements; the two links stand between its parts. */
-    agreementStart: 'By joining the exhibition, you agree to the',
-    agreementAnd: 'and the',
+    /**
+     * How the person signs up, asked above the join when it creates the account and the deployment has agreements: a
+     * business accepts the CLA and the DPA, a private person the CLA. Everyone must be at least 18.
+     */
+    signUp: {
+      legend: 'How do you sign up?',
+      business: { label: 'As a business', description: 'A company, a sole trader, or for my employer.' },
+      consumer: { label: 'As a private person', description: 'For myself, outside any business.' },
+      age: 'I am at least 18 years old.',
+      missingAnswer: 'Choose how you sign up.',
+      missingAge: 'Confirm that you are at least 18.',
+    },
+    /**
+     * The agreements of the account that the join creates. Their links and versions come from the API; the line below
+     * the join follows the answer, with the documents between its parts.
+     */
+    agreements: {
+      customerLicense: 'Customer License Agreement',
+      dataProcessing: 'Data Processing Agreement',
+      privacyPolicy: 'Privacy Policy',
+      lineStart: 'By joining the exhibition, you agree to the',
+      lineAnd: 'and the',
+      privacyPolicyStart: 'The',
+      privacyPolicyEnd: 'says how we handle your personal data.',
+      notLoaded: 'The agreements did not load',
+      retry: 'Retry',
+      changed: 'The agreements changed since you opened this page. Review them, then try again.',
+    },
     member: {
       title: 'You are in',
       text: 'You are a Reader of the exhibition. The stage is the view that the applications read and the scenarios change; the exhibition itself stays as it was seeded.',

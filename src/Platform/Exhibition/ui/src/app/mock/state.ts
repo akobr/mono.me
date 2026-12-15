@@ -1,4 +1,4 @@
-import type { Account, Exhibition } from '@42for.net/2splatform.sdk'
+import type { Account, CurrentAgreements, Exhibition } from '@42for.net/2splatform.sdk'
 
 /**
  * The states of the mock: who the visitor is to the 2S API. `?mock-state=<name>` in the address picks one at a page
@@ -31,6 +31,16 @@ export const mockExhibition: Required<Exhibition> = {
 
 export const mockExhibitionKey = `${mockExhibition.Organization}.${mockExhibition.Project}`
 
+/** The version of both agreements that the mock starts with, as production's. */
+export const mockAgreementsVersion = '0.1'
+
+/** The agreements of the mock at a version, with the addresses that production names. */
+export const mockAgreements = (version: string = mockAgreementsVersion): Required<CurrentAgreements> => ({
+  CustomerLicense: { Version: version, Url: 'https://42for.software/legal/customer-license-agreement' },
+  DataProcessing: { Version: version, Url: 'https://42for.software/legal/data-processing-agreement' },
+  PrivacyPolicyUrl: 'https://42for.software/legal/privacy-policy',
+})
+
 /** What the mock 2S API knows about the visitor. */
 export interface MockSession {
   signedIn: boolean
@@ -40,6 +50,8 @@ export interface MockSession {
   offered: boolean
   /** The status the next join answers instead of joining; cleared by that join. */
   joinFailure?: number
+  /** The current version of both agreements; null: the mock asks for none. Without it, mockAgreementsVersion. */
+  agreementsVersion?: string | null
   /** True: the platform is down, and every call of the mock 2S API answers 503, the discovery too. */
   down?: boolean
 }

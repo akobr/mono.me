@@ -71,6 +71,6 @@ declare global {
   export type { BannerAction, Banner } from './stores/banners'
   import('./stores/banners')
   // @ts-ignore
-  export type { SessionStatus, AccountState, ExhibitionState, Membership, ExhibitionInfo, SessionNotice, AuthFactory } from './stores/session'
+  export type { SessionStatus, AccountState, ExhibitionState, AgreementsState, Membership, ExhibitionInfo, SessionNotice, AuthFactory } from './stores/session'
   import('./stores/session')
 }

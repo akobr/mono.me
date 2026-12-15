@@ -17,6 +17,8 @@ export interface MockHooks {
   // The 2S API (modules/sdk.ts)
   failNextJoin: (status?: number) => void
   platformDown: (down?: boolean) => void
+  /** The current version of both agreements changes ('0.2' without a value); null: the mock asks for none. */
+  changeAgreements: (version?: string | null) => void
   // The Director (modules/director.ts)
   /** Another visitor starts a scenario; false when the stage is not free. */
   startRunAsOther: (scenario: string) => boolean
@@ -98,6 +100,33 @@ export const back = (page: Page) => page.getByRole('button', { name: 'Back', exa
 export async function nextTo(page: Page, heading: string): Promise<void> {
   await next(page).click()
   await expect(stepHeading(page, heading)).toBeVisible()
+}
+
+// ---- The exhibition step: the question of a join that creates the account ----
+
+export type SignUpAs = 'As a business' | 'As a private person'
+
+export const joinButton = (page: Page) => page.getByRole('button', { name: 'Join the exhibition', exact: true })
+/** The question "How do you sign up?", one of its two answers, and the box of the age. */
+export const signUpQuestion = (page: Page) => page.getByRole('radiogroup', { name: 'How do you sign up?' })
+export const signUpAnswer = (page: Page, as: SignUpAs) => signUpQuestion(page).getByRole('radio', { name: as })
+export const ageBox = (page: Page) => page.getByRole('checkbox', { name: 'I am at least 18 years old.' })
+/** The line of the agreements below the join. */
+export const signUpLine = (page: Page) => page.locator('[data-test="sign-up-line"]')
+
+/**
+ * Answers the question of the exhibition step, as a business unless said otherwise, and confirms the age. The mock
+ * asks every person without an account, as production does.
+ */
+export async function answerSignUp(page: Page, as: SignUpAs = 'As a business'): Promise<void> {
+  await signUpAnswer(page, as).check()
+  await ageBox(page).check()
+}
+
+/** Answers the question and joins the exhibition. */
+export async function joinAs(page: Page, as: SignUpAs = 'As a business'): Promise<void> {
+  await answerSignUp(page, as)
+  await joinButton(page).click()
 }
 
 /** The header's links and the person: in the header on desktop, behind the menu button on a phone. */

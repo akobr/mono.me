@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   accountStepFor,
-  agreementLinks,
   exhibitionFacts,
   exhibitionStepFor,
   sessionTexts,
@@ -150,19 +149,31 @@ describe('the exhibition step', () => {
     ])
   })
 
-  it('names the two agreements below the join', () => {
-    const { agreementStart, agreementAnd } = wizardTexts.exhibition
-
-    expect(
-      `${agreementStart} ${agreementLinks.license.label} ${agreementAnd} ${agreementLinks.dataProcessing.label}.`,
-    ).toBe('By joining the exhibition, you agree to the Customer License Agreement and the Data Processing Agreement.')
-    expect(agreementLinks).toEqual({
-      license: { label: 'Customer License Agreement', to: 'https://42for.software/legal/customer-license-agreement' },
-      dataProcessing: {
-        label: 'Data Processing Agreement',
-        to: 'https://42for.software/legal/data-processing-agreement',
-      },
+  it('asks how the person signs up, and their age, above the join', () => {
+    expect(wizardTexts.exhibition.signUp).toEqual({
+      legend: 'How do you sign up?',
+      business: { label: 'As a business', description: 'A company, a sole trader, or for my employer.' },
+      consumer: { label: 'As a private person', description: 'For myself, outside any business.' },
+      age: 'I am at least 18 years old.',
+      missingAnswer: 'Choose how you sign up.',
+      missingAge: 'Confirm that you are at least 18.',
     })
+  })
+
+  it('names the agreements below the join, without an address: the API has their links', () => {
+    expect(wizardTexts.exhibition.agreements).toEqual({
+      customerLicense: 'Customer License Agreement',
+      dataProcessing: 'Data Processing Agreement',
+      privacyPolicy: 'Privacy Policy',
+      lineStart: 'By joining the exhibition, you agree to the',
+      lineAnd: 'and the',
+      privacyPolicyStart: 'The',
+      privacyPolicyEnd: 'says how we handle your personal data.',
+      notLoaded: 'The agreements did not load',
+      retry: 'Retry',
+      changed: 'The agreements changed since you opened this page. Review them, then try again.',
+    })
+    expect(JSON.stringify(wizardTexts.exhibition.agreements)).not.toContain('http')
   })
 
   it('tells a member that they are in, where the stage is, and about the one more click', () => {
@@ -213,11 +224,8 @@ describe('the notice of a session that ended', () => {
 })
 
 describe('the links of the wizard', () => {
-  const links = [
-    ...exhibitionFacts.flatMap((fact) => fact.links),
-    agreementLinks.license,
-    agreementLinks.dataProcessing,
-  ]
+  // The links of the two facts; those of the agreements come from the API.
+  const links = exhibitionFacts.flatMap((fact) => fact.links)
 
   it('are https addresses, each with its own label', () => {
     for (const link of links) {

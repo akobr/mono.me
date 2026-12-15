@@ -46,7 +46,7 @@ describe('/callback', () => {
   })
 
   it('returns to the account step when the sign-in carried no path', async () => {
-    server.use(handlers.account(404), handlers.exhibition())
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
     await useSessionStore().boot(async () => fakeAuth())
 
     const { router } = await mountInApp(CallbackPage, { path: '/callback', routes })
