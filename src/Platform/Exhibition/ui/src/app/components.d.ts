@@ -90,8 +90,10 @@ declare module 'vue' {
     UBadge: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Badge.vue')['default']
     UButton: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Button.vue')['default']
     UCard: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Card.vue')['default']
+    UCheckbox: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Checkbox.vue')['default']
     UColorModeButton: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/color-mode/ColorModeButton.vue')['default']
     UContainer: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Container.vue')['default']
+    UFormField: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/FormField.vue')['default']
     UHeader: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Header.vue')['default']
     UIcon: typeof import('./../node_modules/@nuxt/ui/dist/runtime/vue/components/Icon.vue')['default']
     UNavigationMenu: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/NavigationMenu.vue')['default']
@@ -102,6 +104,7 @@ declare module 'vue' {
     WizardApps: typeof import('./components/wizard/WizardApps.vue')['default']
     WizardExhibition: typeof import('./components/wizard/WizardExhibition.vue')['default']
     WizardScenarios: typeof import('./components/wizard/WizardScenarios.vue')['default']
+    WizardSignUp: typeof import('./components/wizard/WizardSignUp.vue')['default']
     WizardSteps: typeof import('./components/wizard/WizardSteps.vue')['default']
     WizardWelcome: typeof import('./components/wizard/WizardWelcome.vue')['default']
   }

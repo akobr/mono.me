@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { expectAccessible, isMobile, nextTo, openApp, stepHeading } from './support'
+import { expectAccessible, isMobile, joinAs, nextTo, openApp, stepHeading } from './support'
 
 // The catalog of scenarios and the scenario player (spec 5.6) on the mock: a run from Start to Put it back with its
 // marks, a step that the platform refuses on purpose, a stage that is busy with another visitor's run, the wizard's
@@ -101,7 +101,7 @@ test('Start sends a visitor without an account to the wizard, which brings them 
   // Back from the sign-in there is nothing left to do on this step: it points to the join.
   await expect(page.getByText('Next: join the exhibition. Then you go back to where you were.')).toBeVisible()
   await nextTo(page, 'Join the exhibition')
-  await page.getByRole('button', { name: 'Join the exhibition' }).click()
+  await joinAs(page)
 
   // Back at the scenario, and now Start starts.
   await expect(page).toHaveURL(/\/scenarios\/kaboom$/)
@@ -125,7 +125,7 @@ test('Start sends a visitor who is signed in to the join, not to the sign-in, an
 
   await expect(page).toHaveURL(/\/\?step=exhibition&then=\/scenarios\/kaboom$/)
   await expect(stepHeading(page, 'Join the exhibition')).toBeVisible()
-  await page.getByRole('button', { name: 'Join the exhibition' }).click()
+  await joinAs(page)
 
   await expect(page).toHaveURL(/\/scenarios\/kaboom$/)
   await expect(page.locator('[data-test="start-hint"]')).toHaveCount(0)

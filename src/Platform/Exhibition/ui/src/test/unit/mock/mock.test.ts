@@ -3,9 +3,11 @@ import { setupServer } from 'msw/node'
 import {
   configureStoryteller,
   getAccount,
+  getAgreements,
   getAuthConfiguration,
   getExhibition,
   joinExhibition,
+  type AgreementAcceptanceRequest,
 } from '@42for.net/2splatform.sdk'
 import { mockHandlers, mockModules, resetMockModules } from '@/mock/all-modules'
 import { createMockAuth } from '@/mock/auth'
@@ -13,6 +15,7 @@ import {
   applyStartState,
   launchState,
   loadMockSession,
+  mockAgreements,
   mockExhibition,
   mockStates,
   sessionOf,
@@ -36,6 +39,22 @@ function asVisitor() {
 }
 
 const failure = (status: number) => expect.objectContaining({ status })
+
+/** The hooks that the modules add to window.exhibitionMock. */
+const hooks = () => Object.assign({}, ...mockModules.map((module) => module.methods)) as ExhibitionMock
+
+/** What the wizard sends with a join that creates the account, for the versions of the mock. */
+const asBusiness = (version = '0.1'): AgreementAcceptanceRequest => ({
+  CustomerLicenseVersion: version,
+  DataProcessingVersion: version,
+  SignedUpAs: 'Business',
+  AgeConfirmed: true,
+})
+const asPrivatePerson = (version = '0.1'): AgreementAcceptanceRequest => ({
+  CustomerLicenseVersion: version,
+  SignedUpAs: 'Consumer',
+  AgeConfirmed: true,
+})
 
 describe('the states of the mock', () => {
   it('are signed out, signed in, member and closed', () => {
@@ -112,7 +131,8 @@ describe('the mock 2S API', () => {
 
     await expect(getAccount()).rejects.toEqual(failure(401))
     await expect(getExhibition()).rejects.toEqual(failure(401))
-    await expect(joinExhibition()).rejects.toEqual(failure(401))
+    await expect(getAgreements()).rejects.toEqual(failure(401))
+    await expect(joinExhibition(asBusiness())).rejects.toEqual(failure(401))
     expect(loadMockSession().account).toBeNull()
   })
 
@@ -130,7 +150,7 @@ describe('the mock 2S API', () => {
     await expect(getAccount()).rejects.toEqual(failure(404))
     expect(await getExhibition()).toEqual(mockExhibition)
 
-    const joined = await joinExhibition()
+    const joined = await joinExhibition(asBusiness())
 
     expect(joined).toMatchObject({
       Name: 'Wile E. Visitor',
@@ -161,30 +181,199 @@ describe('the mock 2S API', () => {
   it.each([409, 500])('fails the next join with %s on request, once', async (status) => {
     setMockState('signed-in')
     asVisitor()
-    const methods = Object.assign({}, ...mockModules.map((module) => module.methods)) as ExhibitionMock
+    hooks().failNextJoin(status)
 
-    methods.failNextJoin(status)
-
-    await expect(joinExhibition()).rejects.toEqual(failure(status))
+    await expect(joinExhibition(asBusiness())).rejects.toEqual(failure(status))
     expect(loadMockSession().account).toBeNull()
-    expect(await joinExhibition()).toMatchObject({ AccessMap: { 'fourth-wall.toons-and-tyrants': 'Reader' } })
+    expect(await joinExhibition(asBusiness())).toMatchObject({
+      AccessMap: { 'fourth-wall.toons-and-tyrants': 'Reader' },
+    })
   })
 
   it('answers 503 to every call while the platform is down, the discovery too', async () => {
     setMockState('member')
     asVisitor()
-    const methods = Object.assign({}, ...mockModules.map((module) => module.methods)) as ExhibitionMock
+    const methods = hooks()
 
     methods.platformDown()
 
     await expect(getAuthConfiguration()).rejects.toEqual(failure(503))
     await expect(getAccount()).rejects.toEqual(failure(503))
     await expect(getExhibition()).rejects.toEqual(failure(503))
+    await expect(getAgreements()).rejects.toEqual(failure(503))
     await expect(joinExhibition()).rejects.toEqual(failure(503))
 
     methods.platformDown(false)
 
     expect(await getAccount()).toMatchObject({ Name: 'Wile E. Visitor' })
+  })
+
+  it('has the agreements of production: the version 0.1 of both, and the three addresses', async () => {
+    setMockState('signed-in')
+    asVisitor()
+
+    expect(await getAgreements()).toEqual({
+      CustomerLicense: { Version: '0.1', Url: 'https://42for.software/legal/customer-license-agreement' },
+      DataProcessing: { Version: '0.1', Url: 'https://42for.software/legal/data-processing-agreement' },
+      PrivacyPolicyUrl: 'https://42for.software/legal/privacy-policy',
+    })
+    expect(mockAgreements()).toEqual(await getAgreements())
+  })
+
+  it('answers the agreements to a member too, as the API does: only the wizard decides whom it asks', async () => {
+    setMockState('member')
+    asVisitor()
+
+    expect(await getAgreements()).toEqual(mockAgreements())
+  })
+
+  it.each<[string, AgreementAcceptanceRequest | undefined]>([
+    ['no body', undefined],
+    ['the versions alone', { CustomerLicenseVersion: '0.1', DataProcessingVersion: '0.1' }],
+    ['no age', { ...asBusiness(), AgeConfirmed: undefined }],
+    ['an age that is not confirmed', { ...asBusiness(), AgeConfirmed: false }],
+    ['a capacity it does not know', { ...asBusiness(), SignedUpAs: 'business' }],
+  ])('refuses a join that would create the account with %s: 400 SignUpIncomplete', async (_what, body) => {
+    setMockState('signed-in')
+    asVisitor()
+
+    await expect(joinExhibition(body)).rejects.toMatchObject({
+      status: 400,
+      errorCode: 'SignUpIncomplete',
+      message:
+        'Say whether the account signs up as a business or as a private person (SignedUpAs: Business or Consumer), and confirm that the person is at least 18 (AgeConfirmed: true).',
+    })
+    expect(loadMockSession().account).toBeNull()
+  })
+
+  it.each<[string, AgreementAcceptanceRequest]>([
+    ['an older Customer License Agreement', { ...asBusiness(), CustomerLicenseVersion: '0.0' }],
+    ['an older Data Processing Agreement', { ...asBusiness(), DataProcessingVersion: '0.0' }],
+    ['no Data Processing Agreement', { ...asBusiness(), DataProcessingVersion: undefined }],
+    ['no version at all', { SignedUpAs: 'Business', AgeConfirmed: true }],
+  ])('refuses a business that names %s: 409 AgreementVersionsOutdated', async (_what, body) => {
+    setMockState('signed-in')
+    asVisitor()
+
+    await expect(joinExhibition(body)).rejects.toMatchObject({
+      status: 409,
+      errorCode: 'AgreementVersionsOutdated',
+      message:
+        'The agreements changed, or the request did not name them. The current ones are the Customer License Agreement 0.1 and the Data Processing Agreement 0.1: review them (GET v1/access/agreements) and send their versions.',
+    })
+    expect(loadMockSession().account).toBeNull()
+  })
+
+  it('refuses a private person who names an older Customer License Agreement, with their own message', async () => {
+    setMockState('signed-in')
+    asVisitor()
+
+    await expect(joinExhibition(asPrivatePerson('0.0'))).rejects.toMatchObject({
+      status: 409,
+      errorCode: 'AgreementVersionsOutdated',
+      message:
+        'The agreements changed, or the request did not name them. The current one for a private person is the Customer License Agreement 0.1: review it (GET v1/access/agreements) and send its version.',
+    })
+  })
+
+  it('records the acceptance of a business on the account it creates', async () => {
+    setMockState('signed-in')
+    asVisitor()
+
+    const account = await joinExhibition(asBusiness())
+
+    expect(account.SignedUpAs).toBe('Business')
+    expect(account.Agreements).toEqual([
+      {
+        CustomerLicenseVersion: '0.1',
+        DataProcessingVersion: '0.1',
+        AcceptedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+        Path: 'Exhibition',
+        SignedUpAs: 'Business',
+        AgeConfirmed: true,
+      },
+    ])
+    expect(await getAccount()).toEqual(account)
+  })
+
+  it('records the Customer License Agreement alone for a private person, whatever else they sent', async () => {
+    setMockState('signed-in')
+    asVisitor()
+
+    const account = await joinExhibition({ ...asPrivatePerson(), DataProcessingVersion: '0.0' })
+
+    expect(account.SignedUpAs).toBe('Consumer')
+    expect(account.Agreements).toEqual([
+      {
+        CustomerLicenseVersion: '0.1',
+        AcceptedAt: expect.any(String),
+        Path: 'Exhibition',
+        SignedUpAs: 'Consumer',
+        AgeConfirmed: true,
+      },
+    ])
+  })
+
+  it('reads no acceptance for an account that exists, and records none', async () => {
+    setMockState('member')
+    asVisitor()
+
+    const account = await joinExhibition({ CustomerLicenseVersion: '0.0', SignedUpAs: 'nobody' })
+
+    expect(account.Agreements).toBeUndefined()
+    expect(account.SignedUpAs).toBeUndefined()
+    expect(account.AccessMap).toEqual({ 'fourth-wall.toons-and-tyrants': 'Reader' })
+  })
+
+  it('changes the current versions on request, so the versions of an open page are outdated', async () => {
+    setMockState('signed-in')
+    asVisitor()
+
+    hooks().changeAgreements()
+
+    expect(await getAgreements()).toEqual(mockAgreements('0.2'))
+    await expect(joinExhibition(asBusiness('0.1'))).rejects.toMatchObject({
+      status: 409,
+      errorCode: 'AgreementVersionsOutdated',
+      message: expect.stringContaining('the Customer License Agreement 0.2 and the Data Processing Agreement 0.2'),
+    })
+    expect(loadMockSession().account).toBeNull()
+
+    expect((await joinExhibition(asBusiness('0.2'))).Agreements).toMatchObject([
+      { CustomerLicenseVersion: '0.2', DataProcessingVersion: '0.2' },
+    ])
+  })
+
+  it('asks for no agreements on request: 404, and a join without a body creates the account', async () => {
+    setMockState('signed-in')
+    asVisitor()
+
+    hooks().changeAgreements(null)
+
+    await expect(getAgreements()).rejects.toEqual(failure(404))
+    const account = await joinExhibition()
+    expect(account.AccessMap).toEqual({ 'fourth-wall.toons-and-tyrants': 'Reader' })
+    expect(account.Agreements).toBeUndefined()
+  })
+
+  it('starts with the version 0.1 again in a fresh state', async () => {
+    setMockState('signed-in')
+    hooks().changeAgreements('0.7')
+
+    setMockState('signed-in')
+    asVisitor()
+
+    expect((await getAgreements()).CustomerLicense.Version).toBe('0.1')
+  })
+
+  it('fails the next join on request before it reads the acceptance', async () => {
+    setMockState('signed-in')
+    asVisitor()
+
+    hooks().failNextJoin(500)
+
+    await expect(joinExhibition()).rejects.toEqual(failure(500))
+    await expect(joinExhibition()).rejects.toMatchObject({ status: 400, errorCode: 'SignUpIncomplete' })
   })
 
   it('is one module per file, with the handlers of all of them', () => {

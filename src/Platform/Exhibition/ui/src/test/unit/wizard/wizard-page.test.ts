@@ -1,15 +1,28 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { RouteRecordRaw } from 'vue-router'
 import type { VueWrapper } from '@vue/test-utils'
+import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import ScenarioStage from '@/components/scenarios/ScenarioStage.vue'
 import WizardPage from '@/pages/index.vue'
 import { useSessionStore } from '@/stores/session'
 import { exhibitionStepFor } from '@/utils/wizard'
-import { accountOf, bootSession, byText, fakeAuth, handlers, mountInApp, settle, type FakeAuth } from '../../helpers'
+import {
+  accountOf,
+  agreements,
+  api,
+  bootSession,
+  byText,
+  fakeAuth,
+  handlers,
+  mountInApp,
+  refusal,
+  settle,
+  type FakeAuth,
+} from '../../helpers'
 
 // The wizard of spec 5.4: five steps in the query, the account and the exhibition steps in every state of the
-// session, and the target of a visitor who came for something else.
+// session, the agreements of a join that creates the account, and the target of a visitor who came for something else.
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
@@ -39,6 +52,38 @@ const press = async (host: VueWrapper, text: string) => {
 
 /** A visitor: the sign-in has booted, nobody is signed in. */
 const visitorSession = (auth: FakeAuth = fakeAuth(null)) => bootSession(auth)
+
+// The question of the exhibition step: its two answers in their order, the box of the age, and the line below the join.
+const signUp = (host: VueWrapper) => host.find('[data-test="sign-up"]')
+const radios = (host: VueWrapper) => signUp(host).findAll('[role="radio"]')
+const ageBox = (host: VueWrapper) => signUp(host).find('[role="checkbox"]')
+const signUpLine = (host: VueWrapper) => host.find('[data-test="sign-up-line"]')
+const linksOf = (part: Pick<VueWrapper, 'findAll'>) =>
+  part.findAll('a').map((link) => [link.text(), link.attributes('href')])
+/** The field errors of the question and of the age, in their order. */
+const fieldErrors = (host: VueWrapper) =>
+  ['Choose how you sign up.', 'Confirm that you are at least 18.'].filter((error) =>
+    signUp(host).text().includes(error),
+  )
+
+/** Answers the question, as a business unless said otherwise, and confirms the age. */
+async function answer(host: VueWrapper, as: 'Business' | 'Consumer' = 'Business', age = true) {
+  await radios(host)[as === 'Business' ? 0 : 1]!.trigger('click')
+  await settle()
+  if (age) {
+    await ageBox(host).trigger('click')
+    await settle()
+  }
+}
+
+/** A signed-in person without an account, in a deployment that asks for the agreements. */
+const newcomer = () => server.use(handlers.account(404), handlers.agreements(agreements), handlers.exhibition())
+
+const factLinks = [
+  ['Cloud hosting', 'https://42for.net/platform/cloud'],
+  ['Sub-processors list', 'https://42for.software/legal/sub-processors'],
+  ['Security details', 'https://42for.net/platform/security'],
+]
 
 describe('the steps of the wizard', () => {
   it('lists five numbered steps and starts with the welcome', async () => {
@@ -219,7 +264,7 @@ describe('the account step', () => {
   })
 
   it('names the person who is signed in, and offers no sign-in', async () => {
-    server.use(handlers.account(404), handlers.exhibition())
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
     const auth = fakeAuth()
     await bootSession(auth)
     const { host } = await open('/?step=account')
@@ -282,7 +327,7 @@ describe('the exhibition step', () => {
   })
 
   it('shows the exhibition with the two facts above the join and the agreements below it', async () => {
-    server.use(handlers.account(404), handlers.exhibition())
+    newcomer()
     await bootSession()
     const { host } = await open('/?step=exhibition')
 
@@ -290,16 +335,12 @@ describe('the exhibition step', () => {
     expect(offer.text()).toContain('Toons & Tyrants: the demo project.')
     expect(offer.text()).toContain('stored and processed only in the EU (Sweden).')
     expect(offer.text()).toContain('2S alone decides what you may do.')
-    expect(offer.text()).toContain(
-      'By joining the exhibition, you agree to the Customer License Agreement and the Data Processing Agreement.',
-    )
-    const links = offer.findAll('a').map((link) => [link.text(), link.attributes('href')])
-    expect(links).toEqual([
-      ['Cloud hosting', 'https://42for.net/platform/cloud'],
-      ['Sub-processors list', 'https://42for.software/legal/sub-processors'],
-      ['Security details', 'https://42for.net/platform/security'],
-      ['Customer License Agreement', 'https://42for.software/legal/customer-license-agreement'],
-      ['Data Processing Agreement', 'https://42for.software/legal/data-processing-agreement'],
+    // Nobody answered yet: the line names the agreement that everyone accepts, with the link of the deployment.
+    expect(signUpLine(host).text()).toBe('By joining the exhibition, you agree to the Customer License Agreement.')
+    expect(signUpLine(host).attributes('aria-live')).toBe('polite')
+    expect(linksOf(offer)).toEqual([
+      ...factLinks,
+      ['Customer License Agreement', 'https://legal.test/customer-license-agreement'],
     ])
     // The facts stand above the button, the agreements below it.
     const html = offer.html()
@@ -312,7 +353,7 @@ describe('the exhibition step', () => {
   })
 
   it('joins, and tells the member that they are in, with the links to the exhibition and its stage', async () => {
-    server.use(handlers.account(404), handlers.exhibition())
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
     const session = await bootSession()
     const { host, router } = await open('/?step=exhibition')
     server.use(handlers.join(accountOf()))
@@ -343,7 +384,7 @@ describe('the exhibition step', () => {
   })
 
   it('says that the exhibition is closed for now, and goes on', async () => {
-    server.use(handlers.account(404), handlers.exhibition(404))
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition(404))
     await bootSession()
     const { host } = await open('/?step=exhibition')
 
@@ -356,7 +397,7 @@ describe('the exhibition step', () => {
   })
 
   it('finds the exhibition closed when the join answers 404', async () => {
-    server.use(handlers.account(404), handlers.exhibition())
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
     await bootSession()
     const { host } = await open('/?step=exhibition')
     server.use(handlers.join(404))
@@ -369,7 +410,7 @@ describe('the exhibition step', () => {
   })
 
   it.each([409, 500])('shows a %s of the join with Try again, which joins', async (status) => {
-    server.use(handlers.account(404), handlers.exhibition())
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
     await bootSession()
     const { host } = await open('/?step=exhibition')
     server.use(handlers.join(status))
@@ -392,7 +433,7 @@ describe('the exhibition step', () => {
   })
 
   it('shows an exhibition that did not load with Retry', async () => {
-    server.use(handlers.account(404), handlers.exhibition(503))
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition(503))
     await bootSession()
     const { host } = await open('/?step=exhibition')
 
@@ -407,6 +448,7 @@ describe('the exhibition step', () => {
   it('renders the description of the project as text', async () => {
     server.use(
       handlers.account(404),
+      handlers.agreements(),
       handlers.exhibition({ Organization: 'fourth-wall', Project: 'toons-and-tyrants', Description: '<img src=x>' }),
     )
     await bootSession()
@@ -414,6 +456,308 @@ describe('the exhibition step', () => {
 
     expect(host.find('[data-test="offer"]').text()).toContain('<img src=x>')
     expect(host.find('[data-test="offer"] img').exists()).toBe(false)
+  })
+})
+
+describe('the agreements of the exhibition step', () => {
+  it('asks how the person signs up, and their age, between the facts and the join', async () => {
+    newcomer()
+    await bootSession()
+    const { host } = await open('/?step=exhibition')
+
+    const question = signUp(host)
+    expect(question.find('legend').text()).toBe('How do you sign up?')
+    expect(question.findAll('label').map((label) => label.text())).toEqual([
+      'As a business',
+      'As a private person',
+      'I am at least 18 years old.',
+    ])
+    expect(question.text()).toContain('A company, a sole trader, or for my employer.')
+    expect(question.text()).toContain('For myself, outside any business.')
+    // Nothing is answered for the person.
+    expect(radios(host).map((radio) => radio.attributes('aria-checked'))).toEqual(['false', 'false'])
+    expect(ageBox(host).attributes('aria-checked')).toBe('false')
+    expect(fieldErrors(host)).toEqual([])
+
+    const html = host.find('[data-test="offer"]').html()
+    expect(html.indexOf('Security details')).toBeLessThan(html.indexOf('How do you sign up?'))
+    expect(html.indexOf('I am at least 18 years old.')).toBeLessThan(html.indexOf('Join the exhibition'))
+  })
+
+  it('follows the answer with the line below the join', async () => {
+    newcomer()
+    await bootSession()
+    const { host } = await open('/?step=exhibition')
+
+    await answer(host, 'Business', false)
+
+    expect(signUpLine(host).text()).toBe(
+      'By joining the exhibition, you agree to the Customer License Agreement and the Data Processing Agreement.',
+    )
+    expect(linksOf(signUpLine(host))).toEqual([
+      ['Customer License Agreement', 'https://legal.test/customer-license-agreement'],
+      ['Data Processing Agreement', 'https://legal.test/data-processing-agreement'],
+    ])
+
+    await answer(host, 'Consumer', false)
+
+    expect(signUpLine(host).text()).toBe(
+      'By joining the exhibition, you agree to the Customer License Agreement. The Privacy Policy says how we handle your personal data.',
+    )
+    expect(linksOf(signUpLine(host))).toEqual([
+      ['Customer License Agreement', 'https://legal.test/customer-license-agreement'],
+      ['Privacy Policy', 'https://legal.test/privacy-policy'],
+    ])
+    for (const link of signUpLine(host).findAll('a')) {
+      expect(link.attributes('target')).toBe('_blank')
+      expect(link.attributes('rel')).toBe('noopener')
+    }
+  })
+
+  it('tells a private person nothing about a Privacy Policy that the deployment does not name', async () => {
+    const { PrivacyPolicyUrl: _none, ...withoutPolicy } = agreements
+    server.use(handlers.account(404), handlers.agreements(withoutPolicy), handlers.exhibition())
+    await bootSession()
+    const { host } = await open('/?step=exhibition')
+
+    await answer(host, 'Consumer', false)
+
+    expect(signUpLine(host).text()).toBe('By joining the exhibition, you agree to the Customer License Agreement.')
+  })
+
+  it('sends nothing until both are answered: the errors show, and the focus goes to the first one', async () => {
+    newcomer()
+    await bootSession()
+    const { host } = await open('/?step=exhibition')
+    const sent: unknown[] = []
+    server.use(handlers.join(accountOf(), sent))
+
+    await press(host, 'Join the exhibition')
+
+    expect(fieldErrors(host)).toEqual(['Choose how you sign up.', 'Confirm that you are at least 18.'])
+    expect(document.activeElement).toBe(radios(host)[0]!.element)
+    expect(sent).toEqual([])
+    expect(host.find('[data-test="member"]').exists()).toBe(false)
+
+    // An answer takes its error away; the other one stays, and the next try leads to it.
+    await answer(host, 'Business', false)
+    expect(fieldErrors(host)).toEqual(['Confirm that you are at least 18.'])
+
+    await press(host, 'Join the exhibition')
+
+    expect(document.activeElement).toBe(ageBox(host).element)
+    expect(sent).toEqual([])
+
+    await ageBox(host).trigger('click')
+    await settle()
+    expect(fieldErrors(host)).toEqual([])
+
+    await press(host, 'Join the exhibition')
+
+    expect(sent).toEqual([
+      { CustomerLicenseVersion: '0.3', DataProcessingVersion: '0.2', SignedUpAs: 'Business', AgeConfirmed: true },
+    ])
+    expect(host.find('[data-test="member"] h3').text()).toBe('You are in')
+  })
+
+  it('joins a private person with the Customer License Agreement alone', async () => {
+    newcomer()
+    await bootSession()
+    const { host } = await open('/?step=exhibition')
+    const sent: unknown[] = []
+    server.use(handlers.join(accountOf(), sent))
+
+    await answer(host, 'Consumer')
+    await press(host, 'Join the exhibition')
+
+    expect(sent).toEqual([{ CustomerLicenseVersion: '0.3', SignedUpAs: 'Consumer', AgeConfirmed: true }])
+    const member = host.find('[data-test="member"]')
+    expect(member.find('h3').text()).toBe('You are in')
+    expect(document.activeElement).toBe(member.find('h3').element)
+    // The question went with the offer.
+    expect(signUp(host).exists()).toBe(false)
+    expect(signUpLine(host).exists()).toBe(false)
+  })
+
+  it('asks a person who has an account nothing: their join accepts nothing', async () => {
+    server.use(handlers.account(accountOf({ 'acme.billing': 'Owner' })), handlers.exhibition())
+    await bootSession()
+    const { host } = await open('/?step=exhibition')
+    const sent: unknown[] = []
+    server.use(handlers.join(accountOf(), sent))
+
+    expect(signUp(host).exists()).toBe(false)
+    expect(signUpLine(host).exists()).toBe(false)
+    expect(linksOf(host.find('[data-test="offer"]'))).toEqual(factLinks)
+
+    await press(host, 'Join the exhibition')
+
+    expect(sent).toEqual([null])
+    expect(host.find('[data-test="member"] h3').text()).toBe('You are in')
+  })
+
+  it('asks nothing in a deployment without agreements', async () => {
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
+    await bootSession()
+    const { host } = await open('/?step=exhibition')
+    const sent: unknown[] = []
+    server.use(handlers.join(accountOf(), sent))
+
+    expect(signUp(host).exists()).toBe(false)
+    expect(signUpLine(host).exists()).toBe(false)
+    expect(linksOf(host.find('[data-test="offer"]'))).toEqual(factLinks)
+
+    await press(host, 'Join the exhibition')
+
+    expect(sent).toEqual([null])
+    expect(host.find('[data-test="member"] h3').text()).toBe('You are in')
+  })
+
+  it('waits for the agreements before it offers the join, so the question never arrives under the button', async () => {
+    let release: (() => void) | undefined
+    server.use(
+      handlers.account(404),
+      http.get(`${api}/access/agreements`, async () => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return HttpResponse.json(agreements)
+      }),
+      handlers.exhibition(),
+    )
+    const booted = useSessionStore().boot(async () => fakeAuth())
+    await vi.waitFor(() => expect(release).toBeDefined())
+    const { host } = await open('/?step=exhibition')
+
+    expect(host.find('[role="status"]').text()).toBe('Asking the platform for the exhibition…')
+    expect(button(host, 'Join the exhibition')).toBeUndefined()
+
+    release!()
+    await booted
+    await settle()
+
+    expect(signUp(host).exists()).toBe(true)
+    expect(button(host, 'Join the exhibition')).toBeDefined()
+  })
+
+  it('holds the join while the agreements did not load, and asks once Retry brought them', async () => {
+    server.use(handlers.account(404), handlers.agreements(503), handlers.exhibition())
+    await bootSession()
+    const { host } = await open('/?step=exhibition')
+
+    const alert = host.find('[data-test="agreements-not-loaded"]')
+    expect(alert.attributes('role')).toBe('alert')
+    expect(alert.text()).toContain('The agreements did not load')
+    expect(alert.text()).toContain('The API answered 503.')
+    expect(button(host, 'Join the exhibition').attributes('disabled')).toBeDefined()
+    expect(signUp(host).exists()).toBe(false)
+
+    server.use(handlers.agreements(agreements))
+    await press(host, 'Retry')
+
+    expect(host.find('[data-test="agreements-not-loaded"]').exists()).toBe(false)
+    expect(signUp(host).exists()).toBe(true)
+    expect(button(host, 'Join the exhibition').attributes('disabled')).toBeUndefined()
+  })
+
+  it('says that the agreements changed, shows the new ones, keeps the answers and joins with them', async () => {
+    newcomer()
+    await bootSession()
+    const { host } = await open('/?step=exhibition')
+    await answer(host)
+    const next = {
+      ...agreements,
+      CustomerLicense: { Version: '0.4', Url: 'https://legal.test/customer-license-agreement/0.4' },
+    }
+    server.use(handlers.agreements(next), handlers.join(refusal(409, 'AgreementVersionsOutdated')))
+
+    await press(host, 'Join the exhibition')
+
+    const changed = host.find('[data-test="agreements-changed"]')
+    expect(changed.attributes('role')).toBe('alert')
+    expect(changed.text()).toBe('The agreements changed since you opened this page. Review them, then try again.')
+    expect(host.text()).not.toContain('Joining the exhibition failed')
+    expect(host.find('[data-test="member"]').exists()).toBe(false)
+    expect(linksOf(signUpLine(host))).toEqual([
+      ['Customer License Agreement', 'https://legal.test/customer-license-agreement/0.4'],
+      ['Data Processing Agreement', 'https://legal.test/data-processing-agreement'],
+    ])
+    expect(radios(host).map((radio) => radio.attributes('aria-checked'))).toEqual(['true', 'false'])
+    expect(ageBox(host).attributes('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(button(host, 'Join the exhibition').element)
+
+    const sent: unknown[] = []
+    server.use(handlers.join(accountOf(), sent))
+    await press(host, 'Join the exhibition')
+
+    expect(sent).toEqual([
+      { CustomerLicenseVersion: '0.4', DataProcessingVersion: '0.2', SignedUpAs: 'Business', AgeConfirmed: true },
+    ])
+    expect(host.find('[data-test="member"] h3').text()).toBe('You are in')
+    expect(host.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('offers Retry when the changed agreements did not load: a join would name the old versions again', async () => {
+    newcomer()
+    await bootSession()
+    const { host } = await open('/?step=exhibition')
+    await answer(host, 'Consumer')
+    server.use(handlers.agreements(503), handlers.join(refusal(409, 'AgreementVersionsOutdated')))
+
+    await press(host, 'Join the exhibition')
+
+    const alert = host.find('[data-test="agreements-not-loaded"]')
+    expect(alert.text()).toContain('The agreements did not load')
+    expect(host.find('[data-test="agreements-changed"]').exists()).toBe(false)
+    expect(button(host, 'Join the exhibition').attributes('disabled')).toBeDefined()
+    // The button waits, so the focus is on the way on.
+    expect(document.activeElement).toBe(button(host, 'Retry').element)
+    // The question stays, with the answers.
+    expect(radios(host).map((radio) => radio.attributes('aria-checked'))).toEqual(['false', 'true'])
+
+    const sent: unknown[] = []
+    server.use(
+      handlers.agreements({ ...agreements, CustomerLicense: { ...agreements.CustomerLicense, Version: '0.4' } }),
+      handlers.join(accountOf(), sent),
+    )
+    await press(host, 'Retry')
+
+    expect(host.find('[data-test="agreements-not-loaded"]').exists()).toBe(false)
+    expect(button(host, 'Join the exhibition').attributes('disabled')).toBeUndefined()
+
+    await press(host, 'Join the exhibition')
+
+    expect(sent).toEqual([{ CustomerLicenseVersion: '0.4', SignedUpAs: 'Consumer', AgeConfirmed: true }])
+  })
+
+  it('shows what the API says when it asks for the answers after all, and then asks them', async () => {
+    // The deployment had no agreements when the page loaded, and has them now.
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
+    await bootSession()
+    const { host } = await open('/?step=exhibition')
+    expect(signUp(host).exists()).toBe(false)
+    server.use(
+      handlers.agreements(agreements),
+      handlers.join(refusal(400, 'SignUpIncomplete', 'Say whether the account signs up as a business.')),
+    )
+
+    await press(host, 'Join the exhibition')
+
+    const alert = host.find('[data-test="offer"] [role="alert"]')
+    expect(alert.text()).toContain('Joining the exhibition failed')
+    expect(alert.text()).toContain('Say whether the account signs up as a business.')
+    expect(signUp(host).exists()).toBe(true)
+    expect(signUpLine(host).text()).toBe('By joining the exhibition, you agree to the Customer License Agreement.')
+
+    const sent: unknown[] = []
+    server.use(handlers.join(accountOf(), sent))
+    await answer(host)
+    await press(host, 'Try again')
+
+    expect(sent).toEqual([
+      { CustomerLicenseVersion: '0.3', DataProcessingVersion: '0.2', SignedUpAs: 'Business', AgeConfirmed: true },
+    ])
+    expect(host.find('[data-test="member"] h3').text()).toBe('You are in')
   })
 })
 
@@ -468,7 +812,7 @@ describe('a visitor who came for something else', () => {
   })
 
   it('goes back to the target after the join', async () => {
-    server.use(handlers.account(404), handlers.exhibition())
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
     await bootSession()
     const { host, router } = await open('/?step=exhibition&then=/scenarios/kaboom')
     server.use(handlers.join(accountOf()))
@@ -488,7 +832,7 @@ describe('a visitor who came for something else', () => {
   })
 
   it('goes back when the exhibition is closed: it asks for no membership', async () => {
-    server.use(handlers.account(404), handlers.exhibition(404))
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition(404))
     await bootSession()
 
     const { router } = await open('/?step=account&then=/apps/crm?tenant=exe.acme.crm.rocket-skates')
@@ -502,7 +846,7 @@ describe('a visitor who came for something else', () => {
     expect(signedOut.router.currentRoute.value.path).toBe('/')
     signedOut.host.unmount()
 
-    server.use(handlers.account(404), handlers.exhibition())
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
     await bootSession()
     const signedIn = await open('/?step=account&then=/scenarios/kaboom')
     expect(signedIn.router.currentRoute.value.path).toBe('/')
@@ -519,7 +863,7 @@ describe('a visitor who came for something else', () => {
   })
 
   it('takes a signed-in visitor who was sent to the join back to the target once they joined', async () => {
-    server.use(handlers.account(404), handlers.exhibition())
+    server.use(handlers.account(404), handlers.agreements(), handlers.exhibition())
     await bootSession()
     // Where Start of a scenario sends somebody who is signed in and no member yet.
     const { host, router } = await open(exhibitionStepFor('/scenarios/kaboom'))

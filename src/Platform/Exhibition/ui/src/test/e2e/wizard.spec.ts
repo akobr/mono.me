@@ -1,26 +1,38 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  ageBox,
+  answerSignUp,
   arriveWhilePlatformIsDown,
   back,
   currentStep,
   goto,
   headerMenu,
+  joinAs,
+  joinButton,
   nextTo,
   openApp,
+  signUpAnswer,
+  signUpLine,
+  signUpQuestion,
   stepHeading,
   stepList,
   watch,
 } from './support'
 
-// The wizard on the mock (spec 5.4 and 8): a visitor who never signs in, a person who joins the exhibition, and an
-// exhibition that is closed. The step is in the address, so a test opens a step by it.
+// The wizard on the mock (spec 5.4 and 8): a visitor who never signs in, a person who joins the exhibition and
+// accepts the agreements of the account that the join creates, and an exhibition that is closed. The step is in the
+// address, so a test opens a step by it.
 
 const admin = '/mock/admin/fourth-wall/toons-and-tyrants'
 
 /** The mock's session, as the mock 2S API sees the visitor. */
 const mockSession = (page: Page) =>
   page.evaluate(
-    () => JSON.parse(sessionStorage.getItem('2s-exhibition:mock-session') ?? 'null') as { signedIn: boolean },
+    () =>
+      JSON.parse(sessionStorage.getItem('2s-exhibition:mock-session') ?? 'null') as {
+        signedIn: boolean
+        account: { SignedUpAs?: string; Agreements?: Record<string, unknown>[] } | null
+      },
   )
 
 /** The person in the header or its menu. The menu of a phone repeats the header's own row, hidden. */
@@ -128,10 +140,27 @@ test('a signed-in person joins the exhibition and is in', async ({ page }) => {
     'https://42for.software/legal/sub-processors',
   )
   await expect(page.getByText('2S alone decides what you may do.')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Customer License Agreement' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Data Processing Agreement' })).toBeVisible()
+  // The join creates the account, so the step asks how the person signs up. The line below the button names the
+  // agreement that everyone accepts, with the link of the deployment, and follows the answer.
+  await expect(signUpQuestion(page)).toBeVisible()
+  await expect(signUpLine(page)).toHaveText('By joining the exhibition, you agree to the Customer License Agreement.')
+  await expect(page.getByRole('link', { name: 'Customer License Agreement' })).toHaveAttribute(
+    'href',
+    'https://42for.software/legal/customer-license-agreement',
+  )
+  await expect(page.getByRole('link', { name: 'Data Processing Agreement' })).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Join the exhibition' }).click()
+  await answerSignUp(page)
+
+  await expect(signUpLine(page)).toHaveText(
+    'By joining the exhibition, you agree to the Customer License Agreement and the Data Processing Agreement.',
+  )
+  await expect(page.getByRole('link', { name: 'Data Processing Agreement' })).toHaveAttribute(
+    'href',
+    'https://42for.software/legal/data-processing-agreement',
+  )
+
+  await joinButton(page).click()
 
   const joined = page.getByRole('heading', { name: 'You are in', level: 3 })
   await expect(joined).toBeVisible()
@@ -148,27 +177,138 @@ test('a signed-in person joins the exhibition and is in', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Join the exhibition' })).toHaveCount(0)
   expect(address(page)).toBe('/?step=exhibition')
 
-  // The account came with the join: it was not asked for again.
+  // The account came with the join: it was not asked for again. The agreements were read once, for the missing
+  // account.
   expect(seen.calls).toEqual(
     expect.arrayContaining([
       'GET /v1/access/account 404',
+      'GET /v1/access/agreements 200',
       'GET /v1/access/exhibition 200',
       'POST /v1/access/exhibition/join 200',
     ]),
   )
   expect(seen.calls.filter((call) => call.startsWith('GET /v1/access/account'))).toHaveLength(1)
+  expect(seen.calls.filter((call) => call.startsWith('GET /v1/access/agreements'))).toHaveLength(1)
+  // The account accepted both agreements as a business, by joining the exhibition.
+  const { account } = await mockSession(page)
+  expect(account?.SignedUpAs).toBe('Business')
+  expect(account?.Agreements).toMatchObject([
+    {
+      CustomerLicenseVersion: '0.1',
+      DataProcessingVersion: '0.1',
+      Path: 'Exhibition',
+      SignedUpAs: 'Business',
+      AgeConfirmed: true,
+    },
+  ])
 
-  // The membership is the account's: a reload finds it.
+  // The membership is the account's: a reload finds it, and asks a person with an account nothing.
   await page.reload()
   await expect(page.getByRole('heading', { name: 'You are in', level: 3 })).toBeVisible()
+  await expect(signUpQuestion(page)).toHaveCount(0)
+  expect(seen.calls.filter((call) => call.startsWith('GET /v1/access/agreements'))).toHaveLength(1)
   await nextTo(page, 'Meet the applications')
+})
+
+test('the join waits for both answers, and a private person joins with the Customer License Agreement alone', async ({
+  page,
+}) => {
+  await openApp(page, '/?step=exhibition', 'signed-in')
+  const seen = watch(page)
+
+  // Without the answers nothing is sent: each one that is missing says so, and the focus goes to the first.
+  await joinButton(page).click()
+
+  await expect(page.getByText('Choose how you sign up.')).toBeVisible()
+  await expect(page.getByText('Confirm that you are at least 18.')).toBeVisible()
+  await expect(signUpAnswer(page, 'As a business')).toBeFocused()
+
+  await signUpAnswer(page, 'As a private person').check()
+
+  await expect(page.getByText('Choose how you sign up.')).toHaveCount(0)
+  // A private person accepts no Data Processing Agreement; the line says where the Privacy Policy is.
+  await expect(signUpLine(page)).toHaveText(
+    'By joining the exhibition, you agree to the Customer License Agreement. The Privacy Policy says how we handle your personal data.',
+  )
+  await expect(signUpLine(page).getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute(
+    'href',
+    'https://42for.software/legal/privacy-policy',
+  )
+  await expect(page.getByRole('link', { name: 'Data Processing Agreement' })).toHaveCount(0)
+
+  await joinButton(page).click()
+
+  await expect(ageBox(page)).toBeFocused()
+  expect(seen.calls.filter((call) => call.startsWith('POST'))).toEqual([])
+
+  await ageBox(page).check()
+  await expect(page.getByText('Confirm that you are at least 18.')).toHaveCount(0)
+  await joinButton(page).click()
+
+  await expect(page.getByRole('heading', { name: 'You are in', level: 3 })).toBeFocused()
+  expect(seen.calls.filter((call) => call.startsWith('POST'))).toEqual(['POST /v1/access/exhibition/join 200'])
+  const { account } = await mockSession(page)
+  expect(account?.SignedUpAs).toBe('Consumer')
+  expect(account?.Agreements).toMatchObject([
+    { CustomerLicenseVersion: '0.1', Path: 'Exhibition', SignedUpAs: 'Consumer', AgeConfirmed: true },
+  ])
+  expect(account?.Agreements?.[0]).not.toHaveProperty('DataProcessingVersion')
+})
+
+test('agreements that change under an open page are shown again, and the join goes through with them', async ({
+  page,
+}) => {
+  await openApp(page, '/?step=exhibition', 'signed-in')
+  const seen = watch(page)
+  await answerSignUp(page)
+  // The deployment publishes new versions while the page is open.
+  await page.evaluate(() => window.exhibitionMock!.changeAgreements('0.2'))
+
+  await joinButton(page).click()
+
+  const changed = page.locator('[data-test="agreements-changed"]')
+  await expect(changed).toHaveText('The agreements changed since you opened this page. Review them, then try again.')
+  await expect(page.getByRole('alert').filter({ hasText: 'Joining the exhibition failed' })).toHaveCount(0)
+  // Nothing was created, the answers stay, and the button has the focus again.
+  expect((await mockSession(page)).account).toBeNull()
+  await expect(signUpAnswer(page, 'As a business')).toBeChecked()
+  await expect(ageBox(page)).toBeChecked()
+  await expect(joinButton(page)).toBeFocused()
+  expect(seen.calls).toEqual(['POST /v1/access/exhibition/join 409', 'GET /v1/access/agreements 200'])
+
+  await joinButton(page).click()
+
+  await expect(page.getByRole('heading', { name: 'You are in', level: 3 })).toBeVisible()
+  await expect(changed).toHaveCount(0)
+  expect((await mockSession(page)).account?.Agreements).toMatchObject([
+    { CustomerLicenseVersion: '0.2', DataProcessingVersion: '0.2' },
+  ])
+})
+
+test('a deployment without agreements asks nothing, and the join needs no answer', async ({ page }) => {
+  await openApp(page, '/?step=exhibition', 'signed-in')
+  await expect(signUpQuestion(page)).toBeVisible()
+  await page.evaluate(() => window.exhibitionMock!.changeAgreements(null))
+  const seen = watch(page)
+
+  await page.reload()
+
+  await expect(joinButton(page)).toBeVisible()
+  await expect(signUpQuestion(page)).toHaveCount(0)
+  await expect(signUpLine(page)).toHaveCount(0)
+  expect(seen.calls).toContain('GET /v1/access/agreements 404')
+
+  await joinButton(page).click()
+
+  await expect(page.getByRole('heading', { name: 'You are in', level: 3 })).toBeVisible()
+  expect((await mockSession(page)).account?.Agreements).toBeUndefined()
 })
 
 test('a failed join shows the failure with Try again, and the wizard goes on', async ({ page }) => {
   await openApp(page, '/?step=exhibition', 'signed-in')
   await page.evaluate(() => window.exhibitionMock!.failNextJoin(500))
 
-  await page.getByRole('button', { name: 'Join the exhibition' }).click()
+  await joinAs(page)
 
   const failure = page.getByRole('alert').filter({ hasText: 'Joining the exhibition failed' })
   await expect(failure).toContainText('The exhibition has no room for another member.')
@@ -219,7 +359,7 @@ test('a visitor who came for a scenario signs in, joins and goes back to it', as
   )
 
   await nextTo(page, 'Join the exhibition')
-  await page.getByRole('button', { name: 'Join the exhibition' }).click()
+  await joinAs(page)
 
   await expect(page).toHaveURL(/\/scenarios\/kaboom$/)
   await expect(page.getByRole('heading', { name: 'Scenario kaboom', level: 1 })).toBeVisible()

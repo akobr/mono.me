@@ -1,5 +1,17 @@
 import { expect, test, type Page } from '@playwright/test'
-import { arriveWhilePlatformIsDown, expectAccessible, headerMenu, isMobile, openApp, type MockState } from './support'
+import {
+  answerSignUp,
+  arriveWhilePlatformIsDown,
+  expectAccessible,
+  headerMenu,
+  isMobile,
+  joinAs,
+  joinButton,
+  openApp,
+  signUpAnswer,
+  signUpLine,
+  type MockState,
+} from './support'
 
 // Accessibility of every screen (spec 5.7): no serious or critical axe violations (WCAG 2.1 AA), in the light and
 // the dark theme, on a desktop and on a phone. The table is every screen as a visitor first meets it; the tests
@@ -161,8 +173,39 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test('a failed join has no serious accessibility violations', async ({ page }) => {
       await openApp(page, '/?step=exhibition', 'signed-in')
       await page.evaluate(() => window.exhibitionMock!.failNextJoin(409))
-      await page.getByRole('button', { name: 'Join the exhibition' }).click()
+      await joinAs(page)
       await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+      await expectAccessible(page)
+    })
+
+    // The table above has the question as a person first meets it; these are its other states.
+    test('the question of the exhibition step has no serious accessibility violations with its two errors', async ({
+      page,
+    }) => {
+      await openApp(page, '/?step=exhibition', 'signed-in')
+      await joinButton(page).click()
+      await expect(page.getByText('Choose how you sign up.')).toBeVisible()
+      await expect(page.getByText('Confirm that you are at least 18.')).toBeVisible()
+      await expectAccessible(page)
+    })
+
+    for (const as of ['As a business', 'As a private person'] as const) {
+      test(`the question answered ${as.toLowerCase()} has no serious accessibility violations`, async ({ page }) => {
+        await openApp(page, '/?step=exhibition', 'signed-in')
+        await answerSignUp(page, as)
+        await expect(signUpAnswer(page, as)).toBeChecked()
+        await expect(signUpLine(page)).toContainText(
+          as === 'As a business' ? 'Data Processing Agreement' : 'Privacy Policy',
+        )
+        await expectAccessible(page)
+      })
+    }
+
+    test('agreements that changed have no serious accessibility violations', async ({ page }) => {
+      await openApp(page, '/?step=exhibition', 'signed-in')
+      await page.evaluate(() => window.exhibitionMock!.changeAgreements())
+      await joinAs(page)
+      await expect(page.locator('[data-test="agreements-changed"]')).toBeVisible()
       await expectAccessible(page)
     })
 

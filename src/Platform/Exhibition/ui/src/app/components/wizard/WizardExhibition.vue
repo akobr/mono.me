@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useTemplateRef } from 'vue'
 import { useSessionStore } from '@/stores/session'
+import { isSignUpComplete, signUpErrors, signUpLineSegments, type SignUpAnswer } from '@/utils/agreements'
 import { errorMessage } from '@/utils/errors'
-import { agreementLinks, exhibitionFacts, wizardTexts } from '@/utils/wizard'
+import { exhibitionFacts, wizardTexts } from '@/utils/wizard'
 
 /**
  * The exhibition step. Signed out, it says what the exhibition is and points to the account step. Signed in, it
  * shows the exhibition as the API offers it and joins it, which also creates the account: so the two facts about
- * hosting and sign-in stand above the button and the agreements below it. Whatever the API answers, the wizard goes
- * on: a closed exhibition and a failed join leave the applications and the scenarios as they are.
+ * hosting and sign-in stand above the button and the agreements below it. A join that creates the account accepts the
+ * agreements of the deployment: the step then asks how the person signs up and their age above the button, sends
+ * nothing until both are answered, and the line below the button follows the answer. A person with an account is
+ * asked nothing. Whatever the API answers, the wizard goes on: a closed exhibition and a failed join leave the
+ * applications and the scenarios as they are.
  */
 defineEmits<{
   /** The visitor wants the account step. */
@@ -18,8 +22,42 @@ defineEmits<{
 const session = useSessionStore()
 const texts = wizardTexts.exhibition
 
+const agreementTexts = texts.agreements
+
 const joining = ref(false)
 const joinError = shallowRef<unknown>()
+
+// How the person signs up and their age, asked while the join would create the account. A missing answer shows its
+// error from the first try on.
+const answer = ref<SignUpAnswer>({ ageConfirmed: false })
+const answerTried = ref(false)
+const answerErrors = computed(() => (answerTried.value ? signUpErrors(answer.value) : {}))
+const signUpFields = useTemplateRef<{ focusFirstMissing: () => void }>('signUpFields')
+/** The line of the agreements for the answer, part by part, the documents as the links of the deployment. */
+const lineSegments = computed(() =>
+  session.asksAgreements && session.agreements ? signUpLineSegments(answer.value.signedUpAs, session.agreements) : [],
+)
+
+/**
+ * The agreements of a missing account are not known: their first load failed, or a reload of versions that changed
+ * did, which keeps the old ones. The join waits for Retry: it would send no versions, or outdated ones.
+ */
+const agreementsMissing = computed(
+  () =>
+    session.membership === 'missing' && (session.agreementsState === 'error' || session.agreementsError !== undefined),
+)
+/** The API refused the versions that the step showed: they changed since it loaded them. */
+const agreementsChanged = ref(false)
+const retryingAgreements = ref(false)
+
+async function retryAgreements() {
+  retryingAgreements.value = true
+  try {
+    await session.loadAgreements(true)
+  } finally {
+    retryingAgreements.value = false
+  }
+}
 
 /** What the step shows; one at a time. */
 const view = computed(() => {
@@ -41,20 +79,38 @@ const view = computed(() => {
   if (session.exhibitionState !== 'offered' || session.membership === 'unknown') {
     return 'loading'
   }
+  // The agreements of a missing account are on their way: the offer waits, so the question never pops in under it.
+  if (
+    session.membership === 'missing' &&
+    (session.agreementsState === 'unknown' || session.agreementsState === 'loading')
+  ) {
+    return 'loading'
+  }
   return session.isMember ? 'member' : 'offer'
 })
 
 const content = useTemplateRef<HTMLElement>('content')
 
 async function join() {
-  if (joining.value) {
+  if (joining.value || agreementsMissing.value) {
+    return
+  }
+
+  // A missing answer sends nothing: its error shows, and the focus goes to it.
+  if (session.asksAgreements && !isSignUpComplete(answer.value)) {
+    answerTried.value = true
+    await nextTick()
+    signUpFields.value?.focusFirstMissing()
     return
   }
 
   joining.value = true
   joinError.value = undefined
+  agreementsChanged.value = false
   try {
-    await session.join()
+    const result = await session.join(answer.value)
+    // A reload that failed keeps the old versions: the step shows that failure with Retry instead.
+    agreementsChanged.value = result === 'agreementsChanged' && session.agreementsError === undefined
   } catch (error) {
     joinError.value = error
   } finally {
@@ -64,7 +120,11 @@ async function join() {
   // The button was disabled while it worked, or is gone: the focus goes to what took its place, so a screen reader
   // says how the join ended and the keyboard goes on from there.
   await nextTick()
-  content.value?.querySelector<HTMLElement>('[data-join-result]')?.focus()
+  const result =
+    content.value?.querySelector<HTMLElement>('[data-join-result]:not(:disabled)') ??
+    // The button waits for the agreements: the way on is their Retry.
+    content.value?.querySelector<HTMLElement>('[data-test="agreements-not-loaded"] button')
+  result?.focus()
 }
 </script>
 
@@ -179,6 +239,36 @@ async function join() {
         </li>
       </ul>
 
+      <WizardSignUp v-if="session.asksAgreements" ref="signUpFields" v-model="answer" :errors="answerErrors" />
+
+      <UAlert
+        v-if="agreementsMissing"
+        data-test="agreements-not-loaded"
+        role="alert"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        :title="agreementTexts.notLoaded"
+        :description="errorMessage(session.agreementsError)"
+        :actions="[
+          {
+            label: agreementTexts.retry,
+            icon: 'i-lucide-rotate-cw',
+            loading: retryingAgreements,
+            onClick: () => retryAgreements(),
+          },
+        ]"
+      />
+      <UAlert
+        v-if="agreementsChanged"
+        data-test="agreements-changed"
+        role="alert"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        :description="agreementTexts.changed"
+      />
+
       <UAlert
         v-if="joinError !== undefined"
         role="alert"
@@ -195,19 +285,20 @@ async function join() {
         :icon="joinError !== undefined ? 'i-lucide-rotate-cw' : 'i-lucide-sparkles'"
         size="lg"
         :loading="joining"
+        :disabled="agreementsMissing"
         @click="join"
       />
 
-      <p class="text-xs text-muted">
-        {{ texts.agreementStart }}
-        <a :href="agreementLinks.license.to" target="_blank" rel="noopener" class="text-primary underline">{{
-          agreementLinks.license.label
-        }}</a>
-        {{ texts.agreementAnd }}
-        <a :href="agreementLinks.dataProcessing.to" target="_blank" rel="noopener" class="text-primary underline">{{
-          agreementLinks.dataProcessing.label
-        }}</a
-        >.
+      <!-- The join that creates the account accepts the agreements, so they stand below its button: the current
+           versions of the deployment as links, and the line follows the answer. A person with an account, and a
+           deployment that asks for none, have no line. -->
+      <p v-if="lineSegments.length > 0" class="text-xs text-muted" aria-live="polite" data-test="sign-up-line">
+        <template v-for="(segment, index) in lineSegments" :key="index"
+          ><a v-if="segment.url" :href="segment.url" target="_blank" rel="noopener" class="text-primary underline">{{
+            segment.text
+          }}</a
+          ><template v-else>{{ segment.text }}</template></template
+        >
       </p>
     </div>
   </div>
