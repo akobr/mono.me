@@ -621,7 +621,9 @@ Remove-Variable headers
 
 Expect `KABOOM` for the two Acme tenants and LairForce's own prefix for `exe.globex.crm.talent-acquisition`. After the restore the stage is `Free`, the run is the first of `recent` with the state `Restored`, and the prefix is `BOOM` again within a few seconds. The API's Application Insights shows the patches of `usg.acme.crm` by the writer machine, and no log holds the visitor's token.
 
-**5. One scenario from the deployed SPA.** In a private window, open `https://exhibition.2s.42for.net` and walk the wizard: create an account or sign in, join the exhibition, open BoomDesk and file a ticket (`BOOM-000001`), then play the first scenario in the last step, watch the tickets turn `KABOOM-…`, and **Put it back**. Then:
+**5. One scenario from the deployed SPA.** In a private window, open `https://exhibition.2s.42for.net` and walk the wizard: create an account or sign in, join the exhibition, open BoomDesk and file a ticket (`BOOM-000001`), then play the first scenario in the last step, watch the tickets turn `KABOOM-…`, and **Put it back**.
+
+Walk it once with an account that is new to the platform (**Create an account**): only its join creates the account and accepts the agreements. The exhibition step then asks "How do you sign up?" and for the age above the button, and the line below it links the Customer License Agreement of `legalCustomerLicenseUrl`. Answer, join, and expect "You are in". In the admin UI, **Account** then lists the acceptance with "when you joined the exhibition". A join that answers "Joining the exhibition failed" with the API's sentence about `SignedUpAs` means that the SPA is older than the API's agreements: deploy the SPA of `main`. An account that exists is asked nothing here. Then:
 
 - **Sign out** returns to the SPA's `/`. Landing on the admin UI's login page means that the sign-out URI of step 8 differs from what the SPA sends.
 - The links to the admin UI open the stage, after one more click to sign in.
