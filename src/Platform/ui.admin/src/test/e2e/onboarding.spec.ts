@@ -548,3 +548,19 @@ test('the sign-in page offers AuthKit after signing out', async ({ page }) => {
   await page.getByRole('button', { name: 'Continue with AuthKit' }).click()
   await expect(page).toHaveURL(/\/orgs|\/acme/)
 })
+
+// The URL parser drops a dot segment, so "/.//evil.example" came out of the check as "//evil.example", and the button
+// linked to another host (424-420). The href is checked without a click: "/" itself redirects on.
+for (const [returnTo, href] of [
+  ['/acme/billing/default/annotations', '/acme/billing/default/annotations'],
+  ['/.//evil.example', '/'],
+] as const) {
+  test(`the sign-in page of a signed-in user continues from the return path ${returnTo} to ${href}`, async ({
+    page,
+  }) => {
+    await openApp(page, `/login?returnTo=${encodeURIComponent(returnTo)}`)
+
+    await expect(page.getByText('You are signed in as')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Continue', exact: true })).toHaveAttribute('href', href)
+  })
+}

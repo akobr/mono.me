@@ -257,6 +257,14 @@ describe('AuthKit service', () => {
     expect(auth.consumeReturnTo()).toBe('/acme')
   })
 
+  // The state comes back through the address without integrity protection; /callback follows only a path of the app.
+  it('drops a returned path that normalizes to another host', async () => {
+    const auth = await authKitService()
+
+    authkit.created.onRedirectCallback?.({ state: { returnTo: '/.//evil.test' } })
+    expect(auth.consumeReturnTo()).toBeUndefined()
+  })
+
   it('reads auth_time of the current access token in milliseconds', async () => {
     authkit.client.getUser.mockReturnValue({ id: 'user_1' })
     authkit.client.getAccessToken.mockResolvedValue(tokenWith({ auth_time: 1_700_000_000 }))
@@ -286,6 +294,7 @@ describe('AuthKit service', () => {
 describe('step-up sign-in helpers', () => {
   it('puts the start and the sign-in before it into the state only for a step-up', () => {
     expect(signInState({ returnTo: '//evil.test' })).toEqual({ returnTo: '/' })
+    expect(signInState({ returnTo: '/.//evil.test' })).toEqual({ returnTo: '/' })
     expect(signInState({ returnTo: '/a', maxAge: 0 }, 1_000, 2_000)).toEqual({ returnTo: '/a', stepUp: 2_000, stepUpAuthTime: 1_000 })
   })
 

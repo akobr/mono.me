@@ -11,8 +11,24 @@ describe('safeReturnTo', () => {
   it.each([
     ['/orgs', '/orgs'],
     ['/acme/billing/default/annotations?q=type:exe#top', '/acme/billing/default/annotations?q=type:exe#top'],
+    ['/acme/../orgs', '/orgs'],
+    // Two slashes inside a path lead nowhere else.
+    ['/a//b', '/a//b'],
   ])('keeps the same-origin path %s', (value, expected) => {
     expect(safeReturnTo(value, 'https://admin.test')).toBe(expected)
+  })
+
+  // The URL parser drops a dot segment, so each of these is a path of this origin that starts with two slashes: a
+  // link would read it as another host (424-420).
+  it.each([
+    '/.//evil.test',
+    '/%2e//evil.test',
+    '/.\\/evil.test',
+    '/..//evil.test',
+    '/a/..//evil.test',
+    '/.//evil.test/apps?x=1#y',
+  ])('refuses %s, which normalizes to a protocol-relative address', (value) => {
+    expect(safeReturnTo(value, 'https://admin.test')).toBeUndefined()
   })
 
   it.each(['https://evil.test/', '//evil.test/x', '/\\evil.test', 'javascript:alert(1)', 'orgs', 42, undefined])(
