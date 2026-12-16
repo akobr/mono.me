@@ -115,7 +115,10 @@ public sealed partial class SignInTests : PlatformTest
         var organizations = new OrganizationsPage(App, Routes);
         await Step(1, "Open the Organizations page and read the user's name");
         await organizations.OpenAsync();
+        await Expect(organizations.Heading).ToBeVisibleAsync();
         await Expect(organizations.Organization(Routes.Organization)).ToBeVisibleAsync();
+        await Expect(organizations.Project(Routes.Organization, Routes.Project)).ToBeVisibleAsync();
+        await Expect(App.UserMenu).ToHaveAccessibleNameAsync(new Regex(@"^User menu for \S"));
         var name = await App.SignedInNameAsync();
 
         var login = new LoginPage(App);
@@ -146,8 +149,7 @@ public sealed partial class SignInTests : PlatformTest
 
         await Step(7, "Open the callback with an error");
         await App.GotoAsync(Routes.Callback(error: "access_denied"));
-        await App.ExpectAtAsync(Routes.Login());
-        await App.ExpectQueryAsync("error", "access_denied");
+        await Expect(Page).ToHaveURLAsync(new Regex(@"/login\?(?:[^#]*&)?error=access_denied(?:[&#]|$)"));
         await Expect(login.SignInErrorTitle).ToBeVisibleAsync();
         await Expect(login.SignInError).ToHaveTextAsync("access_denied");
 
@@ -156,6 +158,7 @@ public sealed partial class SignInTests : PlatformTest
         await unsupported.OpenAsync();
         await Expect(unsupported.Heading).ToHaveTextAsync(UnsupportedPage.ConfiguredTitle);
         await Expect(unsupported.Description).ToBeVisibleAsync();
+        await Expect(unsupported.OpenTheAppLink).ToHaveAttributeAsync("href", "/");
 
         await Step(9, "Click \"Open the app\"");
         await unsupported.OpenTheAppLink.ClickAsync();
