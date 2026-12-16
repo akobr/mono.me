@@ -208,7 +208,7 @@
       "id": "19",
       "test": "SignInTests.SignIn_LoginPage_HandlesReturnPathAndErrors",
       "steps": [
-        { "number": 1, "action": "Open /orgs and read the name of 'User menu for <name>'", "expected": "The organizations are listed" },
+        { "number": 1, "action": "Open /orgs and read the name of 'User menu for <name>'", "expected": "The heading 'Organizations' and the link '<org>' with its project link '<project>' are listed; the user menu is named 'User menu for <name>'" },
         { "number": 2, "action": "Open /login?returnTo=/<org>", "expected": "Text 'You are signed in as <name>.' and a link 'Continue' to /<org>; no 'Continue with AuthKit'" },
         { "number": 3, "action": "Click 'Continue'", "expected": "URL /<org>; the organization overview's heading '<org>'" },
         { "number": 4, "action": "Open /login?returnTo=//evil.example/x", "expected": "The link 'Continue' points to '/'" },
