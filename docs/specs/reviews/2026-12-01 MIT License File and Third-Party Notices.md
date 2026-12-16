@@ -6,7 +6,7 @@ This review covers the implementation of [MIT License File and Third-Party Notic
 
 - **What changed.** The repository has a root `LICENSE` with GitHub's MIT text, so GitHub can show the license. Every NuGet package and the npm SDK carry it. The README, 42for.net and the 2S home page link to it. `THIRD-PARTY-NOTICES.md` lists what the repository holds from others, with licenses, copyright lines and the full MIT texts. Snippets under terms that MIT cannot pass on were written anew.
 - **How it was found.** The parts from others come from a sweep of the 6,068 tracked files from four angles: source code, assets and binaries, data and test suites, and license statements with dependencies. Each lead was checked against its upstream, and a final pass looked for gaps. After the implementation, an independent review of the diff checked the notices, the code and completeness, and a skeptic re-checked each finding. Section 8 lists what it changed.
-- **Commits:** `2ae972175` (the spec), `4915fc7e6` (phase 1: the license), `56eaf3a1f` (phase 2: the notices), `da5ae1904` (phase 3: the replaced snippets), `9577507a7` (the fixes from the review).
+- **Commits:** `4b2277b33` (the spec), `e8c890630` (phase 1: the license), `2b5f3a54b` (phase 2: the notices), `d0b48acf7` (phase 3: the replaced snippets), `2cd49ac03` (the fixes from the review).
 
 ## What Was Done
 
@@ -95,7 +95,7 @@ Its sections are "Code and content from others", "Data and test material", "Unkn
 
 ### 8. Fixes from the review
 
-The independent review confirmed these, and all were fixed in `9577507a7`:
+The independent review confirmed these, and all were fixed in `2cd49ac03`:
 
 - `src/Platform/Storyteller/Backend.CosmosDb/src/CosmosDefaultJsonSerializer.cs` is Microsoft's `CosmosJsonDotNetSerializer` (azure-cosmos-dotnet-v3, MIT), renamed and made public, without the binary encoding. The sweep had missed it. Only commented-out code uses it. It now has a doc comment with the attribution, a row in the notices and Microsoft's MIT text.
 - The link pattern kept a closing `*` of Markdown emphasis (`**https://x.com/a/b**`) and ran through `|`. Both are back to the old behaviour.
@@ -110,3 +110,15 @@ The review found the rest accurate:
 - All MIT texts match their upstreams.
 - Every commit and version matches.
 - All dependency claims hold.
+
+### 9. Changes after the pull request was opened
+
+These came after the CodeRabbit review and the owner's decisions, and change parts of sections 1, 4 and 6:
+
+- **Two copyright holders** (`77df871db`, `a57a7895d`). `LICENSE` has a line for each: Ales Kobr and 42for Software AB. The rest is still GitHub's MIT template; GitHub's detector (licensee) strips every copyright line before it compares the text, so the file is still detected as MIT. The README's License section says which owner holds which part. The GitHub Action's `LICENSE`, the 42for.net footer, `THIRD-PARTY-NOTICES.md` and `CLAUDE.md` name both.
+- **The Huddlestock logo is gone** (`e08bc07c0`). The "Proudly powering" section of the 42for.net home page is commented out, with `[company]` in place of the name, and `huddlestock_white.svg` is deleted with its row under Trademarks. The sponsor strip's CSS stays, with its Vue.js docs credit.
+- **`MonoMeRoot`** (`8fb25ada4`). After the rebase on `main`, both files come from `$(MonoMeRoot)` like the package icon. A repository that imports the props for code of another owner or under another license sets `PackLicenseTextPath` and `PackThirdPartyNoticesPath`, which name the two packed files (default: `LICENSE` and `THIRD-PARTY-NOTICES.md` of mono.me), with `PackageLicenseExpression` and `Authors` (`docs/Monorepo/good-habits.md`).
+- **CodeRabbit's review** (`3a72bf2d5`):
+  - The PlantUML and JSON-e READMEs point to the root `LICENSE` and `THIRD-PARTY-NOTICES.md` instead of saying that the rest of the repository is under "its own MIT license".
+  - The SDK's `prepack` runs `scripts/copy-license.mjs` only where it exists, so `npm pack` of an extracted package keeps its `LICENSE`.
+  - The MIT notices of React, core-js and normalize.css inside the Swagger UI bundle are left out on purpose. The bundle holds many more libraries, and its own `*.js.LICENSE.txt` files are not in the DLL. The notices name Swagger UI and say that the bundle includes MIT libraries.
