@@ -28,7 +28,7 @@ This review covers the fix of [424-420](https://linear.app/424fun/issue/424-420/
    - All of them pass after the fix.
 
 6. **Not changed, as planned.** These stay as they were:
-   - the UI automation test ACC-SGN-04 (Testiny case 19): a change would need its narration, a new recording and its publication;
+   - the UI automation test ACC-SGN-04 (Testiny case 19) at first; it was extended afterwards, in the same pull request (section 10);
    - `callback.vue` and `mock/auth.ts`;
    - the API, the SDK and the docs;
    - the two copies of the function, which are still not shared.
@@ -50,3 +50,9 @@ This review covers the fix of [424-420](https://linear.app/424fun/issue/424-420/
 9. **Found on the way, outside this issue.** A route parameter of the app can carry a slash or a backslash, and some links put it into a path as it is. Opening `/%2Fevil.example` (or `/%5Cevil.example`, `/%2F%2Fevil.example`) gives the sidebar's **Overview** entry the `href` `//evil.example` (or `/\evil.example`, `///evil.example`). This was seen in the e2e build. Each of these leads to another host.
    - The source is `app/utils/navigation.ts:147`, ``{ label: 'Overview', to: `/${org}` }``. The same pattern is in `app/components/shell/ContextSwitcher.vue:44` and in the redirect of `app/pages/[org]/[project]/index.vue`.
    - It is an open redirect of the same kind, but it does not go through `safeReturnTo` and does not come from this change. It is left for a follow-up issue. Two possible fixes: encode the parameters when the links are built (a location with `params`, or `encodeURIComponent`), or have the context guard reject names with `/` or `\`.
+
+10. **ACC-SGN-04 checks the normalized path too (added on 2026-12-16, after the review).** Testiny case 19 has a new step 5, "Open /login?returnTo=/.//evil.example", expecting that **Continue** points to `/`. The steps after it moved to 6–9.
+   - `src/Platform/UI.Admin.AutomationTests/src/Tests/Access/SignInTests.cs`: `SignIn_LoginPage_HandlesReturnPathAndErrors` has `Step(5, "Open the login page with a return path that normalizes to a protocol-relative one")` with `Routes.Login(returnTo: "/.//evil.example")` and the `href` check. The later steps are renumbered.
+   - `Narration/case-steps.json`: only case 19 was changed, by hand, to match Testiny. A full `CaseStepsSnapshotUpdate` would also have brought in other cases that changed since the snapshot was read.
+   - The narration checks (`Category=Narration`) pass.
+   - `scripts/Record-Tests.ps1 -Selection Cases -Cases 19` recorded the test in Playwright's Linux image against the mock and published the recording to case 19 with its QA review (commit `dde5190`). The test passed. The review's verdict is "gaps": 6 of 9 steps are covered, including the new step 5. The 3 partial steps were already in the test before this change: step 1 (the user's name and only one organization), step 7 (the query of the URL) and step 8 (the link 'Open the app'). They are left as they are.
