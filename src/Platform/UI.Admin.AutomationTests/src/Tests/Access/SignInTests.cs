@@ -105,9 +105,9 @@ public sealed partial class SignInTests : PlatformTest
 
     // ACC-SGN-04: The login, callback and unsupported pages handle the return path, sign-in errors and the configured
     // state.
-    // Signed in, /login names the user and continues to a same-origin ?returnTo, but to '/' for a protocol-relative one;
-    // an error of the query shows "Sign-in failed", also one that /callback passes on; /unsupported says the app is
-    // configured and opens it.
+    // Signed in, /login names the user and continues to a same-origin ?returnTo, but to '/' for a protocol-relative one,
+    // also for one that only the URL parser makes protocol-relative ("/.//host"); an error of the query shows "Sign-in
+    // failed", also one that /callback passes on; /unsupported says the app is configured and opens it.
     [Test]
     [TestCase(19)]
     public async Task SignIn_LoginPage_HandlesReturnPathAndErrors()
@@ -134,25 +134,30 @@ public sealed partial class SignInTests : PlatformTest
         await login.OpenAsync(Routes.Login(returnTo: "//evil.example/x"));
         await Expect(login.Continue).ToHaveAttributeAsync("href", "/");
 
-        await Step(5, "Open the login page with an error description");
+        await Step(5, "Open the login page with a return path that normalizes to a protocol-relative one");
+        // The URL parser drops the dot segment, so "/.//evil.example" becomes "//evil.example" (424-420).
+        await login.OpenAsync(Routes.Login(returnTo: "/.//evil.example"));
+        await Expect(login.Continue).ToHaveAttributeAsync("href", "/");
+
+        await Step(6, "Open the login page with an error description");
         await login.OpenAsync(Routes.Login(errorDescription: "Access denied by test"));
         await Expect(login.SignInErrorTitle).ToBeVisibleAsync();
         await Expect(login.SignInError).ToHaveTextAsync("Access denied by test");
 
-        await Step(6, "Open the callback with an error");
+        await Step(7, "Open the callback with an error");
         await App.GotoAsync(Routes.Callback(error: "access_denied"));
         await App.ExpectAtAsync(Routes.Login());
         await App.ExpectQueryAsync("error", "access_denied");
         await Expect(login.SignInErrorTitle).ToBeVisibleAsync();
         await Expect(login.SignInError).ToHaveTextAsync("access_denied");
 
-        await Step(7, "Open the unsupported page");
+        await Step(8, "Open the unsupported page");
         var unsupported = new UnsupportedPage(App, Routes);
         await unsupported.OpenAsync();
         await Expect(unsupported.Heading).ToHaveTextAsync(UnsupportedPage.ConfiguredTitle);
         await Expect(unsupported.Description).ToBeVisibleAsync();
 
-        await Step(8, "Click \"Open the app\"");
+        await Step(9, "Click \"Open the app\"");
         await unsupported.OpenTheAppLink.ClickAsync();
         await App.WaitForReadyAsync();
         await Expect(App.UserMenu).ToHaveAccessibleNameAsync($"User menu for {name}");

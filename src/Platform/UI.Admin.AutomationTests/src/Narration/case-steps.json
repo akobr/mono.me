@@ -212,10 +212,11 @@
         { "number": 2, "action": "Open /login?returnTo=/<org>", "expected": "Text 'You are signed in as <name>.' and a link 'Continue' to /<org>; no 'Continue with AuthKit'" },
         { "number": 3, "action": "Click 'Continue'", "expected": "URL /<org>; the organization overview's heading '<org>'" },
         { "number": 4, "action": "Open /login?returnTo=//evil.example/x", "expected": "The link 'Continue' points to '/'" },
-        { "number": 5, "action": "Open /login?error_description=Access%20denied%20by%20test", "expected": "A message titled 'Sign-in failed' (a Nuxt UI alert box, without the ARIA role alert) with the description 'Access denied by test'" },
-        { "number": 6, "action": "Open /callback?error=access_denied", "expected": "URL /login?error=access_denied; a message titled 'Sign-in failed' with the description 'access_denied'" },
-        { "number": 7, "action": "Open /unsupported", "expected": "Heading 'Everything is fine', text 'The application is configured.', link 'Open the app'" },
-        { "number": 8, "action": "Click 'Open the app'", "expected": "The app opens with 'User menu for <name>'" }
+        { "number": 5, "action": "Open /login?returnTo=/.//evil.example", "expected": "The link 'Continue' points to '/' (the URL parser turns the path into the protocol-relative '//evil.example')" },
+        { "number": 6, "action": "Open /login?error_description=Access%20denied%20by%20test", "expected": "A message titled 'Sign-in failed' (a Nuxt UI alert box, without the ARIA role alert) with the description 'Access denied by test'" },
+        { "number": 7, "action": "Open /callback?error=access_denied", "expected": "URL /login?error=access_denied; a message titled 'Sign-in failed' with the description 'access_denied'" },
+        { "number": 8, "action": "Open /unsupported", "expected": "Heading 'Everything is fine', text 'The application is configured.', link 'Open the app'" },
+        { "number": 9, "action": "Click 'Open the app'", "expected": "The app opens with 'User menu for <name>'" }
       ]
     },
     {
