@@ -4,7 +4,8 @@
     <RepoRoot Condition=" '$(RepoRoot)' == '' OR !HasTrailingSlash('$(RepoRoot)') ">$(MSBuildThisFileDirectory)</RepoRoot>
 
     <!-- The folder of this file, also when another repository imports it with a RepoRoot of its own (mono.me as a git
-         submodule): the shared build files (StyleCop settings and suppressions, the package icon) always come from here,
+         submodule): the shared build files (StyleCop settings and suppressions, the package icon, and by default the
+         packed LICENSE and THIRD-PARTY-NOTICES.md) come from here,
          while RepoRoot keeps what belongs to the project's own repository (paths, .artifacts, docs). Within mono.me both
          are the same folder. -->
     <MonoMeRoot>$(MSBuildThisFileDirectory)</MonoMeRoot>
@@ -24,6 +25,10 @@
     <RepositoryUrl>https://github.com/akobr/mono.me/tree/main/src/$(ProjectStructurePathForwardSlashes)/src</RepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Authors>Ales Kobr</Authors>
+    <!-- The license text and the third-party notices that every package carries next to the expression above. A
+         repository that imports this file for code of another owner or under another license sets its own files. -->
+    <PackLicenseTextPath Condition=" '$(PackLicenseTextPath)' == '' ">$(MonoMeRoot)LICENSE</PackLicenseTextPath>
+    <PackThirdPartyNoticesPath Condition=" '$(PackThirdPartyNoticesPath)' == '' ">$(MonoMeRoot)THIRD-PARTY-NOTICES.md</PackThirdPartyNoticesPath>
     <PackageTags>$(PackageTags);42</PackageTags>
   </PropertyGroup>
 
@@ -44,7 +49,7 @@
     <None Condition="Exists('$(RepoRoot)\docs\$(ProjectStructurePath)\package-readme.md')" Include="$(RepoRoot)\docs\$(ProjectStructurePath)\package-readme.md" Pack="true" PackagePath="\" Visible="False"/>
     <None Include="$(MonoMeRoot)\.asset\42logo-128.png" Pack="true" PackagePath="\" Visible="False" />
     <!-- The license text next to the PackageLicenseExpression above, and the notices of the parts from others -->
-    <None Include="$(MonoMeRoot)\LICENSE" Pack="true" PackagePath="\" Visible="False" />
-    <None Include="$(MonoMeRoot)\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" Visible="False" />
+    <None Include="$(PackLicenseTextPath)" Pack="true" PackagePath="\" Visible="False" />
+    <None Include="$(PackThirdPartyNoticesPath)" Pack="true" PackagePath="\" Visible="False" />
   </ItemGroup>
 </Project>
