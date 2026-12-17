@@ -223,7 +223,7 @@ var authKitApiKeySetting = authKitApiKeyEnabled
 // exchange application: issuer the tenant's v1 issuer, sub the identity's object id, aud the App ID URI; the API finds
 // its keys through the issuer's discovery document (https://sts.windows.net/<tenant>/.well-known/openid-configuration).
 // The defaults stay: Scopes User.Impersonation, NoSecretReveal (AllowSecrets off), 10-minute tokens, actor tokens up to
-// 24 hours old (Azure.Identity caches them).
+// 25 hours old (a managed identity token lives 24 hours and 5 minutes from its iat, and the platform caches it).
 //
 // The client policy (the client is the subject token's azp, appid or client_id): any MCP client may sign in, as dynamic
 // registration needs, until AllowedClientIds lists the clients; a client of DeniedClientIds is refused for every actor;

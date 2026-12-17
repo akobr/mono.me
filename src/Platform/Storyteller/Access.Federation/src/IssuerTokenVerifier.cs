@@ -11,7 +11,8 @@ namespace _42.Platform.Storyteller;
 // with the skew, then the caller's audience and lifetime policy on the verified payload. A platform token of a machine
 // has one aud and lives at most its trusted issuer's maximum (an hour unless set, at most 25 hours: 86700 seconds for
 // an Azure managed identity), compared without skew; an actor's workload identity token is limited by its age, and a
-// client assertion lives a minute. A refusal names the token's lifetime, so the log shows what an issuer needs.
+// client assertion lives a minute. A refusal names the lifetime of a token with iat, so the log shows what an issuer
+// needs.
 internal sealed class IssuerTokenVerifier
 {
     private readonly FederatedIssuerKeyResolver _keyResolver;
@@ -177,12 +178,17 @@ internal sealed class IssuerTokenVerifier
             return null;
         }
 
-        // Without iat, the time left counts, with the skew for the issuer's clock.
+        // Without iat, the time left counts, with the skew for the issuer's clock; the token's lifetime is then unknown.
         var lifetime = hasIssuedAt ? expires - issuedAt : expires - now - clockSkewSeconds;
 
-        return lifetime > maxLifetime
+        if (lifetime <= maxLifetime)
+        {
+            return null;
+        }
+
+        return hasIssuedAt
             ? string.Create(CultureInfo.InvariantCulture, $"the token lives {Math.Ceiling(lifetime):0} seconds, longer than {maxLifetime}")
-            : null;
+            : string.Create(CultureInfo.InvariantCulture, $"the token has no iat and expires in more than {maxLifetime} seconds");
     }
 
     // NumericDate (RFC 7519); a value of another JSON kind is no date, rather than an InvalidOperationException.
