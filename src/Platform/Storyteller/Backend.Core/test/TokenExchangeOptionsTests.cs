@@ -31,7 +31,7 @@ public class TokenExchangeOptionsTests
         options.DeniedClientIds.ShouldBeEmpty();
         options.TokenLifetimeMinutes.ShouldBe(10);
         options.MaxExchangesPerSubjectTokenPerMinute.ShouldBe(10);
-        options.MaxActorTokenAgeMinutes.ShouldBe(1440);
+        options.MaxActorTokenAgeMinutes.ShouldBe(1500);
     }
 
     [Fact]
@@ -210,8 +210,9 @@ public class TokenExchangeOptionsTests
     [InlineData(4, false)]
     [InlineData(5, true)]
     [InlineData(1440, true)]
-    [InlineData(1441, false)]
-    public void Validate_ActorTokenAge_IsFiveMinutesToADay(int minutes, bool valid)
+    [InlineData(1500, true)]
+    [InlineData(1501, false)]
+    public void Validate_ActorTokenAge_IsFiveMinutesTo25Hours(int minutes, bool valid)
     {
         Validate(new TokenExchangeOptions { MaxActorTokenAgeMinutes = minutes }).Succeeded.ShouldBe(valid);
     }

@@ -77,9 +77,27 @@ public sealed class ActorAuthenticatorTests : IDisposable
         (await _authenticator.AuthenticateAsync(WithActorToken(_workloadKey.Sign(payload)))).Succeeded.ShouldBeTrue();
     }
 
-    // The age counts, not the lifetime: a token issued longer ago than MaxActorTokenAgeMinutes (a day by default), with
-    // the clock skew, is refused even while its exp is ahead.
+    // An Azure managed identity token lives 86,700 seconds from its iat (24 hours, iat five minutes before the issuance),
+    // and the identity endpoint may hand out its cached token until its exp: with the default age (25 hours) it is
+    // accepted in its last minute. 1,440 minutes would refuse it from an age of 86,430 seconds.
+    [Fact]
+    public async Task ManagedIdentityToken_InItsLastMinute_IsAcceptedByDefault()
+    {
+        UseWorkloadIdentity();
+        var payload = WorkloadPayload();
+        payload["iat"] = Now() - 86640;
+        payload["nbf"] = Now() - 86640;
+        payload["exp"] = Now() + 60;
+
+        (await _authenticator.AuthenticateAsync(WithActorToken(_workloadKey.Sign(payload)))).Succeeded.ShouldBeTrue();
+    }
+
+    // The age counts, not the lifetime: a token issued longer ago than MaxActorTokenAgeMinutes (25 hours by default),
+    // with the clock skew, is refused even while its exp is ahead.
     [Theory]
+    [InlineData(1500, 90000, true)]
+    [InlineData(1500, 90030, true)]
+    [InlineData(1500, 90031, false)]
     [InlineData(1440, 86400, true)]
     [InlineData(1440, 86430, true)]
     [InlineData(1440, 86431, false)]
