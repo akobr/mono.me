@@ -29,12 +29,14 @@ import {
   githubAudience,
   isRuleComplete,
   issuerPlatform,
+  issuerTemplates,
   newRuleAudience,
   placeholderIn,
   projectTokenEndpoint,
   ruleDraft,
   rulePlatform,
   toFederationRule,
+  tokenLifetimeRange,
 } from '@/utils/federation'
 import { credentialKindLabel, hasSecret, isFederated } from '@/utils/machines'
 import FederatedSetupDialog from '@/components/access/FederatedSetupDialog.vue'
@@ -149,8 +151,21 @@ describe('federation helpers', () => {
     )
     expect(formatLifetime(undefined)).toBe('1 h (default)')
     expect(formatLifetime(86_400)).toBe('24 h')
+    expect(formatLifetime(86_700)).toBe('24 h 5 min')
+    expect(formatLifetime(90_000)).toBe('25 h')
+    expect(formatLifetime(5400)).toBe('1 h 30 min')
     expect(formatLifetime(90)).toBe('90 s')
     expect(formatLifetime(600)).toBe('10 min')
+    expect(formatLifetime(3630)).toBe('3630 s')
+  })
+
+  it('fills the lifetime of an Azure managed identity token, and keeps every template in the range of the API', () => {
+    expect(tokenLifetimeRange).toEqual({ min: 60, max: 90_000, default: 3600 })
+    expect(issuerTemplates.find((entry) => entry.platform === 'azure')!.maxTokenLifetimeSeconds).toBe(86_700)
+    for (const entry of issuerTemplates) {
+      const lifetime = entry.maxTokenLifetimeSeconds
+      expect(lifetime == null || (lifetime >= 60 && lifetime <= 90_000), entry.platform).toBe(true)
+    }
   })
 
   it('finds the rules of each platform, flags another audience and keeps one audience per machine', () => {
@@ -241,7 +256,15 @@ describe('trusted issuers against the mock API', () => {
     ).rejects.toMatchObject({ message: 'The JWKS is not valid: key 1 has the private member d; paste public keys only.' })
     await expect(
       setFederatedIssuer('acme', 'billing', 'idp', { Issuer: 'https://idp.example.com', MaxTokenLifetimeSeconds: 10 }),
-    ).rejects.toMatchObject({ message: 'The maximum token lifetime must be between 60 and 86400 seconds.' })
+    ).rejects.toMatchObject({ message: 'The maximum token lifetime must be between 60 and 90000 seconds.' })
+    await expect(
+      setFederatedIssuer('acme', 'billing', 'idp', { Issuer: 'https://idp.example.com', MaxTokenLifetimeSeconds: 90_001 }),
+    ).rejects.toMatchObject({ message: 'The maximum token lifetime must be between 60 and 90000 seconds.' })
+    for (const seconds of [86_700, 90_000]) {
+      await expect(
+        setFederatedIssuer('acme', 'billing', 'idp', { Issuer: 'https://idp.example.com', MaxTokenLifetimeSeconds: seconds }),
+      ).resolves.toMatchObject({ MaxTokenLifetimeSeconds: seconds })
+    }
     await expect(
       setFederatedIssuer('acme', 'billing', 'idp', { Issuer: 'https://idp.example.com', RequiredClaims: { sub: ['x'] } }),
     ).rejects.toMatchObject({ message: 'Required claims: the claim sub cannot be pinned; use Subject and Audience.' })
@@ -576,6 +599,25 @@ describe('TrustedIssuerDialog', () => {
       Issuer: 'https://token.actions.githubusercontent.com',
       Description: 'GitHub Actions of acme and its forks',
     })
+    expect(screen.open.value).toBe(false)
+    screen.host.unmount()
+  })
+
+  it('takes a maximum token lifetime up to the bound of the API, 90,000', async () => {
+    const issuer = loadDb().issuers!['acme.billing']![0]!
+    const screen = await openDialog(TrustedIssuerDialog, { issuer, names: ['github'] })
+
+    expect(text()).toContain('The longest accepted exp − iat of a platform token, 60 to 90,000. Empty: 3,600.')
+    // The number field takes what was typed when it loses the focus, clamped to its max.
+    const lifetime = control('Max token lifetime (seconds)')
+    lifetime.value = '90000'
+    lifetime.dispatchEvent(new Event('input'))
+    lifetime.dispatchEvent(new Event('blur'))
+    await settle(2)
+    expect(lifetime.value).toBe('90,000')
+    button('Save').click()
+    await settle(8)
+    expect(loadDb().issuers?.['acme.billing']?.[0]).toMatchObject({ Name: 'github', MaxTokenLifetimeSeconds: 90_000 })
     expect(screen.open.value).toBe(false)
     screen.host.unmount()
   })

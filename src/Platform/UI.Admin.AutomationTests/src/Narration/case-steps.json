@@ -1,6 +1,6 @@
 {
   "project": 1,
-  "readOn": "2026-12-09",
+  "readOn": "2026-12-17",
   "cases": [
     {
       "id": "1",
@@ -2424,7 +2424,7 @@
       "test": "FederationTests.TrustedIssuers_TemplatesAndValidation_GuideInput",
       "steps": [
         { "number": 1, "action": "On the new project's /<org>/<project>/machines, click 'Add trusted issuer' and pick 'Vercel' in 'Template'", "expected": "'Name' 'vercel'; 'Issuer' 'https://oidc.vercel.com/<team-slug>' with 'Replace <team-slug> with the value of your platform.'; 'Max token lifetime (seconds)' '7,200'; 'Claim 1' 'owner_id'" },
-        { "number": 2, "action": "Pick 'Azure managed identity'", "expected": "'Name' 'azure'; 'Issuer' 'https://login.microsoftonline.com/<tenant-id>/v2.0' with 'Replace <tenant-id> with the value of your platform.'; lifetime '86,400'; no claim row; 'Add issuer' disabled" },
+        { "number": 2, "action": "Pick 'Azure managed identity'", "expected": "'Name' 'azure'; 'Issuer' 'https://login.microsoftonline.com/<tenant-id>/v2.0' with 'Replace <tenant-id> with the value of your platform.'; lifetime '86,700'; no claim row; 'Add issuer' disabled" },
         { "number": 3, "action": "Pick 'Kubernetes'", "expected": "'Issuer' and the lifetime are empty; 'Issuer' shows the placeholder 'https://westeurope.oic.prod-aks.azure.com/<tenant>/<id>/'; the info alert 'Kubernetes' mentions 'oidcIssuerProfile.issuerUrl'" },
         { "number": 4, "action": "Type 'Not valid' into 'Name'", "expected": "'Use 1 to 63 lower-case letters, digits or hyphens, starting and ending with a letter or a digit.'" },
         { "number": 5, "action": "Type X's name into 'Name'", "expected": "'The trusted issuer <X> exists already; edit it in the list.'" },

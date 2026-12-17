@@ -224,6 +224,13 @@ export const keySourceLabels: Record<FederatedIssuerKeySource, string> = {
   Jwks: 'Pasted JWKS',
 }
 
+/**
+ * The range of a trusted issuer's maximum token lifetime in seconds, and what an empty one means: the API's
+ * FederationValidation (Min, Max and DefaultMaxTokenLifetimeSeconds). 25 hours at most, for an Azure managed identity
+ * token's 86,700.
+ */
+export const tokenLifetimeRange = { min: 60, max: 90_000, default: 3600 } as const
+
 /** The issuer settings a platform starts with, and what to fill in. */
 export interface IssuerTemplate {
   platform: FederationPlatform
@@ -292,13 +299,14 @@ export const issuerTemplates: IssuerTemplate[] = [
     name: 'azure',
     issuer: 'https://login.microsoftonline.com/<tenant-id>/v2.0',
     keySource: 'Discovery',
-    maxTokenLifetimeSeconds: 86_400,
+    maxTokenLifetimeSeconds: 86_700,
     requiredClaims: [],
     help:
       'For an app registration that stands for Storyteller and requests v2 tokens (requestedAccessTokenVersion 2); with ' +
       'v1 tokens the issuer is https://sts.windows.net/<tenant-id>/. The tenant ID is a GUID, never a domain: tokens ' +
       'carry the GUID, and discovery under a domain names the GUID issuer. Managed identity tokens are cached for 24 ' +
-      'hours. In the rules, the subject is the identity’s object id and the audience the app registration.',
+      'hours, and their iat lies 5 minutes before the issuance, so exp − iat is 86,700. In the rules, the subject is ' +
+      'the identity’s object id and the audience the app registration.',
   },
   {
     platform: 'aws',
@@ -413,13 +421,19 @@ export const ruleHints: Record<FederationPlatform, RuleHint> = {
   },
 }
 
-/** A token lifetime in seconds, in the largest whole unit; the API default (3,600 s) when unset. */
+/**
+ * A token lifetime in seconds, in the largest whole unit, or in hours and minutes above an hour (86,700: 24 h 5 min);
+ * the API default (3,600 s) when unset.
+ */
 export function formatLifetime(seconds?: number | null): string {
   if (seconds == null) {
     return '1 h (default)'
   }
   if (seconds % 3600 === 0) {
     return `${seconds / 3600} h`
+  }
+  if (seconds > 3600 && seconds % 60 === 0) {
+    return `${Math.floor(seconds / 3600)} h ${(seconds % 3600) / 60} min`
   }
   if (seconds % 60 === 0) {
     return `${seconds / 60} min`
