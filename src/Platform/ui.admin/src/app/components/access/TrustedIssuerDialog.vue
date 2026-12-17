@@ -15,6 +15,7 @@ import {
   keySourceDescriptions,
   keySourceLabels,
   placeholderIn,
+  tokenLifetimeRange,
   type ClaimRow,
   type FederationPlatform,
 } from '@/utils/federation'
@@ -52,6 +53,10 @@ const failure = ref<string>()
 
 const template = computed(() => issuerTemplates.find((entry) => entry.platform === platform.value)!)
 const templateItems = issuerTemplates.map((entry) => ({ label: entry.label, value: entry.platform, icon: entry.icon }))
+const seconds = new Intl.NumberFormat('en-US')
+const lifetimeHelp =
+  `The longest accepted exp − iat of a platform token, ${seconds.format(tokenLifetimeRange.min)} to ` +
+  `${seconds.format(tokenLifetimeRange.max)}. Empty: ${seconds.format(tokenLifetimeRange.default)}.`
 const keySourceItems = (Object.keys(keySourceLabels) as FederatedIssuerKeySource[]).map((value) => ({
   label: keySourceLabels[value],
   value,
@@ -270,9 +275,15 @@ async function save() {
 
         <UFormField
           label="Max token lifetime (seconds)"
-          help="The longest accepted exp − iat of a platform token, 60 to 86,400. Empty: 3,600."
+          :help="lifetimeHelp"
         >
-          <UInputNumber v-model="lifetime" :min="60" :max="86400" placeholder="3600" class="w-48" />
+          <UInputNumber
+            v-model="lifetime"
+            :min="tokenLifetimeRange.min"
+            :max="tokenLifetimeRange.max"
+            :placeholder="String(tokenLifetimeRange.default)"
+            class="w-48"
+          />
         </UFormField>
 
         <ClaimRowsEditor

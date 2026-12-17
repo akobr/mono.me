@@ -380,7 +380,7 @@ test('an Administrator adds a trusted issuer from a template', async ({ page }) 
   await dialog.getByRole('combobox', { name: 'Template' }).click()
   await page.getByRole('option', { name: 'Azure managed identity' }).click()
   await expect(issuer).toHaveValue('https://login.microsoftonline.com/<tenant-id>/v2.0')
-  await expect(lifetime).toHaveValue(/^86,?400$/)
+  await expect(lifetime).toHaveValue(/^86,?700$/)
   await expect(dialog.getByRole('textbox', { name: 'Claim 1' })).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: 'Add issuer' })).toBeDisabled()
 

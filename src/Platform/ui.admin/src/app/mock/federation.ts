@@ -1,5 +1,5 @@
 import type { FederatedIssuer, FederationRule, FederationRuleClaims } from '@42for.net/2splatform.sdk'
-import { issuerPlatform } from '@/utils/federation'
+import { issuerPlatform, tokenLifetimeRange } from '@/utils/federation'
 
 // The main checks and 400 messages of the API's FederationValidation (424-46) for the mock API: trusted issuers,
 // federation rules and the claims both pin. Network rules are simplified (no IP literal notations beyond the obvious).
@@ -192,8 +192,8 @@ export function issuerError(issuer: FederatedIssuer): string | undefined {
     return 'A JWKS is allowed only when the key source is Jwks.'
   }
   const lifetime = issuer.MaxTokenLifetimeSeconds
-  if (lifetime != null && (lifetime < 60 || lifetime > 86_400)) {
-    return 'The maximum token lifetime must be between 60 and 86400 seconds.'
+  if (lifetime != null && (lifetime < tokenLifetimeRange.min || lifetime > tokenLifetimeRange.max)) {
+    return `The maximum token lifetime must be between ${tokenLifetimeRange.min} and ${tokenLifetimeRange.max} seconds.`
   }
   const required = claimsError(issuer.RequiredClaims)
   if (required) {

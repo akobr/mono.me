@@ -135,7 +135,7 @@ public sealed partial class FederationTests : PlatformTest
         await Expect(dialog.Name).ToHaveValueAsync("azure");
         await Expect(dialog.Issuer).ToHaveValueAsync("https://login.microsoftonline.com/<tenant-id>/v2.0");
         await Expect(dialog.IssuerError).ToHaveTextAsync("Replace <tenant-id> with the value of your platform.");
-        await Expect(dialog.MaxTokenLifetime).ToHaveValueAsync(Lifetime86400());
+        await Expect(dialog.MaxTokenLifetime).ToHaveValueAsync(Lifetime86700());
         await Expect(dialog.ClaimName(1)).ToHaveCountAsync(0);
         await Expect(dialog.SubmitButton).ToBeDisabledAsync();
 
@@ -450,6 +450,6 @@ public sealed partial class FederationTests : PlatformTest
     [GeneratedRegex("^7,?200$")]
     private static partial Regex Lifetime7200();
 
-    [GeneratedRegex("^86,?400$")]
-    private static partial Regex Lifetime86400();
+    [GeneratedRegex("^86,?700$")]
+    private static partial Regex Lifetime86700();
 }
