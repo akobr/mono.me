@@ -21,7 +21,8 @@ public record FederatedIssuer
     // KeySource == Jwks: the JSON Web Key Set as JSON text (public keys only), for issuers without public discovery.
     public string? Jwks { get; init; }
 
-    // The longest accepted `exp - iat` of a platform token, in seconds. Null: 3600. Range 60..86400.
+    // The longest accepted `exp - iat` of a platform token, in seconds, compared without skew. Null: 3600.
+    // Range 60..90000; 86700 for an Azure managed identity (24 hours, iat five minutes before the issuance).
     public int? MaxTokenLifetimeSeconds { get; init; }
 
     // Administrator-owned pins, same shape and matching as FederationRule.Claims, ANDed into every rule

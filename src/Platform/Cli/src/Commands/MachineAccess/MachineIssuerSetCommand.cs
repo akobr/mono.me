@@ -48,7 +48,7 @@ public class MachineIssuerSetCommand : FederationCommandBase
     [Option("--jwks-file", CommandOptionType.SingleValue, Description = "Store the JSON Web Key Set (public keys) of this file instead of fetching keys, for example from kubectl get --raw /openid/v1/jwks.")]
     public string? JwksFile { get; set; }
 
-    [Option("--max-lifetime", CommandOptionType.SingleValue, Description = "The longest accepted lifetime (exp - iat) of a platform token in seconds, 60 to 86400. Default: 3600.")]
+    [Option("--max-lifetime", CommandOptionType.SingleValue, Description = "The longest accepted lifetime (exp - iat) of a platform token in seconds, 60 to 90000 (86700 for an Azure managed identity). Default: 3600.")]
     public int? MaxLifetimeSeconds { get; set; }
 
     [Option("--require-claim", CommandOptionType.MultipleValue, Description = "A claim every token of the issuer must carry, key=value, for example repository_owner_id=65. Repeat it; values of one key are alternatives.")]
