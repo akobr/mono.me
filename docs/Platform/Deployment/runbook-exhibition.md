@@ -38,7 +38,7 @@ The templates and scripts were built and linted, and the scripts ran against sta
   - **The first deployment** (step 10) must prove the sign-in of the new identity, that `az containerapp update` and the reads of a revision work with Container Apps Contributor on the app only, that a new revision of an app with no minimum replica becomes the latest ready one within the 7 minutes that the job waits, the running states that Azure really reports, the answer of `GET /` at each public address, the build of the SPA handed over as an artifact, `node build/write-environment-config.ts` on Node 24, and the upload with `skip_app_build`.
 - **The services' answers** in this runbook are those of the code and its tests ([The Exhibition Playground](../Exhibition/exhibition.md)). The services ran against a real platform once, on one machine: a Debug build of the API on the Cosmos DB emulator, with API keys and the Director in its open mode ([what was tried](../Exhibition/exhibition.md#known-limits)). There every application listed its tenants, every scenario of the catalog was played and put back, the schema refused the ten lives of `nine-lives` with `409`, and the view `default` stayed as seeded. They never ran against production, in Azure, on Linux or as containers. A text or a property that differs is a finding: fix the runbook or the service.
 - **The machines.** No service ever got a token from a managed identity; only API keys were used. With API keys, on one machine, a reader restricted to `rst.<solution>` listed its AppUsages and read their resolved configurations, and `cad` also the one of its JobInstance (`uxe.acme.cad.anvil-logistics.gravity-suspension-worker`). The federated machines of step 6 are the first of their kind.
-- **The lifetime of a managed identity token.** The API refuses a token whose `exp - iat` is larger than the maximum of its trusted issuer, with no skew, and the largest maximum that it takes is 86,400 seconds. No token of a managed identity was ever decoded here. Such a token lives about 24 hours, and Entra dates `iat` five minutes before the issuance: in Microsoft's samples a token that expires in 3,599 seconds has `exp - iat` = 3,900. So 86,700 is expected, 300 more than the API takes. If that holds, the API refuses every exchange of step 7, and no setting helps: the deployment waits there for an API with a higher bound ([step 7](#7-the-machine-ids-and-the-second-run-s71)).
+- **The lifetime of a managed identity token.** The API refuses a token whose `exp - iat` is larger than the maximum of its trusted issuer, with no skew. No token of a managed identity was ever decoded here. Such a token lives about 24 hours, and Entra dates `iat` five minutes before the issuance: in Microsoft's samples a token that expires in 3,599 seconds has `exp - iat` = 3,900, and every decoded managed identity token that is published has 86,700. So 86,700 is expected, and step 6 sets that maximum. Since [424-419](https://linear.app/424fun/issue/424-419) the API takes up to 90,000 (25 hours); before, it took at most 86,400, too little for any such token. If the tokens live longer, the check of step 7 fails, and the API's log names their lifetime ([step 7](#7-the-machine-ids-and-the-second-run-s71)).
 - **The visitors' tokens.** The Director's validation ran against a test key set, never against a token of AuthKit or the key set of WorkOS; every run so far was started in the open mode. Acceptance check 4 is its first real token.
 - **The images.** No image of the five ever ran. The image of `crm` was built once into a local archive; the others were not built.
 - **The sign-in of the SPA.** The redirect URI and the sign-out URI of step 8 are what the SPA sends: `<origin>/callback`, and `<origin>/` as the `returnTo` of the sign-out (`app/boot/auth.ts`, `app/stores/session.ts`). No real sign-in, sign-up, callback, sign-out or join of the SPA ran: they are covered only with AuthKit and the API mocked. The SPA never ran against the real services with data, and CORS and the rate limit were never tried from a browser.
@@ -48,7 +48,7 @@ The templates and scripts were built and linted, and the scripts ran against sta
 ## 0. Prerequisites
 
 - The implementation of [424-361](https://linear.app/424fun/issue/424-361/create-real-exhibition-playground-for-2s-platform) is merged to `main`: `exhibition.bicep` with its modules and scripts, the five services, the SPA, and the workflow `Platform.Exhibition.yml`.
-- Production runs the platform, and its API is a build of that `main` or a newer one. Step 7 is expected to need a newer one, which takes a longer token lifetime for a trusted issuer ([what is not verified yet](#what-is-not-verified-yet)).
+- Production runs the platform, and its API is a build of `main` with [424-419](https://linear.app/424fun/issue/424-419) or a newer one. That build takes a maximum token lifetime of up to 90,000 seconds for a trusted issuer, and step 6 sets 86,700, the lifetime of a managed identity's token. An older build takes at most 86,400, so it would refuse every exchange of step 7 ([what is not verified yet](#what-is-not-verified-yet)). The check is at the end of this step.
 - The exhibition is on: `fourth-wall` / `toons-and-tyrants` is seeded in the view `default`, and your production account is its Owner and its only Administrator or Owner ([Turning the exhibition on](runbook-azure-production.md#turning-the-exhibition-on)).
 - The MCP server runs. Its always-on replica uses the whole free grant of Container Apps, which is why every warm second of the playground is billed ([The cost](#the-cost)).
 - You are the subscription's Owner, an Application Administrator of the tenant, an admin of `akobr/mono.me`, and you can change the WorkOS dashboard (**Production**) and the DNS zone `42for.net`.
@@ -67,6 +67,17 @@ az bicep build-params --file parameters/prod.exhibition.bicepparam --stdout > $n
 The exhibition's parameter file reads only `PLATFORM_OWNER_EMAIL`. Step 8 runs `main.bicep` once, which also needs `PLATFORM_OWNER_OBJECT_ID` (production runbook, phase 0).
 
 **Check the AuthKit values.** `authKitDomain`, `authKitCustomDomain`, `authKitClientId`, `authKitAudience` and `authKitAudiences` of `parameters/prod.exhibition.bicepparam` must say what `parameters/prod.bicepparam` says: the Director validates a visitor's token as the API does. `authKitAudience` has no default here, so the file names the value that `main.bicep` derives from the trust domain, `https://2s.42for.net`.
+
+**Check the API's build.** Production must run a build with the bound of 90,000. From `src/Platform/Deployment`:
+
+```powershell
+git fetch origin main
+$bound = git log -1 --format=%H -S 'MaxTokenLifetimeSeconds = 90000' origin/main -- ../Storyteller/Backend.Core/src/Accessing/Federation/FederationValidation.cs
+$running = (Invoke-RestMethod https://api.2s.42for.net/api/v1/health/build).Commit
+git merge-base --is-ancestor $bound $running; $LASTEXITCODE   # 0: production takes up to 90,000
+```
+
+`1` means an older build: deploy the API first ([production runbook, 11.1](runbook-azure-production.md#111-the-api)). The issuer command of step 6 checks it once more: an older build refuses it with `400` "The maximum token lifetime must be between 60 and 86400 seconds."
 
 ## 1. The view `stage` and its seed [S1, S7.3]
 
@@ -298,16 +309,16 @@ sform account machine machine-auth -p $project                                  
 sform account machine machine-auth -k api-key -k federated -d api-key -p $project
 ```
 
-**The trusted issuer.** The tenant's v1 issuer, with its trailing slash, and the longest token lifetime that the API takes for an issuer:
+**The trusted issuer.** The tenant's v1 issuer, with its trailing slash, and the lifetime of a managed identity's token, 86,700 seconds:
 
 ```powershell
-sform account machine issuer set entra --issuer $federation.Issuer --max-lifetime 86400 `
+sform account machine issuer set entra --issuer $federation.Issuer --max-lifetime 86700 `
   --description 'Managed identities of the 42for.net tenant, for 2S Platform Machine Federation' -p $project
 ```
 
 `$federation` is the answer of step 2; running the script again prints it again.
 
-The API compares `--max-lifetime` with the `exp - iat` of a token, with no skew. The managed identity endpoint caches a token for about 24 hours, and Entra dates `iat` five minutes back. So 86,700 seconds are expected, which is more than this maximum, and the API takes no larger maximum. Step 7 shows whether that holds, and what to do then ([what is not verified yet](#what-is-not-verified-yet)).
+The API compares `--max-lifetime` with the `exp - iat` of a token, with no skew. The managed identity endpoint caches a token for about 24 hours, and Entra dates `iat` five minutes back, so 86,700 seconds are expected ([what is not verified yet](#what-is-not-verified-yet)). The API takes up to 90,000. An older build of the API refuses this command with `400` "The maximum token lifetime must be between 60 and 86400 seconds.": deploy a newer one first ([step 0](#0-prerequisites)). Step 7 shows whether the tokens live longer, and what to do then.
 
 **The machines.** The subject of each is the object id of the service's identity, never its client id:
 
@@ -337,7 +348,7 @@ sform account machine create -w --issuer entra --audience $audience --subject $s
 
 ```powershell
 sform account machine -p $project          # five Federated machines: four with RestrictionTo rst.<solution>, one without
-sform account machine issuer -p $project   # entra, https://sts.windows.net/<tenant id>/, 86400
+sform account machine issuer -p $project   # entra, https://sts.windows.net/<tenant id>/, 86700 s
 ```
 
 ## 7. The machine ids and the second run [S7.1]
@@ -395,7 +406,7 @@ traces | where timestamp > ago(30m) and message has "<machine id>" | project tim
 
 The usual causes: the issuer without its trailing slash, the client id of the identity as the subject, `Federated` not in the policy, or an identity that is not assigned while the application requires an assignment (step 5). Fix the rule with `sform account machine rules <machine id> --issuer entra --audience <audience> --subject <object id> -p $project`.
 
-**The API's reason "the token lives longer than 86400 seconds"** is none of these. The `exp - iat` of the token is larger than the issuer's maximum, as [expected](#what-is-not-verified-yet), and the API takes no larger maximum. **Stop here.** The deployment waits for a build of the API with a higher bound (`FederationValidation.MaxTokenLifetimeSeconds` in `Backend.Core`). Until then the five services answer as the table says, and no public page links to them. With that build in production, run the issuer command of step 6 again with the token's `exp - iat` as `--max-lifetime`, or a little more: 86,700 by the arithmetic. Then go on below.
+**The API's reason "the token lives N seconds, longer than 86700"** is none of these. The identity's tokens live longer than the 86,700 seconds [expected](#what-is-not-verified-yet), and N is their `exp - iat`. Run the issuer command of step 6 again with N as `--max-lifetime`, up to 90,000, the largest maximum that the API takes; a token that lives longer cannot be exchanged. Then restart the Director, as below, and correct the 86,700 of this runbook and of [Azure managed identity](../Storyteller/authentication.md#azure-managed-identity).
 
 **After a fix, restart the Director.** The applications take a fix with their next read. The Director does not: a refusal closes its stage until the process starts again. By itself it tries again only once, 90 seconds after its start. It does not start anew while it is awake either, and the check keeps it awake: every application that is asked asks the Director for its stage. So after a fix of the writer's rule, the policy or the issuer:
 

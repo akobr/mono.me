@@ -15,9 +15,9 @@
     whose machines use them needs:
 
     - a trusted issuer with the issuer https://sts.windows.net/<tenant id>/ : the tenant's id (a GUID, never a domain)
-      and the trailing slash, compared exactly; its keys from discovery; a maximum token lifetime that covers the
-      token's exp - iat: the managed identity endpoint caches a token for about 24 hours, and Entra dates iat five
-      minutes back (step 6 of the runbook has the number, and what the API takes);
+      and the trailing slash, compared exactly; its keys from discovery; a maximum token lifetime of 86700 seconds,
+      which covers the token's exp - iat: the managed identity endpoint caches a token for about 24 hours, and Entra
+      dates iat five minutes back. The API takes up to 90000 (step 6 of the runbook);
     - per machine, a federation rule with the audience api://<application id> and, as the subject, the object
       (principal) id of the managed identity, never its client id. A wildcard is refused for this issuer.
 
@@ -131,7 +131,7 @@ if ($IdentityName.Count -gt 0) {
 }
 else {
     Write-Host "Put storytellerAudienceAppId = '$appId' into parameters/prod.exhibition.bicepparam and commit it."
-    Write-Host "The trusted issuer of the project: the issuer $issuer (discovery), a maximum token lifetime that covers the token's exp - iat (step 6 of the runbook)."
+    Write-Host "The trusted issuer of the project: the issuer $issuer (discovery), a maximum token lifetime of 86700 seconds (--max-lifetime 86700, step 6 of the runbook)."
     Write-Host "The rule of each machine: the audience $identifierUri, the subject the object (principal) id of its managed identity."
 
     if ((az ad sp show --id $appId --query appRoleAssignmentRequired -o tsv) -eq 'true') {
