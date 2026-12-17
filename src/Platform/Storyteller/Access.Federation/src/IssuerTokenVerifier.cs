@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using _42.Platform.Storyteller.Accessing;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -8,7 +9,9 @@ namespace _42.Platform.Storyteller;
 // The checks every JWT of an issuer gets, whatever it proves: the signature with the issuer's keys from
 // FederatedIssuerKeyResolver (fetched again once for an unknown kid), the exact iss, an accepted aud and the lifetime
 // with the skew, then the caller's audience and lifetime policy on the verified payload. A platform token of a machine
-// has one aud and lives at most an hour; a managed identity token lives a day, and a client assertion five minutes.
+// has one aud and lives at most its trusted issuer's maximum (an hour unless set, at most 25 hours: 86700 seconds for
+// an Azure managed identity), compared without skew; an actor's workload identity token is limited by its age, and a
+// client assertion lives a minute. A refusal names the token's lifetime, so the log shows what an issuer needs.
 internal sealed class IssuerTokenVerifier
 {
     private readonly FederatedIssuerKeyResolver _keyResolver;
@@ -178,7 +181,7 @@ internal sealed class IssuerTokenVerifier
         var lifetime = hasIssuedAt ? expires - issuedAt : expires - now - clockSkewSeconds;
 
         return lifetime > maxLifetime
-            ? $"the token lives longer than {maxLifetime} seconds"
+            ? string.Create(CultureInfo.InvariantCulture, $"the token lives {Math.Ceiling(lifetime):0} seconds, longer than {maxLifetime}")
             : null;
     }
 

@@ -20,9 +20,12 @@ public static partial class FederationValidation
     public const int MaxJwksBytes = 16 * 1024;
     public const int MaxJwksKeys = 10;
 
-    // The range of FederatedIssuer.MaxTokenLifetimeSeconds, and the value a null one means.
+    // The range of FederatedIssuer.MaxTokenLifetimeSeconds, and the value a null one means. The bound is 25 hours: an
+    // Azure managed identity token lives 24 hours and its iat lies five minutes before the issuance, so its exp - iat is
+    // 86700, which the API compares with the maximum without skew; the rest of the hour is room for a token that lives
+    // a little longer. Higher than a day only for the issuers an Administrator sets that high.
     public const int MinTokenLifetimeSeconds = 60;
-    public const int MaxTokenLifetimeSeconds = 86400;
+    public const int MaxTokenLifetimeSeconds = 90000;
     public const int DefaultMaxTokenLifetimeSeconds = 3600;
 
     public const string IssuerImmutableMessage = "The issuer of a trusted issuer cannot change; create a new one.";

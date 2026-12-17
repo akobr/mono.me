@@ -417,6 +417,33 @@ public class FederationHttpTests
         (await _issuers.ListAsync(Org, Project)).ShouldBeEmpty();
     }
 
+    // 86,700: an Azure managed identity's token (24 hours, iat five minutes back); 90,000: the bound.
+    [Theory]
+    [InlineData(86700)]
+    [InlineData(90000)]
+    public async Task PutIssuer_LifetimeUpToTheBound_IsStored(int seconds)
+    {
+        var issuer = GitHub() with { MaxTokenLifetimeSeconds = seconds };
+
+        var result = await Http.PutFederatedIssuer(IssuerRequest(issuer), Org, Project, "github");
+
+        ShouldBeIssuer(result.ShouldBeOfType<OkObjectResult>().Value, issuer);
+        ShouldBeIssuer(await _issuers.GetAsync(Org, Project, "github"), issuer);
+    }
+
+    [Fact]
+    public async Task PutIssuer_LifetimeAboveTheBound_IsBadRequestAndNotStored()
+    {
+        var issuer = GitHub() with { MaxTokenLifetimeSeconds = 90001 };
+
+        var result = await Http.PutFederatedIssuer(IssuerRequest(issuer), Org, Project, "github");
+
+        var error = result.ShouldBeOfType<BadRequestObjectResult>().Value.ShouldBeOfType<ErrorResponse>();
+        error.ErrorCode.ShouldBe(ErrorCodes.InvalidFederation);
+        error.Message.ShouldBe("The maximum token lifetime must be between 60 and 90000 seconds.");
+        (await _issuers.ListAsync(Org, Project)).ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData("Upper")]
     [InlineData("-github")]

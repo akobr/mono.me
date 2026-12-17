@@ -272,6 +272,8 @@ public class FederationValidationTests
     [InlineData(60)]
     [InlineData(3600)]
     [InlineData(86400)]
+    [InlineData(86700)] // An Azure managed identity: 24 hours, iat five minutes before the issuance.
+    [InlineData(90000)]
     public void ValidateIssuer_AcceptsALifetime(int? seconds)
     {
         FederationValidation.ValidateIssuer(Issuer() with { MaxTokenLifetimeSeconds = seconds }, Options).ShouldBeNull();
@@ -280,11 +282,12 @@ public class FederationValidationTests
     [Theory]
     [InlineData(0)]
     [InlineData(59)]
-    [InlineData(86401)]
+    [InlineData(90001)]
+    [InlineData(int.MaxValue)]
     public void ValidateIssuer_RefusesALifetimeOutOfRange(int seconds)
     {
         FederationValidation.ValidateIssuer(Issuer() with { MaxTokenLifetimeSeconds = seconds }, Options)
-            .ShouldBe("The maximum token lifetime must be between 60 and 86400 seconds.");
+            .ShouldBe("The maximum token lifetime must be between 60 and 90000 seconds.");
     }
 
     [Fact]

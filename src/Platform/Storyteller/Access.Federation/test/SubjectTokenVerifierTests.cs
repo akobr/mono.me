@@ -274,7 +274,39 @@ public sealed class SubjectTokenVerifierTests : IDisposable
         payload["exp"] = now + 7200;
 
         (await VerifyAsync(_rsa.Sign(payload), Machine(Rule()), Issuer())).ShouldBeNull();
+        _logger.Entries.ShouldContain(entry => entry.Message.EndsWith("the token lives 7200 seconds, longer than 3600", StringComparison.Ordinal));
         (await VerifyAsync(_rsa.Sign(payload), Machine(Rule()), Issuer() with { MaxTokenLifetimeSeconds = 7200 })).ShouldNotBeNull();
+    }
+
+    // An Azure managed identity token: issued for 24 hours, with iat (and nbf) five minutes before the issuance, so its
+    // exp - iat is 86,700. The lifetime is compared without skew: an issuer needs 86,700, and the bound of 90,000 takes it.
+    [Fact]
+    public async Task ManagedIdentityToken_NeedsAMaximumOf86700()
+    {
+        var now = _time.GetUtcNow().ToUnixTimeSeconds();
+        var payload = Payload();
+        payload["iat"] = now - 300;
+        payload["nbf"] = now - 300;
+        payload["exp"] = now + 86400;
+        var token = _rsa.Sign(payload);
+
+        (await VerifyAsync(token, Machine(Rule()), Issuer() with { MaxTokenLifetimeSeconds = 86400 })).ShouldBeNull();
+        _logger.Entries.ShouldContain(entry => entry.Message.EndsWith("the token lives 86700 seconds, longer than 86400", StringComparison.Ordinal));
+        (await VerifyAsync(token, Machine(Rule()), Issuer() with { MaxTokenLifetimeSeconds = 86699 })).ShouldBeNull();
+        (await VerifyAsync(token, Machine(Rule()), Issuer() with { MaxTokenLifetimeSeconds = 86700 })).ShouldNotBeNull();
+        (await VerifyAsync(token, Machine(Rule()), Issuer() with { MaxTokenLifetimeSeconds = 90000 })).ShouldNotBeNull();
+    }
+
+    // A token a second longer than the issuer's maximum is refused: there is no skew on the lifetime.
+    [Fact]
+    public async Task TokenASecondLongerThanTheIssuersMaximum_IsRefused()
+    {
+        var now = _time.GetUtcNow().ToUnixTimeSeconds();
+        var payload = Payload();
+        payload["exp"] = now + 90001;
+
+        (await VerifyAsync(_rsa.Sign(payload), Machine(Rule()), Issuer() with { MaxTokenLifetimeSeconds = 90000 })).ShouldBeNull();
+        _logger.Entries.ShouldContain(entry => entry.Message.EndsWith("the token lives 90001 seconds, longer than 90000", StringComparison.Ordinal));
     }
 
     [Fact]
