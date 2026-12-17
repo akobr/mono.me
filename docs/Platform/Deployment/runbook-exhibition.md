@@ -68,11 +68,11 @@ The exhibition's parameter file reads only `PLATFORM_OWNER_EMAIL`. Step 8 runs `
 
 **Check the AuthKit values.** `authKitDomain`, `authKitCustomDomain`, `authKitClientId`, `authKitAudience` and `authKitAudiences` of `parameters/prod.exhibition.bicepparam` must say what `parameters/prod.bicepparam` says: the Director validates a visitor's token as the API does. `authKitAudience` has no default here, so the file names the value that `main.bicep` derives from the trust domain, `https://2s.42for.net`.
 
-**Check the API's build.** Production must run a build with the bound of 90,000. From `src/Platform/Deployment`:
+**Check the API's build.** Production must run a build with the bound of 90,000. The check takes the oldest commit of `main` that has that bound: once the bound changes again, `-S` also finds the newer commit that changed it, which production need not have. From `src/Platform/Deployment`:
 
 ```powershell
 git fetch origin main
-$bound = git log -1 --format=%H -S 'MaxTokenLifetimeSeconds = 90000' origin/main -- ../Storyteller/Backend.Core/src/Accessing/Federation/FederationValidation.cs
+$bound = @(git log --reverse --format=%H -S 'MaxTokenLifetimeSeconds = 90000' origin/main -- ../Storyteller/Backend.Core/src/Accessing/Federation/FederationValidation.cs)[0]
 $running = (Invoke-RestMethod https://api.2s.42for.net/api/v1/health/build).Commit
 git merge-base --is-ancestor $bound $running; $LASTEXITCODE   # 0: production takes up to 90,000
 ```
