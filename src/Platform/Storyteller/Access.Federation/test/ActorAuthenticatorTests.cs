@@ -281,7 +281,14 @@ public sealed class ActorAuthenticatorTests : IDisposable
         payload.Remove("iat");
         payload["exp"] = Now() + expiresIn;
 
-        (await _authenticator.AuthenticateAsync(WithAssertion(_actorKey.Sign(payload)))).Succeeded.ShouldBe(accepted);
+        var result = await _authenticator.AuthenticateAsync(WithAssertion(_actorKey.Sign(payload)));
+
+        result.Succeeded.ShouldBe(accepted);
+        if (!accepted)
+        {
+            // The lifetime of a token without iat is unknown, so the reason names only the maximum.
+            result.RefusalReason.ShouldBe("the client assertion is refused: the token has no iat and expires in more than 60 seconds");
+        }
     }
 
     [Theory]
