@@ -32,6 +32,14 @@
     <PackageTags>$(PackageTags);42</PackageTags>
   </PropertyGroup>
 
+  <!-- The 2S Platform (src/Platform/ and src/Libraries/Platform/Storyteller/, the 42.Platform.* packages): its copyright is
+       being transferred to 42for Software AB (see the README), and Ales Kobr holds it until the transfer is signed. Only
+       within mono.me: a repository that imports this file (RepoRoot is not MonoMeRoot) keeps its own metadata. -->
+  <PropertyGroup Condition=" '$(RepoRoot)' == '$(MonoMeRoot)' AND ( '$(ProjectStructurePathForwardSlashes.StartsWith(`Platform/`))' == 'true' OR '$(ProjectStructurePathForwardSlashes.StartsWith(`Libraries/Platform/Storyteller/`))' == 'true' ) ">
+    <Company>42for Software AB</Company>
+    <Copyright>Copyright (c) 2024-2026 Ales Kobr</Copyright>
+  </PropertyGroup>
+
   <!-- global references -->
   <ItemGroup Condition=" '$(EnableGitVersioning)' != 'false' ">
     <PackageReference Include="42.Monorepo.GitVersioning" PrivateAssets="all" />
