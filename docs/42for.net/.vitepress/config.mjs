@@ -169,7 +169,7 @@ export default defineConfig({
     ],
     footer: {
       message: 'Released under the <a href="https://github.com/akobr/mono.me/blob/main/LICENSE">MIT License</a>.<br>42for Software AB · Org. no. 559540-7346 · Hånger Brobacken 1, 521 94 Falköping, Sweden · <a href="mailto:hello@42for.software">hello@42for.software</a>',
-      copyright: 'Copyright © 2021-2026 Ales Kobr and 42for Software AB'
+      copyright: 'Copyright © 2021-2026 Ales Kobr'
     }
   }
 })
