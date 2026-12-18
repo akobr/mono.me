@@ -18,7 +18,7 @@ The code is under the [MIT License](LICENSE). A few parts come from others and k
 
 The copyright of one part is being transferred:
 
-- **The 2S Platform**, that is `src/Platform/` and `src/Libraries/Platform/Storyteller/` with their documentation and workflows, and the `42.Platform.*` packages built from them, is being transferred from Ales Kobr to **42for Software AB**. Until the transfer is signed, Ales Kobr holds its copyright. Once it is signed, `LICENSE`, the GitHub Action's `LICENSE` and the `Copyright` of the `42.Platform.*` packages name 42for Software AB for the years 2024-2026, the years of the platform's code.
+- **The 2S Platform**, that is `src/Platform/` and `src/Libraries/Platform/Storyteller/` with their documentation and workflows, and the `42.Platform.*` packages built from them, is being transferred from Ales Kobr to **42for Software AB**. Until the transfer is signed, Ales Kobr holds its copyright. Once it is signed, the platform's own license files name 42for Software AB for the years 2024-2026, the years of the platform's code: the GitHub Action's `LICENSE`, a `LICENSE` of the platform that the `42.Platform.*` packages pack in place of the root one, and their `Copyright`. The root `LICENSE`, which every other package packs, keeps naming Ales Kobr alone.
 - **Everything else** stays with **Ales Kobr**, among it `mrepo`, Crumble, `codedoc`, Texo, the other libraries (also `42.CLI.Toolkit`, `42.Utils.Async` and `42.Testing.*`, which the platform uses) and the shared build files.
 
 Every part is published under the MIT License before and after the transfer, so the transfer changes nothing for those who use the code.
