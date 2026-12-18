@@ -168,7 +168,7 @@ export default defineConfig({
       { icon: 'linkedin', link: 'https://www.linkedin.com/in/kobrales' },
     ],
     footer: {
-      message: 'Released under the <a href="https://github.com/akobr/mono.me/blob/main/LICENSE">MIT License</a>.<br>42for Software AB · Org. no. 559540-7346 · Hånger Brobacken 1, 521 94 Falköping, Sweden · <a href="mailto:hello@42for.software">hello@42for.software</a>',
+      message: 'Released under the <a href="https://github.com/akobr/mono.me/blob/main/LICENSE">MIT License</a>.<br><a href="https://42for.software">42for Software AB</a> · Org. no. 559540-7346',
       copyright: 'Copyright © 2021-2026 Ales Kobr'
     }
   }
