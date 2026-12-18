@@ -16,10 +16,12 @@ Welcome to my mono-repository. The vault of my all small and bigger projects whi
 
 The code is under the [MIT License](LICENSE). A few parts come from others and keep their own licenses; [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists them.
 
-The copyright is held by two owners, and both publish their parts under the MIT License:
+The copyright of one part is being transferred:
 
-- **42for Software AB:** the 2S Platform, that is `src/Platform/` and `src/Libraries/Platform/Storyteller/` with their documentation and workflows, and the `42.Platform.*` packages built from them.
-- **Ales Kobr:** everything else, among it `mrepo`, Crumble, `codedoc`, Texo, the other libraries (also `42.CLI.Toolkit`, `42.Utils.Async` and `42.Testing.*`, which the platform uses) and the shared build files.
+- **The 2S Platform**, that is `src/Platform/` and `src/Libraries/Platform/Storyteller/` with their documentation and workflows, and the `42.Platform.*` packages built from them, is being transferred from Ales Kobr to **42for Software AB**. Until the transfer is signed, Ales Kobr holds its copyright.
+- **Everything else** stays with **Ales Kobr**, among it `mrepo`, Crumble, `codedoc`, Texo, the other libraries (also `42.CLI.Toolkit`, `42.Utils.Async` and `42.Testing.*`, which the platform uses) and the shared build files.
+
+Every part is published under the MIT License before and after the transfer, so the transfer changes nothing for those who use the code.
 
 ## Main motos
 
