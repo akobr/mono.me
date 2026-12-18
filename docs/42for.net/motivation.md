@@ -44,7 +44,7 @@ The first approach to changing the architecture must be done smartly, and all th
 The second approach is even worse and, most of the time, ends up catastrophically. Suppose you will change people who make decisions about your product or transfer the knowledge out of your company to contractors. You will lose the understanding of the product, which is your most valuable piece! The code itself is priceless without it! The theory about building a software product has been explained super nicely by Baldur Bjarnason in his [blog post](https://www.baldurbjarnason.com/2022/theory-building/). I recommend reading it.
 :::
 
-Luckily, this was different for the company where I work and proudly. Instead of making some rapid changes or common mistakes, a decision has been made to make less drastic but sustainable changes with an intelligent migration plan. The following section describes what and why we did it. All text here and the offered tooling is the golden output of it. 
+Luckily, the company where I work, and proudly, chose differently. Instead of rapid changes or common mistakes, it chose less drastic but sustainable changes with an intelligent migration plan. The following section describes the ideas I took away from that journey. The text and the tooling on these pages are not that company's work: they are my own open-source project, shaped by those lessons.
 
 ::: details
 People currently working on your product are the most valuable part of your business, and you should be highly grateful for them. To replace them with consultants or bring in too many new faces, which will overwhelm them, is a silly decision.
