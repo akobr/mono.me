@@ -157,7 +157,7 @@ Reusable NuGet packages (suppressed as top-level mrepo item, referenced internal
 - Packages in `Directory.Packages.props` are kept in **alphabetical order, no grouping**
 - Packable projects set `<IsPackable>true</IsPackable>` and can set `<PackAsTool>true</PackAsTool>`
 - Output goes to `.artifacts/` at repo root
-- `PackageProjectUrl`, `PackageLicenseExpression`, `Authors`, `PackageIcon` are set globally via `Directory.Build.props`, which also packs `LICENSE` and `THIRD-PARTY-NOTICES.md` into every package
+- `PackageProjectUrl`, `PackageLicenseExpression`, `Authors`, `PackageIcon` are set globally via `Directory.Build.props`, which also packs `LICENSE` and `THIRD-PARTY-NOTICES.md` into every package, and gives the 2S Platform's projects (`src/Platform/`, `src/Libraries/Platform/Storyteller/`; only within mono.me) `Company` 42for Software AB and `Copyright` "Copyright (c) 2024-2026 Ales Kobr" until the transfer of their copyright to the company is signed
 
 ---
 
