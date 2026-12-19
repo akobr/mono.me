@@ -1,0 +1,7 @@
+{
+  // Embedded by the test project: the resource is the class's full name plus .json.
+  "Restore": [
+    { "$name": "type", "$case": 491, "kind": "type", "title": "Type", "count": 1 },
+    { "$name": "annotation", "$case": 489, "kind": "annotation", "title": "Annotation", "count": 2 },
+  ],
+}

@@ -1,0 +1,9 @@
+{
+  "Restore": [
+    { "$name": "good", "kind": "type" },
+    { "$name": "bad", "kind": "nope" },
+    { "$name": "worse", "kind": "type", "colour": "red" },
+  ],
+  "Helper": [{ "$name": "one", "kind": "type" }],
+  "Missing": [{ "$name": "one", "kind": "type" }],
+}

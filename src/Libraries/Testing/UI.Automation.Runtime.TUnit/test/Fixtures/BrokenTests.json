@@ -1,0 +1,6 @@
+{
+  "Restore": [
+    { "$name": "type", "kind": "type" },
+    { "kind": "annotation" },
+  ],
+}
