@@ -1,5 +1,7 @@
 # UI Automation
 
+> Learning the platform? Start with [the development guide](guide/readme.md): it explains each concept with an example of the two suites, in reading order. This page is the reference.
+
 A small framework for browser tests of a deployed web application on **Playwright** (`Microsoft.Playwright`), with the **TUnit** test engine, test management (**Testiny**, or the cases as files of the repository), recording stores (a folder or **Azure Blob**) and browsers on your machine or on **BrowserStack**. It is seven packages under `src/Libraries/Testing/UI.Automation.*`; the first consumer is the Platform's admin UI suite, [`src/Platform/UI.Admin.AutomationTests`](../../../Platform/UI.Admin.AutomationTests/automation-tests.md), and tests without a browser (a command line against the same target, the CLI's suite of the spec [2026-11-08 CLI Automation Testing Project](../../../Platform/Cli.AutomationTests/specs/2026-11-08%20CLI%20Automation%20Testing%20Project.md)) run on it too (see [Tests without a browser](#tests-without-a-browser-automationtest)).
 
 These libraries are the core of **tHolistic**, the testing platform of the 2S Platform: [tholistic.md](tholistic.md) describes the platform, and [tholistic-plan.md](tholistic-plan.md) its roadmap and decisions. This page stays the reference of the libraries.
@@ -252,7 +254,7 @@ A setup whose `TargetCheckUsesBrowser` is `false` gets a check **without a page*
 - Mobile is **emulated** (`Browser:Device`) in BrowserStack's desktop browsers exactly as locally; real devices are out of scope. A `localhost` target needs BrowserStack Local.
 - Without an account, check the provider against a local Playwright server of the same version, which speaks the protocol and ignores the capabilities: `npx -y playwright@1.63.0 run-server --port 3999`, then `Browser:Provider=BrowserStack`, `BrowserStack:Endpoint=ws://localhost:3999/` and any `Username`/`AccessKey`.
 
-A project can plug in another provider through `AutomationSessionOptions.BrowserProviderFactory` (an `IBrowserProvider`: `AcquireAsync`, `ReleaseAsync` with the test's result, `TestCompleted`, `MaxParallelSessions`, `Devices`, `Properties`).
+A host that starts `AutomationSession` itself, as the runtime's tests do, can plug in another provider through `AutomationSessionOptions.BrowserProviderFactory` (an `IBrowserProvider`: `AcquireAsync`, `ReleaseAsync` with the test's result, `TestCompleted`, `MaxParallelSessions`, `Devices`, `Properties`). A TUnit suite cannot yet: the adapter builds the session's options from the setup, which has no browser provider, and `Browser:Provider` names only `Local` or `BrowserStack` ([15, A browser provider](guide/15-extending-the-platform.md#a-browser-provider)).
 
 ## Tests: `UiTest`
 

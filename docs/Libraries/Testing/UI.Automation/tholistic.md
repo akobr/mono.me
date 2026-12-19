@@ -4,6 +4,8 @@ tHolistic is the testing platform of the 2S Platform: the `42.Testing.UI.Automat
 
 The name comes from a prototype on `feature/nHolistic`. The platform keeps the prototype's ideas, not its engine: it runs on TUnit and on the libraries that `main` already has. [tholistic-plan.md](tholistic-plan.md) explains that choice.
 
+To learn the platform, start with [the development guide](guide/readme.md): it explains each concept, from the problem it solves to a test of the two suites that uses it, and its index of concepts leads to the reference.
+
 ## What tHolistic is, and what it is not
 
 - **It is a name, not a package.** The code stays in `42.Testing.UI.Automation.*`, and the platform grows by growing those packages' contracts.
@@ -93,7 +95,7 @@ The tools around a suite read one of them, the case system (`Reporting:CaseSyste
 |---|---|---|
 | 1 | [Scenario models as data](specs/2026-12-19%20Scenario%20Models%20as%20Data.md) | Implemented: the model reader, `JsonModels`, the identity of a variant, the CLI pilot (`SchemaRestoreTests`) with its catalogue check, and the admin suite's guard ([review](specs/reviews/2026-12-19%20Phase%201%20of%20tHolistic%2C%20Scenario%20Models.md)). Done once the pilot has run in CI and reported each variant to its own Testiny case |
 | 2 | [Test management providers](specs/2026-12-19%20Test%20Management%20Providers.md) | Implemented: the provider contracts and the case system, the naming of recording sets, `Recording:Store` with the folder and Azure Blob stores, Testiny's recording source, repository mode, the CLI pilot (the Schemas area's 24 case files, their checks and the export from Testiny), the admin suite's tools through the case system, and the recording player's store sources ([review](specs/reviews/2026-12-19%20Phase%202%20of%20tHolistic%2C%20Test%20Management%20Providers.md)). Done once a recording run of the Schemas area has published each set to Testiny and to the folder store, and the player has opened one from the folder |
-| 3 | [The development guide](specs/2026-12-19%20tHolistic%20Development%20Guide.md) | Spec written |
+| 3 | [The development guide](specs/2026-12-19%20tHolistic%20Development%20Guide.md) | Implemented: [the guide](guide/readme.md) in `guide/`, sixteen chapters with an index of concepts, and its checks in the admin suite's category `Checks`: `GuideExcerptTests`, which compares every excerpt with its source and allows sketches only for Phases 4 to 6, and `GuideLinkTests`, which resolves every relative link and its anchor ([review](specs/reviews/2026-12-19%20Phase%203%20of%20tHolistic%2C%20the%20Development%20Guide.md)). Chapters 11 to 13 are finished by Phases 4 to 6 |
 | 4 | The plan of a run | Planned |
 | 5 | Step libraries and keyed fixtures | Planned |
 | 6 | Journeys across the admin UI, `sform` and the API | Planned |
@@ -105,10 +107,9 @@ The tools around a suite read one of them, the case system (`Reporting:CaseSyste
 
 | Page | Content |
 |---|---|
+| [guide/](guide/readme.md) | The development guide: each concept of the platform with an example, in reading order, and an index of concepts |
 | [tholistic-plan.md](tholistic-plan.md) | How the prototype's ideas join the libraries: options, mapping, roadmap, risks and decisions |
 | [specs/](specs/) | The specs of the phases, with the earlier specs of the libraries |
 | [readme.md](readme.md) | The reference of the libraries |
 | [tholistic-prototype.md](tholistic-prototype.md) | The prototype on `feature/nHolistic`, and its pages: concepts, architecture, writing tests, status and its fit for the suites |
 | `docs/Platform/UI.Admin.AutomationTests/automation-tests.md`, `docs/Platform/Cli.AutomationTests/automation-tests.md` | The suites: how to run, configure and write their tests |
-
-The development guide comes with Phase 3, in `guide/`.

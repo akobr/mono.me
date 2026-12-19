@@ -1,0 +1,239 @@
+# 05 Test data
+
+## What you will learn
+
+How a test gets data that is new in every run and that still repeats when you need to reproduce a failure. The rules that let many runs share one deployed target: the data is kept, every name is unique and names its run, and a test that changes what the whole project shares works in a project of its own.
+
+## `SeededData` and the run's seed
+
+**The problem.** A test against a deployed target cannot use fixed names: the target keeps what earlier runs created, so a fixed key exists already the second time. Random names solve that, but then a failure that depends on its data cannot be repeated.
+
+**The concept.** Every attempt of a test gets `Data`, a `SeededData`. Its seed combines three values: the session seed, the test's id and the attempt. The session seed is `Execution:Seed` when it is set, and a random number otherwise; the session logs it at its start. The combination is a stable hash (`StableHash.Combine`), the same in every process and on every machine. So for one session seed a test gets the same data whatever the order of the tests, the parallelism or the machine. A retry is a new attempt and gets fresh data. `SeededData` gives `Word()`, `Slug(prefix, words)`, `Sentence(max)` and `Hex(n)`, and Bogus' `Faker` and `Random`, all from that seed.
+
+**Example.** The session makes the data of each attempt:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime/src/AutomationSession.cs#AutomationSession.CreateData -->
+```csharp
+public SeededData CreateData(TestIdentity test, int attempt = 1)
+{
+    ArgumentNullException.ThrowIfNull(test);
+    return new SeededData(Seed, test.Id, attempt);
+}
+```
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime/src/Data/SeededData.cs#SeededData.SeededData -->
+```csharp
+public SeededData(int sessionSeed, string testId, int attempt = 1, string locale = "en")
+{
+    ArgumentException.ThrowIfNullOrWhiteSpace(testId);
+
+    SessionSeed = sessionSeed;
+    TestId = testId;
+    Attempt = attempt;
+    Seed = StableHash.Combine(sessionSeed, testId, attempt);
+    Random = new Randomizer(Seed);
+    Faker = new Faker(locale) { Random = Random };
+}
+```
+
+The library's own test of the rule:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime/test/Data/SeededDataTests.cs#SeededDataTests.AnotherTest_AnotherSessionSeed_OrARetry_GenerateOtherData -->
+```csharp
+[Fact]
+public void AnotherTest_AnotherSessionSeed_OrARetry_GenerateOtherData()
+{
+    var data = Generate(new SeededData(42, TestId));
+
+    Generate(new SeededData(42, TestId + "2")).ShouldNotBe(data);
+    Generate(new SeededData(43, TestId)).ShouldNotBe(data);
+    Generate(new SeededData(42, TestId, attempt: 2)).ShouldNotBe(data);
+}
+```
+
+**What goes wrong.**
+
+- The seed does not repeat a run's names whole. The run id is part of every generated name and differs per run ([Names are unique](#names-are-unique)); the seed repeats the rest: the hex digits, the words and the values.
+- The data depends on the test's id ([14, Stable ids and seeds](14-validating-changes.md#stable-ids-and-seeds)). A renamed test, class or namespace gets other data for the same seed. A variant of JSON models keeps its id when its file is reordered ([10](10-scenario-models.md)).
+- `System.Random`, `Guid.NewGuid()` and Bogus' global `Randomizer.Seed` ignore the session seed, so their values do not repeat. The global seed is also shared by the tests that run in parallel.
+- To repeat a run's data you need its seed. It is on the terminal of `dotnet run`, as `ui-automation: UI automation run <run id> '<run name>': seed <seed> (Execution:Seed repeats the data), …`, in the run's properties in `results.jsonl`, and in the reports, such as Testiny's run description and comments. `dotnet test` prints the output of a module only when it fails.
+
+**Reference.** [`Execution`](../readme.md#execution) (`Seed`), [Tests: `UiTest`](../readme.md#tests-uitest) (`Data`, and the ids that key the data seeds).
+
+## Generated values with Bogus
+
+**The problem.** A test needs more than names: sentences, numbers, documents, e-mail addresses. Each value written by hand is one more value that is the same in every run. And each suite needs values that keep its application's rules, such as the characters a key may have.
+
+**The concept.** `SeededData` carries a Bogus `Faker` and its `Randomizer`, `Data.Faker` and `Data.Random`, seeded per attempt. A suite builds its own generators on top of them: a class that takes the test's `SeededData` and knows the application's rules. The admin suite's is `PlatformData` (keys, slugs, titles, documents, e-mail addresses), the CLI suite's `CliData`. The suite's base class creates it once per attempt, so it uses the attempt's seed:
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/PlatformTest.cs#PlatformTest.PlatformData -->
+```csharp
+protected PlatformData PlatformData => platformData ??= new PlatformData(Data, Session.RunId, Target.EmailDomain);
+```
+
+**Example.** A generator mixes a name of the run with values from Bogus:
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Data/PlatformData.cs#PlatformData.ConfigurationDocument -->
+```csharp
+public string ConfigurationDocument()
+{
+    return JsonSerializer.Serialize(
+        new Dictionary<string, object>
+        {
+            ["probe"] = Slug(),
+            ["count"] = Data.Random.Number(1, 99),
+            ["enabled"] = Data.Random.Bool(),
+        },
+        DocumentOptions);
+}
+```
+
+**What goes wrong.**
+
+- A `new Faker()` of its own, without `Random = Data.Random`, ignores the seed.
+- Bogus' list of lorem words has only 181 words, so two words alone collide often. The generators put random hex digits before the words ([Names are unique](#names-are-unique)).
+- A value that must not be predictable does not come from the seed. `PlatformData.RsaPublicKeyPem` makes a new RSA key with `RSA.Create`, because nothing needs to repeat it.
+- A generated value that breaks a rule of the application fails the test with the application's validation error, not with a message of the test. Keep the rules in the generator: `PlatformData` keeps the Platform's names to 2 to 63 of `a-z`, `0-9` and `-`, and a key of the values store without `-`.
+
+**Reference.** [Tests: `UiTest`](../readme.md#tests-uitest) (`Data`), the admin suite's [Data rules](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#data-rules), the CLI suite's [Data and secrets](../../../../Platform/Cli.AutomationTests/automation-tests.md#data-and-secrets).
+
+## Data is kept
+
+**The problem.** A test that deletes what it created hides the bugs of deletion behind its cleanup. It fails half-way and leaves half-deleted data, and it needs rights that the users of most cases do not have. A target that never holds much data also hides the bugs of growth.
+
+**The concept.** The tests create what they act on and delete nothing that their case does not delete. The data of a run stays on the target, and the growing data set is intended load. Because every generated name carries its run ([Names are unique](#names-are-unique)), the data of a run can be found and attributed. The CLI suite deletes the machines that a test created for itself at the end of the test. The admin suite has one maintenance test, `AutomationDataTests.PurgeAutomationData` (category `Maintenance`, `[Serial]`), which deletes the annotation roots of earlier runs from the target's view. It runs only when a run asks for it with `Maintenance:Purge=true`, never on the mock, and it takes only the roots of other runs that are older than `Maintenance:OlderThanHours`.
+
+**Example.** The committed defaults of the purge:
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/testsettings.json#$.Maintenance -->
+```json
+{
+  "Purge": false,
+  "OlderThanHours": 72,
+  "BudgetSeconds": 120
+}
+```
+
+What the purge may take: a root named like the generated data of a run, and not of the run that purges:
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Tests/Maintenance/AutomationDataTests.cs#AutomationDataTests.IsOfEarlierRun -->
+```csharp
+private bool IsOfEarlierRun(Root root)
+{
+    return GeneratedName().IsMatch(root.Name) && !root.Name.StartsWith($"{PlatformData.RunSlug}-", StringComparison.Ordinal);
+}
+```
+
+**What goes wrong.**
+
+- A test that expects an empty view, or counts everything in it, fails on a target that earlier runs filled. Look only at the test's own data: filter by its names.
+- The project settings are saved for everyone and stay. A test that saves them in the target's project changes what every later test sees, and many tests expect the defaults. Save them only in a disposable project ([A disposable project for destructive tests](#a-disposable-project-for-destructive-tests)).
+- The purge without its setting is skipped with `Maintenance: nothing is deleted unless a run asks for it with --test-parameter Maintenance:Purge=true (or UITESTS_Maintenance__Purge=true).` On the mock it is skipped with `Maintenance: the mock keeps no data beyond its page, so there is nothing to purge.`
+- `Maintenance:OlderThanHours` below 1 fails the settings: `Maintenance:OlderThanHours 0 is less than 1; the purge takes the automation data of earlier runs older than this many hours, e.g. 72 (not 0: another run may be working in the view).`
+- The purge does not touch the disposable projects (the API cannot delete a project), the key values or the views of `Target:RoleProjects`.
+
+**Reference.** The admin suite's [Data rules](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#data-rules), the CLI suite's [Data and secrets](../../../../Platform/Cli.AutomationTests/automation-tests.md#data-and-secrets).
+
+## Names are unique
+
+**The problem.** Runs share a target, and the tests of one run share it with each other, in parallel and with retries. Two tests that generate the same name meet each other's data. A name that does not say its run cannot be attributed, and the purge cannot tell it apart.
+
+**The concept.** Every generated name starts with its run: `at-<runId>` in the admin suite and `cli-<runId>` in the CLI suite. The run id is `yyyyMMdd-HHmmss-xxxx`, the time of the start and four random characters. Four random hex digits come next, then words: `at-20261031-142233-k3x9-prj-1f2e-dolor-amet` is a project of the admin suite. The hex digits keep the names of a run unique after the cuts to the application's limits, 40 characters for a part of an annotation key and 63 for a name. A format that allows other characters keeps the same parts in its own form: a key of the values store has no `-`, so it is `at_20261031_142233_k3x9.dolor_1f2e`. To find a run's data on the target, search for `at-<runId>` and for `at_<runId>` with `_` for `-`.
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Data/PlatformData.cs#PlatformData.Slug -->
+```csharp
+public string Slug(string? kind = null)
+{
+    var prefix = string.IsNullOrWhiteSpace(kind) ? RunSlug : $"{RunSlug}-{kind}";
+    return Cut(Data.Slug($"{prefix}-{Data.Hex(HexLength)}"), MaxNameLength);
+}
+```
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Data/PlatformData.cs#PlatformData.KeyValueKey -->
+```csharp
+public string KeyValueKey(string? name = null)
+{
+    return $"{Prefix}_{RunId.Replace('-', '_')}.{name ?? $"{Data.Word()}_{Data.Hex(HexLength)}"}";
+}
+```
+
+**What goes wrong.**
+
+- A name written by hand, such as `rst.test`, exists on the target from the second run on. The create fails, or the test meets another run's data.
+- A test or a page object that finds data in a state that the test did not create can throw the runtime's `DataConflictException`. `[ConfiguredRetry]` never retries it, so a bug of idempotency fails at once instead of passing on a second attempt with fresh names.
+- A name cut to a limit loses its end. Put what keeps it unique before the cut, as the generators do with the hex digits.
+
+**Reference.** The admin suite's [Data rules](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#data-rules), [Retries](../readme.md#retries).
+
+## A disposable project for destructive tests
+
+**The problem.** Some cases change what the whole project shares: its default time zone, its date format, the names of its annotation types. In the target's project such a change breaks every later test that expects the defaults, and nothing resets the target's project.
+
+**The concept.** Such a test creates a project of its own in the target's organization and acts in it. It calls `CreateDisposableProjectAsync()` as an Owner of the organization (`[UserRole(Role.Owner)]`), and it carries `[DisposableProject]`, which adds the category `DisposableProject`. The project gets a generated name (`PlatformData.ProjectKey()`, `at-<runId>-prj-…`; `cli-<runId>-prj-…` in the CLI suite), and its key goes into the report's properties as `disposableProject`. The project stays in the organization: neither the API nor `sform` can delete a project yet. In the catalogues' Mode column this is P ([07, Catalogues](07-cases-and-test-management.md#catalogues)); `SettingsSharedTests.Settings_DefaultTimeZone_NewAnnotationStartsInIt` is one such test.
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Attributes/DisposableProjectAttribute.cs#DisposableProjectAttribute -->
+```csharp
+public sealed class DisposableProjectAttribute() : CategoryAttribute(PlatformCategories.DisposableProject);
+```
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/PlatformTest.Helpers.cs#PlatformTest.CreateDisposableProjectAsync -->
+```csharp
+protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description = null)
+{
+    if (!User.HasRole(OwnerRole))
+    {
+        throw new InvalidOperationException(
+            $"A disposable project needs an Owner of Target:Organization '{Target.Organization}', and {User} is none; mark the test [UserRole(Role.Owner)].");
+    }
+
+    var organization = AppRoutes.For(Target);
+    var project = PlatformData.ProjectKey();
+    var created = organization with { Project = project, View = AppRoutes.DefaultView };
+
+    var overview = new OrganizationOverview(App, organization);
+    await overview.OpenAsync();
+    await overview.CreateProjectAsync(project, description);
+    await Expect(App.Toast($"Project {project} created")).ToBeVisibleAsync();
+    await App.ExpectAtAsync(created.Annotations);
+    await new AnnotationsPage(App, created).WaitForCatalogAsync();
+
+    Scope.Properties["disposableProject"] = $"{created.Organization}/{project}";
+    return created;
+}
+```
+
+**What goes wrong.**
+
+- A test without an Owner fails at once: `A disposable project needs an Owner of Target:Organization 'ui-tests', and Users:Pool:4 (u-…) is none; mark the test [UserRole(Role.Owner)].`
+- Every run leaves its disposable projects in the organization, 49 per desktop run of the admin suite. Leave the tests out with `--treenode-filter "/**[Category!=DisposableProject]"`, and remove old projects by hand from time to time.
+- In the CLI suite, `CreateDisposableProjectAsync` creates the project through `sform account points create` in a pseudo terminal, so a test of a disposable project there needs one.
+
+**Reference.** The admin suite's [Data rules](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#data-rules) and [The catalogue](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#the-catalogue) (the modes), the CLI suite's [Attributes](../../../../Platform/Cli.AutomationTests/automation-tests.md#attributes).
+
+## Try it
+
+The tests of `SeededData` need nothing, no target and no browser: the same data for the same seed and test, other data for another test, another seed or a retry.
+
+```bash
+dotnet test --project src/Libraries/Testing/UI.Automation.Runtime/test --filter-class "*SeededDataTests"
+```
+
+The purge needs nothing either: on the mock profile it is skipped when the tests are registered, before a session starts, so the mock need not run. TUnit's HTML report in the suite's `TestResults/` shows the reason.
+
+```bash
+UITESTS_PROFILE=mock dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter "/**[Category=Maintenance]" --test-parameter Maintenance:Purge=true
+```
+
+A seed repeats the data. This needs the mock build of [03](03-browser-tests.md#try-it), no secret. Run it twice:
+
+```bash
+UITESTS_PROFILE=mock dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter "/*/*/AnnotationBulkCreateTests/Annotations_CreateResponsibility_AppearsInGrid" --test-parameter Execution:Seed=1383911092 --test-parameter Execution:Trace=Always
+```
+
+In both traces, step 3 fills "Keys" with a key `rst.at-<runId>-<hex4>-<word>-<word>`. The run id differs; the hex digits and the words are the same.
+
+## Where to go next
+
+- [06 Selecting and shaping runs](06-selecting-and-shaping-runs.md): the categories such as `DisposableProject` and `Maintenance`, `[Serial]` and the retries.
+- [10 Scenario models](10-scenario-models.md): the id of a variant, which keys its data.
+- [16 Troubleshooting](16-troubleshooting.md): the messages of the checks and the settings.
