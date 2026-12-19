@@ -291,7 +291,7 @@ public sealed class TargetCheckTests
     {
         return new AutomationSessionOptions
         {
-            ReporterProviders = [reporterProvider],
+            TestManagementProviders = [reporterProvider],
             FileSystem = files,
             TimeProvider = time,
             RunId = "20261031-142500-abcd",

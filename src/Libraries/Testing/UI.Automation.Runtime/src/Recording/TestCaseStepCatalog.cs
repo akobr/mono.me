@@ -7,10 +7,9 @@ using Microsoft.Extensions.Logging;
 namespace _42.Testing.UI.Automation.Runtime.Recording;
 
 // The steps of the cases the tests link ([TestCase]), with each case's title and link, read once per case from the step
-// sources of the session: every
-// reporter provider that is also an ITestCaseStepSourceProvider and whose Reporting:<System> section is configured,
-// whether or not the run is reported. A source that cannot be created or read leaves the expected results out (a
-// warning per case), it never fails a test.
+// sources of the session: every test management provider that reads cases (ITestCaseStepSourceProvider) and whose
+// Reporting:<System> section is configured, whether or not the run is reported or the provider reports runs. A source
+// that cannot be created or read leaves the expected results out (a warning per case), it never fails a test.
 public sealed class TestCaseStepCatalog
 {
     private readonly IReadOnlyList<ITestCaseStepSource> sources;
@@ -29,7 +28,7 @@ public sealed class TestCaseStepCatalog
     public IReadOnlyList<ITestCaseStepSource> Sources => sources;
 
     // Null without a step source: nothing to look up.
-    public static TestCaseStepCatalog? Create(UiAutomationSettings settings, IReadOnlyList<ITestRunReporterProvider> providers, IServiceProvider services, ILogger logger)
+    public static TestCaseStepCatalog? Create(UiAutomationSettings settings, IReadOnlyList<ITestManagementProvider> providers, IServiceProvider services, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(providers);
@@ -37,7 +36,7 @@ public sealed class TestCaseStepCatalog
         ArgumentNullException.ThrowIfNull(logger);
 
         var created = new List<ITestCaseStepSource>();
-        var reporterServices = new ReporterServices(services, settings.Configuration, logger);
+        var reporterServices = ReporterServices.For(services, settings.Configuration, logger);
         foreach (var provider in providers.OfType<ITestCaseStepSourceProvider>())
         {
             var section = settings.Configuration.GetSection($"Reporting:{provider.System}");
@@ -84,13 +83,19 @@ public sealed class TestCaseStepCatalog
     // has it; null when none has it or it could not be read.
     public async Task<TestCaseDetails?> FindCaseAsync(TestCaseLink link, CancellationToken cancellationToken = default)
     {
+        return (await FindLinkedCaseAsync(link, cancellationToken))?.Details;
+    }
+
+    // The case a link names as FindCaseAsync finds it, with the system of the source that has it.
+    public async Task<LinkedCase?> FindLinkedCaseAsync(TestCaseLink link, CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(link);
 
         foreach (var source in sources.Where(source => link.AppliesTo(source.System)))
         {
             if (await ReadAsync(source, link.Id, cancellationToken) is { } details)
             {
-                return details;
+                return new LinkedCase(source.System, details);
             }
         }
 

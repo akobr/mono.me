@@ -190,6 +190,20 @@ public sealed class TestinyClient
         return SendAsync(HttpMethod.Get, Invariant($"blob/raw/{id}/{Uri.EscapeDataString(blobId)}"), null, cancellationToken);
     }
 
+    // GET /blob/raw/{id}/{blobId}: the content of a blob as bytes (e.g. a recording's video), within UploadTimeout of its
+    // expected size, as an upload of that size would be.
+    public Task<byte[]> DownloadBlobAsync(long id, string blobId, long expectedBytes = 0, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(blobId);
+        return SendCoreAsync(
+            HttpMethod.Get,
+            Invariant($"blob/raw/{id}/{Uri.EscapeDataString(blobId)}"),
+            null,
+            UploadTimeout(expectedBytes),
+            static (body, token) => body.ReadAsByteArrayAsync(token),
+            cancellationToken);
+    }
+
     // RequestTimeoutSeconds, or longer for a file that takes longer at MinUploadBytesPerSecond.
     public TimeSpan UploadTimeout(long bytes)
     {
@@ -328,7 +342,14 @@ public sealed class TestinyClient
     }
 
     // The body of a 2xx answer within timeout.
-    private async Task<string> SendAsync(HttpMethod method, string path, HttpContent? content, TimeSpan timeout, CancellationToken cancellationToken)
+    private Task<string> SendAsync(HttpMethod method, string path, HttpContent? content, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        return SendCoreAsync(method, path, content, timeout, static (body, token) => body.ReadAsStringAsync(token), cancellationToken);
+    }
+
+    // The body of a 2xx answer, as read reads it, within timeout; the body of any other answer is read as text for the
+    // error.
+    private async Task<T> SendCoreAsync<T>(HttpMethod method, string path, HttpContent? content, TimeSpan timeout, Func<HttpContent, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
     {
         var operation = Describe(method, path);
         using var request = new HttpRequestMessage(method, new Uri(BaseUri.AbsoluteUri + path, UriKind.Absolute)) { Content = content };
@@ -341,12 +362,12 @@ public sealed class TestinyClient
         try
         {
             using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
-            var body = await response.Content.ReadAsStringAsync(linked.Token);
             if (response.IsSuccessStatusCode)
             {
-                return body;
+                return await read(response.Content, linked.Token);
             }
 
+            var body = await response.Content.ReadAsStringAsync(linked.Token);
             throw Failure(operation, response, body);
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)

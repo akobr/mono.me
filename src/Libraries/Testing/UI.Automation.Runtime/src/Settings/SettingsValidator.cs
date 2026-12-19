@@ -1,12 +1,15 @@
 using _42.Testing.UI.Automation.Runtime.Access;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Reporting;
+using Microsoft.Extensions.Configuration;
 
 namespace _42.Testing.UI.Automation.Runtime.Settings;
 
 // The checks of a configured suite. Messages name the setting and, for a secret, where to set it; never a secret value.
 internal static class SettingsValidator
 {
+    public const string RecordingStoreSection = "Recording:Store";
+
     private const int MaxRetries = 10;
 
     public static List<string> Validate(UiAutomationSettings settings, IUiAutomationSetup? setup)
@@ -21,6 +24,12 @@ internal static class SettingsValidator
         if (settings.Recording.Enabled)
         {
             ValidateRecording(settings, errors);
+        }
+
+        // The store is read whenever it is configured, also outside recording mode (e.g. by a reporter).
+        if (settings.Configuration.GetSection(RecordingStoreSection).Exists())
+        {
+            errors.AddRange(ValidateRecordingStore(settings.Recording.Store, setup?.RecordingStoreProviders.Select(provider => provider.Kind)));
         }
 
         if (settings.Browser.Provider == BrowserProviderKind.BrowserStack)
@@ -70,6 +79,72 @@ internal static class SettingsValidator
             if (string.IsNullOrWhiteSpace(reporting.Systems[index]))
             {
                 errors.Add($"Reporting:Systems:{index} is empty.");
+            }
+        }
+
+        return errors;
+    }
+
+    // The checks of Recording:Store: a kind, the path of a folder, the URL or connection string of a container, a prefix
+    // of '/'-separated names. kinds: the kinds of the registered store providers, which Kind may name besides Folder;
+    // null when they are not known (a load without a setup), so any other kind is left to the start of the session.
+    public static List<string> ValidateRecordingStore(RecordingStoreSettings store, IEnumerable<string>? kinds)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+
+        var errors = new List<string>();
+        var prefix = store.NormalizedPrefix;
+        if (prefix.Length > 0 && !RecordingStorePaths.IsPath(prefix))
+        {
+            errors.Add($"Recording:Store:Prefix '{store.Prefix}' must be names separated by '/', none empty, '.' or '..', and none with '\\', ':' or *?\"<>|.");
+        }
+
+        if (!store.IsConfigured)
+        {
+            errors.Add($"Recording:Store:Kind is required when Recording:Store is set: {RecordingStoreSettings.FolderKind}, or a kind of the setup's RecordingStoreProviders (e.g. {RecordingStoreSettings.AzureBlobKind}).");
+            return errors;
+        }
+
+        var kind = store.Kind!.Trim();
+        if (string.Equals(kind, RecordingStoreSettings.FolderKind, StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(store.Folder.Path))
+            {
+                errors.Add("Recording:Store:Folder:Path is required by Recording:Store:Kind Folder: the folder of the recordings, relative to the directory of the test assembly.");
+            }
+
+            return errors;
+        }
+
+        if (kinds is not null)
+        {
+            var known = new[] { RecordingStoreSettings.FolderKind }.Concat(kinds).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (!known.Contains(kind, StringComparer.OrdinalIgnoreCase))
+            {
+                var hint = string.Equals(kind, RecordingStoreSettings.AzureBlobKind, StringComparison.OrdinalIgnoreCase)
+                    ? " AzureBlob needs the store provider of the package 42.Testing.UI.Automation.Storage.AzureBlob in IUiAutomationSetup.RecordingStoreProviders."
+                    : string.Empty;
+                errors.Add($"Recording:Store:Kind '{kind}' names no recording store; use one of: {string.Join(", ", known)}.{hint}");
+                return errors;
+            }
+        }
+
+        if (string.Equals(kind, RecordingStoreSettings.AzureBlobKind, StringComparison.OrdinalIgnoreCase))
+        {
+            var blob = store.AzureBlob;
+            if (string.IsNullOrWhiteSpace(blob.ContainerUrl) && string.IsNullOrWhiteSpace(blob.ConnectionString))
+            {
+                errors.Add("Recording:Store:AzureBlob:ContainerUrl (with DefaultAzureCredential) or Recording:Store:AzureBlob:ConnectionString (only in the user secrets or UITESTS_Recording__Store__AzureBlob__ConnectionString) is required by Recording:Store:Kind AzureBlob.");
+            }
+            else if (string.IsNullOrWhiteSpace(blob.ContainerUrl) && string.IsNullOrWhiteSpace(blob.Container))
+            {
+                errors.Add("Recording:Store:AzureBlob:Container is required with Recording:Store:AzureBlob:ConnectionString alone: a connection string names the account, not the container.");
+            }
+            else if (!string.IsNullOrWhiteSpace(blob.ContainerUrl)
+                && (!Uri.TryCreate(blob.ContainerUrl.Trim(), UriKind.Absolute, out var url) || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp)))
+            {
+                // The URL is shown without its query: it may hold a SAS.
+                errors.Add($"Recording:Store:AzureBlob:ContainerUrl must be an absolute http or https URL; it is '{SettingsRedaction.Redact("Recording:Store:AzureBlob:ContainerUrl", blob.ContainerUrl)}'.");
             }
         }
 

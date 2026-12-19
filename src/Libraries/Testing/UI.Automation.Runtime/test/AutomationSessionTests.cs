@@ -3,6 +3,7 @@ using _42.Testing.UI.Automation.Runtime.Access;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Reporting;
 using _42.Testing.UI.Automation.Runtime.Settings;
+using _42.Testing.UI.Automation.Runtime.Storage;
 using _42.Testing.UI.Automation.Runtime.UnitTests.Fakes;
 using _42.Testing.UI.Automation.Runtime.Users;
 using Microsoft.Extensions.Configuration;
@@ -127,7 +128,7 @@ public sealed class AutomationSessionTests
             }
             """);
         var options = Options();
-        options.ReporterProviders = [reporterProvider, other];
+        options.TestManagementProviders = [reporterProvider, other];
 
         var exception = await Should.ThrowAsync<UiAutomationSettingsException>(() => AutomationSession.StartAsync(settings, options));
 
@@ -159,6 +160,35 @@ public sealed class AutomationSessionTests
 
         launched.ShouldBeFalse();
         reporterProvider.Created.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task StartAsync_GivesTheProvidersTheRecordingStore_WhenRecordingStoreIsConfigured()
+    {
+        var settings = Load("""
+            {
+              "Target": { "BaseUrl": "https://admin.example.test", "SignIn": "None" },
+              "Reporting": { "Enabled": true, "Testiny": { "ApiKey": "key" } },
+              "Recording": { "Store": { "Kind": "Folder", "Folder": { "Path": "recordings" } } }
+            }
+            """);
+
+        await using var session = await Start(settings);
+
+        var store = session.RecordingStore.ShouldBeOfType<FolderRecordingStore>();
+        store.Root.ShouldBe(files.Path.Combine(BaseDirectory, "recordings"));
+        reporterProvider.Services.ShouldNotBeNull().GetService(typeof(IRecordingStore)).ShouldBeSameAs(store);
+    }
+
+    [Fact]
+    public async Task StartAsync_GivesTheProvidersNoRecordingStore_WithoutRecordingStore()
+    {
+        var settings = Load("""{ "Target": { "BaseUrl": "https://admin.example.test", "SignIn": "None" }, "Reporting": { "Enabled": true, "Testiny": { "ApiKey": "key" } } }""");
+
+        await using var session = await Start(settings);
+
+        session.RecordingStore.ShouldBeNull();
+        reporterProvider.Services.ShouldNotBeNull().GetService(typeof(IRecordingStore)).ShouldBeNull();
     }
 
     [Fact]
@@ -387,7 +417,7 @@ public sealed class AutomationSessionTests
     {
         return new AutomationSessionOptions
         {
-            ReporterProviders = [reporterProvider],
+            TestManagementProviders = [reporterProvider],
             FileSystem = files,
             TimeProvider = time,
             RunId = "20261031-142500-abcd",

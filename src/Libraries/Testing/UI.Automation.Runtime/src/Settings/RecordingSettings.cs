@@ -61,9 +61,13 @@ public sealed class RecordingSettings
     // test is skipped as not selected. Relative paths are resolved against the settings' directory. Null records all.
     public string? Tests { get; set; }
 
-    // Publishes each recording of a test that passed to the cases it links, through the reporter providers that keep
-    // recordings (ITestRecordingPublisherProvider), and lists them in recordings.jsonl of the run. Needs Commit.
+    // Publishes each recording of a test that passed to the cases it links, through the test management providers that
+    // keep recordings (ITestRecordingPublisherProvider), and lists them in recordings.jsonl of the run. Needs Commit.
     public bool Publish { get; set; }
+
+    // Where recordings are kept apart from a test management system: a folder or a kind of the setup's
+    // RecordingStoreProviders. Read whenever Kind is set, also outside recording mode.
+    public RecordingStoreSettings Store { get; set; } = new();
 
     // The commit, branch and pull request the recordings are of: in the timeline and the name of a published set. The
     // recording script sets them; the run's git values (GITHUB_SHA, …) when unset.

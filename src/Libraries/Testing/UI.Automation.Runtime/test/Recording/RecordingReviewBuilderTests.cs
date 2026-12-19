@@ -124,7 +124,7 @@ public sealed class RecordingReviewBuilderTests
     [Fact]
     public void Request_MasksTheIdsToo()
     {
-        var secret = new TestCaseDetails("2-s3cr3t", "Bulk s3cr3t", new Uri("https://cases.example/s3cr3t/tc/2"), [new TestCaseStep(1, "Open s3cr3t", "s3cr3t is shown")]);
+        var secret = new TestCaseDetails("2-s3cr3t", "Bulk s3cr3t", new Uri("https://cases.example/s3cr3t/tc/2"), [new TestCaseStep(1, "Open s3cr3t", "s3cr3t is shown")], "Sign in with s3cr3t.");
         var test = TestData.Identity("Bulk_s3cr3t", new TestCaseLink("2-s3cr3t", "testiny"));
 
         var request = RecordingReviewBuilder.Request(test, RecordingMedium.Page, secret, Timeline(Step(1, Verification("a check"))), text => (text ?? string.Empty).Replace("s3cr3t", "***", StringComparison.Ordinal));
@@ -137,6 +137,7 @@ public sealed class RecordingReviewBuilderTests
         request.Case.Title.ShouldBe("Bulk ***");
         request.Case.Url.ShouldBeNull();
         request.Case.Steps.ShouldHaveSingleItem().ShouldBe(new TestCaseStep(1, "Open ***", "*** is shown"));
+        request.Case.Preconditions.ShouldBe("Sign in with ***.");
     }
 
     [Fact]

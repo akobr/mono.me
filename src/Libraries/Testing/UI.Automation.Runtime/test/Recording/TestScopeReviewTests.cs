@@ -224,6 +224,29 @@ public sealed partial class TestScopeRecordingTests
         scope.Artifacts.Artifacts.ShouldContain(artifact => artifact.Name == "review.json" && artifact.Kind == ArtifactKind.Review);
     }
 
+    // A link by an alias (as repository mode's 491 of SCH-TYP-06) is reviewed as its case: review.json and reviews.jsonl
+    // name the case by its own id, which the timeline's case has too.
+    [Fact]
+    public async Task Review_OfACaseLinkedByAnAlias_NamesTheCaseByItsOwnId()
+    {
+        var source = new FakeStepSource("Fake", new Dictionary<string, IReadOnlyList<TestCaseStep>> { ["SCH-TYP-06"] = CaseSteps });
+        source.Aliases["491"] = "SCH-TYP-06";
+        await using var session = await StartAsync(Settings(recording: true, review: "{ \"Enabled\": true }"), new CaseProvider(source, null));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("491", null)));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Open the form", 1, TestContext.Current.CancellationToken);
+        trace = Trace();
+
+        await scope.EndAsync(TestOutcome.Passed);
+
+        using var review = await ReviewOfAsync(scope);
+        var reviewed = review.RootElement.GetProperty("cases").EnumerateArray().ShouldHaveSingleItem();
+        reviewed.GetProperty("id").GetString().ShouldBe("SCH-TYP-06");
+        reviewed.GetProperty("steps").GetArrayLength().ShouldBe(4);
+        var line = (await files.File.ReadAllLinesAsync(files.Path.Combine(session.RunDirectory, AutomationSession.ReviewLogFileName), TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+        line.ShouldContain("\"case\":\"SCH-TYP-06\"");
+    }
+
     private static CaseProvider CaseSource(FakeRecordingPublisher? publisher = null)
     {
         return new CaseProvider(new FakeStepSource("Fake", new Dictionary<string, IReadOnlyList<TestCaseStep>> { ["2"] = CaseSteps }), publisher);

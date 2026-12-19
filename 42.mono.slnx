@@ -73,6 +73,9 @@
     <Project Path="src/Libraries/Testing/System.IO.Abstractions.Trace/src/System.IO.Abstractions.Trace.csproj" />
     <Project Path="src/Libraries/Testing/System.IO.Abstractions.Trace/test/System.IO.Abstractions.Trace.UnitTests.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Abstractions/src/UI.Automation.Abstractions.csproj" />
+    <Project Path="src/Libraries/Testing/UI.Automation.Abstractions/test/UI.Automation.Abstractions.UnitTests.csproj" />
+    <Project Path="src/Libraries/Testing/UI.Automation.Reporting.Repository/src/UI.Automation.Reporting.Repository.csproj" />
+    <Project Path="src/Libraries/Testing/UI.Automation.Reporting.Repository/test/UI.Automation.Reporting.Repository.UnitTests.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Reporting.Testiny/src/UI.Automation.Reporting.Testiny.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Reporting.Testiny/test/UI.Automation.Reporting.Testiny.UnitTests.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Review.Anthropic/src/UI.Automation.Review.Anthropic.csproj" />
@@ -81,6 +84,8 @@
     <Project Path="src/Libraries/Testing/UI.Automation.Runtime/test/UI.Automation.Runtime.UnitTests.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Runtime.TUnit/src/UI.Automation.Runtime.TUnit.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Runtime.TUnit/test/UI.Automation.Runtime.TUnit.UnitTests.csproj" />
+    <Project Path="src/Libraries/Testing/UI.Automation.Storage.AzureBlob/src/UI.Automation.Storage.AzureBlob.csproj" />
+    <Project Path="src/Libraries/Testing/UI.Automation.Storage.AzureBlob/test/UI.Automation.Storage.AzureBlob.UnitTests.csproj" />
   </Folder>
   <Folder Name="/Libraries/Utils/">
     <Project Path="src/Libraries/Utils/Async/src/Async.csproj" />
