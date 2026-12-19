@@ -1,31 +1,35 @@
 # UI Automation
 
-A small framework for browser tests of a deployed web application on **Playwright** (`Microsoft.Playwright`), with the **TUnit** test engine, test case management reporting (**Testiny** first) and browsers on your machine or on **BrowserStack**. It is four packages under `src/Libraries/Testing/UI.Automation.*`; the first consumer is the Platform's admin UI suite, [`src/Platform/UI.Admin.AutomationTests`](../../../Platform/UI.Admin.AutomationTests/automation-tests.md), and tests without a browser (a command line against the same target, the CLI's suite of the spec [2026-11-08 CLI Automation Testing Project](../../../Platform/Cli.AutomationTests/specs/2026-11-08%20CLI%20Automation%20Testing%20Project.md)) run on it too (see [Tests without a browser](#tests-without-a-browser-automationtest)).
+A small framework for browser tests of a deployed web application on **Playwright** (`Microsoft.Playwright`), with the **TUnit** test engine, test management (**Testiny**, or the cases as files of the repository), recording stores (a folder or **Azure Blob**) and browsers on your machine or on **BrowserStack**. It is seven packages under `src/Libraries/Testing/UI.Automation.*`; the first consumer is the Platform's admin UI suite, [`src/Platform/UI.Admin.AutomationTests`](../../../Platform/UI.Admin.AutomationTests/automation-tests.md), and tests without a browser (a command line against the same target, the CLI's suite of the spec [2026-11-08 CLI Automation Testing Project](../../../Platform/Cli.AutomationTests/specs/2026-11-08%20CLI%20Automation%20Testing%20Project.md)) run on it too (see [Tests without a browser](#tests-without-a-browser-automationtest)).
 
 These libraries are the core of **tHolistic**, the testing platform of the 2S Platform: [tholistic.md](tholistic.md) describes the platform, and [tholistic-plan.md](tholistic-plan.md) its roadmap and decisions. This page stays the reference of the libraries.
 
-What the framework owns: layered settings (`testsettings*.json`, user secrets, `UITESTS_*` variables, `--test-parameter`), browsers and their contexts, a pool of pre-provisioned users with cached sign-ins, seeded test data, artifacts (screenshots, traces, videos, console logs), a check of the target before the first test, retries, and a reporting pipeline with a replayable results file. What a consuming project owns: how its users sign in, the extra settings of its target, its page objects, data generators and tests.
+What the framework owns: layered settings (`testsettings*.json`, user secrets, `UITESTS_*` variables, `--test-parameter`), browsers and their contexts, a pool of pre-provisioned users with cached sign-ins, seeded test data, artifacts (screenshots, traces, videos, console logs), a check of the target before the first test, retries, a reporting pipeline with a replayable results file, the test management providers (runs, the steps of cases, recordings published and read back) and the recording stores. What a consuming project owns: how its users sign in, the extra settings of its target, its page objects, data generators and tests.
 
-Spec and reviews: [2026-10-31 UI Automation Testing Project](../../../Platform/UI.Admin.AutomationTests/specs/2026-10-31%20UI%20Automation%20Testing%20Project.md) (sections 1–4 and 6 are the libraries); the reviews of Phases 1 and 2 are next to it, in [its `reviews/`](../../../Platform/UI.Admin.AutomationTests/specs/reviews/), the reviews of the libraries' Phases 3 to 5 (Testiny, BrowserStack, the target check and the security fixes) in [`specs/reviews/`](specs/reviews/) here, and the Platform's Phase 5 (the CI workflow) again next to the spec. Tests without a browser and the shared Platform library come from Phase 2 of the [CLI Automation Testing Project](../../../Platform/Cli.AutomationTests/specs/2026-11-08%20CLI%20Automation%20Testing%20Project.md), reviewed in [`specs/reviews/`](specs/reviews/2026-11-08%20Phase%202%20of%20CLI%20Automation%20Testing%20Project.md) here.
+Spec and reviews: [2026-10-31 UI Automation Testing Project](../../../Platform/UI.Admin.AutomationTests/specs/2026-10-31%20UI%20Automation%20Testing%20Project.md) (sections 1–4 and 6 are the libraries); the reviews of Phases 1 and 2 are next to it, in [its `reviews/`](../../../Platform/UI.Admin.AutomationTests/specs/reviews/), the reviews of the libraries' Phases 3 to 5 (Testiny, BrowserStack, the target check and the security fixes) in [`specs/reviews/`](specs/reviews/) here, and the Platform's Phase 5 (the CI workflow) again next to the spec. Tests without a browser and the shared Platform library come from Phase 2 of the [CLI Automation Testing Project](../../../Platform/Cli.AutomationTests/specs/2026-11-08%20CLI%20Automation%20Testing%20Project.md), reviewed in [`specs/reviews/`](specs/reviews/2026-11-08%20Phase%202%20of%20CLI%20Automation%20Testing%20Project.md) here. The test management providers, repository mode and the recording stores come from tHolistic's Phase 2, the spec [2026-12-19 Test Management Providers](specs/2026-12-19%20Test%20Management%20Providers.md).
 
 ## Packages
 
 | Package | Namespace | Depends on | Contains |
 |---|---|---|---|
-| `42.Testing.UI.Automation.Abstractions` | `_42.Testing.UI.Automation` | `Microsoft.Extensions.Configuration.Abstractions` | `[TestCase]`, the category names, the run, test, result and artifact records, the reporter contract (`ITestRunReporter`, `ITestRunReporterProvider`, `TransientReporterException`), the recording contracts (`ITestCaseStepSource`, `ITestRecordingPublisher`, `IRecordingReviewer` and their providers) |
-| `42.Testing.UI.Automation.Runtime` | `_42.Testing.UI.Automation.Runtime` | Abstractions, `Microsoft.Playwright` 1.63.0, `Microsoft.Extensions.Configuration` (Json, Binder, UserSecrets), `Microsoft.Extensions.Logging.Abstractions`, `Bogus`, `TestableIO.System.IO.Abstractions` | engine-neutral: settings loader and validation, `IUiAutomationSetup`, `AutomationSession`, `TestScope`, the target check, browser providers (Local, BrowserStack), user pool, `ISignInFlow` and the storage-state cache, `SeededData`, artifacts, the reporting dispatcher and `results.jsonl`, the reader of the tests' JSON models (`ScenarioModels`, namespace `…Runtime.Scenarios`) |
+| `42.Testing.UI.Automation.Abstractions` | `_42.Testing.UI.Automation` | `Microsoft.Extensions.Configuration.Abstractions` | `[TestCase]`, the category names, the run, test, result and artifact records; the test management contracts: `ITestManagementProvider` (`System`, `NormalizeCaseId`) and its capabilities, the reporter (`ITestRunReporter`, `ITestRunReporterProvider`, `TransientReporterException`), the steps of cases (`ITestCaseStepSource`), publishing (`ITestRecordingPublisher`) and reading recordings (`ITestRecordingSource`) with their providers; the recording sets (`RecordingSet`, `RecordingSetFiles`, `RecordingSetName`); the recording store (`IRecordingStore`, `IRecordingStoreProvider`, `RecordingStoreSets`, `RecordingStoreConflictException`); the reviewer (`IRecordingReviewer` and its provider) |
+| `42.Testing.UI.Automation.Runtime` | `_42.Testing.UI.Automation.Runtime` | Abstractions, `Microsoft.Playwright` 1.63.0, `Microsoft.Extensions.Configuration` (Json, Binder, UserSecrets), `Microsoft.Extensions.Logging.Abstractions`, `Bogus`, `TestableIO.System.IO.Abstractions` | engine-neutral: settings loader and validation, `IUiAutomationSetup`, `AutomationSession`, `TestScope`, the target check, browser providers (Local, BrowserStack), user pool, `ISignInFlow` and the storage-state cache, `SeededData`, artifacts, the reporting dispatcher and `results.jsonl`, the case system (`CaseSystem`, `Reporting:CaseSystem`), the recording store of `Recording:Store` (the built-in `Folder` store), the reader of the tests' JSON models (`ScenarioModels`, namespace `…Runtime.Scenarios`) |
 | `42.Testing.UI.Automation.Runtime.TUnit` | `_42.Testing.UI.Automation.Runtime.TUnit` | Runtime, `TUnit.Core` 1.78.0 | the TUnit adapter: `AutomationTest` and `UiTest`, the session hooks (`UiAutomationSession`), `JsonModels` and the identity of a test (`TestIdentityFactory`), `[UiAutomationSetup<T>]`, `[Elementary]`, `[Area]`, `[Serial]`, `[RequiresProvider]`, `[RequiresEngine]`, `[ConfiguredRetry]`, `[ReportResults]`, `[Unreported]`, `[BrowserStackSessionLimit]` |
-| `42.Testing.UI.Automation.Reporting.Testiny` | `_42.Testing.UI.Automation.Reporting.Testiny` | Abstractions, `Microsoft.Extensions.Configuration.Binder`, `Microsoft.Extensions.Http`, `Microsoft.Extensions.Logging.Abstractions`, `TestableIO.System.IO.Abstractions` | `TestinyReporterProvider`, `TestinyTestRunReporter`, `TestinyOptions`, `TestinyClient` (API v1) |
+| `42.Testing.UI.Automation.Reporting.Testiny` | `_42.Testing.UI.Automation.Reporting.Testiny` | Abstractions, `Microsoft.Extensions.Configuration.Binder`, `Microsoft.Extensions.Http`, `Microsoft.Extensions.Logging.Abstractions`, `TestableIO.System.IO.Abstractions` | `TestinyReporterProvider` (every capability), `TestinyTestRunReporter`, `TestinyStepSource`, `TestinyRecordingPublisher`, `TestinyRecordingSource`, `TestinyOptions`, `TestinyClient` (API v1) |
+| `42.Testing.UI.Automation.Reporting.Repository` | `_42.Testing.UI.Automation.Reporting.Repository` | Abstractions, `Microsoft.Extensions.Configuration.Binder`, `Microsoft.Extensions.Logging.Abstractions`, `TestableIO.System.IO.Abstractions`, `YamlDotNet` | Repository mode, the system `Repository`: `RepositoryProvider` (every capability), the case files (`RepositoryCaseParser`, `RepositoryCase`), `RepositoryOptions`, the check of a suite's case files (`RepositoryCases.Validate`, `RepositoryTest`) (see [Repository mode](#repository-mode)) |
+| `42.Testing.UI.Automation.Storage.AzureBlob` | `_42.Testing.UI.Automation.Storage.AzureBlob` | Abstractions, `Azure.Storage.Blobs`, `Azure.Identity`, `Microsoft.Extensions.Configuration.Binder` | `AzureBlobRecordingStoreProvider`, the recording store of the kind `AzureBlob` (see [The recording store](#the-recording-store)) |
 | `42.Testing.UI.Automation.Review.Anthropic` | `_42.Testing.UI.Automation.Review.Anthropic` | Abstractions, `Anthropic` (the official Claude SDK), `Microsoft.Extensions.Configuration.Binder` | `AnthropicRecordingReviewerProvider`, `AnthropicRecordingReviewer`, `AnthropicReviewOptions`: the QA review of recordings with Claude (see "QA review") |
 
 ```
 Abstractions  ←  Runtime  ←  Runtime.TUnit
 Abstractions  ←  Reporting.Testiny
+Abstractions  ←  Reporting.Repository
+Abstractions  ←  Storage.AzureBlob
 Abstractions  ←  Review.Anthropic
-Runtime.TUnit + a reporter (+ TUnit, Bogus)  ←  the test project (sign-in flow, target settings, pages, data, tests)
+Runtime.TUnit + a test management provider (+ a store, TUnit, Bogus)  ←  the test project (sign-in flow, target settings, pages, data, tests)
 ```
 
-All five are `net10.0`, packable, StyleCop-clean, and versioned with the repository (no own `version.json`). The libraries reference `TUnit.Core` only; the `TUnit` package (engine and entry point) belongs to the test project. Each has a short `package-readme.md` in `docs/Libraries/Testing/<project>/` that its NuGet package carries.
+All seven are `net10.0`, packable, StyleCop-clean, and versioned with the repository (no own `version.json`). The libraries reference `TUnit.Core` only; the `TUnit` package (engine and entry point) belongs to the test project. Each has a short `package-readme.md` in `docs/Libraries/Testing/<project>/` that its NuGet package carries.
 
 ## How a run works
 
@@ -59,7 +63,7 @@ JSON files may have comments and trailing commas; a file that is not a JSON obje
 
 **Validation** (with a target): every error is collected and thrown together, naming the key and, for a secret, where to set it. After it the runtime lowers `Execution:MaxParallelTests` to the pool size (a warning) and warns when `MaxParallelTests × 2` exceeds the pool (a test that leases a second user may wait).
 
-**Secrets**: a key is a secret when a segment contains `Password`, `AccessKey`, `ApiKey`, `Secret` or `Token` (case-insensitive); the logged settings, run descriptions and reports show it as `***` (an empty one stays empty, so a missing password is visible). Secrets never go into a committed file: user secrets locally, `UITESTS_*` variables in CI. The values of the secrets are redacted too (with the password in the user info of `Target:BaseUrl`, as written and URL-decoded; also in the logged settings), as is, trimmed, URL-encoded and JSON-escaped (`SettingsRedaction.CreateRedactor`); a secret of fewer than 4 characters is not, as it would mask ordinary text, and the settings warn about it: Playwright's call log of a fill or a type keeps the typed value, so the failure message, stack trace and output of every report (`AutomationSession.CreateReport`, so `results.jsonl`, every reporter and BrowserStack's session reason), the message of a failed target check and every line of the TUnit adapter's `ui-automation:` log show them as `***`; the reports also show the pool users' e-mails as `***`. A secret the settings do not know, produced during a test (a machine's new API key, a printed token), is masked in that test's artifacts and report once the test registers it with `Scope.AddSecret`. TUnit's own TRX and HTML reports show the exception of a test body as thrown.
+**Secrets**: a key is a secret when a segment contains `Password`, `AccessKey`, `ApiKey`, `Secret`, `Token` or `ConnectionString` (case-insensitive); the logged settings, run descriptions and reports show it as `***` (an empty one stays empty, so a missing password is visible). The query of a `ContainerUrl` (`Recording:Store:AzureBlob:ContainerUrl`), which may hold a SAS, is a secret too: it shows as `?***`, while the address stays. Secrets never go into a committed file: user secrets locally, `UITESTS_*` variables in CI. The values of the secrets are redacted too (with the password in the user info of `Target:BaseUrl`, as written and URL-decoded; also in the logged settings), as is, trimmed, URL-encoded and JSON-escaped (`SettingsRedaction.CreateRedactor`); a secret of fewer than 4 characters is not, as it would mask ordinary text, and the settings warn about it: Playwright's call log of a fill or a type keeps the typed value, so the failure message, stack trace and output of every report (`AutomationSession.CreateReport`, so `results.jsonl`, every reporter and BrowserStack's session reason), the message of a failed target check and every line of the TUnit adapter's `ui-automation:` log show them as `***`; the reports also show the pool users' e-mails as `***`. A secret the settings do not know, produced during a test (a machine's new API key, a printed token), is masked in that test's artifacts and report once the test registers it with `Scope.AddSecret`. TUnit's own TRX and HTML reports show the exception of a test body as thrown.
 
 A consuming project reads its own keys with `settings.Bind<T>("Section")` (cached per type and section), e.g. a `Target` extension that derives from `TargetSettings`.
 
@@ -102,7 +106,7 @@ HTTPS errors are ignored for a `localhost` target only.
 
 ### `Recording`
 
-A narrated video of each test with a page; see "Recording mode". Checked only while `Enabled` is `true`.
+A narrated video of each test with a page; see "Recording mode". Checked only while `Enabled` is `true`, except `Store`: the recording store is checked and made whenever a `Recording:Store` section exists, also outside recording mode and in a replay, because repository mode reads and writes it (see [The recording store](#the-recording-store)).
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -129,6 +133,10 @@ A narrated video of each test with a page; see "Recording mode". Checked only wh
 | `Review:Enabled` | `false` | The QA review of each recording of a test that passed (`review.json`, see "QA review") |
 | `Review:Reviewer` | `null` | The reviewer whose section to use when several are configured; the first configured provider when unset |
 | `Review:<Name>` | | A reviewer's section, e.g. `Review:Anthropic` (see "QA review") |
+| `Store:Kind` | `null` | The recording store: `Folder` (built in) or a kind of the setup's `RecordingStoreProviders`, e.g. `AzureBlob`. Required when `Recording:Store` is set; an unknown kind fails the load, with a hint when it is `AzureBlob` and its package is not registered |
+| `Store:Prefix` | `null` | `/`-separated names under which the store keeps every file, e.g. `recordings/cli`; none empty, `.` or `..` |
+| `Store:Folder:Path` | `null` | The folder of the `Folder` store, relative to the test assembly's directory (or absolute); required with that kind |
+| `Store:AzureBlob:ContainerUrl` / `ConnectionString` / `Container` | `null` | The `AzureBlob` store (package `42.Testing.UI.Automation.Storage.AzureBlob`): the container's URL, signed in with `DefaultAzureCredential` or a SAS in its query; or a connection string (a secret, user secrets or `UITESTS_Recording__Store__AzureBlob__ConnectionString` only) with the container's name. The URL, or the connection string with the container, is required |
 
 ### `Users`
 
@@ -171,6 +179,7 @@ Used when `Browser:Provider` is `BrowserStack`; see "Browser providers".
 |---|---|---|
 | `Enabled` | `false` | The master switch: `false` creates no reporter and leaves `[TestCase]` inert; `results.jsonl` is written anyway |
 | `Systems` | `[]` | The systems to report to; empty means every registered provider whose `Reporting:<System>` section exists. Selecting nothing, or naming an unregistered system, fails the start |
+| `CaseSystem` | `null` | The system whose cases the tools around a suite read: the steps of its cases, its recordings and its case ids (see [The case system](#the-case-system)). Unset, it is the one registered provider that reads cases and whose `Reporting:<System>` section exists |
 | `RunName` | `UI automation {Date:yyyy-MM-dd} {Time:HH:mm} {Profile}` | A pattern with `{RunId}`, `{Date}` / `{Date:<format>}`, `{Time}` / `{Time:<format>}`, `{Profile}`, `{Provider}`, `{Engine}`, `{Device}`, `{Branch}`, `{Sha7}`, `{BuildNumber}`, `{Machine}`; `{{` and `}}` are braces; an unknown value is empty and its spaces collapse |
 | `RunDescription` | `null` | Markdown with the same placeholders; unset: a table of the run (target, profile, provider, engine, channel, browser version, OS, device, seed, branch, commit, build, machine, versions, run id) |
 | `UnmappedTests` | `Ignore` | Tests without a `[TestCase]` of a reporter: `Ignore`, `Warn` (a run warning; the Testiny reporter also checks the ids), `Fail` (a warning and a failed session) |
@@ -178,7 +187,7 @@ Used when `Browser:Provider` is `BrowserStack`; see "Browser providers".
 | `MaxAttempts` | `5` | Attempts of a call that failed transiently; the back-off doubles from 1 s up to 60 s, at least the `Retry-After` the system sent |
 | `CompleteTimeoutSeconds` | `120` | Bounds a reporter's start, the drain at the end and its completion, each on its own |
 | `ReplayFile` | `null` | A `results.jsonl` of an earlier run: it goes through the reporters instead of running tests (needs `Enabled`) |
-| `<System>` | | The section a reporter's provider binds, e.g. `Reporting:Testiny` |
+| `<System>` | | The section a test management provider binds, e.g. `Reporting:Testiny` or `Reporting:Repository` (see [Repository mode](#repository-mode)). Its existence turns the provider's capabilities on: the steps of its cases and publishing in recording mode, the case system when `CaseSystem` is unset |
 
 ### `Reporting:Testiny`
 
@@ -210,9 +219,10 @@ One class in the test assembly, named by `[assembly: UiAutomationSetup<T>]` (or 
 |---|---|---|
 | `ReadmeHint` | (required) | Where the project documents its settings; ends the skip reason |
 | `SignInFlows` | `[]` | The flows `Target:SignIn` may name; the first is the default |
-| `ReporterProviders` | `[]` | The reporters `Reporting:Systems` may select (no reflection scanning) |
+| `TestManagementProviders` | `[]` | The test management systems of the cases (no reflection scanning); each offers what its system can: a reporter `Reporting:Systems` may select (`ITestRunReporterProvider`), the steps of cases, publishing and reading recordings |
+| `RecordingStoreProviders` | `[]` | The recording stores `Recording:Store:Kind` may name besides the built-in `Folder` |
 | `RecordingReviewerProviders` | `[]` | The reviewers of recordings `Recording:Review` may use (see "QA review") |
-| `Services` | `null` | Handed to the reporter providers (e.g. an `IHttpClientFactory`); the runtime adds the run's `IConfiguration` and, unless given, an `ILoggerFactory` |
+| `Services` | `null` | Handed to the providers (e.g. an `IHttpClientFactory`); the runtime adds the run's `IConfiguration`, the `IRecordingStore` of `Recording:Store` when it is set and, unless given, an `ILoggerFactory` |
 | `Validate(settings, errors)` | nothing | Checks the project's own settings once they load with a target; each message fails the load |
 | `CheckTargetAsync(context, ct)` | none | The target check (below) |
 | `TargetCheckUsesBrowser` | `true` | `false`: the check gets its user but no page, and opens a browser when it needs one (below) |
@@ -331,15 +341,23 @@ The target check is not recorded.
 - **Targets.** `SelectorText` writes them as people read them, e.g. `dialog "Bulk create annotations" › button "Create 1 annotation"` or `row with text "rst.x" (first)`. A `Locator.Describe("…")` in a page object replaces everything before it, so describe a locator whose generated text reads badly.
 - **Values and errors** pass through the scope's `Redact`. What is typed into a field whose selector names a password is `***`.
 
-**Publishing.** With `Recording:Publish`, the scope hands the files of each recording of a test that passed to every reporter provider that is also an `ITestRecordingPublisherProvider` and whose `Reporting:<System>` section is configured. The files are `recording.webm`, the two `.vtt`, the `.srt`, `timeline.json`, `review.json` (with `Review:Enabled`) and, for a terminal recording, `recording.cast` and `recording.log`. The session does not start without such a provider. The upload runs after the scope released its browser and user, so it does not hold them for the next test. The cases each publisher published go to `recordings.jsonl` of the run, one line per case: test, system, case, title, files, `alreadyPublished` and `error`. A case whose upload failed has its `error` (with the files uploaded before it) and leaves the other cases published.
+**Publishing.** With `Recording:Publish`, the scope hands the files of each recording of a test that passed to every test management provider that publishes recordings (`ITestRecordingPublisherProvider`) and whose `Reporting:<System>` section is configured: Testiny attaches them to its cases, repository mode puts them into the recording store (see [Test management](#test-management)). The files are `recording.webm`, the two `.vtt`, the `.srt`, `timeline.json`, `review.json` (with `Review:Enabled`) and, for a terminal recording, `recording.cast` and `recording.log`. The session does not start without such a provider. The upload runs after the scope released its browser and user, so it does not hold them for the next test. The cases each publisher published go to `recordings.jsonl` of the run, one line per case: test, system, case, title, files, `alreadyPublished` and `error`. A case whose upload failed has its `error` (with the files uploaded before it) and leaves the other cases published.
+
+**A published set.** Every publisher names a set the same way (`RecordingSetName`, `RecordingSetFiles`), so the recording player and the tools read a set from any system:
+
+- **Names.** The files are named `case-<id>-<yyyyMMdd>-<commit7>` with `.vtt`, `.chapters.vtt`, `.srt`, `.timeline.json`, `.cast`, `.log`, `.review.json` and, last, `.webm`. The video, the captions and the SRT share their base name, so a desktop player loads the captions next to the downloaded video. The id may contain `-` (`case-SCH-TYP-06-20261219-3a6b6db`): a name is read from its end.
+- **The video last.** A set whose video is there is complete; a set of the same case, day and commit whose video is there already is not published again.
+- **The commit.** A commit whose first 7 characters cannot name a set (letters, digits or `_`) is an error of the publication.
 
 `TestinyRecordingPublisher` attaches the set to each Testiny case of the test:
 
-- **Names.** The files are named `case-<id>-<yyyyMMdd>-<commit7>` with `.vtt`, `.chapters.vtt`, `.srt`, `.timeline.json`, `.cast`, `.log`, `.review.json` and, last, `.webm`. The video, the captions and the SRT share their base name, so a desktop player loads the captions next to the downloaded video.
+- **Ids.** Only the links that Testiny reads (`1234` or `TC-1234`); a reference such as `SCH-TYP-06` is left to another system.
 - **Titles.** Each is titled `Recording <date> <commit7> · <kind>`.
 - **Every set stays.** Testiny's API key cannot delete an attachment, so a case keeps every set it got, and the newest one is the reference.
 - **No duplicates.** A set of the same day and commit whose video is there already is not uploaded again.
 - **Size.** A file larger than `Reporting:Testiny:MaxAttachmentBytes` is left out.
+
+`RepositoryRecordingPublisher` writes the set into the recording store, under the case's own id: `<case id>/case-<id>-<yyyyMMdd>-<commit7>.<suffix>` (see [Repository mode](#repository-mode)).
 
 **QA review.** With `Recording:Review:Enabled` (both projects' `recording` profiles), each recording of a test that passed gets `review.json`, written after the timeline and published with it (`.review.json`). It answers QA's question for every step of each case the test links: do the recording's verifications back what the step promises?
 
@@ -365,7 +383,7 @@ The target check is not recorded.
 - **Cost and time.** A case takes about 3,000–6,000 tokens in (the instructions are cached after the first call) and 1,000–3,000 out with thinking: about $0.02–0.05 per test with Claude Sonnet 5.5, and about 5–30 s, while the other tests run. `review.json` keeps each test's tokens (`reviewer.inputTokens`, `outputTokens`), every attempt of a fallback included.
 - **Tests** run it against a fake `HttpMessageHandler` (the request the SDK sends, the parsing of the answer), never against the live API.
 
-**Expected results.** In recording mode the session reads the steps of the linked cases through every reporter provider that is also an `ITestCaseStepSourceProvider` and whose `Reporting:<System>` section is configured, whether or not the run is reported. `TestinyReporterProvider` reads a case's steps table from `Reporting:Testiny:ProjectId` with `Reporting:Testiny:ApiKey`. A source also gives the case's title and link (`ITestCaseStepSource.GetCaseAsync`; Testiny's by `CaseUrlTemplate`), which go into the timeline's cases. A case that cannot be read only loses its expected results, title and link (a warning).
+**Expected results.** In recording mode the session reads the steps of the linked cases through every test management provider that reads cases (`ITestCaseStepSourceProvider`) and whose `Reporting:<System>` section is configured, whether or not the run is reported. A link takes them from the first source, in the order of the setup's `TestManagementProviders`, whose system the link applies to and that has the case: with Testiny listed before the repository, a case both know takes Testiny's steps. `TestinyReporterProvider` reads a case's steps table from `Reporting:Testiny:ProjectId` with `Reporting:Testiny:ApiKey`; `RepositoryProvider` reads the case files (see [Repository mode](#repository-mode)). A source also gives the case's title and link (`ITestCaseStepSource.GetCaseAsync`; by each system's `CaseUrlTemplate`), which go into the timeline's cases. A source that finds the case by another id (an alias of repository mode) names it by its own id, and the timeline's case then has that source's system; the review of the recording names it so too. A case that cannot be read only loses its expected results, title and link (a warning).
 
 **Size.** A narrated test of seven steps on the mock UI makes about 40 s and 4 MB with the cards, and about 11 s and 1.2 MB without them (`ChapterCards` `false`).
 
@@ -385,16 +403,27 @@ The target check is not recorded.
 
 **Watching.** A browser shows the captions only in a page that pairs `<video>` with `<track>`, and browsers show no menu for the chapters track. There are two ways to watch a recording with its narration:
 
-- **The recording player**, [`/tools/recording-player/`](https://42for.net/tools/recording-player/) on the docs site (`docs/42for.net/public/tools/recording-player/`, a static page without a build). Drop the files of one set on it, or choose them together: a published set (`case-<id>-…`), the files of a test's artifacts folder, or the folder of a whole run (it offers each test it finds).
+- **The recording player**, [`/tools/recording-player/`](https://42for.net/tools/recording-player/) on the docs site (`docs/42for.net/public/tools/recording-player/`, a static page without a build). Drop the files of one set on it, or choose them together: a published set (`case-<id>-…`, from Testiny or a recording store, whose id may contain `-`: `case-SCH-TYP-06-20261219-3a6b6db`), the files of a test's artifacts folder, or the folder of a whole run (it offers each test it finds).
   - It plays the video with its captions (the `.vtt`, or the `.srt` converted).
   - Next to the video it lists the steps from `timeline.json`: each step with its time, the case's expected result, and its verifications passed or failed (its actions on demand). A step without a verification says so.
   - Clicking a step, a verification or a part of the step strip below the video seeks to it. The current step follows the video, and `N` and `P` move between steps.
   - A terminal recording's `.log` shows in a **Log** tab next to the steps.
-  - Its heading is the case's title (the test's name without one). It shows the test's cases and details, with links to the case in Testiny (the case's `url` in the timeline; recordings made before it have none), the test's source at the commit (a search without `source`), the commit and the pull request.
+  - Its heading is the case's title (the test's name without one). It shows the test's cases and details, with links to the case in Testiny (the case's `url` in the timeline; recordings made before it have none) or to the case file of repository mode (system `Repository`, named by its id), the test's source at the commit (a search without `source`), the commit and the pull request.
   - Without a timeline it lists the steps from `.chapters.vtt`.
   - **The files stay in the browser.** The page plays them through `blob:` URLs, and its Content Security Policy lets it connect nowhere. It needs a browser that plays WebM with VP8: Chrome, Edge, Firefox, or Safari 15 and later.
   - **Review**, a tab next to the steps when the set has its `.review.json` (or a run's `review.json`): who reviewed (or why only the checks ran), each case's verdict, counts and summary, then each step with its verdict, its expected result, the evidence (`✔`), the gaps (`⚠`) and the checks. A step's head seeks the video to it. The model's words are shown as text only.
-  - **Open from Testiny**, on this computer only: `npm run player` in `docs/42for.net` (or `node tools/recording-player-server.mjs [--port 4180]`) serves the page on `http://localhost:4180/tools/recording-player/` with a panel that finds a case of a project (by its id, `TC-12`, or words of its title), lists its recordings newest first and opens one. Testiny's API answers browsers only on its own origin, so the helper reads it for the page: it finds the case's attachments by name (`blob/find`, `case-<id>-%`) and downloads the set's files (`blob/raw`). The key comes from `TESTINY_API_KEY`, or else from `Reporting:Testiny:ApiKey` in the user secrets of `src/Platform/UI.Admin.AutomationTests/src` (`--secrets-project` names another project); it stays in the helper. The helper listens on `127.0.0.1` only, answers only `GET` and a `Host` of `localhost` or `127.0.0.1` on its port, and serves the page with `connect-src 'self'`. Node 22 or later, no install.
+  - **Open from a source**, on this computer only: the helper `tools/recording-player-server.mjs` in `docs/42for.net` serves the page on `http://localhost:4180/tools/recording-player/` with a panel that finds a case, lists its recordings newest first and opens one. The panel and its button name the source: "Open from Testiny", "Open from the folder …" or "Open from Azure Blob …". A run of the helper reads one source:
+
+    ```bash
+    cd docs/42for.net
+    npm run player                                     # Testiny (node tools/recording-player-server.mjs [--port 4180] [--secrets-project <folder of a .csproj>])
+    npm run player -- --store folder:<path> [--prefix <prefix>]                # a folder store
+    npm run player -- --store blob:<container URL> [--prefix <prefix>]         # an Azure Blob container
+    ```
+
+    - **Testiny** (without `--store`): the panel finds a case of a project (by its id, `TC-12`, or words of its title). Testiny's API answers browsers only on its own origin, so the helper reads it for the page: it finds the case's attachments by name (`blob/find`, `case-<id>-%`) and downloads the set's files (`blob/raw`). The key comes from `TESTINY_API_KEY`, or else from `Reporting:Testiny:ApiKey` in the user secrets of `src/Platform/UI.Admin.AutomationTests/src` (`--secrets-project` names another project).
+    - **A recording store** (`--store`, the store of `Recording:Store`): the panel finds a case by a part of its id, such as `SCH-TYP` (the case folders under the prefix), and lists only its complete sets, whose video is there. The store's layout is `<prefix>/<case id>/case-<id>-<yyyyMMdd>-<commit7>.<suffix>`; `--prefix` is the store's `Recording:Store:Prefix`. A folder's path is relative to the directory the command runs in (`npm run player` keeps it). A container is `https://<account>.blob.core.windows.net/<container>` (or Azurite's `http://127.0.0.1:10000/<account>/<container>`), read with the SAS of `RECORDINGS_SAS`, or else with a token of `az account get-access-token --resource https://storage.azure.com/` (the Storage Blob Data Reader role on the container). The URL takes no query, so a SAS is never on a command line.
+    - The Testiny key, the SAS and the token stay in the helper: the page never sees them. The helper listens on `127.0.0.1` only, answers only `GET` and a `Host` of `localhost` or `127.0.0.1` on its port, serves a set's files as inert downloads, and serves the page with `connect-src 'self'`. Node 22 or later, no install.
 - **A desktop player** (VLC, mpv) loads `recording.srt` or `recording.vtt` next to `recording.webm` by its name.
 
 ## Tests without a browser: `AutomationTest`
@@ -580,7 +609,7 @@ SchemaRestoreTests.json: Schema_Restore[1] (annotation): $.kind: The JSON value 
 | `[Serial]` (`Order = n`) | test, class | Runs alone, after every parallel test, in `Order`; adds the category `Serial` |
 | `[RequiresProvider(BrowserProviderKind.BrowserStack)]` | test, class | Skipped unless the run uses that provider |
 | `[RequiresEngine(BrowserEngine.Chromium, …)]` | test, class | Skipped unless the browsers run one of the engines |
-| `[TestCase(1234)]` (`System = "Testiny"`) | test, class | Links the test to a case of the test case management system; several per test, several tests per case. A variant's `$case` replaces them for that variant ([Variants from JSON models](#variants-from-json-models)) |
+| `[TestCase(1234)]` (`System = "Testiny"`) | test, class | Links the test to a case of a test management system: an id a system reads, such as Testiny's `1234` or a case file's `"SCH-TYP-06"` (see [Test management](#test-management)); `System` restricts the link to one system; several per test, several tests per case. A variant's `$case` replaces them for that variant ([Variants from JSON models](#variants-from-json-models)) |
 
 Select with TUnit's `--treenode-filter` (not `--filter`), one `[...]` per path segment:
 
@@ -602,9 +631,98 @@ Exit codes (Microsoft.Testing.Platform): `0` passed (also when every test was sk
 
 `[assembly: ConfiguredRetry]` runs a failed test again up to `Execution:Retries` times, never for a skip, a `DataConflictException` (the runtime's signal that a test met data it did not expect, so idempotency bugs surface) or a run whose session is not available (`UiAutomationUnavailableException`: the settings did not load, the start or the target check failed). Each attempt is a new instance with its own scope, user lease, data seed and artifact folder (`attempt-2/`, …); only the last attempt is reported, and the reports count it (`Attempt` in the report).
 
-## Reporting
+## Test management
 
-### The contract
+A test management system holds the cases that the tests link with `[TestCase]` (or a variant's `$case`). The setup registers one provider per system in `IUiAutomationSetup.TestManagementProviders`. Each is an `ITestManagementProvider` (`System`, `NormalizeCaseId`) and offers what its system can, each capability through a contract of its own; the runtime takes each capability from every provider that has it. Reporting is turned on by `Reporting:Enabled`; the other capabilities are on while the provider's section `Reporting:<System>` exists.
+
+| Capability | Contract | Used by | Testiny | Repository |
+|---|---|---|---|---|
+| Report a run | `ITestRunReporterProvider` | `Reporting:Enabled` and `Reporting:Systems` | A classic test run (see [Testiny](#testiny)) | With `Reporting:Repository:Runs`, the run's `results.jsonl` and `summary.md` in the store; without it nothing |
+| The steps, title and link of a case | `ITestCaseStepSourceProvider` | Recording mode (the expected results); the tools of the case system | The case's steps table | The case file |
+| Publish a recording | `ITestRecordingPublisherProvider` | `Recording:Publish` | Attachments of the case | The recording store, under `<case id>/` |
+| Read the recordings of a case | `ITestRecordingSourceProvider` | The tools of the case system, e.g. a check that recordings are fresh | `blob/find` of `case-<id>-%`, then `blob/raw` | The sets of the case's folder in the store |
+| Canonical case ids | `ITestManagementProvider.NormalizeCaseId`; the case system's `CanonicalCaseId` | The case system; the check of case files | The digits of `1234` or `TC-1234`; none for another id, such as `SCH-TYP-06` | An id that can name a set (`SCH-TYP-06`, `491`); none otherwise. In the case system, an alias is the id of its case (`491` is `SCH-TYP-06`) |
+
+The default `NormalizeCaseId` trims the id and gives none for an empty one. A reporter and a publisher see only the links that apply to their system (a link without `System` applies to every system), and each leaves out an id that its system does not read (Testiny's reporter with a run warning). A recording source lists the sets of a case newest first, a set without its video too, as not `Complete`.
+
+### The case system
+
+The tools around a suite read one system: the snapshot of the cases' steps, the narration checks, the check that recordings are fresh. That is the **case system**, `CaseSystem` of the runtime (namespace `…Runtime.Reporting`):
+
+- `Reporting:CaseSystem` names it: any registered provider that reads cases or recordings, whose section need not exist.
+- Unset, it is the one registered provider that reads cases (`ITestCaseStepSourceProvider`) and whose `Reporting:<System>` section exists.
+- `CaseSystem.Resolve(settings, setup)` throws `UiAutomationSettingsException`, whose message names `Reporting:CaseSystem`, for two such providers without the setting, a name that no provider has, a provider that reads neither cases nor recordings, and none at all. `CaseSystem.Find` gives null for none, e.g. for a check that passes with a notice then.
+- It gives `Provider`, `System`, `Section`, `ReadsCases`, `ReadsRecordings`, `ReadsLocalCases`, `NormalizeCaseId`, `CanonicalCaseId`, `CreateStepSource` and `CreateRecordingSource`, the sources made with the services a session gives its providers (the run's configuration and the store of `Recording:Store`).
+- **Cases at hand.** A provider whose cases are files of the repository says so (`ITestCaseStepSourceProvider.ReadsLocalCases`, repository mode), and its step source is an `ILocalTestCaseStepSource`, whose `FindCaseId` gives the id of the case that has an id or an alias. Such a case system is `ReadsLocalCases`: the tools read its files without a snapshot and without a secret.
+- **`CanonicalCaseId`** is the id by which the tools compare the cases of the tests: for a system whose cases are at hand, the id of the case that has the id or alias (`491` is `SCH-TYP-06`), else `NormalizeCaseId`. The narration checks, the case snapshot, the recording selection (`Cases` takes the case's id or an alias) and the freshness check use it.
+
+A suite with Testiny and the repository side by side sets `Reporting:CaseSystem` to the one its tools read.
+
+### Repository mode
+
+`42.Testing.UI.Automation.Reporting.Repository` keeps the cases as markdown files of the repository, next to the tests' code. Its system is `Repository` (`RepositoryProvider.Instance`), next to Testiny or alone. One file per case, in folders that mirror the tests, `cases/<folder of Tests>/<class>/<id>.md`, named after the case's id:
+
+```markdown
+---
+id: SCH-TYP-06
+title: "`schema type restore --version` stores an earlier version; configurations that break it need `-f`"
+priority: Medium
+test: SchemaRestoreTests.Schema_Restore(type)
+links:
+  testiny: 491
+role: Owner
+modes: [P]
+covers: [restore, arg0, --version, -f, --force]
+---
+
+## Preconditions
+
+A type schema of `unt` that requires `req` (v1), then one that does not (v2), then a `unt` configuration without `req`.
+
+## Steps
+
+1. `schema type restore unt --version 1`
+   Expected: Refused with exit 2 and the non-complying key; no new version.
+2. `schema type restore unt --version 1 -f`
+   Expected: "Restored v1 of the schema for 'unt' as v3."
+```
+
+(The CLI suite's file, shortened: `docs/Platform/Cli.AutomationTests/cases/Schemas/SchemaRestoreTests/SCH-TYP-06.md`.)
+
+- **The front matter** (YAML) needs `id` and `title`. `priority`, `test` (`<Class>.<Method>`, or `<Class>.<Method>(<variant>)` for a variant) and `links` are optional, and every other key is the suite's own (`RepositoryCase.Properties`), such as the CLI suite's `role`, `modes` and `covers`.
+- **The steps.** `## Steps` holds one ordered list numbered from 1; an indented `Expected:` line is a step's expected result. `## Preconditions` is the case's `TestCaseDetails.Preconditions`, which the QA reviewer of recordings reads (masked as the steps are); any other text is a note for people.
+- **Aliases.** `links` names the case's ids in other systems (`testiny: 491`). A link resolves by the case's id or by an alias, so `[TestCase(491)]` finds `SCH-TYP-06`; the publications, run summaries, timelines and reviews of recordings name the case by its own id (the timeline with the system `Repository`), and the tools of a case system `Repository` compare the cases by it (`CanonicalCaseId`).
+- **A file that does not parse** is a warning that names it and its line; its case has no steps.
+
+`Reporting:Repository` turns it on; no key is a secret:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `CasesPath` | `cases` | The folder of the case files, relative to the test assembly's directory (or absolute); read once per session |
+| `CaseUrlTemplate` | `null` | The browser link of a case, in the timeline of its recordings and the run summary, with `{CaseId}` and `{Path}` (the file's path below the cases folder), e.g. `https://github.com/akobr/mono.me/blob/main/docs/Platform/Cli.AutomationTests/cases/{Path}`; empty for none |
+| `Runs` | `false` | A run reported to `Repository` writes `runs/<yyyyMMdd-HHmmss>-<commit7>/results.jsonl` and `summary.md` into the store at its end; without it the reporter writes nothing |
+
+The publisher, the recording source and the run summaries need `Recording:Store`; without it they refuse with a message that names it.
+
+**The check of the case files.** A suite checks its files in a plain test: `RepositoryCases.Validate(path, tests, setup.TestManagementProviders)` returns the problems, empty when the files are right, with each test as a `RepositoryTest` (`RepositoryTest.Of(type, method, testsNamespace)`). Its rules:
+
+- every file parses, and its id is its file name;
+- the ids are unique, and so are the aliases of each system; no alias is the id of another case;
+- no id is one that another registered system reads as its own, and an alias of a registered system is one of that system's ids;
+- the file names its test, the test exists, the file is in the folder of the test's class, and the test links the case by its id or an alias;
+- every test that links a case meant for the repository (an id no other system reads, such as `"SCH-TYP-06"`) has its file.
+
+### The recording store
+
+`Recording:Store` keeps recordings apart from a test management system (the keys are in [`Recording`](#recording)). The runtime makes the store of the settings (`AutomationSession.RecordingStore`) and hands it to the providers through their services, as `IRecordingStore`, under `Recording:Store:Prefix`.
+
+- **Kinds.** `Folder` is built in (`Recording:Store:Folder:Path`). `AzureBlob` comes from `42.Testing.UI.Automation.Storage.AzureBlob`: register `AzureBlobRecordingStoreProvider.Instance` in `IUiAutomationSetup.RecordingStoreProviders`, and set `ContainerUrl`, or `ConnectionString` with `Container`. Another kind is an `IRecordingStoreProvider` (`Kind`, `Create(services, section)`) that reads `Recording:Store:<Kind>`.
+- **The layout.** The set of a case is `<prefix>/<case id>/case-<id>-<yyyyMMdd>-<commit7>.<suffix>`, written by `RecordingStoreSets.WriteAsync` (the video last; a set whose video is there is not written again, one without its video is completed) and listed by `RecordingStoreSets.ListAsync`.
+- **No overwrite.** `PutAsync` never replaces a file: one that exists is a `RecordingStoreConflictException`. The folder store creates each file new; the Azure Blob store puts each blob with `If-None-Match: *`. `OpenAsync` of a missing file throws `FileNotFoundException`.
+- **No deletes.** The contract has none; retention is the store's business, such as a lifecycle rule of the container.
+- **Watching.** The recording player's helper reads a store (`--store folder:<path>`, `--store blob:<container URL>`, `--prefix`; see "Watching").
+
+### The reporter contract
 
 A reporter (`ITestRunReporter`, one instance per run) is created by its `ITestRunReporterProvider` (`System`, `Create(services, section, run)`, which validates its `Reporting:<System>` section and throws with the setting at fault). The dispatcher calls it from a background consumer, never from a test: `StartAsync(run, plannedTests)` once, `ReportAsync(batch)` with batches, `CompleteAsync(summary)` once, then `DisposeAsync`; `RunUrl` once known. Every exception is caught, logged as a run warning and never reaches a test; a `TransientReporterException` (throttling, `5xx`, a timeout; `RetryAfter` optional) is retried with back-off, and so are an `HttpRequestException` with `429`/`5xx`/no status, a `TimeoutException`, an unrequested cancellation and an `IOException`. `TestIdentity.Cases` holds only the links that apply to the reporter's `System` (a link without `System` applies to every reporter).
 
@@ -627,19 +745,26 @@ The records: `TestRunDescriptor` (run id, name, description, start, properties: 
 - Every step remembers what Testiny accepted, so a retried call repeats only what is missing. A failure after which Testiny may have done the work anyway (a timeout, a network failure once connected, a `5xx` other than `503`) is never blindly sent again: the retried start (or the reporter's disposal) first looks the run up (`POST /testrun/find` by project and title, the one whose description names the run id) and creates one only when there is none, and an upload or a comment is given up as a warning; `429`, `408` and `503` are sent again. Testiny refusing one case, upload, comment, the plan or the id check is a warning and the rest goes on. Rate limits (per account: writes 270 / 6 min, bulk writes 960 / 12 min, uploads 3200 / 30 min) are met by batching and back-off; a long throttle can outlast `MaxAttempts`, and the batch can then be replayed.
 - With an `IHttpClientFactory` in the setup's `Services` the provider uses its client named `Testiny`; otherwise it creates its own.
 
-### Add a reporter
+`TestinyReporterProvider` has every capability of the table above, all from `Reporting:Testiny`:
+
+- **Case ids.** `NormalizeCaseId` gives the digits of `1234` or `TC-1234` (`TestinyCaseIds`), and none for another id, so a reference of a case file is never taken for a Testiny case.
+- **The steps** (`TestinyStepSource`): `POST /testcase/find` with the case's values, its title and its link (`CaseUrlTemplate`). `GetCaseMarkdownAsync` reads a case with its precondition and steps as markdown, e.g. to move it into a case file.
+- **The recordings** (`TestinyRecordingSource`): the attachments of a case cannot be listed by the case, so its sets are found by their names, `POST /blob/find` of `case-<id>-%` (newest first, at most 200 blobs), and a file is read with `GET /blob/raw/{id}/{blobId}`.
+
+### Add a test management provider
 
 1. A library `42.Testing.UI.Automation.Reporting.<System>` that references the Abstractions only.
 2. An options class bound from `Reporting:<System>` with a `Validate` that names the wrong key; secrets only through user secrets or `UITESTS_Reporting__<System>__<Key>`.
-3. `ITestRunReporter`: create the external run in `StartAsync` (set `RunUrl`), map each batch in `ReportAsync`, aggregate per case yourself when several tests share one, finish in `CompleteAsync`, and close a run you created but never completed in `DisposeAsync`. Throw `TransientReporterException` (with `RetryAfter` when the system sends one) for what may go away; anything else becomes a warning. Make a retried call idempotent: remember what the system accepted.
-4. `ITestRunReporterProvider` with `System = "<System>"`, binding and validating the section in `Create`.
-5. The consumer registers it in `IUiAutomationSetup.ReporterProviders`; `Reporting:Enabled` and `Reporting:Systems` select it, and `[TestCase("…", System = "<System>")]` restricts a link to it.
+3. One provider class with `System = "<System>"` that implements `ITestManagementProvider` and the capabilities its system has: `ITestRunReporterProvider`, `ITestCaseStepSourceProvider`, `ITestRecordingPublisherProvider`, `ITestRecordingSourceProvider`. Each `Create…` binds and validates the section and throws with the setting at fault. Override `NormalizeCaseId` when the system's ids have a canonical form, and give none for an id the system does not read.
+4. `ITestRunReporter`: create the external run in `StartAsync` (set `RunUrl`), map each batch in `ReportAsync`, aggregate per case yourself when several tests share one, finish in `CompleteAsync`, and close a run you created but never completed in `DisposeAsync`. Throw `TransientReporterException` (with `RetryAfter` when the system sends one) for what may go away; anything else becomes a warning. Make a retried call idempotent: remember what the system accepted.
+5. A publisher and a recording source name the sets with `RecordingSetName` and `RecordingSetFiles`, the video last; a system without storage of its own writes into the `IRecordingStore` of its services with `RecordingStoreSets`, as the repository does.
+6. The consumer registers it in `IUiAutomationSetup.TestManagementProviders`; `Reporting:Enabled` and `Reporting:Systems` select it as a reporter, its section turns the other capabilities on, `Reporting:CaseSystem` may name it, and `[TestCase("…", System = "<System>")]` restricts a link to it.
 
-Test it against a fake `HttpMessageHandler`, as `UI.Automation.Reporting.Testiny/test` does, never against the live system.
+Test it against a fake `HttpMessageHandler`, as `UI.Automation.Reporting.Testiny/test` does, never against the live system. A new recording store is an `IRecordingStoreProvider` of a library `42.Testing.UI.Automation.Storage.<Kind>`, registered in `IUiAutomationSetup.RecordingStoreProviders`; its `PutAsync` never overwrites a file.
 
 ## Adopt the framework in another project
 
-1. **The project**: a TUnit executable that references `UI.Automation.Runtime.TUnit` and a reporter, plus `TUnit` (engine and entry point) and, for data, `Bogus`:
+1. **The project**: a TUnit executable that references `UI.Automation.Runtime.TUnit` and a test management provider (`UI.Automation.Reporting.Testiny`, `UI.Automation.Reporting.Repository`, or both), plus `TUnit` (engine and entry point) and, for data, `Bogus`:
 
    ```xml
    <PropertyGroup>
@@ -675,7 +800,7 @@ Test it against a fake `HttpMessageHandler`, as `UI.Automation.Reporting.Testiny
    {
        public string ReadmeHint => "src/Shop/UI.AutomationTests/README.md";
        public IReadOnlyList<ISignInFlow> SignInFlows { get; } = [new ShopSignIn()];
-       public IReadOnlyList<ITestRunReporterProvider> ReporterProviders { get; } = [TestinyReporterProvider.Instance];
+       public IReadOnlyList<ITestManagementProvider> TestManagementProviders { get; } = [TestinyReporterProvider.Instance];
        public IReadOnlyList<IRecordingReviewerProvider> RecordingReviewerProviders { get; } = [new AnthropicRecordingReviewerProvider()];   // optional: the QA review of recordings
 
        public void Validate(UiAutomationSettings settings, ICollection<string> errors)
@@ -730,3 +855,5 @@ dotnet test --project <test project> --treenode-filter "/**[Category=Elementary]
 - TUnit's `[DisplayName]` does not go with JSON models: on the method, its class or the assembly, it fails the method's variants.
 - `Recording:Tests` names a test `<Class>.<Method>`, so one entry of `recording-selection.json` selects every variant of the method.
 - Testiny's automation API (`Mode` `Automation`) and real mobile devices on BrowserStack are not implemented.
+- A recording store has no deletes: every set it got stays until its own retention removes it.
+- With two systems that read cases, the steps of a case that both know come from the first in `TestManagementProviders`; the other's steps are not compared.
