@@ -121,6 +121,13 @@ protected App App => app ??= new App(Page, Target.MockScenario, Target.ApiTimeou
 - `Because("…")` gives the next assertion, the next `Expect(…)`, the sentence a recording shows instead of the generated one (a recording calls it a verification, [09, The timeline, captions and chapters](09-recordings.md#the-timeline-captions-and-chapters)).
 - `HideActionsAsync()` hides a recording's action labels until its handle is disposed, around an action that types a secret.
 
+**Why a number, and not the position.** The number is not a counter. It is the number of the step in the linked case, and it ties the code to that step. The title is the test's own words, so it cannot be the tie; the runtime keeps each step's position too, apart from its number. A number taken from the position would tie the code to the case by order alone:
+
+- A step done in a loop, or a number chosen by the data, has no position that matches the case. The CLI suite's `KeyValueAuditTests` picks the step of each operation from a table, inside a loop.
+- Code moved in a refactoring would take the case's expected results to other code, in the recording and in its QA review, and nothing would say so. With the number in the code, the admin suite's narration checks compare what the test says with its order and with the case, from the source and without a target.
+
+Sharing steps between tests needs no counter either. A shared action is a step class that never calls `Step`, and each test says which step of its own case the action is ([12, Keeping the narration in the test](12-step-libraries-and-shared-fixtures.md#keeping-the-narration-in-the-test)).
+
 **Example.** The admin suite's example of a narrated test, ANN-BLK-01. That is the case's reference, by which the catalogue names it; in Testiny it is case 2, the id that `[TestCase]` takes ([07, Case links](07-cases-and-test-management.md#case-links)):
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Tests/Annotations/AnnotationBulkCreateTests.cs#AnnotationBulkCreateTests.Annotations_CreateResponsibility_AppearsInGrid -->
