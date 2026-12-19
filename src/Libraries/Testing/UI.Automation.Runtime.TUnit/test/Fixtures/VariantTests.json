@@ -1,0 +1,8 @@
+{
+  // SCH-TYP-06, the first case: a case of its own.
+  "Restore": [
+    { "$name": "type", "$case": 491, "kind": "type" },
+    { "$name": "annotation", "$labels": ["Smoke", "Nightly"], "kind": "annotation" },
+    { "$name": "descendant", "$skip": "Not yet.", "kind": "descendant" },
+  ],
+}

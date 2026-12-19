@@ -26,6 +26,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The JSON models of the fixture classes, named after the classes' full names as a test project embeds them. -->
+    <EmbeddedResource Include="Scenarios\Fixtures\*.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\src\UI.Automation.Runtime.csproj" />
   </ItemGroup>
 
