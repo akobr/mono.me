@@ -9,12 +9,15 @@ import {
   formatTime,
   groupFiles,
   humanize,
+  linkOf,
   linksOf,
+  parseLink,
   parseVtt,
   readReview,
   readTimeline,
   reviewOf,
   rowAt,
+  setKeyOf,
   srtToVtt,
   stepsOf,
 } from '../public/tools/recording-player/recording-set.js'
@@ -258,5 +261,41 @@ describe('the QA review', () => {
     assert.deepEqual(classify('case-112-20261204-3e00be6.review.json'), { kind: 'review', base: 'case-112-20261204-3e00be6' })
     assert.deepEqual(classify('review.json', 'Tests/Filter'), { kind: 'review', base: 'Tests/Filter/recording' })
     assert.equal(classify('case-112-20261204-3e00be6.timeline.json').kind, 'timeline')
+  })
+})
+
+describe('links to a case', () => {
+  it('reads a case\'s newest recording, one recording, and comparisons', () => {
+    assert.deepEqual(parseLink('#2SP/TC-181'), { project: '2SP', caseId: 181, mode: 'play', set: null })
+    assert.deepEqual(parseLink('#1/181/'), { project: '1', caseId: 181, mode: 'play', set: null })
+    assert.deepEqual(parseLink('#2sp/tc-181/20261208-2b20650'), { project: '2sp', caseId: 181, mode: 'play', set: '20261208-2b20650' })
+    assert.deepEqual(parseLink('#2SP/TC-181/compare'), { project: '2SP', caseId: 181, mode: 'compare', newer: null, older: null })
+    assert.deepEqual(parseLink('#2SP/TC-181/compare/20261208-2b20650/20261203-5ecc948'), {
+      project: '2SP', caseId: 181, mode: 'compare', newer: '20261208-2b20650', older: '20261203-5ecc948',
+    })
+  })
+
+  it('reads nothing else', () => {
+    for (const hash of ['', '#', '#2SP', '#2SP/bulk', '#2SP/TC-181/latest', '#2SP/TC-181/compare/20261208-2b20650', '#2SP/TC-181/compare/20261208-2b20650/20261208-2b20650', '#<b>/TC-1', '#2SP/TC-181/2026-12-08', '#%E0%A4%A']) {
+      assert.equal(parseLink(hash), null, hash)
+    }
+  })
+
+  it('writes the link of each, which reads back the same', () => {
+    const links = [
+      { project: '2SP', caseId: 181, mode: 'play', set: null },
+      { project: '2SP', caseId: 181, mode: 'play', set: '20261208-2b20650' },
+      { project: '2SP', caseId: 181, mode: 'compare', newer: null, older: null },
+      { project: '2SP', caseId: 181, mode: 'compare', newer: '20261208-2b20650', older: '20261203-5ecc948' },
+    ]
+    assert.deepEqual(links.map(linkOf), ['#2SP/TC-181', '#2SP/TC-181/20261208-2b20650', '#2SP/TC-181/compare', '#2SP/TC-181/compare/20261208-2b20650/20261203-5ecc948'])
+    for (const link of links) {
+      assert.deepEqual(parseLink(linkOf(link)), link)
+    }
+  })
+
+  it('names a set by its date and commit', () => {
+    assert.equal(setKeyOf('case-181-20261208-2b20650', 181), '20261208-2b20650')
+    assert.equal(setKeyOf('recording', 181), 'recording')
   })
 })

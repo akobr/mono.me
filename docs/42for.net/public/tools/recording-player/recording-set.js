@@ -410,3 +410,63 @@ export function detailsOf(timeline) {
   ]
   return rows.filter(([, value]) => value != null && value !== '').map(([label, value]) => [label, String(value)])
 }
+
+// A set's key in a link: its name without "case-<id>-" ("20261208-2b20650" of "case-181-20261208-2b20650").
+export function setKeyOf(base, caseId) {
+  const prefix = `case-${caseId}-`
+  return String(base).startsWith(prefix) ? String(base).slice(prefix.length) : String(base)
+}
+
+const LinkProject = /^[A-Za-z0-9_-]{1,40}$/
+const LinkCase = /^(?:tc-?)?(\d{1,9})$/i
+const LinkSet = /^\d{8}-[A-Za-z0-9_-]{1,64}$/
+
+// A link to a Testiny case in the page's fragment, or null:
+//   #2SP/TC-181                                          the newest recording ({ mode: 'play', set: null })
+//   #2SP/TC-181/20261208-2b20650                         that recording ({ mode: 'play', set })
+//   #2SP/TC-181/compare                                  the newest with the one before ({ mode: 'compare', newer: null, older: null })
+//   #2SP/TC-181/compare/20261208-2b20650/20261203-5ecc948  these two, the newer first
+// The project is its key or its id, the case TC-181 or 181.
+export function parseLink(hash) {
+  let text
+  try {
+    text = decodeURIComponent(String(hash ?? '').replace(/^#/, '')).trim()
+  } catch {
+    return null
+  }
+
+  const [project, testCase, ...rest] = text.split('/')
+  const id = LinkCase.exec(testCase ?? '')?.[1]
+  if (!LinkProject.test(project ?? '') || !id) {
+    return null
+  }
+
+  const caseId = Number(id)
+  if (rest.length === 0 || (rest.length === 1 && rest[0] === '')) {
+    return { project, caseId, mode: 'play', set: null }
+  }
+
+  if (rest[0].toLowerCase() === 'compare') {
+    if (rest.length === 1) {
+      return { project, caseId, mode: 'compare', newer: null, older: null }
+    }
+
+    if (rest.length === 3 && LinkSet.test(rest[1]) && LinkSet.test(rest[2]) && rest[1] !== rest[2]) {
+      return { project, caseId, mode: 'compare', newer: rest[1], older: rest[2] }
+    }
+
+    return null
+  }
+
+  return rest.length === 1 && LinkSet.test(rest[0]) ? { project, caseId, mode: 'play', set: rest[0] } : null
+}
+
+// The fragment of a link (parseLink's shape).
+export function linkOf(link) {
+  const base = `#${encodeURIComponent(link.project)}/TC-${link.caseId}`
+  if (link.mode === 'compare') {
+    return link.newer && link.older ? `${base}/compare/${encodeURIComponent(link.newer)}/${encodeURIComponent(link.older)}` : `${base}/compare`
+  }
+
+  return link.set ? `${base}/${encodeURIComponent(link.set)}` : base
+}

@@ -1,6 +1,10 @@
 // The recording player's page: takes the files of a recording set from a file picker or a drop (files or folders),
 // plays the video with its captions, lists the steps with their expected results and verifications, shows the QA
-// review of the recording, and follows the video. Everything stays in the browser: files become blob: URLs, and the page's CSP allows no connection.
+// review of the recording, and follows the video. It also compares two recordings (compare.js). Everything stays in the
+// browser: files become blob: URLs, and the page's CSP allows no connection. Where the local helper serves the page, it
+// opens recordings from Testiny, also by a link in the URL's fragment (#2SP/TC-181, #2SP/TC-181/compare).
+import { compareKeydown, showComparison, stopComparison } from './compare.js'
+import { byId, element, link } from './dom.js'
 import {
   CaseVerdicts,
   StepVerdicts,
@@ -10,19 +14,21 @@ import {
   formatTime,
   groupFiles,
   humanize,
+  linkOf,
   linksOf,
+  parseLink,
   parseVtt,
   partsOf,
   readReview,
   readTimeline,
   reviewOf,
   rowAt,
+  setKeyOf,
   srtToVtt,
   stepsOf,
 } from './recording-set.js'
 
-const byId = id => document.getElementById(id)
-const views = { empty: byId('empty'), chooser: byId('chooser'), player: byId('player') }
+const views = { empty: byId('empty'), chooser: byId('chooser'), player: byId('player'), compare: byId('compare') }
 const video = byId('video')
 const list = byId('steps')
 const strip = byId('strip')
@@ -42,44 +48,35 @@ let durationMs = 0
 let playhead = null
 let frame = 0
 
-function element(tag, props = {}, ...children) {
-  const node = document.createElement(tag)
-  for (const [key, value] of Object.entries(props)) {
-    if (value == null || value === false) {
-      continue
-    }
-
-    if (key === 'class') {
-      node.className = value
-    } else if (key.startsWith('on')) {
-      node.addEventListener(key.slice(2), value)
-    } else {
-      node.setAttribute(key, value === true ? '' : String(value))
-    }
-  }
-
-  for (const child of children.flat()) {
-    if (child != null && child !== false) {
-      node.append(child instanceof Node ? child : document.createTextNode(String(child)))
-    }
-  }
-
-  return node
-}
+// What the helper found on Testiny: the projects its key may read, the case whose recordings the panel lists (with
+// when they were read), and the set the player shows (null for files from this computer).
+const testiny = { projects: [], context: null, current: null }
 
 function show(name) {
+  if (name !== 'compare' && !views.compare.hidden) {
+    stopComparison()
+  }
+
   for (const [key, node] of Object.entries(views)) {
     node.hidden = key !== name
   }
 
+  if (name === 'empty') {
+    document.title = 'Recording player · 42for.net'
+  }
+
   byId('open').hidden = name === 'empty'
   byId('to-testiny').hidden = name === 'empty' || byId('testiny').hidden
+  byId('to-compare').hidden = name !== 'player' || !olderThanCurrent()
+  byId('copy-link').hidden = (name !== 'player' && name !== 'compare') || !parseLink(location.hash)
 }
 
-function link(item, className) {
-  return item.url
-    ? element('a', { class: className, href: item.url, target: '_blank', rel: 'noopener noreferrer' }, item.label)
-    : element('span', { class: className }, item.label)
+// The fragment without a link, for what does not come from Testiny (a new history entry, so Back returns to the link).
+function leaveLink() {
+  testiny.current = null
+  if (location.hash) {
+    history.pushState(null, '', location.pathname + location.search)
+  }
 }
 
 function objectUrl(blob) {
@@ -160,6 +157,7 @@ async function open(items) {
     element('button', { type: 'button', class: 'set', onclick: () => load(set) },
       element('span', { class: 'base' }, set.base),
       element('span', { class: 'parts' }, partsOf(set))))))
+  renderChooserCompare(sets)
   show('chooser')
 }
 
@@ -611,6 +609,7 @@ window.addEventListener('drop', async event => {
   try {
     const items = await droppedItems(event.dataTransfer)
     if (token === loading) {
+      leaveLink()
       await open(items)
     }
   } catch (error) {
@@ -652,13 +651,14 @@ function listOf(id, items) {
 
 async function findCases(event) {
   event?.preventDefault()
-  const project = byId('testiny-project').value
+  const project = testiny.projects.find(item => String(item.id) === byId('testiny-project').value)
   const query = byId('testiny-query').value.trim()
   listOf('testiny-sets', [])
+  byId('testiny-compare').hidden = true
   const token = ++discovering
   testinyStatus('Finding the cases…')
   try {
-    const cases = await helper(`/testiny/cases?project=${encodeURIComponent(project)}&q=${encodeURIComponent(query)}`)
+    const cases = await helper(`/testiny/cases?project=${encodeURIComponent(project?.id ?? '')}&q=${encodeURIComponent(query)}`)
     if (token !== discovering) {
       return
     }
@@ -675,20 +675,71 @@ async function findCases(event) {
   }
 }
 
+// A case and its recordings, newest first; read again after a minute, or when the viewer chooses the case.
+async function caseContext(project, caseId, { fresh = false } = {}) {
+  const known = testiny.context
+  if (!fresh && known && known.project.id === project.id && known.testCase.id === caseId && performance.now() - known.at < 60_000) {
+    return known
+  }
+
+  const [cases, sets] = await Promise.all([
+    helper(`/testiny/cases?project=${encodeURIComponent(project.id)}&q=${caseId}`),
+    helper(`/testiny/sets?project=${encodeURIComponent(project.id)}&case=${caseId}`),
+  ])
+  const testCase = cases.find(item => item.id === caseId) ?? { id: caseId, title: '' }
+  return { project, testCase, sets, at: performance.now() }
+}
+
+const keyOf = (context, set) => setKeyOf(set.base, context.testCase.id)
+
+// The link of a case's recording or comparison: the newest one without its key, so the link keeps opening the newest.
+function linkTo(context, mode, ...sets) {
+  const base = { project: context.project.key || String(context.project.id), caseId: context.testCase.id, mode }
+  if (mode === 'compare') {
+    const [newer, older] = sets
+    const usual = newer === context.sets[0] && older === context.sets[1]
+    return { ...base, newer: usual ? null : keyOf(context, newer), older: usual ? null : keyOf(context, older) }
+  }
+
+  return { ...base, set: sets[0] === context.sets[0] ? null : keyOf(context, sets[0]) }
+}
+
+// Shows the link in the address bar (a new history entry) and opens it.
+function go(link) {
+  const hash = linkOf(link)
+  if (location.hash !== hash) {
+    history.pushState(null, '', hash)
+  }
+
+  return route()
+}
+
+function renderCase(context) {
+  const { testCase, sets } = context
+  testiny.context = context
+  listOf('testiny-cases', [element('li', {},
+    element('button', { type: 'button', class: 'set', onclick: () => findSets(context.project, testCase) },
+      element('span', { class: 'base' }, `TC-${testCase.id}`),
+      element('span', { class: 'parts' }, testCase.title)))])
+  testinyStatus(sets.length === 0 ? `TC-${testCase.id} has no recording.` : `TC-${testCase.id} · ${testCase.title}: ${sets.length} recording(s), the newest first.`)
+  byId('testiny-compare').hidden = sets.length < 2
+  listOf('testiny-sets', sets.map((set, index) => element('li', { class: 'set-row' },
+    element('button', { type: 'button', class: 'set', onclick: () => go(linkTo(context, 'play', set)) },
+      element('span', { class: 'base' }, `${set.date} · ${set.commit}${index === 0 ? ' · newest' : ''}`),
+      element('span', { class: 'parts' }, `${set.files.length} file(s)`)),
+    index > 0 ? element('button', { type: 'button', class: 'button', onclick: () => go(linkTo(context, 'compare', sets[0], set)) }, 'Compare with the newest') : null)))
+}
+
 async function findSets(project, testCase) {
   const token = ++discovering
   testinyStatus(`Finding the recordings of TC-${testCase.id}…`)
   try {
-    const sets = await helper(`/testiny/sets?project=${encodeURIComponent(project)}&case=${testCase.id}`)
+    const context = await caseContext(project, testCase.id, { fresh: true })
     if (token !== discovering) {
       return
     }
 
-    testinyStatus(sets.length === 0 ? `TC-${testCase.id} has no recording.` : `TC-${testCase.id} · ${testCase.title}: ${sets.length} recording(s), the newest first.`)
-    listOf('testiny-sets', sets.map(set => element('li', {},
-      element('button', { type: 'button', class: 'set', onclick: () => openSet(set) },
-        element('span', { class: 'base' }, `${set.date} · ${set.commit}`),
-        element('span', { class: 'parts' }, `${set.files.length} file(s)`)))))
+    renderCase({ ...context, testCase: { ...context.testCase, title: context.testCase.title || testCase.title } })
   } catch (error) {
     if (token === discovering) {
       testinyStatus(error.message)
@@ -696,61 +747,350 @@ async function findSets(project, testCase) {
   }
 }
 
-// A later selection wins: a download that was overtaken (by another set, a file or the way back to Testiny) is dropped.
-async function openSet(set) {
-  const token = ++loading
-  testinyStatus(`Downloading ${set.base}…`)
-  try {
-    const items = await Promise.all(set.files.map(async item => {
-      const response = await fetch(`/testiny/raw/${item.id}/${encodeURIComponent(item.blobId)}`)
+// The files of Testiny's blobs, kept for the visit (the last 60): going back, a comparison after its newest recording
+// and a comparison with a third recording download nothing again.
+const downloads = new Map()
+
+function download(item) {
+  const key = `${item.id}/${item.blobId}`
+  if (!downloads.has(key)) {
+    const reading = fetch(`/testiny/raw/${item.id}/${encodeURIComponent(item.blobId)}`).then(async response => {
       if (!response.ok) {
         throw new Error(`${item.name} could not be downloaded (${response.status}).`)
       }
 
-      return { name: item.name, folder: '', file: new File([await response.blob()], item.name) }
-    }))
+      return new File([await response.blob()], item.name)
+    })
+    reading.catch(() => downloads.delete(key))
+    downloads.set(key, reading)
+    while (downloads.size > 60) {
+      downloads.delete(downloads.keys().next().value)
+    }
+  }
+
+  return downloads.get(key)
+}
+
+const filesOf = set => Promise.all(set.files.map(async item => ({ name: item.name, folder: '', file: await download(item) })))
+
+// A later selection wins: a download that was overtaken (by another set, a file or the way back to Testiny) is dropped.
+async function openSet(set, context) {
+  const token = ++loading
+  testinyStatus(`Downloading ${set.base}…`)
+  try {
+    const items = await filesOf(set)
     if (token !== loading) {
       return
     }
 
     testinyStatus('')
+    testiny.current = { set, context }
     await open(items)
   } catch (error) {
     if (token === loading) {
+      show('empty')
       testinyStatus(error.message)
     }
   }
 }
 
+// The set after the one in the player, in its case's list (the recording before it), or null.
+function olderThanCurrent() {
+  const current = testiny.current
+  if (!current) {
+    return null
+  }
+
+  const index = current.context.sets.indexOf(current.set)
+  return index >= 0 ? current.context.sets[index + 1] ?? null : null
+}
+
+byId('to-compare').addEventListener('click', () => {
+  const older = olderThanCurrent()
+  if (older) {
+    go(linkTo(testiny.current.context, 'compare', testiny.current.set, older))
+  }
+})
+byId('testiny-compare-newest').addEventListener('click', () => {
+  const context = testiny.context
+  if (context?.sets.length >= 2) {
+    go(linkTo(context, 'compare', context.sets[0], context.sets[1]))
+  }
+})
+byId('copy-link').addEventListener('click', async () => {
+  const button = byId('copy-link')
+  try {
+    await navigator.clipboard.writeText(location.href)
+    button.textContent = 'Copied'
+  } catch {
+    button.textContent = 'Copy it from the address bar'
+  }
+
+  setTimeout(() => {
+    button.textContent = 'Copy link'
+  }, 1500)
+})
+
+// One side of a comparison from the files of one set: the video, the timeline and the captions.
+async function sideOf(set, facts) {
+  if (!set?.video) {
+    throw new Error(`${set?.base ?? 'A recording'} has no video to compare.`)
+  }
+
+  let timeline = null
+  if (set.timeline) {
+    try {
+      timeline = readTimeline(await set.timeline.file.text())
+    } catch {
+      // the comparison goes on without the steps
+    }
+  }
+
+  let captions = null
+  if (set.captions) {
+    captions = new Blob([await set.captions.file.text()], { type: 'text/vtt' })
+  } else if (set.srt) {
+    captions = new Blob([srtToVtt(await set.srt.file.text())], { type: 'text/vtt' })
+  }
+
+  return { base: set.base, video: set.video.file, timeline, captions, date: facts?.date ?? null, commit: facts?.commit ?? null }
+}
+
+function titleOf(sides, fallback) {
+  for (const side of sides) {
+    const timeline = side.timeline
+    const title = timeline ? linksOf(timeline).cases.find(item => item.title)?.title : null
+    if (title) {
+      return title
+    }
+  }
+
+  const method = sides.find(side => side.timeline?.test?.method)?.timeline.test.method
+  return fallback || (method ? humanize(method) : sides[0].base)
+}
+
+// Two sets of a case from Testiny, compared: the newer is the one nearer the top of the case's list.
+async function compareSets(context, first, second) {
+  const [newerSet, olderSet] = context.sets.indexOf(first) <= context.sets.indexOf(second) ? [first, second] : [second, first]
+  const token = ++loading
+  testinyStatus(`Downloading ${newerSet.base} and ${olderSet.base}…`)
+  try {
+    const [newerItems, olderItems] = await Promise.all([filesOf(newerSet), filesOf(olderSet)])
+    if (token !== loading) {
+      return
+    }
+
+    const [newer, older] = await Promise.all([sideOf(groupFiles(newerItems)[0], newerSet), sideOf(groupFiles(olderItems)[0], olderSet)])
+    if (token !== loading) {
+      return
+    }
+
+    testinyStatus('')
+    testiny.current = null
+    reset()
+    show('compare')
+    showComparison({
+      title: titleOf([newer, older], context.testCase.title),
+      newer: { ...newer, label: 'Latest' },
+      older: { ...older, label: 'Previous' },
+      choices: {
+        sets: context.sets.map(set => ({ key: keyOf(context, set), label: `${set.date} · ${set.commit}` })),
+        newer: keyOf(context, newerSet),
+        older: keyOf(context, olderSet),
+      },
+      onOpen: side => go(linkTo(context, 'play', side === 'newer' ? newerSet : olderSet)),
+      onPick: (newerKey, olderKey) => {
+        const picked = [newerKey, olderKey].map(key => context.sets.find(set => keyOf(context, set) === key))
+        if (picked.every(Boolean)) {
+          go(linkTo(context, 'compare', ...picked.sort((left, right) => context.sets.indexOf(left) - context.sets.indexOf(right))))
+        }
+      },
+    })
+  } catch (error) {
+    if (token === loading) {
+      show('empty')
+      testinyStatus(error.message)
+    }
+  }
+}
+
+// Two sets of the files from this computer, compared: the newer is the one chosen as the latest.
+async function compareLocal(newerSet, olderSet) {
+  const token = ++loading
+  try {
+    const [newer, older] = await Promise.all([sideOf(newerSet), sideOf(olderSet)])
+    if (token !== loading) {
+      return
+    }
+
+    reset()
+    show('compare')
+    showComparison({
+      title: titleOf([newer, older]),
+      newer: { ...newer, label: 'Latest' },
+      older: { ...older, label: 'Previous' },
+      choices: null,
+      onOpen: side => load(side === 'newer' ? newerSet : olderSet),
+    })
+  } catch (error) {
+    if (token === loading) {
+      show('empty')
+      problem(error.message)
+    }
+  }
+}
+
+// Opens what the fragment links to (parseLink): a case's recording, or a comparison of two. Without a link, a view
+// that came from a link goes back to the empty page.
+let routing = 0
+
+async function route() {
+  const link = parseLink(location.hash)
+  const mine = ++routing
+  if (!link) {
+    if (testiny.current || !views.compare.hidden) {
+      loading++
+      testiny.current = null
+      reset()
+      show('empty')
+    }
+
+    return
+  }
+
+  const available = await testinyReady
+  if (mine !== routing) {
+    return
+  }
+
+  if (!available) {
+    loading++
+    reset()
+    show('empty')
+    problem('A link to a Testiny case opens only where the local helper serves the page: run npm run player in docs/42for.net, then open the link on http://localhost:4180/tools/recording-player/.')
+    return
+  }
+
+  const project = testiny.projects.find(item => item.key?.toLowerCase() === link.project.toLowerCase() || String(item.id) === link.project)
+  if (!project) {
+    loading++
+    reset()
+    show('empty')
+    testinyStatus(`No project ${link.project} that the helper's key may read.`)
+    return
+  }
+
+  byId('testiny-project').value = String(project.id)
+  byId('testiny-query').value = `TC-${link.caseId}`
+  const token = ++discovering
+  testinyStatus(`Finding the recordings of TC-${link.caseId}…`)
+  let context
+  try {
+    context = await caseContext(project, link.caseId)
+  } catch (error) {
+    if (token === discovering && mine === routing) {
+      show('empty')
+      testinyStatus(error.message)
+    }
+
+    return
+  }
+
+  if (token !== discovering || mine !== routing) {
+    return
+  }
+
+  renderCase(context)
+  const { sets } = context
+  const byKey = key => sets.find(set => keyOf(context, set) === key)
+  const missing = text => {
+    loading++
+    testiny.current = null
+    reset()
+    show('empty')
+    testinyStatus(text)
+  }
+
+  if (sets.length === 0) {
+    return missing(`TC-${link.caseId} has no recording.`)
+  }
+
+  if (link.mode === 'compare') {
+    const newer = link.newer ? byKey(link.newer) : sets[0]
+    const older = link.older ? byKey(link.older) : sets[1]
+    if (!newer || !older) {
+      return missing(!link.newer && sets.length < 2 ? `TC-${link.caseId} has one recording: nothing to compare it with.` : `TC-${link.caseId} has no recording ${!newer ? link.newer : link.older}.`)
+    }
+
+    return compareSets(context, newer, older)
+  }
+
+  const set = link.set ? byKey(link.set) : sets[0]
+  return set ? openSet(set, context) : missing(`TC-${link.caseId} has no recording ${link.set}.`)
+}
+
 // Only where the helper serves the page: it lets the page connect to itself (connect-src 'self'); any other server
-// keeps connect-src 'none', so the page does not try (and log a refused connection).
+// keeps connect-src 'none', so the page does not try (and log a refused connection). True when the helper answers.
 async function startTestiny() {
   const policy = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') ?? ''
   if (!['localhost', '127.0.0.1'].includes(location.hostname) || !policy.includes("connect-src 'self'")) {
-    return
+    return false
   }
 
   try {
     const status = await helper('/testiny/status')
+    testiny.projects = status.projects
     listOf('testiny-project', status.projects.map(project => element('option', { value: project.id }, `${project.key} · ${project.name}`)))
     byId('testiny').hidden = false
-  } catch {
-    // no helper: the page was served some other way
+    return true
+  } catch (error) {
+    // No helper (the page was served some other way: fetch fails), or a helper that cannot read Testiny (it says why).
+    if (!(error instanceof TypeError)) {
+      byId('testiny').hidden = false
+      testinyStatus(error.message)
+    }
+
+    return false
   }
 }
 
 byId('testiny-search').addEventListener('submit', findCases)
 byId('to-testiny').addEventListener('click', () => {
   loading++
+  leaveLink()
   reset()
   show('empty')
 })
-startTestiny()
+const testinyReady = startTestiny()
+window.addEventListener('hashchange', route)
+route()
+
 picker.addEventListener('change', async () => {
   const items = Array.from(picker.files ?? []).map(file => ({ name: file.name, folder: '', file }))
   picker.value = ''
   if (items.length > 0) {
+    leaveLink()
     await open(items)
+  }
+})
+
+// The chooser of dropped files with two recordings or more: any two of them compared.
+let chooserSets = []
+
+function renderChooserCompare(sets) {
+  chooserSets = sets.filter(set => set.video)
+  byId('chooser-compare').hidden = chooserSets.length < 2
+  for (const [id, chosen] of [['chooser-newer', 0], ['chooser-older', 1]]) {
+    listOf(id, chooserSets.map((set, index) => element('option', { value: index, selected: index === chosen }, set.base)))
+  }
+}
+
+byId('chooser-compare').addEventListener('submit', event => {
+  event.preventDefault()
+  const newer = chooserSets[Number(byId('chooser-newer').value)]
+  const older = chooserSets[Number(byId('chooser-older').value)]
+  if (newer && older && newer !== older) {
+    compareLocal(newer, older)
   }
 })
 
@@ -794,7 +1134,16 @@ video.addEventListener('error', () => {
 })
 
 document.addEventListener('keydown', event => {
-  if (views.player.hidden || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('input, select, textarea')) {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('input, select, textarea')) {
+    return
+  }
+
+  if (!views.compare.hidden) {
+    compareKeydown(event)
+    return
+  }
+
+  if (views.player.hidden) {
     return
   }
 

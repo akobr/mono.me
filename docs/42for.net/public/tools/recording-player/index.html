@@ -16,6 +16,8 @@
   <header class="bar">
     <a class="home" href="/">42for.net</a>
     <span class="tool">Recording player</span>
+    <button type="button" id="copy-link" class="button" hidden>Copy link</button>
+    <button type="button" id="to-compare" class="button" hidden>Compare with the previous</button>
     <button type="button" id="to-testiny" class="button" hidden>Open from Testiny</button>
     <button type="button" id="open" class="button" hidden>Open other files</button>
   </header>
@@ -44,7 +46,7 @@
       <!-- Only when the local helper serves the page (tools/recording-player-server.mjs), which reads Testiny for it. -->
       <div id="testiny" class="drop testiny" hidden>
         <h2>Open from Testiny</h2>
-        <p class="privacy">Through the helper on this computer, with its API key; the page never sees the key.</p>
+        <p class="privacy">Through the helper on this computer, with its API key; the page never sees the key. A link such as <code>#2SP/TC-181</code> opens a case's newest recording, <code>#2SP/TC-181/compare</code> compares it with the one before.</p>
         <form id="testiny-search" class="testiny-search">
           <label>Project <select id="testiny-project"></select></label>
           <label class="grow">Case <input id="testiny-query" type="search" placeholder="TC-2 or words of its title" autocomplete="off"></label>
@@ -52,6 +54,7 @@
         </form>
         <p id="testiny-status" class="testiny-status" role="status"></p>
         <ul id="testiny-cases" class="sets"></ul>
+        <p id="testiny-compare" class="actions" hidden><button type="button" id="testiny-compare-newest" class="button">Compare the newest two</button></p>
         <ul id="testiny-sets" class="sets"></ul>
       </div>
     </section>
@@ -60,6 +63,12 @@
       <h1 id="chooser-title">Several recordings</h1>
       <p>The files hold more than one recording. Choose one:</p>
       <ul id="sets" class="sets"></ul>
+      <form id="chooser-compare" class="chooser-compare" hidden>
+        <h2>Or compare two of them</h2>
+        <label>Latest <select id="chooser-newer"></select></label>
+        <label>Previous <select id="chooser-older"></select></label>
+        <button type="submit" class="button primary">Compare</button>
+      </form>
     </section>
 
     <section id="player" class="player" hidden>
@@ -107,6 +116,94 @@
         <summary>Details of the recording</summary>
         <dl id="facts"></dl>
       </details>
+    </section>
+
+    <!-- The comparison of two recordings (compare.js): both videos, the timeline of their differences, the changes. -->
+    <section id="compare" class="compare" hidden aria-labelledby="compare-title">
+      <div class="heading">
+        <h1 id="compare-title"></h1>
+        <p id="compare-chips" class="chips"></p>
+      </div>
+      <p id="compare-notice" class="notice" role="status" hidden></p>
+
+      <div class="toolbar">
+        <span id="compare-choices" class="choices" hidden>
+          <label>Latest <select id="choose-newer"></select></label>
+          <label>Previous <select id="choose-older"></select></label>
+        </span>
+        <span class="segmented" role="radiogroup" aria-label="Layout">
+          <button type="button" role="radio" data-layout="side">Side by side</button>
+          <button type="button" role="radio" data-layout="stacked">One above the other</button>
+        </span>
+        <label>Tolerance <select id="tolerance"></select></label>
+        <label><input type="checkbox" id="linked"> Play together</label>
+        <label><input type="checkbox" id="highlight"> Highlight the differences</label>
+        <label><input type="checkbox" id="compare-captions"> Captions</label>
+      </div>
+
+      <div id="pair" class="pair side">
+        <figure id="pane-newer" class="pane">
+          <figcaption><span id="caption-newer" class="caption"></span> <button type="button" id="open-newer" class="link-button">Open</button></figcaption>
+          <div id="frame-newer" class="frame">
+            <video id="video-newer" playsinline muted preload="auto"></video>
+            <canvas id="overlay-newer" class="overlay" aria-hidden="true" hidden></canvas>
+            <span id="badge-newer" class="badge" hidden></span>
+          </div>
+        </figure>
+        <figure id="pane-older" class="pane">
+          <figcaption><span id="caption-older" class="caption"></span> <button type="button" id="open-older" class="link-button">Open</button></figcaption>
+          <div id="frame-older" class="frame">
+            <video id="video-older" playsinline muted preload="auto"></video>
+            <canvas id="overlay-older" class="overlay" aria-hidden="true" hidden></canvas>
+            <span id="badge-older" class="badge" hidden></span>
+          </div>
+        </figure>
+      </div>
+
+      <p id="compare-status" class="analysis" role="status" hidden>
+        <span id="compare-status-text"></span>
+        <progress id="compare-progress" max="1" value="0" hidden></progress>
+      </p>
+
+      <div id="diff" class="diff" hidden>
+        <div class="diff-body">
+          <div class="diff-names" aria-hidden="true"><span>Latest</span><span>Previous</span></div>
+          <div id="difftrack" class="difftrack" role="slider" tabindex="0" aria-label="Position in both recordings" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+            <div id="lane-newer" class="lane"></div>
+            <div id="lane-older" class="lane"></div>
+            <div id="change-hits" class="change-hits"></div>
+            <span id="diff-playhead" class="playhead" aria-hidden="true"></span>
+          </div>
+        </div>
+        <p class="legend">
+          <span class="key new">New in the latest</span>
+          <span class="key removed">Removed from the previous</span>
+          <span class="key modified">Changed</span>
+          <span class="key absent">Not in this recording</span>
+          <span class="key tick">A step</span>
+        </p>
+        <div class="diff-controls">
+          <button type="button" id="compare-play" class="button primary">Play</button>
+          <label id="compare-speed-label">Speed
+            <select id="compare-speed">
+              <option value="0.25">0.25×</option>
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
+          </label>
+          <span id="compare-time" class="time"></span>
+          <span class="navigation">
+            <button type="button" id="change-prev" class="button">Previous change</button>
+            <button type="button" id="change-next" class="button">Next change</button>
+          </span>
+        </div>
+        <p id="change-label" class="change-label" role="status"></p>
+        <h2 id="changes-title" class="changes-title"></h2>
+        <ol id="changes" class="changes"></ol>
+        <p class="keys">Keys: <kbd>Space</kbd> play or pause, <kbd>N</kbd> next change, <kbd>P</kbd> previous change, <kbd>,</kbd> <kbd>.</kbd> one sample back or on; the arrows on the timeline</p>
+      </div>
     </section>
   </main>
 

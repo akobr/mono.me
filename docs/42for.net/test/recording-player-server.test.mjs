@@ -1,7 +1,7 @@
 // The local helper of the recording player (tools/recording-player-server.mjs): its logic, without a server or Testiny.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { caseIdOf, everyPage, isLocalHost, RawHeaders, setsOf, withLocalConnect } from '../tools/recording-player-server.mjs'
+import { caseIdOf, everyPage, isLocalHost, projectsOf, RawHeaders, setsOf, TestinyError, withLocalConnect } from '../tools/recording-player-server.mjs'
 
 describe('the recording player helper', () => {
   it('groups a case\'s blobs into sets, newest first, and leaves out other files', () => {
@@ -56,5 +56,40 @@ describe('the recording player helper', () => {
     assert.equal(caseIdOf(' tc 7 '), 7)
     assert.equal(caseIdOf('bulk create'), null)
     assert.equal(caseIdOf(''), null)
+  })
+
+  it('lists the projects a key may read, one by one when it may not read them all', async () => {
+    const all = [{ id: 1, key: '2SP', name: 'Platform' }]
+    assert.deepEqual(await projectsOf(async () => all, async () => assert.fail('no read')), all)
+
+    const denied = id => new TestinyError(403, 'API_ACCESS_DENIED', 'GET', `project/${id}`)
+    const missing = id => new TestinyError(404, 'API_DATA_NOT_FOUND', 'GET', `project/${id}`)
+    const read = []
+    const projects = await projectsOf(
+      async () => {
+        throw denied('find')
+      },
+      async id => {
+        read.push(id)
+        if (id === 1 || id === 3) {
+          return { id, key: `P${id}`, name: `Project ${id}` }
+        }
+
+        throw id === 2 ? denied(id) : missing(id)
+      },
+      { batch: 3 })
+    assert.deepEqual(projects.map(project => project.id), [1, 3])
+    assert.deepEqual(read, [1, 2, 3, 4, 5, 6])
+  })
+
+  it('passes on any other error of Testiny', async () => {
+    await assert.rejects(projectsOf(async () => {
+      throw new TestinyError(401, 'API_UNAUTHORIZED', 'POST', 'project/find')
+    }, async () => null), /401/)
+    await assert.rejects(projectsOf(async () => {
+      throw new TestinyError(403, 'API_ACCESS_DENIED', 'POST', 'project/find')
+    }, async () => {
+      throw new TestinyError(500, null, 'GET', 'project/1')
+    }), /500/)
   })
 })

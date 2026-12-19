@@ -804,3 +804,516 @@ video::cue {
   color: var(--muted);
   min-height: 1.5em;
 }
+
+/* The comparison of two recordings */
+:root {
+  --new: #18794e;
+  --new-soft: rgba(16, 185, 129, 0.55);
+  --removed: #b8272c;
+  --removed-soft: rgba(244, 63, 94, 0.55);
+  --changed: #b25e09;
+  --changed-soft: rgba(245, 158, 11, 0.65);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --new: #3dd68c;
+    --removed: #f66f81;
+    --changed: #f9b44e;
+  }
+}
+
+.chooser-compare {
+  align-items: end;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  max-width: 720px;
+  padding-top: 1rem;
+}
+
+.chooser-compare h2 {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.chooser-compare label,
+.toolbar label {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.chooser-compare select,
+.toolbar select,
+.diff-controls select {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--fg);
+  font: inherit;
+  padding: 0.2rem 0.4rem;
+}
+
+.toolbar {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  gap: 0.5rem 1.25rem;
+  margin-bottom: 0.9rem;
+}
+
+.choices {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.segmented {
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  display: inline-flex;
+  overflow: hidden;
+}
+
+.segmented button {
+  background: var(--bg-soft);
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  padding: 0.25rem 0.8rem;
+}
+
+.segmented button + button {
+  border-left: 1px solid var(--border);
+}
+
+.segmented button[aria-checked="true"] {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.pair {
+  display: grid;
+  gap: 1rem;
+}
+
+.pair.side {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.pair.stacked {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+.pair.stacked .pane {
+  width: min(100%, calc(40vh * 1.6));
+}
+
+@media (max-width: 760px) {
+  .pair.side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.pane {
+  margin: 0;
+  min-width: 0;
+}
+
+.pane figcaption {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+}
+
+.pane figcaption strong {
+  color: var(--fg-strong);
+}
+
+.pane .caption {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.link-button {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  margin-left: auto;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.frame {
+  aspect-ratio: 16 / 10;
+  background: #000;
+  border-radius: var(--radius);
+  overflow: hidden;
+  position: relative;
+}
+
+.frame video {
+  aspect-ratio: auto;
+  border-radius: 0;
+  height: 100%;
+  max-height: none;
+  width: 100%;
+}
+
+.pane.waiting .frame video {
+  opacity: 0.45;
+}
+
+.overlay {
+  height: 100%;
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  width: 100%;
+}
+
+.badge {
+  border-radius: 12px;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  left: 0.6rem;
+  padding: 0.1rem 0.6rem;
+  pointer-events: none;
+  position: absolute;
+  top: 0.6rem;
+}
+
+.badge.new {
+  background: #18794e;
+}
+
+.badge.removed {
+  background: #b8272c;
+}
+
+.badge.modified {
+  background: #b25e09;
+}
+
+.badge.absent {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.analysis {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0.9rem 0 0;
+}
+
+.analysis progress {
+  flex: 1;
+  max-width: 320px;
+}
+
+.diff {
+  margin-top: 0.9rem;
+}
+
+.diff-body {
+  align-items: stretch;
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+.diff-names {
+  color: var(--muted);
+  display: grid;
+  font-size: 0.8rem;
+  font-weight: 600;
+  grid-template-rows: 1fr 1fr;
+  row-gap: 4px;
+}
+
+.diff-names span {
+  align-self: center;
+}
+
+.difftrack {
+  cursor: pointer;
+  display: grid;
+  grid-template-rows: 18px 18px;
+  position: relative;
+  row-gap: 4px;
+}
+
+.lane {
+  background: var(--bg-mute);
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+}
+
+.lane .segment {
+  bottom: 0;
+  position: absolute;
+  top: 0;
+}
+
+.lane .segment.new {
+  background: var(--new-soft);
+}
+
+.lane .segment.removed {
+  background: var(--removed-soft);
+}
+
+.lane .segment.modified {
+  background: var(--changed-soft);
+}
+
+.lane .segment.absent,
+.legend .key.absent::before {
+  background: repeating-linear-gradient(135deg, var(--bg) 0 3px, var(--bg-mute) 3px 6px);
+}
+
+.lane .tick {
+  background: var(--muted);
+  bottom: 0;
+  opacity: 0.55;
+  position: absolute;
+  top: 0;
+  width: 1px;
+}
+
+.change-hits {
+  inset: -3px 0;
+  pointer-events: none;
+  position: absolute;
+}
+
+.hit {
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  bottom: 0;
+  cursor: pointer;
+  padding: 0;
+  pointer-events: auto;
+  position: absolute;
+  top: 0;
+}
+
+.hit:hover {
+  box-shadow: inset 0 0 0 2px var(--muted);
+}
+
+.hit.current {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.difftrack .playhead {
+  bottom: -4px;
+  top: -4px;
+}
+
+.legend {
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 0;
+}
+
+.legend .key::before {
+  border-radius: 3px;
+  content: "";
+  display: inline-block;
+  height: 0.75rem;
+  margin-right: 0.35rem;
+  vertical-align: -0.1rem;
+  width: 1.2rem;
+}
+
+.legend .key.new::before {
+  background: var(--new-soft);
+}
+
+.legend .key.removed::before {
+  background: var(--removed-soft);
+}
+
+.legend .key.modified::before {
+  background: var(--changed-soft);
+}
+
+.legend .key.tick::before {
+  background: var(--muted);
+  width: 1px;
+}
+
+.diff-controls {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  gap: 0.5rem 1rem;
+  margin-top: 0.75rem;
+}
+
+.diff-controls label {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+}
+
+.navigation {
+  display: inline-flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.button:disabled:hover {
+  border-color: var(--border);
+}
+
+.change-label {
+  color: var(--fg-strong);
+  font-weight: 600;
+  margin: 0.6rem 0 0;
+  min-height: 1.5em;
+}
+
+.changes-title {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 1rem 0 0.4rem;
+}
+
+.changes {
+  display: grid;
+  gap: 0.3rem;
+  list-style: none;
+  margin: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.change button {
+  align-items: baseline;
+  background: none;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--fg);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 0.9rem;
+  gap: 0.6rem;
+  padding: 0.3rem 0.6rem;
+  text-align: left;
+  width: 100%;
+}
+
+.change button:hover {
+  border-color: var(--accent);
+}
+
+.change.new button {
+  border-left-color: var(--new);
+}
+
+.change.removed button {
+  border-left-color: var(--removed);
+}
+
+.change.modified button {
+  border-left-color: var(--changed);
+}
+
+.change.current button {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.change .number {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  min-width: 1.4rem;
+}
+
+.change .kind {
+  font-weight: 700;
+  min-width: 4.5rem;
+}
+
+.change .kind.new {
+  color: var(--new);
+}
+
+.change .kind.removed {
+  color: var(--removed);
+}
+
+.change .kind.modified {
+  color: var(--changed);
+}
+
+.change .text {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.diff .keys {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0.75rem 0 0;
+}
+
+.set-row {
+  align-items: stretch;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.set-row .set {
+  flex: 1;
+}
+
+.set-row .button {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+#testiny-compare {
+  margin: 0.5rem 0 0;
+}

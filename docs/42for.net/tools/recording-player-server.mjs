@@ -10,7 +10,7 @@
 // port, forwards only the reads below, and serves the page with a Content Security Policy that lets it connect to this
 // server and nowhere else. No dependencies: Node 22 or later.
 //
-//   GET /testiny/status                           { ok, projects: [{ id, key, name }] }
+//   GET /testiny/status                           { ok, projects: [{ id, key, name }] } (the projects the key may read)
 //   GET /testiny/cases?project=<id>&q=<text|id>   [{ id, title }] (a number or "TC-12" is a case id, else a title search)
 //   GET /testiny/sets?project=<id>&case=<id>      [{ base, date, commit, title, files: [{ id, blobId, name }] }], newest first
 //   GET /testiny/raw/<id>/<blobId>                the file's content, as an inert download
@@ -104,6 +104,15 @@ function keyFrom(secretsProject) {
   }
 }
 
+// An answer of Testiny that is not a success: its status and its code (API_ACCESS_DENIED, API_DATA_NOT_FOUND, …).
+export class TestinyError extends Error {
+  constructor(status, code, method, path) {
+    super(`Testiny answered ${status}${code ? ` (${code})` : ''} to ${method} ${path.split('?')[0]}`)
+    this.status = status
+    this.code = code
+  }
+}
+
 async function testiny(key, method, path, body) {
   const response = await fetch(Api + path, {
     method,
@@ -111,11 +120,53 @@ async function testiny(key, method, path, body) {
     body: body ? JSON.stringify(body) : undefined,
   })
   if (!response.ok) {
-    throw new Error(`Testiny answered ${response.status} to ${method} ${path.split('?')[0]}`)
+    const answer = await response.json().catch(() => ({}))
+    throw new TestinyError(response.status, typeof answer.code === 'string' ? answer.code : null, method, path)
   }
 
   return response
 }
+
+// The projects the key may read. project/find refuses a key that may read only some projects (API_ACCESS_DENIED for
+// the first one it may not), so then each project is read by its id, 1 up, a batch at a time, until a batch has no
+// project at all (most ids).
+export async function projectsOf(find, read, { batch = 8, most = 64 } = {}) {
+  try {
+    return await find()
+  } catch (error) {
+    if (error?.code !== 'API_ACCESS_DENIED') {
+      throw error
+    }
+  }
+
+  const projects = []
+  for (let first = 1; first <= most; first += batch) {
+    const ids = Array.from({ length: Math.min(batch, most - first + 1) }, (_, index) => first + index)
+    const found = await Promise.all(ids.map(async id => {
+      try {
+        return await read(id)
+      } catch (error) {
+        if (error?.code === 'API_ACCESS_DENIED') {
+          return 'denied'
+        }
+
+        if (error?.status === 404 || error?.code === 'API_DATA_NOT_FOUND') {
+          return null
+        }
+
+        throw error
+      }
+    }))
+    projects.push(...found.filter(item => item && typeof item === 'object'))
+    if (found.every(item => item === null)) {
+      break
+    }
+  }
+
+  return projects
+}
+
+const projectOf = item => ({ id: item.id, key: item.project_key, name: item.name })
 
 // The headers of a blob of Testiny: a download of bytes, never a document of the helper's origin (an attachment may be
 // anyone's HTML); the player reads it with fetch(…).blob().
@@ -137,8 +188,10 @@ const json = (response, value, status = 200) => send(response, status, 'applicat
 async function serveTestiny(key, url, response) {
   const project = Number(url.searchParams.get('project'))
   if (url.pathname === '/testiny/status') {
-    const projects = await (await testiny(key, 'POST', 'project/find', {})).json()
-    return json(response, { ok: true, projects: projects.data.map(item => ({ id: item.id, key: item.project_key, name: item.name })) })
+    const projects = await projectsOf(
+      async () => (await (await testiny(key, 'POST', 'project/find', {})).json()).data.map(projectOf),
+      async id => projectOf(await (await testiny(key, 'GET', `project/${id}`)).json()))
+    return json(response, { ok: true, projects })
   }
 
   const raw = /^\/testiny\/raw\/(\d+)\/([A-Za-z0-9_-]+)$/.exec(url.pathname)
