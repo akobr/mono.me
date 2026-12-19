@@ -81,6 +81,9 @@ The most useful knobs:
 | `Optional` | `STORYTELLER_OPTIONAL` | `false` | Start without the platform when it is **unreachable** and nothing is cached |
 | `CacheDirectory` | `STORYTELLER_CACHE_DIR` | none | Keeps the last applied document on disk |
 | `Placement` | – | `BeforeEnvironmentVariables` | `appsettings.json` < Storyteller < environment < command line. `Last` makes Storyteller win over everything |
+| `Startup` | – | `Blocking` | `Deferred` starts at once, from the cache or empty, reads the platform when the host has started and polls only after that; no answer of the platform can stop your app |
+| `Sections` | – | the whole document | Only these top-level members reach your configuration; the rest is left out, and its names are logged |
+| `GetEnvironmentVariable` | – | the environment | Where the `STORYTELLER_*` variables come from; answer `null` to turn one off |
 
 ## When things go wrong (and they will)
 
@@ -92,6 +95,7 @@ The most useful knobs:
 | It is down at startup, no cache, not optional | Fails to start. On purpose. |
 | Wrong key, refused credential (`404`, `401`, `403`) | Fails to start, also when optional: that's a mistake to fix, not an outage to wait out |
 | A new document that doesn't bind to your options | Rolled back; the previous document stays |
+| Any answer of the platform, with `Startup = Deferred` | Starts anyway, from the cache or empty, reads once the host has started, and reports failures in the status and the log |
 
 ::: details Why doesn't `Optional` hide a wrong key?
 Because "the platform is unreachable" will fix itself, and "you typed the key wrong" will not. `Optional` is about reachability only, so a typo can't hide behind it.
@@ -147,6 +151,8 @@ Every call revalidates with an `ETag`, and concurrent calls for the same documen
 - **Numbers arrive as numbers**, so `1.50` becomes `1.5`. If the text matters, store it as a string.
 - **Nothing secret is ever logged**, thrown or written into the status. Messages name keys and JSON paths, not values.
 - **One key per source.** A worker that serves every customer wants [Hosting](hosting#a-worker-for-every-customer) instead.
+- **A deferred start needs the host.** `AddStorytellerConfiguration()` starts its first read when the host has started, and the values arrive a moment later, so bind them with `IOptionsMonitor<T>`.
+- **Sections limit what you take, not what you may read.** The platform still evaluates the bindings of the whole document for your machine, so give it no scope it doesn't need.
 
 ## Reference
 

@@ -263,7 +263,14 @@ The onboarding of the admin UI offers a new user the exhibition, a demo project 
    dotnet user-secrets set "Exhibition:Owner" "user_01…"
    ```
 
-Set all three or none: one or two of them, a name that is not a valid name, or an owner with white space around it stop the API at its start. The API offers the exhibition only while the account of `Exhibition:Owner` is the Owner of the project and no other account is its Administrator or Owner; otherwise it answers `404` and logs a warning that says why. So give a second test user a role below Administrator in that project. The onboarding shows to a user without an account, so sign in as another user than the owner.
+   Or set them in the platform, in the API's [own configuration](Storyteller/own-configuration.md), which the Aspire host turns on: they apply within a poll (30 s), without a restart, and the user secrets of the same names still win:
+
+   ```sh
+   sform account set -p 42dotnet.main -v default
+   sform story config set exe.42.storyteller.system -x "Exhibition.Organization=fourth-wall" -x "Exhibition.Project=toons-and-tyrants" -x "Exhibition.Owner=user_01…"
+   ```
+
+Set all three or none: one or two of them, a name that is not a valid name, or an owner with white space around it stop the API at its start (in the platform: the document is rolled back, and the previous exhibition stays). The API offers the exhibition only while the account of `Exhibition:Owner` is the Owner of the project and no other account is its Administrator or Owner; otherwise it answers `404` and logs a warning that says why. So give a second test user a role below Administrator in that project. The onboarding shows to a user without an account, so sign in as another user than the owner.
 
 The [exhibition playground](Exhibition/exhibition.md), a SPA with four demo applications and the scenarios that change them, runs on top of this exhibition and on a view of its own, `stage`. It has its own Aspire host: [Running the Exhibition Playground Locally](Exhibition/local-development.md) has the setup and the commands.
 
