@@ -7,8 +7,9 @@ namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 // changed, committed or not: a test method that is new or whose tokens changed, and every test that uses the name of a
 // member that changed, was added or was removed in a file outside Tests/ (a page object, a helper of PlatformTest; by
 // name, so it may take a test more than needed, never one less), Narration/ and Checks/ (the checks of the tests'
-// sources, which no test uses). All, Cases (Testiny ids) and Area (a folder of Tests/) select by the source as it is.
-// Only tests that link a case are recordings.
+// sources, which no test uses). All, Cases (ids of the case system, in any form its CanonicalCaseId reads: Testiny's 2
+// or TC-2, a reference of repository mode or its alias) and Area (a folder of Tests/) select by the source as it is.
+// Only tests that link a case are recordings; their case ids are in the case system's canonical form (TestNarration).
 public sealed class RecordingSelector
 {
     public const string ProjectFolder = "src/Platform/UI.Admin.AutomationTests/src";
@@ -20,21 +21,26 @@ public sealed class RecordingSelector
 
     private readonly IFileSystem fileSystem;
     private readonly string repository;
+    private readonly Func<string, string?> normalizeCaseId;
     private readonly Func<IReadOnlyList<string>, string> git;
 
-    public RecordingSelector(IFileSystem fileSystem, string repository, Func<IReadOnlyList<string>, string>? git = null)
+    // normalizeCaseId: the case system's (CaseSystem.CanonicalCaseId), the canonical form of an id (for an alias, the id
+    // of its case) or null for an id the system does not read.
+    public RecordingSelector(IFileSystem fileSystem, string repository, Func<string, string?> normalizeCaseId, Func<IReadOnlyList<string>, string>? git = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentException.ThrowIfNullOrWhiteSpace(repository);
+        ArgumentNullException.ThrowIfNull(normalizeCaseId);
 
         this.fileSystem = fileSystem;
         this.repository = repository;
+        this.normalizeCaseId = normalizeCaseId;
         this.git = git ?? (arguments => Git(repository, arguments));
     }
 
     public IReadOnlyList<NarratedTest> Tests()
     {
-        return [.. TestNarration.Read(fileSystem, fileSystem.Path.Combine(repository, ProjectFolder, "Tests")).Where(test => test.Cases.Count > 0)];
+        return [.. TestNarration.Read(fileSystem, fileSystem.Path.Combine(repository, ProjectFolder, "Tests"), normalizeCaseId).Where(test => test.Cases.Count > 0)];
     }
 
     public IReadOnlyList<SelectedTest> All()
@@ -42,10 +48,12 @@ public sealed class RecordingSelector
         return [.. Tests().Select(test => new SelectedTest(test, "all"))];
     }
 
+    // The tests that link any of the cases; an id is taken in the case system's canonical form, as the tests' links are.
     public IReadOnlyList<SelectedTest> Cases(IReadOnlyCollection<string> ids)
     {
         ArgumentNullException.ThrowIfNull(ids);
-        return [.. Tests().Where(test => test.Cases.Any(ids.Contains)).Select(test => new SelectedTest(test, $"case {string.Join(", ", test.Cases)}"))];
+        var canonical = ids.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => normalizeCaseId(id) ?? id.Trim()).ToHashSet(StringComparer.Ordinal);
+        return [.. Tests().Where(test => test.Cases.Any(canonical.Contains)).Select(test => new SelectedTest(test, $"case {string.Join(", ", test.Cases)}"))];
     }
 
     public IReadOnlyList<SelectedTest> Area(string area)
@@ -76,8 +84,8 @@ public sealed class RecordingSelector
             if (relative.StartsWith(TestsFolder, StringComparison.Ordinal))
             {
                 var below = relative[TestsFolder.Length..];
-                var before = previous is null ? [] : TestNarration.Parse(below, previous).ToDictionary(test => test.Name, test => test.SourceHash, StringComparer.Ordinal);
-                foreach (var test in current is null ? [] : TestNarration.Parse(below, current))
+                var before = previous is null ? [] : TestNarration.Parse(below, previous, normalizeCaseId).ToDictionary(test => test.Name, test => test.SourceHash, StringComparer.Ordinal);
+                foreach (var test in current is null ? [] : TestNarration.Parse(below, current, normalizeCaseId))
                 {
                     if (!before.TryGetValue(test.Name, out var hash))
                     {

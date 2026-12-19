@@ -3,11 +3,16 @@ using _42.Testing.UI.Automation.Runtime.TUnit;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 
-// The narration of the tests (Step(n, "…") per step of the Testiny case; docs/Platform/UI.Admin.AutomationTests/
-// automation-tests.md, "Narrate a test") against case-steps.json, the snapshot of the cases' steps:
+// The narration of the tests (Step(n, "…") per step of the case; docs/Platform/UI.Admin.AutomationTests/
+// automation-tests.md, "Narrate a test") against case-steps.json, the snapshot of the cases' steps in their case system
+// (the rules are NarrationChecks'; the ids of the tests' links in the canonical form of the snapshot's system):
 // - a narrated test starts every step of its one case, in order, once (Step("…") without a number may come between);
 // - every test of a narrated area (NarratedAreas) links its case and is narrated;
 // - every [TestCase] has an id, and the snapshot has every case of the tests, with the test that automates it, and no other.
+// A case system whose cases are files at hand (CaseSystem.ReadsLocalCases: repository mode, Reporting:CaseSystem
+// Repository) needs no snapshot: the checks read its case files through its step source, with the ids of its
+// CanonicalCaseId (an alias resolved to its case), and the last check asks only that the files have every case of the
+// tests. The suite registers Testiny alone (PlatformAutomationSetup), so it reads the snapshot.
 // Plain TUnit tests, no target; skipped when the test assembly runs outside the repository (the sources are not at hand).
 [Category(PlatformCategories.Narration)]
 [Unreported]
@@ -30,41 +35,13 @@ public sealed class NarrationTests
 
     private const string TestsFolder = "src/Platform/UI.Admin.AutomationTests/src/Tests";
 
-    private static readonly Lazy<(IReadOnlyList<NarratedTest> Tests, CaseStepsSnapshot Snapshot)?> Shared = new(Load, LazyThreadSafetyMode.ExecutionAndPublication);
+    private static readonly Lazy<Loaded?> Shared = new(Load, LazyThreadSafetyMode.ExecutionAndPublication);
 
     [Test]
-    public async Task NarratedTests_StartEveryStepOfTheirCase_InOrder()
+    public async Task NarratedTests_StartEveryStepOfTheirCase_InOrder(CancellationToken cancellationToken)
     {
-        var (tests, snapshot) = Current();
-        var cases = snapshot.ById;
-        var problems = new List<string>();
-
-        foreach (var test in tests.Where(test => test.IsNarrated))
-        {
-            if (test.Cases.Count != 1)
-            {
-                problems.Add($"{Where(test)}: a narrated test links one case; it links {test.Cases.Count}.");
-                continue;
-            }
-
-            if (!cases.TryGetValue(test.Cases[0], out var testCase))
-            {
-                problems.Add($"{Where(test)}: case {test.Cases[0]} is not in {CaseStepsSnapshot.FileName}; update the snapshot.");
-                continue;
-            }
-
-            foreach (var unresolved in test.Steps.Where(step => step.Unresolved))
-            {
-                problems.Add($"{test.File}:{unresolved.Line}: Step(…, \"{unresolved.Title}\") has a number the check cannot read; give it as a literal or a constant.");
-            }
-
-            var numbers = test.Steps.Where(step => step.Number is not null).Select(step => step.Number!.Value).ToList();
-            var expected = Enumerable.Range(1, testCase.Steps.Count).ToList();
-            if (!numbers.SequenceEqual(expected))
-            {
-                problems.Add($"{Where(test)}: the steps are {Join(numbers)}; case {testCase.Id} has {testCase.Steps.Count} steps, so they are {Join(expected)}.");
-            }
-        }
+        var loaded = Current();
+        var problems = await loaded.Checks.NarratedStepsAsync(loaded.Tests, cancellationToken);
 
         await Assert.That(problems).IsEmpty().Because(string.Join(Environment.NewLine, problems));
     }
@@ -72,46 +49,20 @@ public sealed class NarrationTests
     [Test]
     public async Task TheTestsOfANarratedArea_AreNarrated()
     {
-        var (tests, _) = Current();
-        var problems = tests
-            .Where(test => NarratedAreas.Contains(test.Area) && !test.IsNarrated)
-            .Select(test => test.Cases.Count == 0
-                ? $"{Where(test)}: Tests/{test.Area} is narrated, so the test links its case with [TestCase(id)] and narrates it with Step(n, \"…\") per step."
-                : $"{Where(test)}: Tests/{test.Area} is narrated, so its case {string.Join(", ", test.Cases)} needs Step(n, \"…\") per step.")
-            .ToList();
+        var loaded = Current();
+        var problems = NarrationChecks.NarratedAreas(loaded.Tests, NarratedAreas);
 
         await Assert.That(problems).IsEmpty().Because(string.Join(Environment.NewLine, problems));
     }
 
+    // Without a snapshot (a case system whose cases are files at hand), the case files have every case of the tests.
     [Test]
-    public async Task TheSnapshot_HasEveryCaseOfTheTests_AndNoOther()
+    public async Task TheSnapshot_HasEveryCaseOfTheTests_AndNoOther(CancellationToken cancellationToken)
     {
-        var (tests, snapshot) = Current();
-        var problems = new List<string>();
-        var cases = snapshot.ById;
-        var linked = tests.SelectMany(test => test.Cases.Select(id => (Id: id, Test: test))).ToList();
-
-        foreach (var (id, test) in linked)
-        {
-            if (!cases.TryGetValue(id, out var testCase))
-            {
-                problems.Add($"{Where(test)}: case {id} is not in {CaseStepsSnapshot.FileName}.");
-            }
-            else if (testCase.Test != test.Name)
-            {
-                problems.Add($"{Where(test)}: {CaseStepsSnapshot.FileName} gives case {id} to {testCase.Test}.");
-            }
-        }
-
-        var ids = linked.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
-        problems.AddRange(snapshot.Cases.Where(item => !ids.Contains(item.Id)).Select(item => $"{CaseStepsSnapshot.FileName}: case {item.Id} ({item.Test}) has no test."));
-        problems.AddRange(snapshot.Cases.Where(item => item.Steps.Count == 0).Select(item => $"{CaseStepsSnapshot.FileName}: case {item.Id} ({item.Test}) has no steps."));
-        if (problems.Count > 0)
-        {
-            problems.Add("Update the snapshot: UITESTS_PROFILE=recording dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter \"/*/*/CaseStepsSnapshotUpdate/*\"");
-        }
-
-        problems.AddRange(tests.Where(test => test.BlankCases > 0).Select(test => $"{Where(test)}: a [TestCase] has no id."));
+        var loaded = Current();
+        var problems = loaded.Snapshot is { } snapshot
+            ? NarrationChecks.SnapshotCases(loaded.Tests, snapshot)
+            : await loaded.Checks.LinkedCasesAsync(loaded.Tests, cancellationToken);
 
         await Assert.That(problems).IsEmpty().Because(string.Join(Environment.NewLine, problems));
     }
@@ -129,7 +80,7 @@ public sealed class NarrationTests
         return null;
     }
 
-    private static (IReadOnlyList<NarratedTest> Tests, CaseStepsSnapshot Snapshot) Current()
+    private static Loaded Current()
     {
         if (Shared.Value is not { } loaded)
         {
@@ -140,7 +91,7 @@ public sealed class NarrationTests
         return loaded;
     }
 
-    private static (IReadOnlyList<NarratedTest> Tests, CaseStepsSnapshot Snapshot)? Load()
+    private static Loaded? Load()
     {
         var fileSystem = new FileSystem();
         if (FindRepository(fileSystem) is not { } repository)
@@ -148,19 +99,25 @@ public sealed class NarrationTests
             return null;
         }
 
-        var tests = TestNarration.Read(fileSystem, fileSystem.Path.Combine(repository, TestsFolder));
+        var testsFolder = fileSystem.Path.Combine(repository, TestsFolder);
+
+        // A case system whose cases are files at hand: its case files, the ids of the tests' links as its cases have them.
+        if (ToolSettings.FindCaseSystem(ToolSettings.Load()) is { ReadsLocalCases: true } local)
+        {
+            var linked = TestNarration.Read(fileSystem, testsFolder, local.CanonicalCaseId);
+            return new Loaded(linked, null, new NarrationChecks(local.CreateStepSource(), $"the {local.System} case files", "add its case file"));
+        }
+
+        // The ids of the tests' links in the canonical form of the system the snapshot was read from, as its cases have them.
         var snapshot = CaseStepsSnapshot.Read(fileSystem, fileSystem.Path.Combine(repository, CaseStepsSnapshot.RepositoryPath));
-        return (tests, snapshot);
+        var system = snapshot.System is { Length: > 0 } name
+            ? ToolSettings.Provider(name)
+            : throw new InvalidDataException($"{CaseStepsSnapshot.FileName} names no case system (\"system\"); update the snapshot: {NarrationChecks.UpdateSnapshot}");
+        var tests = TestNarration.Read(fileSystem, testsFolder, system.NormalizeCaseId);
+        return new Loaded(tests, snapshot, NarrationChecks.ForSnapshot(snapshot));
     }
 
-    private static string Where(NarratedTest test)
-    {
-        return $"{test.Name} (Tests/{test.File}:{test.Line})";
-    }
-
-    private static string Join(IEnumerable<int> numbers)
-    {
-        var list = numbers.ToList();
-        return list.Count == 0 ? "none" : string.Join(", ", list);
-    }
+    // The tests with their narration, the snapshot (none for a case system whose cases are files at hand) and the checks
+    // against the cases.
+    private sealed record Loaded(IReadOnlyList<NarratedTest> Tests, CaseStepsSnapshot? Snapshot, NarrationChecks Checks);
 }
