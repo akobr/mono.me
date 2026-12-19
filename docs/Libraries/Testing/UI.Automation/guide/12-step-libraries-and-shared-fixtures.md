@@ -116,6 +116,8 @@ public sealed class SchemaReadTests(SchemaCatalogFixture schemas) : CliTest
 
 **The concept.** A step class never calls `Step`. The test keeps one `Step(n, "…")` per step of its case, in the case's order, with literal or constant numbers, and calls the step classes after it. So the test still shows its case, step by step, and the narration checks and the recording work as before ([09 Recordings](09-recordings.md#narration-and-its-checks)).
 
+This holds for a shared action of several steps too. Its step class has one method per step, and the test narrates each step before it calls that method. Why not one method that narrates all its steps from a first number the test gives it, such as `Step(first++, "…")`? The checks read only the test's own method, and its numbers only when they are literals or constants. A counter inside the method would also tie the steps of every case that uses it to the order of the method's code. Swap two steps there, and each case's expected results move to other code, with nothing to say so ([03, Steps and `Because`](03-browser-tests.md#steps-and-because)).
+
 **Example.** A sketch of a test that narrates its case and calls the shared steps:
 
 <!-- sketch: Phase 5 -->
