@@ -171,7 +171,7 @@ public partial class ConfigurationSchemaHttp
         }
         catch (SchemaConcurrencyException ex)
         {
-            return new ConflictObjectResult(new ErrorResponse(ex.Message) { ErrorCode = ErrorCodes.Conflict });
+            return ToConflictResult(ex);
         }
     }
 }
