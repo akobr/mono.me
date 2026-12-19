@@ -89,9 +89,9 @@ internal static class ReviewPrompt
         ["additionalProperties"] = JsonSerializer.SerializeToElement(false),
     };
 
-    // The case with every step's action and expected result, and what the test did: the events before its first step,
-    // then each step with the case step it narrates, its outcome and its actions and verifications in order; last, the
-    // case steps the test does not narrate.
+    // The case with its preconditions (when it has them) and every step's action and expected result, and what the
+    // test did: the events before its first step, then each step with the case step it narrates, its outcome and its
+    // actions and verifications in order; last, the case steps the test does not narrate.
     public static string Brief(RecordingReviewRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -106,6 +106,11 @@ internal static class ReviewPrompt
         var caseSteps = request.Case.Steps.OrderBy(step => step.Number).ToList();
         text.AppendLine("<case>");
         text.AppendLine(CultureInfo.InvariantCulture, $"Case {request.Case.Id}{(string.IsNullOrWhiteSpace(request.Case.Title) ? string.Empty : $": {request.Case.Title!.Trim()}")}");
+        if (!string.IsNullOrWhiteSpace(request.Case.Preconditions))
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"Preconditions: {OneLine(request.Case.Preconditions)}");
+        }
+
         foreach (var step in caseSteps)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"Step {step.Number}");

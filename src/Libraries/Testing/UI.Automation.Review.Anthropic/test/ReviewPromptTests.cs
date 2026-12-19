@@ -31,6 +31,18 @@ public sealed class ReviewPromptTests
         brief.ShouldStartWith("The test drives a command-line tool in a terminal");
     }
 
+    // The preconditions of a case (e.g. a case file's ## Preconditions) follow its title, on one line; a case without
+    // them has no such line.
+    [Fact]
+    public void Brief_HasTheCasePreconditions_WhenItHasThem()
+    {
+        var request = Requests.Page();
+        var withPreconditions = request with { Case = request.Case with { Preconditions = "A type schema of `unt`\nthat requires `req`." } };
+
+        ReviewPrompt.Brief(withPreconditions).ShouldContain("Case 112: Filters build the query on a phone" + Environment.NewLine + "Preconditions: A type schema of `unt` that requires `req`." + Environment.NewLine + "Step 1");
+        ReviewPrompt.Brief(request).ShouldNotContain("Preconditions:");
+    }
+
     [Fact]
     public void Brief_PutsMultilineTextsOnOneLine_AndCutsLongErrors()
     {

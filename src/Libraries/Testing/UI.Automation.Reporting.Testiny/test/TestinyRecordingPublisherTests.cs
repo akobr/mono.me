@@ -77,6 +77,64 @@ public sealed class TestinyRecordingPublisherTests
     }
 
     [Fact]
+    public async Task PublishAsync_NamesTitlesAndOrdersEveryFileOfASet_AsBefore()
+    {
+        // The names, the labels and the order as the publisher had them before the set's naming moved to Abstractions.
+        string[] names = ["recording.webm", "review.json", "recording.log", "recording.cast", "timeline.json", "recording.srt", "chapters.vtt", "recording.vtt", "console.log"];
+        foreach (var name in names)
+        {
+            files.AddFile($"/run/all/{name}", new MockFileData(name));
+        }
+
+        var artifacts = names.Select(name => new TestArtifact(name, $"/run/all/{name}", "application/octet-stream", ArtifactKind.Other, name.Length)).ToList();
+        var submission = new RecordingSubmission(TestData.Test("All", new TestCaseLink("TC-7", null)), "3a6b6db6fa59593bbec879394eb853051bc2180f", RecordedAt, artifacts);
+
+        var publication = (await Publisher().PublishAsync(submission, TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+
+        publication.CaseId.ShouldBe("7");
+        publication.Files.ShouldBe(
+        [
+            "case-7-20261203-3a6b6db.vtt",
+            "case-7-20261203-3a6b6db.chapters.vtt",
+            "case-7-20261203-3a6b6db.srt",
+            "case-7-20261203-3a6b6db.timeline.json",
+            "case-7-20261203-3a6b6db.cast",
+            "case-7-20261203-3a6b6db.log",
+            "case-7-20261203-3a6b6db.review.json",
+            "case-7-20261203-3a6b6db.webm",
+        ]);
+
+        var uploads = testiny.Requests.Where(request => request.Path.StartsWith("testcase/upload-attachment/", StringComparison.Ordinal)).ToList();
+        uploads.ShouldAllBe(request => request.Path == "testcase/upload-attachment/7");
+        uploads.Select(request => request.Query["filename"]).ShouldBe(publication.Files);
+        uploads.Select(request => request.Query["title"]).ShouldBe(
+        [
+            "Recording 2026-12-03 3a6b6db · captions (WebVTT)",
+            "Recording 2026-12-03 3a6b6db · chapters (WebVTT)",
+            "Recording 2026-12-03 3a6b6db · captions (SRT)",
+            "Recording 2026-12-03 3a6b6db · timeline",
+            "Recording 2026-12-03 3a6b6db · terminal (asciicast)",
+            "Recording 2026-12-03 3a6b6db · log",
+            "Recording 2026-12-03 3a6b6db · QA review",
+            "Recording 2026-12-03 3a6b6db · video",
+        ]);
+        uploads.Select(request => request.Text).ShouldBe(["recording.vtt", "chapters.vtt", "recording.srt", "timeline.json", "recording.cast", "recording.log", "review.json", "recording.webm"]);
+    }
+
+    [Fact]
+    public async Task PublishAsync_IsAnErrorOfEachCase_WhenTheCommitCannotNameASet()
+    {
+        var submission = Submission(new TestCaseLink("2", null)) with { Commit = "v1.2-rc" };
+
+        var publication = (await Publisher().PublishAsync(submission, TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+
+        publication.CaseId.ShouldBe("2");
+        publication.Files.ShouldBeEmpty();
+        publication.Error.ShouldNotBeNull().ShouldContain("'v1.2-rc' cannot name a recording set");
+        testiny.Requests.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task PublishAsync_DoesNotUploadASetWhoseVideoIsThereAlready()
     {
         existing.AddRange(["case-2-20261203-3a6b6db.vtt", "case-2-20261203-3a6b6db.webm"]);
@@ -143,6 +201,22 @@ public sealed class TestinyRecordingPublisherTests
     public void BaseName_HasTheCaseTheDayAndTheShortCommit(string commit, string expected)
     {
         TestinyRecordingPublisher.BaseName(2, RecordedAt, commit).ShouldBe(expected);
+        RecordingSetName.Create("2", RecordedAt, commit).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void BaseName_HasTheDayOfTheRecordingInItsOwnOffset()
+    {
+        // 00:30 of the 4th at +01:00 is 23:30 of the 3rd in UTC.
+        TestinyRecordingPublisher.BaseName(2, new DateTimeOffset(2026, 12, 4, 0, 30, 0, TimeSpan.FromHours(1)), "3a6b6db").ShouldBe("case-2-20261204-3a6b6db");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("v1.2-rc")]
+    public void BaseName_RefusesACommitThatCannotNameASet(string commit)
+    {
+        Should.Throw<ArgumentException>(() => TestinyRecordingPublisher.BaseName(2, RecordedAt, commit)).ParamName.ShouldBe("commit");
     }
 
     private TestinyRecordingPublisher Publisher(long maxBytes = TestinyOptions.DefaultMaxAttachmentBytes)

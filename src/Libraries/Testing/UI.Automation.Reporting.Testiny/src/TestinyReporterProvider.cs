@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Abstractions;
 using _42.Testing.UI.Automation.Reporting.Testiny.Api;
 using Microsoft.Extensions.Configuration;
@@ -5,19 +6,22 @@ using Microsoft.Extensions.Logging;
 
 namespace _42.Testing.UI.Automation.Reporting.Testiny;
 
-// Creates the Testiny reporter of a run from the Reporting:Testiny section; the consumer registers Instance with its
-// setup. Validation fails with every problem at once (ApiKey and ProjectId first of all). From the services it takes,
+// The provider of Testiny as a test management system; the consumer registers Instance with its setup
+// (IUiAutomationSetup.TestManagementProviders). It creates the Testiny reporter of a run from the Reporting:Testiny
+// section. Validation fails with every problem at once (ApiKey and ProjectId first of all). From the services it takes,
 // when there: IHttpClientFactory (the named client "Testiny"; else an own HttpClient that the reporter disposes),
 // IFileSystem for the artifacts, ILoggerFactory, and the run's IConfiguration, whose Reporting:UnmappedTests turns the
-// check of the linked ids on when it is not Ignore. It also reads the steps of the project's cases for recordings
-// (CreateStepSource) and publishes recordings to the cases (CreateRecordingPublisher), from the same section, whether or
-// not the run is reported.
-public sealed class TestinyReporterProvider : ITestRunReporterProvider, ITestCaseStepSourceProvider, ITestRecordingPublisherProvider
+// check of the linked ids on when it is not Ignore. From the same section, whether or not the run is reported, it also
+// reads the steps of the project's cases for recordings (CreateStepSource), publishes recordings to the cases
+// (CreateRecordingPublisher) and reads them back (CreateRecordingSource). Its case ids are numbers: NormalizeCaseId
+// takes the digits of "1234" or "TC-1234" (TestinyCaseIds), and null for any other id, such as SCH-TYP-06.
+public sealed class TestinyReporterProvider : ITestRunReporterProvider, ITestCaseStepSourceProvider, ITestRecordingPublisherProvider, ITestRecordingSourceProvider
 {
     public const string HttpClientName = "Testiny";
 
-    // The fallback client of the step sources without an IHttpClientFactory, shared by every session of the process; its
-    // timeout is RequestTimeoutSeconds per request (the client's own is infinite), and connections are renewed for DNS.
+    // The fallback client of the step sources, publishers and recording sources without an IHttpClientFactory, shared by
+    // every session of the process; its timeout is RequestTimeoutSeconds per request (the client's own is infinite), and
+    // connections are renewed for DNS.
     private static readonly Lazy<HttpClient> SharedStepClient = new(() => new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan });
 
     public static TestinyReporterProvider Instance { get; } = new();
@@ -39,6 +43,13 @@ public sealed class TestinyReporterProvider : ITestRunReporterProvider, ITestCas
         }
 
         return options;
+    }
+
+    // The digits of a Testiny case id, e.g. "12" for "TC-12"; null for an id that is not Testiny's, such as SCH-TYP-06.
+    public string? NormalizeCaseId(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return TestinyCaseIds.TryParse(id, out var caseId) ? caseId.ToString(CultureInfo.InvariantCulture) : null;
     }
 
     public ITestRunReporter Create(IServiceProvider services, IConfiguration section, TestRunDescriptor run)
@@ -85,8 +96,18 @@ public sealed class TestinyReporterProvider : ITestRunReporterProvider, ITestCas
         return new TestinyRecordingPublisher(new TestinyClient(SessionClient(services), options), options, fileSystem);
     }
 
-    // The named client of IHttpClientFactory, or the process's shared fallback client (the step source and the publisher
-    // make a few requests per test, so they do not share the reporter's client).
+    // Reads back the recordings of the cases of Reporting:Testiny:ProjectId, e.g. for the freshness check of recordings;
+    // throws InvalidOperationException with every validation error of the section, as Create does.
+    public ITestRecordingSource CreateRecordingSource(IServiceProvider services, IConfiguration section)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        var options = BindOptions(section);
+        return new TestinyRecordingSource(new TestinyClient(SessionClient(services), options), options);
+    }
+
+    // The named client of IHttpClientFactory, or the process's shared fallback client (the step source, the publisher and
+    // the recording source make a few requests per test, so they do not share the reporter's client).
     private static HttpClient SessionClient(IServiceProvider services)
     {
         if (services.GetService(typeof(IHttpClientFactory)) is IHttpClientFactory factory)

@@ -217,6 +217,31 @@ public sealed partial class TestScopeRecordingTests
         source.Reads.ShouldBe(1);
     }
 
+    // A link by an alias names the case by its own id, and the system of the source that resolved it; a link by the
+    // case's id keeps its system.
+    [Fact]
+    public async Task Timeline_NamesACaseLinkedByAnAlias_ByItsOwnId()
+    {
+        var source = new FakeStepSource("Fake", new Dictionary<string, IReadOnlyList<TestCaseStep>> { ["SCH-TYP-06"] = [new TestCaseStep(1, "Restore version 1", null)] });
+        source.Aliases["491"] = "SCH-TYP-06";
+        source.Details["SCH-TYP-06"] = ("Restore an earlier version", new Uri("https://github.example/cases/SCH-TYP-06.md"));
+        await using var session = await StartAsync(Settings(recording: true, reporting: true), new FakeStepSource.Provider(source));
+        var scope = TestScope.Create(session, TestData.Identity("Restore", new TestCaseLink("491", null), new TestCaseLink("SCH-TYP-06", null)));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Restore version 1", 1, TestContext.Current.CancellationToken);
+        trace = Trace();
+
+        await scope.EndAsync(TestOutcome.Passed);
+
+        using var timeline = JsonDocument.Parse(await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, "timeline.json"), TestContext.Current.CancellationToken));
+        var cases = timeline.RootElement.GetProperty("test").GetProperty("cases");
+        cases[0].GetProperty("id").GetString().ShouldBe("SCH-TYP-06");
+        cases[0].GetProperty("system").GetString().ShouldBe("Fake");
+        cases[0].GetProperty("title").GetString().ShouldBe("Restore an earlier version");
+        cases[1].GetProperty("id").GetString().ShouldBe("SCH-TYP-06");
+        cases[1].TryGetProperty("system", out _).ShouldBeFalse();
+    }
+
     [Fact]
     public async Task Recording_HidesTheActionLabels_AroundASecret()
     {
@@ -430,7 +455,7 @@ public sealed partial class TestScopeRecordingTests
         return AutomationSession.StartAsync(settings, new AutomationSessionOptions
         {
             SignInFlows = signInFlow is null ? [] : [signInFlow],
-            ReporterProviders = provider is null ? [] : [provider],
+            TestManagementProviders = provider is null ? [] : [provider],
             RecordingReviewerProviders = reviewer is null ? [] : [reviewer],
             FileSystem = files,
             TimeProvider = time,

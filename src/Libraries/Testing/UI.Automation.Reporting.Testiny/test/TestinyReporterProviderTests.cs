@@ -14,6 +14,74 @@ public sealed class TestinyReporterProviderTests
     }
 
     [Fact]
+    public void Instance_OffersEveryCapability()
+    {
+        ITestManagementProvider provider = TestinyReporterProvider.Instance;
+
+        provider.ShouldBeAssignableTo<ITestRunReporterProvider>();
+        provider.ShouldBeAssignableTo<ITestCaseStepSourceProvider>();
+        provider.ShouldBeAssignableTo<ITestRecordingPublisherProvider>();
+        provider.ShouldBeAssignableTo<ITestRecordingSourceProvider>();
+    }
+
+    [Theory]
+    [InlineData("TC-12", "12")]
+    [InlineData("12", "12")]
+    [InlineData(" 1234 ", "1234")]
+    [InlineData("tc_77", "77")]
+    [InlineData("TC1234", "1234")]
+    [InlineData("TC-0012", "12")]
+    [InlineData("SCH-TYP-06", null)]
+    [InlineData("TC-12-3", null)]
+    [InlineData("0", null)]
+    [InlineData("", null)]
+    [InlineData(" ", null)]
+    public void NormalizeCaseId_TakesTheDigitsOfATestinyId_AndNullForAnyOtherId(string id, string? expected)
+    {
+        // Through the contract, so the provider's own method answers, not the contract's default (the trimmed id).
+        ITestManagementProvider provider = TestinyReporterProvider.Instance;
+
+        provider.NormalizeCaseId(id).ShouldBe(expected);
+        TestinyReporterProvider.Instance.NormalizeCaseId(id).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void NormalizeCaseId_RefusesNull()
+    {
+        Should.Throw<ArgumentNullException>(() => TestinyReporterProvider.Instance.NormalizeCaseId(null!));
+    }
+
+    [Fact]
+    public void CreateRecordingSource_ValidatesTheSection()
+    {
+        var configuration = Configuration("""{ "Reporting": { "Testiny": { "Mode": "TestRun" } } }""");
+
+        var exception = Should.Throw<InvalidOperationException>(() => TestinyReporterProvider.Instance.CreateRecordingSource(new Services(), configuration.GetSection(TestinyOptions.SectionName)));
+
+        exception.Message.ShouldContain("ApiKey is empty");
+        exception.Message.ShouldContain("ProjectId is required");
+    }
+
+    [Fact]
+    public async Task CreateRecordingSource_ReadsTheProjectsBlobs_WithTheNamedClientOfAnHttpClientFactory()
+    {
+        var testiny = new FakeTestiny();
+        testiny.AddBlob("case-12-20261219-3a6b6db.webm", [1, 2, 3]);
+        var factory = new Factory(testiny);
+        var configuration = Configuration("""{ "Reporting": { "Testiny": { "BaseUrl": "https://testiny.example.test/api/v1/", "ApiKey": "k", "ProjectId": 42 } } }""");
+
+        var source = TestinyReporterProvider.Instance.CreateRecordingSource(new Services(factory: factory), configuration.GetSection(TestinyOptions.SectionName));
+        var set = (await source.ListAsync("TC-12", TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+
+        source.ShouldBeOfType<TestinyRecordingSource>().System.ShouldBe("Testiny");
+        set.BaseName.ShouldBe("case-12-20261219-3a6b6db");
+        set.Complete.ShouldBeTrue();
+        factory.Names.ShouldBe(["Testiny"]);
+        factory.Clients.ShouldHaveSingleItem().Timeout.ShouldBe(Timeout.InfiniteTimeSpan);
+        testiny.To("POST", "blob/find").ShouldHaveSingleItem().Json.GetProperty("filter").GetProperty("project_id").GetInt64().ShouldBe(42);
+    }
+
+    [Fact]
     public async Task Create_BindsTheSection()
     {
         var configuration = Configuration("""
@@ -219,7 +287,7 @@ public sealed class TestinyReporterProviderTests
         }
     }
 
-    private sealed class Factory : IHttpClientFactory
+    private sealed class Factory(FakeTestiny? testiny = null) : IHttpClientFactory
     {
         public List<string> Names { get; } = [];
 
@@ -228,7 +296,7 @@ public sealed class TestinyReporterProviderTests
         public HttpClient CreateClient(string name)
         {
             Names.Add(name);
-            var client = new HttpClient(new FakeTestiny());
+            var client = new HttpClient(testiny ?? new FakeTestiny());
             Clients.Add(client);
             return client;
         }

@@ -13,6 +13,8 @@ public sealed class SettingsRedactionTests
     [InlineData("Custom:RefreshToken", true)]
     [InlineData("Secrets:Value", true)]
     [InlineData("users:pool:0:password", true)]
+    [InlineData("Recording:Store:AzureBlob:ConnectionString", true)]
+    [InlineData("Recording:Store:AzureBlob:ContainerUrl", false)]
     [InlineData("Target:BaseUrl", false)]
     [InlineData("Users:Pool:0:Email", false)]
     [InlineData("BrowserStack:Username", false)]
@@ -69,6 +71,37 @@ public sealed class SettingsRedactionTests
         description.ShouldContain("Execution:ActionTimeoutMs = 10000");
         description.ShouldContain("Browser:ColorScheme = Light");
         description.ShouldContain("Browser:Headless = true");
+    }
+
+    [Fact]
+    public void TheQueryOfAContainerUrl_AndAConnectionString_AreMasked()
+    {
+        const string url = "https://account.blob.core.windows.net/recordings?sv=2025-01-05&sig=c2FzLXNlY3JldA%3D%3D";
+        var directory = MockUnixSupport.Path(@"C:\suite\bin");
+        var files = new MockFileSystem();
+        files.AddFile(files.Path.Combine(directory, "testsettings.json"), new MockFileData($$"""
+            {
+              "Target": { "BaseUrl": "https://admin.example.test" },
+              "Recording": { "Store": { "Kind": "AzureBlob", "AzureBlob": { "ContainerUrl": "{{url}}", "ConnectionString": "AccountKey=blob-key-123" } } }
+            }
+            """));
+
+        var settings = UiAutomationSettingsLoader.Load(new UiAutomationSettingsOptions
+        {
+            BaseDirectory = directory,
+            FileSystem = files,
+            EnvironmentVariables = new Dictionary<string, string?>(),
+        });
+
+        SettingsRedaction.Redact("Recording:Store:AzureBlob:ContainerUrl", url).ShouldBe("https://account.blob.core.windows.net/recordings?***");
+        SettingsRedaction.Redact("Recording:Store:AzureBlob:ContainerUrl", "https://account.blob.core.windows.net/recordings").ShouldBe("https://account.blob.core.windows.net/recordings");
+        SettingsRedaction.SecretValues(settings).ShouldBe(["AccountKey=blob-key-123", "sv=2025-01-05&sig=c2FzLXNlY3JldA%3D%3D", "c2FzLXNlY3JldA%3D%3D", "c2FzLXNlY3JldA=="], ignoreOrder: true);
+        SettingsRedaction.CreateRedactor(settings)("GET recordings?sig=c2FzLXNlY3JldA== with AccountKey=blob-key-123").ShouldBe("GET recordings?sig=*** with ***");
+        var description = settings.Describe();
+        description.ShouldContain("Recording:Store:AzureBlob:ContainerUrl = https://account.blob.core.windows.net/recordings?***");
+        description.ShouldContain("Recording:Store:AzureBlob:ConnectionString = ***");
+        description.ShouldNotContain("c2FzLXNlY3JldA");
+        description.ShouldNotContain("blob-key-123");
     }
 
     [Fact]

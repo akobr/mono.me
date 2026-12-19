@@ -9,7 +9,9 @@ internal sealed class FakeSetup : IUiAutomationSetup
 
     public IReadOnlyList<ISignInFlow> SignInFlows { get; init; } = [new FakeSignInFlow()];
 
-    public IReadOnlyList<ITestRunReporterProvider> ReporterProviders { get; init; } = [];
+    public IReadOnlyList<ITestManagementProvider> TestManagementProviders { get; init; } = [];
+
+    public IReadOnlyList<IRecordingStoreProvider> RecordingStoreProviders { get; init; } = [];
 
     // Added to the errors of Validate when set.
     public string? ValidationError { get; init; }

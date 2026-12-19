@@ -6,12 +6,16 @@ using Microsoft.Extensions.Configuration;
 namespace _42.Testing.UI.Automation.Runtime.Settings;
 
 // Keeps secrets out of logs, run descriptions and reports: a key is a secret when a segment of it contains Password,
-// AccessKey, ApiKey, Secret or Token (case-insensitive), e.g. Users:Pool:0:Password or Reporting:Testiny:ApiKey.
+// AccessKey, ApiKey, Secret, Token or ConnectionString (case-insensitive), e.g. Users:Pool:0:Password,
+// Reporting:Testiny:ApiKey or Recording:Store:AzureBlob:ConnectionString. The query of a ContainerUrl (e.g.
+// Recording:Store:AzureBlob:ContainerUrl), which may hold a SAS, is a secret too, while its address is not.
 public static class SettingsRedaction
 {
     public const string Mask = "***";
 
-    private static readonly string[] SecretWords = ["Password", "AccessKey", "ApiKey", "Secret", "Token"];
+    private const string ContainerUrlName = "ContainerUrl";
+
+    private static readonly string[] SecretWords = ["Password", "AccessKey", "ApiKey", "Secret", "Token", "ConnectionString"];
 
     private static readonly JsonSerializerOptions FlattenOptions = new()
     {
@@ -36,15 +40,25 @@ public static class SettingsRedaction
         return false;
     }
 
-    // *** for a secret with a value; an empty secret stays empty, so a missing password shows.
+    // *** for a secret with a value; an empty secret stays empty, so a missing password shows. A ContainerUrl keeps its
+    // address and shows its query as ***.
     public static string? Redact(string key, string? value)
     {
-        return IsSecret(key) && !string.IsNullOrEmpty(value) ? Mask : value;
+        ArgumentNullException.ThrowIfNull(key);
+
+        if (IsSecret(key))
+        {
+            return !string.IsNullOrEmpty(value) ? Mask : value;
+        }
+
+        return IsContainerUrl(key) && value is not null && QueryOf(value) is not null ? value[..(value.IndexOf('?', StringComparison.Ordinal) + 1)] + Mask : value;
     }
 
     // The values of the settings' secrets: of every configuration key IsSecret finds (Users:Pool:<n>:Password,
-    // BrowserStack:AccessKey, Reporting:Testiny:ApiKey, a consumer's own), the bound pool passwords and access key, and
-    // the password in the user info of Target:BaseUrl (https://user:password@host/), as written and URL-decoded.
+    // BrowserStack:AccessKey, Reporting:Testiny:ApiKey, Recording:Store:AzureBlob:ConnectionString, a consumer's own),
+    // the query of every ContainerUrl and its signature (sig) as written and URL-decoded, the bound pool passwords,
+    // access key and connection string, and the password in the user info of Target:BaseUrl
+    // (https://user:password@host/), as written and URL-decoded.
     public static IReadOnlyList<string> SecretValues(UiAutomationSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -56,6 +70,10 @@ public static class SettingsRedaction
             {
                 values.Add(value);
             }
+            else if (IsContainerUrl(key))
+            {
+                AddQuery(values, value);
+            }
         }
 
         values.AddRange(settings.Users.Pool.Select(user => user.Password).OfType<string>());
@@ -63,6 +81,13 @@ public static class SettingsRedaction
         {
             values.Add(accessKey);
         }
+
+        if (settings.Recording.Store.AzureBlob.ConnectionString is { } connectionString)
+        {
+            values.Add(connectionString);
+        }
+
+        AddQuery(values, settings.Recording.Store.AzureBlob.ContainerUrl);
 
         if (Uri.TryCreate(settings.Target.BaseUrl?.Trim(), UriKind.Absolute, out var target) && target.UserInfo.IndexOf(':', StringComparison.Ordinal) is var colon and >= 0)
         {
@@ -123,6 +148,47 @@ public static class SettingsRedaction
         Flatten(values, "Recording", settings.Recording);
 
         return string.Join(Environment.NewLine, values.Select(pair => $"{pair.Key} = {redactor.Redact(Redact(pair.Key, pair.Value))}"));
+    }
+
+    // Whether the key's last segment is ContainerUrl.
+    private static bool IsContainerUrl(string key)
+    {
+        var colon = key.LastIndexOf(ConfigurationPath.KeyDelimiter[0]);
+        return string.Equals(key[(colon + 1)..], ContainerUrlName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The query of a URL after its '?', without a fragment; null without one.
+    private static string? QueryOf(string? url)
+    {
+        var question = url?.IndexOf('?', StringComparison.Ordinal) ?? -1;
+        if (question < 0)
+        {
+            return null;
+        }
+
+        var query = url![(question + 1)..];
+        var hash = query.IndexOf('#', StringComparison.Ordinal);
+        query = hash < 0 ? query : query[..hash];
+        return query.Trim().Length == 0 ? null : query;
+    }
+
+    // The query of a container's URL, and its signature as written and URL-decoded.
+    private static void AddQuery(List<string> values, string? url)
+    {
+        if (QueryOf(url) is not { } query)
+        {
+            return;
+        }
+
+        values.Add(query);
+        foreach (var parameter in query.Split('&'))
+        {
+            if (parameter.StartsWith("sig=", StringComparison.OrdinalIgnoreCase) && parameter.Length > "sig=".Length)
+            {
+                values.Add(parameter["sig=".Length..]);
+                values.Add(Uri.UnescapeDataString(parameter["sig=".Length..]));
+            }
+        }
     }
 
     private static void Flatten(IDictionary<string, string?> values, string section, object value)

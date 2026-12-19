@@ -8,6 +8,7 @@ using _42.Testing.UI.Automation.Runtime.Recording;
 using _42.Testing.UI.Automation.Runtime.Recording.Review;
 using _42.Testing.UI.Automation.Runtime.Reporting;
 using _42.Testing.UI.Automation.Runtime.Settings;
+using _42.Testing.UI.Automation.Runtime.Storage;
 using _42.Testing.UI.Automation.Runtime.Users;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -114,8 +115,11 @@ public sealed class AutomationSession : IAsyncDisposable
     public ILogger Logger { get; }
 
     // In recording mode, the steps of the cases the tests link (for the expected results of their chapter cards); null
-    // otherwise, and when no reporter provider of the setup reads steps (ITestCaseStepSourceProvider).
+    // otherwise, and when no configured test management provider of the setup reads cases (ITestCaseStepSourceProvider).
     public TestCaseStepCatalog? CaseSteps { get; private set; }
+
+    // The store of Recording:Store, which the providers get as IRecordingStore; null when it is not configured.
+    public IRecordingStore? RecordingStore { get; private set; }
 
     // Recording:Tests: the tests the run records; null records every test.
     public RecordingSelection? RecordingSelection { get; private set; }
@@ -223,7 +227,8 @@ public sealed class AutomationSession : IAsyncDisposable
             Assertions.SetDefaultExpectTimeout(settings.Execution.ExpectTimeoutMs);
 
             var run = CreateRun(settings, runId, seed, startedAt, environment, values, browserProvider, contextOptions, options.TestEngine);
-            reporters = await ReporterSelection.CreateAsync(settings, options.ReporterProviders, options.Services ?? EmptyServiceProvider.Instance, run, logger);
+            var (recordingStore, services) = CreateServices(settings, options, fileSystem, logger);
+            reporters = await ReporterSelection.CreateAsync(settings, options.TestManagementProviders, services, run, logger);
 
             var dispatcherOptions = ReportingDispatcherOptions.FromSettings(settings.Reporting);
             dispatcherOptions.ResultsFilePath = fileSystem.Path.Combine(runDirectory, ResultsFile.FileName);
@@ -233,10 +238,11 @@ public sealed class AutomationSession : IAsyncDisposable
             reporting = new ReportingDispatcher(reporters, dispatcherOptions, logger);
             var session = new AutomationSession(
                 settings, runId, seed, startedAt, runDirectory, run, browserProvider, contextOptions, signInFlow, users, reporting, fileSystem, timeProvider, logger);
+            session.RecordingStore = recordingStore;
             session.LogStart();
             if (settings.Recording.Enabled)
             {
-                session.CaseSteps = TestCaseStepCatalog.Create(settings, options.ReporterProviders, options.Services ?? EmptyServiceProvider.Instance, logger);
+                session.CaseSteps = TestCaseStepCatalog.Create(settings, options.TestManagementProviders, services, logger);
                 if (!string.IsNullOrWhiteSpace(settings.Recording.Tests))
                 {
                     session.RecordingSelection = RecordingSelection.Read(fileSystem, settings.ResolvePath(settings.Recording.Tests));
@@ -244,12 +250,12 @@ public sealed class AutomationSession : IAsyncDisposable
 
                 if (settings.Recording.Publish)
                 {
-                    session.RecordingPublishers = RecordingPublisherFactory.Create(settings, options.ReporterProviders, options.Services ?? EmptyServiceProvider.Instance, logger);
+                    session.RecordingPublishers = RecordingPublisherFactory.Create(settings, options.TestManagementProviders, services, logger);
                 }
 
                 if (settings.Recording.Review.Enabled)
                 {
-                    var choice = RecordingReviewerFactory.Create(settings, options.RecordingReviewerProviders, options.Services ?? EmptyServiceProvider.Instance, logger);
+                    var choice = RecordingReviewerFactory.Create(settings, options.RecordingReviewerProviders, services, logger);
                     session.ReviewsRecordings = true;
                     session.RecordingReviewer = choice.Reviewer;
                     session.ReviewerUnavailable = choice.Reason;
@@ -306,7 +312,8 @@ public sealed class AutomationSession : IAsyncDisposable
             throw new UiAutomationSettingsException($"Reporting:ReplayFile {path} has no run line; it is not a results file of this runtime.");
         }
 
-        var reporters = await ReporterSelection.CreateAsync(settings, options.ReporterProviders, options.Services ?? EmptyServiceProvider.Instance, content.Run, logger);
+        var (_, services) = CreateServices(settings, options, fileSystem, logger);
+        var reporters = await ReporterSelection.CreateAsync(settings, options.TestManagementProviders, services, content.Run, logger);
         var dispatcherOptions = ReportingDispatcherOptions.FromSettings(settings.Reporting);
         dispatcherOptions.FileSystem = fileSystem;
         dispatcherOptions.TimeProvider = options.TimeProvider;
@@ -503,6 +510,15 @@ public sealed class AutomationSession : IAsyncDisposable
             : RunDescriptions.Table(properties);
 
         return new TestRunDescriptor(runId, name, description, startedAt, properties);
+    }
+
+    // The store of Recording:Store (null without it; settings that make no store fail the start), and the services every
+    // provider gets: the consumer's, with the run's configuration, the store and the session's logger.
+    private static (IRecordingStore? Store, IServiceProvider Services) CreateServices(UiAutomationSettings settings, AutomationSessionOptions options, IFileSystem fileSystem, ILogger logger)
+    {
+        var services = options.Services ?? EmptyServiceProvider.Instance;
+        var store = RecordingStoreFactory.Create(settings, options.RecordingStoreProviders, services, logger, fileSystem);
+        return (store, new ReporterServices(services, settings.Configuration, logger, store));
     }
 
     private static void AddIfSet(Dictionary<string, string> properties, string key, string? value)

@@ -5,19 +5,20 @@ using Microsoft.Extensions.Logging;
 
 namespace _42.Testing.UI.Automation.Runtime.Recording;
 
-// The publishers of a recording run (Recording:Publish): every reporter provider that is also an
-// ITestRecordingPublisherProvider and whose Reporting:<System> section is configured, whether or not the run is reported.
-// A provider that refuses its section stops the session: a run asked to publish must not record for nothing.
+// The publishers of a recording run (Recording:Publish): every test management provider that keeps recordings
+// (ITestRecordingPublisherProvider) and whose Reporting:<System> section is configured, whether or not the run is
+// reported or the provider reports runs. A provider that refuses its section stops the session: a run asked to publish
+// must not record for nothing.
 public static class RecordingPublisherFactory
 {
-    public static IReadOnlyList<ITestRecordingPublisher> Create(UiAutomationSettings settings, IReadOnlyList<ITestRunReporterProvider> providers, IServiceProvider services, ILogger logger)
+    public static IReadOnlyList<ITestRecordingPublisher> Create(UiAutomationSettings settings, IReadOnlyList<ITestManagementProvider> providers, IServiceProvider services, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(providers);
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var reporterServices = new ReporterServices(services, settings.Configuration, logger);
+        var reporterServices = ReporterServices.For(services, settings.Configuration, logger);
         var publishers = new List<ITestRecordingPublisher>();
         foreach (var provider in providers.OfType<ITestRecordingPublisherProvider>())
         {
@@ -30,7 +31,7 @@ public static class RecordingPublisherFactory
 
         if (publishers.Count == 0)
         {
-            throw new UiAutomationSettingsException(["Recording:Publish needs a system that keeps recordings: configure Reporting:<System> (e.g. Reporting:Testiny with its ProjectId and ApiKey) of a reporter provider that publishes recordings."], settings.Sources);
+            throw new UiAutomationSettingsException(["Recording:Publish needs a system that keeps recordings: configure Reporting:<System> (e.g. Reporting:Testiny with its ProjectId and ApiKey) of a test management provider that publishes recordings."], settings.Sources);
         }
 
         return publishers;

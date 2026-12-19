@@ -10,12 +10,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
 
     <IsPackable>true</IsPackable>
-    <Description>Engine-neutral contracts of the 42 UI automation framework: the [TestCase] link to a test case management system, the category names, the result, artifact and run records, and the test run reporter contract.</Description>
+    <Description>Engine-neutral contracts of the 42 UI automation framework: the [TestCase] link to a test case management system, the category names, the result, artifact and run records, the contracts of a test management provider (report a run, read a case, publish and read recordings), the names of recording sets, and the recording store contract.</Description>
     <PackageTags>$(PackageTags);testing;ui;automation;playwright</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Only for IConfiguration in ITestRunReporterProvider.Create: a provider binds its own Reporting:<System> section. -->
+    <!-- Only for IConfiguration in the providers' Create methods: a provider binds its own section (Reporting:<System>, Recording:Store:<Kind>). -->
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
   </ItemGroup>
 
