@@ -1,0 +1,225 @@
+# tHolistic: the plan
+
+Can the tHolistic prototype and the UI automation on `main` become one thing? This page answers that question, compares three ways of doing it, and recommends one with a mapping, a roadmap and the decisions of 2026-12-18 and 2026-12-19. The answer gave the platform its name: [tholistic.md](tholistic.md) describes tHolistic as it is now. This page builds on [tholistic-prototype-concepts.md](tholistic-prototype-concepts.md), [tholistic-prototype-status.md](tholistic-prototype-status.md) and [tholistic-prototype-fit.md](tholistic-prototype-fit.md). In its first sections, tHolistic means the prototype. Its paths are on `feature/nHolistic` at `aa5196f3f`; the other paths are on `main`.
+
+## The short answer
+
+They can be united, but by rebuilding the prototype's ideas, not by merging its code.
+
+TUnit already has nearly everything that the prototype's engine built by hand:
+
+- dependencies that skip a test after its dependency fails;
+- keyed exclusion, parallel groups and parallelism limits;
+- shared and keyed fixtures with an async lifetime;
+- data rows with names, categories and skip reasons;
+- event receivers and hooks.
+
+The libraries `42.Testing.UI.Automation.*` already have the reporting, the recordings, the users, the data seed and the settings. What is left of the prototype is a thin layer over both: scenario models kept as data, step libraries for journeys, a plan artifact, and fixtures shared by key. On 2026-12-19 the plan grew by two phases that the prototype did not have: test management that is not tied to Testiny, and a development guide.
+
+## Why the prototype cannot be merged as it is
+
+| Obstacle | Detail |
+|---|---|
+| Test platform | The prototype is a VSTest adapter, and its examples reference `Microsoft.NET.Test.Sdk`. `main` runs `dotnet test` on Microsoft.Testing.Platform only, where "a VSTest project stops the whole run before the build" (`CLAUDE.md` on `main`) |
+| Target framework | `net8.0`, while every project on `main` targets `net10.0` |
+| Solution | The branch adds its projects to `42.mono.sln`; `main` uses `42.mono.slnx` |
+| Divergence | `main` is 2190 commits ahead. Both sides changed `Directory.Packages.props`, `mrepo.json` and `42.mono.sln.DotSettings`. The branch edits `42.mono.sln`, which `main` has deleted, and `main` moved `global.json` to SDK 10 and the MTP runner |
+| Defects | Results never reach the host (D01). The planner loses tests, runs some twice or hangs (D02–D04, D21). Exclusions crash (D05). Fixtures are not shared (D10). Class scenarios never run (D09). The test project does not build (D22) |
+| Missing pieces | Reporting to Testiny, recordings, BrowserStack, the user pool, settings, the target check, and skipping without a target |
+| Dependencies | MediatR, whose licence changed from version 13 (see [Licences](#licences)), plus Castle DynamicProxy and QuikGraph, which `main` does not need |
+| Two engines | A second scheduler next to TUnit's, with other rules for parallelism and order |
+
+## Options
+
+| | A: merge the prototype | **B: rebuild the ideas on TUnit** | C: port the engine to MTP |
+|---|---|---|---|
+| What | Rebase the branch onto `main`, fix it, keep its engine and its VSTest adapter | Add a thin layer to the `42.Testing.UI.Automation.*` libraries and the suites | Rewrite the adapter as a Microsoft.Testing.Platform test framework, keep the engine |
+| Runs in `main`'s `dotnet test` | No | Yes | Yes, after the rewrite |
+| Reuses reporting, recordings, users, settings | No | Yes | Only through new glue code |
+| Defects to fix first | D01–D30 | None: the prototype's code is not used | D01–D30 |
+| New code | Large | Small: a data helper, a discovery hook, step classes | Large |
+| Engines to maintain | Two | One | Two |
+| Fits the rules of the suites | No | Yes | Partly |
+| Verdict | Not viable | **Recommended** | Not recommended |
+
+## Option B in detail
+
+### Mapping
+
+| tHolistic | On TUnit and `main` | New code |
+|---|---|---|
+| `[Test]` on a method | `[Test]` on a test of `UiTest` or `AutomationTest` | None |
+| JSON models next to the test, `$name`, `$labels` | A static data method that reads the class's JSON and yields `TestDataRow<T>` with `DisplayName`, `Categories` and `Skip`, used through `[MethodDataSource]`; later perhaps a generator attribute | The model reader in `Runtime`; `JsonModels`, which yields the rows, in `Runtime.TUnit` |
+| A model's case id | `[TestCase(id)]` on the method, shared by its variants | An optional `$case` per variant, which `TestIdentityFactory` reads; the reporter stays as it is |
+| `[FromModel(JQuery)]` | A typed model record | None |
+| Interface model slices | Plain interfaces implemented by the model record | None |
+| `[Steps]` and `[Step]` | Classes of business actions over `TestScope` and the page objects; `Step(n, "…")` stays the only narration | Step classes, by domain |
+| Fixtures shared by label | `[ClassDataSource<T>(Shared = SharedType.Keyed, Key = "…")]` | None |
+| `IAsyncLifetime` | `IAsyncInitializer`, `IAsyncDisposable` | None |
+| `Dependencies` | `[DependsOn]`, with `ProceedOnFailure` when needed | None |
+| `NonParallelizable` | `[Serial]`, `[NotInParallel]` | None |
+| `NonParallelizableWith`, `[Synchronized]` | `[NotInParallel("resource")]` | None |
+| The parallelism limit | `--maximum-parallel-tests`, `[ParallelLimiter<T>]`, `[BrowserStackSessionLimit]` | None |
+| Labels and the taxonomy | `[Category]`, `[Area]`, `[Elementary]`, plus constants for the testing types if wanted | Constants |
+| Path labels as selectors | `--treenode-filter` | None |
+| Lifetimes of a test and of its steps | `[Before(Test)]`, `[After(Test)]`, `TestExecutorAttribute`, `TestScope` | None |
+| Prerequisites | `[RequiresProvider]`, `[RequiresEngine]`, `GetSkipReason`, the target check | None |
+| Plan artifacts | A hook after discovery that writes `plan.json` from `TestDiscoveryContext.AllTests` | The hook in `Runtime.TUnit`, the writer in `Runtime` |
+| Results and attachments | The reporting dispatcher, `results.jsonl`, `ArtifactCollector` | None |
+| Retries | `[ConfiguredRetry]` | None |
+| The notification bus | TUnit's event receivers | None |
+
+### Where the code goes
+
+As [decided](#decisions), the layer extends the existing libraries and follows their layering: `Runtime` does not depend on TUnit, and `Runtime.TUnit` connects it to TUnit. The scenario models, the plan, the step libraries and the journeys need no new library package. Test management (Phase 2) adds two provider packages, because a provider is a package of its own, like Testiny's.
+
+| Project | What it gets |
+|---|---|
+| `42.Testing.UI.Automation.Abstractions` | Phase 2: `ITestManagementProvider`, the base of the provider contracts; `ITestRecordingSource`; `IRecordingStore`; the names of recording sets, `RecordingSetName` |
+| `42.Testing.UI.Automation.Runtime` | The model reader: the class's embedded JSON, `$name`, `$labels`, `$skip` and `$case`, and the validation of the models. The `plan.json` writer, next to `ResultsFile`, which writes `results.jsonl`. Phase 2: one list of providers, `Reporting:CaseSystem`, `Recording:Store` and the folder store |
+| `42.Testing.UI.Automation.Runtime.TUnit` | `JsonModels.Read<T>`, which turns the models into `TestDataRow<T>`; the variant's `$case` in `TestIdentityFactory`; the hook after discovery that writes `plan.json` |
+| `42.Testing.UI.Automation.Reporting.Testiny` | Phase 2: `TestinyRecordingSource`, the canonical ids, and the naming of sets from `Abstractions` |
+| `42.Testing.UI.Automation.Reporting.Repository`, new | Phase 2: the cases as markdown files, publishing to the recording store, and a run summary |
+| `42.Testing.UI.Automation.Storage.AzureBlob`, new | Phase 2: a recording store in an Azure Blob container |
+| `src/Platform/Automation.Shared`, or a new project beside it | The step libraries (Phase 5). For the journeys, also the admin suite's page objects (`Pages/`) and the CLI suite's `sform` runner (`Running/`), which live in the suites today |
+| A new suite under `src/Platform/` | The journeys (Phase 6) |
+| `UI.Admin.AutomationTests` | Phase 1: a check that refuses JSON models. Later: its narration checks and case snapshot, which read `[TestCase]` from the source, also read `$case`, and its recording selector and freshness check, which look only at C# sources today, also count a test's JSON models; then the check goes. Phase 2: its tools read through the contracts instead of Testiny's client. Phase 3: the check of the guide's excerpts |
+| `Cli.AutomationTests` | `CatalogueTests`, which reads one test per method and its `[TestCase]` by reflection, also reads the variants and their `$case`: one catalogue row per variant. Phase 2: the pilot of repository mode, in the Schemas area |
+
+The docs of the platform are in `docs/Libraries/Testing/UI.Automation/`, with the other docs of these libraries: [tholistic.md](tholistic.md), this plan, the prototype's pages and the specs; the guide comes in `guide/` (Phase 3). `main` has no `src/tHolistic/`, but its `CLAUDE.md` still lists `tHolistic/` as the "Holistic test runner"; Phase 7 rewords or removes that entry.
+
+```mermaid
+flowchart LR
+    subgraph Libraries["src/Libraries/Testing"]
+        Abs["UI.Automation.Abstractions<br/>plus the provider base, recording sources and stores"]
+        Rt["UI.Automation.Runtime<br/>plus the model reader, plan.json and the folder store"]
+        RtT["UI.Automation.Runtime.TUnit<br/>plus JsonModels, $case and the plan hook"]
+        Repo["UI.Automation.Reporting.Repository, new"]
+        Blob["UI.Automation.Storage.AzureBlob, new"]
+    end
+    subgraph Platform["src/Platform"]
+        Shared["Automation.Shared<br/>plus the step libraries"]
+        UI["UI.Admin.AutomationTests"]
+        CLI["Cli.AutomationTests"]
+        Journeys["Journey suite, new"]
+    end
+    Rt --> Abs
+    RtT --> Rt
+    Repo --> Abs
+    Blob --> Abs
+    Shared --> Rt
+    UI --> RtT
+    UI --> Shared
+    CLI --> RtT
+    CLI --> Shared
+    CLI --> Repo
+    Journeys --> RtT
+    Journeys --> Shared
+```
+
+An arrow points from a project to a project it references. The suites also reference the Testiny provider and the review library, which the diagram leaves out. The CLI suite takes the repository provider for its pilot, and a suite that keeps recordings in Azure takes the blob store.
+
+### A sketch
+
+The sketch shows the shape of a data-driven test, on a hypothetical test of the admin suite. It is not compiled, and its names are proposals.
+
+`Tests/Configurations/ConfigurationExportTests.json`, embedded next to the class:
+
+```json
+{
+  "Export_InFormat_ShowsTheValues": [
+    { "$name": "flat", "format": "flat" },
+    { "$name": "yaml", "format": "yaml", "$labels": [ "Smoke" ], "$case": 1240 },
+    { "$name": "env", "format": "env", "$skip": "An example of a skipped variant" }
+  ]
+}
+```
+
+The test:
+
+```csharp
+public sealed record ExportModel(string Format);
+
+public sealed class ConfigurationExportTests : PlatformTest
+{
+    // JsonModels reads the class's embedded JSON and yields one TestDataRow<ExportModel> per model:
+    // DisplayName "Export_InFormat_ShowsTheValues(flat)", Categories from $labels, Skip from $skip.
+    public static IEnumerable<TestDataRow<ExportModel>> Formats()
+        => JsonModels.Read<ExportModel>(typeof(ConfigurationExportTests), nameof(Export_InFormat_ShowsTheValues));
+
+    [Test]
+    [TestCase(1234)]  // the case of every variant without a $case: flat and env; yaml reports to 1240
+    [MethodDataSource(nameof(Formats))]
+    public async Task Export_InFormat_ShowsTheValues(ExportModel model)
+    {
+        await Step(1, "Open the configuration of the responsibility");
+        // ...
+        await Step(2, "Export it in the chosen format");  // constant titles: the narration is checked against the case
+        // ... uses model.Format
+    }
+}
+```
+
+`TestDataRow<T>` and its `DisplayName`, `Skip` and `Categories` are TUnit 1.78 API. `JsonModels` and `$case` are the new code. The rules come from the prototype, plus `$case` from [decision 2](#decisions); the [Phase 1 spec](specs/2026-12-19%20Scenario%20Models%20as%20Data.md) has them in full:
+
+- The file is named after the class, lies next to it and is embedded without `DependentUpon`, so its resource name is the class's full name plus `.json`. With `DependentUpon`, as the prototype does it, MSBuild names the resource after the first type of the `.cs` file and drops `.json`.
+- The models are keyed by method name.
+- `$name` is required, so a variant's identity does not depend on its position.
+- Every model is validated when the tests are discovered, and an unknown property fails the method's test.
+- `$case` is optional. A variant without it reports to the method's `[TestCase]`. A variant with it reports to that case instead, never to both, so a narrated variant still links one case, which must have the steps of the method's narration.
+
+## Roadmap
+
+Each phase starts with a spec under the documentation workflow of `main`, in the `specs/` folder of the affected area's docs.
+
+| Phase | Content | Done when |
+|---|---|---|
+| 0. Decide | Answer the open decisions, and do not merge `feature/nHolistic` | Done on 2026-12-18: see [Decisions](#decisions) |
+| 1. Scenario models | [The spec](specs/2026-12-19%20Scenario%20Models%20as%20Data.md), written on 2026-12-19. The model reader in `Runtime` and `JsonModels` in `Runtime.TUnit`, with unit tests. The optional `$case`, read by `TestIdentityFactory` and by the CLI's catalogue check. The pilot in the CLI suite: the three restore cases of the schemas (SCH-TYP-06, SCH-ANN-06 and SCH-DSC-06) become the variants of one method. The admin suite gets a check that refuses JSON models until its narration checks, recording selector and freshness check read them | The pilot runs in CI and reports to Testiny, each variant to its own case |
+| 2. Test management providers | [The spec](specs/2026-12-19%20Test%20Management%20Providers.md), written on 2026-12-19. One list of providers with capabilities (report a run, read a case, publish and read recordings), so a system no longer poses as a reporter. Recording sets named in `Abstractions`, and recording stores: a folder in `Runtime`, Azure Blob in a new package. Repository mode in a new package: one markdown file per case in folders that mirror `Tests/`, ids and aliases, a check of the files. The tools stop calling Testiny directly. The pilot: the CLI suite's Schemas area, next to Testiny | A recording run of the Schemas area publishes to Testiny and to the folder store, the player opens a set from the folder, and the admin suite's tools run unchanged through the contracts |
+| 3. Development guide | [The spec](specs/2026-12-19%20tHolistic%20Development%20Guide.md), written on 2026-12-19. A guide in `guide/`, a chapter per topic, which explains every concept of the platform with an example: excerpts of real code, checked by a test, or sketches for the phases still to come. It starts after Phases 1 and 2, so that it shows their code | Every concept of the spec's table has its section with an example, and the check of the excerpts passes |
+| 4. Plan artifact | A hook in `Runtime.TUnit`, after discovery, writes `plan.json` through `Runtime` (tests, case ids by system, categories, parallel constraints, the filter, the data seed) into the run's artifacts, next to `results.jsonl` | Two runs of the same commit give the same plan, and the guide's chapter 11 shows it |
+| 5. Step libraries and keyed fixtures | Business actions that both suites use move into step classes in `Automation.Shared`. Read-only setups are shared by key | Both suites use the shared steps, and the guide's chapter 12 shows them |
+| 6. Journeys | A new suite under `src/Platform/` whose tests cross the admin UI, `sform` and the API in one scenario, on the step libraries of Phase 5 and the users and data rules of the suites. First the admin suite's page objects and the CLI suite's `sform` runner move into a shared project, so that the journey suite does not reference the other suites | The first journey runs in CI, and the guide's chapter 13 shows it |
+| 7. Retire the prototype | The docs moved to `docs/Libraries/Testing/UI.Automation/` on 2026-12-19, on branch `feat/424-432-tHolistic`. What is left: tag `aa5196f3f` (proposed: `archive/tholistic-prototype`) and push the tag; point the prototype pages' paths to the tag; reword or remove the `tHolistic/` entry of `CLAUDE.md`; then delete `feature/nHolistic` locally and on `origin` | Only the tag refers to the prototype |
+
+Phase 7 does not depend on Phases 1–6, so it can run at any time once the docs are on `main`. Each phase from 4 on finishes its chapter of the guide.
+
+## Risks
+
+| Risk | Mitigation |
+|---|---|
+| A variant's results map to the wrong Testiny case | A variant reports to its `$case`, or else to the method's `[TestCase]`, never to both. The CLI's catalogue check gives each variant a row and compares its `$case` with the row's Testiny id |
+| A variant's own case does not match the narration | The CLI suite has no narration check: the pilot's step titles name the kind, as each case's steps do. When the admin suite takes JSON models, its narration checks compare the method's narration with every case that its variants report to |
+| A change of a test's models does not select the test for a new recording | The recording selector and the freshness check of the admin suite look only at C# sources, so Phase 1 gives the admin suite a check that refuses JSON models until they count them. The CLI suite records on demand only |
+| A change in a shared project does not select the tests that use it for a new recording | The recording selector diffs only `src/Platform/UI.Admin.AutomationTests/src`. When step libraries or page objects move to a shared project, it diffs that project too |
+| The docs point to code that is gone | The docs link to the tag, not to the branch |
+| Models drift away from the code | Validate the models against the record at discovery, and fail on unknown properties |
+| Step libraries hide what a test does | Keep them thin; the test keeps its `Step(n, "…")` narration |
+| Journeys are slow and use more BrowserStack sessions | Run them as a suite of their own with `[ParallelLimiter<T>]`, and pick them by category |
+| A link meant for one system is taken by another | A repository reference such as `SCH-TYP-06` is not a Testiny id, so Testiny leaves it out, and `NormalizeCaseId` returns null for it. The check of the case files refuses a duplicate id or alias |
+| The recordings of a case end up in two places and differ | The tools read only the case system (`Reporting:CaseSystem`). The pilot publishes to both from one run, so both get the same set |
+| The store's secrets leak | A connection string comes only from user secrets or a `UITESTS_` variable, and the settings' redaction learns the word ConnectionString and masks the query of a container URL. In CI the blob store signs in with a role instead |
+| The guide drifts from the code | Its examples are excerpts that a test compares with the code, and a sketch of a finished phase fails that test |
+
+## Licences
+
+Option B uses none of the prototype's packages. For Options A and C, two of them matter:
+
+- **MediatR** 12.x, the version the prototype pins, is Apache-2.0. From version 13, MediatR has a dual licence, RPL-1.5 or commercial, with a free Community edition for organizations under USD 5 million of revenue. Sources: [the announcement](https://github.com/LuckyPennySoftware/MediatR/discussions/1123), [the commercial editions](https://www.jimmybogard.com/automapper-and-mediatr-commercial-editions-launch-today/), [an overview from 2026](https://startdebugging.net/2026/05/mediatr-vs-plain-service-classes-in-2026/), [the NuGet package](https://www.nuget.org/packages/mediatr).
+- **Metalama**, declared but unused, became open source under MIT with version 2025.1. The pinned 2024.2 predates that. Sources: [Metalama goes open source](https://postsharp.net/blog/metalama-open-source), [Metalama 2025.1](https://blog.postsharp.net/metalama-2025-1), [open-source pricing](https://postsharp.net/metalama/pricing/open-source).
+
+## Decisions
+
+The four open decisions were answered on 2026-12-18. They settle the open points of Option B. The decisions of Phase 1, taken on 2026-12-19 (the pilot, the CLI suite only with a check in the admin suite, no Linear issue of its own), are in [its spec](specs/2026-12-19%20Scenario%20Models%20as%20Data.md#decisions). Four more were taken on 2026-12-19, when test management and the guide joined the plan; the work is tracked in Linear as [424-432](https://linear.app/424fun/issue/424-432/tholistic-a-testing-platform-over-the-uiautomation-libraries-with-test).
+
+| Decision | Answer | What follows |
+|---|---|---|
+| 1. Name and place | Extend the existing `Runtime` and `Runtime.TUnit` libraries | No new package for the layer. The model reader and the `plan.json` writer go into `Runtime`; `JsonModels`, `$case` and the plan hook go into `Runtime.TUnit` (see [Where the code goes](#where-the-code-goes)). A sixth library, `42.Testing.UI.Automation.Scenarios`, and libraries under `src/tHolistic/` that keep the name were the alternatives |
+| 2. Variants and Testiny | Shared by default, plus an optional case per variant | Every variant of a method reports to the method's `[TestCase]`. A variant whose model names a `$case` reports to that case instead. `TestIdentityFactory` and the suites' checks of case links change. The Testiny reporter does not, because it already sets a case to the worst result of all the tests that link it |
+| 3. Journeys | Yes, after the step libraries | Decided as Phase 4; since 2026-12-19 it is Phase 6, because test management and the guide came in as Phases 2 and 3. A journey suite under `src/Platform/`, on the step libraries of Phase 5 |
+| 4. The prototype | Tag its last commit, then delete the branch once these docs are on `main` | `aa5196f3f` gets a tag (proposed: `archive/tholistic-prototype`), and the prototype pages point to the tag. `feature/nHolistic` is then deleted locally and on `origin` (Phase 7) |
+| 5. tHolistic and the packages (2026-12-19) | tHolistic is the platform's name in the docs, in Linear and in the branch | The code stays in `42.Testing.UI.Automation.*`, and its contracts grow. [tholistic.md](tholistic.md) describes the platform. New `42.Testing.tHolistic.*` packages, or renaming the existing ones, were the alternatives |
+| 6. Test management (2026-12-19) | A strong abstraction, with Testiny as the only external system for now, plus repository mode | Phase 2: the cases as markdown files in the repository, and the recordings in a folder or an Azure Blob container ([spec](specs/2026-12-19%20Test%20Management%20Providers.md)) |
+| 7. Cases in the repository (2026-12-19) | One file per case, with front matter and numbered steps, in folders that mirror `Tests/`, and an index page per suite | One catalogue per suite with a structured steps section per case was the alternative |
+| 8. The roadmap and the docs (2026-12-19) | Test management is Phase 2, right after the scenario models; the later phases move down. The docs go to `docs/Libraries/Testing/UI.Automation/`, without a sub-folder, on a branch from `main` | The guide became Phase 3, so the plan, the step libraries, the journeys and the retirement are Phases 4 to 7. The prototype's pages are named `tholistic-prototype*.md` there, because the folder's `readme.md` is the libraries' reference |
