@@ -7,7 +7,11 @@ public sealed record CatalogueCase
 {
     public required string Reference { get; init; }
 
-    // The Testiny id as written (a number).
+    // The target of the reference's link, the case file of repository mode relative to the catalogue
+    // ("[SCH-TYP-06](cases/Schemas/SchemaRestoreTests/SCH-TYP-06.md)"); null for a reference without a link.
+    public string? CaseFileLink { get; init; }
+
+    // The Testiny id as written (a number); empty for a case that only its case file has.
     public required string Testiny { get; init; }
 
     public required string Title { get; init; }
@@ -44,6 +48,25 @@ public sealed record CatalogueCase
 
     public long? TestinyId => long.TryParse(Testiny, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
 
+    // Whether the Testiny cell is empty: the case is only in its case file.
+    public bool HasNoTestiny => Testiny.Length == 0;
+
+    // The id a test links the case by ([TestCase], a variant's $case): the Testiny id, or the reference of a case that
+    // only its case file has.
+    public string CaseId => HasNoTestiny ? Reference : Testiny;
+
+    // What CaseId is, in a message: "Testiny id" or "reference".
+    public string CaseIdName => HasNoTestiny ? "reference" : "Testiny id";
+
+    // CaseId as a test writes it: 491 for a Testiny id, "SCH-TYP-06" (quoted) for a reference.
+    public string CaseIdLiteral => HasNoTestiny ? $"\"{Reference}\"" : Testiny;
+
+    // The test as the key test of its case file names it: <Class>.<Method>, or <Class>.<Method>(<variant>).
+    public string CaseFileTest => $"{ClassName}.{Name}";
+
+    // The path of its case file below the cases folder: <folder of Tests>/<class>/<reference>.md.
+    public string CaseFilePath => $"{Section.FolderName}/{ClassName}/{Reference}.md";
+
     // The full name of the test class: _42.Platform.Cli.AutomationTests.Tests.<Folder>.<Class>.
     public string ClassFullName => $"{CatalogueTests.TestsNamespace}.{Section.FolderName}.{ClassName}";
 
@@ -60,6 +83,6 @@ public sealed record CatalogueCase
 
     public override string ToString()
     {
-        return $"{Reference} ({Testiny})";
+        return HasNoTestiny ? Reference : $"{Reference} ({Testiny})";
     }
 }

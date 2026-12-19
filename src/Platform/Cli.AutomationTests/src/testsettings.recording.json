@@ -6,11 +6,25 @@
   // target profile, e.g. UITESTS_PROFILE=dev,recording or ci,recording. The expected results and the cases' titles and
   // links come from the Testiny project below (2SC), with Reporting:Testiny:ApiKey of the user secrets or
   // UITESTS_Reporting__Testiny__ApiKey. Reporting stays off unless reporting-testiny is combined too; publishing to the
-  // cases needs Recording:Publish and Recording:Commit (Platform.Cli.Recordings.yml sets them).
+  // cases needs Recording:Publish and Recording:Commit (Platform.Cli.Recordings.yml sets them). Repository mode runs next
+  // to Testiny (Reporting:Repository below): a published set goes to its Testiny case and to the folder store, under the
+  // case file's id (TestResults/recordings/<id>/case-<id>-<yyyyMMdd>-<commit7>.<suffix>). The suite's case system stays
+  // Testiny.
   // docs/Platform/Cli.AutomationTests/automation-tests.md, "Record a test".
   "Recording": {
     "Enabled": true,
     "ChapterCards": false,
+    // The recording store of repository mode: a folder next to the run's artifacts (TestResults/artifacts), relative to
+    // the test assembly's directory like Execution:ArtifactsPath. A file of the store is never overwritten, so a set
+    // that is there already is skipped. UITESTS_Recording__Store__Folder__Path moves the folder; a run of its own tries
+    // the Azure Blob store, which the suite registers too: UITESTS_Recording__Store__Kind=AzureBlob with
+    // UITESTS_Recording__Store__AzureBlob__ContainerUrl (DefaultAzureCredential, e.g. after az login).
+    "Store": {
+      "Kind": "Folder",
+      "Folder": {
+        "Path": "TestResults/recordings"
+      }
+    },
     // The QA review of each recording (review.json, published with it): the checks of each case step, and Claude's
     // verdict with Recording:Review:Anthropic:ApiKey (user secrets, or UITESTS_Recording__Review__Anthropic__ApiKey);
     // without the key the reviews have the checks only.
@@ -22,9 +36,17 @@
     }
   },
   "Reporting": {
+    // The system whose cases the tools read (their steps and their recordings): Testiny, also with repository mode on.
+    "CaseSystem": "Testiny",
     "Testiny": {
       "BaseUrl": "https://app.testiny.io/api/v1/",
       "ProjectId": 2
+    },
+    // Repository mode: the case files (cases/ next to the test assembly, copied from docs/Platform/Cli.AutomationTests/cases)
+    // and their link on GitHub; it publishes into Recording:Store. No key here is a secret.
+    "Repository": {
+      "CasesPath": "cases",
+      "CaseUrlTemplate": "https://github.com/akobr/mono.me/blob/main/docs/Platform/Cli.AutomationTests/cases/{Path}"
     }
   }
 }
