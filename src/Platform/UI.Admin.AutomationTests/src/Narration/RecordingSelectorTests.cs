@@ -1,8 +1,10 @@
 using System.IO.Abstractions.TestingHelpers;
+using _42.Testing.UI.Automation.Reporting.Testiny;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 
-// The selector of a recording run on a repository in memory, with git answered by the test.
+// The selector of a recording run on a repository in memory, with git answered by the test, and the case ids of the
+// suite's case system, Testiny.
 [Category(PlatformCategories.Narration)]
 public sealed class RecordingSelectorTests
 {
@@ -152,16 +154,58 @@ public sealed class RecordingSelectorTests
     [Test]
     public async Task TheSourceHash_IgnoresCommentsAndLayout()
     {
-        var before = TestNarration.Parse("Annotations/SampleTests.cs", OldTests).Single(test => test.Method == "Unchanged");
-        var after = TestNarration.Parse("Annotations/SampleTests.cs", NewTests).Single(test => test.Method == "Unchanged");
+        var before = TestNarration.Parse("Annotations/SampleTests.cs", OldTests, TestinyReporterProvider.Instance.NormalizeCaseId).Single(test => test.Method == "Unchanged");
+        var after = TestNarration.Parse("Annotations/SampleTests.cs", NewTests, TestinyReporterProvider.Instance.NormalizeCaseId).Single(test => test.Method == "Unchanged");
 
         await Assert.That(after.SourceHash).IsEqualTo(before.SourceHash);
         await Assert.That(after.SourceHash).StartsWith("sha256:");
     }
 
-    private RecordingSelector Selector()
+    [Test]
+    public async Task Cases_TakeIdsOfTheCaseSystem_InAnyFormItReads()
     {
-        return new RecordingSelector(files, Repository, arguments =>
+        files.AddFile($"{Repository}/{Project}/Tests/Graph/ReferenceTests.cs", new MockFileData("""
+            public sealed class ReferenceTests : PlatformTest
+            {
+                [Test]
+                [TestCase("GRA-REF-01")]
+                public async Task Referenced() { }
+            }
+            """));
+
+        await Assert.That(Selector().Cases(["TC-2", " tc_4 "]).Select(item => item.Test.Name)).IsEquivalentTo(["SampleTests.Unchanged", "OtherTests.UsesTheFilter"]);
+        await Assert.That(Selector().Cases(["TC-0002"]).Select(item => item.Test.Name)).IsEquivalentTo(["SampleTests.Unchanged"]);
+
+        // An id Testiny does not read is taken as it is written, as the test's link is.
+        await Assert.That(Selector().Cases(["GRA-REF-01"]).Select(item => item.Test.Name)).IsEquivalentTo(["ReferenceTests.Referenced"]);
+        await Assert.That(Selector().Cases([string.Empty, "TC-99"])).IsEmpty();
+    }
+
+    // With the case ids of a case system whose cases are at hand (CaseSystem.CanonicalCaseId of repository mode), a test
+    // that links an alias has the case's id, and Cases takes the case's id or the alias.
+    [Test]
+    public async Task Cases_TakeTheReferenceOrTheAlias_OfACaseThatATestLinksByItsAlias()
+    {
+        files.AddFile($"{Repository}/{Project}/Tests/Graph/AliasTests.cs", new MockFileData("""
+            public sealed class AliasTests : PlatformTest
+            {
+                [Test]
+                [TestCase(491)]
+                public async Task Aliased() { }
+            }
+            """));
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal) { ["491"] = "SCH-TYP-06", ["SCH-TYP-06"] = "SCH-TYP-06" };
+
+        var selector = Selector(id => aliases.GetValueOrDefault(id.Trim()) ?? id.Trim());
+
+        await Assert.That(selector.Cases(["SCH-TYP-06"]).Select(item => item.Test.Name)).IsEquivalentTo(["AliasTests.Aliased"]);
+        await Assert.That(selector.Cases([" 491 "]).Select(item => item.Test.Name)).IsEquivalentTo(["AliasTests.Aliased"]);
+        await Assert.That(selector.Area("graph").Single(item => item.Test.Name == "AliasTests.Aliased").Test.Cases).IsEquivalentTo(["SCH-TYP-06"]);
+    }
+
+    private RecordingSelector Selector(Func<string, string?>? normalizeCaseId = null)
+    {
+        return new RecordingSelector(files, Repository, normalizeCaseId ?? TestinyReporterProvider.Instance.NormalizeCaseId, arguments =>
         {
             var call = string.Join(' ', arguments);
             calls.Add(call);

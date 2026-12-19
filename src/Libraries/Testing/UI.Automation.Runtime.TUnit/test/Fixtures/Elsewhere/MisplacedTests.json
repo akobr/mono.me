@@ -1,0 +1,3 @@
+{
+  "Restore": [{ "$name": "type", "kind": "type" }],
+}

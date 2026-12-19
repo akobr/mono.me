@@ -1,6 +1,6 @@
 // The recording player's logic, without the page: which file of a recording set is what, the steps of a timeline
-// (42.ui-automation.timeline.v1), its QA review (42.ui-automation.review.v1), WebVTT and SRT, and the links of a
-// recording. No DOM and no network, so Node's test
+// (42.ui-automation.timeline.v1), its QA review (42.ui-automation.review.v1), WebVTT and SRT, the links of a
+// recording, and the names of the local helper's source. No DOM and no network, so Node's test
 // runner checks it (docs/42for.net/test/recording-player.test.mjs).
 
 export const TimelineSchemaPrefix = '42.ui-automation.timeline.'
@@ -40,8 +40,9 @@ const ArtifactNames = {
 const DownloadCopy = / \(\d+\)(?=\.[^.]+$)/
 
 // The kind and the base name of a file of a recording set, or null for a file of no set. "case-2-20261203-6eeca7d.webm"
-// is the video of the set "case-2-20261203-6eeca7d"; "recording.webm" of a run's artifacts is the video of the set
-// "recording".
+// is the video of the set "case-2-20261203-6eeca7d", "case-SCH-TYP-06-20261219-3a6b6db.webm" (a store's, whose case id
+// may contain '-') of the set "case-SCH-TYP-06-20261219-3a6b6db"; "recording.webm" of a run's artifacts is the video of
+// the set "recording".
 export function classify(name, folder = '') {
   const plain = String(name).replace(DownloadCopy, '')
   const lower = plain.toLowerCase()
@@ -351,7 +352,8 @@ const HttpsUrl = /^https:\/\/[^\s"'<>\\]+$/
 
 // The links of a recording, each null when the timeline does not have what it needs: the commit, the pull request, the
 // test's source at the commit (or a search for the test without its source), and its cases with their titles (a case's
-// url from the timeline when it is an https link, else the caseUrl template).
+// url from the timeline when it is an https link, else the caseUrl template). The cases are Testiny's, and those of
+// repository mode (system Repository), named by their own ids with their files' links and never the Testiny template.
 export function linksOf(timeline, { repositoryUrl = RepositoryUrl, caseUrl = TestinyCaseUrl } = {}) {
   const run = timeline.run ?? {}
   const test = timeline.test ?? {}
@@ -368,9 +370,10 @@ export function linksOf(timeline, { repositoryUrl = RepositoryUrl, caseUrl = Tes
   }
 
   const cases = (Array.isArray(test.cases) ? test.cases : [])
-    .filter(item => item && (item.system == null || /^testiny$/i.test(String(item.system))))
+    .filter(item => item && (item.system == null || /^(?:testiny|repository)$/i.test(String(item.system))))
     .map(item => {
-      const id = /^(?:TC-)?(\d+)$/i.exec(String(item.id ?? ''))?.[1]
+      const repository = /^repository$/i.test(String(item.system ?? ''))
+      const id = repository ? null : /^(?:TC-)?(\d+)$/i.exec(String(item.id ?? ''))?.[1]
       const title = typeof item.title === 'string' && item.title.trim() ? item.title.trim() : null
       const url = typeof item.url === 'string' && HttpsUrl.test(item.url) ? item.url : id && caseUrl ? caseUrl.replace('{id}', id) : null
       return { label: id ? `TC-${id}` : String(item.id ?? ''), url, title }
@@ -382,6 +385,54 @@ export function linksOf(timeline, { repositoryUrl = RepositoryUrl, caseUrl = Tes
     source: source ? { label: path && commit ? 'Test source' : 'Find the test', url: source, exact: Boolean(path && commit) } : null,
     cases,
   }
+}
+
+// The source of the local helper's recordings (its answer to GET /source), as the page names it: Testiny, or a recording
+// store, a folder or an Azure Blob container, by its name. Null for an answer that is none of them.
+export function sourceOf(answer) {
+  const name = typeof answer?.name === 'string' && answer.name.trim() ? answer.name.trim() : null
+  const placeholder = 'SCH-TYP-06 or a part of a case id'
+  switch (answer?.kind) {
+    case 'testiny':
+      return {
+        kind: 'testiny',
+        store: false,
+        button: 'Open from Testiny',
+        placeholder: 'TC-2 or words of its title',
+        privacy: 'Through the helper on this computer, with its API key; the page never sees the key.',
+      }
+    case 'folder':
+      return {
+        kind: 'folder',
+        store: true,
+        button: name ? `Open from the folder ${name}` : 'Open from a folder',
+        placeholder,
+        privacy: 'Through the helper on this computer, which reads the recording store in the folder.',
+      }
+    case 'blob':
+      return {
+        kind: 'blob',
+        store: true,
+        button: name ? `Open from Azure Blob ${name}` : 'Open from Azure Blob',
+        placeholder,
+        privacy: 'Through the helper on this computer, with its SAS or Azure sign-in; the page never sees either.',
+      }
+    default:
+      return null
+  }
+}
+
+// A case as its source names it: TC-12 in Testiny, the id itself in a store, such as SCH-TYP-06.
+export function caseLabel(source, id) {
+  return source?.store ? String(id) : `TC-${id}`
+}
+
+// The helper's path of a file of a listed set: a blob of Testiny ({ id, blobId }), or a file of the case in a store
+// ({ name }).
+export function rawPathOf(source, caseId, file) {
+  return source?.store
+    ? `/store/raw/${encodeURIComponent(caseId)}/${encodeURIComponent(file.name)}`
+    : `/testiny/raw/${file.id}/${encodeURIComponent(file.blobId)}`
 }
 
 // The details of the recording, as label and text pairs, without the empty ones.

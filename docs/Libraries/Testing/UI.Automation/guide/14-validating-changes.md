@@ -1,0 +1,237 @@
+# 14 Validating changes with tHolistic
+
+## What you will learn
+
+Why the Platform's tests are holistic: each part of them proves something about a change that the unit tests cannot. What a person or an agent that changes code runs before a push, with what each run needs. What to read when a check fails, and in which order.
+
+## Cases as the contract
+
+**The problem.** A change can pass every unit test and still break what a user does. The product is right only if the steps of its cases still hold, and a test that drifts away from its case proves something nobody asked for.
+
+**The concept.** A case is the contract of a behaviour: its steps and expected results, kept in a test management system, Testiny or the case files of repository mode ([07 Cases and test management](07-cases-and-test-management.md#systems-and-providers)). A test links its case with `[TestCase(id)]`. Each suite's catalogue lists every case with its test, and the CLI suite's [catalogue check](07-cases-and-test-management.md#the-catalogue-check) fails a case without a test. So a change of behaviour changes a case first, then its test, then the code. A change that keeps the behaviour keeps the cases and their tests, and they pass.
+
+**Example.** The CLI suite's catalogue check of the gap: every row of `test-cases.md` needs its test, and the message lists each missing method with the attributes it needs. A test that automates a case is in [07, Case links](07-cases-and-test-management.md#case-links).
+
+<!-- excerpt: src/Platform/Cli.AutomationTests/src/Coverage/CatalogueTests.cs#CatalogueTests.EveryCase_IsAutomated -->
+```csharp
+[Test]
+public async Task EveryCase_IsAutomated()
+{
+    var loaded = Current();
+    var missing = loaded.Catalogue.Cases.Where(row => loaded.Find(row) is null).ToList();
+
+    if (missing.Count > 0)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine($"{missing.Count} of {loaded.Catalogue.Cases.Count} cases of {Catalogue.RelativePath} have no test yet ({loaded.Catalogue.Cases.Count - missing.Count} automated). Each needs the method in the class below, with these attributes and [Covers] that match the Covers column, and a variant row its variant in the class's JSON models (see docs/Platform/Cli.AutomationTests/automation-tests.md#the-catalogue-check):");
+        foreach (var group in missing.GroupBy(row => $"{row.Section.Folder}/{row.ClassName}"))
+        {
+            builder.AppendLine($"{group.Key}.cs ({group.First().Section.Name} / {string.Join(", ", group.Select(row => row.SubFolder).Distinct(StringComparer.Ordinal))})");
+            foreach (var row in group)
+            {
+                var variant = row.Variant is null ? string.Empty : $"; in {row.ClassName}.json under \"{row.Method}\": {{ \"$name\": \"{row.Variant}\", \"$case\": {row.CaseIdLiteral}, … }}";
+                builder.AppendLine($"  {row.Reference} {row.Name}: {string.Join(' ', ExpectedAttributes(row))}; Covers {string.Join(", ", row.Covers)}{variant}");
+            }
+        }
+
+        Assert.Fail(builder.ToString());
+    }
+
+    await Assert.That(missing.Count).IsEqualTo(0);
+}
+```
+
+**What goes wrong.**
+
+- A case that no test automates. The catalogue check lists it with the method it needs: `… of … cases of … have no test yet (… automated). Each needs the method in the class below, …`.
+- A new option of `sform` that no test covers. The command coverage check fails: `… of … items of sform's command tree are covered by no [Covers] of the tests (… [Covers] read): ….`
+
+**Reference.** [Test management](../readme.md#test-management) in the reference; [The catalogue check](../../../../Platform/Cli.AutomationTests/automation-tests.md#the-catalogue-check) and [Command coverage](../../../../Platform/Cli.AutomationTests/automation-tests.md#command-coverage) of the CLI suite.
+
+## Narration links a case to its test
+
+**The problem.** `[TestCase]` says which case a test is for. It does not say that the test does the case's steps: a test can link its case and check something else.
+
+**The concept.** The narration binds each part of a test to a step of its case: `Step(n, "…")` per step, in the case's order. The admin suite's narration checks compare the numbers with the steps of the case, the recording turns the narration into chapters and captions, and the QA review judges each step by it ([09 Recordings](09-recordings.md#narration-and-its-checks)). So a reviewer of a change can see, per step of the case, the code that does it.
+
+**Example.** The admin suite's check that every test of a narrated area of `Tests/` is narrated:
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Narration/NarrationTests.cs#NarrationTests.TheTestsOfANarratedArea_AreNarrated -->
+```csharp
+[Test]
+public async Task TheTestsOfANarratedArea_AreNarrated()
+{
+    var loaded = Current();
+    var problems = NarrationChecks.NarratedAreas(loaded.Tests, NarratedAreas);
+
+    await Assert.That(problems).IsEmpty().Because(string.Join(Environment.NewLine, problems));
+}
+```
+
+**What goes wrong.**
+
+- A new test in a narrated area without narration: `… (Tests/…:…): Tests/… is narrated, so its case … needs Step(n, "…") per step.`
+- A test that links a case the snapshot of the cases does not have: `…: case … is not in case-steps.json; update the snapshot.` The update reads the cases from Testiny, so it needs Testiny's key ([16 Troubleshooting](16-troubleshooting.md#the-checks-of-the-sources)).
+
+**Reference.** [Narrate a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#narrate-a-test) in the admin suite, and [Steps](../readme.md#steps) in the reference.
+
+## Recordings and reviews as evidence
+
+**The problem.** A green run in CI says that the assertions held. A reviewer of the change cannot see what the test did, and cannot tell a test that checks each expected result from one that clicks through the screens.
+
+**The concept.** A recording of a test that passed is its evidence: a video with the case's steps as chapters, or a terminal recording of the runs of `sform`. Its QA review judges each step of the case, `covered`, `partial`, `uncovered`, `not-narrated` or `no-expectation`, with the evidence and the gaps ([09, The QA review with Claude](09-recordings.md#the-qa-review-with-claude)). Both are published to the case. A pull request that adds or changes a test, or a page object that tests use, records the changed tests and puts the script's table, with its reviews and gaps, in its description ([09 Recordings](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)). The freshness check tells when the newest recording of a case is of an older version of its test.
+
+**Example.** What `review.json` holds for each step of the case. The verdict comes with the verifications that back it and with what nothing checks:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime/src/Recording/Review/CaseStepReview.cs#CaseStepReview -->
+```csharp
+public sealed record CaseStepReview(
+    int Number,
+    string Action,
+    string? Expected,
+    bool Narrated,
+    int Verifications,
+    int FailedVerifications,
+    string Verdict,
+    IReadOnlyList<string> Evidence,
+    IReadOnlyList<string> Gaps,
+    IReadOnlyList<string> Checks);
+```
+
+**What goes wrong.**
+
+- A pull request whose recordings are older than its tests. `Platform.UI.Admin.Recordings-check` warns on it with `The newest recording of Testiny case … (…) is of an older version of the test.` Record the changed tests again: `pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1`.
+- A recording without Claude's verdict. Without a key, the reviews hold the checks of each step only, and the run says so: `The QA reviews of the recordings have the checks only. No reviewer: …`.
+
+**Reference.** [Recording mode](../readme.md#recording-mode) in the reference, and [Record a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#record-a-test) in the admin suite.
+
+## Stable ids and seeds
+
+**The problem.** To compare a failure on a branch with a pass on `main`, the two runs must name the same test the same way, and must be able to give it the same data.
+
+**The concept.** A test's id is built from its assembly, class, method and display name, `<assembly>/<class>/<method>[/<display name>]`, the same on every machine and in every run. This section is its home. The reports, the artifact folders and the recordings are keyed by it. The data of an attempt comes from the session seed, the test's id and the attempt ([05 Test data](05-test-data.md#seededdata-and-the-runs-seed)). The seed is printed at the start of a run and kept in its properties, and `Execution:Seed` repeats it, so a failure that depends on its data can be run again with the same data.
+
+**Example.** How the TUnit adapter builds a test's id. A variant of JSON models gets its display name from its `$name`, so its id does not depend on the order of the variants ([10 Scenario models](10-scenario-models.md#a-variants-identity-and-case)):
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime.TUnit/src/TestIdentityFactory.cs#TestIdentityFactory.CreateId -->
+```csharp
+public static string CreateId(string assembly, string className, string methodName, string? displayName, string? instanceId = null)
+{
+    var id = $"{assembly}/{className}/{methodName}";
+    if (!string.IsNullOrEmpty(displayName) && !string.Equals(displayName, methodName, StringComparison.Ordinal))
+    {
+        id = $"{id}/{displayName}";
+    }
+
+    return string.IsNullOrEmpty(instanceId) ? id : $"{id}#{StableHash.Fnv1a32(instanceId):x8}";
+}
+```
+
+The runtime's own test that pins the hash of a seed and a test's id. `string.GetHashCode` differs per process, so the data of an attempt could not be repeated with it:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime/test/Data/SeededDataTests.cs#SeededDataTests.Combine_IsPinned_SoASeedReproducesInEveryProcess -->
+```csharp
+[Fact]
+public void Combine_IsPinned_SoASeedReproducesInEveryProcess()
+{
+    // string.GetHashCode is randomized per process; this value must never change between runs or machines.
+    StableHash.Combine(42, TestId, 1).ShouldBe(StableHash.Combine(42, TestId, 1));
+    StableHash.Combine(42, TestId, 1).ShouldBe(PinnedSeed);
+    StableHash.Combine(42, TestId, 1).ShouldBeGreaterThanOrEqualTo(0);
+}
+```
+
+**What goes wrong.**
+
+- A failure that does not come back on a second run. The second run had another seed. Take the seed from the first run's start line, `UI automation run … '…': seed … (Execution:Seed repeats the data), …`, and run with `--test-parameter Execution:Seed=<seed>`.
+- A test that renames its method or class. Its id changes, so its history of reports and recordings starts again. A variant of the JSON models keeps its id as long as its `$name` stays ([10 Scenario models](10-scenario-models.md#a-variants-identity-and-case)).
+
+**Reference.** [Execution](../readme.md#execution) and [A variant's identity and cases](../readme.md#a-variants-identity-and-cases) in the reference.
+
+## What an agent runs
+
+**The problem.** An agent that changes code has no deployed target, no secrets and limited time. It needs to know which checks prove its change, and which of them it can run where it is.
+
+**The concept.** The checks without a target run anywhere and are the minimum for every change. The tests of the cases need a target: the mock build of the admin UI needs no secret, the local platform needs the pool passwords in the user secrets. Pick by what the change touches:
+
+| The change touches | Run | Needs |
+|---|---|---|
+| A test, a page object or a check of the admin suite, or `Automation.Shared` | `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)\|(Category=Narration)]"` | Nothing |
+| `sform`, or a test of the CLI suite, or a case file | `dotnet test --project src/Platform/Cli/test`, then `dotnet test --project src/Platform/Cli.AutomationTests/src --treenode-filter "/**[(Category=SelfTest)\|(Category=Coverage)]"`, then the guide's checks, `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[Category=Checks]"` | Nothing; Playwright's Chromium for the self tests of the device page, which are skipped without it |
+| A package of the platform | `dotnet test --project src/Libraries/Testing/UI.Automation.<Package>/test`, then the guide's checks, `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[Category=Checks]"` | Nothing |
+| This guide, or a page that it links | The guide's checks, `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[Category=Checks]"`: `GuideExcerptTests` and `GuideLinkTests` | Nothing |
+| The admin UI, or what its tests check | `UITESTS_PROFILE=mock dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter "/**[Category=Elementary]"` | The mock build on `http://localhost:5174` (`npm run dev:mock`) and Playwright's browsers; no secret |
+| The API or `sform` end to end | `UITESTS_PROFILE=dev dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/**[Category=Elementary]"` | The local platform from the Aspire host and the CLI pool's passwords |
+
+The guide quotes the code of both suites and of the packages, so a rename there can break one of its examples: the guide's checks belong to every row but the last two.
+
+A pull request that adds or changes a test, or a page object that tests use, also follows the routine of the root `CLAUDE.md`: narrate the test, push, run `Record-Tests.ps1` after the last change to the tests, and put its table in the description.
+
+**Example.** CI runs the same target-free checks of the admin suite, the guide's among them, on every pull request that touches the admin suite, the CLI suite, `Automation.Shared`, the platform's packages, the guide or the pages it links, in `Platform.UI.Admin.AutomationTests-checks.yml`:
+
+```yaml
+- name: Checks and narration checks
+  run: dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)|(Category=Narration)]"
+```
+
+`Platform.Cli.UnitTests.yml` does the same for the CLI: its unit tests, then the categories `SelfTest` and `Coverage` of the CLI suite.
+
+**What goes wrong.**
+
+- A green run that ran nothing. Without a target, every test of a case is skipped with `UITESTS_Target__BaseUrl is not configured; see ….` and the run exits `0`. A skipped test proves nothing about its case.
+- A filter that matches nothing, such as `Category=Access` for the category `Area-Access`: the run exits `8` ([16, Exit codes](16-troubleshooting.md#exit-codes)).
+- TUnit's filter given to the whole solution: `dotnet test --solution 42.mono.slnx --treenode-filter …` exits `5`, because the xUnit modules refuse the option. Give it with `--project`.
+
+**Reference.** [Running](../readme.md#running) and [Attributes and filters](../readme.md#attributes-and-filters) in the reference; the workflows in [docs/github/workflows.md](../../../../github/workflows.md).
+
+## What to read when a check fails
+
+**The problem.** A failed run prints many lines. A reader who sees only "failed" fixes the wrong thing, or changes the check until it passes.
+
+**The concept.** Every check of the platform says what is wrong, where, and what fixes it. Read in this order:
+
+1. The check's message. A check of the sources names the file and the line (`Tests/<file>:<line>`) and the fix. A test of a case names the step it failed in.
+2. The test's folder in the run directory: `failure.png`, `trace.zip`, `console.log`, and the CLI suite's `sform-<n>.txt` with each run of `sform`.
+3. `results.jsonl`, for the run as a whole: the run with its properties (profile, target, browser, seed, commit) and its planned tests, then every result.
+
+Fix the code, the test or the case. Never change a check, a snapshot or a catalogue only to make it pass: they are the contract that the change is checked against.
+
+**Example.** The narration check builds one line per problem, with the test, its file and line, and the fix:
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Narration/NarrationChecks.cs#NarrationChecks.NarratedAreas -->
+```csharp
+public static IReadOnlyList<string> NarratedAreas(IReadOnlyList<NarratedTest> tests, IReadOnlySet<string> areas)
+{
+    ArgumentNullException.ThrowIfNull(tests);
+    ArgumentNullException.ThrowIfNull(areas);
+
+    return tests
+        .Where(test => areas.Contains(test.Area) && !test.IsNarrated)
+        .Select(test => test.Cases.Count == 0
+            ? $"{Where(test)}: Tests/{test.Area} is narrated, so the test links its case with [TestCase(id)] and narrates it with Step(n, \"…\") per step."
+            : $"{Where(test)}: Tests/{test.Area} is narrated, so its case {string.Join(", ", test.Cases)} needs Step(n, \"…\") per step.")
+        .ToList();
+}
+```
+
+**What goes wrong.**
+
+- Every test fails with the same message. That is no failure of the tests: the session did not start, and the message says why ([16 Troubleshooting](16-troubleshooting.md#every-test-fails-at-once)).
+- A test is Blocked. The product was not reached: no user or no browser was free ([16 Troubleshooting](16-troubleshooting.md#blocked-tests)).
+- An example of this guide no longer matches its source. The guide's check, `GuideExcerptTests` in the category `Checks`, names the chapter, the line and the first line that differs: `…: the fence differs from <path>#<selector>: line … has "…" where line … of the source has "…"`. Copy the declaration from the source again, from its first attribute to its closing brace. A link that no longer resolves fails `GuideLinkTests` with the chapter, the line and the link: `…: <link>: <page> has no heading #<anchor> (…)`.
+
+**Reference.** [16 Troubleshooting](16-troubleshooting.md), and the suites' own tables: [the admin UI's](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#troubleshooting) and [the CLI's](../../../../Platform/Cli.AutomationTests/automation-tests.md#troubleshooting).
+
+## Try it
+
+Run the target-free checks of both suites, as CI does. They need no target and no secret:
+
+```bash
+dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)|(Category=Narration)]"
+dotnet test --project src/Platform/Cli.AutomationTests/src --treenode-filter "/**[(Category=SelfTest)|(Category=Coverage)]"
+```
+
+## Where to go next
+
+- [15 Extending the platform](15-extending-the-platform.md): writing a provider of a test management system, a recording store, a reviewer, a browser or a sign-in flow.
+- [16 Troubleshooting](16-troubleshooting.md): the messages of the checks, the settings and the run, and what each one means.

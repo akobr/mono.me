@@ -260,7 +260,9 @@ jobs:
           fi
           # Recordings: each test's terminal (recording.cast and recording.webm, rendered in the installed Chromium), its
           # timeline and captions, and its QA review (review.json, Claude's with UITESTS_ANTHROPIC_API_KEY, else the
-          # checks only), published to the Testiny cases of the tests that passed, as of this commit.
+          # checks only), published to the Testiny cases of the tests that passed, as of this commit. The sets of the
+          # cases with a case file (Schemas) also go to the profile's folder store in the build output, which is never
+          # uploaded.
           if [ "$RECORD" = true ]; then
             profiles="$profiles,recording"
             export UITESTS_Recording__Publish=true
@@ -324,7 +326,12 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           if [ "$RECORD" = true ]; then
-            published=$(find "$results/artifacts" -name recordings.jsonl -exec cat {} + 2>/dev/null | wc -l)
+            # recordings.jsonl has a line per case and system: count Testiny's publications without an error, and the
+            # sets of the folder store (system Repository) apart.
+            publications=$(find "$results/artifacts" -name recordings.jsonl -exec cat {} + 2>/dev/null || true)
+            published=$(grep '"system":"Testiny"' <<< "$publications" | grep -c '"error":null' || true)
+            failed=$(grep '"system":"Testiny"' <<< "$publications" | grep -vc '"error":null' || true)
+            stored=$(grep '"system":"Repository"' <<< "$publications" | grep -c '"error":null' || true)
             reviews=$(find "$results/artifacts" -name reviews.jsonl -exec cat {} + 2>/dev/null || true)
             reviewed=$(grep -c '"verdict"' <<< "$reviews" || true)
             covered=$(grep -c '"verdict":"covered"' <<< "$reviews" || true)
@@ -332,7 +339,8 @@ jobs:
             {
               echo
               echo '### Recordings'
-              echo "Published to $published Testiny case(s), as of ${GITHUB_SHA::7}."
+              echo "Published to $published Testiny case(s), as of ${GITHUB_SHA::7}; $failed publication(s) to Testiny failed."
+              echo "Kept in the run's folder store (repository mode, not uploaded): $stored set(s)."
               echo "QA reviews: $reviewed case(s), $covered covered, $gaps with gaps (the gaps are in each case's review in Testiny)."
             } >> "$GITHUB_STEP_SUMMARY"
           fi

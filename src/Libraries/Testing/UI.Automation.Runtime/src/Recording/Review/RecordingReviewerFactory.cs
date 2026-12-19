@@ -36,7 +36,7 @@ public static class RecordingReviewerFactory
         var (chosen, section) = candidates[0];
         try
         {
-            var reviewer = chosen.CreateReviewer(new ReporterServices(services, settings.Configuration, logger), section);
+            var reviewer = chosen.CreateReviewer(ReporterServices.For(services, settings.Configuration, logger), section);
             logger.LogInformation("The recordings are reviewed by {Reviewer} ({Model}).", reviewer.Name, reviewer.Model);
             return new RecordingReviewerChoice(reviewer, null);
         }

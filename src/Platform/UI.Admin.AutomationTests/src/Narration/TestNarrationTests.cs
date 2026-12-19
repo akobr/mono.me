@@ -1,13 +1,17 @@
+using _42.Testing.UI.Automation.Reporting.Testiny;
 using _42.Testing.UI.Automation.Runtime.TUnit;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 
-// The source reader of the narration check (TestNarration), on sources written here: no target, no Testiny.
+// The source reader of the narration check (TestNarration), on sources written here: no target, no Testiny service; the
+// case ids in Testiny's canonical form, as the suite's case system has them.
 [Unreported]
 public sealed class TestNarrationTests
 {
+    private static readonly Func<string, string?> Testiny = TestinyReporterProvider.Instance.NormalizeCaseId;
+
     [Test]
     public async Task Cases_JoinTheMethodAndClassLinks_InTheirCanonicalForm()
     {
@@ -25,7 +29,7 @@ public sealed class TestNarrationTests
             }
             """;
 
-        var tests = TestNarration.Parse("Annotations/Sample.cs", source);
+        var tests = TestNarration.Parse("Annotations/Sample.cs", source, Testiny);
 
         await Assert.That(tests[0].Cases).IsEquivalentTo(["2", "18"]);
         await Assert.That(tests[1].Cases).IsEquivalentTo(["18"]);
@@ -53,7 +57,7 @@ public sealed class TestNarrationTests
             }
             """;
 
-        var steps = TestNarration.Parse("Annotations/Sample.cs", source)[0].Steps;
+        var steps = TestNarration.Parse("Annotations/Sample.cs", source, Testiny)[0].Steps;
 
         await Assert.That(steps.Select(step => step.Number)).IsEquivalentTo(new int?[] { null, 1, 2, 3, null });
         await Assert.That(steps.Select(step => step.Unresolved)).IsEquivalentTo([false, false, false, false, true]);
@@ -66,10 +70,10 @@ public sealed class TestNarrationTests
                 [Test]
                 public async Task Narrated() { await Step(1, "Open"); }
             """;
-        var plain = TestNarration.Parse("Annotations/Sample.cs", $"public sealed class Sample\n{{\n{method}\n}}")[0];
-        var linked = TestNarration.Parse("Annotations/Sample.cs", $"[TestCase(\"TC-1\")]\npublic sealed class Sample\n{{\n{method}\n}}")[0];
-        var relinked = TestNarration.Parse("Annotations/Sample.cs", $"[TestCase(\"TC-2\")]\npublic sealed class Sample\n{{\n{method}\n}}")[0];
-        var phone = TestNarration.Parse("Annotations/Sample.cs", $"[TestCase(\"TC-1\")]\n[PhoneOnly]\npublic sealed class Sample\n{{\n{method}\n}}")[0];
+        var plain = TestNarration.Parse("Annotations/Sample.cs", $"public sealed class Sample\n{{\n{method}\n}}", Testiny)[0];
+        var linked = TestNarration.Parse("Annotations/Sample.cs", $"[TestCase(\"TC-1\")]\npublic sealed class Sample\n{{\n{method}\n}}", Testiny)[0];
+        var relinked = TestNarration.Parse("Annotations/Sample.cs", $"[TestCase(\"TC-2\")]\npublic sealed class Sample\n{{\n{method}\n}}", Testiny)[0];
+        var phone = TestNarration.Parse("Annotations/Sample.cs", $"[TestCase(\"TC-1\")]\n[PhoneOnly]\npublic sealed class Sample\n{{\n{method}\n}}", Testiny)[0];
 
         await Assert.That(plain.SourceHash).IsEqualTo(TestNarration.HashOf(TestNarrationMethod(method)));
         await Assert.That(new[] { plain.SourceHash, linked.SourceHash, relinked.SourceHash, phone.SourceHash }.Distinct().Count()).IsEqualTo(4);
@@ -116,7 +120,7 @@ public sealed class TestNarrationTests
             }
             """;
 
-        var steps = TestNarration.Parse("Annotations/Sample.cs", source)[0].Steps;
+        var steps = TestNarration.Parse("Annotations/Sample.cs", source, Testiny)[0].Steps;
 
         await Assert.That(steps.Select(step => step.Number)).IsEquivalentTo(new int?[] { 1, 1, 2, null });
         await Assert.That(steps.Select(step => step.Unresolved)).IsEquivalentTo([false, false, false, true]);
@@ -141,7 +145,7 @@ public sealed class TestNarrationTests
             }
             """;
 
-        var steps = TestNarration.Parse("Annotations/Sample.cs", source)[0].Steps;
+        var steps = TestNarration.Parse("Annotations/Sample.cs", source, Testiny)[0].Steps;
 
         await Assert.That(steps.Select(step => step.Number)).IsEquivalentTo(new int?[] { 1, null, null });
         await Assert.That(steps.Select(step => step.Unresolved)).IsEquivalentTo([false, true, true]);
@@ -163,7 +167,7 @@ public sealed class TestNarrationTests
             }
             """;
 
-        var steps = TestNarration.Parse("Annotations/Sample.cs", source)[0].Steps;
+        var steps = TestNarration.Parse("Annotations/Sample.cs", source, Testiny)[0].Steps;
 
         await Assert.That(steps.Select(step => step.Number)).IsEquivalentTo(new int?[] { 3 });
     }
@@ -181,7 +185,7 @@ public sealed class TestNarrationTests
             }
             """;
 
-        var test = TestNarration.Parse("Annotations/Sample.cs", source)[0];
+        var test = TestNarration.Parse("Annotations/Sample.cs", source, Testiny)[0];
 
         await Assert.That(test.Cases).IsEquivalentTo(["2"]);
         await Assert.That(test.BlankCases).IsEqualTo(1);
@@ -190,9 +194,9 @@ public sealed class TestNarrationTests
     [Test]
     public async Task SourceHash_ChangesWithAClassConstantTheTestUses()
     {
-        var before = TestNarration.Parse("Annotations/Sample.cs", WithConstants(2, 1))[0];
-        var other = TestNarration.Parse("Annotations/Sample.cs", WithConstants(2, 5))[0];
-        var after = TestNarration.Parse("Annotations/Sample.cs", WithConstants(3, 1))[0];
+        var before = TestNarration.Parse("Annotations/Sample.cs", WithConstants(2, 1), Testiny)[0];
+        var other = TestNarration.Parse("Annotations/Sample.cs", WithConstants(2, 5), Testiny)[0];
+        var after = TestNarration.Parse("Annotations/Sample.cs", WithConstants(3, 1), Testiny)[0];
 
         await Assert.That(other.SourceHash).IsEqualTo(before.SourceHash);
         await Assert.That(after.SourceHash).IsNotEqualTo(before.SourceHash);
@@ -201,8 +205,8 @@ public sealed class TestNarrationTests
     [Test]
     public async Task SourceHash_ChangesWithAConstantThatAUsedConstantUses()
     {
-        var before = TestNarration.Parse("Annotations/Sample.cs", WithPrefix("Open"))[0];
-        var after = TestNarration.Parse("Annotations/Sample.cs", WithPrefix("Show"))[0];
+        var before = TestNarration.Parse("Annotations/Sample.cs", WithPrefix("Open"), Testiny)[0];
+        var after = TestNarration.Parse("Annotations/Sample.cs", WithPrefix("Show"), Testiny)[0];
 
         await Assert.That(after.SourceHash).IsNotEqualTo(before.SourceHash);
     }
@@ -211,7 +215,7 @@ public sealed class TestNarrationTests
     public async Task MemberHashes_NameAnEscapedMember_AsATestUsesIt()
     {
         var hashes = TestNarration.MemberHashes("public sealed class Page { public string @default => \"x\"; }");
-        var test = TestNarration.Parse("Annotations/Sample.cs", "public sealed class Sample { [Test] public async Task Uses() { _ = Page.@default; } }")[0];
+        var test = TestNarration.Parse("Annotations/Sample.cs", "public sealed class Sample { [Test] public async Task Uses() { _ = Page.@default; } }", Testiny)[0];
 
         await Assert.That(hashes.Keys).IsEquivalentTo(["default"]);
         await Assert.That(test.Identifiers.Contains("default")).IsTrue();

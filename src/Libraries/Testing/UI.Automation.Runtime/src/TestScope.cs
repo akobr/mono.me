@@ -860,11 +860,12 @@ public sealed partial class TestScope : IAsyncDisposable
         var usages = new List<ReviewUsage>();
         foreach (var link in Test.Cases)
         {
-            var timelineCase = recorded.Test.Cases.FirstOrDefault(item => item.Id == link.Id);
+            // The timeline names the case by its own id, which an alias of the link resolves to.
             var details = Session.CaseSteps is { } catalog ? await catalog.FindCaseAsync(link) : null;
+            var timelineCase = recorded.Test.Cases.FirstOrDefault(item => item.Id == (details?.Id ?? link.Id));
             if (details is null || details.Steps.Count == 0)
             {
-                cases.Add(RecordingReviewBuilder.Unreadable(link, timelineCase));
+                cases.Add(RecordingReviewBuilder.Unreadable(details is null ? link : link with { Id = details.Id }, timelineCase));
                 continue;
             }
 
@@ -928,14 +929,18 @@ public sealed partial class TestScope : IAsyncDisposable
         await Artifacts.WriteTextAsync("recording.srt", CaptionWriter.Srt(timeline, settings.MinCaptionMs), ArtifactKind.Subtitles);
     }
 
-    // The test's cases with their titles and links from the session's step sources (read once per case).
+    // The test's cases with their titles and links from the session's step sources (read once per case). A case is named
+    // by its own id: a source that resolved the link's alias to its case (SCH-TYP-06 for 491) names the case and its
+    // system; otherwise the link's id and system stay.
     private async Task<IReadOnlyList<TimelineCase>> TimelineCasesAsync()
     {
         var cases = new List<TimelineCase>();
         foreach (var link in Test.Cases)
         {
-            var details = Session.CaseSteps is { } catalog ? await catalog.FindCaseAsync(link) : null;
-            cases.Add(new TimelineCase(link.System, link.Id, details?.Title, details?.Url?.AbsoluteUri));
+            var found = Session.CaseSteps is { } catalog ? await catalog.FindLinkedCaseAsync(link) : null;
+            var details = found?.Details;
+            var resolved = details is not null && !string.Equals(details.Id, link.Id, StringComparison.Ordinal);
+            cases.Add(new TimelineCase(resolved ? found!.System : link.System, details?.Id ?? link.Id, details?.Title, details?.Url?.AbsoluteUri));
         }
 
         return cases;

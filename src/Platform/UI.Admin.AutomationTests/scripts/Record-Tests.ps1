@@ -1,30 +1,40 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-    Records the admin UI's tests as narrated videos and publishes them to their Testiny cases.
+    Records the admin UI's tests as narrated videos and publishes them to their cases (Testiny, the suite's case system).
 
 .DESCRIPTION
     The recording routine of docs/Platform/UI.Admin.AutomationTests/automation-tests.md ("Record a test"). It runs these
     steps:
 
-    1. Checks: when publishing, the working tree is clean, the commit is pushed, and the Testiny API key is at hand. The
-       key comes from UITESTS_Reporting__Testiny__ApiKey, or from Reporting:Testiny:ApiKey of the project's user secrets;
-       a preview uses it when it is there, for the cases' expected results, titles and links.
-    2. Selects the tests (the explicit test RecordingSelectionUpdate, see RecordingSelector):
+    1. Checks: when publishing, the working tree is clean and the commit is pushed.
+    2. Selects the tests (the explicit test RecordingSelectionUpdate, see RecordingSelector), which also writes what the
+       run needs (recording-needs.json): the case system (Reporting:CaseSystem of the recording profile; by default the
+       one configured system that reads cases, Testiny), the systems that publish the recordings, and the recording store
+       (Recording:Store) when one is configured. The selections:
        - Changed (the default): the tests the work since the merge base with -Base changed, and the tests that use a
          changed page-object member;
-       - All, Cases (-Cases, Testiny ids) or Area (-Area, a folder of Tests/).
-    3. Builds the tests for Linux.
-    4. Serves the admin UI's e2e mock build and runs the selected tests against it in Playwright's Linux images (the same
+       - All, Cases (-Cases, ids of the case system, e.g. Testiny's 2 or TC-2) or Area (-Area, a folder of Tests/).
+    3. Checks what the case system and the systems that publish need:
+       - Testiny: the API key, from UITESTS_Reporting__Testiny__ApiKey or Reporting:Testiny:ApiKey of the project's user
+         secrets. Publishing to Testiny needs it; a preview uses it when it is there, for the cases' expected results,
+         titles and links.
+       - A recording store, when publishing: a folder that can be written (Recording:Store:Folder:Path, mounted into the
+         tests' container), or an Azure Blob container that signs in with the Azure identity (no SAS and no connection
+         string): az account show must succeed, and the run must be -InImage, as the tests' container does not have
+         this machine's sign-in.
+    4. Builds the tests for Linux.
+    5. Serves the admin UI's e2e mock build and runs the selected tests against it in Playwright's Linux images (the same
        Chromium and fonts as CI): the profile mock,recording, plus mobile for the [PhoneOnly] tests. The UI is built
        from the working tree, and the tests' container shares its network, so the UI is on 127.0.0.1:4174, where its
        service worker (MSW) runs.
-    5. Each recording of a test that passed gets its QA review (review.json): the checks of each case step, and Claude's
+    6. Each recording of a test that passed gets its QA review (review.json): the checks of each case step, and Claude's
        verdict with the evidence and the gaps when the key is at hand (UITESTS_Recording__Review__Anthropic__ApiKey, or
        Recording:Review:Anthropic:ApiKey of the project's user secrets; without it the reviews have the checks only).
-    6. Each recording of a test that passed goes to its Testiny case with its review (Recording:Publish), and the script
-       prints a Markdown table of the cases, with each review's verdict, and the gaps the reviews found, for the pull
-       request's description. It exits non-zero when a selected test did not pass or a recording was not published.
+    7. Each recording of a test that passed goes to its case in each system that publishes, with its review
+       (Recording:Publish), and the script prints a Markdown table of the cases, with each review's verdict, and the
+       gaps the reviews found, for the pull request's description. It exits non-zero when a selected test did not pass
+       or a recording was not published.
 
     -Preview records without publishing (uncommitted work allowed). -NoContainer runs on this machine against a mock UI
     on 127.0.0.1:4174 (npm run build:e2e and vite preview, or the CI job's): a preview only, never published.
@@ -33,7 +43,9 @@
     timeline.json; by default the open pull request of the branch, when the GitHub CLI (gh) knows one.
 
     Settings: every UITESTS_* variable of the caller reaches the tests (also in the container), unless the script sets it
-    itself; e.g. UITESTS_Recording__ChapterCards=false records the videos without the step cards.
+    itself; e.g. UITESTS_Recording__ChapterCards=false records the videos without the step cards. The container has no
+    user secrets: the script passes on the Testiny and Claude keys, and the Recording:Store settings, of the project's
+    user secrets.
 
 .EXAMPLE
     pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Preview
@@ -99,8 +111,8 @@ if (-not $PullRequest -and (Get-Command gh -ErrorAction SilentlyContinue)) {
 $scriptVariables = @(
     'UITESTS_PROFILE', 'UITESTS_Target__BaseUrl', 'UITESTS_Reporting__Testiny__ApiKey', 'UITESTS_Recording__Publish',
     'UITESTS_Recording__Commit', 'UITESTS_Recording__Branch', 'UITESTS_Recording__PullRequest', 'UITESTS_Recording__Tests',
-    'UITESTS_Execution__ArtifactsPath', 'UITESTS_Recording__Review__Anthropic__ApiKey', 'RECORDING_SELECTION', 'RECORDING_BASE',
-    'RECORDING_CASES', 'RECORDING_AREA', 'RECORDING_OUTPUT')
+    'UITESTS_Execution__ArtifactsPath', 'UITESTS_Recording__Review__Anthropic__ApiKey', 'UITESTS_Recording__Store__Folder__Path',
+    'RECORDING_SELECTION', 'RECORDING_BASE', 'RECORDING_CASES', 'RECORDING_AREA', 'RECORDING_OUTPUT', 'RECORDING_NEEDS')
 $callerEnvironment = @{}
 foreach ($name in $scriptVariables) { $callerEnvironment[$name] = [Environment]::GetEnvironmentVariable($name) }
 
@@ -110,8 +122,24 @@ function Restore-CallerEnvironment([string[]] $Names = $scriptVariables) {
     }
 }
 
+# The project's user secrets as "key = value" lines, read when the script first needs one.
+$script:userSecrets = $null
+function Get-UserSecretList {
+    if ($null -eq $script:userSecrets) {
+        $script:userSecrets = @(dotnet user-secrets list --project $project 2>$null)
+    }
+
+    return $script:userSecrets
+}
+
+function Get-UserSecret([string] $Key) {
+    $prefix = "$Key = "
+    $line = Get-UserSecretList | Where-Object { $_.StartsWith($prefix) } | Select-Object -First 1
+    if ($line) { return $line.Substring($prefix.Length).Trim() }
+    return $null
+}
+
 # 1. Checks
-$testinyKey = $env:UITESTS_Reporting__Testiny__ApiKey
 if ($publish) {
     # A job of the pipeline (-InImage) records the commit it checked out; its builds may touch generated files.
     if (-not $InImage -and (git status --porcelain)) {
@@ -123,54 +151,99 @@ if ($publish) {
     }
 }
 
-# The Testiny key: publishing needs it; a preview uses it when it is at hand, for the cases' expected results, titles
-# and links.
-if (-not $testinyKey) {
-    $prefix = 'Reporting:Testiny:ApiKey = '
-    $line = dotnet user-secrets list --project $project 2>$null | Where-Object { $_.StartsWith($prefix) }
-    if ($line) {
-        $testinyKey = $line.Substring($prefix.Length).Trim()
-    }
-    elseif ($publish) {
+New-Item -ItemType Directory -Force -Path $run | Out-Null
+
+# 2. Selection, from the sources of the working tree, and what the run needs, from the settings of the recording
+#    profile (the explicit test needs no target)
+Write-Host "Selecting the tests ($Selection)…"
+dotnet build $project -c Release -nologo -v q | Out-Host
+Assert-Success 'Building the tests'
+$selectionFile = Join-Path $run 'recording-selection.json'
+$needsFile = Join-Path $run 'recording-needs.json'
+$env:RECORDING_SELECTION = $Selection
+$env:RECORDING_BASE = $Base
+$env:RECORDING_CASES = $Cases -join ','
+$env:RECORDING_AREA = $Area
+$env:RECORDING_OUTPUT = $selectionFile
+$env:RECORDING_NEEDS = $needsFile
+try {
+    Remove-Item Env:UITESTS_PROFILE -ErrorAction SilentlyContinue
+    # Its output only when it fails, e.g. for a case system the settings do not name clearly (Reporting:CaseSystem).
+    $selectionOutput = dotnet run --no-build -c Release --project $project -- --treenode-filter '/*/*/RecordingSelectionUpdate/*' --results-directory (Join-Path $run 'selection') 2>&1
+    if ($LASTEXITCODE -ne 0) { $selectionOutput | Out-Host }
+    Assert-Success 'Selecting the tests'
+}
+finally {
+    Restore-CallerEnvironment @('UITESTS_PROFILE', 'RECORDING_SELECTION', 'RECORDING_BASE', 'RECORDING_CASES', 'RECORDING_AREA', 'RECORDING_OUTPUT', 'RECORDING_NEEDS')
+}
+
+# 3. What the case system and the systems that publish need
+$needs = Get-Content $needsFile -Raw | ConvertFrom-Json
+$publishers = @($needs.publishers)
+$store = $needs.store
+Write-Host "Case system: $($needs.caseSystem); publishing to: $(if ($publishers) { $publishers -join ', ' } else { 'no system' })$(if ($store) { "; recording store: $($store.kind)" })."
+
+# The Testiny key: publishing to Testiny needs it; a preview uses it when it is at hand, for the cases' expected
+# results, titles and links.
+$testinyKey = $env:UITESTS_Reporting__Testiny__ApiKey
+$testinyPublishes = $publishers -contains 'Testiny'
+if (-not $testinyKey -and ($testinyPublishes -or $needs.caseSystem -eq 'Testiny')) {
+    $testinyKey = Get-UserSecret 'Reporting:Testiny:ApiKey'
+    if (-not $testinyKey -and $publish -and $testinyPublishes) {
         throw 'No Testiny API key: set Reporting:Testiny:ApiKey in the user secrets of the project or UITESTS_Reporting__Testiny__ApiKey.'
     }
-    else {
-        Write-Warning 'No Testiny API key: the preview shows no expected results.'
+    elseif (-not $testinyKey) {
+        Write-Warning "No Testiny API key: the $(if ($publish) { 'recordings show' } else { 'preview shows' }) no expected results."
+    }
+}
+
+# The recording store, where a publisher such as the repository provider's puts the sets: it must take them before the
+# tests record.
+$storeFolder = $null
+if ($publish -and $store) {
+    switch ($store.kind) {
+        'Folder' {
+            if (-not $store.path) {
+                throw 'The recording store is a folder without a path: set Recording:Store:Folder:Path.'
+            }
+
+            $storeFolder = $store.path
+            try {
+                New-Item -ItemType Directory -Force -Path $storeFolder -ErrorAction Stop | Out-Null
+                $probe = Join-Path $storeFolder ".write-check-$PID"
+                Set-Content -Path $probe -Value '' -ErrorAction Stop
+                Remove-Item -Path $probe -Force -ErrorAction Stop
+            }
+            catch {
+                throw "The recording store's folder $storeFolder (Recording:Store:Folder:Path) cannot be written: $($_.Exception.Message)"
+            }
+        }
+        'AzureBlob' {
+            if ($store.azureSignIn) {
+                if (-not (Get-Command az -ErrorAction SilentlyContinue)) {
+                    throw "The recording store $($store.location) signs in with the Azure identity: install the Azure CLI and sign in (az login), or give the store a SAS or a connection string."
+                }
+
+                az account show --output none 2>$null
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Sign in to Azure first (az login): the recording store $($store.location) signs in with the Azure identity, which needs Storage Blob Data Contributor on its container."
+                }
+
+                if (-not $InImage) {
+                    throw "The tests record in a container, which does not have this machine's Azure sign-in: give the store $($store.location) a SAS (Recording:Store:AzureBlob:ContainerUrl) or a connection string (Recording:Store:AzureBlob:ConnectionString), or record with -InImage where the image is signed in."
+                }
+            }
+        }
     }
 }
 
 # The Claude key of the QA reviews: optional; without it the reviews have the checks only.
 $anthropicKey = $env:UITESTS_Recording__Review__Anthropic__ApiKey
 if (-not $anthropicKey) {
-    $prefix = 'Recording:Review:Anthropic:ApiKey = '
-    $line = dotnet user-secrets list --project $project 2>$null | Where-Object { $_.StartsWith($prefix) }
-    if ($line) {
-        $anthropicKey = $line.Substring($prefix.Length).Trim()
-    }
-    else {
+    $anthropicKey = Get-UserSecret 'Recording:Review:Anthropic:ApiKey'
+    if (-not $anthropicKey) {
         Write-Warning 'No Claude API key (Recording:Review:Anthropic:ApiKey): the QA reviews have the checks only.'
     }
-}
-
-New-Item -ItemType Directory -Force -Path $run | Out-Null
-
-# 2. Selection, from the sources of the working tree (the explicit test needs no target)
-Write-Host "Selecting the tests ($Selection)…"
-dotnet build $project -c Release -nologo -v q | Out-Host
-Assert-Success 'Building the tests'
-$selectionFile = Join-Path $run 'recording-selection.json'
-$env:RECORDING_SELECTION = $Selection
-$env:RECORDING_BASE = $Base
-$env:RECORDING_CASES = $Cases -join ','
-$env:RECORDING_AREA = $Area
-$env:RECORDING_OUTPUT = $selectionFile
-try {
-    Remove-Item Env:UITESTS_PROFILE -ErrorAction SilentlyContinue
-    dotnet run --no-build -c Release --project $project -- --treenode-filter '/*/*/RecordingSelectionUpdate/*' --results-directory (Join-Path $run 'selection') | Out-Null
-    Assert-Success 'Selecting the tests'
-}
-finally {
-    Restore-CallerEnvironment @('UITESTS_PROFILE', 'RECORDING_SELECTION', 'RECORDING_BASE', 'RECORDING_CASES', 'RECORDING_AREA', 'RECORDING_OUTPUT')
 }
 
 $selected = (Get-Content $selectionFile -Raw | ConvertFrom-Json).tests
@@ -185,7 +258,7 @@ if (@($selected).Count -gt $MaxTests -and -not $Force) {
     throw "$(@($selected).Count) tests are more than -MaxTests $MaxTests; record them with -Force, or narrow the selection (-Selection Cases or Area)."
 }
 
-# 3. and 4. Build for Linux, serve the mock UI, run the tests per layout
+# 4. and 5. Build for Linux, serve the mock UI, run the tests per layout
 $layouts = @(
     @{ Name = 'desktop'; Phone = $false; Profiles = 'mock,recording' },
     @{ Name = 'phone'; Phone = $true; Profiles = 'mock,mobile,recording' }
@@ -201,6 +274,27 @@ $settings = @{
 }
 if ($anthropicKey) {
     $settings['UITESTS_Recording__Review__Anthropic__ApiKey'] = $anthropicKey
+}
+
+# The tests' container: the folder store mounted at /store, and the store's settings of the user secrets, which the
+# container does not have (unless the caller sets them).
+$containerMounts = @()
+if (-not ($InImage -or $NoContainer)) {
+    if ($storeFolder) {
+        $containerMounts += @('-v', "${storeFolder}:/store")
+        $settings['UITESTS_Recording__Store__Folder__Path'] = '/store'
+    }
+
+    if ($store) {
+        foreach ($line in @(Get-UserSecretList | Where-Object { $_.StartsWith('Recording:Store:') })) {
+            $key, $value = $line -split ' = ', 2
+            $name = 'UITESTS_' + ($key.Trim() -replace ':', '__')
+            if ($settings.ContainsKey($name) -or [Environment]::GetEnvironmentVariable($name)) { continue }
+            $callerEnvironment[$name] = $null
+            $scriptVariables += $name
+            $settings[$name] = $value.Trim()
+        }
+    }
 }
 
 $failed = $false
@@ -261,7 +355,7 @@ try {
 
         foreach ($layout in $layouts) {
             Write-Host "Recording on the $($layout.Name) layout…"
-            $arguments = @('run', '--rm', '--ipc=host', "--network=container:$uiContainer", '-v', "${app}:/app:ro", '-v', "${run}:/out", '-w', '/app')
+            $arguments = @('run', '--rm', '--ipc=host', "--network=container:$uiContainer", '-v', "${app}:/app:ro", '-v', "${run}:/out") + $containerMounts + @('-w', '/app')
             $environment = $settings + @{
                 UITESTS_PROFILE                 = $layout.Profiles
                 UITESTS_Recording__Tests        = '/out/recording-selection.json'
@@ -290,7 +384,7 @@ finally {
     }
 }
 
-# 6. The report: the published cases with their reviews, what did not pass or was not published, and the gaps
+# 7. The report: the published cases with their reviews, what did not pass or was not published, and the gaps
 $results = Get-ChildItem -Path (Join-Path $run 'artifacts') -Filter 'results.jsonl' -Recurse -ErrorAction SilentlyContinue |
     ForEach-Object { Get-Content $_.FullName } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.kind -eq 'result' }
 $published = Get-ChildItem -Path (Join-Path $run 'artifacts') -Filter 'recordings.jsonl' -Recurse -ErrorAction SilentlyContinue |
@@ -313,6 +407,8 @@ function Format-Review($review) {
     return $text
 }
 
+# A case as its system shows it: Testiny's TC-<id>, any other system's id as it is.
+$casePrefix = if ($needs.caseSystem -eq 'Testiny') { 'TC-' } else { '' }
 $gapLines = @()
 $lines = @('| Test | Case | Outcome | Recording | Review |', '|---|---|---|---|---|')
 foreach ($test in $selected) {
@@ -326,11 +422,11 @@ foreach ($test in $selected) {
         $recording = if ($set) { "$($set.title)$(if ($set.alreadyPublished) { ' (there already)' })" } elseif ($uploadFailure) { "not published: $($uploadFailure.error -replace '\|', '\|')" } elseif ($publish) { 'not published' } else { 'preview' }
         if ($outcome -ne 'Passed' -or ($publish -and -not $set)) { $failed = $true }
         $review = $reviews | Where-Object { $_.test -eq $test.test -and $_.case -eq $case } | Select-Object -Last 1
-        $lines += "| ``$($test.test)`` | TC-$case | $outcome | $recording | $(Format-Review $review) |"
+        $lines += "| ``$($test.test)`` | $casePrefix$case | $outcome | $recording | $(Format-Review $review) |"
         foreach ($gap in @($review.gaps)) {
             if (-not $gap) { continue }
             foreach ($text in @($gap.gaps)) {
-                $gapLines += "- TC-$case step $($gap.step) ($($gap.verdict)): $text"
+                $gapLines += "- $casePrefix$case step $($gap.step) ($($gap.verdict)): $text"
             }
         }
     }

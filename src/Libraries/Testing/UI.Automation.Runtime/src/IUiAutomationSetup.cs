@@ -14,13 +14,18 @@ public interface IUiAutomationSetup
     // The flows Target:SignIn may name; the first is the default.
     IReadOnlyList<ISignInFlow> SignInFlows => [];
 
-    // The reporters Reporting:Systems may select.
-    IReadOnlyList<ITestRunReporterProvider> ReporterProviders => [];
+    // The test management systems whose cases the tests link, e.g. Testiny: each provider offers what its system can
+    // (ITestRunReporterProvider: the reporters Reporting:Systems may select; ITestCaseStepSourceProvider,
+    // ITestRecordingPublisherProvider and ITestRecordingSourceProvider), with its settings in Reporting:<System>.
+    IReadOnlyList<ITestManagementProvider> TestManagementProviders => [];
+
+    // The recording stores Recording:Store:Kind may name besides the built-in Folder, e.g. AzureBlob.
+    IReadOnlyList<IRecordingStoreProvider> RecordingStoreProviders => [];
 
     // The reviewers of recordings Recording:Review may use (Recording:Review:<Name>), e.g. Claude's.
     IReadOnlyList<IRecordingReviewerProvider> RecordingReviewerProviders => [];
 
-    // Handed to the reporter providers; an empty provider when null.
+    // Handed to the providers (test management, recording stores, reviewers); an empty provider when null.
     IServiceProvider? Services => null;
 
     // Whether CheckTargetAsync gets a signed-in page up front (the default). False: the check's scope leases the pool

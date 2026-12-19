@@ -25,9 +25,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\Libraries\Testing\UI.Automation.Reporting.Repository\src\UI.Automation.Reporting.Repository.csproj" />
     <ProjectReference Include="..\..\..\Libraries\Testing\UI.Automation.Reporting.Testiny\src\UI.Automation.Reporting.Testiny.csproj" />
     <ProjectReference Include="..\..\..\Libraries\Testing\UI.Automation.Review.Anthropic\src\UI.Automation.Review.Anthropic.csproj" />
     <ProjectReference Include="..\..\..\Libraries\Testing\UI.Automation.Runtime.TUnit\src\UI.Automation.Runtime.TUnit.csproj" />
+    <ProjectReference Include="..\..\..\Libraries\Testing\UI.Automation.Storage.AzureBlob\src\UI.Automation.Storage.AzureBlob.csproj" />
     <ProjectReference Include="..\..\Automation.Shared\src\Automation.Shared.csproj" />
 
     <!-- The system under test: building the tests builds sform. Its assembly is not referenced (the tests start it out of
@@ -58,6 +60,13 @@
     <!-- What CommandCoverageTests reads besides the [Covers] of the tests: the options with a fixed set of values, and the
          items only feature-gated tests cover (docs/Platform/Cli.AutomationTests/automation-tests.md#command-coverage). -->
     <None Update="coverage-values.json;coverage-exceptions.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The JSON models of the tests (<Class>.json next to <Class>.cs, read by JsonModels and the catalogue check), embedded
+         without DependentUpon, so that a resource's name is the class's full name plus .json. -->
+    <EmbeddedResource Include="Tests\**\*.json" />
+    <!-- The case files of repository mode (docs/Platform/Cli.AutomationTests/cases/<folder of Tests>/<class>/<id>.md), as
+         cases/ next to the test assembly: Reporting:Repository:CasesPath reads them there, also in a run outside the
+         repository. -->
+    <None Include="..\..\..\..\docs\Platform\Cli.AutomationTests\cases\**\*.md" LinkBase="cases" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- The path of the built sform, recorded by MSBuild instead of guessed from bin/<Configuration>: the referenced project's

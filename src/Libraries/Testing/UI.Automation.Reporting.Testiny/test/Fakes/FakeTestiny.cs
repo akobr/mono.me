@@ -3,12 +3,14 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace _42.Testing.UI.Automation.Reporting.Testiny.UnitTests.Fakes;
 
 // The routes of the Testiny API the reporter uses, in memory: runs with an _etag that every update checks and renews,
-// mappings, uploads, comments and POST /testcase/find over KnownCases. Every request is recorded; Fail scripts answers
-// for the next matching requests.
+// mappings, uploads, comments and POST /testcase/find over KnownCases; and the blobs of the project's cases (Blobs, an
+// upload to a case adds one) that POST /blob/find lists by the like pattern of their file names, newest first, and GET
+// /blob/raw/{id}/{blobId} reads. Every request is recorded; Fail scripts answers for the next matching requests.
 internal sealed class FakeTestiny : HttpMessageHandler
 {
     public const string BaseUrl = "https://testiny.example.test/api/v1/";
@@ -17,6 +19,7 @@ internal sealed class FakeTestiny : HttpMessageHandler
     private readonly List<RecordedRequest> requests = [];
     private readonly List<Fault> faults = [];
     private readonly Dictionary<long, JsonObject> runs = [];
+    private readonly List<FakeBlob> blobs = [];
     private long nextRunId = 7;
     private long nextCommentId = 100;
     private long nextBlobId = 500;
@@ -47,6 +50,34 @@ internal sealed class FakeTestiny : HttpMessageHandler
                 return [.. runs.Keys.Order()];
             }
         }
+    }
+
+    public IReadOnlyList<FakeBlob> Blobs
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. blobs];
+            }
+        }
+    }
+
+    // A blob of a case, as an upload of a case's attachment adds it; its blob id is "blob-<id>" unless given.
+    public FakeBlob AddBlob(string fileName, byte[] content, string? blobId = null)
+    {
+        lock (gate)
+        {
+            var id = nextBlobId++;
+            var blob = new FakeBlob(id, blobId ?? string.Create(CultureInfo.InvariantCulture, $"blob-{id}"), fileName, content);
+            blobs.Add(blob);
+            return blob;
+        }
+    }
+
+    public FakeBlob AddBlob(string fileName, string content, string? blobId = null)
+    {
+        return AddBlob(fileName, Encoding.UTF8.GetBytes(content), blobId);
     }
 
     public IReadOnlyList<RecordedRequest> To(string method, string pathPrefix)
@@ -141,6 +172,30 @@ internal sealed class FakeTestiny : HttpMessageHandler
         return new HttpResponseMessage(status) { Content = new StringContent(node.ToJsonString(), Encoding.UTF8, "application/json") };
     }
 
+    // The like pattern of POST /blob/find: % matches anything, _ one character.
+    private static Regex Like(string pattern)
+    {
+        var expression = string.Concat(pattern.Select(character => character switch
+        {
+            '%' => ".*",
+            '_' => ".",
+            _ => Regex.Escape(character.ToString()),
+        }));
+        return new Regex($"^{expression}\\z", RegexOptions.CultureInvariant | RegexOptions.Singleline);
+    }
+
+    private static JsonObject BlobJson(FakeBlob blob)
+    {
+        return new JsonObject
+        {
+            ["id"] = blob.Id,
+            ["title"] = blob.Title,
+            ["filename"] = blob.FileName,
+            ["size"] = blob.Content.Length,
+            ["blob_id"] = blob.BlobId,
+        };
+    }
+
     private HttpResponseMessage Route(RecordedRequest request)
     {
         var segments = request.Path.Split('/');
@@ -193,6 +248,35 @@ internal sealed class FakeTestiny : HttpMessageHandler
                     ["mime_type"] = request.Query.GetValueOrDefault("mime_type"),
                     ["size"] = request.Body.Length,
                 });
+
+            case ("POST", ["testcase", "upload-attachment", _]):
+            {
+                var id = nextBlobId++;
+                var blob = new FakeBlob(id, string.Create(CultureInfo.InvariantCulture, $"blob-{id}"), request.Query["filename"], request.Body) { Title = request.Query.GetValueOrDefault("title") };
+                blobs.Add(blob);
+                return Json(BlobJson(blob));
+            }
+
+            case ("POST", ["blob", "find"]):
+            {
+                var like = Like(request.Json.GetProperty("filter").GetProperty("filename").GetProperty("value").GetString()!);
+                var limit = request.Json.TryGetProperty("pagination", out var pagination) && pagination.TryGetProperty("limit", out var value) ? value.GetInt32() : int.MaxValue;
+                var data = new JsonArray(blobs
+                    .Where(blob => like.IsMatch(blob.FileName))
+                    .OrderByDescending(blob => blob.Id)
+                    .Take(limit)
+                    .Select(blob => (JsonNode)BlobJson(blob))
+                    .ToArray());
+                return Json(new JsonObject { ["data"] = data, ["meta"] = new JsonObject { ["count"] = data.Count, ["offset"] = 0 } });
+            }
+
+            case ("GET", ["blob", "raw", var id, var blobId]):
+            {
+                var blob = blobs.FirstOrDefault(candidate => candidate.Id == long.Parse(id, CultureInfo.InvariantCulture) && candidate.BlobId == blobId);
+                return blob is null
+                    ? Json(new JsonObject { ["message"] = "Not found" }, HttpStatusCode.NotFound)
+                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(blob.Content) };
+            }
 
             case ("POST", ["comment", "bulk"]):
             {

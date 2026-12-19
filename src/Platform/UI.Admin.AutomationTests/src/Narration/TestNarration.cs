@@ -1,8 +1,6 @@
-using System.Globalization;
 using System.IO.Abstractions;
 using System.Security.Cryptography;
 using System.Text;
-using _42.Testing.UI.Automation.Reporting.Testiny;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -10,45 +8,49 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 
 // The tests of Tests/ and their narration, read from the source (Roslyn's syntax, no compilation): each [Test] method
-// with the [TestCase] ids of the method and its class (as the runtime links them: both, once each; a Testiny id in its
-// canonical form, so "TC-2" is "2"), its area (the folder below Tests/), its Step(…) calls in order
+// with the [TestCase] ids of the method and its class (as the runtime links them: both, once each; each id in the
+// canonical form of the case system, its CanonicalCaseId, so Testiny's "TC-2" is "2" and repository mode's alias 491
+// the id of its case, and an id the system does not read as written, trimmed), its area (the folder below Tests/), its Step(…) calls in order
 // (Step(n, "title") with the case step n, a literal or a constant in scope at the call, or Step("title"); a call in a
 // lambda or a local function is not one of them), whether it runs on the phone layout only ([PhoneOnly] on it or its
 // class), the identifiers it uses, and the hash of its tokens: its source without whitespace and comments, so a change
 // of a comment or of the layout keeps the hash.
 public static class TestNarration
 {
-    public static IReadOnlyList<NarratedTest> Read(IFileSystem fileSystem, string testsFolder)
+    public static IReadOnlyList<NarratedTest> Read(IFileSystem fileSystem, string testsFolder, Func<string, string?> normalizeCaseId)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentException.ThrowIfNullOrWhiteSpace(testsFolder);
+        ArgumentNullException.ThrowIfNull(normalizeCaseId);
 
         var tests = new List<NarratedTest>();
         foreach (var file in fileSystem.Directory.EnumerateFiles(testsFolder, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             var relative = fileSystem.Path.GetRelativePath(testsFolder, file).Replace('\\', '/');
-            tests.AddRange(Parse(relative, fileSystem.File.ReadAllText(file)));
+            tests.AddRange(Parse(relative, fileSystem.File.ReadAllText(file), normalizeCaseId));
         }
 
         return tests;
     }
 
-    // The tests of one file of Tests/; relative is its path below Tests/ ("Annotations/AnnotationBulkCreateTests.cs").
-    public static IReadOnlyList<NarratedTest> Parse(string relative, string source)
+    // The tests of one file of Tests/; relative is its path below Tests/ ("Annotations/AnnotationBulkCreateTests.cs"), and
+    // normalizeCaseId gives a case id in the case system's canonical form, or null for an id the system does not read.
+    public static IReadOnlyList<NarratedTest> Parse(string relative, string source, Func<string, string?> normalizeCaseId)
     {
         ArgumentNullException.ThrowIfNull(relative);
         ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(normalizeCaseId);
 
         var area = relative.Contains('/', StringComparison.Ordinal) ? relative[..relative.IndexOf('/', StringComparison.Ordinal)] : string.Empty;
         var root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();
         var tests = new List<NarratedTest>();
         foreach (var type in root.DescendantNodes().OfType<ClassDeclarationSyntax>())
         {
-            var classCases = CaseIds(type.AttributeLists);
+            var classCases = CaseIds(type.AttributeLists, normalizeCaseId);
             var classPhone = HasAttribute(type.AttributeLists, "PhoneOnly");
             foreach (var method in type.Members.OfType<MethodDeclarationSyntax>().Where(method => HasAttribute(method.AttributeLists, "Test")))
             {
-                var cases = CaseIds(method.AttributeLists).Concat(classCases).ToList();
+                var cases = CaseIds(method.AttributeLists, normalizeCaseId).Concat(classCases).ToList();
                 tests.Add(new NarratedTest(
                     relative,
                     method.GetLocation().GetLineSpan().StartLinePosition.Line + 1,
@@ -160,7 +162,7 @@ public static class TestNarration
     }
 
     // The [TestCase] ids, canonical; a blank one is kept as "" so the check can report it.
-    private static List<string> CaseIds(SyntaxList<AttributeListSyntax> lists)
+    private static List<string> CaseIds(SyntaxList<AttributeListSyntax> lists, Func<string, string?> normalizeCaseId)
     {
         return lists.SelectMany(list => list.Attributes)
             .Where(attribute => Name(attribute) is "TestCase")
@@ -170,8 +172,7 @@ public static class TestNarration
                 LiteralExpressionSyntax literal => literal.Token.ValueText,
                 _ => expression?.ToString(),
             })
-            .Select(id => string.IsNullOrWhiteSpace(id) ? string.Empty
-                : TestinyCaseIds.TryParse(id, out var number) ? number.ToString(CultureInfo.InvariantCulture) : id.Trim())
+            .Select(id => string.IsNullOrWhiteSpace(id) ? string.Empty : normalizeCaseId(id) ?? id.Trim())
             .ToList();
     }
 

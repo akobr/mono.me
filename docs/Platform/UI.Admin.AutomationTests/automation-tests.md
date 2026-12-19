@@ -4,9 +4,13 @@ Browser tests of the integrated 2S Platform: the deployed admin UI (`src/Platfor
 
 The admin UI's own TypeScript Playwright suite (`src/Platform/ui.admin/src/test/e2e`) stays the fast, hermetic regression suite of the UI alone, against the mock API; this suite covers the integrated system.
 
+The [tHolistic development guide](../../Libraries/Testing/UI.Automation/guide/readme.md) teaches the concepts behind this page, from the problem each one solves to a test that uses it: each section below that it explains links its chapter. The rules of this suite stay here.
+
 Specs: [2026-10-31 UI Automation Testing Project](specs/2026-10-31%20UI%20Automation%20Testing%20Project.md) and [2026-11-02 Initial Test Cases of the Admin UI and Their Automation](specs/2026-11-02%20Initial%20Test%20Cases%20of%20the%20Admin%20UI%20and%20Their%20Automation.md) (the first 233 cases of the catalogue, the roles, modes and helpers; its reviews of Phases 1 to 4 in [`specs/reviews/`](specs/reviews/)); reviews of Phases 1, 2 and 5 (the Platform project, the CI workflow) in [`specs/reviews/`](specs/reviews/), of Phases 3 to 5 for the libraries (Testiny, BrowserStack, the target check) in [`docs/Libraries/Testing/UI.Automation/specs/reviews/`](../../Libraries/Testing/UI.Automation/specs/reviews/). [2026-11-03 No Endless Loading in the Admin UI on a Slow API](../ui.admin/specs/2026-11-03%20No%20Endless%20Loading%20in%20the%20Admin%20UI%20on%20a%20Slow%20API.md) added `Target:ApiTimeoutMs` and `Target:ApiWriteTimeoutMs`, the waits that report the UI's error state and `PurgeAutomationData` (its Phase 3; the reviews in [`docs/Platform/ui.admin/specs/reviews/`](../ui.admin/specs/reviews/)). [2026-11-15 Onboarding Wizard with EU Hosting, Security and the Exhibition](../ui.admin/specs/2026-11-15%20Onboarding%20Wizard%20with%20EU%20Hosting,%20Security%20and%20the%20Exhibition.md) added the seven cases of the onboarding wizard and `MockApi.SetExhibitionAsync` (its section 6), which made the catalogue 240 cases. [2026-11-22 Join or Leave the Exhibition After Onboarding](../ui.admin/specs/2026-11-22%20Join%20or%20Leave%20the%20Exhibition%20After%20Onboarding.md) added the five cases of joining the exhibition on the Organizations page and leaving a project on its Settings, and `MockApi.JoinExhibitionAsync` (its section 5), which made it 245 cases. [2026-12-01 Business or Private Person at Sign-up](../Storyteller/specs/2026-12-01%20Business%20or%20Private%20Person%20at%20Sign-up.md) (424-357) added the four cases of the question how a person signs up and of the agreements (ACC-SGN-14 to ACC-SGN-17), with `SwitchToBusinessDialog` and the card "Agreements" of `AccountPage`, which make it 249 cases.
 
 ## Run
+
+In the guide: [02, Skipping without a target](../../Libraries/Testing/UI.Automation/guide/02-first-test.md#skipping-without-a-target), [06 Selecting and shaping runs](../../Libraries/Testing/UI.Automation/guide/06-selecting-and-shaping-runs.md).
 
 ```bash
 # once: build, then install the browsers of the pinned Playwright (1.63.0)
@@ -39,6 +43,8 @@ dotnet test --solution 42.mono.slnx                                             
 - IDE: Visual Studio "Use testing platform server mode", Rider "Enable Testing Platform support", VS Code C# Dev Kit "Use Testing Platform Protocol".
 
 ## Configure
+
+In the guide: [02, Settings layers and profiles](../../Libraries/Testing/UI.Automation/guide/02-first-test.md#settings-layers-and-profiles).
 
 The layers, from the bottom: `testsettings.json`, `testsettings.<profile>.json` (each profile of `UITESTS_PROFILE` or `--test-parameter Profile=…`), `testsettings.local.json` (git-ignored), the user secrets of the project (`UserSecretsId` `3d07d28d-5b62-432e-9cfc-b53b6b883740`), `UITESTS_*` variables (`UITESTS_Target__BaseUrl`), `--test-parameter Section:Key=value`. The library's [settings reference](../../Libraries/Testing/UI.Automation/readme.md#settings) lists every key of `Browser`, `Execution`, `Users`, `BrowserStack` and `Reporting`; the committed `testsettings.json` sets every one of them, with these Platform values over the library's defaults: `Target:SignIn` `AuthKit`, `Browser:TimeZone` `Europe/Prague`, `BrowserStack:Project` `2S Platform - admin UI`.
 
@@ -97,9 +103,11 @@ dotnet user-secrets set "Reporting:Testiny:ApiKey" "…"                        
 | `browserstack-win-chrome` | BrowserStack, Chrome `latest` on Windows 11, 1920×1080 |
 | `browserstack-mac-safari` | BrowserStack, `playwright-webkit` (Safari's engine; BrowserStack runs no branded Safari for Playwright) on OS X Tahoe, the newest macOS BrowserStack lists for Playwright 1.59 to 1.63 |
 | `reporting-testiny` | Reporting on, to Testiny (`Reporting:Testiny` with every key; the project id and the API key are not committed) |
-| `recording` | Recording mode: a narrated video of each test (`recording.webm`) with its timeline, WebVTT captions and chapters and an SRT, `Browser:SlowMoMs` 300, `Execution:Video` `Off`; the expected results of the steps from Testiny project 1 (`Reporting:Testiny:ProjectId`, with the API key of the user secrets; reporting stays off). Combine it with a target: `UITESTS_PROFILE=mock,recording` |
+| `recording` | Recording mode: a narrated video of each test (`recording.webm`) with its timeline, WebVTT captions and chapters and an SRT, `Browser:SlowMoMs` 300, `Execution:Video` `Off`; the expected results of the steps from Testiny project 1 (`Reporting:Testiny:ProjectId`, with the API key of the user secrets; reporting stays off). Its `Reporting:Testiny` section also makes Testiny the case system of the tools ("The case system" under [Narrate a test](#narrate-a-test)). Combine it with a target: `UITESTS_PROFILE=mock,recording` |
 
 ## Users and roles
+
+In the guide: [03, The pool of users and `[UserRole]`](../../Libraries/Testing/UI.Automation/guide/03-browser-tests.md#the-pool-of-users-and-userrole).
 
 `Users:Pool` lists pre-provisioned users; a test leases one for its duration, so the pool bounds the parallelism (`Execution:MaxParallelTests` is lowered to the pool size). `Roles` are the user's roles in the target's organization and project. A test asks for a role with `[UserRole(Role.<role>)]` on its method (or its class), which `PlatformTest.RequiredUser` maps to the pool (`Role`, `[UserRole]` and the mapping, `PlatformRoles.RequirementOf`, are in the shared library `42.Platform.Automation.Shared`, imported globally by the project):
 
@@ -117,6 +125,8 @@ dotnet user-secrets set "Reporting:Testiny:ApiKey" "…"                        
 The committed `testsettings.json` holds a pool of 8 users (their e-mails and roles; the passwords go to the user secrets as `Users:Pool:<n>:Password`), enough for the default 4 parallel tests. A pool set in a higher layer (a profile such as `mock`, `testsettings.local.json`, `UITESTS_*` variables) replaces it entirely: the highest layer that sets any `Users:Pool:<n>:Email` defines the pool, and passwords of any layer apply to it by index. A lease that waits longer than `Users:LeaseTimeoutSeconds` (120 s) blocks the test (`No user of Users:Pool has role …` when none could ever match). A pool of eight suits the catalogue: 3 Owners (of the organization and the project), 1 Administrator, 1 ContributorWithSecrets, 2 Contributors and 1 Reader. The CI workflow passes six (`UITESTS_USER_0…5`) and no `Target:RoleProjects` yet, so a CI run against a deployed target needs a Contributor and a Reader among those six. When no user could ever match, a deployed target blocks the test at once (a gap of the environment), and the mock skips it with the reason.
 
 ## AuthKit checklist
+
+In the guide: [03, Sign-in flows and the cached storage state](../../Libraries/Testing/UI.Automation/guide/03-browser-tests.md#sign-in-flows-and-the-cached-storage-state).
 
 `Target:SignIn` `AuthKit` (`Access/AuthKitSignIn.cs`, on `AuthKitSignInFlow` and `AuthKitHostedPage` of the shared library `42.Platform.Automation.Shared`) signs each pool user in once per run, through `/login`, "Continue with AuthKit" and the AuthKit hosted page (Email, Continue or Continue with email, also with its "Last used" badge, Password, Sign in, WorkOS' labels; the e-mail and the password are typed, not filled, because BrowserStack can mask only a typed value in its logs), then gives the user's later tests the captured storage state; authkit-js rotates the refresh token on every page load, so the cookies and the `workos:*` local storage items of a test that ended signed in carry over to the user's next test. The AuthKit environment of the target needs, by hand:
 
@@ -136,6 +146,8 @@ The pools stay in staging, without MFA: production requires it ([MFA policy](../
 
 ## The target check
 
+In the guide: [02, The target check](../../Libraries/Testing/UI.Automation/guide/02-first-test.md#the-target-check).
+
 Before the first test, `PlatformAutomationSetup.CheckTargetAsync` (`PlatformTargetCheck.cs`) opens, as a pool user on a signed-in page, the annotations of `Target:Organization` / `Project` / `View` and waits for the catalog; for a view other than `default` it also looks for the view on the project's Views page. A good target costs one page load (about 2 s on the mock dev server), two for another view, and one more (`/orgs`) with `Target:RoleProjects`, whose entries it checks there. A bad target fails every test at once with one message, logged once, and no Testiny run is created:
 
 | Problem | Message (after `The target check failed:`) |
@@ -151,6 +163,8 @@ Before the first test, `PlatformAutomationSetup.CheckTargetAsync` (`PlatformTarg
 The admin UI shows an organization or a project outside the user's memberships as "no access" whether it exists or not, so the check reads the user's memberships on `/orgs` to tell "not found" (which also covers a missing membership) from "no access" (listed, but the role is None). The check's screenshot, trace and console log are in `artifacts/<runId>/TargetCheck/CheckTarget/`; the message names the folder.
 
 ## The mock target
+
+In the guide: [03, The mock target](../../Libraries/Testing/UI.Automation/guide/03-browser-tests.md#the-mock-target).
 
 The admin UI's mock build serves the API with MSW in the browser and has Ada Lovelace signed in, so the suite and its page objects run without a deployed environment (it is the mock build of the TypeScript suite, not a sign-in bypass):
 
@@ -171,6 +185,8 @@ UITESTS_PROFILE=mock UITESTS_Target__BaseUrl=http://127.0.0.1:4174 dotnet run --
 
 ## Data rules
 
+In the guide: [05 Test data](../../Libraries/Testing/UI.Automation/guide/05-test-data.md).
+
 Tests create what they act on, in the target's view (or a new project in its organization), and delete nothing: the growing data set is intended load, and nothing is deleted unless a run purges the data of earlier runs (below). Every generated name carries the run id (`yyyyMMdd-HHmmss-xxxx`, `PlatformData`): slugs `at-<runId>-<kind>-<hex4>-<word>-<word>` with the kind `org`, `prj`, `view` or `mach` (organizations, projects, views, machines; e.g. `at-20261031-142233-k3x9-prj-1f2e-dolor-amet`), every generated part of an annotation key (`rst.at-<runId>-<hex4>-<word>-<word>`, cut to 40, so the missing ancestors Bulk create adds carry it too), key values `at_<runId with '_' for '-'>.<word>_<hex4>` (e.g. `at_20261031_142233_k3x9.dolor_1f2e`; a segment must not start with a digit), labels `at-<runId>-lbl-<hex4>-<word>`, titles `<words> <hex4> (at-<runId>)`, e-mails `ui-tests+at-<runId>-<hex4>-<word>-<word>@<EmailDomain>`. The 4 random hex digits before the words keep the names of a run unique after the cuts to 40 and 63 characters (Bogus has only 181 words). Search the target for `at-<runId>` and `at_<runId with '_'>` to find a run's data. The data is seeded per test from the logged session seed and the test id, so `Execution:Seed` repeats a run's data (a retry gets fresh names); the run id still differs per run. The project settings (the default time zone, the date format, the names, colors and icons of the annotation types) are saved for everyone and stay, and many tests expect the defaults of the target's project (UTC, yyyy-mm-dd, the built-in type names), so a test saves them only in a disposable project (`SettingsSharedTests`, SET-PRF-02 and 03), never in `Target:Project` or the projects of `Target:RoleProjects`.
 
 **Purging earlier runs.** `Tests/Maintenance/AutomationDataTests.PurgeAutomationData` (category `Maintenance`, `[Serial]`: after the tests without a parallel constraint and never beside another serial test, though not ordered against a test with its own `[NotInParallel]` key; the age of the data, not the order, keeps it off a running test's data) keeps the shared view from growing without end. It is skipped unless a run sets `Maintenance:Purge=true`, and always on the mock. It acts as an Owner or Administrator of `Target:Project`, in the target's view whatever `Target:RoleProjects` maps, and works through the API with the signed-in user's own token, which it takes from the admin UI's first API request on `/orgs` (and once more from a new `/orgs` after a 401). It:
@@ -190,6 +206,8 @@ dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-fil
 
 ## The Elementary set
 
+In the guide: [06, The Elementary set as a pull request gate](../../Libraries/Testing/UI.Automation/guide/06-selecting-and-shaping-runs.md#the-elementary-set-as-a-pull-request-gate).
+
 `--treenode-filter "/**[Category=Elementary]"`: the case of priority Elementary (Critical) of each of the ten sections, the PR gate set; each creates what it acts on:
 
 | Case | Test | Section | User | What it does |
@@ -206,6 +224,8 @@ dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-fil
 | 7 | `MonitorTests.Monitor_SwitchTabs_ShowsUsageAndAudit` | Monitoring | Admin | Monitor opens on Usage, and its tabs switch to Audit and back with the `tab` query |
 
 ## The catalogue
+
+In the guide: [07, Catalogues](../../Libraries/Testing/UI.Automation/guide/07-cases-and-test-management.md#catalogues).
 
 The suite automates the catalogue of [2026-11-02 Initial Test Cases of the Admin UI and Their Automation](specs/2026-11-02%20Initial%20Test%20Cases%20of%20the%20Admin%20UI%20and%20Their%20Automation.md) , the seven cases of the onboarding wizard of [2026-11-15 Onboarding Wizard with EU Hosting, Security and the Exhibition](../ui.admin/specs/2026-11-15%20Onboarding%20Wizard%20with%20EU%20Hosting,%20Security%20and%20the%20Exhibition.md) the five cases of joining and leaving of [2026-11-22 Join or Leave the Exhibition After Onboarding](../ui.admin/specs/2026-11-22%20Join%20or%20Leave%20the%20Exhibition%20After%20Onboarding.md) and the four cases of the business or private person at sign-up and the agreements of [2026-12-01 Business or Private Person at Sign-up](../Storyteller/specs/2026-12-01%20Business%20or%20Private%20Person%20at%20Sign-up.md): 249 functional cases of Testiny project `2SP`, one test each. [test-cases.md](test-cases.md) lists every case with its reference, Testiny id, priority, role, mode and test. A Testiny section folder is a folder of `Tests/`, and a sub-folder is a class:
 
@@ -248,6 +268,8 @@ The tests use these helpers of `PlatformTest` besides the page objects: `CreateD
 
 ## Write a test
 
+In the guide: [03, `UiTest`](../../Libraries/Testing/UI.Automation/guide/03-browser-tests.md#uitest), [Page objects](../../Libraries/Testing/UI.Automation/guide/03-browser-tests.md#page-objects).
+
 - Derive from `PlatformTest` (`Page`, `App`, `Target`, `Routes`, `PlatformData`, `User`, `Data`); mark it `[Test]`, `[Area(Area.<area>)]` (`Access`, `Annotations`, `Configurations`, `Graph`, `KeyValues`, `Modeling`, `Monitoring`, `Navigation`, `Projects`, `Settings`), `[Elementary]` for the PR gate set, `[Serial]` for a test that must run alone (after the parallel ones, restoring what it changes), and `[TestCase(<id>)]` with its Testiny case id (a number; a string such as `"TC-1234"` works too).
 - Mark the role a test acts as with `[UserRole(Role.<role>)]` on the method (or the class; the method wins): `Editor` for anything that creates or edits, `Admin`, `Secrets`, `Owner`, or exactly `Contributor` or `Reader`, which act in the project `Target:RoleProjects` maps them to (on the mock `acme/shipping` and `northwind/portal`); `Routes` follows the role. Overriding `RequiredUser` still works for a whole class. `[DesktopOnly]` and `[PhoneOnly]` skip a test before its lease on the other layout, `[MockOnly("<why>")]` skips it on a deployed target, and `[DisposableProject]` marks a test that creates its own project (`CreateDisposableProjectAsync`). `[CertificateKinds]` marks a test that needs the credential kind `Certificate` or `CertificateAndApiKey` (4: the three Machine Certificates cases and the machine policy case of Settings); a deployment that turns these kinds off (`MachineAuth:DisabledCredentialKinds`, e.g. one without mTLS) refuses them, so leave them out there with `--treenode-filter "/**[Category!=CertificateKinds]"`.
 - Narrate the test with its case's steps; see "Narrate a test".
@@ -261,29 +283,35 @@ The tests use these helpers of `PlatformTest` besides the page objects: `CreateD
   ```bash
   dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[Category=Checks]"
   ```
+- Write each case as a `[TestCase]` method of its own: no test takes its variants from JSON models yet (`<Class>.json`, `JsonModels`; docs/Libraries/Testing/UI.Automation/readme.md, "Variants from JSON models"). The suite's narration checks, its case snapshot (`case-steps.json`), its recording selector and its freshness check read only the C# of the tests and their `[TestCase]`, so a variant, its `$case` and its JSON would escape all four. The plain test `ScenarioModelsTests` (category `Checks`, `[Unreported]`, no target) fails while a class of the assembly has embedded JSON models, or a `.cs` file of `src/Platform/UI.Admin.AutomationTests/src` names `JsonModels` (read with Roslyn, so a comment or a string does not count; that part is skipped outside the repository). It runs with `RegexOptionsTests`, in the solution and in `Platform.UI.Admin.AutomationTests-checks`. A later spec teaches the four tools the JSON models and removes it ([2026-12-19 Scenario Models as Data](../../Libraries/Testing/UI.Automation/specs/2026-12-19%20Scenario%20Models%20as%20Data.md), section 7).
 - Assert a toast (`App.Toast("<title>")`) right after its action: it closes after about 5 s and covers the bottom right while open.
 - No `Task.Delay`: Playwright's `Expect` waits up to `Execution:ExpectTimeoutMs`. A wait for the answer to a read (a loaded catalog, a history, the deleted banner, the list of deleted annotations, a template) waits up to `App.ApiTimeoutMs` (`Target:ApiTimeoutMs`), a wait for the answer to a write (a save's toast, Bulk create's result) up to `App.ApiWriteTimeoutMs` (`Target:ApiWriteTimeoutMs`), and both also end on the UI's failure (its error state with Retry, the "not saved" toast, the dialog's alert), which they throw with its text: `AnnotationsPage.WaitForCatalogAsync` and `GraphPage.WaitForCatalogAsync`, `AnnotationHistory.WaitForLoadAsync` (also `AnnotationDetail.OpenHistoryTabAsync`) and `WaitForEntryAsync`, `DeletedAnnotationBanner.WaitForAsync`, `ModelingDeletedPage.WaitForListAsync`, `ModelingTemplatePage.OpenAsync`, `ConfigurationDetail.OpenAsync` and `SetDocumentAsync` with the read timeout; `ConfigurationDetail.SaveAsync`, `CreateEmptyAsync` and `StartFromTemplateAsync`, `ModelingTemplatePage`'s saves, `AgreementsDialog.AcceptAsync` and `SwitchToBusinessDialog.ConfirmAsync` with the write timeout, `BulkCreateDialog.CreateAsync` with twice the write timeout.
 
 ## Record a test
 
-`scripts/Record-Tests.ps1` (PowerShell 7) records narrated tests as videos with captions and publishes them to their Testiny cases. In order, it:
+In the guide: [09, The recording mode](../../Libraries/Testing/UI.Automation/guide/09-recordings.md#the-recording-mode), [The recording selector, the freshness check and `Record-Tests.ps1`](../../Libraries/Testing/UI.Automation/guide/09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1).
+
+`scripts/Record-Tests.ps1` (PowerShell 7) records narrated tests as videos with captions and publishes them to their cases, in the systems that publish them: today their Testiny cases. In order, it:
 
 1. **Checks before publishing:**
    - a clean working tree;
-   - a pushed commit, because a published recording names its commit;
-   - the Testiny key: `Reporting:Testiny:ApiKey` of the user secrets, or `UITESTS_Reporting__Testiny__ApiKey`.
+   - a pushed commit, because a published recording names its commit.
 
    The Claude key of the QA reviews is optional: `Recording:Review:Anthropic:ApiKey` of the user secrets, or `UITESTS_Recording__Review__Anthropic__ApiKey`. Without it the reviews have the checks only (a warning).
-2. **Selects the tests** (`RecordingSelector`). By default it takes:
+2. **Selects the tests** (`RecordingSelector`, through the explicit test `RecordingSelectionUpdate`). By default it takes:
    - the tests the work since the merge base with `origin/main` changed, committed or not;
    - the tests that use the name of a changed page-object member.
 
-   `-Selection All`, `Cases -Cases 2,18` or `Area -Area Annotations` select from the source as it is. More than 25 tests need `-Force`.
+   `-Selection All`, `Cases -Cases 2,18` (ids of the case system: Testiny's `2` or `TC-2`) or `Area -Area Annotations` select from the source as it is. More than 25 tests need `-Force`.
+
+   The selection also writes what the run needs, `recording-needs.json` of the run folder (`RecordingNeeds`, no secret in it): the case system (`Reporting:CaseSystem` of the `recording` profile; unset, the one configured system that reads cases, Testiny), the systems that publish (the providers that publish recordings and whose `Reporting:<System>` section exists), and the recording store of `Recording:Store`, if any. The script prints them: `Case system: Testiny; publishing to: Testiny.`, and then checks what they need:
+   - **Testiny**, when it publishes or is the case system: the key, `Reporting:Testiny:ApiKey` of the user secrets or `UITESTS_Reporting__Testiny__ApiKey`. Publishing needs it; a preview uses it when it is there, for the cases' expected results, titles and links.
+   - **A recording store**, when publishing: a folder that can be written (`Recording:Store:Folder:Path`, which the script mounts into the tests' container at `/store`), or an Azure Blob container that signs in with the Azure identity, for which `az account show` must succeed and the run must be `-InImage` (the tests' container has no sign-in of this machine; a SAS or a connection string needs neither). The admin suite registers neither the repository nor the Azure Blob store yet, so its runs have no store.
 3. **Builds the tests for Linux.** In Playwright's node image it builds the admin UI's e2e mock build of the working tree and serves it. It records the tests in Playwright's .NET image, which shares that container's network, so the UI is on `127.0.0.1:4174`. Every recording therefore comes from the same Linux Chromium and fonts, on any machine. It uses the profile `mock,recording`, and `mock,mobile,recording` for the `[PhoneOnly]` tests. Every case runs on the mock.
 4. **Reviews.** Each recording of a test that passed gets its QA review, `review.json`: for every step of its case, whether the recording's verifications back what the step promises. The checks need no model (a step the test does not narrate, a step without a verification); Claude (`claude-sonnet-5-5`, the `recording` profile) judges the rest, with the verifications that back each step and the gaps. See "QA review" in `docs/Libraries/Testing/UI.Automation/readme.md`.
-5. **Publishes and reports.** Each recording of a test that passed goes to its Testiny case with its review. The script prints a Markdown table of the cases for the pull request's description: the outcome, the published set and the review (`covered`, `3/5 backed · 2 gaps`, `not reviewed`; `(checks only)` without Claude), then the **Gaps of the QA reviews**, one line per gap (`TC-112 step 4 (partial): Nothing checks that the URL has q=type:exe has:config.`). It exits non-zero when a selected test did not pass or a recording was not published; a gap does not fail it.
+5. **Publishes and reports.** Each recording of a test that passed goes to its case in each system that publishes (its Testiny case), with its review. The script prints a Markdown table of the cases for the pull request's description: the outcome, the published set and the review (`covered`, `3/5 backed · 2 gaps`, `not reviewed`; `(checks only)` without Claude), then the **Gaps of the QA reviews**, one line per gap (`TC-112 step 4 (partial): Nothing checks that the URL has q=type:exe has:config.`). It exits non-zero when a selected test did not pass or a recording was not published; a gap does not fail it.
 
-Its run folder is `.recordings/<time>/`, ignored by git: the selection, the artifacts with the videos, the results and `report.md`. It needs Docker.
+Its run folder is `.recordings/<time>/`, ignored by git: the selection, `recording-needs.json`, the artifacts with the videos, the results and `report.md`. It needs Docker.
 
 ```bash
 pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Preview            # record, do not publish
@@ -300,7 +328,7 @@ pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Selection C
 3. Run the script.
 4. Put its table and the gaps in the pull request's description. A gap is a finding for QA, not a failure: close it with a verification when the case's promise matters, or leave it with a word in the description.
 
-The check `Platform.UI.Admin.Recordings-check` warns on a pull request about a changed test whose newest recording on its case is of an older source, or that has none.
+The check `Platform.UI.Admin.Recordings-check` warns on a pull request about a changed test whose newest recording on its case is of an older source, or that has none. The explicit test behind it, `RecordingFreshnessCheck`, reads the recordings through the recording source of the case system (`CaseSystem.CreateRecordingSource`) and compares the test's source hash with the `sourceHash` of the newest complete set's timeline. The workflow reads them with the Testiny key of its environment `test.42.Platform.UI.Admin.Recordings` (a key that may only read, secret `UITESTS_TESTINY_API_KEY`); without it the check passes with a notice. Reading a recording store's Azure Blob container instead (after `azure/login`, as the case system `Repository`) waits for the suite to register the repository provider and the Azure Blob store; until then the job has no Azure sign-in.
 
 **The full refresh.** After a visual change of the UI that no test change triggered, run the pipeline `Platform.UI.Admin.Recordings` by hand from `main` with `selection` `all` (about 0.4 GB for all the cases; Testiny keeps the older sets). With the secret `UITESTS_ANTHROPIC_API_KEY` of the environment `mock.42.Platform.UI.Admin.AutomationTests` (the pipeline's environment, with the Testiny key and project id), each recording gets Claude's review (about $0.02–0.05 per test with Claude Sonnet 5.5, so $5–12 for all the cases); without it, the checks only.
 
@@ -308,10 +336,12 @@ The check `Platform.UI.Admin.Recordings-check` warns on a pull request about a c
 
 - **In Testiny:** the case's attachments: the video, `.vtt`, `.chapters.vtt`, `.srt`, `.timeline.json` and `.review.json` of each set. The newest set is the reference.
 - **In the recording player:** download the `.webm`, `.vtt`, `.timeline.json` and `.review.json` of one set and drop them on [42for.net/tools/recording-player](https://42for.net/tools/recording-player/). It plays the video with its captions next to the case's steps, each with its expected result and the verifications the test made, and follows the video. Its **Review** tab shows the QA review: each step's verdict, the evidence and the gaps. The files stay in the browser. It also opens a local run: drop the run's artifacts folder (`.recordings/<time>/artifacts`) and choose a test.
-- **In the recording player, straight from Testiny:** run `npm run player` in `docs/42for.net` and open `http://localhost:4180/tools/recording-player/`. Its panel "Open from Testiny" finds a case (`TC-181` or words of its title), lists its recordings and opens one without a download by hand. The helper reads Testiny with the key of `TESTINY_API_KEY` or of the user secrets (`Reporting:Testiny:ApiKey`) of this project; the page never sees the key.
+- **In the recording player, straight from Testiny:** run `npm run player` in `docs/42for.net` and open `http://localhost:4180/tools/recording-player/`. Its panel "Open from Testiny" finds a case (`TC-181` or words of its title), lists its recordings and opens one without a download by hand. The helper reads Testiny with the key of `TESTINY_API_KEY` or of the user secrets (`Reporting:Testiny:ApiKey`) of this project; the page never sees the key. With `--store folder:<path>` or `--store blob:<container URL>` it reads a recording store instead (see "Watching" in `docs/Libraries/Testing/UI.Automation/readme.md`).
 - **On a desktop:** download the video and the `.srt` (or `.vtt`) of one set into one folder. VLC and mpv load the captions by the shared base name.
 
 ## Narrate a test
+
+In the guide: [03, Steps and `Because`](../../Libraries/Testing/UI.Automation/guide/03-browser-tests.md#steps-and-because), [09, Narration and its checks](../../Libraries/Testing/UI.Automation/guide/09-recordings.md#narration-and-its-checks).
 
 **What narration is.** A test starts each step of its Testiny case with one line, `await Step(n, "<the step's action>");`, in the case's order. The steps then:
 
@@ -327,7 +357,7 @@ The check `Platform.UI.Admin.Recordings-check` warns on a pull request about a c
 - `await Because("<sentence>");` before an `Expect` gives its caption a sentence, where the generated one reads badly: a count of 0 that means "no toast is shown", a regular expression, a locator without a name. Better still, a page object names such a locator with `Locator.Describe("…")`.
 - `Step("<title>")` without a number marks a step that is not one of the case's.
 
-**The checks.** `Narration/case-steps.json` is a snapshot of the steps of every case the tests link, as Testiny had them: action and expected result, one line per step. The narration checks compare the tests' `Step(…)` calls with it. They are plain tests without a target, run in the solution, form the category `Narration`, and are `[Unreported]`: a run with a test run reporter neither plans nor reports them, so `Reporting:UnmappedTests` does not count them.
+**The checks.** `Narration/case-steps.json` is a snapshot of the steps of every case the tests link, as their case system had them: action and expected result, one line per step. Its `system` names that system (`Testiny`), whose `NormalizeCaseId` gives the ids of the cases (`TC-12` is `12`), and its `project` the system's project. The narration checks compare the tests' `Step(…)` calls with it. They are plain tests without a target, run in the solution, form the category `Narration`, and are `[Unreported]`: a run with a test run reporter neither plans nor reports them, so `Reporting:UnmappedTests` does not count them.
 
 - `NarrationTests.NarratedTests_StartEveryStepOfTheirCase_InOrder`: a narrated test links one case, and its numbers are 1 to the case's step count, in order, each once. A call with two arguments is numbered; its number is a literal or a constant in scope at the call, else the check reports it. Calls in a lambda or a local function are not the test's steps.
 - `NarrationTests.TheTestsOfANarratedArea_AreNarrated`: every test of an area in `NarrationTests.NarratedAreas` links its case and is narrated. Every area with tests of cases is listed (all but `Maintenance`, which has none), so every new test of a case is narrated in the pull request that adds it.
@@ -341,9 +371,13 @@ UITESTS_PROFILE=recording dotnet run --project src/Platform/UI.Admin.AutomationT
 
 `CaseStepsSnapshotUpdate` is `[Explicit]`: only a filter that names it runs it.
 
+**The case system.** The tools around the tests read one test management system, the case system of the library (`CaseSystem`, `Reporting:CaseSystem`; [the library's case system](../../Libraries/Testing/UI.Automation/readme.md#the-case-system)), through its contracts and not through Testiny's client: `CaseStepsSnapshotUpdate` reads the cases' steps through its step source, `RecordingFreshnessCheck` the recordings through its recording source, and the narration checks, the selector and `-Cases` take its case ids (its `CanonicalCaseId`). `ToolSettings` loads their settings (the layers of the `recording` profile, the user secrets, the test parameters) and resolves the system among the providers of `PlatformAutomationSetup`. The suite registers only Testiny and sets no `Reporting:CaseSystem`, so the case system is Testiny, whose section the `recording` profile has. A case system whose cases are files at hand (`CaseSystem.ReadsLocalCases`, repository mode) would need no snapshot: the narration checks would read its case files, with an alias resolved to its case (`-Cases` takes either), the last of them would only ask that the files have every linked case, and `CaseStepsSnapshotUpdate` would skip; the suite does not register the repository provider, so that path waits for it.
+
 ## Testiny
 
-The Testiny reporter is registered by `PlatformAutomationSetup` and turned on by the `reporting-testiny` profile (`UITESTS_PROFILE=<target>,reporting-testiny`). The project id goes into `testsettings.local.json` (`{ "Reporting": { "Testiny": { "ProjectId": 12, "TestPlanId": null } } }`) or `UITESTS_Reporting__Testiny__ProjectId`, the API key (best restricted to the project) into the user secrets or `UITESTS_Reporting__Testiny__ApiKey`. Every key and what lands in Testiny: the library's [Reporting:Testiny](../../Libraries/Testing/UI.Automation/readme.md#reportingtestiny) and [Testiny](../../Libraries/Testing/UI.Automation/readme.md#testiny) sections.
+In the guide: [07, Testiny](../../Libraries/Testing/UI.Automation/guide/07-cases-and-test-management.md#testiny), [08, Replaying a run](../../Libraries/Testing/UI.Automation/guide/08-reporting.md#replaying-a-run).
+
+Testiny is the suite's only test management system: `PlatformAutomationSetup.TestManagementProviders` registers `TestinyReporterProvider`, which reports runs, gives the steps of the cases, and publishes and reads back their recordings. Its reporting is turned on by the `reporting-testiny` profile (`UITESTS_PROFILE=<target>,reporting-testiny`). The project id goes into `testsettings.local.json` (`{ "Reporting": { "Testiny": { "ProjectId": 12, "TestPlanId": null } } }`) or `UITESTS_Reporting__Testiny__ProjectId`, the API key (best restricted to the project) into the user secrets or `UITESTS_Reporting__Testiny__ApiKey`. Every key and what lands in Testiny: the library's [Reporting:Testiny](../../Libraries/Testing/UI.Automation/readme.md#reportingtestiny) and [Testiny](../../Libraries/Testing/UI.Automation/readme.md#testiny) sections.
 
 Every test is linked to its case of the Testiny project `2SP` (numeric id 1) with `[TestCase(<id>)]` on its method, except the maintenance test `PurgeAutomationData`, which is not a case and is not reported: the ten section folders and their sub-folders match `Tests/` and its classes ("The catalogue"), and [test-cases.md](test-cases.md) lists every id. The cases 1–6 of the first Elementary set moved into their section folders and kept their ids; the empty folder `Elementary` can be deleted. These IDs are resolved within the configured project; changing `ProjectId` does not remap them. If you select another project, update each `[TestCase(...)]` attribute to a case ID from that project. With `--test-parameter Reporting:UnmappedTests=Warn`, missing IDs are listed and their results are not reported. The check covers every planned test, a skipped one too, so a run with `Warn` or `Fail` leaves the maintenance test out with `--treenode-filter "/**[Category!=Maintenance]"`: otherwise `Warn` lists `PurgeAutomationData` in every run and `Fail` fails the session even while the test is skipped. The default `Ignore` policy skips this validation and uses the IDs unchecked. The default run URL template is not verified against Testiny's app; set `Reporting:Testiny:RunUrlTemplate` to the form "Copy link to test run" shows.
 
@@ -355,6 +389,8 @@ UITESTS_PROFILE=mock,reporting-testiny dotnet run --project src/Platform/UI.Admi
 ```
 
 ## BrowserStack
+
+In the guide: [03, Browser providers](../../Libraries/Testing/UI.Automation/guide/03-browser-tests.md#browser-providers-local-and-browserstack), [06, Parallel limits](../../Libraries/Testing/UI.Automation/guide/06-selecting-and-shaping-runs.md#parallel-limits).
 
 The `browserstack-*` profiles run the browsers on BrowserStack Automate (keys and behaviour: the library's [BrowserStack](../../Libraries/Testing/UI.Automation/readme.md#browser-providers) section). The credentials go into the user secrets (or `UITESTS_BrowserStack__Username` and `UITESTS_BrowserStack__AccessKey`); set `BrowserStack:MaxParallelSessions` to the plan's parallel limit (`[assembly: BrowserStackSessionLimit]` applies it). The sign-in and every signed-in context run in BrowserStack's browser, so by default the sessions mask what is typed and the storage state a context starts from in BrowserStack's text and raw logs (`BrowserStack:MaskCommands`) and send no Playwright logs, which BrowserStack never masks (`BrowserStack:PlaywrightLogs` `false`); check a first session's text logs for `REDACTED VALUE`.
 
@@ -372,6 +408,8 @@ A deployed target is reachable as it is; the mock on `localhost` needs BrowserSt
 `Microsoft.Playwright` is pinned to **1.63.0** in `Directory.Packages.props` (the spec planned 1.64.1): a Playwright server refuses a client of another minor version, and BrowserStack's [version table](https://www.browserstack.com/docs/automate/playwright/browsers-and-os) ends at 1.63. Raise it only when BrowserStack runs the new version, and change with it the CI image and `PLAYWRIGHT_VERSION` in `.github/workflows/Platform.UI.Admin.AutomationTests.yml` (its step "Playwright version matches the image", after the checkout, fails unless the pin, `PLAYWRIGHT_VERSION` and the job's image `mcr.microsoft.com/playwright/dotnet:v<version>-noble` agree, and prints all three) and the local browsers (`playwright.ps1 install`). The browsers of 1.63 share the machine's Playwright cache with the admin UI's TypeScript suite (`@playwright/test` 1.64): installing one version's browsers can remove the other's, so run `npx playwright install` in `src/Platform/ui.admin/src` before its e2e suite again.
 
 ## CI: `Platform.UI.Admin.AutomationTests.yml`
+
+In the guide: [14, What an agent runs](../../Libraries/Testing/UI.Automation/guide/14-validating-changes.md#what-an-agent-runs).
 
 `.github/workflows/Platform.UI.Admin.AutomationTests.yml` runs the suite by hand (`workflow_dispatch`) or from another workflow (`workflow_call`); it has no push or pull request trigger yet (gating pull requests on the Elementary set, and a staging deployment per pull request, are follow-ups). The job runs in `mcr.microsoft.com/playwright/dotnet:v1.63.0-noble` (the browsers of the pinned Playwright, and a .NET 10 SDK that `global.json` accepts) as the runner's user 1001 (`--user 1001`, Playwright's own CI setup: Firefox refuses to start as the image's root when `HOME` belongs to another user), builds the project in Release and runs:
 
@@ -435,6 +473,8 @@ jobs:
 
 ## Troubleshooting
 
+In the guide: [16 Troubleshooting](../../Libraries/Testing/UI.Automation/guide/16-troubleshooting.md), for the messages of the platform; this table has the suite's own.
+
 | Symptom | Cause and fix |
 |---|---|
 | Every test skipped: `UITESTS_Target__BaseUrl is not configured; see docs/Platform/UI.Admin.AutomationTests/automation-tests.md.` | No target (the committed default): use the `dev` profile for the local admin UI, a profile such as `mock`, or set `Target:BaseUrl` (local settings, `UITESTS_Target__BaseUrl`) |
@@ -450,6 +490,7 @@ jobs:
 | `The sign-out ended on https://error.workos.com/user_management/app-homepage-url-not-found instead of <origin>/login …` (cases 12, 13 and 107) | `<origin>/login` is not a Sign-out URI of the target's WorkOS environment, which has no default one either; add it as the default ("AuthKit checklist") |
 | `Users:Pool:<n>:Email is required …` on the mock | The user secrets hold passwords of more pool users (`Users:Pool:<n>:Password`, for a deployed pool) than the profile lists: the mock profile has eight placeholders; with a larger deployed pool, add placeholders to `testsettings.mock.json` or set `UITESTS_Users__Pool__<n>__Email` |
 | A request to the mock fails with `net::ERR_CONNECTION_REFUSED` (an asset, then the user menu never shows) | `vite preview` listens on one address of `localhost` only (e.g. `::1`) and the browser asked the other: serve it with `--host 127.0.0.1` and use `UITESTS_Target__BaseUrl=http://127.0.0.1:4174` |
+| `CaseStepsSnapshotUpdate` or `RecordingFreshnessCheck` fails with `No system reads the cases of the tests: configure Reporting:<System> of one of: Testiny, or set Reporting:CaseSystem.` | The tools found no case system: `UITESTS_PROFILE` names profiles without `Reporting:Testiny`. Leave it unset (the tools take the `recording` profile) or include `recording`, whose section makes Testiny the case system ("The case system" under "Narrate a test") |
 | Exit code `8` | The filter matched no test; check the category (`Area-Access`, not `Access`) or add `--ignore-exit-code 8` |
 | A test fails at once with `System.ArgumentException: Unsupported RegularExpression flags` | A `Regex` with an option Playwright refuses (e.g. `RegexOptions.CultureInvariant`) reached a locator or an assertion; use only `IgnoreCase`, `Multiline` and `Singleline` (see "Write a test"). The category `Checks` finds it without a target |
 | `dotnet test`: "global.json defines test runner to be Microsoft.Testing.Platform. All projects must use that test runner …" | A test project of the solution is still on VSTest (`Microsoft.NET.Test.Sdk`, xUnit v2); move it to `xunit.v3` (`CLAUDE.md`, "Testing") |

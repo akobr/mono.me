@@ -2,10 +2,17 @@
 
 The engine-neutral contracts of the 42 UI automation framework (Playwright, TUnit, Testiny, BrowserStack):
 
-- `[TestCase(1234)]` links a test (or a test class) to a case of a test case management system; `System = "Testiny"` restricts the link to one reporter.
+- `[TestCase(1234)]` links a test (or a test class) to a case of a test management system: Testiny's `1234`, or a case file's `"SCH-TYP-06"`; `System = "Testiny"` restricts the link to one system.
 - `AutomationCategories`: the category names every engine adapter uses (`Elementary`, `Serial`, `Maintenance`, `Area-<area>`).
 - The records of a run: `TestRunDescriptor`, `TestIdentity`, `TestResultReport` with `TestOutcome`, `TestFailure` and `TestArtifact`, `TestRunSummary`, and the property names in `TestRunProperties`.
-- The reporter contract: `ITestRunReporter` (`StartAsync`, `ReportAsync` with batches, `CompleteAsync`, `RunUrl`), `ITestRunReporterProvider` and `TransientReporterException` for failures worth another attempt.
+- **Test management**: `ITestManagementProvider` (`System`, and `NormalizeCaseId`, the canonical form of a case id or none for an id the system does not read) is the base of one contract per capability, which a provider implements as its system can:
+  - `ITestRunReporterProvider`: the reporter (`ITestRunReporter`: `StartAsync`, `ReportAsync` with batches, `CompleteAsync`, `RunUrl`) and `TransientReporterException` for failures worth another attempt;
+  - `ITestCaseStepSourceProvider`: the steps, title, link and preconditions of a case (`ITestCaseStepSource`, `TestCaseDetails` named by the case's own id); a provider whose cases are files at hand says so (`ReadsLocalCases`), and its source is an `ILocalTestCaseStepSource`, whose `FindCaseId` gives the case of an id or an alias;
+  - `ITestRecordingPublisherProvider`: publishing a recording (`ITestRecordingPublisher`);
+  - `ITestRecordingSourceProvider`: reading the recordings of a case back, newest first (`ITestRecordingSource`).
+- **Recording sets**: `RecordingSetName` (`case-<id>-<yyyyMMdd>-<commit7>`, read from its end, so an id may contain `-`), `RecordingSetFiles` (the files of a set with their suffixes, the video last), `RecordingSet` and `RecordingSetFile`. Every publisher, store and player names sets so.
+- **The recording store**: `IRecordingStore` (`ListAsync`, `PutAsync`, which never overwrites a file and throws `RecordingStoreConflictException`, and `OpenAsync`), `IRecordingStoreProvider` for a kind of store, `RecordingStorePaths`, and `RecordingStoreSets`, which writes a set into a store (the video last; a set whose video is there is not written again) and lists a case's sets.
+- **The QA review**: `IRecordingReviewer`, its provider and the records of a review.
 
 ```csharp
 [Test]
@@ -13,6 +20,6 @@ The engine-neutral contracts of the 42 UI automation framework (Playwright, TUni
 public async Task SignIn_ShowsOrganizations() { … }
 ```
 
-A reporter references this package only; the runtime (`42.Testing.UI.Automation.Runtime`) calls it from a background dispatcher that batches, retries transient failures with back-off and never lets a reporter fail a test.
+A provider or a store references this package only; the runtime (`42.Testing.UI.Automation.Runtime`) calls a reporter from a background dispatcher that batches, retries transient failures with back-off and never lets a reporter fail a test.
 
-Documentation: [UI Automation](https://github.com/akobr/mono.me/blob/main/docs/Libraries/Testing/UI.Automation/readme.md), "Reporting" and "Add a reporter".
+Documentation: [UI Automation](https://github.com/akobr/mono.me/blob/main/docs/Libraries/Testing/UI.Automation/readme.md), "Test management" and "Add a test management provider".

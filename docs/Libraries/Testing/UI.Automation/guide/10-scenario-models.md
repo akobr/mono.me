@@ -1,0 +1,252 @@
+# 10 Scenario models
+
+## What you will learn
+
+How one test method runs a family of cases, with its variants kept as data in a JSON file next to the class. What the file holds, how `JsonModels` turns it into TUnit's data rows, and how each variant gets an id and a case of its own. When a family of tests should become one method, and when it should not.
+
+## A test as data plus steps
+
+**The problem.** The CLI suite had three restore tests, one per kind of schema: `type`, `annotation` and `descendant`. They had the same four steps. They were nearly identical: only a noun, the address of the schema and the annotation that holds the configuration differed. A fix in one copy had to be made in all three.
+
+**The concept.** A scenario model is a test written as one method plus data. The names of its parts, as the rest of the guide and the code use them:
+
+- **The steps** stay in C#, in one test method.
+- **The model file**, `<Class>.json` next to the class, holds the data. The code and the other chapters call its contents the class's **JSON models**.
+- **A variant** is one entry of the file: one run of the steps, with a name of its own.
+- **The model** is the record that a variant binds to, such as `SchemaRestoreModel`: immutable, and the method's only parameter.
+
+Each variant binds one model, and is one run of the steps and, in the CLI suite, one case. The method computes what differs from the model, in one place. The model binds strictly through System.Text.Json: camelCase names, no unknown property, every required parameter, no `null` for a property that is not nullable, enum values as their camelCase names, and numbers as numbers.
+
+**Example.** The model of the restore test, and the kind it carries:
+
+<!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaRestoreModel.cs#SchemaRestoreModel -->
+```csharp
+public sealed record SchemaRestoreModel(SchemaKind Kind);
+```
+
+<!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaKind.cs#SchemaKind -->
+```csharp
+public enum SchemaKind
+{
+    Type,
+    Annotation,
+    Descendant,
+}
+```
+
+**What goes wrong.**
+
+- A value that does not bind, such as a misspelled kind. The problem names the file, the method, the variant and the path in the model. The message is System.Text.Json's, so it names the record and not the enum: `SchemaRestoreTests.json: Schema_Restore[1] (annotation): $.kind: The JSON value could not be converted to _42.Platform.Cli.AutomationTests.Tests.Schemas.SchemaRestoreModel.`
+- A model whose constructor refuses a value. It is a problem of the variant: `<Type> refused the model: <exception type>: …`.
+- A test that changes its model. TUnit calls the source once per process and passes the instance it yielded to the test, so a test must not change it. Keep the model an immutable record.
+
+**Reference.** [Variants from JSON models](../readme.md#variants-from-json-models); the plan was [Scenario Models as Data](../specs/2026-12-19%20Scenario%20Models%20as%20Data.md).
+
+## The model file and its descriptors
+
+**The problem.** The variants need a place that the build carries with the tests. Each variant needs a name that stays when the file changes, and a way to say which case it is, to be skipped, or to carry a label.
+
+**The concept.** The variants of a class are in `<Class>.json`, next to `<Class>.cs`, embedded without `DependentUpon`. MSBuild then names the resource after the project's root namespace, the folders and the file. That is the class's full name plus `.json` while the namespace mirrors the folders, the rule of both suites. One item in the project embeds every model file:
+
+```xml
+<EmbeddedResource Include="Tests\**\*.json" />
+```
+
+The root of the file is an object keyed by the names of `[Test]` methods. Each value is a non-empty array of variants. In a variant, the keys that start with `$` are its descriptors, and the other keys are its model:
+
+- `$name` is required: lowercase words joined by hyphens, at most 40 characters, unique in the method. It names the test `<Method>(<name>)`.
+- `$case` is optional: a positive integer or a non-empty string. It is the variant's case.
+- `$labels` is optional: an array of strings, the variant's categories.
+- `$skip` is optional: the reason, and TUnit skips the variant.
+
+Comments and trailing commas are allowed. A key twice in one object is an error, at any depth.
+
+**Example.** The whole model file of the pilot. Each variant links its Testiny case:
+
+<!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaRestoreTests.json -->
+```jsonc
+{
+  // SCH-TYP-06, SCH-ANN-06 and SCH-DSC-06 of docs/Platform/Cli.AutomationTests/test-cases.md: a Testiny case each.
+  "Schema_Restore": [
+    { "$name": "type", "$case": 491, "kind": "type" },
+    { "$name": "annotation", "$case": 489, "kind": "annotation" },
+    { "$name": "descendant", "$case": 490, "kind": "descendant" }
+  ]
+}
+```
+
+The other two descriptors, from a fixture of the TUnit adapter's tests:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime.TUnit/test/Fixtures/VariantTests.json#$.Restore -->
+```json
+[
+  { "$name": "type", "$case": 491, "kind": "type" },
+  { "$name": "annotation", "$labels": ["Smoke", "Nightly"], "kind": "annotation" },
+  { "$name": "descendant", "$skip": "Not yet.", "kind": "descendant" }
+]
+```
+
+**What goes wrong.**
+
+- A variant without a name: `SchemaRestoreTests.json: Schema_Restore[2]: $name is missing.`
+- A descriptor that does not exist, such as `$title`: `SchemaRestoreTests.json: Schema_Restore[0] (type): $title is not a descriptor; the descriptors are $name, $case, $labels and $skip.`
+- A label that is a category of the framework. `[Elementary]` and `[Serial]` do more than add a category, so the method's attributes decide them for all its variants: `SchemaRestoreTests.json: Schema_Restore[0] (type): $labels[0] is "Elementary", a category of the framework (Elementary, Serial, Maintenance, Area-…) that the method's attributes decide for all its variants.`
+- A file that is not embedded, or embedded with `DependentUpon`. The problem names the resource it expected, lists a resource that looks like it, and ends with the fix: `Put SchemaRestoreTests.json next to SchemaRestoreTests.cs, in the folder of the class's namespace, and embed it without DependentUpon: <EmbeddedResource Include="Tests\**\*.json" /> in the project.`
+
+**Reference.** [The file](../readme.md#the-file) and [Errors](../readme.md#errors) in the reference.
+
+## `JsonModels`
+
+**The problem.** TUnit runs one method over the rows of a `[MethodDataSource]`. It names, skips and categorizes a row only through `TestDataRow<T>`. Reading, checking and binding the file in every test class would be the same code many times.
+
+**The concept.** `JsonModels.Read<TModel>(testClass, method)` returns one `TestDataRow<TModel>` per variant, in the order of the file. A row has the bound model, the `DisplayName` `<method>(<$name>)`, the `Categories` of `$labels` and the `Skip` of `$skip`. A test class gives it to TUnit through a one-line static method and `[MethodDataSource(nameof(…))]` on the test.
+
+`Read` checks everything before it returns:
+
+- the class's assembly has the resource;
+- the file parses;
+- every key of the file is a public `[Test]` method of the class or of a base class, and the method has a key;
+- no `[DisplayName]` on the method, its class or the assembly replaces the names of the variants;
+- every variant binds to `TModel`.
+
+It throws every problem at once. TUnit then reports one failed test named after the method, with all the problems in its message, and no variant runs.
+
+**Example.** The source of the restore test's variants. The test method carries `[MethodDataSource(nameof(Kinds))]` and takes a `SchemaRestoreModel`:
+
+<!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaRestoreTests.cs#SchemaRestoreTests.Kinds -->
+```csharp
+public static IEnumerable<TestDataRow<SchemaRestoreModel>> Kinds()
+    => JsonModels.Read<SchemaRestoreModel>(typeof(SchemaRestoreTests), nameof(Schema_Restore));
+```
+
+`--list-tests` then shows `Schema_Restore(type)`, `Schema_Restore(annotation)` and `Schema_Restore(descendant)`.
+
+**What goes wrong.**
+
+- Several problems. One failed test, `Schema_Restore`, with a `ScenarioModelException` whose message starts `2 problems in the JSON models:`, then a line `- SchemaRestoreTests.json: …` per problem. The run exits with code 2.
+- A file without the method's key: `SchemaRestoreTests.json: the file has no key Schema_Restore; its variants go in "Schema_Restore": [ { "$name": "…", … } ].`
+- A key that is not a test, such as a helper method: `SchemaRestoreTests.json: <key> is not a public [Test] method of <full name of the class>.`
+- A `[DisplayName]` on the class: `SchemaRestoreTests.json: Schema_Restore: [DisplayName] on the class SchemaRestoreTests replaces the names of its variants; a test with JSON models is named by their $name.`
+
+**Reference.** [`JsonModels`](../readme.md#jsonmodels) in the reference.
+
+## A variant's identity and case
+
+**The problem.** TUnit's own id of a data row counts the rows. An id built from it moves when the rows are reordered, and the id keys the test's data seeds, its artifact folder and its line in `results.jsonl`. And a `[TestCase]` belongs to a method, so every row would report to the same case.
+
+**The concept.** `TestIdentityFactory` finds the variant of a test by its class, its method and its display name. The order of the rows does not matter.
+
+- **The id** is a test's id ([14, Stable ids and seeds](14-validating-changes.md#stable-ids-and-seeds)) whose display name is the variant's, `<Method>(<name>)`, without the positional hash that other data rows get. A variant keeps its seeds, its artifact folder and its key in `results.jsonl` when the file is reordered or gets more variants.
+- **The case** is the variant's `$case` when it has one. It replaces the `[TestCase]` of the method and of its class. A variant without `$case` takes those. A `$case` has no system, so it applies to every reporter.
+- **What follows.** The session plans each variant with its case, and each variant's result goes to its own case. A recording takes the steps of the variant's case and is published to it, and its QA review compares it with that case ([09 Recordings](09-recordings.md)).
+
+**Example.** A fixture of the TUnit adapter's tests, with the variants of `$.Restore` above. The class links case 56 and the method case 12:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime.TUnit/test/Fixtures/VariantTests.cs#VariantTests -->
+```csharp
+[TestCase(56)]
+public sealed class VariantTests
+{
+    public static IEnumerable<TestDataRow<KindModel>> Kinds()
+    {
+        return JsonModels.Read<KindModel>(typeof(VariantTests), nameof(Restore));
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Kinds))]
+    [TestCase(12)]
+    public Task Restore(KindModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return Task.CompletedTask;
+    }
+}
+```
+
+`Restore(type)` links case 491 only. `Restore(annotation)` has no `$case`, so it links 12 and 56, and its categories are its labels too, `Smoke` and `Nightly`. The display name, and through it the id, comes from the variant:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime/src/Scenarios/ScenarioVariant.cs#ScenarioVariant.DisplayName -->
+```csharp
+public string DisplayName => $"{Method}({Name})";
+```
+
+**What goes wrong.**
+
+- A renamed `$name`. The name is the identity, so the variant gets a new id, new seeds and a new artifact folder. Rename a variant only on purpose.
+- A case that a passed and a skipped variant share. A case gets the worst result of the tests that link it, so it is SKIPPED.
+- A filter by path for one variant. `--treenode-filter "/*/*/SchemaRestoreTests/*"` runs all three, and a path cannot pick one. A label of `$labels` can ([06 Selecting and shaping runs](06-selecting-and-shaping-runs.md)).
+- In the CLI suite, a `[TestCase]` on the method. The catalogue check refuses it: `[TestCase] links 491; a method with variants has no [TestCase], each variant links its own case with "$case".` A `$case` of the wrong row: `$case is 490, the row's Testiny id is 491.`
+
+**Reference.** [A variant's identity and cases](../readme.md#a-variants-identity-and-cases), and [07 Cases and test management](07-cases-and-test-management.md) for the case links.
+
+## When a family of tests becomes one method
+
+**The problem.** Not every pair of similar tests is a family. A merge of tests that differ in a role, a mode of the catalogue or a step moves their differences into conditions inside one method. The method then reads as none of its cases, and its recording as none of them either.
+
+**The concept.** Merge a family into one method with variants when all of these hold:
+
+- the cases have the same steps, in the same order, and differ only in data;
+- the method's attributes fit every variant: the role, the attributes of the catalogue's modes such as `[DisposableProject]`, `[Elementary]` and the `[Covers]`. They belong to the method, and `$labels` cannot change them;
+- each variant is one case, and its steps can name its data, so its recording reads as its case.
+
+Keep tests apart when they differ in anything else. The admin suite's most similar pair differs in the role, so it stays two tests.
+
+Each suite has its own rules:
+
+- **The CLI suite.** Every variant has a `$case`, and the method has no `[TestCase]`: one row of the catalogue is one case. The rows stay under the headings of their kinds in `test-cases.md`, and their Test cells name the method's class: `SchemaRestoreTests.Schema_Restore(type)`. `CatalogueTests.EveryAutomatedCase_MatchesItsRow` checks each variant against its row, without a target.
+- **The admin suite.** It takes no variants yet. Its narration checks, its case snapshot, its recording selector and its freshness check read only the C# of the tests and their `[TestCase]`, so a variant would escape all four. The guard `ScenarioModelsTests.NoTest_TakesJsonModels_UntilTheSuitesToolsReadThem` (category `Checks`) fails while a class has JSON models or a source names `JsonModels`.
+
+**Example.** What differs per kind in the merged restore test, computed in one place from the model:
+
+<!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaRestoreTests.cs#SchemaTarget.Of -->
+```csharp
+public static SchemaTarget Of(SchemaKind kind, CliData data)
+{
+    var rst = data.ResponsibilityKey();
+    return kind switch
+    {
+        SchemaKind.Type => WithUnit("type", rst, data.UnitKeyOf(rst), ["unt"], "the schema for 'unt'"),
+        SchemaKind.Annotation => new SchemaTarget("annotation", [rst], [rst], rst, $"the schema for '{rst}'"),
+        SchemaKind.Descendant => WithUnit("descendant", rst, data.UnitKeyOf(rst), [rst, "unt"], $"the schema for 'unt' under '{rst}'"),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No kind of schema."),
+    };
+}
+```
+
+The steps then name the kind, as each case's steps do: `Step(1, $"Run sform story schema {target.Noun} restore --version 1")`.
+
+**What goes wrong.**
+
+- A mode of the catalogue for one variant only, through a label. The CLI's catalogue check refuses its own categories: `$labels: "<label>" is a category of the CLI suite (…), which CliTest acts on; the method's attributes give it to all its variants.`
+- A method that takes more than its model: `model: <method> takes <n> parameters; a method with variants takes its model as its only parameter.`
+- JSON models in the admin suite. The guard lists each class with a model file, `<full name of the class> has the embedded JSON models <resource> (of <methods>).`, and each source that names the reader, `<file>:<line> names JsonModels.` Write the test as a `[TestCase]` method of its own until a later spec teaches the four tools the models.
+
+**Reference.** [A test with variants](../../../../Platform/Cli.AutomationTests/automation-tests.md#a-test-with-variants) and [The catalogue check](../../../../Platform/Cli.AutomationTests/automation-tests.md#the-catalogue-check) in the CLI suite.
+
+## Try it
+
+List the variants of the CLI suite. It needs a build and nothing else:
+
+```bash
+dotnet run --project src/Platform/Cli.AutomationTests/src -- --list-tests | grep Schema_Restore
+```
+
+Run the catalogue check, which compares each variant with its row. It needs no target and no secret:
+
+```bash
+dotnet test --project src/Platform/Cli.AutomationTests/src --treenode-filter "/**[Category=Coverage]"
+```
+
+See an error of the models. In `src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaRestoreTests.json`, change `"kind": "annotation"` to `"kind": "annotaton"`, and run the catalogue check again (it builds first). `EveryAutomatedCase_MatchesItsRow` fails with the variant's problem, after `model:`. Put the value back.
+
+Run the three variants against the local API. It needs a target: the `dev` profile, the API on `http://localhost:7071/api` (Aspire), the CLI pool's passwords in the user secrets, and Playwright's Chromium for the device page of the sign-in:
+
+```bash
+UITESTS_PROFILE=dev dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/*/*/SchemaRestoreTests/*"
+```
+
+## Where to go next
+
+- [11 The plan of a run](11-the-plan-of-a-run.md): the plan of a run lists the variants with their cases.
+- [14 Validating changes with tHolistic](14-validating-changes.md#stable-ids-and-seeds): why a variant's id has to stay the same from run to run.
+- [16 Troubleshooting](16-troubleshooting.md), and the reference's [Variants from JSON models](../readme.md#variants-from-json-models).

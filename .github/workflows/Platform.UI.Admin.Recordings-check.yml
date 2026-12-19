@@ -1,11 +1,14 @@
 name: Platform.UI.Admin.Recordings-check
 
-# On a pull request that changes the admin UI's tests: is the newest recording on the Testiny case of each changed test
-# of the test's source as it is (RecordingFreshnessCheck, the source hash in the recording's timeline.json)? A missing or
-# older recording is a warning annotation on the test, never a failure: the routine is to record the changed tests with
+# On a pull request that changes the admin UI's tests: is the newest recording of each changed test, on its case in the
+# suite's case system (Reporting:CaseSystem, Testiny), of the test's source as it is (RecordingFreshnessCheck reads it
+# through the case system's recording source; the source hash in the recording's timeline.json)? A missing or older
+# recording is a warning annotation on the test, never a failure: the routine is to record the changed tests with
 # src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 after the pull request's last change to them. The
 # Testiny key comes from the environment test.42.Platform.UI.Admin.Recordings (a key that may only read, open to every
-# branch); without it, e.g. on a fork, the check says so and passes. Usage: docs/Platform/UI.Admin.AutomationTests/
+# branch); without it, e.g. on a fork, the check says so and passes. A recording store as the source (an Azure Blob
+# container read with azure/login) waits for a suite that registers the repository provider and the store; the admin
+# suite registers neither, so the job has no Azure sign-in and no id-token. Usage: docs/Platform/UI.Admin.AutomationTests/
 # automation-tests.md, "Record a test".
 on:
   pull_request:

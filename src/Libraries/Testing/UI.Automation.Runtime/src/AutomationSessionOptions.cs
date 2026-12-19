@@ -13,7 +13,12 @@ public sealed class AutomationSessionOptions
     // The flows Target:SignIn may name; the first is the default.
     public IReadOnlyList<ISignInFlow> SignInFlows { get; set; } = [];
 
-    public IReadOnlyList<ITestRunReporterProvider> ReporterProviders { get; set; } = [];
+    // The test management systems (IUiAutomationSetup.TestManagementProviders): the reporters, step sources and
+    // publishers of recordings among them.
+    public IReadOnlyList<ITestManagementProvider> TestManagementProviders { get; set; } = [];
+
+    // The recording stores Recording:Store:Kind may name besides the built-in Folder.
+    public IReadOnlyList<IRecordingStoreProvider> RecordingStoreProviders { get; set; } = [];
 
     // The reviewers of recordings (Recording:Review); the first whose section Recording:Review:<Name> exists reviews.
     public IReadOnlyList<IRecordingReviewerProvider> RecordingReviewerProviders { get; set; } = [];
@@ -21,7 +26,7 @@ public sealed class AutomationSessionOptions
     // Every test the engine is about to run, with its [TestCase] links.
     public IReadOnlyList<TestIdentity> PlannedTests { get; set; } = [];
 
-    // Handed to the reporter providers; an empty provider when unset.
+    // Handed to the providers; an empty provider when unset.
     public IServiceProvider? Services { get; set; }
 
     // The test engine and its version, e.g. "TUnit 1.78.0", for the run description.
@@ -58,7 +63,8 @@ public sealed class AutomationSessionOptions
     // its user only, and the check opens a browser when it needs one (TargetCheckContext.OpenBrowserAsync).
     public bool TargetCheckUsesBrowser { get; set; } = true;
 
-    // The setup's flows, reporters, reviewers and services, and its target check when it implements one.
+    // The setup's flows, test management systems, recording stores, reviewers and services, and its target check when
+    // it implements one.
     public static AutomationSessionOptions FromSetup(IUiAutomationSetup setup)
     {
         ArgumentNullException.ThrowIfNull(setup);
@@ -66,7 +72,8 @@ public sealed class AutomationSessionOptions
         return new AutomationSessionOptions
         {
             SignInFlows = setup.SignInFlows,
-            ReporterProviders = setup.ReporterProviders,
+            TestManagementProviders = setup.TestManagementProviders,
+            RecordingStoreProviders = setup.RecordingStoreProviders,
             RecordingReviewerProviders = setup.RecordingReviewerProviders,
             Services = setup.Services,
             TargetCheck = ImplementsTargetCheck(setup) ? setup.CheckTargetAsync : null,

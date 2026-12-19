@@ -19,16 +19,16 @@ using _42.Testing.UI.Automation.Runtime.TUnit;
 namespace _42.Platform.UI.Admin.AutomationTests;
 
 // What the Platform adds to the UI automation runtime: the AuthKit sign-in (Target:SignIn AuthKit, the default; None
-// for the mock target), the reporters Reporting:Systems may select (Testiny), the checks of its own settings (Target and
-// Maintenance), and the check of the target before the first test (the organization, project and view exist and a pool
-// user may open them).
+// for the mock target), the test management system of its cases (Testiny: the runs, the steps and the recordings), the
+// checks of its own settings (Target and Maintenance), and the check of the target before the first test (the
+// organization, project and view exist and a pool user may open them).
 public sealed partial class PlatformAutomationSetup : IUiAutomationSetup
 {
     public string ReadmeHint => "docs/Platform/UI.Admin.AutomationTests/automation-tests.md";
 
     public IReadOnlyList<ISignInFlow> SignInFlows { get; } = [new AuthKitSignIn()];
 
-    public IReadOnlyList<ITestRunReporterProvider> ReporterProviders { get; } = [TestinyReporterProvider.Instance];
+    public IReadOnlyList<ITestManagementProvider> TestManagementProviders { get; } = [TestinyReporterProvider.Instance];
 
     // The QA review of the recordings (Recording:Review, the recording profile): Claude, with Recording:Review:Anthropic:ApiKey.
     public IReadOnlyList<IRecordingReviewerProvider> RecordingReviewerProviders { get; } = [new AnthropicRecordingReviewerProvider()];

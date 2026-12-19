@@ -12,7 +12,7 @@ public static class RecordingReviewBuilder
     public const string NoVerificationCheck = "The step makes no verification.";
 
     // Every text that leaves for the reviewer goes through redact (the scope's), so a registered secret in a step's
-    // title, the test's id and names, the case's id or its text is masked before it is sent; the case's link is left
+    // title, the test's id and names, the case's id or its text (its preconditions too) is masked before it is sent; the case's link is left
     // out (no reviewer needs it, and a configured template may hold anything).
     public static RecordingReviewRequest Request(TestIdentity test, RecordingMedium medium, TestCaseDetails details, RecordingTimeline timeline, Func<string?, string>? redact = null)
     {
@@ -40,6 +40,7 @@ public static class RecordingReviewBuilder
                 Title = Optional(details.Title),
                 Url = null,
                 Steps = [.. details.Steps.Select(step => step with { Action = mask(step.Action), ExpectedResult = Optional(step.ExpectedResult) })],
+                Preconditions = Optional(details.Preconditions),
             },
             [.. timeline.Events.Select(EventOf)],
             [.. timeline.Steps.Select(step => new ReviewedStep(step.CaseStep, mask(step.Title), step.Outcome, [.. step.Events.Select(EventOf)]))]);
@@ -55,7 +56,8 @@ public static class RecordingReviewBuilder
             && timeline.Steps.Any(narrated => narrated.CaseStep == step.Number && narrated.Events.Any(item => item.IsVerification)));
     }
 
-    // The review of a case. Reviewed: the reviewer's verdicts (null for the checks only); error: why they are missing.
+    // The review of a case, named by the case's own id (an alias of the link resolved to it). Reviewed: the reviewer's
+    // verdicts (null for the checks only); error: why they are missing.
     public static CaseReview Review(TestCaseDetails details, TestCaseLink link, TimelineCase? timelineCase, RecordingTimeline timeline, RecordingReview? reviewed, string? error)
     {
         ArgumentNullException.ThrowIfNull(details);
@@ -121,7 +123,7 @@ public static class RecordingReviewBuilder
         var summary = reviewed?.Summary is { Length: > 0 } said ? said : SummaryOf(steps, verdict);
         return new CaseReview(
             link.System ?? timelineCase?.System,
-            link.Id,
+            details.Id,
             details.Title ?? timelineCase?.Title,
             details.Url?.AbsoluteUri ?? timelineCase?.Url,
             verdict,
