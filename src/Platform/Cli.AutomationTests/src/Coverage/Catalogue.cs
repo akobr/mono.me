@@ -17,6 +17,9 @@ public sealed partial class Catalogue
 
     public static readonly IReadOnlyList<string> PlainModes = ["U", "F", "M", "T", "E", "P"];
 
+    // The longest $name of a variant (ScenarioModels).
+    private const int MaxVariantLength = 40;
+
     private Catalogue(IReadOnlyList<CatalogueSection> sections, IReadOnlyList<CatalogueCase> cases, IReadOnlyList<string> problems)
     {
         Sections = sections;
@@ -94,6 +97,14 @@ public sealed partial class Catalogue
                 continue;
             }
 
+            var test = cells[7].Trim('`', ' ');
+            if (TestProblem(test, className) is { } problem)
+            {
+                problems.Add($"line {number}: {cells[0]}: {problem}");
+                continue;
+            }
+
+            var cell = TestCell().Match(test);
             cases.Add(new CatalogueCase
             {
                 Reference = cells[0],
@@ -103,15 +114,41 @@ public sealed partial class Catalogue
                 Role = cells[4],
                 Modes = [.. cells[5].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
                 Covers = [.. BacktickedToken().Matches(cells[6]).Select(match => match.Groups[1].Value.Trim())],
-                Method = cells[7].Trim('`', ' '),
+                Method = cell.Groups["method"].Value,
+                Variant = cell.Groups["variant"].Success ? cell.Groups["variant"].Value : null,
                 Section = section,
                 SubFolder = subFolder ?? string.Empty,
-                ClassName = className,
+                ClassName = cell.Groups["class"].Success ? cell.Groups["class"].Value : className,
                 Line = number,
             });
         }
 
         return new Catalogue(sections, cases, problems);
+    }
+
+    // What is wrong with the Test cell, or null. Its forms: "<Method>", a method of the heading's class; "<Method>(<variant>)",
+    // a variant of the JSON models of a method of that class; "<Class>.<Method>(<variant>)", a variant of a method of
+    // another class in the section's folder. Only a variant names its class, because the variants of one method may be
+    // cases of several sub-folders; the variant is a $name of the JSON models.
+    private static string? TestProblem(string test, string headingClass)
+    {
+        var cell = TestCell().Match(test);
+        if (!cell.Success)
+        {
+            return $"the Test cell `{test}` is none of `<Method>`, `<Method>(<variant>)` and `<Class>.<Method>(<variant>)`.";
+        }
+
+        if (!cell.Groups["variant"].Success)
+        {
+            return cell.Groups["class"].Success
+                ? $"the Test cell `{test}` names the class {cell.Groups["class"].Value} without a variant; a plain test is a method of the heading's class {headingClass} (`{cell.Groups["method"].Value}`), and only a variant names its class (`<Class>.<Method>(<variant>)`)."
+                : null;
+        }
+
+        var variant = cell.Groups["variant"].Value;
+        return VariantName().IsMatch(variant) && variant.Length <= MaxVariantLength
+            ? null
+            : $"the variant `{variant}` of the Test cell `{test}` is no $name of the JSON models (lowercase words joined by hyphens, ^[a-z0-9]+(-[a-z0-9]+)*$, at most {MaxVariantLength} characters).";
     }
 
     // The cells of a table row; a | inside backticks belongs to its cell ("`-k|--credential-kind`").
@@ -154,4 +191,11 @@ public sealed partial class Catalogue
 
     [GeneratedRegex(@"`([^`]+)`")]
     private static partial Regex BacktickedToken();
+
+    [GeneratedRegex(@"^(?:(?<class>[A-Za-z_][A-Za-z0-9_]*)\.)?(?<method>[A-Za-z_][A-Za-z0-9_]*)(?:\((?<variant>[^()]*)\))?$")]
+    private static partial Regex TestCell();
+
+    // The $name of a variant (ScenarioModels).
+    [GeneratedRegex(@"^[a-z0-9]+(-[a-z0-9]+)*$")]
+    private static partial Regex VariantName();
 }

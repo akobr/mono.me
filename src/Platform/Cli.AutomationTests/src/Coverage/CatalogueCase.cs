@@ -27,12 +27,17 @@ public sealed record CatalogueCase
     // The planned (or existing) test method.
     public required string Method { get; init; }
 
+    // The $name of the method's variant in the JSON models of its class ("Schema_Restore(type)" in the Test cell); null for
+    // a plain test.
+    public string? Variant { get; init; }
+
     public required CatalogueSection Section { get; init; }
 
     // The title of the sub-folder heading ("Device Code").
     public required string SubFolder { get; init; }
 
-    // The test class of the sub-folder heading ("DeviceCodeSignInTests").
+    // The test class: the one the Test cell names ("SchemaRestoreTests.Schema_Restore(type)", only a variant names one),
+    // else the one of the sub-folder heading ("DeviceCodeSignInTests").
     public required string ClassName { get; init; }
 
     public required int Line { get; init; }
@@ -42,8 +47,11 @@ public sealed record CatalogueCase
     // The full name of the test class: _42.Platform.Cli.AutomationTests.Tests.<Folder>.<Class>.
     public string ClassFullName => $"{CatalogueTests.TestsNamespace}.{Section.FolderName}.{ClassName}";
 
-    // "Tests/SignIn/DeviceCodeSignInTests.DeviceCode_SignIn_ShowsAccount".
-    public string Test => $"{Section.Folder}/{ClassName}.{Method}";
+    // The test as TUnit names it: the method, or "<Method>(<variant>)" for a variant.
+    public string Name => Variant is null ? Method : $"{Method}({Variant})";
+
+    // "Tests/SignIn/DeviceCodeSignInTests.DeviceCode_SignIn_ShowsAccount", "Tests/Schemas/SchemaRestoreTests.Schema_Restore(type)".
+    public string Test => $"{Section.Folder}/{ClassName}.{Name}";
 
     // The features of the X:<Feature> modes.
     public IReadOnlyList<string> Features => [.. Modes.Where(mode => mode.StartsWith("X:", StringComparison.Ordinal)).Select(mode => mode[2..].Trim())];
