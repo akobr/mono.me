@@ -31,6 +31,14 @@ public class MachineAccessRulesTests
         MachineIds.IsValid(id).ShouldBe(expected);
     }
 
+    // Certificate records, shared certificates and access audit records share the machines' partition (424-115).
+    [Theory]
+    [MemberData(nameof(AccessPartitionDocumentIds.All), MemberType = typeof(AccessPartitionDocumentIds))]
+    public void MachineIds_RefuseTheIdsOfTheOtherDocumentsOfThePartition(string id)
+    {
+        MachineIds.IsValid(id).ShouldBeFalse();
+    }
+
     // One role claim per scope, the scope string of MachineScopes; the checks of the API use these constants.
     [Theory]
     [InlineData(MachineScope.AnnotationRead, Scopes.Annotation.Read)]
