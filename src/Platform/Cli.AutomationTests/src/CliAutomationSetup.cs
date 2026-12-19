@@ -2,11 +2,13 @@ using _42.Platform.Cli.AutomationTests;
 using _42.Platform.Cli.AutomationTests.Access;
 using _42.Platform.Cli.AutomationTests.Running;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Reporting.Repository;
 using _42.Testing.UI.Automation.Reporting.Testiny;
 using _42.Testing.UI.Automation.Review.Anthropic;
 using _42.Testing.UI.Automation.Runtime;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.TUnit;
+using _42.Testing.UI.Automation.Storage.AzureBlob;
 
 // The library's session hooks find the setup here; the receivers report every result and retry per Execution:Retries.
 // No BrowserStack limit: the CLI's runs use a browser only for the device page, in the local headless Chromium.
@@ -17,15 +19,23 @@ using _42.Testing.UI.Automation.Runtime.TUnit;
 namespace _42.Platform.Cli.AutomationTests;
 
 // What the CLI suite adds to the UI automation runtime: no sign-in flow of the runtime (Target:SignIn None: a pool user
-// signs in through sform's device code, whose AuthKit page asks for the credentials), the reporters Reporting:Systems may
-// select (Testiny), the checks of its own settings (Target, Cli, KeyValues, Machines, the pool), and the check of the
-// target before the first test without a page (CliTargetCheck: a pool user signs in through sform and reads the
-// organization, project and view; each configured machine signs in).
+// signs in through sform's device code, whose AuthKit page asks for the credentials), the test management systems of its
+// cases and the recording stores of repository mode, the checks of its own settings (Target, Cli, KeyValues, Machines, the pool), and the check of the target
+// before the first test without a page (CliTargetCheck: a pool user signs in through sform and reads the organization,
+// project and view; each configured machine signs in).
 public sealed class CliAutomationSetup : IUiAutomationSetup
 {
     public string ReadmeHint => "docs/Platform/Cli.AutomationTests/automation-tests.md";
 
-    public IReadOnlyList<ITestRunReporterProvider> ReporterProviders { get; } = [TestinyReporterProvider.Instance];
+    // Testiny, the suite's case system (the runs, the steps and the recordings), and repository mode next to it: the case
+    // files of docs/Platform/Cli.AutomationTests/cases (copied to cases/ of the output) and the recording store, which
+    // the recording profile configures (Reporting:Repository, Recording:Store). Testiny comes first, so a link that both
+    // read takes its steps from Testiny.
+    public IReadOnlyList<ITestManagementProvider> TestManagementProviders { get; } = [TestinyReporterProvider.Instance, RepositoryProvider.Instance];
+
+    // The recording stores besides the built-in Folder of the recording profile: an Azure Blob container, for a run of its
+    // own with UITESTS_Recording__Store__Kind=AzureBlob and UITESTS_Recording__Store__AzureBlob__ContainerUrl.
+    public IReadOnlyList<IRecordingStoreProvider> RecordingStoreProviders { get; } = [AzureBlobRecordingStoreProvider.Instance];
 
     // The QA review of the recordings (Recording:Review, the recording profile): Claude, with Recording:Review:Anthropic:ApiKey.
     public IReadOnlyList<IRecordingReviewerProvider> RecordingReviewerProviders { get; } = [new AnthropicRecordingReviewerProvider()];

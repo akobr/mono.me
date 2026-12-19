@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using System.Reflection;
 using System.Text;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Reporting.Repository;
 using _42.Testing.UI.Automation.Runtime.Scenarios;
 using _42.Testing.UI.Automation.Runtime.TUnit;
 
@@ -15,8 +16,10 @@ namespace _42.Platform.Cli.AutomationTests.Coverage;
 // and the comment above it starting with the reference; and every test of Tests/ has its row. A method with JSON models
 // (<Class>.json next to <Class>.cs, ScenarioModels) is one test per variant, and a row whose Test cell is
 // "<Method>(<variant>)" (or "<Class>.<Method>(<variant>)" for a class of another sub-folder) plans one variant; its
-// rules are those of CatalogueVariants. Plain TUnit tests, no target; skipped when the test assembly runs outside the
-// repository (the catalogue is not at hand).
+// rules are those of CatalogueVariants. A row whose case has a case file of repository mode (CaseFiles) links it from
+// its reference and agrees with it, and may leave its Testiny cell empty: its test then links the reference
+// ([TestCase("SCH-TYP-06")]); the rules are those of CatalogueCaseFiles. Plain TUnit tests, no target; skipped when the
+// test assembly runs outside the repository (the catalogue is not at hand).
 [Category(CliCategories.Coverage)]
 public sealed class CatalogueTests
 {
@@ -37,16 +40,19 @@ public sealed class CatalogueTests
         ["Owner"] = Role.Owner,
     };
 
-    // The catalogue parses, and keeps its own rules: unique references and Testiny ids, known priorities, roles, modes and
-    // features, the counts of the "Cases per section" table, every P case an Owner case, every Machine case mode M.
+    // The catalogue parses, and keeps its own rules: unique references and Testiny ids (the ids of each system), a Testiny
+    // id in every row whose case has no case file, a reference that links the case file when there is one (and only
+    // then), known priorities, roles, modes and features, the counts of the "Cases per section" table, every P case an
+    // Owner case, every Machine case mode M.
     [Test]
     public async Task Catalogue_IsWellFormed()
     {
-        var catalogue = Current().Catalogue;
+        var loaded = Current();
+        var catalogue = loaded.Catalogue;
         var problems = new List<string>(catalogue.Problems);
 
         problems.AddRange(catalogue.Cases.GroupBy(row => row.Reference).Where(group => group.Count() > 1).Select(group => $"{group.Key} is in {group.Count()} rows (lines {string.Join(", ", group.Select(row => row.Line))})."));
-        problems.AddRange(catalogue.Cases.Where(row => row.TestinyId is null).Select(row => $"{row.Reference}: the Testiny id '{row.Testiny}' is not a number (line {row.Line})."));
+        problems.AddRange(catalogue.Cases.SelectMany(row => CatalogueCaseFiles.RowProblems(row, loaded.CaseFiles)));
         problems.AddRange(catalogue.Cases.Where(row => row.TestinyId is not null).GroupBy(row => row.TestinyId).Where(group => group.Count() > 1).Select(group => $"Testiny {group.Key} is the id of {string.Join(", ", group.Select(row => row.Reference))}."));
         problems.AddRange(catalogue.Cases.GroupBy(row => row.Test).Where(group => group.Count() > 1).Select(group => $"{group.Key} is the test of {string.Join(", ", group.Select(row => row.Reference))}."));
         foreach (var row in catalogue.Cases)
@@ -104,6 +110,35 @@ public sealed class CatalogueTests
         await Assert.That(catalogue.Cases.Count).IsGreaterThan(0);
     }
 
+    // Every case file of repository mode is the case of a row, and agrees with it: its id and place, title, priority,
+    // role, modes, covers, test and Testiny alias (CatalogueCaseFiles). The files against the tests are CaseFilesTests'.
+    [Test]
+    public void EveryCaseFile_MatchesItsRow()
+    {
+        var loaded = Current();
+        var problems = new List<string>(CatalogueCaseFiles.Orphans(loaded.Catalogue, loaded.CaseFiles));
+        var compared = 0;
+        foreach (var row in loaded.Catalogue.Cases)
+        {
+            if (loaded.CaseFiles.FindById(row.Reference) is not { } file)
+            {
+                continue;
+            }
+
+            compared++;
+            var differences = CatalogueCaseFiles.Compare(row, file);
+            if (differences.Count > 0)
+            {
+                problems.Add($"{row} {CaseFiles.LinkPrefix}{file.Path}:\n    {string.Join("\n    ", differences)}");
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            Assert.Fail($"{problems.Count} problem(s) of the case files of {CaseFiles.RelativePath} ({compared} with a row) and {Catalogue.RelativePath}:\n  {string.Join("\n  ", problems)}");
+        }
+    }
+
     // The gap: the rows whose planned test does not exist yet, with the attributes each one needs.
     [Test]
     public async Task EveryCase_IsAutomated()
@@ -120,7 +155,7 @@ public sealed class CatalogueTests
                 builder.AppendLine($"{group.Key}.cs ({group.First().Section.Name} / {string.Join(", ", group.Select(row => row.SubFolder).Distinct(StringComparer.Ordinal))})");
                 foreach (var row in group)
                 {
-                    var variant = row.Variant is null ? string.Empty : $"; in {row.ClassName}.json under \"{row.Method}\": {{ \"$name\": \"{row.Variant}\", \"$case\": {row.Testiny}, … }}";
+                    var variant = row.Variant is null ? string.Empty : $"; in {row.ClassName}.json under \"{row.Method}\": {{ \"$name\": \"{row.Variant}\", \"$case\": {row.CaseIdLiteral}, … }}";
                     builder.AppendLine($"  {row.Reference} {row.Name}: {string.Join(' ', ExpectedAttributes(row))}; Covers {string.Join(", ", row.Covers)}{variant}");
                 }
             }
@@ -157,7 +192,7 @@ public sealed class CatalogueTests
             var differences = Compare(row, test, loaded);
             if (differences.Count > 0)
             {
-                mismatches.Add($"{row.Reference} ({row.Testiny}) {row.Test}:\n    {string.Join("\n    ", differences)}");
+                mismatches.Add($"{row} {row.Test}:\n    {string.Join("\n    ", differences)}");
             }
         }
 
@@ -181,15 +216,16 @@ public sealed class CatalogueTests
     }
 
     // Every test of Tests/ is planned by a row (by its class and method, a variant by its class, method and variant) and
-    // links only Testiny ids of rows; no plain row plans a method with variants; and the JSON models parse, each key a
-    // [Test] method of its class, each embedded file next to its class.
+    // links only the case ids of rows (a Testiny id, or the reference of a row without one); no plain row plans a method
+    // with variants; and the JSON models parse, each key a [Test] method of its class, each embedded file next to its
+    // class.
     [Test]
     public async Task EveryTest_HasACase()
     {
         var loaded = Current();
         var planned = loaded.Catalogue.Cases.Where(row => row.Variant is null).ToLookup(row => $"{row.ClassFullName}.{row.Method}", StringComparer.Ordinal);
         var found = loaded.Catalogue.Cases.Select(loaded.Find).OfType<FoundTest>().ToList();
-        var ids = loaded.Catalogue.Cases.Where(row => row.TestinyId is not null).Select(row => row.TestinyId!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToHashSet(StringComparer.Ordinal);
+        var ids = loaded.Catalogue.Cases.Select(row => row.CaseId).ToHashSet(StringComparer.Ordinal);
         var folders = loaded.Catalogue.Sections.Select(section => section.FolderName).ToHashSet(StringComparer.Ordinal);
         var problems = new List<string>(loaded.ModelProblems);
 
@@ -205,7 +241,7 @@ public sealed class CatalogueTests
 
             foreach (var id in TestCaseIds(type, info).Where(id => !ids.Contains(id)))
             {
-                problems.Add($"{Short(name)}: [TestCase({id})] is the Testiny id of no row.");
+                problems.Add($"{Short(name)}: [TestCase({id})] is the Testiny id of no row (nor the reference of a row without one).");
             }
 
             foreach (var test in method)
@@ -220,7 +256,7 @@ public sealed class CatalogueTests
 
                     if (variant.Case is { } link && !ids.Contains(link.Id))
                     {
-                        problems.Add($"{Short(name)}({variant.Name}): \"$case\": {link.Id} is the Testiny id of no row.");
+                        problems.Add($"{Short(name)}({variant.Name}): \"$case\": {link.Id} is the Testiny id of no row (nor the reference of a row without one).");
                     }
                 }
                 else if (!planned.Contains(name) && !isPlanned && !loaded.BrokenModels.Contains(type))
@@ -252,12 +288,12 @@ public sealed class CatalogueTests
     }
 
     // The attributes a row asks for, as a test writes them; a variant row's method takes its variants from JsonModels.Read
-    // and has no [TestCase] (its variant has "$case").
+    // and has no [TestCase] (its variant has "$case"). A row without a Testiny id is linked by its reference.
     public static IReadOnlyList<string> ExpectedAttributes(CatalogueCase row)
     {
         ArgumentNullException.ThrowIfNull(row);
 
-        var attributes = new List<string> { "[Test]", row.Variant is null ? $"[TestCase({row.Testiny})]" : "[MethodDataSource(…)]" };
+        var attributes = new List<string> { "[Test]", row.Variant is null ? $"[TestCase({row.CaseIdLiteral})]" : "[MethodDataSource(…)]" };
         if (row.Priority == "Elementary")
         {
             attributes.Add("[Elementary]");
@@ -304,9 +340,9 @@ public sealed class CatalogueTests
         {
             differences.AddRange(CatalogueVariants.Compare(row, variant, method, ids));
         }
-        else if (ids.Count != 1 || ids[0] != row.Testiny)
+        else if (ids.Count != 1 || ids[0] != row.CaseId)
         {
-            differences.Add(ids.Count == 0 ? $"[TestCase({row.Testiny})] is missing." : $"[TestCase] links {string.Join(", ", ids)}, the row's Testiny id is {row.Testiny}.");
+            differences.Add(ids.Count == 0 ? $"[TestCase({row.CaseIdLiteral})] is missing." : $"[TestCase] links {string.Join(", ", ids)}, the row's {row.CaseIdName} is {row.CaseId}.");
         }
 
         var machineOnly = Has<MachineOnlyAttribute>(type, method);
@@ -461,6 +497,7 @@ public sealed class CatalogueTests
         }
 
         var catalogue = Catalogue.Parse(fileSystem.File.ReadAllText(path));
+        var caseFiles = RepositoryCases.Load(CaseFiles.Folder(fileSystem, root), fileSystem);
         var model = CoverageContext.Unavailable() is null ? CoverageContext.Current.Model : null;
         var usages = model is null ? CoversUsage.Read(typeof(CatalogueTests).Assembly) : CoverageContext.Current.Usages;
         var assembly = typeof(CatalogueTests).Assembly;
@@ -497,7 +534,7 @@ public sealed class CatalogueTests
             }
         }
 
-        return new Loaded(null, root, catalogue, model, usages, tests, problems, broken, fileSystem);
+        return new Loaded(null, root, catalogue, caseFiles, model, usages, tests, problems, broken, fileSystem);
     }
 
     // The JSON models of a class of Tests/: null without them, and for a file that does not parse (its problems go to
@@ -532,6 +569,7 @@ public sealed class CatalogueTests
         string? SkipReason,
         string? Root,
         Catalogue Catalogue,
+        RepositoryCaseCatalog CaseFiles,
         CoverageModel? Model,
         IReadOnlyList<CoversUsage> Usages,
         IReadOnlyList<FoundTest> Tests,
@@ -539,7 +577,7 @@ public sealed class CatalogueTests
         IReadOnlySet<Type> BrokenModels,
         IFileSystem FileSystem)
     {
-        public static Loaded Skipped(string reason) => new(reason, null, Catalogue.Parse(string.Empty), null, [], [], [], new HashSet<Type>(), new FileSystem());
+        public static Loaded Skipped(string reason) => new(reason, null, Catalogue.Parse(string.Empty), RepositoryCaseCatalog.Empty(string.Empty), null, [], [], [], new HashSet<Type>(), new FileSystem());
 
         // The test of a row: the method (and the row's variant of it) in the planned class, else in a class of that name
         // elsewhere under Tests/ (a misplaced class is a mismatch, not a missing test).

@@ -7,8 +7,9 @@ namespace _42.Platform.Cli.AutomationTests.Coverage;
 // The rules of a variant row of the catalogue (the Test cell "<Method>(<variant>)") besides those of every row
 // (CatalogueTests.EveryAutomatedCase_MatchesItsRow): its test is a variant of the JSON models of the test's class
 // (<Class>.json next to <Class>.cs, ScenarioModels), and
-//   - the variant's $case is the row's Testiny id, and the method has no [TestCase]: one row is one case and the
-//     catalogue's Testiny ids are unique, so two variants never share a case;
+//   - the variant's $case is the row's Testiny id (the reference of a row without one, whose case has a case file),
+//     and the method has no [TestCase]: one row is one case and the catalogue's ids are unique, so two variants never
+//     share a case;
 //   - the method takes its variants through [MethodDataSource] (JsonModels.Read) and its model as its only parameter,
 //     and every variant binds to that parameter's type (ScenarioVariant.Bind), so that a model error fails the coverage
 //     checks of a pull request, which need no target, and not only a run against a target;
@@ -45,11 +46,11 @@ public static class CatalogueVariants
 
         if (variant.Case is not { } link)
         {
-            differences.Add($"$case is missing; the variant \"{variant.Name}\" of {method.Name} in {variant.Source} needs \"$case\": {row.Testiny}.");
+            differences.Add($"$case is missing; the variant \"{variant.Name}\" of {method.Name} in {variant.Source} needs \"$case\": {row.CaseIdLiteral}.");
         }
-        else if (!string.Equals(link.Id, row.Testiny, StringComparison.Ordinal))
+        else if (!string.Equals(link.Id, row.CaseId, StringComparison.Ordinal))
         {
-            differences.Add($"$case is {link.Id}, the row's Testiny id is {row.Testiny}.");
+            differences.Add($"$case is {link.Id}, the row's {row.CaseIdName} is {row.CaseId}.");
         }
 
         foreach (var label in variant.Labels.Where(IsSuiteCategory))

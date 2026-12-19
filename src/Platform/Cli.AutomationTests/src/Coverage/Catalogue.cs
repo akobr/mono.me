@@ -5,8 +5,10 @@ using System.Text.RegularExpressions;
 namespace _42.Platform.Cli.AutomationTests.Coverage;
 
 // docs/Platform/Cli.AutomationTests/test-cases.md parsed: the sections with their folders (the "Cases per section" table),
-// and every case row of the section tables: Reference, Testiny id, title, priority, role, modes, Covers and the planned test
-// method, with the class of its sub-folder heading ("### Device Code (`DeviceCodeSignInTests`)").
+// and every case row of the section tables: Reference (plain, or a link to its case file of repository mode,
+// "[SCH-TYP-06](cases/Schemas/SchemaRestoreTests/SCH-TYP-06.md)"), Testiny id (empty for a case only its file has), title,
+// priority, role, modes, Covers and the planned test method, with the class of its sub-folder heading
+// ("### Device Code (`DeviceCodeSignInTests`)").
 public sealed partial class Catalogue
 {
     public const string RelativePath = "docs/Platform/Cli.AutomationTests/test-cases.md";
@@ -105,9 +107,11 @@ public sealed partial class Catalogue
             }
 
             var cell = TestCell().Match(test);
+            var reference = LinkedReference().Match(cells[0]);
             cases.Add(new CatalogueCase
             {
-                Reference = cells[0],
+                Reference = reference.Success ? reference.Groups["reference"].Value : cells[0],
+                CaseFileLink = reference.Success ? reference.Groups["link"].Value : null,
                 Testiny = cells[1],
                 Title = cells[2],
                 Priority = cells[3],
@@ -186,8 +190,12 @@ public sealed partial class Catalogue
     [GeneratedRegex(@"^###\s+(?<title>.+?)\s+\(`(?<class>[A-Za-z_][A-Za-z0-9_]*)`\)\s*$")]
     private static partial Regex ClassHeading();
 
-    [GeneratedRegex(@"^\|\s*[A-Z]+-[A-Z]+-\d+\s*\|")]
+    [GeneratedRegex(@"^\|\s*(?:[A-Z]+-[A-Z]+-\d+|\[[A-Z]+-[A-Z]+-\d+\]\([^()\s]+\))\s*\|")]
     private static partial Regex CaseRow();
+
+    // A reference that links its case file.
+    [GeneratedRegex(@"^\[(?<reference>[A-Z]+-[A-Z]+-\d+)\]\((?<link>[^()\s]+)\)$")]
+    private static partial Regex LinkedReference();
 
     [GeneratedRegex(@"`([^`]+)`")]
     private static partial Regex BacktickedToken();

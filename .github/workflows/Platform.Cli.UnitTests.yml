@@ -2,9 +2,10 @@ name: Platform.Cli.UnitTests
 
 # The checks of sform that need no deployment, on every pull request and push to main that touches the CLI or its tests:
 # the unit tests of the CLI, and the self tests and coverage checks of the CLI automation tests (every command, alias,
-# option, argument and fixed value of sform is covered by a case, and every case of the catalogue has its test). The case
-# tests themselves need a target and run in Platform.Cli.AutomationTests.yml. No secret is used. The catalog of project
-# settings is a trigger too: the unit tests check the type colors and icon symbols of sform against it.
+# option, argument and fixed value of sform is covered by a case, every case of the catalogue has its test, and every
+# case file of repository mode matches its row and its test). The case tests themselves need a target and run in
+# Platform.Cli.AutomationTests.yml. No secret is used. The catalog of project settings is a trigger too: the unit tests
+# check the type colors and icon symbols of sform against it.
 on:
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - 'src/Platform/Storyteller/Sdk.NSwag/**'
       - 'src/Platform/Storyteller/conformance/project-settings.json'
       - 'docs/Platform/Cli.AutomationTests/test-cases.md'
+      - 'docs/Platform/Cli.AutomationTests/cases/**'
       - 'Directory.Packages.props'
       - '.github/workflows/Platform.Cli.UnitTests.yml'
   push:
@@ -29,6 +31,7 @@ on:
       - 'src/Platform/Storyteller/Sdk.NSwag/**'
       - 'src/Platform/Storyteller/conformance/project-settings.json'
       - 'docs/Platform/Cli.AutomationTests/test-cases.md'
+      - 'docs/Platform/Cli.AutomationTests/cases/**'
       - 'Directory.Packages.props'
       - '.github/workflows/Platform.Cli.UnitTests.yml'
 

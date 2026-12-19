@@ -413,6 +413,27 @@ public sealed class CoverageRulesSelfTests
         });
     }
 
+    // A variant row without a Testiny id (its case only in its case file) links its case by the reference.
+    [Test]
+    public async Task CatalogueVariants_ACaseOnlyInItsFile_IsLinkedByItsReference()
+    {
+        var variants = Variants("""
+            {
+              "WithModel": [
+                { "$name": "by-reference", "$case": "SLF-TST-7", "kind": "one" },
+                { "$name": "by-number", "$case": 7, "kind": "one" },
+                { "$name": "no-case", "kind": "one" },
+              ],
+            }
+            """);
+        var row = VariantRow("7", "by-reference") with { Testiny = string.Empty };
+        var withModel = Sample(nameof(WithModel));
+
+        await Assert.That(CatalogueVariants.Compare(row, variants["by-reference"], withModel, [])).IsEmpty();
+        await Assert.That(CatalogueVariants.Compare(row, variants["by-number"], withModel, []).Single()).IsEqualTo("$case is 7, the row's reference is SLF-TST-7.");
+        await Assert.That(CatalogueVariants.Compare(row, variants["no-case"], withModel, []).Single()).IsEqualTo("$case is missing; the variant \"no-case\" of WithModel in Sample.json needs \"$case\": \"SLF-TST-7\".");
+    }
+
     // No label of a variant is a category the CLI suite acts on (CliCategories, Requires-<feature>, Machine-<name>), in
     // any case; other labels are fine.
     [Test]
