@@ -4,6 +4,7 @@
 import {
   CaseVerdicts,
   StepVerdicts,
+  caseLabel,
   chaptersOf,
   countsText,
   detailsOf,
@@ -16,7 +17,9 @@ import {
   readReview,
   readTimeline,
   reviewOf,
+  rawPathOf,
   rowAt,
+  sourceOf,
   srtToVtt,
   stepsOf,
 } from './recording-set.js'
@@ -34,8 +37,10 @@ const MaxFiles = 5000
 
 let urls = []
 let loading = 0
-// The newest search or case selection of Testiny: an older one's answer is dropped.
+// The newest search or case selection of the helper's source: an older one's answer is dropped.
 let discovering = 0
+// The source of the local helper (sourceOf): Testiny or a recording store; null without the helper.
+let source = null
 let rows = []
 let current = -1
 let durationMs = 0
@@ -73,7 +78,7 @@ function show(name) {
   }
 
   byId('open').hidden = name === 'empty'
-  byId('to-testiny').hidden = name === 'empty' || byId('testiny').hidden
+  byId('to-source').hidden = name === 'empty' || byId('source').hidden
 }
 
 function link(item, className) {
@@ -630,10 +635,11 @@ for (const tab of tabs) {
 byId('choose').addEventListener('click', () => picker.click())
 byId('open').addEventListener('click', () => picker.click())
 
-// Testiny through the local helper (tools/recording-player-server.mjs): only on localhost, where the helper serves the
-// page and its Content Security Policy lets the page reach it. The public page never asks.
-const testinyStatus = text => {
-  byId('testiny-status').textContent = text
+// The recordings of the local helper (tools/recording-player-server.mjs), from Testiny or from a recording store (a
+// folder or an Azure Blob container): only on localhost, where the helper serves the page and its Content Security
+// Policy lets the page reach it. The public page never asks.
+const sourceStatus = text => {
+  byId('source-status').textContent = text
 }
 
 async function helper(path) {
@@ -652,57 +658,68 @@ function listOf(id, items) {
 
 async function findCases(event) {
   event?.preventDefault()
-  const project = byId('testiny-project').value
-  const query = byId('testiny-query').value.trim()
-  listOf('testiny-sets', [])
+  if (!source) {
+    return
+  }
+
+  const project = byId('source-project').value
+  const query = byId('source-query').value.trim()
+  listOf('source-sets', [])
   const token = ++discovering
-  testinyStatus('Finding the cases…')
+  sourceStatus('Finding the cases…')
   try {
-    const cases = await helper(`/testiny/cases?project=${encodeURIComponent(project)}&q=${encodeURIComponent(query)}`)
+    const cases = await helper(source.store
+      ? `/store/cases?q=${encodeURIComponent(query)}`
+      : `/testiny/cases?project=${encodeURIComponent(project)}&q=${encodeURIComponent(query)}`)
     if (token !== discovering) {
       return
     }
 
-    testinyStatus(cases.length === 0 ? 'No case matches.' : `${cases.length} case(s). Choose one to see its recordings.`)
-    listOf('testiny-cases', cases.map(item => element('li', {},
+    sourceStatus(cases.length === 0 ? 'No case matches.' : `${cases.length} case(s). Choose one to see its recordings.`)
+    listOf('source-cases', cases.map(item => element('li', {},
       element('button', { type: 'button', class: 'set', onclick: () => findSets(project, item) },
-        element('span', { class: 'base' }, `TC-${item.id}`),
-        element('span', { class: 'parts' }, item.title)))))
+        element('span', { class: 'base' }, caseLabel(source, item.id)),
+        item.title ? element('span', { class: 'parts' }, item.title) : null))))
   } catch (error) {
     if (token === discovering) {
-      testinyStatus(error.message)
+      sourceStatus(error.message)
     }
   }
 }
 
 async function findSets(project, testCase) {
   const token = ++discovering
-  testinyStatus(`Finding the recordings of TC-${testCase.id}…`)
+  const label = caseLabel(source, testCase.id)
+  sourceStatus(`Finding the recordings of ${label}…`)
   try {
-    const sets = await helper(`/testiny/sets?project=${encodeURIComponent(project)}&case=${testCase.id}`)
+    const sets = await helper(source.store
+      ? `/store/sets?case=${encodeURIComponent(testCase.id)}`
+      : `/testiny/sets?project=${encodeURIComponent(project)}&case=${testCase.id}`)
     if (token !== discovering) {
       return
     }
 
-    testinyStatus(sets.length === 0 ? `TC-${testCase.id} has no recording.` : `TC-${testCase.id} · ${testCase.title}: ${sets.length} recording(s), the newest first.`)
-    listOf('testiny-sets', sets.map(set => element('li', {},
-      element('button', { type: 'button', class: 'set', onclick: () => openSet(set) },
+    const named = testCase.title ? `${label} · ${testCase.title}` : label
+    sourceStatus(sets.length === 0 ? `${label} has no recording.` : `${named}: ${sets.length} recording(s), the newest first.`)
+    listOf('source-sets', sets.map(set => element('li', {},
+      element('button', { type: 'button', class: 'set', onclick: () => openSet(set, testCase.id) },
         element('span', { class: 'base' }, `${set.date} · ${set.commit}`),
         element('span', { class: 'parts' }, `${set.files.length} file(s)`)))))
   } catch (error) {
     if (token === discovering) {
-      testinyStatus(error.message)
+      sourceStatus(error.message)
     }
   }
 }
 
-// A later selection wins: a download that was overtaken (by another set, a file or the way back to Testiny) is dropped.
-async function openSet(set) {
+// A later selection wins: a download that was overtaken (by another set, a file or the way back to the source) is
+// dropped.
+async function openSet(set, caseId) {
   const token = ++loading
-  testinyStatus(`Downloading ${set.base}…`)
+  sourceStatus(`Downloading ${set.base}…`)
   try {
     const items = await Promise.all(set.files.map(async item => {
-      const response = await fetch(`/testiny/raw/${item.id}/${encodeURIComponent(item.blobId)}`)
+      const response = await fetch(rawPathOf(source, caseId, item))
       if (!response.ok) {
         throw new Error(`${item.name} could not be downloaded (${response.status}).`)
       }
@@ -713,39 +730,54 @@ async function openSet(set) {
       return
     }
 
-    testinyStatus('')
+    sourceStatus('')
     await open(items)
   } catch (error) {
     if (token === loading) {
-      testinyStatus(error.message)
+      sourceStatus(error.message)
     }
   }
 }
 
 // Only where the helper serves the page: it lets the page connect to itself (connect-src 'self'); any other server
-// keeps connect-src 'none', so the page does not try (and log a refused connection).
-async function startTestiny() {
+// keeps connect-src 'none', so the page does not try (and log a refused connection). The panel and its button name
+// the source.
+async function startSource() {
   const policy = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') ?? ''
   if (!['localhost', '127.0.0.1'].includes(location.hostname) || !policy.includes("connect-src 'self'")) {
     return
   }
 
   try {
-    const status = await helper('/testiny/status')
-    listOf('testiny-project', status.projects.map(project => element('option', { value: project.id }, `${project.key} · ${project.name}`)))
-    byId('testiny').hidden = false
+    const found = sourceOf(await helper('/source'))
+    if (!found) {
+      return
+    }
+
+    if (!found.store) {
+      const status = await helper('/testiny/status')
+      listOf('source-project', status.projects.map(project => element('option', { value: project.id }, `${project.key} · ${project.name}`)))
+    }
+
+    source = found
+    byId('to-source').textContent = found.button
+    byId('source-title').textContent = found.button
+    byId('source-privacy').textContent = found.privacy
+    byId('source-query').placeholder = found.placeholder
+    byId('source-project-field').hidden = found.store
+    byId('source').hidden = false
   } catch {
     // no helper: the page was served some other way
   }
 }
 
-byId('testiny-search').addEventListener('submit', findCases)
-byId('to-testiny').addEventListener('click', () => {
+byId('source-search').addEventListener('submit', findCases)
+byId('to-source').addEventListener('click', () => {
   loading++
   reset()
   show('empty')
 })
-startTestiny()
+startSource()
 picker.addEventListener('change', async () => {
   const items = Array.from(picker.files ?? []).map(file => ({ name: file.name, folder: '', file }))
   picker.value = ''
