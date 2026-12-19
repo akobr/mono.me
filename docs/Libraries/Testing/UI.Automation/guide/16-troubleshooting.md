@@ -1,0 +1,290 @@
+# 16 Troubleshooting
+
+## What you will learn
+
+How to tell from a message where a problem comes from: a skip, the settings, the start of the session, a blocked test, a check of the sources, or the reporting around the tests. What the platform's messages mean and what fixes each. The suites' own messages, such as those of AuthKit, the mock target or `sform`, are in their pages: [the admin UI's Troubleshooting](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#troubleshooting) and [the CLI's](../../../../Platform/Cli.AutomationTests/automation-tests.md#troubleshooting).
+
+## Skip reasons
+
+**The problem.** A run that exits `0` may have run nothing. A skipped test is no pass, and a reader has to know why it was skipped before trusting the run.
+
+**The concept.** Every skip has a reason, on the test's result and in its report. Some reasons skip every test of a run: no target, or a replay. Others skip one test: an attribute that the run does not meet, a requirement of the suite, or a check that cannot read the sources. The reason says which.
+
+**Example.** The reasons that skip every test of a run, no target or a replay, come from the session ([02, Skipping without a target](02-first-test.md#skipping-without-a-target) has the code). A test that the run does not select, or that its class refuses, skips before it leases a user:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime.TUnit/src/AutomationTest.cs#AutomationTest.SkipWhenAsked -->
+```csharp
+internal void SkipWhenAsked(TestContext context, AutomationSession session)
+{
+    if (session is { RecordingSelection: { } selection } && selection.Find(TestIdentityFactory.Create(context), session.ContextOptions.IsMobile) is null)
+    {
+        Skip.Test("Not selected for recording (Recording:Tests).");
+    }
+
+    if (GetSkipReason(context, session) is { } reason)
+    {
+        Skip.Test(reason);
+    }
+}
+```
+
+The reasons, and what each one means:
+
+| Reason | Means | Fix |
+|---|---|---|
+| `UITESTS_Target__BaseUrl is not configured; see ….` | No target, the committed default. Every test of a case is skipped | Pick a profile, such as `dev` or `mock`, or set `Target:BaseUrl` ([02 A first test](02-first-test.md#skipping-without-a-target)) |
+| `Reporting:ReplayFile is set: the run sends … to the reporters instead of running tests.` | The run replays a `results.jsonl` | None: it is a replay ([08 Reporting](08-reporting.md#replaying-a-run)) |
+| `Requires Browser:Provider BrowserStack; the run uses Local.` | `[RequiresProvider]` and another provider | Run with that provider, or leave the test out |
+| `Requires Browser:Engine …` | `[RequiresEngine]` and another engine | Run with one of the engines |
+| `Mock only: ….` | The admin suite's `[MockOnly]` on a deployed target | Run it against the mock build |
+| `Not selected for recording (Recording:Tests).` | A recording run with a selection of tests | None: the selection left the test out ([09 Recordings](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)) |
+| `Requires the machine apikey: Machines:apikey is not configured with a credential (…).` | A CLI test that needs a machine | Set the machine's key in the user secrets ([Machines](../../../../Platform/Cli.AutomationTests/automation-tests.md#machines)) |
+| `The test assembly runs outside the repository …` | A check of the sources, run from a copy of the build | Run it from the repository's build |
+| `Playwright's Chromium is not installed (…); pwsh bin/<configuration>/net10.0/playwright.ps1 install chromium.` | The CLI suite's self tests of the device page | Install Chromium with the command |
+
+**What goes wrong.** A run whose selected tests are all skipped by an attribute starts no session, so it writes no `results.jsonl`, and no reporter sees its skips.
+
+**Reference.** [Attributes and filters](../readme.md#attributes-and-filters) and [Limits](../readme.md#limits) in the reference.
+
+## The settings validator
+
+**The problem.** A wrong setting found at the first test that needs it costs a run per setting, and the tests that ran before it are wasted.
+
+**The concept.** The settings load and are checked before discovery: every section of the platform, and the suite's own keys in its setup's `Validate`. Every problem goes into one `UiAutomationSettingsException`, with the sources the settings were read from. The run logs it with `Every UI test fails until the settings are fixed.`, and every UI test then fails at once ([Every test fails at once](#every-test-fails-at-once)). A message names the setting, never a secret's value.
+
+**Example.** How the problems become one message:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime/src/Settings/UiAutomationSettingsException.cs#UiAutomationSettingsException -->
+```csharp
+public sealed class UiAutomationSettingsException : Exception
+{
+    public UiAutomationSettingsException(string error, Exception? innerException = null)
+        : this([error], [], innerException)
+    {
+    }
+
+    public UiAutomationSettingsException(IReadOnlyList<string> errors, IReadOnlyList<string> sources, Exception? innerException = null)
+        : base(FormatMessage(errors, sources), innerException)
+    {
+        Errors = errors;
+    }
+
+    public IReadOnlyList<string> Errors { get; }
+
+    private static string FormatMessage(IReadOnlyList<string> errors, IReadOnlyList<string> sources)
+    {
+        if (errors.Count == 1 && sources.Count == 0)
+        {
+            return errors[0];
+        }
+
+        var lines = new List<string> { "The UI automation settings are not valid:" };
+        lines.AddRange(errors.Select(error => $"- {error}"));
+
+        if (sources.Count > 0)
+        {
+            lines.Add($"Read from: {string.Join(", ", sources)}.");
+        }
+
+        return string.Join(Environment.NewLine, lines);
+    }
+}
+```
+
+Some of the problems, and what fixes them:
+
+| Message | Fix |
+|---|---|
+| `The profile '…' has no testsettings.….json in ….` | `UITESTS_PROFILE` names a profile the suite does not have; check the spelling |
+| `Target:BaseUrl must be an absolute http or https URL; it is '…'.` | Give the scheme, such as `http://localhost:5173` |
+| `Users:Pool:<n>:Password is required by the sign-in flow AuthKit; set it in the user secrets or UITESTS_Users__Pool__<n>__Password.` | Set the pool user's password in the user secrets |
+| `Target:SignIn '…' names no sign-in flow; use one of: None, ….` | Name a flow of the setup, or `None` |
+| `Recording:Enabled needs Browser:Provider Local; it is BrowserStack.` | Record with the local browsers |
+| `Recording:Publish needs Recording:Commit, the commit the recordings are of (the recording script sets it).` | Publish through the recording script, which sets the commit |
+| `Recording:Store:Kind '…' names no recording store; use one of: ….` | Register the store's provider in the setup, or fix the kind ([15 Extending the platform](15-extending-the-platform.md#a-recording-store)) |
+
+A warning does not stop the run: `Execution:MaxParallelTests … is more than the … users of Users:Pool; lowered to ….`
+
+**What goes wrong.** Fixing the first line only. The message lists every problem at once, one per line after `The UI automation settings are not valid:`, and ends with `Read from: ….`, the files and variables the settings came from. Fix them all before the next run.
+
+**Reference.** [Settings](../readme.md#settings) and [Layers and profiles](../readme.md#layers-and-profiles) in the reference.
+
+## Every test fails at once
+
+**The problem.** A run fails all its tests with the same message. Retrying them, or reading them one by one, wastes time: the cause is one, and it is not in the tests.
+
+**The concept.** The session did not start. The settings did not load, the target check failed, or a part of the start failed, such as the browser provider. Each UI test then fails at its start with `UiAutomationUnavailableException` and the cause. `[ConfiguredRetry]` never runs a test again for it, because a retry meets the same cause.
+
+**Example.** The exception:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime.TUnit/src/UiAutomationUnavailableException.cs#UiAutomationUnavailableException -->
+```csharp
+public sealed class UiAutomationUnavailableException : InvalidOperationException
+{
+    public UiAutomationUnavailableException(string message, Exception? innerException)
+        : base(message, innerException)
+    {
+    }
+}
+```
+
+The messages:
+
+- `UI automation is not available: The UI automation settings are not valid: …`: the settings ([The settings validator](#the-settings-validator)).
+- `UI automation is not available: The target check failed: …`: the target lacks what the suite needs, such as its organization, project or view, or the pool user lacks access to it. The rest of the message says which, for example `Target:View '…' was not found in …: the project's views are …` ([02 A first test](02-first-test.md#the-target-check)).
+- The log line `The UI automation session did not start: … Every UI test fails.`: another part of the start failed, and the message after the colon says which.
+
+**What goes wrong.** A failed run retried as it is. The next run meets the same cause until the settings or the target are fixed. The first `ui-automation: error:` line of the run has the cause once, with every problem of the settings.
+
+**Reference.** [The target check](../readme.md#the-target-check) and [Retries](../readme.md#retries) in the reference.
+
+## Blocked tests
+
+**The problem.** A test that never reached the product is reported as failed, and someone looks for a bug that is not there.
+
+**The concept.** A test is Blocked when its start failed for a reason outside the product: no pool user was free, or no browser came. Its report says `Blocked`, and Testiny shows the case as blocked. A blocked test is fixed in the run, not in the product: the pool, the parallelism or the browser provider.
+
+**Example.** What makes a failure a block:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime/src/AutomationOutcomes.cs#AutomationOutcomes.IsBlocking -->
+```csharp
+public static bool IsBlocking(Exception? exception)
+{
+    while (exception is AggregateException { InnerExceptions.Count: 1 } aggregate)
+    {
+        exception = aggregate.InnerExceptions[0];
+    }
+
+    return exception is UserLeaseException or BrowserUnavailableException;
+}
+```
+
+The messages:
+
+| Message | Means | Fix |
+|---|---|---|
+| `Users:Pool is empty; the test needs a user.` | The settings have no pool users | Add `Users:Pool` to the profile |
+| `No user of Users:Pool has …; the pool has ….` | No pool user has the role the test asks for | Give a pool user that role (`Roles` in `Users:Pool`) |
+| `No free user with … within … s; the pool has …, … leased.` | Every user with the role was leased for too long | Run fewer tests at once (`--maximum-parallel-tests`), or add users |
+| `No … browser was available before ….` | The provider gave no browser in time | Check the provider; on BrowserStack, the account's free sessions |
+| `The Playwright driver did not start: …` | Playwright did not start | Check the installed Playwright and its browsers |
+
+**What goes wrong.** A sign-in that fails is not a block. The pool user and the browser were there, and the product's sign-in did not work, so the test fails: `The sign-in flow AuthKit failed for …: …: …`, with `sign-in-failure.png` in the test's folder.
+
+**Reference.** [Users](../readme.md#users) and [Browser providers](../readme.md#browser-providers) in the reference.
+
+## The checks of the sources
+
+**The problem.** A check that reads the sources fails in a pull request, without a target and without a test of a case behind it. Its message is the only thing to go on.
+
+**The concept.** The checks of the sources are plain TUnit tests that read the code, the case files and the snapshots, and need no target: the admin suite's categories `Checks` and `Narration`, and the CLI suite's `SelfTest` and `Coverage`. Each problem is one line that names the file and the line and says the fix. They are skipped when the test assembly runs outside the repository.
+
+**Example.** The command that the narration check prints when the snapshot of the cases lacks a case:
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Narration/NarrationChecks.cs#NarrationChecks.UpdateSnapshot -->
+```csharp
+public const string UpdateSnapshot = "UITESTS_PROFILE=recording dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter \"/*/*/CaseStepsSnapshotUpdate/*\"";
+```
+
+The messages:
+
+| Message | Check | Fix |
+|---|---|---|
+| `…: the steps are …; case … has … steps, so they are ….` | Narration | Number the `Step` calls by the case's steps ([09 Recordings](09-recordings.md#narration-and-its-checks)) |
+| `…: Step(…, "…") has a number the check cannot read; give it as a literal or a constant.` | Narration | Write the number in the test |
+| `…: case … is not in case-steps.json; update the snapshot.` | Narration | Run `UpdateSnapshot` above; it needs Testiny's key |
+| `…: a [TestCase] has no id.` | Narration | Give the case's id |
+| `… sets …, an option Playwright refuses ("Unsupported RegularExpression flags" when the call runs); use only ….` | Checks | Use only the options the message lists |
+| `the admin UI suite takes no variants from JSON models yet: …` | Checks | Write the test as a `[TestCase]` method of its own ([10 Scenario models](10-scenario-models.md#when-a-family-of-tests-becomes-one-method)) |
+| `…: the fence differs from <path>#<selector>: line … has "…" where line … of the source has "…"` | Checks (`GuideExcerptTests`) | Copy the declaration from the source again, from its first attribute to its closing brace, without the comments above it |
+| `…: <name> names … declarations of <path> (lines …), such as overloads: excerpt another member, whose name is its own` | Checks (`GuideExcerptTests`) | Excerpt a member whose name no other declaration of the file has |
+| `…: a sketch of Phase …, which is done: show its code by an excerpt (…)` | Checks (`GuideExcerptTests`) | Replace the sketch with an excerpt of the phase's code |
+| `…: <link>: <path> does not exist` or `…: <link>: <page> has no heading #<anchor> (…)` | Checks (`GuideLinkTests`) | Fix the link, or the heading it names, after a page or a heading was renamed |
+| `… of … cases of … have no test yet (… automated). …` | Coverage (`CatalogueTests`) | Write the tests the message lists ([07 Cases and test management](07-cases-and-test-management.md#the-catalogue-check)) |
+| `… of … items of sform's command tree are covered by no [Covers] of the tests (… [Covers] read): ….` | Coverage (`CommandCoverageTests`) | Cover the new items with `[Covers]` on a test |
+
+**What goes wrong.** A check made to pass by changing what it reads: a renumbered case, a snapshot edited by hand, an excerpt marker turned into a sketch. The check is then green, and the contract it guards is broken ([14 Validating changes](14-validating-changes.md#what-to-read-when-a-check-fails)).
+
+**Reference.** The checks of each suite: [Narrate a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#narrate-a-test), [Self tests](../../../../Platform/Cli.AutomationTests/automation-tests.md#self-tests), [Command coverage](../../../../Platform/Cli.AutomationTests/automation-tests.md#command-coverage) and [The catalogue check](../../../../Platform/Cli.AutomationTests/automation-tests.md#the-catalogue-check).
+
+## Reporting and the tools around a suite
+
+**The problem.** The reporters and the tools around a suite, such as the snapshot update and the freshness check, talk to systems outside the run. Their problems show as warnings at the end of a run, or as the failure of a tool, and are easy to miss.
+
+**The concept.** Reporting never fails a test. A reporter's problem is a warning of the run, in its summary and on the terminal. Two things do stop: a section that its provider refuses, at the start, and `Reporting:UnmappedTests` `Fail`, at the end. A tool that reads cases or recordings needs one case system ([07 Cases and test management](07-cases-and-test-management.md#the-case-system)), and it stops when it has none.
+
+**Example.** The message of a tool without a case system:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime/src/Reporting/CaseSystem.cs#CaseSystem.NoneMessage -->
+```csharp
+private static string NoneMessage(IUiAutomationSetup setup)
+{
+    var readers = string.Join(", ", setup.TestManagementProviders.OfType<ITestCaseStepSourceProvider>().Select(provider => provider.System));
+    return readers.Length == 0
+        ? "No system reads the cases of the tests: the setup registers no test management provider that reads cases (ITestCaseStepSourceProvider)."
+        : $"No system reads the cases of the tests: configure Reporting:<System> of one of: {readers}, or set Reporting:CaseSystem.";
+}
+```
+
+The messages:
+
+| Message | Means | Fix |
+|---|---|---|
+| `Reporting:<System>: …` | The system's provider refused its section, at the start: every test fails at once | Fix the setting that the message names |
+| `Reporting:Enabled is true, but no reporter is selected; set Reporting:Systems or add a Reporting:<System> section for one of: ….` | Reporting is on, and no system is chosen | Set `Reporting:Systems`, or add the system's section |
+| `Reporting:Systems names '…', but no reporter provider is registered for it; registered: ….` | The setup does not register the system | Register its provider, or fix the name |
+| `Reporting:Systems names '…', whose provider does not report runs; reporters: ….` | The system has no reporter | Name a system that reports runs |
+| `…: … test(s) have no [TestCase]: ….` | A warning: tests that link no case of the system | Link their cases, or leave the warning |
+| `Reporting:UnmappedTests is Fail and … test(s) have no [TestCase]: ….` | The same, as a failure of the run at its end | Link their cases |
+| `Recording:Publish needs a system that keeps recordings: …` | A recording run that publishes, without a system that keeps recordings | Configure the system's section, such as `Reporting:Testiny` |
+| `Repository mode … the recording store, and Recording:Store is not configured; …` | Repository mode keeps its recordings in the recording store | Set `Recording:Store:Kind` and its section |
+| `The QA reviews of the recordings have the checks only. No reviewer: …` | A warning: no reviewer, so no model's verdict | Configure `Recording:Review:<Name>`, such as its API key |
+
+**What goes wrong.** The admin suite's tools run with the profiles of `UITESTS_PROFILE`. When it names profiles without `Reporting:Testiny`, they stop with `No system reads the cases of the tests: configure Reporting:<System> of one of: Testiny, or set Reporting:CaseSystem.` Unset, the tools load the `recording` profile (`ToolSettings.DefaultProfile`), which configures `Reporting:Testiny`. So leave `UITESTS_PROFILE` unset for them, or include `recording` in it.
+
+**Reference.** [The case system](../readme.md#the-case-system), [Reporting](../readme.md#reporting) and [The dispatcher and `results.jsonl`](../readme.md#the-dispatcher-and-resultsjsonl) in the reference.
+
+## Exit codes
+
+**The problem.** CI reads only the exit code of a run. A code that is not `0` can mean a failed test, a wrong command or a filter that matched nothing.
+
+**The concept.** The test projects run on Microsoft.Testing.Platform, whose exit codes are:
+
+- `0`: passed, also when every test was skipped;
+- `2`: a test failed;
+- `5`: the command line is not valid;
+- `8`: no test matched the filter.
+
+**Example.** A filter that may match nothing, where that is fine:
+
+```bash
+dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/**[Category=Area-Schemas]" --ignore-exit-code 8
+```
+
+**What goes wrong.**
+
+- `8` for a category written as an area: `Category=Access` matches nothing, `Category=Area-Access` does.
+- `5` for TUnit's options given to the whole solution: `dotnet test --solution 42.mono.slnx --treenode-filter …`. The xUnit modules refuse them; give them with `--project`.
+- `0` for a run without a target. Every test was skipped ([Skip reasons](#skip-reasons)).
+
+**Reference.** [Attributes and filters](../readme.md#attributes-and-filters) and [Running](../readme.md#running) in the reference.
+
+## Try it
+
+See a skip reason. It needs nothing: without a target the test is skipped, and the terminal says why:
+
+```bash
+dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/*/*/AnnotationEditTests/Story_SetGet_RoundTrip"
+```
+
+See a settings error. It needs nothing either: the profile does not exist, so every test fails at once with the message:
+
+```bash
+UITESTS_PROFILE=nonexistent dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/*/*/AnnotationEditTests/Story_SetGet_RoundTrip"
+```
+
+## Where to go next
+
+- [The guide's contents](readme.md) and its [index of concepts](readme.md#index-of-concepts), to find the home of a concept that a message names.
+- The suites' tables: [the admin UI's](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#troubleshooting) and [the CLI's](../../../../Platform/Cli.AutomationTests/automation-tests.md#troubleshooting).
+- [The reference of the libraries](../readme.md), with every setting and attribute.

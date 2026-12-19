@@ -4,9 +4,13 @@ Tests of the real `sform` executable against a real Storyteller deployment: the 
 
 `Cli.UnitTests` (`src/Platform/Cli/test`) stays the hermetic, in-process suite of the CLI; this suite covers the integrated system.
 
+The [tHolistic development guide](../../Libraries/Testing/UI.Automation/guide/readme.md) teaches the concepts behind this page, from the problem each one solves to a test that uses it: each section below that it explains links its chapter. The rules of this suite stay here.
+
 Spec: [2026-11-08 CLI Automation Testing Project](specs/2026-11-08%20CLI%20Automation%20Testing%20Project.md) (Linear [424-215](https://linear.app/424fun/issue/424-215/create-cli-automation-testing-project-sform-against-a-real-backend)); the reviews of its phases: [Phase 1](../Cli/specs/reviews/2026-11-08%20Phase%201%20of%20CLI%20Automation%20Testing%20Project.md) (the CLI changes: `SFORM_HOME`, `SFORM_TOKEN_STORE`, `-o`, no hangs, the device code as JSON), [Phase 2](../../Libraries/Testing/UI.Automation/specs/reviews/2026-11-08%20Phase%202%20of%20CLI%20Automation%20Testing%20Project.md) (tests without a browser, the shared library), [Phase 3](specs/reviews/2026-11-08%20Phase%203%20of%20CLI%20Automation%20Testing%20Project.md) (this project) and [Phase 4](specs/reviews/2026-11-08%20Phase%204%20of%20CLI%20Automation%20Testing%20Project.md) (the catalogue, the cases in Testiny, the coverage and catalogue checks, the fake editor); phase 5 automated every case and added the CI workflow. The test cases: [test-cases.md](test-cases.md) (Testiny project `2SC`; the 24 cases of Schemas also as [case files](#the-case-files) of repository mode, tHolistic's [Phase 2](../../Libraries/Testing/UI.Automation/specs/2026-12-19%20Test%20Management%20Providers.md)), **271 cases, each automated** by one test of `Tests/` or by one variant of a test ([A test with variants](#a-test-with-variants)) (the defects of sform they found: [sform Defects Found by the CLI Test Cases](../Cli/specs/reviews/2026-11-08%20sform%20Defects%20Found%20by%20the%20CLI%20Test%20Cases.md)).
 
 ## Run
+
+In the guide: [02, Skipping without a target](../../Libraries/Testing/UI.Automation/guide/02-first-test.md#skipping-without-a-target), [06 Selecting and shaping runs](../../Libraries/Testing/UI.Automation/guide/06-selecting-and-shaping-runs.md).
 
 ```bash
 dotnet build src/Platform/Cli.AutomationTests/src          # builds sform (src/Platform/Cli/src) too
@@ -30,6 +34,8 @@ dotnet test --solution 42.mono.slnx                                             
 - Results go to `src/Platform/Cli.AutomationTests/src/bin/<configuration>/net10.0/TestResults/` (git-ignored) under `dotnet run`, or `TestResults/` of the current directory under `dotnet test`: TUnit's HTML report, and `artifacts/<runId>/` with `results.jsonl` and a folder per test (`Tests.Annotations.AnnotationEditTests/Story_SetGet_RoundTrip/`) with its `sform-<n>.txt` runs (and `work-files.txt` when its working directory was kept). The homes of sform and the working directories of the tests are **not** there but under `<temp>/sform-automation/<runId>/` ([below](#homes-and-working-directories)), as they hold plain sessions, private keys and resolved secrets.
 
 ## Configure
+
+In the guide: [02, Settings layers and profiles](../../Libraries/Testing/UI.Automation/guide/02-first-test.md#settings-layers-and-profiles).
 
 Settings come in layers, each over the one before ([the library's settings](../../Libraries/Testing/UI.Automation/readme.md#settings)): `testsettings.json` (committed, no secrets), `testsettings.<profile>.json` for each profile of `UITESTS_PROFILE` (comma-separated), `testsettings.local.json` (git-ignored), the user secrets of the project (`UserSecretsId` `be44b33c-c6f8-469a-aa25-4963a533f962`), `UITESTS_*` variables (`UITESTS_Target__BaseUrl`) and `--test-parameter Section:Key=value`.
 
@@ -83,6 +89,8 @@ Set them in a profile, `testsettings.local.json`, the user secrets or `UITESTS_K
 
 ### `Users` and roles
 
+In the guide: [03, The pool of users and `[UserRole]`](../../Libraries/Testing/UI.Automation/guide/03-browser-tests.md#the-pool-of-users-and-userrole).
+
 The CLI has **its own pool** (`cli-test-<role>-<n>@42for.software`), provisioned in the same AuthKit environment as the admin UI's `ui-test-*` pool and with the same roles in `cli-tests/automation`, so the two suites run at the same time without sharing sessions: 2 Owners, 2 Administrators, 2 Contributors, 2 Readers (`testsettings.json`). The passwords go to the user secrets (`Users:Pool:<n>:Password`) or `UITESTS_Users__Pool__<n>__Password`; every pool user needs one (the device page asks for it). A test acts as `[UserRole(Role.X)]` (the shared `Role`): `Any`, `Editor` (Contributor and up), `Admin`, `Secrets` (ContributorWithSecrets and up), `Owner`, or exactly `Contributor` or `Reader`, which act in the project `Target:RoleProjects` maps them to. `ProjectKey`, `View` and `InProject(...)` follow the role (or the project of `UseProject`). An exact `Administrator` or `ContributorWithSecrets`, which the pool does not hold, is the "second user" of a P case: the leased Owner creates a disposable project and grants another pool user that role there (`AsGrantedUserAsync`); an organization role grants nothing in a project ([access.md](../Storyteller/access.md)), so the user then holds exactly that role. The AuthKit environment needs password sign-in, no MFA for the pool users and verified e-mails, as for the admin UI ([its checklist](../UI.Admin.AutomationTests/automation-tests.md#authkit-checklist)), and the **device code grant** enabled for sform's client (`authentication.clientId` of `src/Platform/Cli/src/app.config.json`).
 
 #### Feature users
@@ -92,6 +100,8 @@ Two features are users rather than capabilities of the deployment (`CliFeatures.
 Adding a feature user means **restating the whole pool in one layer**. The library takes `Users:Pool` from the highest layer that sets any `Users:Pool:<n>:Email` and does not merge the entries by index (only the passwords apply from every layer, [the library's settings](../../Libraries/Testing/UI.Automation/readme.md#settings)): a lone `Users:Pool:8:*` in the user secrets or a lone `UITESTS_Users__Pool__8__*` makes a pool of that one user, and every other test fails its lease (`No user of Users:Pool has role Owner and none of Registration, MultiOrganization`). List the role users of `testsettings.json` and then the feature users in the same layer: a profile's or `testsettings.local.json`'s `Users:Pool` array, or every `UITESTS_Users__Pool__<n>__*` entry. With the feature users last the role users keep their positions, and so their passwords (`Users:Pool:<n>:Password`); the feature user's password goes to its own position. In CI the workflow maps 8 slots (`UITESTS_USER_0_*` to `UITESTS_USER_7_*`) and the committed pool already has 8 role users, so a feature user there takes the slot of a role user ([CI](#ci)).
 
 ### `Machines`
+
+In the guide: [04, Machines](../../Libraries/Testing/UI.Automation/guide/04-tests-without-a-browser.md#machines).
 
 Pre-provisioned machines of the target by name, `Machines:<name>` (`MachineCatalog`, case-insensitive), for the cases that sign in as a machine they did not create:
 
@@ -113,6 +123,8 @@ As in the library. The CLI defaults: `Execution:Trace` `Off` (the pool passwords
 
 ## Running sform
 
+In the guide: [04, Running a command line](../../Libraries/Testing/UI.Automation/guide/04-tests-without-a-browser.md#running-a-command-line).
+
 `SformRunner` (`Running/`) starts sform for a test:
 
 - **The program**: `dotnet <42.Platform.Cli.dll>` (the host of `DOTNET_HOST_PATH`, the current process, `DOTNET_ROOT` or the `PATH`), or the executable of `Cli:Path`; the arguments as a list (`ProcessStartInfo.ArgumentList`), never through a shell.
@@ -126,6 +138,8 @@ As in the library. The CLI defaults: `Execution:Trace` `Off` (the pool passwords
 - **Attachments**: every run is attached to the test as `sform-<n>.txt`: the command line, the label, the working directory, `SFORM_HOME`, the **names** of the variables (never their values), whether it ran in a terminal, the exit code and the duration, and both streams (the standard output as `PlainStdOut` has it), through the scope's redaction. Before that, the credentials sform printed once are registered as secrets of the test (`SecretScanner`: a created machine's `AccessKey`, `Client secret:`, `Certificate password:`, any `2s.<…>.<…>` API key, the values of `::add-mask::` lines with their escaping undone), and so is what `SformRunOptions.SecretsOf` returns for a value the test learns only from that run (a Key Vault value of `config -r`, `kv get --reveal` of a pair it did not set), so they are `***` in the attachment, the report and every later assertion message. An attachment is written when the run ends and never rewritten, so a secret registered later does not reach it.
 
 ### Homes and working directories
+
+In the guide: [04, Homes and working directories](../../Libraries/Testing/UI.Automation/guide/04-tests-without-a-browser.md#homes-and-working-directories).
 
 With `SFORM_HOME` sform keeps every file there (the default project and the editor in `sform.settings.json`, `auth.discovery.json`, `logs/`, and with `SFORM_TOKEN_STORE=file` the session `authkit.cache.plaintext` and the MSAL cache) and never touches the profile or its build folder. The homes and the tests' working directories are under `<temp>/sform-automation/<runId>/` (`SformHomes`), outside `Execution:ArtifactsPath`, so a job that uploads the artifacts, or a zip of `TestResults` shared for a failure, never carries a session, a `.pfx` of `machine create -o`, a `GITHUB_ENV` file with resolved secrets or a kv export:
 
@@ -152,6 +166,8 @@ A device page that does not lead there in time fails with `… the device page s
 
 ## Machines
 
+In the guide: [04, Machines](../../Libraries/Testing/UI.Automation/guide/04-tests-without-a-browser.md#machines).
+
 - `AsMachine("<name>")` (options of a run as `Machines:<name>`), `AsMachine(credentials)`, `SformAsMachine("<name>", args…)`, `MachineOf("<name>")`: a machine's run gets its `STORYTELLER_*` variables and an empty home of its own, and its secrets are masked.
 - `CreateMachineAsync(options…)`: `sform account machine create` in the acting project as the leased user, with the options of the case (`-r`, `-w`, `--scope`, `-m`, `-k`, `-a`, `-o`, `-l`, `-s`, `--issuer`, …). `CreateMachineAsync(MachineCreation, options…)` creates it as another pool user (`As`: the creator of a `[MachineOnly]` case, which leases nobody, e.g. `AsAnotherUserAsync(AdminUser)` for `-m`), in another project (`ProjectKey`, `View`), or without the cleanup (`DeleteAtCleanup = false`). The machine's id is read first and its deletion registered before anything else is checked; the cleanup runs as the creator and counts a machine that is gone (the case deleted it) as deleted.
 - `CreatedMachine`: `Id`, `AccessKey` (the API key, or the client secret), `CredentialKind`, `Scopes`, `ProjectKey`, `View`, `CertificatePath` (the full path of "Certificate written to …"), `CertificatePassword`, `ClientId`, `ClientSecret`, `TokenUrl`, `TokenScope`, `PrintedVariables` (the "To sign in sform in a pipeline, set:" lines), `Credentials` (the variables to sign in with for ApiKey, Certificate, CertificateAndApiKey and ClientCredentials; a shared-certificate machine gets its key only, a Federated one none), `ApiKeyCredentials`, `SignInCredentials`, `Result`. Every printed secret is a secret of the test.
@@ -159,6 +175,8 @@ A device page that does not lead there in time fails with `… the device page s
 - `MachineCredentials.ForApiKey`, `ForClientCredentials`, `ForCertificate`, `ForFederated(clientId, tokenFile, endpoint, projectKey)`, `FromVariables(name, variables, secrets)` and `With(changes)` build the variables of other machines (a wrong key, another `STORYTELLER_PROJECT`, a token file).
 
 ## The target check
+
+In the guide: [02, The target check](../../Libraries/Testing/UI.Automation/guide/02-first-test.md#the-target-check).
 
 Before the first test, `CliAutomationSetup.CheckTargetAsync` (`CliTargetCheck`, no page: `TargetCheckUsesBrowser` is `false`), as a pool user who stands for no [feature](#feature-users) (the library leases the check the first free pool user; when that one is a feature user, the check leases another one):
 
@@ -170,6 +188,8 @@ Before the first test, `CliAutomationSetup.CheckTargetAsync` (`CliTargetCheck`, 
 A failure fails every CLI test at once with a message that says what to fix (`The target check failed: Users:Pool:0 (u-…) cannot read the project cli-tests.automation (…): sform story … ended with 44 …`); its runs are in `TargetCheck/CheckTarget/`. The settings are checked before that (`CliAutomationSetup.Validate`): the `Target` names and `RoleProjects`, `Target:BaseUrl` an http(s) URL, `Target:SignIn` `None`, the shape of `Target:AuthKitOrganizationId`, the names of `Target:Features`, `KeyValues` (required with `Byok`), `Cli:TimeoutMs`, that sform can be found, each machine's credential kind and project, a non-empty pool and a password for every pool user.
 
 ## Write a test
+
+In the guide: [04, `AutomationTest`](../../Libraries/Testing/UI.Automation/guide/04-tests-without-a-browser.md#automationtest).
 
 Derive from `CliTest` (`src/Platform/Cli.AutomationTests/src/CliTest*.cs`), or from the section's base class (`MachineAccessTest` in Machines and Shared Certificates, [below](#section-helpers)), put it in `Tests/<Section>/<Class>.cs` (one folder per section of the catalogue, one class per sub-folder; a class whose variants are cases of several sub-folders is the exception, [below](#a-test-with-variants)), start the comment above it with the case's reference, and mark it with its Testiny case, its role, its modes and what it covers; [the catalogue check](#the-catalogue-check) compares all of it with the case's row:
 
@@ -196,6 +216,8 @@ public sealed class AnnotationEditTests : CliTest
 ```
 
 ### A test with variants
+
+In the guide: [10 Scenario models](../../Libraries/Testing/UI.Automation/guide/10-scenario-models.md).
 
 When cases differ only in their data (the same steps, with another noun, address or annotation), one method runs them all, one variant per case. The variants come from the class's JSON models, `<Class>.json` next to `<Class>.cs` (the library's [Variants from JSON models](../../Libraries/Testing/UI.Automation/readme.md#variants-from-json-models) has the rules of the file). The pilot is `Tests/Schemas/SchemaRestoreTests`, the restore of the three kinds of schema (SCH-TYP-06, SCH-ANN-06 and SCH-DSC-06):
 
@@ -299,6 +321,8 @@ sform prints a whole document only with `--content-only`, `--value-only`, `--for
 
 ### `SformProcess` and the terminal
 
+In the guide: [04, The terminal and the fake editor](../../Libraries/Testing/UI.Automation/guide/04-tests-without-a-browser.md#the-terminal-and-the-fake-editor).
+
 `WaitForLineAsync(stream, predicate, timeout?)`, `WaitForLineOrExitAsync(…)` (null when sform ended without the line), `ExpectAsync(text | regex, timeout?)` (on the screen after the previous expectation; white space in a text matches any white space or none, as a terminal's renderer moves the cursor instead of writing spaces), `SendAsync(text)`, `SendLineAsync(text)`, `SendKeyAsync(TerminalKey, times)` (`Enter`, `Tab`, `Space`, `Escape`, `Backspace`, `Delete`, `Up`, `Down`, `Left`, `Right`, `Home`, `End`, `PageUp`, `PageDown`, `CtrlC`, `CtrlD`), `WriteAsync`, `CloseInput()`, `WaitForExitAsync(timeout?)`, `KillAsync()`, `Screen`, `StdOut`, `StdErr`, `LinesOf(stream)`, `HasExited`. Each wait has 30 s by default and fails with what sform wrote so far.
 
 **Terminal mode** (mode T: `[Terminal]`, `StartSformInTerminal`): sform runs in a pseudo terminal, so Sharprompt's prompts (selections, confirmations, inputs, hidden input) run as for a person. Windows: a ConPTY pseudo console (Windows 10 1809+, through P/Invoke, no package); Linux: util-linux `script -qefc '<command>' /dev/null` (each argument single-quoted, the size set with `stty`); macOS is not supported (the test skips with the reason). In a terminal stdout and stderr are one screen (`StdOut`; `StdErr` is empty), and the screen is a stream of what was drawn, not an emulated screen: a redrawn prompt shows each time.
@@ -316,6 +340,8 @@ await terminal.SendLineAsync("nightly");
 ```
 
 ### Attributes
+
+In the guide: [06, Categories](../../Libraries/Testing/UI.Automation/guide/06-selecting-and-shaping-runs.md#categories), [Requirements of a test](../../Libraries/Testing/UI.Automation/guide/06-selecting-and-shaping-runs.md#requirements-of-a-test).
 
 | Attribute | Effect |
 |---|---|
@@ -335,6 +361,8 @@ await terminal.SendLineAsync("nightly");
 Categories (`CliCategories`): `MachineOnly`, `FreshSignIn`, `Terminal`, `DisposableProject`, `CertificateKinds`, `Requires-<Feature>`, `Machine-<name>`, `SelfTest`, `Coverage`, plus the library's `Elementary`, `Serial`, `Area-<section>`.
 
 ### Data and secrets
+
+In the guide: [05 Test data](../../Libraries/Testing/UI.Automation/guide/05-test-data.md).
 
 Generated data follows the catalogue's rules: keys and names under the target project, `cli-<runId>` in every name, nothing deleted that a case does not delete. A secret value a test sets (`CliData.SecretValue()`) is registered with `AddSecret` (or `SformRunOptions.Secrets`) **before** the run that carries it, so the attachment and every message mask it; the raw `StdOut`/`StdErr` stay unmasked for the checks (`ShouldNotContain(secret)`, whose own failure message masks it too). A secret the test learns from a run's output is returned by that run's `SformRunOptions.SecretsOf`.
 
@@ -455,6 +483,8 @@ public async Task Config_Edit_StoresChange()
 
 ### The fake editor (mode E)
 
+In the guide: [04, The terminal and the fake editor](../../Libraries/Testing/UI.Automation/guide/04-tests-without-a-browser.md#the-terminal-and-the-fake-editor).
+
 The `edit` commands (`config edit`, `template edit`, `schema type|annotation|descendant edit`) open the editor of the `editor` section of `sform.settings.json` in `SFORM_HOME` (the file of `sform account settings`). The tests make it the **fake editor**, `src/Platform/Cli.AutomationTests/editor` (`42.Platform.Cli.AutomationTests.Editor`, a console app built with the tests through a project reference with `ReferenceOutputAssembly="false"`; MSBuild records the path of its dll as `[assembly: AssemblyMetadata("EditorPath", …)]` next to `SformPath`).
 
 How sform runs a custom editor (`EditorService`): the `CustomCommand` is split at its **first space** into the program and its arguments (`ParseCustomCommand`), the quoted path of a temporary file (`<temp>/<prefix>-<random>.json`, e.g. `config-<key>-1a2b3c4d.json`, holding the document indented) is appended, the program starts without a shell or a window with sform's standard streams, and sform **waits** for it: exit 0 makes sform read the file back, any other code ends with "Editor exited with code N." and 1. A document equal to the one it wrote is "No changes detected." and 42; one that is not JSON is "Invalid JSON: …" and "Nothing was saved." with 2 on redirected input (in a terminal sform offers to open the editor again); a changed one is shown as a diff and saved with `-y` (else after "Do you want to save these changes", which redirected input refuses with 43). The temporary file is deleted after the run.
@@ -509,6 +539,8 @@ Mode E is not an attribute, so [the catalogue check](#the-catalogue-check) does 
 
 ## Record a test
 
+In the guide: [09, Terminal recordings](../../Libraries/Testing/UI.Automation/guide/09-recordings.md#terminal-recordings).
+
 A recording shows what a test ran and what it checked. It is a terminal recording of the library's recording mode (docs/Libraries/Testing/UI.Automation/readme.md, "Terminal recordings"), and its files go to the Testiny case of the test in project `2SC` and, for a case with a case file, to the recording store too ([Repository mode](#repository-mode)):
 
 - **`recording.cast`:** asciicast v2, for `asciinema play`.
@@ -540,6 +572,8 @@ RECORDING_DEMO_OUTPUT=.recordings/cli-demo dotnet run --project src/Platform/Cli
 
 ### Repository mode
 
+In the guide: [07, Repository mode](../../Libraries/Testing/UI.Automation/guide/07-cases-and-test-management.md#repository-mode), [09, Recording stores](../../Libraries/Testing/UI.Automation/guide/09-recordings.md#recording-stores-folder-and-azure-blob).
+
 The `recording` profile runs the library's [repository mode](../../Libraries/Testing/UI.Automation/readme.md#repository-mode) next to Testiny. It is the pilot of tHolistic's Phase 2 ([Test Management Providers](../../Libraries/Testing/UI.Automation/specs/2026-12-19%20Test%20Management%20Providers.md)), in the Schemas area.
 
 - **The providers.** `CliAutomationSetup` registers `TestinyReporterProvider` and then `RepositoryProvider`, so a case that both know takes its steps, title and link from Testiny. `Reporting:CaseSystem` is `Testiny`, so a tool that reads the suite's cases through the library's case system reads Testiny's.
@@ -551,13 +585,19 @@ The `recording` profile runs the library's [repository mode](../../Libraries/Tes
 
 ## The Elementary set
 
-The PR gate set, `--treenode-filter "/**[Category=Elementary]"`, 12 cases: SGN-DEV-01 (device code sign-in), SGN-MSI-01 (machine sign-in), ACC-SET-01 (`account set`), MCH-LIF-03 (a created API key machine reads), ANN-SET-01 and ANN-SET-08 (annotation round trip, Reader refused), CFG-GET-01, CFG-GET-02 and CFG-SET-01 (configuration model, resolved, set), CFG-GHA-01 (`config export --github-env`), KV-PAR-01 and KV-SEC-01 (a public pair, a secret). They need the pool passwords, `Machines:apikey`, and a Reader who reads `Target:Project` (the Reader cases arrange their data as an Editor there).
+In the guide: [06, The Elementary set as a pull request gate](../../Libraries/Testing/UI.Automation/guide/06-selecting-and-shaping-runs.md#the-elementary-set-as-a-pull-request-gate).
+
+The PR gate set, `--treenode-filter "/**[Category=Elementary]"`, 13 cases: SGN-DEV-01 (device code sign-in), SGN-MSI-01 (machine sign-in), ACC-SET-01 (`account set`), ACC-PRS-01 (`project settings` read by a Reader), MCH-LIF-03 (a created API key machine reads), ANN-SET-01 and ANN-SET-08 (annotation round trip, Reader refused), CFG-GET-01, CFG-GET-02 and CFG-SET-01 (configuration model, resolved, set), CFG-GHA-01 (`config export --github-env`), KV-PAR-01 and KV-SEC-01 (a public pair, a secret). They need the pool passwords, `Machines:apikey`, and a Reader who reads `Target:Project` (the Reader cases arrange their data as an Editor there).
 
 ## Self tests
+
+In the guide: [14, What an agent runs](../../Libraries/Testing/UI.Automation/guide/14-validating-changes.md#what-an-agent-runs).
 
 `SelfTests/` (category `SelfTest`): plain TUnit tests of the suite's own machinery that need no target and run in every run: the built sform starts (`--version`, `--help`), an unknown command ends with -1, a prompt on the redirected input ends at once with 43, the API of a run is the one given (a closed port is 3), the input is written and closed, the outer `STORYTELLER_*` variables do not leak, the environment is built from scratch, a timeout kills the process tree, a child left running does not hold the run and is killed, the input and output of a .NET child on Windows in the OEM code page (and the decoder of mixed UTF-8 and OEM bytes), the escape sequences are removed, the JSON is found behind the gutter, and the 80-column folds of an older sform's WriteJson are joined (`WrappedJson`, the safety net: the lines Spectre rendered at 80 columns for an API key, a unit key, wrapped text; output without folds stays as it is), 255 is read as -1 off Windows, the ::add-mask:: values are found, an assertion message masks what it looked for, `ShouldNotMatch` fails only for a match, the rows of a versions table are read after its header (`VersionRows`), also with the column Restored from (`ConfigOutput.VersionRestoredFrom`), the `KeyValues` settings are required with `Byok` and have their shape, `Byok` stands for `ByokApplication` too, and the feature users are leased only for their feature and never by the target check (`SettingsSelfTests`), the environment without SFORM_HOME, the device code is parsed (JSON and text), the printed credentials are found, the command lines are quoted for Windows and the shell, the device page's steps on a stand-in of AuthKit (skipped without Chromium), `assist key` answered in a pseudo terminal (skipped where none is supported), the [fake editor](#the-fake-editor-mode-e) started as sform starts a custom editor (`FakeEditorSelfTests`: built and recorded without a space in its path, each change, the steps of a sequence counted per run, the log of one run (`ReadLog(options)`), two editors of one test kept apart, a build path with a space copied to a folder without one, `DOTNET_ROOT` only for a real installation, the failure without a mode, a quoted path with spaces), the rules of [the command coverage](#command-coverage) and of [the catalogue check](#the-catalogue-check) on a small command tree built by hand (`CoverageRulesSelfTests`: aliases in the middle and at the end of a path, help-only groups, the implicit `-p`, values in any form and case, the problems of a `[Covers]`, listed, unlisted and stale exceptions, the drift checks of `coverage-values.json` (also for the values of an argument), the strict loading of both json files, and `CatalogueCovers` on a context row, a value listed once for several commands and a token listed twice; the three forms of a Test cell and its problems, with the attributes a plain and a variant row ask for; a variant's case, model and labels (`CatalogueVariants`); the Covers of a method's variant rows as one row; and the gating of a method whose variants all have `$skip`), and mode E end to end (`EditorThroughSformSelfTests`: the built sform runs `story config edit -y` as a machine with an API key against a stub of the API on the loopback (`StubApi`), with the fake editor in the `editor` section of `sform.settings.json`: a merge is saved with the merged content, `none` is 42, `invalid` is 2, a failing editor is 1; and `story edit` in a pseudo terminal, saved after Yes as a replace of the edited document, and with redirected streams, 43 before any request), and the project settings in a pseudo terminal against a stub of the API (`ProjectSettingsTerminalSelfTests`: `story -s` shows the project's plural in the terminal, and with only its standard output redirected to a file (`StandardOutputFile`) writes the built-in header there, without escape codes and without a request for the settings; `project settings` with `SFORM_ICONS=always` shows the emoji before each icon's name in the terminal, and neither emoji nor swatches in the redirected file), and the rules between the catalogue and the [case files](#the-case-files) on rows and files built by hand (`CaseFileRulesSelfTests`: a reference that links its file and an empty Testiny cell, the problems of a row's Testiny cell and link, the files that no row has, the differences between a row and its file, the export's file read back as the row and the Testiny case, its precondition without the lines of the row's columns, and a section found by its name or its folder).
 
 ## Command coverage
+
+In the guide: [07, Command coverage](../../Libraries/Testing/UI.Automation/guide/07-cases-and-test-management.md#command-coverage).
 
 Spec §4.2: every command, alias, option form, positional argument and fixed option value of sform is covered by a `[Covers]` of a test. `CommandCoverageTests` (`Coverage/`, category `Coverage`, not Elementary, no target) checks it in every run, also in `dotnet test --solution 42.mono.slnx`, so a new option of the CLI without a test fails the run.
 
@@ -643,6 +683,8 @@ It also has the 3 positional arguments with a fixed set: the type of `account se
 
 ## The catalogue check
 
+In the guide: [07, The catalogue check](../../Libraries/Testing/UI.Automation/guide/07-cases-and-test-management.md#the-catalogue-check).
+
 `CatalogueTests` (`Coverage/`, category `Coverage`, no target) compares [test-cases.md](test-cases.md) with the tests of `Tests/`. It finds the repository from the test assembly (the first folder above it with `42.mono.slnx`) and skips with the reason when the assembly runs outside it (a copy of the output).
 
 | Test | Checks |
@@ -691,6 +733,8 @@ Each of the 271 rows has its test (three of them the variants of `SchemaRestoreT
 
 ### The case files
 
+In the guide: [07, Case files](../../Libraries/Testing/UI.Automation/guide/07-cases-and-test-management.md#case-files), [Ids and aliases](../../Libraries/Testing/UI.Automation/guide/07-cases-and-test-management.md#ids-and-aliases).
+
 The cases of repository mode ([Repository mode](#repository-mode)) are markdown files in [`docs/Platform/Cli.AutomationTests/cases/`](cases/), one per case, `cases/<folder of Tests>/<class>/<reference>.md`: today the 24 cases of Schemas, such as [`cases/Schemas/SchemaRestoreTests/SCH-TYP-06.md`](cases/Schemas/SchemaRestoreTests/SCH-TYP-06.md). The format is the library's (["Repository mode"](../../Libraries/Testing/UI.Automation/readme.md#repository-mode)); the front matter has the row's columns: `id` (the reference), `title`, `priority`, `test`, `links: { testiny: <id> }`, and the suite's own `role`, `modes` and `covers`. The catalogue stays: its row links the file from its reference, and the checks keep the two in step.
 
 | Test | Checks |
@@ -711,6 +755,8 @@ EXPORT_SECTION=Schemas UITESTS_PROFILE=recording dotnet run --project src/Platfo
 
 ## Automating a case
 
+In the guide: [07, Case links](../../Libraries/Testing/UI.Automation/guide/07-cases-and-test-management.md#case-links).
+
 For a new row of the catalogue, or a new command, option or value of sform (every case of the catalogue is automated):
 
 1. Run the coverage checks: `dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/**[Category=Coverage]"` (or `dotnet test --project … --treenode-filter …`).
@@ -729,9 +775,13 @@ For a new row of the catalogue, or a new command, option or value of sform (ever
 
 ## Testiny
 
+In the guide: [07, Testiny](../../Libraries/Testing/UI.Automation/guide/07-cases-and-test-management.md#testiny).
+
 Project **`2SC`** (id 2), created by hand in the Testiny app. Its cases were created from [test-cases.md](test-cases.md) through the Testiny API: 229 in phase 4 (10 top-level folders, one per section, with one sub-folder per test class), and 22 more after the rebase onto the sform changes of #172 to #176 (`story edit`, `story set --replace`, `story config export`, `account settings`), and 7 more for the restore of a version (Linear 424-221: CFG-HIS-07 to CFG-HIS-09, TPL-TPL-10, SCH-TYP-06, SCH-ANN-06 and SCH-DSC-06), and 11 more for the project settings (Linear 424-266: ACC-PRS-01 to ACC-PRS-11, in the sub-folder Project Settings of Account and Access Points), and 2 more for the sign-up as a private person and the age (Linear 424-357: SGN-OUT-05 and SGN-OUT-06), 271 in all; their ids are in the catalogue's Testiny column, and `[TestCase(<id>)]`, or a variant's `$case`, links each test to its case (checked by [the catalogue check](#the-catalogue-check)). `UITESTS_PROFILE=<target>,reporting-testiny` with `Reporting:Testiny:ApiKey` in the user secrets reports a run as a classic Testiny test run (the [library's Testiny reporter](../../Libraries/Testing/UI.Automation/readme.md#testiny)); the attachments are the redacted `sform-*.txt` runs and the device page's screenshot and text of a failure. The 24 cases of Schemas are also in [case files](#the-case-files), each with its Testiny id as its `testiny` alias, so their tests keep linking the Testiny ids; Testiny stays the case system of the tools.
 
 ## CI
+
+In the guide: [14, What an agent runs](../../Libraries/Testing/UI.Automation/guide/14-validating-changes.md#what-an-agent-runs).
 
 `.github/workflows/Platform.Cli.AutomationTests.yml` runs the suite on `ubuntu-latest` with the SDK of `global.json`, by hand (`workflow_dispatch`) or from another workflow (`workflow_call`); it has no push or pull request trigger yet (gating pull requests on the Elementary set is a follow-up). What needs no target runs on every pull request that touches the CLI or its tests: `.github/workflows/Platform.Cli.UnitTests.yml` runs the unit tests of the CLI and the self tests and coverage checks of this project (`--treenode-filter "/**[(Category=SelfTest)|(Category=Coverage)]"`), without secrets. The runs share the CLI pool, so they share one concurrency group: one at a time, the others queued, a running one never cancelled.
 
@@ -758,6 +808,8 @@ The target and its secrets come from the **`prod.42.Platform.Cli.AutomationTests
 Only the `Run` step gets the secrets (the Testiny key only with `report_testiny`); a caller of `workflow_call` may pass secrets of the same names, which the environment's win over. On a failure or a cancellation the artifact `cli-automation-<profile or base>-<attempt>` (7 days) holds `TestResults/cli-automation`: the TRX report, `run.log`, and `artifacts/<runId>/` with `results.jsonl` and each test's redacted `sform-<n>.txt` (and the device page's screenshot and text of a failed sign-in); any `.zip` (a trace, off in every committed profile) is deleted first. GitHub masks the secrets in its console log only, so the `Run` step replaces every secret it was given (the pool passwords, the machine key, the Testiny key) with `***` in every text file of the results, `run.log` included, before the upload. The homes and the working directories are in the runner's temporary folder and never uploaded.
 
 ## Troubleshooting
+
+In the guide: [16 Troubleshooting](../../Libraries/Testing/UI.Automation/guide/16-troubleshooting.md), for the messages of the platform; this table has the suite's own.
 
 | Symptom | Cause |
 |---|---|

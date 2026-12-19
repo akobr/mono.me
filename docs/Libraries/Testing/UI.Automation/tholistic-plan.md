@@ -86,7 +86,7 @@ As [decided](#decisions), the layer extends the existing libraries and follows t
 | `UI.Admin.AutomationTests` | Phase 1: a check that refuses JSON models. Later: its narration checks and case snapshot, which read `[TestCase]` from the source, also read `$case`, and its recording selector and freshness check, which look only at C# sources today, also count a test's JSON models; then the check goes. Phase 2: its tools read through the contracts instead of Testiny's client. Phase 3: the check of the guide's excerpts |
 | `Cli.AutomationTests` | `CatalogueTests`, which reads one test per method and its `[TestCase]` by reflection, also reads the variants and their `$case`: one catalogue row per variant. Phase 2: the pilot of repository mode, in the Schemas area |
 
-The docs of the platform are in `docs/Libraries/Testing/UI.Automation/`, with the other docs of these libraries: [tholistic.md](tholistic.md), this plan, the prototype's pages and the specs; the guide comes in `guide/` (Phase 3). `main` has no `src/tHolistic/`, but its `CLAUDE.md` still lists `tHolistic/` as the "Holistic test runner"; Phase 7 rewords or removes that entry.
+The docs of the platform are in `docs/Libraries/Testing/UI.Automation/`, with the other docs of these libraries: [tholistic.md](tholistic.md), this plan, the prototype's pages and the specs; the guide is in [`guide/`](guide/readme.md) (Phase 3). `main` has no `src/tHolistic/`, but its `CLAUDE.md` still lists `tHolistic/` as the "Holistic test runner"; Phase 7 rewords or removes that entry.
 
 ```mermaid
 flowchart LR
