@@ -8,7 +8,7 @@ The name comes from a prototype on `feature/nHolistic`. The platform keeps the p
 
 - **It is a name, not a package.** The code stays in `42.Testing.UI.Automation.*`, and the platform grows by growing those packages' contracts.
 - **It runs on one engine.** TUnit on Microsoft.Testing.Platform plans and runs the tests. tHolistic adds the session, the scope of a test, the case links, the reporting, the recordings and the checks.
-- **It is not tied to one test management tool.** The libraries talk to test management through contracts. Testiny is the only external tool today, and repository mode, with the cases as markdown files and the recordings in a store of their own, is planned ([Phase 2](specs/2026-12-19%20Test%20Management%20Providers.md)).
+- **It is not tied to one test management tool.** The libraries talk to test management through contracts ([Phase 2](specs/2026-12-19%20Test%20Management%20Providers.md)). Testiny is the only external tool today. Repository mode keeps the cases as markdown files and the recordings in a store of their own, a folder or an Azure Blob container; the CLI suite's Schemas area runs it next to Testiny.
 
 ## Principles
 
@@ -30,8 +30,8 @@ flowchart TB
         Rt["UI.Automation.Runtime<br/>settings, session, scope, users, data,<br/>JSON models, reporting, recording, folder store"]
         RtT["UI.Automation.Runtime.TUnit<br/>the TUnit adapter"]
         Testiny["UI.Automation.Reporting.Testiny"]
-        Repo["UI.Automation.Reporting.Repository<br/>planned, Phase 2"]
-        Blob["UI.Automation.Storage.AzureBlob<br/>planned, Phase 2"]
+        Repo["UI.Automation.Reporting.Repository<br/>cases as files, recordings in the store"]
+        Blob["UI.Automation.Storage.AzureBlob<br/>a recording store"]
         Review["UI.Automation.Review.Anthropic"]
     end
     subgraph Platform["src/Platform"]
@@ -53,6 +53,7 @@ flowchart TB
     Cli --> Shared
     Admin --> Testiny
     Cli --> Testiny
+    Cli --> Repo
     Admin --> Review
     Cli --> Review
     Tools -.->|"runs and reads"| Admin
@@ -62,13 +63,13 @@ A solid arrow points from a project to a project it references; a suite referenc
 
 | Package | Role |
 |---|---|
-| `42.Testing.UI.Automation.Abstractions` | `[TestCase]`, the records of a run, and the contracts: reporters, case sources, recording publishers, reviewers |
-| `42.Testing.UI.Automation.Runtime` | Engine-neutral: settings, `IUiAutomationSetup`, `AutomationSession`, `TestScope`, browsers, the user pool, seeded data, artifacts, the reporting dispatcher, the recording mode, the reader of the tests' JSON models (`ScenarioModels`) |
+| `42.Testing.UI.Automation.Abstractions` | `[TestCase]`, the records of a run, and the contracts: the test management provider (`ITestManagementProvider`) with its reporters, case sources, recording publishers and recording sources; the names of recording sets; the recording store (`IRecordingStore`); reviewers |
+| `42.Testing.UI.Automation.Runtime` | Engine-neutral: settings, `IUiAutomationSetup`, `AutomationSession`, `TestScope`, browsers, the user pool, seeded data, artifacts, the reporting dispatcher, the case system (`Reporting:CaseSystem`), the recording mode, the recording store of `Recording:Store` with the folder store, the reader of the tests' JSON models (`ScenarioModels`) |
 | `42.Testing.UI.Automation.Runtime.TUnit` | The TUnit adapter: `UiTest`, `AutomationTest`, the session hooks, the attributes, `JsonModels` (the variants as TUnit's data rows) and the identity of a test, a variant's included |
-| `42.Testing.UI.Automation.Reporting.Testiny` | Testiny: run reports, case steps and recordings |
+| `42.Testing.UI.Automation.Reporting.Testiny` | Testiny: run reports, case steps, and recordings published and read back |
+| `42.Testing.UI.Automation.Reporting.Repository` | Repository mode: cases as markdown files in the repository, recordings and run summaries in the recording store, and the check of a suite's case files |
+| `42.Testing.UI.Automation.Storage.AzureBlob` | A recording store in an Azure Blob container |
 | `42.Testing.UI.Automation.Review.Anthropic` | The QA review of recordings with Claude |
-| `42.Testing.UI.Automation.Reporting.Repository` | Planned: cases as markdown files in the repository |
-| `42.Testing.UI.Automation.Storage.AzureBlob` | Planned: a recording store in an Azure Blob container |
 
 [readme.md](readme.md) is the reference of the libraries: every setting, attribute and contract.
 
@@ -76,21 +77,22 @@ A solid arrow points from a project to a project it references; a suite referenc
 
 A test management system is where the cases are kept. Its provider offers what the system can do:
 
-| Capability | Testiny | Repository, planned |
+| Capability | Testiny | Repository |
 |---|---|---|
-| Report a run | A Testiny test run | A run summary in the recording store, optional |
+| Report a run | A Testiny test run | A run summary in the recording store, optional (`Reporting:Repository:Runs`) |
 | Read a case: title, link, steps | The Testiny case | One markdown file per case, in folders that mirror `Tests/` |
 | Publish a recording | Attachments of the case | The recording store: a folder or an Azure Blob container |
 | Read recordings back | The case's attachments | The recording store |
+| Canonical case ids | The digits of `1234` or `TC-1234` | The case file's id, such as `SCH-TYP-06` |
 
-The [Phase 2 spec](specs/2026-12-19%20Test%20Management%20Providers.md) has the contracts, the case file and the tools that stop calling Testiny directly.
+The tools around a suite read one of them, the case system (`Reporting:CaseSystem`), through the contracts instead of Testiny's client. The reference is the readme's [Test management](readme.md#test-management); the [Phase 2 spec](specs/2026-12-19%20Test%20Management%20Providers.md) has the design.
 
 ## Roadmap
 
 | Phase | Content | State |
 |---|---|---|
 | 1 | [Scenario models as data](specs/2026-12-19%20Scenario%20Models%20as%20Data.md) | Implemented: the model reader, `JsonModels`, the identity of a variant, the CLI pilot (`SchemaRestoreTests`) with its catalogue check, and the admin suite's guard ([review](specs/reviews/2026-12-19%20Phase%201%20of%20tHolistic%2C%20Scenario%20Models.md)). Done once the pilot has run in CI and reported each variant to its own Testiny case |
-| 2 | [Test management providers](specs/2026-12-19%20Test%20Management%20Providers.md) | Spec written |
+| 2 | [Test management providers](specs/2026-12-19%20Test%20Management%20Providers.md) | Implemented: the provider contracts and the case system, the naming of recording sets, `Recording:Store` with the folder and Azure Blob stores, Testiny's recording source, repository mode, the CLI pilot (the Schemas area's 24 case files, their checks and the export from Testiny), the admin suite's tools through the case system, and the recording player's store sources ([review](specs/reviews/2026-12-19%20Phase%202%20of%20tHolistic%2C%20Test%20Management%20Providers.md)). Done once a recording run of the Schemas area has published each set to Testiny and to the folder store, and the player has opened one from the folder |
 | 3 | [The development guide](specs/2026-12-19%20tHolistic%20Development%20Guide.md) | Spec written |
 | 4 | The plan of a run | Planned |
 | 5 | Step libraries and keyed fixtures | Planned |
