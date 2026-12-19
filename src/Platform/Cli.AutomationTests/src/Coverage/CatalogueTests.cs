@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using System.Reflection;
 using System.Text;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.Scenarios;
 using _42.Testing.UI.Automation.Runtime.TUnit;
 
 namespace _42.Platform.Cli.AutomationTests.Coverage;
@@ -11,8 +12,11 @@ namespace _42.Platform.Cli.AutomationTests.Coverage;
 // [Covers] of its Covers column, the role ([UserRole], Machine = [MachineOnly]), the modes (F = [FreshSignIn],
 // T = [Terminal], P = [DisposableProject], X:<f> = [RequiresFeature("<f>")]; M is [MachineOnly] for the role Machine and
 // a machine run otherwise, E an editor run, neither of which an attribute shows), [Elementary] for the priority Elementary,
-// and the comment above it starting with the reference; and every test of Tests/ has its row. Plain TUnit tests, no
-// target; skipped when the test assembly runs outside the repository (the catalogue is not at hand).
+// and the comment above it starting with the reference; and every test of Tests/ has its row. A method with JSON models
+// (<Class>.json next to <Class>.cs, ScenarioModels) is one test per variant, and a row whose Test cell is
+// "<Method>(<variant>)" (or "<Class>.<Method>(<variant>)" for a class of another sub-folder) plans one variant; its
+// rules are those of CatalogueVariants. Plain TUnit tests, no target; skipped when the test assembly runs outside the
+// repository (the catalogue is not at hand).
 [Category(CliCategories.Coverage)]
 public sealed class CatalogueTests
 {
@@ -110,13 +114,14 @@ public sealed class CatalogueTests
         if (missing.Count > 0)
         {
             var builder = new StringBuilder();
-            builder.AppendLine($"{missing.Count} of {loaded.Catalogue.Cases.Count} cases of {Catalogue.RelativePath} have no test yet ({loaded.Catalogue.Cases.Count - missing.Count} automated). Each needs the method in the class below, with these attributes and [Covers] that match the Covers column (see docs/Platform/Cli.AutomationTests/automation-tests.md#the-catalogue-check):");
+            builder.AppendLine($"{missing.Count} of {loaded.Catalogue.Cases.Count} cases of {Catalogue.RelativePath} have no test yet ({loaded.Catalogue.Cases.Count - missing.Count} automated). Each needs the method in the class below, with these attributes and [Covers] that match the Covers column, and a variant row its variant in the class's JSON models (see docs/Platform/Cli.AutomationTests/automation-tests.md#the-catalogue-check):");
             foreach (var group in missing.GroupBy(row => $"{row.Section.Folder}/{row.ClassName}"))
             {
-                builder.AppendLine($"{group.Key}.cs ({group.First().Section.Name} / {group.First().SubFolder})");
+                builder.AppendLine($"{group.Key}.cs ({group.First().Section.Name} / {string.Join(", ", group.Select(row => row.SubFolder).Distinct(StringComparer.Ordinal))})");
                 foreach (var row in group)
                 {
-                    builder.AppendLine($"  {row.Reference} {row.Method}: {string.Join(' ', ExpectedAttributes(row))}; Covers {string.Join(", ", row.Covers)}");
+                    var variant = row.Variant is null ? string.Empty : $"; in {row.ClassName}.json under \"{row.Method}\": {{ \"$name\": \"{row.Variant}\", \"$case\": {row.Testiny}, … }}";
+                    builder.AppendLine($"  {row.Reference} {row.Name}: {string.Join(' ', ExpectedAttributes(row))}; Covers {string.Join(", ", row.Covers)}{variant}");
                 }
             }
 
@@ -126,13 +131,15 @@ public sealed class CatalogueTests
         await Assert.That(missing.Count).IsEqualTo(0);
     }
 
-    // Every test that exists matches its row: its place, [TestCase], role, modes, priority, [Covers] (CatalogueCovers) and
-    // comment.
+    // Every test that exists matches its row: its place, [TestCase] (a variant's $case), role, modes, priority, [Covers]
+    // (CatalogueCovers; once per method for the rows of its variants) and comment, and a variant its model
+    // (CatalogueVariants).
     [Test]
     public async Task EveryAutomatedCase_MatchesItsRow()
     {
         var loaded = Current();
         var mismatches = new List<string>();
+        var variantRows = new List<(CatalogueCase Row, FoundTest Test)>();
         var automated = 0;
         foreach (var row in loaded.Catalogue.Cases)
         {
@@ -142,6 +149,11 @@ public sealed class CatalogueTests
             }
 
             automated++;
+            if (test.Variant is not null)
+            {
+                variantRows.Add((row, test));
+            }
+
             var differences = Compare(row, test, loaded);
             if (differences.Count > 0)
             {
@@ -149,58 +161,103 @@ public sealed class CatalogueTests
             }
         }
 
+        // The method's [Covers] cover its variants together: they are compared with the Covers of its variant rows as one row.
+        foreach (var method in variantRows.GroupBy(item => (item.Test.Type, item.Test.Method)))
+        {
+            var rows = method.Select(item => item.Row).ToList();
+            var differences = CompareCovers(CatalogueVariants.OneRow(rows), method.First().Test, loaded);
+            if (differences.Count > 0)
+            {
+                mismatches.Add($"{Short($"{method.Key.Type.FullName}.{method.Key.Method.Name}")}, the Covers of its variant rows {string.Join(", ", rows.Select(row => $"{row.Reference} ({row.Name})"))} as one row:\n    {string.Join("\n    ", differences)}");
+            }
+        }
+
         if (mismatches.Count > 0)
         {
-            Assert.Fail($"{mismatches.Count} of {automated} automated cases differ from their rows in {Catalogue.RelativePath}:\n  {string.Join("\n  ", mismatches)}");
+            Assert.Fail($"{mismatches.Count} difference(s) between the {automated} automated cases and their rows in {Catalogue.RelativePath}:\n  {string.Join("\n  ", mismatches)}");
         }
 
         await Assert.That(automated).IsGreaterThanOrEqualTo(0);
     }
 
-    // Every test of Tests/ is planned by a row (by its class and method) and links only that row's Testiny id.
+    // Every test of Tests/ is planned by a row (by its class and method, a variant by its class, method and variant) and
+    // links only Testiny ids of rows; no plain row plans a method with variants; and the JSON models parse, each key a
+    // [Test] method of its class, each embedded file next to its class.
     [Test]
     public async Task EveryTest_HasACase()
     {
         var loaded = Current();
-        var planned = loaded.Catalogue.Cases.ToLookup(row => $"{row.ClassFullName}.{row.Method}", StringComparer.Ordinal);
+        var planned = loaded.Catalogue.Cases.Where(row => row.Variant is null).ToLookup(row => $"{row.ClassFullName}.{row.Method}", StringComparer.Ordinal);
+        var found = loaded.Catalogue.Cases.Select(loaded.Find).OfType<FoundTest>().ToList();
         var ids = loaded.Catalogue.Cases.Where(row => row.TestinyId is not null).Select(row => row.TestinyId!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToHashSet(StringComparer.Ordinal);
         var folders = loaded.Catalogue.Sections.Select(section => section.FolderName).ToHashSet(StringComparer.Ordinal);
-        var problems = new List<string>();
+        var problems = new List<string>(loaded.ModelProblems);
 
-        foreach (var test in loaded.Tests)
+        foreach (var method in loaded.Tests.GroupBy(test => (test.Type, test.Method)))
         {
-            var name = $"{test.Type.FullName}.{test.Method.Name}";
-            var folder = test.Type.Namespace is { } ns && ns.StartsWith(TestsNamespace + ".", StringComparison.Ordinal) ? ns[(TestsNamespace.Length + 1)..] : test.Type.Namespace ?? string.Empty;
+            var (type, info) = method.Key;
+            var name = $"{type.FullName}.{info.Name}";
+            var folder = type.Namespace is { } ns && ns.StartsWith(TestsNamespace + ".", StringComparison.Ordinal) ? ns[(TestsNamespace.Length + 1)..] : type.Namespace ?? string.Empty;
             if (!folders.Contains(folder))
             {
                 problems.Add($"{Short(name)}: the folder Tests/{folder.Replace('.', '/')} is no section of the catalogue ({string.Join(", ", folders)}).");
             }
 
-            if (!planned.Contains(name) && !loaded.Catalogue.Cases.Any(row => loaded.Find(row) is { } found && found.Method == test.Method))
-            {
-                problems.Add($"{Short(name)}: no row of {Catalogue.RelativePath} plans this test (the Test column of a row in the sub-folder of class {test.Type.Name}).");
-            }
-
-            foreach (var id in TestCaseIds(test.Type, test.Method).Where(id => !ids.Contains(id)))
+            foreach (var id in TestCaseIds(type, info).Where(id => !ids.Contains(id)))
             {
                 problems.Add($"{Short(name)}: [TestCase({id})] is the Testiny id of no row.");
+            }
+
+            foreach (var test in method)
+            {
+                var isPlanned = found.Any(item => ReferenceEquals(item, test));
+                if (test.Variant is { } variant)
+                {
+                    if (!isPlanned)
+                    {
+                        problems.Add($"{Short(name)}({variant.Name}): no row of {Catalogue.RelativePath} plans this variant of {variant.Source} (the Test column `{info.Name}({variant.Name})` of a row in the sub-folder of class {type.Name}, or `{type.Name}.{info.Name}({variant.Name})` in another sub-folder of its section).");
+                    }
+
+                    if (variant.Case is { } link && !ids.Contains(link.Id))
+                    {
+                        problems.Add($"{Short(name)}({variant.Name}): \"$case\": {link.Id} is the Testiny id of no row.");
+                    }
+                }
+                else if (!planned.Contains(name) && !isPlanned && !loaded.BrokenModels.Contains(type))
+                {
+                    var rows = loaded.Catalogue.Cases.Where(row => row.Variant is not null && row.ClassFullName == type.FullName && row.Method == info.Name).ToList();
+                    problems.Add(rows.Count == 0
+                        ? $"{Short(name)}: no row of {Catalogue.RelativePath} plans this test (the Test column of a row in the sub-folder of class {type.Name})."
+                        : $"{Short(name)}: the rows {string.Join(", ", rows.Select(row => $"{row.Reference} ({row.Name})"))} plan variants of this test, and the class has no JSON models of {info.Name} ({type.Name}.json, the embedded resource {ScenarioModels.ResourceNameOf(type)}).");
+                }
+            }
+        }
+
+        // A method with variants is one test per variant: a plain row of it would plan a test that does not run.
+        foreach (var row in loaded.Catalogue.Cases.Where(row => row.Variant is null))
+        {
+            var variants = loaded.Tests.Where(test => test.Variant is not null && test.Type.FullName == row.ClassFullName && test.Method.Name == row.Method).Select(test => test.Variant!.Name).ToList();
+            if (variants.Count > 0)
+            {
+                problems.Add($"{row.Reference}: the Test cell `{row.Method}` plans a method with variants ({string.Join(", ", variants)}); a row plans one of them, `{row.Method}(<variant>)`.");
             }
         }
 
         if (problems.Count > 0)
         {
-            Assert.Fail($"{problems.Count} test(s) of Tests/ are not in the catalogue:\n  {string.Join("\n  ", problems)}");
+            Assert.Fail($"{problems.Count} problem(s) of the tests of Tests/ and their JSON models with the catalogue:\n  {string.Join("\n  ", problems)}");
         }
 
         await Assert.That(loaded.Tests.Count).IsGreaterThanOrEqualTo(0);
     }
 
-    // The attributes a row asks for, as a test writes them.
+    // The attributes a row asks for, as a test writes them; a variant row's method takes its variants from JsonModels.Read
+    // and has no [TestCase] (its variant has "$case").
     public static IReadOnlyList<string> ExpectedAttributes(CatalogueCase row)
     {
         ArgumentNullException.ThrowIfNull(row);
 
-        var attributes = new List<string> { "[Test]", $"[TestCase({row.Testiny})]" };
+        var attributes = new List<string> { "[Test]", row.Variant is null ? $"[TestCase({row.Testiny})]" : "[MethodDataSource(…)]" };
         if (row.Priority == "Elementary")
         {
             attributes.Add("[Elementary]");
@@ -243,7 +300,11 @@ public sealed class CatalogueTests
         }
 
         var ids = TestCaseIds(type, method);
-        if (ids.Count != 1 || ids[0] != row.Testiny)
+        if (test.Variant is { } variant)
+        {
+            differences.AddRange(CatalogueVariants.Compare(row, variant, method, ids));
+        }
+        else if (ids.Count != 1 || ids[0] != row.Testiny)
         {
             differences.Add(ids.Count == 0 ? $"[TestCase({row.Testiny})] is missing." : $"[TestCase] links {string.Join(", ", ids)}, the row's Testiny id is {row.Testiny}.");
         }
@@ -300,7 +361,11 @@ public sealed class CatalogueTests
             differences.Add($"[Elementary]: the row's priority is {row.Priority}.");
         }
 
-        differences.AddRange(CompareCovers(row, test, loaded));
+        // The Covers of a variant row are compared once for its method (EveryAutomatedCase_MatchesItsRow).
+        if (test.Variant is null)
+        {
+            differences.AddRange(CompareCovers(row, test, loaded));
+        }
 
         if (loaded.Root is { } root)
         {
@@ -309,6 +374,11 @@ public sealed class CatalogueTests
             if (!loaded.FileSystem.File.Exists(file))
             {
                 differences.Add($"place: {TestsFolder}/{row.Section.FolderName}/{row.ClassName}.cs does not exist.");
+            }
+
+            if (test.Variant is not null && !loaded.FileSystem.File.Exists(loaded.FileSystem.Path.ChangeExtension(file, ".json")))
+            {
+                differences.Add($"place: {TestsFolder}/{row.Section.FolderName}/{row.ClassName}.json does not exist (the JSON models next to the class).");
             }
 
             var marker = $"// {row.Reference}:";
@@ -393,27 +463,95 @@ public sealed class CatalogueTests
         var catalogue = Catalogue.Parse(fileSystem.File.ReadAllText(path));
         var model = CoverageContext.Unavailable() is null ? CoverageContext.Current.Model : null;
         var usages = model is null ? CoversUsage.Read(typeof(CatalogueTests).Assembly) : CoverageContext.Current.Usages;
-        var tests = typeof(CatalogueTests).Assembly.GetTypes()
-            .Where(type => type.Namespace is { } ns && ns.StartsWith(TestsNamespace + ".", StringComparison.Ordinal) && !type.IsAbstract)
-            .SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+        var assembly = typeof(CatalogueTests).Assembly;
+        var tests = new List<FoundTest>();
+        var problems = new List<string>();
+        var broken = new HashSet<Type>();
+        foreach (var type in assembly.GetTypes().Where(type => type.Namespace is { } ns && ns.StartsWith(TestsNamespace + ".", StringComparison.Ordinal) && !type.IsAbstract))
+        {
+            var methods = type.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
                 .Where(method => method.GetCustomAttribute<TestAttribute>() is not null)
-                .Select(method => new FoundTest(type, method)))
-            .ToList();
-        return new Loaded(null, root, catalogue, model, usages, tests, fileSystem);
+                .ToList();
+            var models = ModelsOf(type, methods, problems, broken);
+            foreach (var method in methods)
+            {
+                var variants = models?.VariantsOf(method.Name) ?? [];
+                if (variants.Count == 0)
+                {
+                    tests.Add(new FoundTest(type, method, null));
+                }
+                else
+                {
+                    tests.AddRange(variants.Select(variant => new FoundTest(type, method, variant)));
+                }
+            }
+        }
+
+        // An embedded file of models whose class does not exist: a folder that does not follow the namespace, or a class
+        // renamed without its file.
+        foreach (var resource in assembly.GetManifestResourceNames().Where(name => name.StartsWith(TestsNamespace + ".", StringComparison.Ordinal) && name.EndsWith(".json", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
+        {
+            if (assembly.GetType(resource[..^".json".Length]) is null)
+            {
+                problems.Add($"{Short(resource)}: the embedded JSON models of no class (a class's models are <Class>.json next to <Class>.cs, in the folder of its namespace).");
+            }
+        }
+
+        return new Loaded(null, root, catalogue, model, usages, tests, problems, broken, fileSystem);
     }
 
-    private sealed record FoundTest(Type Type, MethodInfo Method);
-
-    private sealed record Loaded(string? SkipReason, string? Root, Catalogue Catalogue, CoverageModel? Model, IReadOnlyList<CoversUsage> Usages, IReadOnlyList<FoundTest> Tests, IFileSystem FileSystem)
+    // The JSON models of a class of Tests/: null without them, and for a file that does not parse (its problems go to
+    // EveryTest_HasACase, and its variants are not found); a key of the file that is no [Test] method of the class is a
+    // problem too.
+    private static ScenarioModelFile? ModelsOf(Type type, IReadOnlyList<MethodInfo> methods, List<string> problems, HashSet<Type> broken)
     {
-        public static Loaded Skipped(string reason) => new(reason, null, Catalogue.Parse(string.Empty), null, [], [], new FileSystem());
+        ScenarioModelFile? models;
+        try
+        {
+            models = ScenarioModels.Find(type);
+        }
+        catch (ScenarioModelException exception)
+        {
+            problems.AddRange(exception.Problems.Select(problem => $"{Short(type.FullName ?? type.Name)}: {problem}"));
+            broken.Add(type);
+            return null;
+        }
 
-        // The test of a row: the method in the planned class, else in a class of that name elsewhere under Tests/ (a
-        // misplaced class is a mismatch, not a missing test).
+        foreach (var key in models?.Methods.Where(key => !methods.Any(method => method.Name == key)) ?? [])
+        {
+            problems.Add($"{Short(type.FullName ?? type.Name)}: {models!.Source}: {key} is not a public [Test] method of the class.");
+        }
+
+        return models;
+    }
+
+    // A test of Tests/: a [Test] method, or one variant of a method with JSON models.
+    private sealed record FoundTest(Type Type, MethodInfo Method, ScenarioVariant? Variant);
+
+    private sealed record Loaded(
+        string? SkipReason,
+        string? Root,
+        Catalogue Catalogue,
+        CoverageModel? Model,
+        IReadOnlyList<CoversUsage> Usages,
+        IReadOnlyList<FoundTest> Tests,
+        IReadOnlyList<string> ModelProblems,
+        IReadOnlySet<Type> BrokenModels,
+        IFileSystem FileSystem)
+    {
+        public static Loaded Skipped(string reason) => new(reason, null, Catalogue.Parse(string.Empty), null, [], [], [], new HashSet<Type>(), new FileSystem());
+
+        // The test of a row: the method (and the row's variant of it) in the planned class, else in a class of that name
+        // elsewhere under Tests/ (a misplaced class is a mismatch, not a missing test).
         public FoundTest? Find(CatalogueCase row)
         {
-            return Tests.FirstOrDefault(test => test.Type.FullName == row.ClassFullName && test.Method.Name == row.Method)
-                ?? Tests.FirstOrDefault(test => test.Type.Name == row.ClassName && test.Method.Name == row.Method);
+            return Tests.FirstOrDefault(test => test.Type.FullName == row.ClassFullName && Matches(test, row))
+                ?? Tests.FirstOrDefault(test => test.Type.Name == row.ClassName && Matches(test, row));
+        }
+
+        private static bool Matches(FoundTest test, CatalogueCase row)
+        {
+            return test.Method.Name == row.Method && string.Equals(test.Variant?.Name, row.Variant, StringComparison.Ordinal);
         }
     }
 }

@@ -58,6 +58,9 @@
     <!-- What CommandCoverageTests reads besides the [Covers] of the tests: the options with a fixed set of values, and the
          items only feature-gated tests cover (docs/Platform/Cli.AutomationTests/automation-tests.md#command-coverage). -->
     <None Update="coverage-values.json;coverage-exceptions.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The JSON models of the tests (<Class>.json next to <Class>.cs, read by JsonModels and the catalogue check), embedded
+         without DependentUpon, so that a resource's name is the class's full name plus .json. -->
+    <EmbeddedResource Include="Tests\**\*.json" />
   </ItemGroup>
 
   <!-- The path of the built sform, recorded by MSBuild instead of guessed from bin/<Configuration>: the referenced project's

@@ -1,8 +1,14 @@
 # Test Cases of the CLI
 
-The functional test cases of the `sform` CLI in Testiny project `2SC` (id 2), and the automated test of each in `src/Platform/Cli.AutomationTests/src/Tests/`. Every case has type Functional, status Ready for Test and automation Automated. Each Testiny folder is a folder of `Tests/`, and each sub-folder is a test class. The plan is [2026-11-08 CLI Automation Testing Project](specs/2026-11-08%20CLI%20Automation%20Testing%20Project.md) (Linear [424-215](https://linear.app/424fun/issue/424-215/create-cli-automation-testing-project-sform-against-a-real-backend)).
+The functional test cases of the `sform` CLI in Testiny project `2SC` (id 2), and the automated test of each in `src/Platform/Cli.AutomationTests/src/Tests/`. Every case has type Functional, status Ready for Test and automation Automated. Each Testiny folder is a folder of `Tests/`, and each sub-folder is a test class. The exception is a method whose variants are cases of several sub-folders: each variant's row stays in its sub-folder and names the method's class (the restore cases of [Schemas](#schemas), `SchemaRestoreTests`). The plan is [2026-11-08 CLI Automation Testing Project](specs/2026-11-08%20CLI%20Automation%20Testing%20Project.md) (Linear [424-215](https://linear.app/424fun/issue/424-215/create-cli-automation-testing-project-sform-against-a-real-backend)).
 
-The catalogue (phase 4) is aligned with the CLI of phase 1 ([review](../Cli/specs/reviews/2026-11-08%20Phase%201%20of%20CLI%20Automation%20Testing%20Project.md)): the messages and exit codes are those the code prints, after the fixes of the defects the catalogue found (see the rules). Every case exists in Testiny project `2SC`, and the **Testiny** column holds its id. The **Test** column holds the planned method names until the tests exist.
+The catalogue (phase 4) is aligned with the CLI of phase 1 ([review](../Cli/specs/reviews/2026-11-08%20Phase%201%20of%20CLI%20Automation%20Testing%20Project.md)): the messages and exit codes are those the code prints, after the fixes of the defects the catalogue found (see the rules). Every case exists in Testiny project `2SC`, and the **Testiny** column holds its id. The **Test** column names the case's test, in one of three forms:
+
+- `<Method>`: a method of the class of the sub-folder heading, linked to the case by `[TestCase(<id>)]`;
+- `<Method>(<variant>)`: a variant of a method of that class;
+- `<Class>.<Method>(<variant>)`: a variant of a method of another class in the section's folder (`SchemaRestoreTests.Schema_Restore(type)`).
+
+A variant is a `$name` of the class's JSON models, `<Class>.json` next to `<Class>.cs`, and its `$case` is the row's Testiny id; the method has no `[TestCase]` ([A test with variants](automation-tests.md#a-test-with-variants)).
 
 - **Reference**: `<section>-<sub-folder>-<n>`. It starts the Testiny precondition and the comment above the test.
 - **Priority**: Elementary (in the PR-gate set, `[Elementary]`), High, Medium or Low.
@@ -608,7 +614,7 @@ The settings of a project that every member sees ([Project Settings on the Serve
 | SCH-TYP-03 | 265 | `get --version`, `versions` and `diff` with `--format json` and `unified` | Medium | Owner | P | `--version`, `versions`, `arg0`, `diff`, `arg0`, `arg1`, `arg2`, `--format`, `--format=json`, `--format=unified` | `SchemaType_History` |
 | SCH-TYP-04 | 266 | `schema type edit -y` stores the editor's change; `-f` for a breaking change | Medium | Owner | E, P | `edit`, `arg0`, `-f`, `--force`, `-y`, `--yes` | `SchemaType_Edit` |
 | SCH-TYP-05 | 267 | `schema type delete` (and `remove`) deletes it | Medium | Owner | P | `delete`, `remove`, `arg0` | `SchemaType_Delete` |
-| SCH-TYP-06 | 491 | `schema type restore --version` stores an earlier version; configurations that break it need `-f` | Medium | Owner | P | `restore`, `arg0`, `--version`, `-f`, `--force` | `SchemaType_Restore` |
+| SCH-TYP-06 | 491 | `schema type restore --version` stores an earlier version; configurations that break it need `-f` | Medium | Owner | P | `restore`, `arg0`, `--version`, `-f`, `--force` | `SchemaRestoreTests.Schema_Restore(type)` |
 
 - `SCH-TYP-01`: *Steps:* `story schema type set unt -i s.json`; `--import s2.json`; `schema type get unt`. *Expect:* the stored schema equals s2.json.
 - `SCH-TYP-02`: *Pre:* a `unt` configuration without `req`. *Steps:* `schema type create unt -i requires-req.json`; then `-f`; then `schema type create unt -i requires-req2.json --force`, another schema the configuration breaks (the same file again stores no new version: the API returns the stored one). *Expect:* refused with exit 2 and the non-complying keys; then stored with a warning, a new version each.
@@ -626,7 +632,7 @@ The settings of a project that every member sees ([Project Settings on the Serve
 | SCH-ANN-03 | 282 | `get --version`, `versions` and `diff` with both formats | Medium | Owner | P | `--version`, `versions`, `arg0`, `diff`, `arg0`, `arg1`, `arg2`, `--format`, `--format=json`, `--format=unified` | `SchemaAnnotation_History` |
 | SCH-ANN-04 | 285 | `edit -y` with the fake editor, `-f` for a breaking change | Medium | Owner | E, P | `edit`, `arg0`, `-f`, `--force`, `-y`, `--yes` | `SchemaAnnotation_Edit` |
 | SCH-ANN-05 | 288 | `delete` and `remove` | Low | Owner | P | `delete`, `remove`, `arg0` | `SchemaAnnotation_Delete` |
-| SCH-ANN-06 | 489 | `schema annotation restore --version` stores an earlier version; a configuration that breaks it needs `-f` | Medium | Owner | P | `restore`, `arg0`, `--version`, `-f`, `--force` | `SchemaAnnotation_Restore` |
+| SCH-ANN-06 | 489 | `schema annotation restore --version` stores an earlier version; a configuration that breaks it needs `-f` | Medium | Owner | P | `restore`, `arg0`, `--version`, `-f`, `--force` | `SchemaRestoreTests.Schema_Restore(annotation)` |
 
 - `SCH-ANN-01`: *Steps:* `schema annotation set <rst> -i s.json`; `schema annotation set <rst> --import s2.json`; `schema annotation get <rst>`. *Expect:* the stored schema equals s2.json. The schema applies to `<rst>` only: a configuration of another responsibility that breaks it still saves.
 - `SCH-ANN-02`: *Pre:* a configuration of `<rst>` without `req`. *Steps:* `schema annotation create <rst> -i requires-req.json`; then `-f`; then `schema annotation create <rst> -i requires-req2.json --force`, another schema the configuration breaks (the same file again stores no new version: the API returns the stored one). *Expect:* refused with exit 2 and the non-complying key; then stored with a warning, a new version each.
@@ -644,7 +650,7 @@ The settings of a project that every member sees ([Project Settings on the Serve
 | SCH-DSC-03 | 301 | `create` alias, `-f`, `get --version`, `versions` and `diff` with both formats | Medium | Owner | P | `create`, `-f`, `--force`, `--version`, `versions`, `arg0`, `arg1`, `diff`, `arg0`, `arg1`, `arg2`, `arg3`, `--format`, `--format=json`, `--format=unified` | `SchemaDescendant_History` |
 | SCH-DSC-04 | 302 | `edit -y` with the fake editor, `-f` for a breaking change | Medium | Owner | E, P | `edit`, `arg0`, `arg1`, `-f`, `--force`, `-y`, `--yes` | `SchemaDescendant_Edit` |
 | SCH-DSC-05 | 303 | `delete` and `remove` | Low | Owner | P | `delete`, `remove`, `arg0`, `arg1` | `SchemaDescendant_Delete` |
-| SCH-DSC-06 | 490 | `schema descendant restore --version` stores an earlier version; a configuration that breaks it needs `-f` | Medium | Owner | P | `restore`, `arg0`, `arg1`, `--version`, `-f`, `--force` | `SchemaDescendant_Restore` |
+| SCH-DSC-06 | 490 | `schema descendant restore --version` stores an earlier version; a configuration that breaks it needs `-f` | Medium | Owner | P | `restore`, `arg0`, `arg1`, `--version`, `-f`, `--force` | `SchemaRestoreTests.Schema_Restore(descendant)` |
 
 - `SCH-DSC-01`: *Steps:* `schema descendant set <rst> unt -i s.json`; `--import`; `schema descendant get <rst> unt`. *Expect:* the schema applies to the units below `<rst>` only.
 - `SCH-DSC-02`: *Steps:* `schema descendant set <rst> sbt -i s.json`. *Expect:* a non-zero exit with InvalidKey.

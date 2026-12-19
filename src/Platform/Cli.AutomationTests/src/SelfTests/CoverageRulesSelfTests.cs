@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Text;
 using _42.Platform.Cli.AutomationTests.Coverage;
+using _42.Platform.Cli.AutomationTests.Tests.Schemas;
+using _42.Testing.UI.Automation.Runtime.Scenarios;
 
 namespace _42.Platform.Cli.AutomationTests.SelfTests;
 
@@ -8,7 +10,9 @@ namespace _42.Platform.Cli.AutomationTests.SelfTests;
 // catalogue): what a [Covers] path covers (aliases in the middle or at the end, help-only groups, the implicit -p of a
 // context command), values in any form and case, the problems of a [Covers], the checks of coverage-exceptions.json and
 // coverage-values.json, the strict loading of both files, and CatalogueCovers on rows like the catalogue's (a context case
-// that lists a token once for many commands, a token listed twice for two commands).
+// that lists a token once for many commands, a token listed twice for two commands); and the variants of JSON models in
+// the catalogue: the forms and problems of the Test cell, a variant's case, its labels and its model (CatalogueVariants),
+// the Covers of a method's variant rows as one row, and the gating of a method whose variants are all skipped.
 [Category(CliCategories.SelfTest)]
 public sealed class CoverageRulesSelfTests
 {
@@ -16,6 +20,13 @@ public sealed class CoverageRulesSelfTests
     private const string Mode = "Selftest.Mode";
 
     private static readonly MethodInfo AnyTest = typeof(CoverageRulesSelfTests).GetMethod(nameof(Resolve_AliasInThePath_CoversTheAliasAndTheLeaf))!;
+
+    // The model of the sample variants (SampleModel), an enum like the pilot's SchemaKind.
+    private enum SampleKind
+    {
+        One,
+        Two,
+    }
 
     [Test]
     public async Task Resolve_AliasInThePath_CoversTheAliasAndTheLeaf()
@@ -323,6 +334,184 @@ public sealed class CoverageRulesSelfTests
         await Assert.That(CatalogueCovers.Compare(Row("set"), []).Single()).Contains("[Covers] is missing");
     }
 
+    // The Test cell: "<Method>" and "<Method>(<variant>)" of the heading's class, "<Class>.<Method>(<variant>)" of another
+    // class; a named class without a variant, another form and a variant that is no $name are problems of the catalogue.
+    [Test]
+    public async Task Catalogue_TestCell_FormsAndProblems()
+    {
+        var catalogue = Catalogue.Parse(string.Join('\n', new[]
+        {
+            "| [Self](#self) | `Tests/Self` | 3 |",
+            "## Self",
+            "### Plain (`SelfTests`)",
+            "| SLF-TST-01 | 1 | plain | Medium | Any | | `set` | `Plain_Test` |",
+            "| SLF-TST-02 | 2 | a variant | Medium | Any | | `set` | `Plain_Test(one)` |",
+            "| SLF-TST-03 | 3 | a variant of another class | Medium | Owner | P | `get` | `OtherTests.Shared_Test(two-words)` |",
+            "| SLF-TST-04 | 4 | a class without a variant | Medium | Any | | `set` | `OtherTests.Shared_Test` |",
+            "| SLF-TST-05 | 5 | another form | Medium | Any | | `set` | `Plain Test` |",
+            "| SLF-TST-06 | 6 | no $name | Medium | Any | | `set` | `Plain_Test(Bad_Name)` |",
+            $"| SLF-TST-07 | 7 | a long $name | Medium | Any | | `set` | `Plain_Test({new string('a', 41)})` |",
+        }));
+
+        await Assert.That(catalogue.Cases.Select(row => $"{row.Reference} {row.ClassName}.{row.Method} {row.Variant ?? "-"} {row.Test}")).IsEquivalentTo(new[]
+        {
+            "SLF-TST-01 SelfTests.Plain_Test - Tests/Self/SelfTests.Plain_Test",
+            "SLF-TST-02 SelfTests.Plain_Test one Tests/Self/SelfTests.Plain_Test(one)",
+            "SLF-TST-03 OtherTests.Shared_Test two-words Tests/Self/OtherTests.Shared_Test(two-words)",
+        });
+        var other = catalogue.Cases[2];
+        await Assert.That(other.ClassFullName).IsEqualTo($"{CatalogueTests.TestsNamespace}.Self.OtherTests");
+        await Assert.That(other.SubFolder).IsEqualTo("Plain");
+        await Assert.That(other.Name).IsEqualTo("Shared_Test(two-words)");
+
+        var problems = string.Join('\n', catalogue.Problems);
+        await Assert.That(catalogue.Problems.Count).IsEqualTo(4);
+        await Assert.That(problems).Contains("SLF-TST-04: the Test cell `OtherTests.Shared_Test` names the class OtherTests without a variant");
+        await Assert.That(problems).Contains("SLF-TST-05: the Test cell `Plain Test` is none of `<Method>`, `<Method>(<variant>)` and `<Class>.<Method>(<variant>)`.");
+        await Assert.That(problems).Contains("SLF-TST-06: the variant `Bad_Name` of the Test cell `Plain_Test(Bad_Name)` is no $name");
+        await Assert.That(problems).Contains("SLF-TST-07: the variant `aaaa");
+
+        // A variant row asks for [MethodDataSource] and no [TestCase]: its variant links the case with $case.
+        await Assert.That(string.Join(' ', CatalogueTests.ExpectedAttributes(other))).IsEqualTo("[Test] [MethodDataSource(…)] [UserRole(Role.Owner)] [DisposableProject]");
+        await Assert.That(string.Join(' ', CatalogueTests.ExpectedAttributes(catalogue.Cases[0]))).IsEqualTo("[Test] [TestCase(1)] [UserRole(Role.Any)]");
+    }
+
+    // A variant row: its $case is the row's Testiny id and the method has no [TestCase], the method takes its variants
+    // through [MethodDataSource] and its model as its only parameter, and the variant binds to that parameter's type.
+    [Test]
+    public async Task CatalogueVariants_CaseAndModel()
+    {
+        var variants = Variants("""
+            {
+              "WithModel": [
+                { "$name": "good", "$case": 7, "kind": "one" },
+                { "$name": "wrong-case", "$case": 8, "kind": "two" },
+                { "$name": "no-case", "kind": "one" },
+                { "$name": "misspelled", "$case": 7, "kind": "tow" },
+                { "$name": "unknown", "$case": 7, "kind": "one", "count": 1 },
+              ],
+            }
+            """);
+        var row = VariantRow("7", "good");
+        var withModel = Sample(nameof(WithModel));
+
+        await Assert.That(CatalogueVariants.Compare(row, variants["good"], withModel, [])).IsEmpty();
+        await Assert.That(CatalogueVariants.Compare(row, variants["good"], withModel, ["7"]).Single()).IsEqualTo("[TestCase] links 7; a method with variants has no [TestCase], each variant links its own case with \"$case\".");
+        await Assert.That(CatalogueVariants.Compare(row, variants["wrong-case"], withModel, []).Single()).IsEqualTo("$case is 8, the row's Testiny id is 7.");
+        await Assert.That(CatalogueVariants.Compare(row, variants["no-case"], withModel, []).Single()).IsEqualTo("$case is missing; the variant \"no-case\" of WithModel in Sample.json needs \"$case\": 7.");
+
+        var misspelled = CatalogueVariants.Compare(row, variants["misspelled"], withModel, []).Single();
+        await Assert.That(misspelled).StartsWith("model: Sample.json: WithModel[3] (misspelled): $.kind: The JSON value could not be converted to ");
+        await Assert.That(misspelled).DoesNotContain("LineNumber");
+        await Assert.That(CatalogueVariants.Compare(row, variants["unknown"], withModel, []).Single()).StartsWith("model: Sample.json: WithModel[4] (unknown): $.count: ");
+
+        await Assert.That(CatalogueVariants.Compare(row, variants["good"], Sample(nameof(WithoutSource)), []).Single()).IsEqualTo("[MethodDataSource] is missing; a method with variants takes them from JsonModels.Read.");
+        await Assert.That(CatalogueVariants.Compare(row, variants["good"], Sample(nameof(WithoutModel)), [])).IsEquivalentTo(new[]
+        {
+            "[MethodDataSource] is missing; a method with variants takes them from JsonModels.Read.",
+            "model: WithoutModel takes 0 parameters; a method with variants takes its model as its only parameter.",
+        });
+    }
+
+    // No label of a variant is a category the CLI suite acts on (CliCategories, Requires-<feature>, Machine-<name>), in
+    // any case; other labels are fine.
+    [Test]
+    public async Task CatalogueVariants_Labels_NoCategoryOfTheSuite()
+    {
+        var variants = Variants("""
+            { "WithModel": [ { "$name": "labelled", "$case": 7, "$labels": [ "smoke", "terminal", "Requires-Byok", "machine-apikey", "DisposableProject", "Machines" ], "kind": "one" } ] }
+            """);
+
+        var differences = CatalogueVariants.Compare(VariantRow("7", "labelled"), variants["labelled"], Sample(nameof(WithModel)), []);
+
+        await Assert.That(differences.Select(difference => difference[..difference.IndexOf(" is a category", StringComparison.Ordinal)])).IsEquivalentTo(new[]
+        {
+            "$labels: \"terminal\"",
+            "$labels: \"Requires-Byok\"",
+            "$labels: \"machine-apikey\"",
+            "$labels: \"DisposableProject\"",
+        });
+        await Assert.That(differences[0]).Contains("Requires-…").And.Contains("Machine-…").And.Contains("which CliTest acts on; the method's attributes give it to all its variants.");
+        await Assert.That(CatalogueVariants.IsSuiteCategory(CliCategories.MachineOnly)).IsTrue();
+        await Assert.That(CatalogueVariants.IsSuiteCategory("certificatekinds")).IsTrue();
+        await Assert.That(CatalogueVariants.IsSuiteCategory("smoke")).IsFalse();
+        await Assert.That(CatalogueVariants.IsSuiteCategory("Machines")).IsFalse();
+    }
+
+    // The method's [Covers] cover its variants together, so they are compared with the Covers of all its variant rows as
+    // one row: each row alone differs, the three as one do not, and a token no [Covers] lists still shows.
+    [Test]
+    public async Task CatalogueVariants_OneRow_TheCoversOfAMethodsRows()
+    {
+        var model = Model();
+        var resolved = Resolve(model, Usage("story kv set", "arg0", "-s"), Usage("story kv get", "arg0"), Usage("story kv protect", "arg0", "--protection"));
+        var set = VariantRow("1", "set", 30, "set", "arg0", "-s");
+        var get = VariantRow("2", "get", 10, "get", "arg0");
+        var protect = VariantRow("3", "protect", 20, "protect", "arg0", "--protection");
+
+        await Assert.That(CatalogueCovers.Compare(set, resolved)).IsNotEmpty();
+        var one = CatalogueVariants.OneRow([set, get, protect]);
+        await Assert.That(one.Reference).IsEqualTo(get.Reference);
+        await Assert.That(string.Join(", ", one.Covers)).IsEqualTo("get, arg0, protect, arg0, --protection, set, arg0, -s");
+        await Assert.That(CatalogueCovers.Compare(one, resolved)).IsEmpty();
+
+        var more = CatalogueVariants.OneRow([set, get with { Covers = ["get", "arg0", "arg0"] }, protect]);
+        await Assert.That(CatalogueCovers.Compare(more, resolved).Single()).Contains("the row lists `arg0` 4 times (once per command that uses it), the [Covers] of 3 command(s) list it.");
+    }
+
+    // A method whose every variant has $skip is gated like a [Skip] method; one variant that runs, or no variants, is not.
+    [Test]
+    public async Task CatalogueVariants_EveryVariantSkipped_IsGated()
+    {
+        const string json = """
+            {
+              "All": [ { "$name": "a", "$skip": "not yet" }, { "$name": "b", "$skip": "not yet" } ],
+              "Some": [ { "$name": "a", "$skip": "not yet" }, { "$name": "b" } ],
+            }
+            """;
+        var file = ScenarioModels.Parse(json, "Sample.json");
+
+        await Assert.That(CatalogueVariants.AreAllSkipped(file, "All")).IsTrue();
+        await Assert.That(CatalogueVariants.AreAllSkipped(file, "Some")).IsFalse();
+        await Assert.That(CatalogueVariants.AreAllSkipped(file, "None")).IsFalse();
+        await Assert.That(CatalogueVariants.AreAllSkipped(null, "All")).IsFalse();
+
+        var usage = new CoversUsage(typeof(CoverageRulesSelfTests), AnyTest, new CoversAttribute("story kv set", "--secret"), IsTest: true, [], CatalogueVariants.AreAllSkipped(file, "All"));
+        var report = Model().Evaluate([Usage("story kv set"), usage], new CoverageExceptions { Exceptions = [] });
+        await Assert.That(report.UnlistedExceptions.Select(item => item.Key)).Contains("storyteller kv set|Option|--secret");
+    }
+
+    // CoversUsage.Read reads the models of each class: the pilot's Schema_Restore with its embedded models runs, so its
+    // three [Covers] are not gated; given models of the same class whose variants all have $skip, the three are gated, and
+    // with one variant that runs they are not.
+    [Test]
+    public async Task CoversUsage_Read_GatesAMethodWhoseVariantsAreAllSkipped()
+    {
+        const string allSkippedJson = """
+            { "Schema_Restore": [ { "$name": "type", "$skip": "not yet", "kind": "type" }, { "$name": "annotation", "$skip": "not yet", "kind": "annotation" } ] }
+            """;
+        const string oneRunsJson = """
+            { "Schema_Restore": [ { "$name": "type", "$skip": "not yet", "kind": "type" }, { "$name": "annotation", "kind": "annotation" } ] }
+            """;
+        var assembly = typeof(CoverageRulesSelfTests).Assembly;
+        var restore = typeof(SchemaRestoreTests).GetMethod(nameof(SchemaRestoreTests.Schema_Restore))!;
+        var allSkipped = ScenarioModels.Parse(allSkippedJson, "SchemaRestoreTests.json");
+        var oneRuns = ScenarioModels.Parse(oneRunsJson, "SchemaRestoreTests.json");
+
+        var embedded = CoversUsage.ModelsOf(typeof(SchemaRestoreTests));
+        await Assert.That(embedded?.Source).IsEqualTo("SchemaRestoreTests.json");
+        await Assert.That(embedded!.VariantsOf(restore.Name).Count).IsEqualTo(3);
+
+        await Assert.That(Gating(CoversUsage.Read(assembly))).IsEquivalentTo(new[] { false, false, false });
+        await Assert.That(Gating(CoversUsage.Read(assembly, type => type == typeof(SchemaRestoreTests) ? allSkipped : CoversUsage.ModelsOf(type)))).IsEquivalentTo(new[] { true, true, true });
+        await Assert.That(Gating(CoversUsage.Read(assembly, type => type == typeof(SchemaRestoreTests) ? oneRuns : CoversUsage.ModelsOf(type)))).IsEquivalentTo(new[] { false, false, false });
+
+        bool[] Gating(IReadOnlyList<CoversUsage> usages)
+        {
+            return [.. usages.Where(usage => usage.Method == restore).Select(usage => usage.IsSkipped && usage.IsGated)];
+        }
+    }
+
     // sform
     //   storyteller (story)             context, arg0
     //     config (configuration)        context, -f|--format, arg0
@@ -441,4 +630,43 @@ public sealed class CoverageRulesSelfTests
             Line = 1,
         };
     }
+
+    private static CatalogueCase VariantRow(string testiny, string variant, int line = 1, params string[] covers)
+    {
+        return Row(covers) with { Reference = $"SLF-TST-{testiny}", Testiny = testiny, Method = nameof(WithModel), Variant = variant, Line = line };
+    }
+
+    private static Dictionary<string, ScenarioVariant> Variants(string json)
+    {
+        return ScenarioModels.Parse(json, "Sample.json").VariantsOf(nameof(WithModel)).ToDictionary(variant => variant.Name, StringComparer.Ordinal);
+    }
+
+    private static MethodInfo Sample(string name)
+    {
+        return typeof(CoverageRulesSelfTests).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!;
+    }
+
+    // The shapes of a method with variants for CatalogueVariants.Compare; never run (no [Test]).
+    [MethodDataSource(nameof(NoModels))]
+    private static void WithModel(SampleModel model)
+    {
+        _ = model;
+    }
+
+    private static void WithoutSource(SampleModel model)
+    {
+        _ = model;
+    }
+
+    private static void WithoutModel()
+    {
+    }
+
+    private static IEnumerable<SampleModel> NoModels()
+    {
+        return [];
+    }
+
+    // The model of the sample variants: "kind" only.
+    private sealed record SampleModel(SampleKind Kind);
 }
