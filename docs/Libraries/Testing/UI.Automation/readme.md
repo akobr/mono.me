@@ -13,8 +13,8 @@ Spec and reviews: [2026-10-31 UI Automation Testing Project](../../../Platform/U
 | Package | Namespace | Depends on | Contains |
 |---|---|---|---|
 | `42.Testing.UI.Automation.Abstractions` | `_42.Testing.UI.Automation` | `Microsoft.Extensions.Configuration.Abstractions` | `[TestCase]`, the category names, the run, test, result and artifact records, the reporter contract (`ITestRunReporter`, `ITestRunReporterProvider`, `TransientReporterException`), the recording contracts (`ITestCaseStepSource`, `ITestRecordingPublisher`, `IRecordingReviewer` and their providers) |
-| `42.Testing.UI.Automation.Runtime` | `_42.Testing.UI.Automation.Runtime` | Abstractions, `Microsoft.Playwright` 1.63.0, `Microsoft.Extensions.Configuration` (Json, Binder, UserSecrets), `Microsoft.Extensions.Logging.Abstractions`, `Bogus`, `TestableIO.System.IO.Abstractions` | engine-neutral: settings loader and validation, `IUiAutomationSetup`, `AutomationSession`, `TestScope`, the target check, browser providers (Local, BrowserStack), user pool, `ISignInFlow` and the storage-state cache, `SeededData`, artifacts, the reporting dispatcher and `results.jsonl` |
-| `42.Testing.UI.Automation.Runtime.TUnit` | `_42.Testing.UI.Automation.Runtime.TUnit` | Runtime, `TUnit.Core` 1.78.0 | the TUnit adapter: `AutomationTest` and `UiTest`, the session hooks (`UiAutomationSession`), `[UiAutomationSetup<T>]`, `[Elementary]`, `[Area]`, `[Serial]`, `[RequiresProvider]`, `[RequiresEngine]`, `[ConfiguredRetry]`, `[ReportResults]`, `[Unreported]`, `[BrowserStackSessionLimit]` |
+| `42.Testing.UI.Automation.Runtime` | `_42.Testing.UI.Automation.Runtime` | Abstractions, `Microsoft.Playwright` 1.63.0, `Microsoft.Extensions.Configuration` (Json, Binder, UserSecrets), `Microsoft.Extensions.Logging.Abstractions`, `Bogus`, `TestableIO.System.IO.Abstractions` | engine-neutral: settings loader and validation, `IUiAutomationSetup`, `AutomationSession`, `TestScope`, the target check, browser providers (Local, BrowserStack), user pool, `ISignInFlow` and the storage-state cache, `SeededData`, artifacts, the reporting dispatcher and `results.jsonl`, the reader of the tests' JSON models (`ScenarioModels`, namespace `…Runtime.Scenarios`) |
+| `42.Testing.UI.Automation.Runtime.TUnit` | `_42.Testing.UI.Automation.Runtime.TUnit` | Runtime, `TUnit.Core` 1.78.0 | the TUnit adapter: `AutomationTest` and `UiTest`, the session hooks (`UiAutomationSession`), `JsonModels` and the identity of a test (`TestIdentityFactory`), `[UiAutomationSetup<T>]`, `[Elementary]`, `[Area]`, `[Serial]`, `[RequiresProvider]`, `[RequiresEngine]`, `[ConfiguredRetry]`, `[ReportResults]`, `[Unreported]`, `[BrowserStackSessionLimit]` |
 | `42.Testing.UI.Automation.Reporting.Testiny` | `_42.Testing.UI.Automation.Reporting.Testiny` | Abstractions, `Microsoft.Extensions.Configuration.Binder`, `Microsoft.Extensions.Http`, `Microsoft.Extensions.Logging.Abstractions`, `TestableIO.System.IO.Abstractions` | `TestinyReporterProvider`, `TestinyTestRunReporter`, `TestinyOptions`, `TestinyClient` (API v1) |
 | `42.Testing.UI.Automation.Review.Anthropic` | `_42.Testing.UI.Automation.Review.Anthropic` | Abstractions, `Anthropic` (the official Claude SDK), `Microsoft.Extensions.Configuration.Binder` | `AnthropicRecordingReviewerProvider`, `AnthropicRecordingReviewer`, `AnthropicReviewOptions`: the QA review of recordings with Claude (see "QA review") |
 
@@ -273,7 +273,7 @@ protected override string? GetSkipReason(TestContext context, AutomationSession 
 }
 ```
 
-A lease that times out and a browser that is not available make the test **Blocked**, not Failed. The start of a test (the lease, the browser, the user's first sign-in) runs in the `Before(Test)` hook, and the session's start (the target check) in `Before(TestSession)`; TUnit ends a hook after its hook timeout (5 minutes), so the adapter raises that timeout to the settings' `StartBudget` when it is longer: `Users:LeaseTimeoutSeconds`, plus `BrowserStack:ConnectTimeoutSeconds` with BrowserStack, plus 5 × `Execution:NavigationTimeoutMs`, plus a minute (10.5 minutes with the defaults and BrowserStack). A start that a hook timeout still ends (`TestScopeOptions.TestCancellation` tells it from a stopped run) is Blocked by the step that did not finish, not cancelled: `UserLeaseException` or `BrowserUnavailableException` with `… before the engine's time for the start of the test ran out`. TUnit creates an instance per attempt, so everything on the instance belongs to one attempt. Test ids are `<Assembly>/<Class>/<Method>`, plus the display name for a data-driven case and `#<hash>` for a test that runs as several instances (class or method arguments, `[Repeat]`); they key the report claims, the data seeds and the artifact folders.
+A lease that times out and a browser that is not available make the test **Blocked**, not Failed. The start of a test (the lease, the browser, the user's first sign-in) runs in the `Before(Test)` hook, and the session's start (the target check) in `Before(TestSession)`; TUnit ends a hook after its hook timeout (5 minutes), so the adapter raises that timeout to the settings' `StartBudget` when it is longer: `Users:LeaseTimeoutSeconds`, plus `BrowserStack:ConnectTimeoutSeconds` with BrowserStack, plus 5 × `Execution:NavigationTimeoutMs`, plus a minute (10.5 minutes with the defaults and BrowserStack). A start that a hook timeout still ends (`TestScopeOptions.TestCancellation` tells it from a stopped run) is Blocked by the step that did not finish, not cancelled: `UserLeaseException` or `BrowserUnavailableException` with `… before the engine's time for the start of the test ran out`. TUnit creates an instance per attempt, so everything on the instance belongs to one attempt. Test ids are `<Assembly>/<Class>/<Method>`, plus the display name for a data-driven case and `#<hash>` for a test that runs as several instances (class or method arguments, `[Repeat]`; a variant of [JSON models](#variants-from-json-models) gets no hash for the method's rows); they key the report claims, the data seeds and the artifact folders.
 
 ### Sign-in
 
@@ -281,7 +281,7 @@ A lease that times out and a browser that is not available make the test **Block
 
 ### Steps
 
-`Step(n, "title")` (`TestScope.StepAsync`) starts step `n` of the case the test links (`[TestCase]`) and ends the step before; `Step("title")` starts a step that is not one of the case's, numbered by its position. Steps are flat: one call at the start of each step, in the case's order, with the step's action as the title. Each is a tracing group named `Step <n> · <title>`, so the trace viewer shows the steps, and the step that was running names a failure in the report (`Step 4 · Click "Create": <message>`, also in the Testiny comment). In recording mode it is also a chapter of the video. `Because("<sentence>")` gives the next verification the sentence a recording shows instead of the generated one (a tracing group `Because: …`; nothing without a trace). `HideActionsAsync()` hides a recording's action labels until its handle is disposed, around an action that types a secret: a label shows what a fill typed.
+`Step(n, "title")` (`TestScope.StepAsync`) starts step `n` of the case the test links (`[TestCase]`, or a variant's `$case`) and ends the step before; `Step("title")` starts a step that is not one of the case's, numbered by its position. Steps are flat: one call at the start of each step, in the case's order, with the step's action as the title. Each is a tracing group named `Step <n> · <title>`, so the trace viewer shows the steps, and the step that was running names a failure in the report (`Step 4 · Click "Create": <message>`, also in the Testiny comment). In recording mode it is also a chapter of the video. `Because("<sentence>")` gives the next verification the sentence a recording shows instead of the generated one (a tracing group `Because: …`; nothing without a trace). `HideActionsAsync()` hides a recording's action labels until its handle is disposed, around an action that types a secret: a label shows what a fill typed.
 
 ```csharp
 await Step(4, "Click \"Create 1 annotation\"");
@@ -293,7 +293,7 @@ await Expect(App.Notifications.Locator("li")).ToHaveCountAsync(0);
 
 ### Artifacts
 
-`<ArtifactsPath>/<RunId>/<class below the assembly's namespace>/<method>[/attempt-n]/`: `failure.png` (or `final.png` with `Screenshot` `Always`), `trace.zip` (open with `playwright.ps1 show-trace`), `video.webm`, the files of a recording (`recording.webm`, `timeline.json`, `recording.vtt`, `chapters.vtt`, `recording.srt`; see "Recording mode"), `console.log` (console messages, page errors, failed requests; redacted like the reports, and every URL in it without its query and fragment, which may carry a sign-in's code, state or tokens); `sign-in-failure.png` when a sign-in fails (its inputs masked). A data-driven case or a repetition uses its display name and a hash of its id. The run directory also holds `results.jsonl`. The files are attached to TUnit's result, so they appear in its HTML and TRX reports.
+`<ArtifactsPath>/<RunId>/<class below the assembly's namespace>/<method>[/attempt-n]/`: `failure.png` (or `final.png` with `Screenshot` `Always`), `trace.zip` (open with `playwright.ps1 show-trace`), `video.webm`, the files of a recording (`recording.webm`, `timeline.json`, `recording.vtt`, `chapters.vtt`, `recording.srt`; see "Recording mode"), `console.log` (console messages, page errors, failed requests; redacted like the reports, and every URL in it without its query and fragment, which may carry a sign-in's code, state or tokens); `sign-in-failure.png` when a sign-in fails (its inputs masked). A data-driven case or a repetition uses its display name and a hash of its id (a variant of JSON models: `Schema_Restore_type-<hash>`, the same while its `$name` stays). The run directory also holds `results.jsonl`. The files are attached to TUnit's result, so they appear in its HTML and TRX reports.
 
 ## Recording mode
 
@@ -444,6 +444,129 @@ public abstract class CommandTest : AutomationTest
 
 In this repository the Platform's suites share `42.Platform.Automation.Shared` (`src/Platform/Automation.Shared/src`, not packable): `AuthKitHostedPage` (the steps on WorkOS' AuthKit hosted page: `EnterCredentialsAsync`, `ContinueButton`, `PasswordOf`, `TypeAsync`, `IsOnHost`), `AuthKitSignInFlow` (the base of a Platform project's `ISignInFlow` "AuthKit": `Name`, the `workos:*` sign-in storage items), `Role`, `[UserRole]` with `UserRoleAttribute.Of(type, method)`, `PlatformRoles` (the project role names and `RequirementOf(role)`), `PlatformNames` and `PlatformTargetSettings` (the shared `Target` keys `Organization`, `Project`, `View`, `RoleProjects` with `RoleProjectOf(role)` and `Validate(errors)`; `BaseUrl` is the admin UI's URL for the admin suite and the API's base with `/api` for the CLI's).
 
+## Variants from JSON models
+
+A test method can run once per variant, with its variants kept as data in `<Class>.json` next to `<Class>.cs`. Use it for a family of cases that differ only in their data: the same steps, with another noun, address or annotation.
+
+- **`ScenarioModels`** (`Runtime`, namespace `_42.Testing.UI.Automation.Runtime.Scenarios`) reads and checks the file. It knows no engine.
+- **`JsonModels`** (`Runtime.TUnit`) turns the variants of a method into TUnit's data rows (`TestDataRow<T>`).
+- **`TestIdentityFactory`** (`Runtime.TUnit`) gives each variant its id and its case.
+
+The spec is [2026-12-19 Scenario Models as Data](specs/2026-12-19%20Scenario%20Models%20as%20Data.md). The first user is the CLI suite's `SchemaRestoreTests` (`src/Platform/Cli.AutomationTests/src/Tests/Schemas/`), the restore of the three kinds of schema.
+
+### The file
+
+- **Place and name.** `<Class>.json` lies next to `<Class>.cs` and is embedded without `DependentUpon`. MSBuild then names the resource after the project's root namespace, the folders and the file. That is the class's full name plus `.json` while the namespace mirrors the folders (`ScenarioModels.ResourceNameOf(type)`). One item embeds every model file of a project:
+
+  ```xml
+  <EmbeddedResource Include="Tests\**\*.json" />
+  ```
+
+  With `DependentUpon`, MSBuild names the resource after the first type of the `.cs` file, without `.json`, and the reader does not find it.
+- **Shape.** The root is an object keyed by the names of `[Test]` methods of the class. Each value is a non-empty array of variants, and a variant is an object. The keys of a variant that start with `$` are its descriptors; the other keys are its model.
+- **Syntax.** Comments and trailing commas are allowed. A key twice in one object is an error, at any depth.
+
+```jsonc
+{
+  // SCH-TYP-06, SCH-ANN-06 and SCH-DSC-06 of docs/Platform/Cli.AutomationTests/test-cases.md: a Testiny case each.
+  "Schema_Restore": [
+    { "$name": "type", "$case": 491, "kind": "type" },
+    { "$name": "annotation", "$case": 489, "kind": "annotation" },
+    { "$name": "descendant", "$case": 490, "kind": "descendant" }
+  ]
+}
+```
+
+| Descriptor | Required | Value | Becomes |
+|---|---|---|---|
+| `$name` | yes | Lowercase words joined by hyphens (`^[a-z0-9]+(-[a-z0-9]+)*$`), at most 40 characters, unique in the method | The display name `<Method>(<name>)`, and through it the test's id |
+| `$case` | no | A positive integer or a non-empty string | The variant's only case link, in place of the method's and the class's `[TestCase]`. It has no `System`, so it applies to every reporter. A number is written in invariant digits, as `[TestCase(491)]` writes it |
+| `$labels` | no | An array of non-empty strings, unique without case | The variant's categories |
+| `$skip` | no | A non-empty string | The skip reason: TUnit skips the variant |
+
+Any other key that starts with `$` is an error. A label cannot be a category of the framework: `Elementary`, `Serial`, `Maintenance` or `Area-…`, in any case. Their attributes do more than add a category (`[Serial]` adds a parallel constraint), and the method's attributes decide them for all its variants. A suite may refuse more labels: the CLI's catalogue check refuses its own categories.
+
+**The model** is the variant without its descriptors. It binds to the type of the test's parameter, an immutable record, through System.Text.Json with reflection (`ScenarioVariant.Bind`):
+
+- camelCase names, matched in any case; a name twice in one model (also `Kind` and `kind`) is an error;
+- no unknown property;
+- every required constructor parameter is there;
+- no `null` for a non-nullable property;
+- enum values as their camelCase names, never as numbers;
+- numbers as numbers, never as strings.
+
+### `JsonModels`
+
+A test takes its variants through `[MethodDataSource]` and a one-line static method of its class:
+
+```csharp
+[Area(Area.Schemas)]
+public sealed class SchemaRestoreTests : CliTest
+{
+    public static IEnumerable<TestDataRow<SchemaRestoreModel>> Kinds()
+        => JsonModels.Read<SchemaRestoreModel>(typeof(SchemaRestoreTests), nameof(Schema_Restore));
+
+    [Test]
+    [MethodDataSource(nameof(Kinds))]
+    public async Task Schema_Restore(SchemaRestoreModel model)
+    {
+        // The steps, on model.Kind.
+    }
+}
+
+public sealed record SchemaRestoreModel(SchemaKind Kind);
+```
+
+`JsonModels.Read<TModel>(testClass, method)` returns one `TestDataRow<TModel>` per variant, in the order of the file. A row has the bound model, the `DisplayName` `<method>(<$name>)`, the `Categories` of `$labels` and the `Skip` of `$skip`. `--list-tests` shows `Schema_Restore(type)`, `Schema_Restore(annotation)` and `Schema_Restore(descendant)`. TUnit calls the source once per process and passes the instance it yielded to the test, so a test must not change its model.
+
+`Read` checks everything before it returns:
+
+- the class's assembly has the resource;
+- the file parses (the rules above);
+- every key of the file is a public `[Test]` method of the class or of a base class, and the method has a key;
+- neither the method, nor its class, nor the assembly has TUnit's `[DisplayName]` (any `DisplayNameFormatterAttribute`), which would replace the names of the variants;
+- every variant binds to `TModel`.
+
+### A variant's identity and cases
+
+`TestIdentityFactory` finds the variant of a test by its class, its method and its display name: `ScenarioModels.Find`, then the variant whose `DisplayName` is the test's. Neither the order of the rows nor the argument instance matters.
+
+| | A test without models | A variant |
+|---|---|---|
+| Id | `<assembly>/<class>/<method>`; a data-driven case adds its display name and `#<hash>` of TUnit's positional `TestId` | `<assembly>/<class>/<method>/<method>(<name>)`, without `#<hash>`. Class rows and `[Repeat]` still add it |
+| Cases | `[TestCase]` of the method and the class | The variant's `$case` alone when it has one, else the `[TestCase]` of the method and the class |
+| Categories | TUnit's: `[Category]` and the attributes derived from it | TUnit's, `$labels` included |
+
+The same rules work without a `TestContext`: `FindVariant(classType, methodName, displayName)`, `CasesOf(classType, methodName, variant)` and `IsOneOfSeveral(details, variant)`. What follows from them:
+
+- A variant keeps its data seeds, its artifact folder and its key in `results.jsonl` when its file is reordered or gets more variants.
+- The session plans the variants with their cases from its start. A Testiny run therefore plans the case of each variant, and each variant's result goes to its own case. A case that several tests link still gets the worst of their results, so a case that a passed and a skipped variant share is SKIPPED.
+- A recording takes the steps of the variant's case and is published to that case, and its QA review compares it with that case.
+- TUnit skips a `$skip` variant before the test's hooks, as it skips a test by an attribute, so `[assembly: ReportResults]` reports it.
+
+### Errors
+
+Every problem names the file, the method, the variant (its index from 0, and its `$name` when it has one) and what is wrong:
+
+```text
+SchemaRestoreTests.json: Schema_Restore[2]: $name is missing.
+SchemaRestoreTests.json: Schema_Restore[1] (annotation): $.kind: The JSON value could not be converted to _42.Platform.Cli.AutomationTests.Tests.Schemas.SchemaRestoreModel.
+```
+
+- `ScenarioModels.Parse` checks the whole file except the models. It collects every problem, then throws one `ScenarioModelException`: `Problems` has one line per problem, and the message is the one problem, or `N problems in the JSON models:` with a line `- <problem>` each.
+- `ScenarioModels.Find` reads the resource once per class and keeps the result, an error included, so every caller gets the same exception. A class without the resource gets `null`.
+- `ScenarioVariant.Bind` gives the JSON path of the failure in the model (`$` for a missing required parameter) and the message of System.Text.Json without its line numbers, which count in the model and not in the file. The message names the type that System.Text.Json names: for a wrong enum value of a record's constructor parameter, the record and not the enum. Two more problems name the variant too, so that a reader collects them with the others. A type that System.Text.Json cannot bind gives `<Type> cannot be bound: …`, for example a constructor parameter that binds to no property, or two properties of one JSON name. An exception of the model's own code, such as a constructor that checks a value, gives `<Type> refused the model: <exception type>: …`, on one line.
+- A missing resource names the expected resource and the `EmbeddedResource` item. It also lists the resources of the assembly whose names end with `.<Class>.json`, from a folder that does not follow the namespace, or `.<Class>`, from `DependentUpon`.
+- `JsonModels.Read` throws every problem of the method at once. TUnit then reports one failed test named after the method, with all of them in its message, and no variant runs (exit code `2`).
+- `TestIdentityFactory` finds no variant in a file that does not parse; the method's failed test says why.
+
+| Type | Members |
+|---|---|
+| `ScenarioModels` | `ResourceNameOf(type)` (`<full name of the class>.json`), `Find(type)` (the class's `ScenarioModelFile`, `null` without the resource), `Parse(json, source)` (for tools and tests; `source` is the file name the problems give) |
+| `ScenarioModelFile` | `Source` (`SchemaRestoreTests.json`), `Methods` (the keys, in the order of the file), `VariantsOf(method)` (empty without the key) |
+| `ScenarioVariant` | `Source`, `Method`, `Index`, `Name`, `Case` (a `TestCaseLink` or `null`), `Labels`, `Skip`, `Model` (a `JsonElement`), `DisplayName`, `Bind(type)`, `Bind<T>()` |
+| `ScenarioModelException` | `Problems` |
+
 ## Attributes and filters
 
 | Attribute | Where | Effect |
@@ -457,7 +580,7 @@ In this repository the Platform's suites share `42.Platform.Automation.Shared` (
 | `[Serial]` (`Order = n`) | test, class | Runs alone, after every parallel test, in `Order`; adds the category `Serial` |
 | `[RequiresProvider(BrowserProviderKind.BrowserStack)]` | test, class | Skipped unless the run uses that provider |
 | `[RequiresEngine(BrowserEngine.Chromium, …)]` | test, class | Skipped unless the browsers run one of the engines |
-| `[TestCase(1234)]` (`System = "Testiny"`) | test, class | Links the test to a case of the test case management system; several per test, several tests per case |
+| `[TestCase(1234)]` (`System = "Testiny"`) | test, class | Links the test to a case of the test case management system; several per test, several tests per case. A variant's `$case` replaces them for that variant ([Variants from JSON models](#variants-from-json-models)) |
 
 Select with TUnit's `--treenode-filter` (not `--filter`), one `[...]` per path segment:
 
@@ -466,6 +589,7 @@ dotnet run --project <test project> -- --treenode-filter "/**[Category=Elementar
 dotnet run --project <test project> -- --treenode-filter "/**[Category=Area-Annotations]"
 dotnet run --project <test project> -- --treenode-filter "/**[Category!=Serial]"      # leave the serial tests out
 dotnet run --project <test project> -- --treenode-filter "/*/*/SignInTests/*"         # a class
+dotnet run --project <test project> -- --treenode-filter "/*/*/SchemaRestoreTests/Schema_Restore"   # a method, with all its variants
 ```
 
 Exit codes (Microsoft.Testing.Platform): `0` passed (also when every test was skipped), `2` a test failed, `5` an invalid command line, `8` no test matched the filter (`--ignore-exit-code 8` where that is fine).
@@ -602,4 +726,7 @@ dotnet test --project <test project> --treenode-filter "/**[Category=Elementary]
 - Whether the browser provider starts with the session is decided by the test classes (`UiTest` or not), not by an `AutomationTest` that overrides `UsesBrowser`: such a test starts the provider at its first lease.
 - The target check leases one user: a missing membership of another pool user shows in that user's tests.
 - A secret produced at run time is masked only once the test registers it (`Scope.AddSecret`), and only in what the scope writes and reports; a file the test lists with `Artifacts.Add` is kept as written, and TUnit's own TRX and HTML reports show the exception of a test body as thrown.
+- A tree node filter selects all the variants of a method: the variant's name is no segment of the path. A label of `$labels` selects some (`/**[Category=<label>]`).
+- TUnit's `[DisplayName]` does not go with JSON models: on the method, its class or the assembly, it fails the method's variants.
+- `Recording:Tests` names a test `<Class>.<Method>`, so one entry of `recording-selection.json` selects every variant of the method.
 - Testiny's automation API (`Mode` `Automation`) and real mobile devices on BrowserStack are not implemented.

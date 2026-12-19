@@ -6,6 +6,8 @@ The **TUnit** adapter of the 42 UI automation framework (Playwright, BrowserStac
 - `AutomationTest`: the base class of a test without a page (e.g. one that runs a command line), with everything of `UiTest` except `Page`, `Context` and `SignedIn`; it starts no browser, and `OpenBrowserAsync` opens a context only when the test asks for one (`UiTest` derives from it).
 - The session hooks run from the library: settings before discovery (`Execution:MaxParallelTests` goes to TUnit, and TUnit's hook timeout is raised to the settings' start budget, so a slow lease or BrowserStack connection ends Blocked with its own message), the session (and the setup's target check) before the first test, the reporters' completion after the last. The `ui-automation:` log shows the settings' secrets as `***`.
 - Attributes: `[Elementary]`, `[Area("…")]`, `[Serial]`, `[RequiresProvider]`, `[RequiresEngine]`, and for the assembly `[UiAutomationSetup<T>]`, `[ReportResults]`, `[ConfiguredRetry]` (retries per `Execution:Retries`) and `[BrowserStackSessionLimit]`.
+- `JsonModels`: the variants of a test from the JSON models of its class (`<Class>.json` next to `<Class>.cs`, embedded) as TUnit's `TestDataRow<T>`, one per variant, for `[MethodDataSource]`. A row is named `<Method>(<$name>)`, its categories are `$labels` and its skip reason `$skip`. `Read` checks the whole file and every model first, so a problem fails the method with every problem in its message.
+- A variant's identity (`TestIdentityFactory`): its id is `<assembly>/<class>/<method>/<method>(<$name>)`, without the positional hash of the method's rows, so its seeds, artifacts and reports stay when the file is reordered. Its `$case` is its only case link, in place of the method's and the class's `[TestCase]`.
 
 ```csharp
 [assembly: UiAutomationSetup<ShopAutomationSetup>]
@@ -23,7 +25,20 @@ public sealed class CheckoutTests : UiTest
         await Page.GotoAsync("cart");
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Cart" })).ToBeVisibleAsync();
     }
+
+    // The variants of Checkout_PaysWith in CheckoutTests.json: { "Checkout_PaysWith": [ { "$name": "card", "$case": 12, "method": "card" }, … ] }
+    public static IEnumerable<TestDataRow<PaymentModel>> Payments()
+        => JsonModels.Read<PaymentModel>(typeof(CheckoutTests), nameof(Checkout_PaysWith));
+
+    [Test]
+    [MethodDataSource(nameof(Payments))]
+    public async Task Checkout_PaysWith(PaymentModel model)
+    {
+        await Page.GotoAsync($"checkout?method={model.Method}");
+    }
 }
+
+public sealed record PaymentModel(string Method);
 ```
 
 ```bash
