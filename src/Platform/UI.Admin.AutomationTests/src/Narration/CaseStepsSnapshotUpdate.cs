@@ -1,14 +1,15 @@
 using System.Globalization;
 using System.IO.Abstractions;
-using _42.Testing.UI.Automation.Reporting.Testiny;
-using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.TUnit;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 
-// Reads the steps of every case the tests link from Testiny and writes case-steps.json in the repository. Explicit: it
-// runs only when a filter selects it, with Reporting:Testiny (BaseUrl, ProjectId; the recording profile has them) and
-// its API key (the user secrets):
+// Reads the steps of every case the tests link from their case system (Reporting:CaseSystem; by default the one
+// configured system that reads cases, Testiny in the recording profile) through its step source, and writes
+// case-steps.json in the repository, with the system's name; the cases by the ids of its CanonicalCaseId. A system whose
+// cases are files at hand (repository mode) has no snapshot: the narration checks read its files, and the update is
+// skipped. Explicit: it runs only when a filter selects it, with the system's settings: for Testiny, Reporting:Testiny
+// (BaseUrl, ProjectId; the recording profile has them) and its API key (the user secrets):
 // UITESTS_PROFILE=recording dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter "/*/*/CaseStepsSnapshotUpdate/*"
 [Explicit]
 [Category(PlatformCategories.Narration)]
@@ -22,18 +23,17 @@ public sealed class CaseStepsSnapshotUpdate
     {
         var fileSystem = new FileSystem();
         var repository = NarrationTests.FindRepository(fileSystem) ?? throw new InvalidOperationException("The test assembly runs outside the repository.");
-        var settings = UiAutomationSettingsLoader.Load(new UiAutomationSettingsOptions
+        var caseSystem = ToolSettings.ResolveCaseSystem(ToolSettings.Load());
+        if (caseSystem.ReadsLocalCases)
         {
-            UserSecretsAssembly = System.Reflection.Assembly.GetExecutingAssembly(),
-            Profile = Environment.GetEnvironmentVariable(UiAutomationSettingsLoader.ProfileVariable) ?? "recording",
-            Parameters = TestParameters.Read(),
-        });
+            Skip.Test($"The case system {caseSystem.System} reads its case files at hand, so the narration checks read them and no snapshot is written.");
+            return;
+        }
 
-        var section = settings.Configuration.GetSection("Reporting:Testiny");
-        var source = TestinyReporterProvider.Instance.CreateStepSource(new NoServices(), section);
-        var projectId = long.Parse(section["ProjectId"] ?? "0", CultureInfo.InvariantCulture);
+        var source = caseSystem.CreateStepSource();
+        var projectId = long.TryParse(caseSystem.Section["ProjectId"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var project) ? project : 0;
 
-        var tests = TestNarration.Read(fileSystem, fileSystem.Path.Combine(repository, TestsFolder));
+        var tests = TestNarration.Read(fileSystem, fileSystem.Path.Combine(repository, TestsFolder), caseSystem.CanonicalCaseId);
         var cases = new List<CaseStepsSnapshot.Case>();
         foreach (var (id, test) in tests.SelectMany(test => test.Cases.Select(id => (Id: id, Test: test))).DistinctBy(item => item.Id))
         {
@@ -41,21 +41,14 @@ public sealed class CaseStepsSnapshotUpdate
             cases.Add(new CaseStepsSnapshot.Case(id, test.Name, [.. steps.Select(step => new CaseStepsSnapshot.Step(step.Number, step.Action, step.ExpectedResult))]));
         }
 
-        // A case without steps (or one Testiny did not answer for) keeps the last usable snapshot: nothing is written.
+        // A case without steps (or one the system did not answer for) keeps the last usable snapshot: nothing is written.
         await Assert.That(cases.Where(item => item.Steps.Count == 0).Select(item => $"{item.Id} ({item.Test})")).IsEmpty();
 
         var snapshot = new CaseStepsSnapshot(
+            caseSystem.System,
             projectId,
             DateTimeOffset.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             [.. cases.OrderBy(item => long.TryParse(item.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : long.MaxValue).ThenBy(item => item.Id, StringComparer.Ordinal)]);
         snapshot.Write(fileSystem, fileSystem.Path.Combine(repository, CaseStepsSnapshot.RepositoryPath));
-    }
-
-    private sealed class NoServices : IServiceProvider
-    {
-        public object? GetService(Type serviceType)
-        {
-            return null;
-        }
     }
 }
