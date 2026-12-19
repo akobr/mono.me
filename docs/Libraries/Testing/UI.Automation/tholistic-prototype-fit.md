@@ -1,6 +1,6 @@
 # The tHolistic prototype and the UI automation on `main`
 
-This page rates every concept of tHolistic ([tholistic-prototype-concepts.md](tholistic-prototype-concepts.md)) against the UI automation of the 2S Platform on `main`. That automation is the libraries `42.Testing.UI.Automation.*` and the suites of the admin UI and of the CLI. For each concept the page answers three questions: does it add value there, does `main` or TUnit already have it, and does it conflict with a rule of the suites? The prototype's paths are on `feature/nHolistic` at `aa5196f3f`; the other paths are on `main`.
+This page rates every concept of tHolistic ([tholistic-prototype-concepts.md](tholistic-prototype-concepts.md)) against the UI automation of the 2S Platform on `main`. That automation is the libraries `42.Testing.UI.Automation.*` and the suites of the admin UI and of the CLI. For each concept the page answers three questions: does it add value there, does `main` or TUnit already have it, and does it conflict with a rule of the suites? The prototype's paths are in the tag `archive/tholistic-prototype` (commit `aa5196f3f`); the other paths are on `main`.
 
 ## What `main` has
 

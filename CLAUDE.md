@@ -43,8 +43,7 @@ mono.me.second/
     ├── c0ded0c/              # Code documentation/analysis tool
     ├── Texo/                 # Text-based UI framework
     ├── Libraries/            # Reusable NuGet libraries
-    ├── Games/                # Cetris (Tetris for CLI)
-    └── tHolistic/            # Holistic test runner
+    └── Games/                # Cetris (Tetris for CLI)
 ```
 
 ---
@@ -135,7 +134,7 @@ Reusable NuGet packages (suppressed as top-level mrepo item, referenced internal
 ### Other
 - `Texo/Core.Markdown/` — Markdown rendering for text UIs
 - `Games/Cetris/` — Tetris clone for the terminal
-- `tHolistic/` — holistic/integration test runner
+- **tHolistic** is not a folder of `src/`: it is the name of the testing platform made of the `42.Testing.UI.Automation.*` libraries and the two automation suites (`docs/Libraries/Testing/UI.Automation/tholistic.md`). Its prototype, a test runner of its own, is kept only as the tag `archive/tholistic-prototype` (the last commit of the deleted branch `feature/nHolistic`)
 
 ---
 
