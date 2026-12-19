@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  caseLabel,
   chaptersOf,
   classify,
   countsText,
@@ -11,10 +12,13 @@ import {
   humanize,
   linksOf,
   parseVtt,
+  partsOf,
+  rawPathOf,
   readReview,
   readTimeline,
   reviewOf,
   rowAt,
+  sourceOf,
   srtToVtt,
   stepsOf,
 } from '../public/tools/recording-player/recording-set.js'
@@ -84,6 +88,14 @@ describe('classify and groupFiles', () => {
     assert.deepEqual(groupFiles(files).map(set => set.base), ['B/recording', 'A/recording'])
   })
 
+  it('reads a store\'s set, whose case id is a reference', () => {
+    const base = 'case-SCH-TYP-06-20261219-3a6b6db'
+    assert.deepEqual(classify(`${base}.timeline.json`), { kind: 'timeline', base })
+    const sets = groupFiles([`${base}.webm`, `${base}.vtt`, `${base}.timeline.json`, 'case-SCH-TYP-06-20261218-1111111.webm'].map(name => ({ name })))
+    assert.deepEqual(sets.map(set => set.base), [base, 'case-SCH-TYP-06-20261218-1111111'])
+    assert.equal(partsOf(sets[0]), 'video, captions, timeline')
+  })
+
   it('does not join the incomplete sets of separate folders', () => {
     const sets = groupFiles([{ name: 'timeline.json', folder: 'A' }, { name: 'recording.webm', folder: 'B' }])
     assert.deepEqual(sets.map(set => set.base), ['B/recording', 'A/recording'])
@@ -148,6 +160,24 @@ describe('the timeline', () => {
     ])
     assert.equal(linksOf(timeline).cases[0].url, null)
     assert.equal(linksOf(timeline).cases[1].url, 'https://app.testiny.io/2SP/testcases/tc/18')
+  })
+
+  it('links a case of repository mode by its own id and its file, never the Testiny template', () => {
+    const repository = {
+      ...timeline,
+      test: {
+        ...timeline.test,
+        cases: [
+          { id: 'SCH-TYP-06', system: 'Repository', title: 'Restore a type schema', url: 'https://github.com/akobr/mono.me/blob/main/docs/Platform/Cli.AutomationTests/cases/Schemas/SchemaRestoreTests/SCH-TYP-06.md' },
+          { id: '491', system: 'Repository' },
+        ],
+      },
+    }
+    const links = linksOf(repository, { caseUrl: 'https://testiny.example/1/cases/{id}' })
+    assert.deepEqual(links.cases, [
+      { label: 'SCH-TYP-06', url: 'https://github.com/akobr/mono.me/blob/main/docs/Platform/Cli.AutomationTests/cases/Schemas/SchemaRestoreTests/SCH-TYP-06.md', title: 'Restore a type schema' },
+      { label: '491', url: null, title: null },
+    ])
   })
 
   it('makes no link of values that are not what they claim', () => {
@@ -258,5 +288,31 @@ describe('the QA review', () => {
     assert.deepEqual(classify('case-112-20261204-3e00be6.review.json'), { kind: 'review', base: 'case-112-20261204-3e00be6' })
     assert.deepEqual(classify('review.json', 'Tests/Filter'), { kind: 'review', base: 'Tests/Filter/recording' })
     assert.equal(classify('case-112-20261204-3e00be6.timeline.json').kind, 'timeline')
+  })
+})
+
+describe('the source of the local helper', () => {
+  it('names Testiny on the button, and its cases TC-<id>', () => {
+    const source = sourceOf({ kind: 'testiny' })
+    assert.equal(source.button, 'Open from Testiny')
+    assert.equal(source.store, false)
+    assert.equal(caseLabel(source, 181), 'TC-181')
+    assert.equal(rawPathOf(source, 181, { id: 471, blobId: 'b/471', name: 'case-181-20261203-5ecc948.webm' }), '/testiny/raw/471/b%2F471')
+  })
+
+  it('names a store by its kind and name, and its cases by their ids', () => {
+    const folder = sourceOf({ kind: 'folder', name: 'recordings/cli' })
+    assert.equal(folder.button, 'Open from the folder recordings/cli')
+    assert.equal(folder.store, true)
+    assert.equal(caseLabel(folder, 'SCH-TYP-06'), 'SCH-TYP-06')
+    assert.equal(rawPathOf(folder, 'SCH-TYP-06', { name: 'case-SCH-TYP-06-20261219-3a6b6db.webm' }), '/store/raw/SCH-TYP-06/case-SCH-TYP-06-20261219-3a6b6db.webm')
+    assert.equal(sourceOf({ kind: 'blob', name: 'acct/recordings' }).button, 'Open from Azure Blob acct/recordings')
+    assert.equal(sourceOf({ kind: 'blob' }).button, 'Open from Azure Blob')
+    assert.match(sourceOf({ kind: 'blob' }).privacy, /never sees/)
+  })
+
+  it('knows no other source', () => {
+    assert.equal(sourceOf({ kind: 'testrail' }), null)
+    assert.equal(sourceOf(null), null)
   })
 })

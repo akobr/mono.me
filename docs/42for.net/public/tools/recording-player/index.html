@@ -16,7 +16,7 @@
   <header class="bar">
     <a class="home" href="/">42for.net</a>
     <span class="tool">Recording player</span>
-    <button type="button" id="to-testiny" class="button" hidden>Open from Testiny</button>
+    <button type="button" id="to-source" class="button" hidden>Open recordings</button>
     <button type="button" id="open" class="button" hidden>Open other files</button>
   </header>
 
@@ -24,7 +24,7 @@
     <section id="empty" class="empty" aria-labelledby="empty-title">
       <div class="drop">
         <h1 id="empty-title">Watch a test recording</h1>
-        <p>Drop the files of one recording here, or choose them together. These are the files of a set on its Testiny case, which share a name such as <code>case-2-20261203-6eeca7d</code>:</p>
+        <p>Drop the files of one recording here, or choose them together. These are the files of a set, on its Testiny case or in a recording store, which share a name such as <code>case-2-20261203-6eeca7d</code> or <code>case-SCH-TYP-06-20261219-3a6b6db</code>:</p>
         <ul class="files">
           <li><code>.webm</code>: the video</li>
           <li><code>.vtt</code>: the captions (or the <code>.srt</code>)</li>
@@ -41,18 +41,19 @@
         <p class="privacy">The files stay on this computer: the page plays them in the browser and sends nothing anywhere.</p>
       </div>
 
-      <!-- Only when the local helper serves the page (tools/recording-player-server.mjs), which reads Testiny for it. -->
-      <div id="testiny" class="drop testiny" hidden>
-        <h2>Open from Testiny</h2>
-        <p class="privacy">Through the helper on this computer, with its API key; the page never sees the key.</p>
-        <form id="testiny-search" class="testiny-search">
-          <label>Project <select id="testiny-project"></select></label>
-          <label class="grow">Case <input id="testiny-query" type="search" placeholder="TC-2 or words of its title" autocomplete="off"></label>
+      <!-- Only when the local helper serves the page (tools/recording-player-server.mjs), which reads Testiny or a
+           recording store for it; player.js names the source in the heading and on the button. -->
+      <div id="source" class="drop source" hidden>
+        <h2 id="source-title">Open recordings</h2>
+        <p id="source-privacy" class="privacy">Through the helper on this computer; the page never sees its credentials.</p>
+        <form id="source-search" class="source-search">
+          <label id="source-project-field">Project <select id="source-project"></select></label>
+          <label class="grow">Case <input id="source-query" type="search" placeholder="A case" autocomplete="off"></label>
           <button type="submit" class="button primary">Find</button>
         </form>
-        <p id="testiny-status" class="testiny-status" role="status"></p>
-        <ul id="testiny-cases" class="sets"></ul>
-        <ul id="testiny-sets" class="sets"></ul>
+        <p id="source-status" class="source-status" role="status"></p>
+        <ul id="source-cases" class="sets"></ul>
+        <ul id="source-sets" class="sets"></ul>
       </div>
     </section>
 
