@@ -14,11 +14,11 @@ The name comes from a prototype on `feature/nHolistic`. The platform keeps the p
 
 | Principle | What it means in practice |
 |---|---|
-| A case is the contract | Every test links the case it automates with `[TestCase]`. The case's steps are what the test must do, and the catalogue check and the narration checks keep the two in step |
+| A case is the contract | Every test links the case it automates with `[TestCase]`, and a variant of a test with `$case`. The case's steps are what the test must do, and the catalogue check and the narration checks keep the two in step |
 | A test tells what it does | `Step(n, "…")` starts step `n` of the case. The recording shows it as a chapter, and the QA review judges each step against its expected result |
 | Evidence over trust | A run leaves `results.jsonl`, artifacts, recordings and reviews. A recording is checked against the source of its test |
 | Determinism | Ids are stable across runs, data comes from the run's seed, and a variant of a test has an identity that does not depend on its position |
-| Data next to the test | A family of tests becomes one method with its variants in JSON ([Phase 1](specs/2026-12-19%20Scenario%20Models%20as%20Data.md)) |
+| Data next to the test | A family of tests becomes one method with its variants in JSON, `<Class>.json` next to the class ([Variants from JSON models](readme.md#variants-from-json-models), from [Phase 1](specs/2026-12-19%20Scenario%20Models%20as%20Data.md)) |
 | Behind contracts | Test management, recording stores, browser providers, sign-in flows and reviewers are providers that a suite registers |
 
 ## The layers
@@ -27,7 +27,7 @@ The name comes from a prototype on `feature/nHolistic`. The platform keeps the p
 flowchart TB
     subgraph Libraries["src/Libraries/Testing"]
         Abs["UI.Automation.Abstractions<br/>contracts and records"]
-        Rt["UI.Automation.Runtime<br/>settings, session, scope, users, data,<br/>reporting, recording, folder store"]
+        Rt["UI.Automation.Runtime<br/>settings, session, scope, users, data,<br/>JSON models, reporting, recording, folder store"]
         RtT["UI.Automation.Runtime.TUnit<br/>the TUnit adapter"]
         Testiny["UI.Automation.Reporting.Testiny"]
         Repo["UI.Automation.Reporting.Repository<br/>planned, Phase 2"]
@@ -63,8 +63,8 @@ A solid arrow points from a project to a project it references; a suite referenc
 | Package | Role |
 |---|---|
 | `42.Testing.UI.Automation.Abstractions` | `[TestCase]`, the records of a run, and the contracts: reporters, case sources, recording publishers, reviewers |
-| `42.Testing.UI.Automation.Runtime` | Engine-neutral: settings, `IUiAutomationSetup`, `AutomationSession`, `TestScope`, browsers, the user pool, seeded data, artifacts, the reporting dispatcher, the recording mode |
-| `42.Testing.UI.Automation.Runtime.TUnit` | The TUnit adapter: `UiTest`, `AutomationTest`, the session hooks and the attributes |
+| `42.Testing.UI.Automation.Runtime` | Engine-neutral: settings, `IUiAutomationSetup`, `AutomationSession`, `TestScope`, browsers, the user pool, seeded data, artifacts, the reporting dispatcher, the recording mode, the reader of the tests' JSON models (`ScenarioModels`) |
+| `42.Testing.UI.Automation.Runtime.TUnit` | The TUnit adapter: `UiTest`, `AutomationTest`, the session hooks, the attributes, `JsonModels` (the variants as TUnit's data rows) and the identity of a test, a variant's included |
 | `42.Testing.UI.Automation.Reporting.Testiny` | Testiny: run reports, case steps and recordings |
 | `42.Testing.UI.Automation.Review.Anthropic` | The QA review of recordings with Claude |
 | `42.Testing.UI.Automation.Reporting.Repository` | Planned: cases as markdown files in the repository |
@@ -89,7 +89,7 @@ The [Phase 2 spec](specs/2026-12-19%20Test%20Management%20Providers.md) has the 
 
 | Phase | Content | State |
 |---|---|---|
-| 1 | [Scenario models as data](specs/2026-12-19%20Scenario%20Models%20as%20Data.md) | Spec written |
+| 1 | [Scenario models as data](specs/2026-12-19%20Scenario%20Models%20as%20Data.md) | Implemented: the model reader, `JsonModels`, the identity of a variant, the CLI pilot (`SchemaRestoreTests`) with its catalogue check, and the admin suite's guard ([review](specs/reviews/2026-12-19%20Phase%201%20of%20tHolistic%2C%20Scenario%20Models.md)). Done once the pilot has run in CI and reported each variant to its own Testiny case |
 | 2 | [Test management providers](specs/2026-12-19%20Test%20Management%20Providers.md) | Spec written |
 | 3 | [The development guide](specs/2026-12-19%20tHolistic%20Development%20Guide.md) | Spec written |
 | 4 | The plan of a run | Planned |
