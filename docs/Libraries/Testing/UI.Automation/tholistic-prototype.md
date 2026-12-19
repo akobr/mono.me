@@ -1,16 +1,17 @@
 # The tHolistic prototype
 
-tHolistic is a prototype of a .NET test framework for *holistic* tests. A test is a scenario made of steps and driven by data models. Tests declare their relations: dependencies, exclusions and locks. The runner plans the whole run as a graph before the first test starts. The stated goal is robust, deterministic validation of code and changes, including those that AI generates. The prototype lives in `src/tHolistic/` on branch `feature/nHolistic` and is not part of `main`.
+tHolistic is a prototype of a .NET test framework for *holistic* tests. A test is a scenario made of steps and driven by data models. Tests declare their relations: dependencies, exclusions and locks. The runner plans the whole run as a graph before the first test starts. The stated goal is robust, deterministic validation of code and changes, including those that AI generates. The prototype is `src/tHolistic/` in the tag `archive/tholistic-prototype`, the last commit of the branch `feature/nHolistic`, which was deleted on 2026-12-19; it is not part of `main`.
 
 > **Note:** tHolistic is not built on TUnit. It has its own discovery, planning and execution engine, and it reaches `dotnet test` and Visual Studio through a VSTest adapter. `main` runs TUnit on Microsoft.Testing.Platform. [tholistic-plan.md](tholistic-plan.md) shows how the ideas map onto it.
 
-> **Two meanings of the name:** on these pages, tHolistic is the prototype. Since 2026-12-19 the name also stands for the testing platform that took over its ideas, the `42.Testing.UI.Automation.*` libraries and their suites: see [tholistic.md](tholistic.md). The prototype's paths are on `feature/nHolistic` at `aa5196f3f`; the other paths are on `main`.
+> **Two meanings of the name:** on these pages, tHolistic is the prototype. Since 2026-12-19 the name also stands for the testing platform that took over its ideas, the `42.Testing.UI.Automation.*` libraries and their suites: see [tholistic.md](tholistic.md). The prototype's paths are in the tag `archive/tholistic-prototype` (commit `aa5196f3f`); the other paths are on `main`.
 
 ## At a glance
 
 | Item | Value |
 |---|---|
-| Location | `src/tHolistic/` on `feature/nHolistic`; not on `main` |
+| Location | `src/tHolistic/` in the tag `archive/tholistic-prototype`; not on `main` |
+| To read it | `git worktree add ../tholistic-prototype archive/tholistic-prototype`, or `git archive archive/tholistic-prototype src/tHolistic \| tar -x -C <folder>` |
 | History | 7 commits, from 2024-12-03 to 2026-03-17; head `aa5196f3f` |
 | Size | 6 projects, 126 files (113 C#), 4182 lines; with the changes at the root, 131 files and 4265 lines |
 | Version | `0.1-alpha` |

@@ -1,6 +1,6 @@
 # tHolistic prototype: catalog of concepts
 
-This catalog lists every concept and idea on branch `feature/nHolistic` (commit `aa5196f3f`). It covers the code, the public API, the examples, the TODO notes, the local experiments and the changes at the repository root. Each entry says how the concept is expressed, how far it is implemented, and what evidence supports that status. [tholistic-prototype-fit.md](tholistic-prototype-fit.md) assesses what each concept is worth for the UI automation on `main`.
+This catalog lists every concept and idea of the prototype in the tag `archive/tholistic-prototype` (commit `aa5196f3f`, the last of the deleted branch `feature/nHolistic`). It covers the code, the public API, the examples, the TODO notes, the local experiments and the changes at the repository root. Each entry says how the concept is expressed, how far it is implemented, and what evidence supports that status. [tholistic-prototype-fit.md](tholistic-prototype-fit.md) assesses what each concept is worth for the UI automation on `main`.
 
 Conventions in this page:
 

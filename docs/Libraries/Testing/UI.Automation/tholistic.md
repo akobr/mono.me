@@ -2,7 +2,7 @@
 
 tHolistic is the testing platform of the 2S Platform: the `42.Testing.UI.Automation.*` libraries, the suites built on them, and the tools around the suites. It tests a deployed product from the outside, through its admin UI and its command line, and it keeps evidence of each run: results, artifacts, narrated recordings and their QA reviews. Its goal is to validate a change robustly and deterministically, whether a person or an agent wrote it.
 
-The name comes from a prototype on `feature/nHolistic`. The platform keeps the prototype's ideas, not its engine: it runs on TUnit and on the libraries that `main` already has. [tholistic-plan.md](tholistic-plan.md) explains that choice.
+The name comes from a prototype, kept as the tag `archive/tholistic-prototype` (commit `aa5196f3f`, the last of the branch `feature/nHolistic`, which was deleted on 2026-12-19). The platform keeps the prototype's ideas, not its engine: it runs on TUnit and on the libraries that `main` already has. [tholistic-plan.md](tholistic-plan.md) explains that choice.
 
 To learn the platform, start with [the development guide](guide/readme.md): it explains each concept, from the problem it solves to a test of the two suites that uses it, and its index of concepts leads to the reference.
 
@@ -99,7 +99,7 @@ The tools around a suite read one of them, the case system (`Reporting:CaseSyste
 | 4 | The plan of a run | Planned |
 | 5 | Step libraries and keyed fixtures | Planned |
 | 6 | Journeys across the admin UI, `sform` and the API | Planned |
-| 7 | Retire the prototype | Planned |
+| 7 | Retire the prototype | Done: the prototype's last commit is the tag `archive/tholistic-prototype`, the branch `feature/nHolistic` is deleted on `origin` and locally, and the prototype's pages and `CLAUDE.md` point to the tag |
 
 [tholistic-plan.md](tholistic-plan.md#roadmap) has each phase with its "Done when". The work is tracked in Linear as [424-432](https://linear.app/424fun/issue/424-432/tholistic-a-testing-platform-over-the-uiautomation-libraries-with-test).
 
@@ -111,5 +111,5 @@ The tools around a suite read one of them, the case system (`Reporting:CaseSyste
 | [tholistic-plan.md](tholistic-plan.md) | How the prototype's ideas join the libraries: options, mapping, roadmap, risks and decisions |
 | [specs/](specs/) | The specs of the phases, with the earlier specs of the libraries |
 | [readme.md](readme.md) | The reference of the libraries |
-| [tholistic-prototype.md](tholistic-prototype.md) | The prototype on `feature/nHolistic`, and its pages: concepts, architecture, writing tests, status and its fit for the suites |
+| [tholistic-prototype.md](tholistic-prototype.md) | The prototype, in the tag `archive/tholistic-prototype`, and its pages: concepts, architecture, writing tests, status and its fit for the suites |
 | `docs/Platform/UI.Admin.AutomationTests/automation-tests.md`, `docs/Platform/Cli.AutomationTests/automation-tests.md` | The suites: how to run, configure and write their tests |

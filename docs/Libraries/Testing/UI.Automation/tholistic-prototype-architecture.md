@@ -1,6 +1,6 @@
 # tHolistic prototype: architecture
 
-This page describes how the prototype on branch `feature/nHolistic` is built: its projects, how a run flows from VSTest through the engine, how the plan is built, and how a test's parameters are resolved. Paths are relative to `src/tHolistic/`. Concept ids (`C01`…) refer to [tholistic-prototype-concepts.md](tholistic-prototype-concepts.md); defect and probe ids (`D01`…, `P01`…) refer to [tholistic-prototype-status.md](tholistic-prototype-status.md).
+This page describes how the prototype in the tag `archive/tholistic-prototype` is built: its projects, how a run flows from VSTest through the engine, how the plan is built, and how a test's parameters are resolved. Paths are relative to `src/tHolistic/`. Concept ids (`C01`…) refer to [tholistic-prototype-concepts.md](tholistic-prototype-concepts.md); defect and probe ids (`D01`…, `P01`…) refer to [tholistic-prototype-status.md](tholistic-prototype-status.md).
 
 tHolistic does not run on TUnit, xUnit or NUnit. It has its own discovery, planning and execution engine, and it plugs into `dotnet test` and Visual Studio through a VSTest adapter.
 

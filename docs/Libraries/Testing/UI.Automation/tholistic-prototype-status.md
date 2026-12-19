@@ -1,12 +1,13 @@
 # tHolistic prototype: status and known issues
 
-This page records the state of the prototype on branch `feature/nHolistic` on 2026-12-18. It covers what builds, what runs, what the probes showed, every defect found, and the TODO notes in the code. Each statement rests on a probe (`P01`…) or, where marked *code*, on reading the code alone. Paths are relative to `src/tHolistic/`.
+This page records the state of the prototype on branch `feature/nHolistic` on 2026-12-18. The branch was deleted on 2026-12-19; its head is kept as the tag `archive/tholistic-prototype`. It covers what builds, what runs, what the probes showed, every defect found, and the TODO notes in the code. Each statement rests on a probe (`P01`…) or, where marked *code*, on reading the code alone. Paths are relative to `src/tHolistic/`.
 
 ## Snapshot
 
 | Item | Value |
 |---|---|
-| Branch | `feature/nHolistic` |
+| Branch | `feature/nHolistic`, deleted on 2026-12-19 |
+| Tag | `archive/tholistic-prototype`, on the head |
 | Head | `aa5196f3f`, 2026-03-17 |
 | Merge base with `main` | `91ec3fb7c`, 2024-03-23 |
 | `main` ahead of the branch | 2190 commits |
@@ -26,7 +27,7 @@ This page records the state of the prototype on branch `feature/nHolistic` on 20
 
 ## Build
 
-The branch was extracted with `git archive feature/nHolistic` into an empty folder and built with SDK 10.0.405 (runtime 8.0.33) and `-p:EnableGitVersioning=false` (P01).
+The branch was extracted with `git archive feature/nHolistic` (today `git archive archive/tholistic-prototype`) into an empty folder and built with SDK 10.0.405 (runtime 8.0.33) and `-p:EnableGitVersioning=false` (P01).
 
 | Project | Result | Note |
 |---|---|---|
