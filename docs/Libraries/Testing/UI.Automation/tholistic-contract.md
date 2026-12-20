@@ -190,6 +190,8 @@ The lines below are spread over several lines here to be read; in the file each 
 
 **The capabilities and the levels:**
 
+> **Replaced on 2026-12-20** by the five levels of decision 13 of [the plan](tholistic-plan.md#decisions). The contract's spec renumbers the table and the notes of the fields ("level 2"), and adds the capabilities of the new levels: `input` and `output` for the models of each attempt, and `state` for declared prerequisites.
+
 | Level | Capabilities | What the core makes of them |
 |---|---|---|
 | 1. Scripts only | `recordings` | Recording sets per test (by `key`); a timeline from the trace; captions; the comparison with the base |

@@ -109,7 +109,7 @@ The tools around a suite read one of them, the case system (`Reporting:CaseSyste
 |---|---|
 | [guide/](guide/readme.md) | The development guide: each concept of the platform with an example, in reading order, and an index of concepts |
 | [tholistic-plan.md](tholistic-plan.md) | How the prototype's ideas join the libraries: options, mapping, roadmap, risks and decisions |
-| [tholistic-languages.md](tholistic-languages.md) | An investigation, not a plan: tHolistic for Playwright suites in TypeScript, JavaScript, Python and Java, at three levels of integration, with the effort and the work of adding it to an existing project |
+| [tholistic-languages.md](tholistic-languages.md) | An investigation, not a plan: tHolistic for Playwright suites in TypeScript, JavaScript, Python and Java, at the three levels of integration it started with (decision 13 of the plan replaces them with five levels of adoption), with the effort and the work of adding it to an existing project |
 | [tholistic-contract.md](tholistic-contract.md) | A sketch for that investigation: the files between a capture package in any language and the core, which are the test identity, the run manifest (`run.jsonl`) and the event log (`events.jsonl`) |
 | [specs/](specs/) | The specs of the phases, with the earlier specs of the libraries |
 | [readme.md](readme.md) | The reference of the libraries |
