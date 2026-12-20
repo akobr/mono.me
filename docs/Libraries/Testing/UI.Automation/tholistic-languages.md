@@ -1,6 +1,6 @@
 # tHolistic beyond .NET: an investigation
 
-> **Status:** an investigation of 2026-12-20, for discussion. Nothing in it is decided or built. The files it proposes as the contract between the languages and the platform are sketched in [tholistic-contract.md](tholistic-contract.md).
+> **Status:** an investigation of 2026-12-20, for discussion. Nothing in it is built. Since 2026-12-20 the plan has decided its levels and its languages: five levels of adoption (decision 13) and toolkits for .NET, JavaScript with TypeScript and Python, with Java as a later language (decision 17); see [the plan's decisions](tholistic-plan.md#decisions). The files it proposes as the contract between the languages and the platform are sketched in [tholistic-contract.md](tholistic-contract.md).
 
 ## The question
 
@@ -194,7 +194,7 @@ The costs that are not code:
 1. The contract and the core CLI, from today's code, with the conformance vectors.
 2. The standalone player with the comparison (the spike) and the comment on pull requests.
 3. TypeScript and JavaScript at level 1, then level 2.
-4. Python, then Java.
+4. Python. Java comes later, after the three toolkits of decision 17.
 5. Level 3's features in the service.
 
 ## Related pages
