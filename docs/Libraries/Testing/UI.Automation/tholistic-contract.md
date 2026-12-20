@@ -179,7 +179,7 @@ The lines below are spread over several lines here to be read; in the file each 
 | `attempt` | Yes | From 1. The core treats the last attempt as the test's result, as a reporter does today, and publishes its recording |
 | `outcome` | Yes | `passed`, `failed`, `skipped`, `blocked`, `timeout` or `cancelled` (`TestOutcome`) |
 | `failure` | No | `message`, `type`, `stack`, and `location` (`path`, `line`) |
-| `artifacts` | No | Each file with its `kind`: `trace`, `video`, `events`, `screenshot`, `log` or `attachment`. A video's `clock` tells how it aligns with its trace: `screencast` (on the trace's `Page.screencastStart`, as the timeline does today) or `recordVideo` (to be designed) |
+| `artifacts` | No | Each file with its `kind`: `trace`, `video`, `events`, `input` (the resolved input model), `output` (the output model), `screenshot`, `log` or `attachment`. The two models are decisions 11 and 12 of [the plan](tholistic-plan.md#decisions). A video's `clock` tells how it aligns with its trace: `screencast` (on the trace's `Page.screencastStart`, as the timeline does today) or `recordVideo` (to be designed) |
 | `properties` | No | The attempt's keys of `TestRunProperties`: browser, device, user and the like |
 
 **The end line:**
@@ -262,6 +262,7 @@ One file per attempt of a test, appended by the capture package while the test r
   - a recording of more than one medium: a page's video and a terminal's video, or one video composed of both.
 
   This is its version 2.
+- **The input and output models** join the recording set as `.input.json` and `.output.json`, written before the video, which stays last. A run that is not recorded still publishes them. A comparison of two outputs is the cheapest comparison of all: text, without a video decoder, in any language.
 - **The recording sets** of a test without a case: `test-<key>-…` in `_tests/<key>/` ([the test identity](#1-the-test-identity)). The player and its helper read both kinds.
 - **The player's links** of a test without a case, beside the spike's `#<project>/<case>/…`.
 
