@@ -91,6 +91,8 @@ flowchart LR
 
 ## The three levels of integration
 
+> **Replaced on 2026-12-20** by decision 13 of [the plan](tholistic-plan.md#decisions): five levels of adoption, **0** a recording with no change to the tests, **1** case links, **2** the steps of the case, **3** the input model and **4** declared prerequisites. This page's level 1 is level 0 there, and its level 2 is levels 1 and 2. The events of its level 3 feed the output model of each attempt. Levels 3 and 4 are meant for every language, because decision 15 makes JSON models the format in all of them, unlike the paragraph "Level 3 outside .NET" below. The table is kept as the investigation wrote it; the contract's spec renumbers it.
+
 | Level | What the team adds | What the package does | What the core and the service give |
 |---|---|---|---|
 | 1. Scripts only | The package and a CI step. In TypeScript, JavaScript and Python no change to the tests | Traces and a video per test, the test's identity, `run.jsonl` | Recordings per test; a timeline from the trace (actions, checks, the titles of `test.step`); captions; the comparison with the base; the comment on the pull request |
