@@ -64,13 +64,13 @@ public class ContextCrumbs(
         return other.Report();
     }
 
-    /// <summary>The context key before, inside and after a call to a grain that is not a crumb.</summary>
+    /// <summary>The context key and silo before, inside and after a call to a grain that is not a crumb.</summary>
     [Crumb]
-    public async Task<string?[]> AskGrain()
+    public async Task<ProbeReport[]> AskGrain(Guid probe)
     {
-        var before = contextProvider.ContextKey;
-        var inside = await grains.GetGrain<IContextProbeGrain>(0).ContextKey();
-        return [before, inside, contextProvider.ContextKey];
+        var before = new ProbeReport(contextProvider.ContextKey, silo.SiloAddress.ToString());
+        var inside = await grains.GetGrain<IContextProbeGrain>(probe).Probe();
+        return [before, inside, before with { ContextKey = contextProvider.ContextKey }];
     }
 
     /// <summary>Changes the context in an awaited method, after an await: the change is not made in the crumb's flow.</summary>

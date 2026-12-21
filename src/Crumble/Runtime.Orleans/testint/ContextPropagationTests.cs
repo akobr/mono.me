@@ -24,6 +24,11 @@ public class ContextPropagationTests(CrumbClusterFixture fixture) : IClassFixtur
     [Fact]
     public async Task Flags_and_properties_reach_every_crumb_of_a_chain()
     {
+        // Leave another flag and property on both silos first, which a context shared by the crumbs of a silo would
+        // carry into the chain below.
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(i =>
+            Executor($"tenant-b{i}").Enter(new ContextRequest(Flag: "stale", Property: "stale"))));
+
         var chain = await Executor("tenant-b").Enter(new ContextRequest(Flag: "first", Property: "b"));
 
         chain[0].Flags.ShouldBe(["first"]);
@@ -86,9 +91,10 @@ public class ContextPropagationTests(CrumbClusterFixture fixture) : IClassFixtur
     [Fact]
     public async Task A_grain_that_is_not_a_crumb_runs_outside_the_context_of_the_crumb_that_calls_it()
     {
-        var keys = await Executor("tenant-f").AskGrain();
+        var reports = await Executor("tenant-f").AskGrain(Guid.NewGuid());
 
-        keys.ShouldBe(["tenant-f", null, "tenant-f"]);
+        reports.Select(report => report.ContextKey).ShouldBe(["tenant-f", null, "tenant-f"]);
+        reports[1].Silo.ShouldBe(reports[0].Silo, "the grain runs on the crumb's silo, where the crumb's flow could reach it");
     }
 
     [Fact]
