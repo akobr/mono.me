@@ -1,5 +1,6 @@
 using _42.Platform.Storyteller.Api.Clients;
 using _42.Platform.Storyteller.Api.Exhibitions;
+using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Sdk.Configuring;
 using _42.Platform.Storyteller.Sdk.Credentials;
 using Microsoft.Extensions.Configuration;
@@ -49,8 +50,9 @@ public static class OwnConfigurationEntryPoint
     // Adds the source when OwnConfiguration__Enabled is true, below the environment variables (the app settings), which
     // keep winning. The source starts deferred: the API never waits for its own answer, and no answer of the platform
     // stops it; AddStorytellerConfiguration() starts its first read when the host has started. Turned on outside
-    // Development, without a key, without an endpoint, or, in a build that checks users (Release), without a credential,
-    // it stops the start, as wrong app settings do. getVariable: the environment when null.
+    // Development or on a hosting platform, without a key, without an endpoint, or, in a build that checks users
+    // (Release), without a credential, it stops the start, as wrong app settings do. getVariable: the environment when
+    // null.
     public static IConfigurationBuilder AddOwnConfiguration(this IConfigurationBuilder builder, IHostEnvironment environment, Func<string, string?>? getVariable = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -68,9 +70,19 @@ public static class OwnConfigurationEntryPoint
                 $"{EnabledVariable} is true in the environment {environment.EnvironmentName}: the API's own configuration runs in Development only, until the owner and the organization of its exhibition are pinned in the app settings.");
         }
 
+        // The name alone is one app setting away: a deployment whose environment was set to Development is refused by the
+        // variables of its platform, in a Release build too, which DevelopmentAuthenticationGuard lets start.
+        if (DevelopmentAuthenticationGuard.FindHostingVariable(variables) is { } hosting)
+        {
+            throw new InvalidOperationException(
+                $"{EnabledVariable} is true on a hosting platform ({hosting} is set): the API's own configuration runs locally only, until the owner and the organization of its exhibition are pinned in the app settings.");
+        }
+
+        var visible = Visible(variables);
+
         if (RequiresCredential)
         {
-            RequireCredential(variables);
+            RequireCredential(visible);
         }
 
         return builder.AddStoryteller(options =>
@@ -78,7 +90,7 @@ public static class OwnConfigurationEntryPoint
             options.Startup = StorytellerStartup.Deferred;
             options.Sections = Sections;
             options.Mode = StorytellerReadMode.Resolved;
-            options.GetEnvironmentVariable = Visible(variables);
+            options.GetEnvironmentVariable = visible;
         });
     }
 
