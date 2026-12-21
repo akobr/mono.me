@@ -4,6 +4,9 @@ namespace _42.Crumble;
 
 public class OrleansCrumbExecutionContext : ICrumbExecutionContext
 {
+    internal const string FlagPrefix = "#Crumble.Flag.";
+    internal const string PropertyPrefix = "#Crumble.Prop.";
+
     private readonly ObservableHashSet<string> _flags;
     private readonly ObservableDictionary<string, object> _properties;
 
@@ -48,13 +51,40 @@ public class OrleansCrumbExecutionContext : ICrumbExecutionContext
             propKeys.ToDictionary(k => k[14..], RequestContext.Get));
     }
 
+    /// <summary>
+    /// Makes the flags and properties of Orleans' request context in the current flow those of <paramref name="context"/>:
+    /// removes the ones it does not have and writes the ones it has.
+    /// </summary>
+    internal static void WriteToRequestContext(ICrumbExecutionContext context)
+    {
+        var stale = RequestContext.Keys
+            .Where(k => k.StartsWith(FlagPrefix, StringComparison.Ordinal)
+                        || k.StartsWith(PropertyPrefix, StringComparison.Ordinal))
+            .ToList();
+
+        foreach (var key in stale)
+        {
+            RequestContext.Remove(key);
+        }
+
+        foreach (var flag in context.Flags)
+        {
+            RequestContext.Set(FlagPrefix + flag, true);
+        }
+
+        foreach (var property in context.Properties)
+        {
+            RequestContext.Set(PropertyPrefix + property.Key, property.Value);
+        }
+    }
+
     private void InitializeRequestContextHandlers()
     {
-        _flags.ItemAdded += flag => { RequestContext.Set($"#Crumble.Flag.{flag}", true); };
-        _flags.ItemRemoved += flag => { RequestContext.Remove($"#Crumble.Flag.{flag}"); };
+        _flags.ItemAdded += flag => { RequestContext.Set(FlagPrefix + flag, true); };
+        _flags.ItemRemoved += flag => { RequestContext.Remove(FlagPrefix + flag); };
 
-        _properties.ItemAdded += (key, value) => { RequestContext.Set($"#Crumble.Prop.{key}", value); };
-        _properties.ItemUpdated += (key, _, newValue) => { RequestContext.Set($"#Crumble.Prop.{key}", newValue); };
-        _properties.ItemRemoved += (key, _) => { RequestContext.Remove($"#Crumble.Prop.{key}"); };
+        _properties.ItemAdded += (key, value) => { RequestContext.Set(PropertyPrefix + key, value); };
+        _properties.ItemUpdated += (key, _, newValue) => { RequestContext.Set(PropertyPrefix + key, newValue); };
+        _properties.ItemRemoved += (key, _) => { RequestContext.Remove(PropertyPrefix + key); };
     }
 }

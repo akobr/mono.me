@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Orleans;
 
 namespace _42.Crumble;
 
@@ -19,8 +20,10 @@ public static class EntryPoint
         @this.TryAddScoped<ICrumbExecutor>(
             services => services.GetRequiredService<ICrumbExecutorFactory>().CreateExecutor());
 
-        // crumbs context
+        // crumbs context: a singleton that gives the context of the crumb running in the current flow,
+        // and a filter that sends that context's flags and properties with each call the crumb makes
         @this.TryAddSingleton<ICrumbExecutionContextProvider, OrleansCrumbExecutionContextProvider>();
+        @this.TryAddEnumerable(ServiceDescriptor.Singleton<IOutgoingGrainCallFilter, RunningCrumbContextCallFilter>());
 
         // inner logging (tracing of crumb execution)
         @this.TryAddSingleton<ICrumbTracerFactory, DefaultCrumbTracerFactory>();
@@ -28,7 +31,7 @@ public static class EntryPoint
             services => services.GetRequiredService<ICrumbTracerFactory>().CreateLogger());
         @this.TryAddSingleton<IJournalClient, NullJournalClient>();
 
-        // volume
+        // volume: a client for the context of the running crumb, which a crumb's constructor gets
         @this.TryAddSingleton<IVolumeClientFactory, NullVolumeClientFactory>();
         @this.AddTransient<IVolumeClient>(provider =>
         {
