@@ -95,13 +95,40 @@ public sealed class SettingsRedactionTests
 
         SettingsRedaction.Redact("Recording:Store:AzureBlob:ContainerUrl", url).ShouldBe("https://account.blob.core.windows.net/recordings?***");
         SettingsRedaction.Redact("Recording:Store:AzureBlob:ContainerUrl", "https://account.blob.core.windows.net/recordings").ShouldBe("https://account.blob.core.windows.net/recordings");
-        SettingsRedaction.SecretValues(settings).ShouldBe(["AccountKey=blob-key-123", "sv=2025-01-05&sig=c2FzLXNlY3JldA%3D%3D", "c2FzLXNlY3JldA%3D%3D", "c2FzLXNlY3JldA=="], ignoreOrder: true);
+        SettingsRedaction.SecretValues(settings).ShouldBe(["AccountKey=blob-key-123", "blob-key-123", "sv=2025-01-05&sig=c2FzLXNlY3JldA%3D%3D", "c2FzLXNlY3JldA%3D%3D", "c2FzLXNlY3JldA=="], ignoreOrder: true);
         SettingsRedaction.CreateRedactor(settings)("GET recordings?sig=c2FzLXNlY3JldA== with AccountKey=blob-key-123").ShouldBe("GET recordings?sig=*** with ***");
         var description = settings.Describe();
         description.ShouldContain("Recording:Store:AzureBlob:ContainerUrl = https://account.blob.core.windows.net/recordings?***");
         description.ShouldContain("Recording:Store:AzureBlob:ConnectionString = ***");
         description.ShouldNotContain("c2FzLXNlY3JldA");
         description.ShouldNotContain("blob-key-123");
+    }
+
+    // A message of the store's client may show the key or the signature without the rest of the connection string.
+    [Fact]
+    public void TheAccountKeyAndTheSas_OfAConnectionString_AreMaskedOnTheirOwn()
+    {
+        var directory = MockUnixSupport.Path(@"C:\suite\bin");
+        var files = new MockFileSystem();
+        files.AddFile(files.Path.Combine(directory, "testsettings.json"), new MockFileData("""
+            {
+              "Target": { "BaseUrl": "https://admin.example.test" },
+              "Suite": { "Archive": { "ConnectionString": "BlobEndpoint=https://account.blob.core.windows.net;SharedAccessSignature=?sv=2025-01-05&sig=c2FzLXNlY3JldA%3D%3D" } }
+            }
+            """));
+        var settings = UiAutomationSettingsLoader.Load(new UiAutomationSettingsOptions
+        {
+            BaseDirectory = directory,
+            FileSystem = files,
+            EnvironmentVariables = new Dictionary<string, string?>(),
+        });
+        settings.Recording.Store.AzureBlob.ConnectionString = "DefaultEndpointsProtocol=https; accountkey=a2V5+c2VjcmV0/A==;AccountName=account";
+
+        var redact = SettingsRedaction.CreateRedactor(settings);
+
+        redact("the key a2V5+c2VjcmV0/A== of account").ShouldBe("the key *** of account");
+        redact("GET https://account.blob.core.windows.net/recordings?sv=2025-01-05&sig=c2FzLXNlY3JldA%3D%3D").ShouldBe("GET https://account.blob.core.windows.net/recordings?***");
+        redact("the signature c2FzLXNlY3JldA== is wrong").ShouldBe("the signature *** is wrong");
     }
 
     [Fact]

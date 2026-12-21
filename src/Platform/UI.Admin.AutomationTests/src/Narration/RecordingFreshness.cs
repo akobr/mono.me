@@ -48,7 +48,8 @@ public static class RecordingFreshness
     }
 
     // Null when the newest complete recording of the case (an id in the case system's canonical form) is of this source;
-    // otherwise what is wrong. Throws when the source cannot be read or the timeline is no JSON.
+    // otherwise what is wrong; a timeline without a sourceHash is of an older version. Throws when the source cannot be
+    // read or the timeline is no JSON.
     public static async Task<string?> CheckAsync(ITestRecordingSource recordings, string caseId, string sourceHash, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(recordings);
@@ -63,7 +64,11 @@ public static class RecordingFreshness
 
         await using var content = await recordings.OpenAsync(timeline, cancellationToken);
         using var document = await JsonDocument.ParseAsync(content, cancellationToken: cancellationToken);
-        var recorded = document.RootElement.TryGetProperty("test", out var test) && test.TryGetProperty("sourceHash", out var hash) ? hash.GetString() : null;
+        var recorded = document.RootElement is { ValueKind: JsonValueKind.Object } root
+            && root.TryGetProperty("test", out var test) && test.ValueKind == JsonValueKind.Object
+            && test.TryGetProperty("sourceHash", out var hash) && hash.ValueKind == JsonValueKind.String
+                ? hash.GetString()
+                : null;
         return recorded == sourceHash
             ? null
             : $"The newest recording of {recordings.System} case {caseId} ({timeline.Name}) is of an older version of the test.";

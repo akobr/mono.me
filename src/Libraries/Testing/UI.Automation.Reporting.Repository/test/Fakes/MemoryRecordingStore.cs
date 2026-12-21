@@ -3,7 +3,7 @@ using System.Text;
 namespace _42.Testing.UI.Automation.Reporting.Repository.UnitTests.Fakes;
 
 // A recording store in memory: a put of a path it has is a conflict, and FailOn makes the put of a path fail; Puts lists
-// the paths in the order they were put, Modified gives a path its time of writing.
+// the paths in the order they were put, Modified gives a path its time of writing, and Listing runs before each list.
 internal sealed class MemoryRecordingStore : IRecordingStore
 {
     private readonly Dictionary<string, (byte[] Content, string ContentType)> files = new(StringComparer.Ordinal);
@@ -16,6 +16,8 @@ internal sealed class MemoryRecordingStore : IRecordingStore
     public IEnumerable<string> Paths => files.Keys.Order(StringComparer.Ordinal);
 
     public string? FailOn { get; set; }
+
+    public Func<string, Task>? Listing { get; set; }
 
     public Dictionary<string, DateTimeOffset> Modified { get; } = new(StringComparer.Ordinal);
 
@@ -38,14 +40,14 @@ internal sealed class MemoryRecordingStore : IRecordingStore
         }
     }
 
-    public Task<IReadOnlyList<StoredFile>> ListAsync(string prefix, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<StoredFile>> ListAsync(string prefix, CancellationToken cancellationToken = default)
     {
-        var listed = files
+        await (Listing?.Invoke(prefix) ?? Task.CompletedTask);
+        return files
             .Where(file => file.Key.StartsWith(prefix, StringComparison.Ordinal))
             .OrderBy(file => file.Key, StringComparer.Ordinal)
             .Select(file => new StoredFile(file.Key, file.Value.Content.Length, Modified.TryGetValue(file.Key, out var modified) ? modified : DateTimeOffset.UnixEpoch))
             .ToArray();
-        return Task.FromResult<IReadOnlyList<StoredFile>>(listed);
     }
 
     public async Task PutAsync(string path, Stream content, string contentType, CancellationToken cancellationToken = default)

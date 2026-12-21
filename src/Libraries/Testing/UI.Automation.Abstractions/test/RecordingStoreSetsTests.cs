@@ -84,6 +84,10 @@ public sealed class RecordingStoreSetsTests
         await Should.ThrowAsync<ArgumentException>(() => RecordingStoreSets.WriteAsync(store, Folder, $"{BaseName}.webm", [], Open, TestContext.Current.CancellationToken));
         await Should.ThrowAsync<ArgumentException>(() => RecordingStoreSets.WriteAsync(store, Folder, "recording", [], Open, TestContext.Current.CancellationToken));
         await Should.ThrowAsync<ArgumentException>(() => RecordingStoreSets.WriteAsync(store, "../up", BaseName, [], Open, TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<ArgumentException>(() => RecordingStoreSets.WriteAsync(store, "/", BaseName, [], Open, TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<ArgumentException>(() => RecordingStoreSets.ListAsync(store, "Repository", "/", "SCH-TYP-06", TestContext.Current.CancellationToken));
+        (await RecordingStoreSets.ListAsync(store, "Repository", string.Empty, "SCH-TYP-06", TestContext.Current.CancellationToken)).ShouldBeEmpty();
+        (await RecordingStoreSets.ListAsync(store, "Repository", $"{Folder}/", "SCH-TYP-06", TestContext.Current.CancellationToken)).ShouldBeEmpty();
     }
 
     [Fact]

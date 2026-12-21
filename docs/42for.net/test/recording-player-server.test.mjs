@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { createServer, request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, parse } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import {
   azureCliToken,
@@ -97,7 +97,7 @@ describe('the names of recording sets', () => {
 
   it('reads a numeric id as before, and no name of another kind', () => {
     assert.deepEqual(setFileOf('case-2-20261203-5ecc948.webm'), { base: 'case-2-20261203-5ecc948', caseId: '2', date: '2026-12-03', commit: '5ecc948', suffix: 'webm' })
-    for (const name of ['notes.txt', 'case-2-x.webm', 'case--20261219-abc.webm', 'case-SCH-20261219.webm', 'case-SCH--20261219-abc.webm', 'case-SCH-TYP-06-20261219-3a6b6db', null]) {
+    for (const name of ['notes.txt', 'case-2-x.webm', 'case--20261219-abc.webm', 'case-SCH-20261219.webm', 'case-SCH--20261219-abc.webm', 'case-SCH-TYP-06-20261219-3a6b6db', 'case-2-20260230-5ecc948.webm', 'case-2-20261301-5ecc948.webm', 'case-2-20261203-5ecc9481.webm', 'case-2-20261203-5ecc 94.webm', null]) {
       assert.equal(setFileOf(name), null, String(name))
     }
   })
@@ -195,6 +195,25 @@ describe('the settings of a store', () => {
     })
     await assert.rejects(signedOut, /run az login, or set RECORDINGS_SAS \(ERROR: Please run 'az login' to setup account\.\)/)
     await assert.rejects(azureCliToken(async () => '{"accessToken": "half'), error => error.message === 'az account get-access-token gave no JSON.')
+  })
+
+  it('asks the Azure CLI once for requests at the same time, and again after a failure', async () => {
+    let asked = 0
+    const token = azureCliToken(async () => {
+      asked++
+      await new Promise(done => setImmediate(done))
+      if (asked === 1) {
+        throw new Error('signed out')
+      }
+
+      return JSON.stringify({ accessToken: `token-${asked}`, expires_on: Date.now() / 1000 + 3600 })
+    })
+
+    const failed = await Promise.allSettled([token(), token(), token()])
+    assert.deepEqual(failed.map(result => result.status), ['rejected', 'rejected', 'rejected'])
+    assert.equal(asked, 1)
+    assert.deepEqual(await Promise.all([token(), token(), token()]), ['token-2', 'token-2', 'token-2'])
+    assert.equal(asked, 2)
   })
 
   it('reads a page of List Blobs: blobs, folders and the next marker', () => {
@@ -337,6 +356,18 @@ describe('the helper with a folder store', () => {
     assert.match(page.body.toString('utf8'), /connect-src 'self'/)
     assert.equal((await get(port, '/source', { host: `evil.example:${port}` })).status, 403)
     assert.equal((await get(port, '/source', { method: 'POST' })).status, 405)
+  })
+
+  it('refuses a path it cannot read, and goes on', async () => {
+    assert.equal((await get(port, '/%E0%A4%A')).status, 400)
+    assert.equal((await get(port, '//')).status, 400)
+    assert.equal((await get(port, '/source')).status, 200)
+  })
+
+  it('keeps a store at a root of the file system', async () => {
+    const root = parse(directory).root
+    await assert.rejects(folderStore(root).open('NONE-01', 'case-NONE-01-20261219-3a6b6db.webm'), error => error.code === 'ENOENT' && error.path !== undefined)
+    await assert.rejects(folderStore(root).open('..', 'x'), error => error.code === 'ENOENT')
   })
 })
 

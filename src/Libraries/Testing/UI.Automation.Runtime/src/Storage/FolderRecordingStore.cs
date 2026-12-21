@@ -65,6 +65,7 @@ public sealed class FolderRecordingStore : IRecordingStore
     {
         RecordingStorePaths.CheckPath(path, nameof(path));
         ArgumentNullException.ThrowIfNull(content);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var file = FullPath(path);
         if (fileSystem.File.Exists(file))
@@ -101,6 +102,7 @@ public sealed class FolderRecordingStore : IRecordingStore
     public Task<Stream> OpenAsync(string path, CancellationToken cancellationToken = default)
     {
         RecordingStorePaths.CheckPath(path, nameof(path));
+        cancellationToken.ThrowIfCancellationRequested();
 
         var file = FullPath(path);
         if (!fileSystem.File.Exists(file))

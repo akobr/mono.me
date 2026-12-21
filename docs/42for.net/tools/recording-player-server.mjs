@@ -56,22 +56,30 @@ export const CaseId = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/
 
 // A set's file: case-<id>-<yyyyMMdd>-<commit7> and its suffix (RecordingSetName). The id runs up to the last
 // -<date>-<commit> before the suffix, so it may contain '-': case-SCH-TYP-06-20261219-3a6b6db.timeline.json is the
-// timeline of SCH-TYP-06.
-export const SetFile = /^(case-([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)-(\d{8})-([^.]+))\.(.+)$/
+// timeline of SCH-TYP-06. The commit is at most 7 letters, digits and '_'.
+export const SetFile = /^(case-([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)-(\d{8})-([A-Za-z0-9_]{1,7}))\.(.+)$/
 
 // The characters of a file a store keeps (RecordingStoreSets): no separator, space or other character a path could
 // misread.
 const StoreName = /^[A-Za-z0-9._-]+$/
 
-// The parts of a set's file name ({ base, caseId, date: "yyyy-MM-dd", commit, suffix }), or null for another name.
+// The parts of a set's file name ({ base, caseId, date: "yyyy-MM-dd", commit, suffix }), or null for another name, such
+// as one whose date is no real day.
 export function setFileOf(name) {
   const match = SetFile.exec(String(name ?? ''))
   if (!match) {
     return null
   }
 
-  const [, base, caseId, date, commit, suffix] = match
-  return { base, caseId, date: `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}`, commit, suffix }
+  const [, base, caseId, digits, commit, suffix] = match
+  const date = `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`
+  return isDay(date) ? { base, caseId, date, commit, suffix } : null
+}
+
+// Whether yyyy-MM-dd is a real day: 2026-02-30 would be read as 2026-03-02.
+function isDay(date) {
+  const read = new Date(`${date}T00:00:00Z`)
+  return !Number.isNaN(read.getTime()) && read.toISOString().startsWith(date)
 }
 
 // The sets in the blobs of a case, newest first (the largest blob id of a set is its newest upload).
@@ -204,9 +212,11 @@ export function folderStore(path, { prefix = '', cwd = process.cwd() } = {}) {
   const root = resolve(cwd, String(path))
   const names = prefixOf(prefix)
   const base = join(root, ...names)
+  // A root of the file system (/, C:\) ends with the separator already.
+  const within = base.endsWith(sep) ? base : base + sep
   const inside = (...parts) => {
     const full = normalize(join(base, ...parts))
-    if (!full.startsWith(base + sep)) {
+    if (!full.startsWith(within)) {
       throw notFound(parts.join('/'))
     }
 
@@ -389,35 +399,44 @@ async function azureCliAnswer() {
   return (await execText('az account get-access-token --resource https://storage.azure.com/ --output json', { windowsHide: true, timeout: 60_000 })).stdout
 }
 
-// A token of the signed-in Azure CLI for storage, asked again 5 minutes before it expires.
+// A token of the signed-in Azure CLI for storage ({ token, expires }) from its answer.
+async function azureCliTokenOf(answer) {
+  let text
+  try {
+    text = await answer()
+  } catch (error) {
+    const reason = String(error.stderr || error.message || '').split(/\r?\n/).find(line => line.trim()) ?? ''
+    throw new Error(`No Azure sign-in for the container: run az login, or set RECORDINGS_SAS${reason ? ` (${reason.trim()})` : ''}.`)
+  }
+
+  let parsed
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error('az account get-access-token gave no JSON.')
+  }
+
+  if (typeof parsed?.accessToken !== 'string' || !parsed.accessToken) {
+    throw new Error('az account get-access-token gave no token.')
+  }
+
+  const expires = Number(parsed.expires_on) * 1000 || Date.parse(parsed.expiresOn ?? '') || Date.now() + 10 * 60_000
+  return { token: parsed.accessToken, expires }
+}
+
+// The token of the signed-in Azure CLI, asked again 5 minutes before it expires. The page reads the files of a set at
+// the same time, so its requests share one run of the CLI.
 export function azureCliToken(answer = azureCliAnswer) {
   let current = null
+  let pending = null
   return async () => {
-    if (current && current.expires - Date.now() > 5 * 60_000) {
-      return current.token
+    if (!current || current.expires - Date.now() <= 5 * 60_000) {
+      pending ??= azureCliTokenOf(answer).finally(() => {
+        pending = null
+      })
+      current = await pending
     }
 
-    let text
-    try {
-      text = await answer()
-    } catch (error) {
-      const reason = String(error.stderr || error.message || '').split(/\r?\n/).find(line => line.trim()) ?? ''
-      throw new Error(`No Azure sign-in for the container: run az login, or set RECORDINGS_SAS${reason ? ` (${reason.trim()})` : ''}.`)
-    }
-
-    let parsed
-    try {
-      parsed = JSON.parse(text)
-    } catch {
-      throw new Error('az account get-access-token gave no JSON.')
-    }
-
-    if (typeof parsed?.accessToken !== 'string' || !parsed.accessToken) {
-      throw new Error('az account get-access-token gave no token.')
-    }
-
-    const expires = Number(parsed.expires_on) * 1000 || Date.parse(parsed.expiresOn ?? '') || Date.now() + 10 * 60_000
-    current = { token: parsed.accessToken, expires }
     return current.token
   }
 }
@@ -526,6 +545,7 @@ async function serveTestiny(key, url, response) {
   return json(response, { error: 'not found' }, 404)
 }
 
+// The URL-decoded text, or null when it is not one, such as %E0%A4%A.
 function decoded(part) {
   try {
     return decodeURIComponent(part)
@@ -564,7 +584,11 @@ async function serveStore(store, url, response) {
 }
 
 async function serveFile(root, url, response) {
-  let path = decodeURIComponent(url.pathname)
+  let path = decoded(url.pathname)
+  if (path === null) {
+    return send(response, 400, 'text/plain', 'Not a path')
+  }
+
   if (path === '/' || path === '/tools/recording-player') {
     response.writeHead(302, { Location: '/tools/recording-player/' })
     return response.end()
@@ -607,7 +631,13 @@ export function createHelper({ root, source }) {
       return send(response, 405, 'text/plain', 'GET only')
     }
 
-    const url = new URL(request.url, `http://localhost:${port}`)
+    // A path such as // is no URL, and an error here, outside the try, would end the helper.
+    const origin = `http://localhost:${port}`
+    if (!URL.canParse(request.url, origin)) {
+      return send(response, 400, 'text/plain', 'Not a path')
+    }
+
+    const url = new URL(request.url, origin)
     try {
       if (url.pathname === '/source') {
         return json(response, sourceAnswer(source))
