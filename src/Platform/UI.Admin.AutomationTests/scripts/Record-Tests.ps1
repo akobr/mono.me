@@ -35,9 +35,13 @@
        verdict with the evidence and the gaps when the key is at hand (UITESTS_Recording__Review__Anthropic__ApiKey, or
        Recording:Review:Anthropic:ApiKey of the project's user secrets; without it the reviews have the checks only).
     7. Each recording of a test that passed goes to its case in each system that publishes, with its review
-       (Recording:Publish), and the script prints a Markdown table of the cases (one row per test, variant and case),
-       with each review's verdict, and the gaps the reviews found, for the pull request's description. It exits
-       non-zero when a selected test did not pass or a recording was not published.
+       (Recording:Publish). Then the output model (output.json) of each test that passed is compared with its base (the
+       explicit test OutputDiffUpdate, see OutputDiffReport): the newest published set of its case and variant in the
+       history of the commit where the branch starts (git merge-base with -Base), read through the case system with the
+       key of the user secrets or the caller's variable (without a key every test is not compared). The script prints a
+       Markdown table of the cases (one row per test, variant and case), with each review's verdict and each output's
+       change, the gaps the reviews found, and the changes of the output, for the pull request's description. It exits
+       non-zero when a selected test did not pass or a recording was not published; the output diff never fails it.
 
     -Preview records without publishing (uncommitted work allowed). -NoContainer runs on this machine against a mock UI
     on 127.0.0.1:4174 (npm run build:e2e and vite preview, or the CI job's): a preview only, never published.
@@ -48,7 +52,8 @@
     Settings: every UITESTS_* variable of the caller reaches the tests (also in the container), unless the script sets it
     itself; e.g. UITESTS_Recording__ChapterCards=false records the videos without the step cards. The container has no
     user secrets: the script passes on the Testiny and Claude keys, and the Recording:Store settings, of the project's
-    user secrets.
+    user secrets. OUTPUT_DIFF_BASE, the artifacts folder of an earlier run (e.g. .recordings/<time>/artifacts), is the
+    base of the output diff in place of the published sets: no case system, commit or network.
 
 .EXAMPLE
     pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Preview
@@ -118,13 +123,22 @@ $scriptVariables = @(
     'UITESTS_PROFILE', 'UITESTS_Target__BaseUrl', 'UITESTS_Reporting__Testiny__ApiKey', 'UITESTS_Recording__Publish',
     'UITESTS_Recording__Commit', 'UITESTS_Recording__Branch', 'UITESTS_Recording__PullRequest', 'UITESTS_Recording__Tests',
     'UITESTS_Execution__ArtifactsPath', 'UITESTS_Recording__Review__Anthropic__ApiKey', 'UITESTS_Recording__Store__Folder__Path',
-    'RECORDING_SELECTION', 'RECORDING_BASE', 'RECORDING_CASES', 'RECORDING_AREA', 'RECORDING_OUTPUT', 'RECORDING_NEEDS')
+    'RECORDING_SELECTION', 'RECORDING_BASE', 'RECORDING_CASES', 'RECORDING_AREA', 'RECORDING_OUTPUT', 'RECORDING_NEEDS',
+    'OUTPUT_DIFF_ARTIFACTS', 'OUTPUT_DIFF_HEAD', 'OUTPUT_DIFF_OUTPUT', 'OUTPUT_DIFF_SINCE', 'OUTPUT_DIFF_BASE')
 $callerEnvironment = @{}
 foreach ($name in $scriptVariables) { $callerEnvironment[$name] = [Environment]::GetEnvironmentVariable($name) }
 
+# A variable the caller did not have is removed: PowerShell passes $null to SetEnvironmentVariable as an empty text,
+# which leaves the variable set, and an empty UITESTS_* variable is a setting that hides the user secrets' value (the
+# output diff reads the Testiny key there).
 function Restore-CallerEnvironment([string[]] $Names = $scriptVariables) {
     foreach ($name in $Names) {
-        [Environment]::SetEnvironmentVariable($name, $callerEnvironment[$name])
+        if ($null -eq $callerEnvironment[$name]) {
+            Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+        }
+        else {
+            [Environment]::SetEnvironmentVariable($name, $callerEnvironment[$name])
+        }
     }
 }
 
@@ -437,7 +451,55 @@ finally {
     }
 }
 
-# 7. The report: the published cases with their reviews, what did not pass or was not published, and the gaps
+# 7. The output diff and the report. The output diff runs on this machine, where git is: the explicit test
+#    OutputDiffUpdate compares the output.json of each test that passed with its base, and writes output-diff.json and
+#    output-diff.md into the run's folder. The run's key is gone here, so it reads the case system with the key of the
+#    user secrets, or the caller's variable. The recording profile, as the selection; without a target no session
+#    starts. It never fails the run. Then the report: the published cases with their reviews and outputs, what did not
+#    pass or was not published, the gaps, and the changes of the output.
+$diffFile = Join-Path $run 'output-diff.json'
+$diffMarkdown = Join-Path $run 'output-diff.md'
+Write-Host 'Comparing the outputs with their base…'
+try {
+    # The commit where the branch starts, so a second recording of a pull request is still compared with what was
+    # there before it; left out when git does not know -Base.
+    $since = git merge-base $Base HEAD 2>$null
+    if ($LASTEXITCODE -eq 0 -and $since) {
+        $env:OUTPUT_DIFF_SINCE = "$since".Trim()
+    }
+    else {
+        Remove-Item Env:OUTPUT_DIFF_SINCE -ErrorAction SilentlyContinue
+    }
+
+    $env:OUTPUT_DIFF_ARTIFACTS = Join-Path $run 'artifacts'
+    $env:OUTPUT_DIFF_HEAD = $commit
+    $env:OUTPUT_DIFF_OUTPUT = $run
+    Remove-Item Env:UITESTS_PROFILE -ErrorAction SilentlyContinue
+    Remove-Item Env:UITESTS_Target__BaseUrl -ErrorAction SilentlyContinue
+    $diffOutput = dotnet run --no-build -c Release --project $project -- --treenode-filter '/*/*/OutputDiffUpdate/*' --results-directory (Join-Path $run 'output-diff') 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        $diffOutput | Out-Host
+        Write-Warning "Comparing the outputs failed ($LASTEXITCODE): the table has no output."
+    }
+}
+catch {
+    Write-Warning "Comparing the outputs failed: $($_.Exception.Message)"
+}
+finally {
+    Restore-CallerEnvironment @('UITESTS_PROFILE', 'UITESTS_Target__BaseUrl', 'OUTPUT_DIFF_ARTIFACTS', 'OUTPUT_DIFF_HEAD', 'OUTPUT_DIFF_OUTPUT', 'OUTPUT_DIFF_SINCE', 'OUTPUT_DIFF_BASE')
+}
+
+# The output diff's tests (test, variant, case, status, changes); none when the file is missing or cannot be read.
+$outputs = @()
+if (Test-Path $diffFile) {
+    try {
+        $outputs = @((Get-Content $diffFile -Raw | ConvertFrom-Json).tests | Where-Object { $_ })
+    }
+    catch {
+        Write-Warning "$diffFile cannot be read: $($_.Exception.Message)"
+    }
+}
+
 $results = Get-ChildItem -Path (Join-Path $run 'artifacts') -Filter 'results.jsonl' -Recurse -ErrorAction SilentlyContinue |
     ForEach-Object { Get-Content $_.FullName } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.kind -eq 'result' }
 $published = Get-ChildItem -Path (Join-Path $run 'artifacts') -Filter 'recordings.jsonl' -Recurse -ErrorAction SilentlyContinue |
@@ -460,13 +522,24 @@ function Format-Review($review) {
     return $text
 }
 
+# An output's cell: "same", "1 change", "3 changes", "new" (no base), or "not compared" (unread); empty without one.
+function Format-Output($entry) {
+    if (-not $entry) { return '' }
+    switch ($entry.status) {
+        'same' { return 'same' }
+        'changed' { return "$($entry.changes) change$(if ([int] $entry.changes -ne 1) { 's' })" }
+        'new' { return 'new' }
+        default { return 'not compared' }
+    }
+}
+
 # A case as its system shows it: Testiny's TC-<id>, any other system's id as it is.
 $casePrefix = if ($needs.caseSystem -eq 'Testiny') { 'TC-' } else { '' }
 $gapLines = @()
-$lines = @('| Test | Case | Outcome | Recording | Review |', '|---|---|---|---|---|')
+$lines = @('| Test | Case | Outcome | Recording | Review | Output |', '|---|---|---|---|---|---|')
 foreach ($test in $selected) {
-    # A result by its class (the last part of className), method and variant; a set and a review by test, variant and
-    # case. A missing variant reads as $null, like a test's without one.
+    # A result by its class (the last part of className), method and variant; a set, a review and an output by test,
+    # variant and case. A missing variant reads as $null, like a test's without one.
     $class, $method = $test.test.Substring(0, $test.test.LastIndexOf('.')), $test.test.Split('.')[-1]
     $result = $results | Where-Object {
         $_.result.test.className.Split('.')[-1] -eq $class -and $_.result.test.methodName -eq $method -and $_.result.test.variant -eq $test.variant -and $_.result.outcome -ne 'Skipped'
@@ -480,7 +553,8 @@ foreach ($test in $selected) {
         $recording = if ($set) { "$($set.title)$(if ($set.alreadyPublished) { ' (there already)' })" } elseif ($uploadFailure) { "not published: $($uploadFailure.error -replace '\|', '\|')" } elseif ($publish) { 'not published' } else { 'preview' }
         if ($outcome -ne 'Passed' -or ($publish -and -not $set)) { $failed = $true }
         $review = $reviews | Where-Object { $_.test -eq $test.test -and $_.variant -eq $test.variant -and $_.case -eq $case } | Select-Object -Last 1
-        $lines += "| ``$(Get-TestName $test)`` | $casePrefix$case | $outcome | $recording | $(Format-Review $review) |"
+        $diffEntry = $outputs | Where-Object { $_.test -eq $test.test -and $_.variant -eq $test.variant -and $_.case -eq $case } | Select-Object -Last 1
+        $lines += "| ``$(Get-TestName $test)`` | $casePrefix$case | $outcome | $recording | $(Format-Review $review) | $(Format-Output $diffEntry) |"
         foreach ($gap in @($review.gaps)) {
             if (-not $gap) { continue }
             foreach ($text in @($gap.gaps)) {
@@ -497,6 +571,11 @@ if ($leftOut -gt 0) {
 
 if ($gapLines.Count -gt 0) {
     $lines += @('', '**Gaps of the QA reviews**', '') + $gapLines
+}
+
+# The changes of each test's output against its base (output-diff.md), only when a test's output changed.
+if (@($outputs | Where-Object { $_.status -eq 'changed' }).Count -gt 0 -and (Test-Path $diffMarkdown)) {
+    $lines += @('', '**Changes of the output**', '') + @(Get-Content $diffMarkdown)
 }
 
 $report = $lines -join "`n"
