@@ -42,7 +42,7 @@ The reasons, and what each one means:
 | `The test assembly runs outside the repository …` | A check of the sources, run from a copy of the build | Run it from the repository's build |
 | `Playwright's Chromium is not installed (…); pwsh bin/<configuration>/net10.0/playwright.ps1 install chromium.` | The CLI suite's self tests of the device page | Install Chromium with the command |
 
-**What goes wrong.** A run whose selected tests are all skipped by an attribute starts no session, so it writes no `results.jsonl`, and no reporter sees its skips.
+**What goes wrong.** A run whose selected tests are all skipped by an attribute starts no session, so it writes no `results.jsonl`, and no reporter sees its skips. Its `plan.json` lists the tests with the reasons of their attributes ([11 The plan of a run](11-the-plan-of-a-run.md#the-plan-file)); the reason of a run without a target is left out, because it says nothing about a test.
 
 **Reference.** [Attributes and filters](../readme.md#attributes-and-filters) and [Limits](../readme.md#limits) in the reference.
 
@@ -214,7 +214,7 @@ The messages:
 
 **The problem.** The reporters and the tools around a suite, such as the snapshot update and the freshness check, talk to systems outside the run. Their problems show as warnings at the end of a run, or as the failure of a tool, and are easy to miss.
 
-**The concept.** Reporting never fails a test. A reporter's problem is a warning of the run, in its summary and on the terminal. Two things do stop: a section that its provider refuses, at the start, and `Reporting:UnmappedTests` `Fail`, at the end. A tool that reads cases or recordings needs one case system ([07 Cases and test management](07-cases-and-test-management.md#the-case-system)), and it stops when it has none.
+**The concept.** Reporting never fails a test. A reporter's problem is a warning of the run, in its summary and on the terminal. The same holds for the plan of a run: a plan that cannot be written or compared is a warning, and the tests run. Two things do stop: a section that its provider refuses, at the start, and `Reporting:UnmappedTests` `Fail`, at the end. A tool that reads cases or recordings needs one case system ([07 Cases and test management](07-cases-and-test-management.md#the-case-system)), and it stops when it has none.
 
 **Example.** The message of a tool without a case system:
 
@@ -245,10 +245,14 @@ The messages:
 | `The newest recording of … case … (…) is older than the change of ….` | A warning of the freshness check: the code the test reaches, such as a page object or a step of `Automation.Shared`, changed since the recording's commit | Record the test again ([09 Recordings](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)) |
 | `… tests use changed code (…), and their newest recordings do not show it: …` | The same warning, shared by the tests that only use the changed code | Record them, or after the merge with the pipeline `Platform.UI.Admin.Recordings` (selection `changed`) |
 | `… is of commit …, which is not in this repository, so it may show older code.` | The recording's commit is unknown to git, such as one that a merge rebased | Record the test again |
+| `The plan of the run was not written: Two tests of the run have the id '…', so a plan cannot tell them apart.` | A warning: two tests of the run have one id, so the run has no `plan.json` | Give the tests names of their own ([11 The plan of a run](11-the-plan-of-a-run.md#the-plan-file)) |
+| `The plan was not compared with …: …` | A warning: the file of `Execution:ComparePlan` is missing or is not a plan | Name the `plan.json` of the other run, relative to the directory of the test assembly ([11, Comparing two runs](11-the-plan-of-a-run.md#comparing-two-runs)) |
+| `The plan has no ids of …: …` | A warning: a provider that reads its cases from files, such as repository mode, could not read them, so the plan has only the ids that need no case file | Fix the setting that the message names, such as `Reporting:Repository:CasesPath` |
+| `The data source of … failed at discovery, and the filter left its test out of the run: …` | A warning: a data source, such as a model file, failed, and its test has no category for the filter to match | Fix the data source that the message names ([10 Scenario models](10-scenario-models.md#the-model-file-and-its-descriptors)) |
 
 **What goes wrong.** The admin suite's tools run with the profiles of `UITESTS_PROFILE`. When it names profiles without `Reporting:Testiny`, they stop with `No system reads the cases of the tests: configure Reporting:<System> of one of: Testiny, or set Reporting:CaseSystem.` Unset, the tools load the `recording` profile (`ToolSettings.DefaultProfile`), which configures `Reporting:Testiny`. So leave `UITESTS_PROFILE` unset for them, or include `recording` in it.
 
-**Reference.** [The case system](../readme.md#the-case-system), [Reporting](../readme.md#reporting) and [The dispatcher and `results.jsonl`](../readme.md#the-dispatcher-and-resultsjsonl) in the reference.
+**Reference.** [The case system](../readme.md#the-case-system), [Reporting](../readme.md#reporting), [The dispatcher and `results.jsonl`](../readme.md#the-dispatcher-and-resultsjsonl) and [The plan of a run](../readme.md#the-plan-of-a-run) in the reference.
 
 ## Exit codes
 

@@ -10,8 +10,8 @@ Beside the reports:
 
 - **Case ids.** `NormalizeCaseId` gives the digits of `1234` or `TC-1234`, and none for another id (such as a case file's `SCH-TYP-06`), which the provider leaves to another system.
 - **The steps of a case** (`TestinyStepSource`): its steps table, title and link (`CaseUrlTemplate`), for the expected results of recordings and the case snapshots of the tools. `GetCaseMarkdownAsync` reads a case with its precondition and steps as markdown, e.g. to move it into a case file of repository mode.
-- **Publishing a recording** (`TestinyRecordingPublisher`): the set's files as attachments of each linked case, named `case-<id>-<yyyyMMdd>-<commit7>.<suffix>`, the video last; a set of the same day and commit whose video is there is not uploaded again.
-- **Reading recordings back** (`TestinyRecordingSource`): the sets of a case, newest first, found by their names (`POST /blob/find` of `case-<id>-%`, at most 200 blobs) and read with `GET /blob/raw/{id}/{blobId}`.
+- **Publishing a recording** (`TestinyRecordingPublisher`): the set's files as attachments of each linked case, named `case-<id>-<yyyyMMdd>-<commit7>.<suffix>`, or `case-<id>-<yyyyMMdd>-<commit7>-<variant>.<suffix>` for a variant of a test, the video last, and titled `Recording <date> <commit7>`, with ` (<variant>)` for a variant; a set of the same day, commit and variant whose video is there is not uploaded again.
+- **Reading recordings back** (`TestinyRecordingSource`): the sets of a case, newest first, found by their names (`POST /blob/find` of `case-<id>-%`, at most 500 blobs), each set with its variant and read with `GET /blob/raw/{id}/{blobId}`.
 
 Register it in the project's setup and turn it on in the settings (the API key only in user secrets or `UITESTS_Reporting__Testiny__ApiKey`):
 

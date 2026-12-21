@@ -79,7 +79,7 @@ At the end it writes the totals and the run's warnings into the run's descriptio
 
 **The concept.** The **dispatcher**, `ReportingDispatcher`, stands between the tests and the reporters. A finished test hands its report to the dispatcher and goes on. The dispatcher keeps one queue and one consumer per reporter, and sends the results in batches: `Reporting:BatchSize` results, or what arrived within `Reporting:FlushIntervalSeconds`. At the end of the run it drains the queues within `Reporting:CompleteTimeoutSeconds`, then completes each reporter.
 
-The dispatcher also appends every report to **`results.jsonl`**, in the run's folder of artifacts: `<Execution:ArtifactsPath>/<RunId>/results.jsonl`. It writes the file in every run, also with reporting off. The first line is the run with its planned tests. Each further line is one result:
+The dispatcher also appends every report to **`results.jsonl`**, in the run's folder of artifacts: `<Execution:ArtifactsPath>/<RunId>/results.jsonl`. It writes the file in every run with a session, also with reporting off. The first line is the run with its planned tests, the tests that are reported. Each further line is one result. Next to it, `plan.json` holds every test the run selected, the unreported ones too, with its cases and constraints and without results ([11 The plan of a run](11-the-plan-of-a-run.md#the-plan-file)):
 
 <!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime/src/Reporting/ResultsFileLine.cs#ResultsFileLine -->
 ```csharp
@@ -107,7 +107,7 @@ flowchart LR
 - A call that does not end in time: `{System}: {operation} did not finish within 120 s.`
 - A run that crashed may end with a cut line. Reading the file skips it with a warning: `{path}, line {n}, was skipped: …`.
 - A file that cannot be written leaves the run without its replay: `{file} could not be written, so this run cannot be replayed: …`.
-- A start that fails before the reporters started creates no run in any system.
+- A start that fails before the reporters started creates no run in any system. A failed target check leaves `plan.json` and no `results.jsonl`.
 
 **Reference.** [The dispatcher and `results.jsonl`](../readme.md#the-dispatcher-and-resultsjsonl), [How a run works](../readme.md#how-a-run-works), [`Execution`](../readme.md#execution) (`ArtifactsPath`).
 
@@ -141,6 +141,7 @@ The skip reason of every test is `Reporting:ReplayFile is set: the run sends {fi
 - Another file: `Reporting:ReplayFile {path} has no run line; it is not a results file of this runtime.`
 - A filter that selects no test replays nothing: TUnit runs no session hook for zero tests. Select at least one test.
 - The paths of the artifacts in the file are absolute. A replay on another machine lists them as gone.
+- No `plan.json`. A replay runs no test, so it writes no plan.
 
 **Reference.** [The dispatcher and `results.jsonl`](../readme.md#the-dispatcher-and-resultsjsonl) (Replay); the admin suite's [Testiny](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#testiny).
 
@@ -280,7 +281,7 @@ A run against the mock target writes `results.jsonl` with reporting off. It need
 UITESTS_PROFILE=mock dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter "/**[Category=Elementary]"
 ```
 
-The file is in `src/Platform/UI.Admin.AutomationTests/src/bin/Debug/net10.0/TestResults/artifacts/<runId>/`, which the end of the run names: `ui-automation: Results of the run: …`. The [replay](#replaying-a-run) of that file needs the Testiny key in the user secrets, and it creates a new run in the Testiny project `2SP`.
+The file is in `src/Platform/UI.Admin.AutomationTests/src/bin/Debug/net10.0/TestResults/artifacts/<runId>/`, which the end of the run names: `ui-automation: Results of the run: …`. The same folder holds the run's `plan.json`. The [replay](#replaying-a-run) of that file needs the Testiny key in the user secrets, and it creates a new run in the Testiny project `2SP`.
 
 ## Where to go next
 

@@ -145,7 +145,7 @@ public void Combine_IsPinned_SoASeedReproducesInEveryProcess()
 **What goes wrong.**
 
 - A failure that does not come back on a second run. The second run had another seed. Take the seed from the first run's start line, `UI automation run … '…': seed … (Execution:Seed repeats the data), …`, and run with `--test-parameter Execution:Seed=<seed>`.
-- A test that renames its method or class. Its id changes, so its history of reports and recordings starts again. A variant of the JSON models keeps its id as long as its `$name` stays ([10 Scenario models](10-scenario-models.md#a-variants-identity-and-case)).
+- A test that renames its method or class. Its id changes, so its history of reports and recordings starts again. A variant of the JSON models keeps its id as long as its `$name` stays ([10 Scenario models](10-scenario-models.md#a-variants-identity-and-case)). The plans of the two commits show a rename as one `- <id>` and one `+ <id>` ([11, Comparing two runs](11-the-plan-of-a-run.md#comparing-two-runs)).
 
 **Reference.** [Execution](../readme.md#execution) and [A variant's identity and cases](../readme.md#a-variants-identity-and-cases) in the reference.
 
@@ -161,6 +161,7 @@ public void Combine_IsPinned_SoASeedReproducesInEveryProcess()
 | `sform`, or a test of the CLI suite, or a case file | `dotnet test --project src/Platform/Cli/test`, then `dotnet test --project src/Platform/Cli.AutomationTests/src --treenode-filter "/**[(Category=SelfTest)\|(Category=Coverage)]"`, then the guide's checks, `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[Category=Checks]"` | Nothing; Playwright's Chromium for the self tests of the device page, which are skipped without it |
 | A package of the platform | `dotnet test --project src/Libraries/Testing/UI.Automation.<Package>/test`, then the guide's checks, `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[Category=Checks]"` | Nothing |
 | This guide, or a page that it links | The guide's checks, `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[Category=Checks]"`: `GuideExcerptTests` and `GuideLinkTests` | Nothing |
+| A move or a rename of tests, or of their classes, categories, cases or variants | A run of the suite in a worktree of `main`, then a run on the branch with `UITESTS_Execution__ComparePlan=<the plan of main>`, both with `dotnet run` ([11, Comparing two runs](11-the-plan-of-a-run.md#comparing-two-runs)); the log lists every test that the branch adds, removes or changes | Nothing; a worktree of `main` |
 | The admin UI, or what its tests check | `UITESTS_PROFILE=mock dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter "/**[Category=Elementary]"` | The mock build on `http://localhost:5174` (`npm run dev:mock`) and Playwright's browsers; no secret |
 | The API or `sform` end to end | `UITESTS_PROFILE=dev dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/**[Category=Elementary]"` | The local platform from the Aspire host and the CLI pool's passwords |
 
@@ -194,6 +195,7 @@ A pull request that adds or changes a test of the admin suite, or a page object 
 1. The check's message. A check of the sources names the file and the line (`Tests/<file>:<line>`) and the fix. A test of a case names the step it failed in.
 2. The test's folder in the run directory: `failure.png`, `trace.zip`, `console.log`, and the CLI suite's `sform-<n>.txt` with each run of `sform`.
 3. `results.jsonl`, for the run as a whole: the run with its properties (profile, target, browser, seed, commit) and its planned tests, then every result.
+4. `plan.json`, next to it, for a test that is missing from the results: every test the run selected, with its cases, the skips of its attributes and its constraints. A run without a target, or one whose target check failed, has this file only.
 
 Fix the code, the test or the case. Never change a check, a snapshot or a catalogue only to make it pass: they are the contract that the change is checked against.
 

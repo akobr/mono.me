@@ -89,11 +89,11 @@ public async Task BeginUiTest(TestContext context, CancellationToken cancellatio
 
 **The concept.** An `AutomationSession` is one run. It starts once, before the first test:
 
-- it picks the run id (`yyyyMMdd-HHmmss-xxxx`) and the data seed, and creates the run directory;
+- it picks the run id (`yyyyMMdd-HHmmss-xxxx`) and the data seed, creates the run directory, and writes the [plan of the run](11-the-plan-of-a-run.md#the-plan-file), `plan.json`, into it;
 - it builds the user pool and starts the browser provider;
 - it creates the reporters, runs the [target check](02-first-test.md#the-target-check), and only then starts the reporters.
 
-It stops after the last test.
+It stops after the last test. A run without a target starts no session, and the adapter writes the plan alone.
 
 A `TestScope` is one attempt of one test. `BeginAsync` leases a pool user and, for a test with a browser, opens a context signed in from the cache and a page. `EndAsync` keeps the artifacts, returns the user, releases the browser and reports the result. A retry is a new attempt with a new scope: its own user lease, data seed and artifact folder.
 
@@ -107,8 +107,9 @@ sequenceDiagram
     TUnit->>Adapter: Before(TestDiscovery): ConfigureDiscovery
     Note over Adapter: create the setup, load the settings
     TUnit->>Adapter: Before(TestSession): StartAsync
+    Note over Adapter: the plan of the selected tests
     Adapter->>Session: StartAsync
-    Note over Session: run id, seed, users, browsers, reporters, target check
+    Note over Session: run id, seed, plan.json, users, browsers, reporters, target check
     loop each attempt of each selected test
         TUnit->>Test: Before(Test): BeginUiTest
         Test->>Scope: Create, BeginAsync
@@ -226,6 +227,7 @@ protected CliTarget Target => Settings.Bind<CliTarget>(PlatformTargetSettings.Se
 
 **The concept.** Every run writes into its run directory, `<ArtifactsPath>/<RunId>/`, by default `TestResults/artifacts/<RunId>/` next to the test assembly:
 
+- `plan.json`: the tests the run is going to execute, with their cases, categories and constraints, written before the first test, also by a run without a target ([11 The plan of a run](11-the-plan-of-a-run.md)). It holds no results.
 - `results.jsonl`: the run with its planned tests on the first line, then one line per result. The run writes it whether or not a reporter runs, and it can go through the reporters again later ([08 Reporting](08-reporting.md)).
 - A folder per test, `<class below the assembly's namespace>/<method>[/attempt-n]/`, with the test's artifacts: `failure.png`, `trace.zip` and `video.webm` as the `Execution` policies keep them, `console.log`, and the text files a test attaches, such as the CLI suite's `sform-<n>.txt`.
 - In recording mode, a recording of each test: `recording.webm` with `timeline.json`, `recording.vtt`, `chapters.vtt` and `recording.srt`, and the run's `recordings.jsonl` of what it published ([09 Recordings](09-recordings.md)).
@@ -262,9 +264,9 @@ public enum ArtifactKind
 
 - A trace shared outside the team. A `trace.zip` holds the cookies and tokens of the signed-in pool user. Keep traces where the test results are private. The CI workflows delete every `.zip` before they upload the results of a deployed target.
 - No session lines on the terminal. `dotnet test` prints a test module's output only when the module fails, so the seed and the run URLs of a passing run are in `results.jsonl`, or on the terminal of `dotnet run`.
-- No `results.jsonl` at all. A run without a target starts no session, and neither does a run whose selected tests are all skipped by an attribute.
+- No `results.jsonl` at all. A run without a target starts no session, and neither does a run whose selected tests are all skipped by an attribute. Their run directory holds only `plan.json`.
 
-**Reference.** [Artifacts](../readme.md#artifacts), [The dispatcher and `results.jsonl`](../readme.md#the-dispatcher-and-resultsjsonl) and [Recording mode](../readme.md#recording-mode); the principle "Evidence over trust" in [tHolistic](../tholistic.md#principles).
+**Reference.** [Artifacts](../readme.md#artifacts), [The dispatcher and `results.jsonl`](../readme.md#the-dispatcher-and-resultsjsonl), [The plan of a run](../readme.md#the-plan-of-a-run) and [Recording mode](../readme.md#recording-mode); the principle "Evidence over trust" in [tHolistic](../tholistic.md#principles).
 
 ## Try it
 
@@ -274,7 +276,7 @@ List the tests of the CLI suite. It needs a build and nothing else:
 dotnet run --project src/Platform/Cli.AutomationTests/src -- --list-tests
 ```
 
-Run one test of the admin suite without a target. It needs nothing: the test is skipped, and the terminal says why:
+Run one test of the admin suite without a target. It needs nothing: the test is skipped, the terminal says why, and the run writes its plan:
 
 ```bash
 dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter "/*/*/SignInTests/SignIn_ShowsOrganizations"
@@ -282,6 +284,7 @@ dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-fil
 
 ```text
 ui-automation: UITESTS_Target__BaseUrl is not configured; see docs/Platform/UI.Admin.AutomationTests/automation-tests.md. Every UI test is skipped.
+ui-automation: Plan of the run: …/TestResults/artifacts/<runId>/plan.json
 ```
 
 Run the same test against the admin UI's mock build, to see a session start and leave its evidence. It needs no secret, but it needs the mock build on `http://localhost:5174` (`npm run dev:mock`, with the TypeScript SDK built once: [The mock target](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#the-mock-target)) and the browsers of the pinned Playwright:
@@ -291,7 +294,7 @@ pwsh src/Platform/UI.Admin.AutomationTests/src/bin/Debug/net10.0/playwright.ps1 
 UITESTS_PROFILE=mock dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter "/*/*/SignInTests/SignIn_ShowsOrganizations"
 ```
 
-The `ui-automation:` lines show the run id, the seed, the effective settings with the secrets as `***`, the target check, the totals and the path of `results.jsonl`. The run directory is `src/Platform/UI.Admin.AutomationTests/src/bin/Debug/net10.0/TestResults/artifacts/<runId>/`.
+The `ui-automation:` lines show the run id, the seed, the effective settings with the secrets as `***`, the target check, the totals, and the paths of `plan.json` and `results.jsonl`. The run directory is `src/Platform/UI.Admin.AutomationTests/src/bin/Debug/net10.0/TestResults/artifacts/<runId>/`.
 
 ## Where to go next
 

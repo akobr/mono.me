@@ -1,6 +1,6 @@
 # 42.Testing.UI.Automation.Storage.AzureBlob
 
-The **Azure Blob** recording store of the 42 UI automation framework. With `Recording:Store:Kind` `AzureBlob`, the recording sets of the test cases are kept in a blob container, laid out like the built-in `Folder` store: `<Recording:Store:Prefix>/<case id>/case-<id>-<yyyyMMdd>-<commit7>.<suffix>`.
+The **Azure Blob** recording store of the 42 UI automation framework. With `Recording:Store:Kind` `AzureBlob`, the recording sets of the test cases are kept in a blob container, laid out like the built-in `Folder` store: `<Recording:Store:Prefix>/<case id>/case-<id>-<yyyyMMdd>-<commit7>.<suffix>`, and `…-<commit7>-<variant>.<suffix>` for the set of a variant of a test.
 
 - Each file is put with `If-None-Match: *`. A blob that exists is a conflict, never an overwrite, so a set whose video is there is not written again. A put that fails leaves no blob.
 - The store has no deletes. Retention is the container's business, such as a lifecycle rule.
