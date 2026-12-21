@@ -31,6 +31,7 @@
           <li><code>.timeline.json</code>: the steps, expected results and verifications</li>
           <li><code>.chapters.vtt</code>: the steps alone, when there is no timeline</li>
           <li><code>.review.json</code>: the QA review, each step's verdict with its evidence and gaps (optional)</li>
+          <li><code>.input.json</code>, <code>.output.json</code>: the test's input model, and what each step observed of the product (optional)</li>
           <li><code>.log</code>: the whole record of a terminal recording (a CLI test)</li>
         </ul>
         <p class="actions">
@@ -93,13 +94,15 @@
         </div>
 
         <aside class="side">
-          <div class="tabs" role="tablist" aria-label="Steps, review or log">
+          <div class="tabs" role="tablist" aria-label="Steps, review, model or log">
             <button type="button" id="tab-steps" class="tab" role="tab" aria-selected="true" aria-controls="steps">Steps</button>
             <button type="button" id="tab-review" class="tab" role="tab" aria-selected="false" aria-controls="review" hidden>Review</button>
+            <button type="button" id="tab-model" class="tab" role="tab" aria-selected="false" aria-controls="model" hidden>Model</button>
             <button type="button" id="tab-log" class="tab" role="tab" aria-selected="false" aria-controls="log" hidden>Log</button>
           </div>
           <ol id="steps" class="steps" role="tabpanel" aria-labelledby="tab-steps"></ol>
           <div id="review" class="review" role="tabpanel" aria-labelledby="tab-review" tabindex="0" hidden></div>
+          <div id="model" class="model" role="tabpanel" aria-labelledby="tab-model" tabindex="0" hidden></div>
           <pre id="log" class="log" role="tabpanel" aria-labelledby="tab-log" tabindex="0" hidden></pre>
         </aside>
       </div>

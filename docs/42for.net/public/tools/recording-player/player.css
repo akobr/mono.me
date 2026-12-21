@@ -326,7 +326,8 @@ a.chip:hover {
   }
 
   .steps,
-  .review {
+  .review,
+  .model {
     max-height: calc(100vh - 6rem);
     overflow-y: auto;
   }
@@ -760,6 +761,77 @@ video::cue {
 
 .findings.checks {
   color: var(--muted);
+}
+
+/* The input and output models of the test */
+.model {
+  padding-right: 0.25rem;
+}
+
+.model h3 {
+  font-size: 1rem;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.model-value {
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+  padding: 0.4rem 0.6rem;
+  white-space: pre-wrap;
+}
+
+.model .pairs {
+  display: grid;
+  font-size: 0.9rem;
+  gap: 0.2rem 1rem;
+  grid-template-columns: max-content minmax(0, 1fr);
+  margin: 0.25rem 0 0.75rem;
+}
+
+.model .pairs dt {
+  color: var(--muted);
+}
+
+.model .pairs dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.model summary {
+  cursor: pointer;
+}
+
+.model .label {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin: 0.25rem 0 0.15rem;
+  text-transform: uppercase;
+}
+
+.model .kind {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.model-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.model-step {
+  margin-bottom: 0.5rem;
+}
+
+.observation {
+  margin: 0.25rem 0 0.25rem 1.7rem;
 }
 
 /* Open from the source of the local helper: Testiny or a recording store */

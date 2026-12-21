@@ -1,11 +1,16 @@
 // The recording player's logic, without the page: which file of a recording set is what, the steps of a timeline
-// (42.ui-automation.timeline.v1), its QA review (42.ui-automation.review.v1), WebVTT and SRT, the links of a
-// recording, and the names of the local helper's source. No DOM and no network, so Node's test
+// (42.ui-automation.timeline.v1), its QA review (42.ui-automation.review.v1), the input and output models of its test
+// (42.ui-automation.input.v1, 42.ui-automation.output.v1), WebVTT and SRT, the links of a recording, and the names of
+// the local helper's source. No DOM and no network, so Node's test
 // runner checks it (docs/42for.net/test/recording-player.test.mjs).
 
 export const TimelineSchemaPrefix = '42.ui-automation.timeline.'
 
 export const ReviewSchemaPrefix = '42.ui-automation.review.'
+
+export const InputSchemaPrefix = '42.ui-automation.input.'
+
+export const OutputSchemaPrefix = '42.ui-automation.output.'
 
 // The repository the recorded tests live in: the source, commit and pull request links.
 export const RepositoryUrl = 'https://github.com/akobr/mono.me'
@@ -18,6 +23,8 @@ const Suffixes = [
   ['.chapters.vtt', 'chapters'],
   ['.timeline.json', 'timeline'],
   ['.review.json', 'review'],
+  ['.input.json', 'input'],
+  ['.output.json', 'output'],
   ['.vtt', 'captions'],
   ['.srt', 'srt'],
   ['.webm', 'video'],
@@ -34,6 +41,8 @@ const ArtifactNames = {
   'recording.log': 'log',
   'timeline.json': 'timeline',
   'review.json': 'review',
+  'input.json': 'input',
+  'output.json': 'output',
 }
 
 // A second download of a file gets " (1)" before its extension.
@@ -93,12 +102,16 @@ export function groupFiles(files) {
     }
   }
 
-  return [...sets.values()].sort((left, right) => right.base.localeCompare(left.base))
+  // Every test of a run has its input and output model, recorded or not: next to recordings, a set of these two alone is
+  // no recording to choose.
+  const all = [...sets.values()].sort((left, right) => right.base.localeCompare(left.base))
+  const recorded = all.filter(set => Object.keys(set).some(kind => !['base', 'input', 'output'].includes(kind)))
+  return recorded.length > 0 ? recorded : all
 }
 
 // What a set has, for the chooser: "video, captions, timeline".
 export function partsOf(set) {
-  return ['video', 'captions', 'srt', 'chapters', 'timeline', 'review', 'log'].filter(kind => set[kind]).join(', ')
+  return ['video', 'captions', 'srt', 'chapters', 'timeline', 'input', 'output', 'review', 'log'].filter(kind => set[kind]).join(', ')
 }
 
 // An SRT file as WebVTT: the header, and a dot before the milliseconds.
@@ -251,6 +264,81 @@ export function countsText(counts) {
   }
 
   return parts.join(' · ')
+}
+
+function readModel(content, prefix, what) {
+  let model
+  try {
+    model = JSON.parse(String(content).replace(/^\uFEFF/, ''))
+  } catch {
+    throw new Error(`The ${what} is not JSON.`)
+  }
+
+  if (!model || typeof model !== 'object' || typeof model.schema !== 'string' || !model.schema.startsWith(prefix)) {
+    throw new Error(`The ${what} is not a test's ${what} (schema ${prefix}*).`)
+  }
+
+  return model
+}
+
+// The input model in the text of an input.json, and the output model in that of an output.json; each throws when the
+// text is not one.
+export const readInput = content => readModel(content, InputSchemaPrefix, 'input model')
+
+export const readOutput = content => readModel(content, OutputSchemaPrefix, 'output model')
+
+const objectOf = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : {})
+const shown = value => (typeof value === 'string' ? value : JSON.stringify(value, null, 2) ?? '')
+
+// An array of lines is a text of several lines; any other array or object is shown as JSON.
+const linesOf = value => (Array.isArray(value) && value.every(line => typeof line === 'string') ? value.join('\n') : shown(value))
+
+// The labels of the fixed facts of a run in input.json, in their order; a name of the target (organization, project,
+// view, as the suite's setup gives them) follows with its own name, its first letter in capitals.
+const RunFacts = [
+  ['runId', 'Run'],
+  ['seed', 'Seed'],
+  ['testSeed', 'Seed of the test'],
+  ['profile', 'Profile'],
+  ['target', 'Target'],
+  ['user', 'User'],
+]
+
+const labelOf = name => name.charAt(0).toUpperCase() + name.slice(1)
+
+// What the Model tab shows of the input and output models of a set (either may be null): the model as declared, its
+// placeholders and the facts of the run, and per step its observations with their parts. Every value is text. An
+// observation's parts are its properties as the file has them, so a kind this page does not know is shown too.
+export function modelOf(input, output) {
+  const model = objectOf(input?.model)
+  const run = objectOf(input?.run)
+  const fixed = new Set(RunFacts.map(([name]) => name))
+  const facts = [
+    ...RunFacts.map(([name, label]) => [label, run[name]]),
+    ...Object.entries(run).filter(([name]) => !fixed.has(name)).map(([name, value]) => [labelOf(name), value]),
+  ]
+  return {
+    test: text(input?.test?.displayName) || text(output?.test?.displayName) || null,
+    outcome: text(output?.outcome) || null,
+    hasOutput: Boolean(output),
+    model: input?.model ? { name: text(model.name), method: text(model.method), resource: text(model.resource), hash: text(model.hash), value: shown(model.value) } : null,
+    placeholders: Object.entries(objectOf(input?.placeholders)).map(([name, value]) => [name, shown(value)]),
+    run: facts.filter(([, value]) => value != null && value !== '').map(([label, value]) => [label, shown(value)]),
+    steps: (Array.isArray(output?.steps) ? output.steps : []).filter(step => step && typeof step === 'object').map(step => ({
+      key: step.index === 0 ? 'preparation' : `step-${step.index}`,
+      number: Number.isInteger(step.caseStep) ? step.caseStep : null,
+      title: text(step.title),
+      observations: Object.entries(objectOf(step.observations)).map(([name, value]) => {
+        const { kind, truncated, ...parts } = objectOf(value)
+        return {
+          name,
+          kind: text(kind) || 'value',
+          truncated: count(truncated),
+          parts: Object.entries(parts).filter(([, part]) => part != null).map(([label, part]) => [label, linesOf(part)]),
+        }
+      }),
+    })),
+  }
 }
 
 // The rows of the step list: "Preparation" for what the test did before its first step, then each step with its
