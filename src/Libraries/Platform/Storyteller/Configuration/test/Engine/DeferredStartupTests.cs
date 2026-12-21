@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Net;
+using _42.Platform.Storyteller.Sdk.Configuring.Engine;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -95,6 +96,110 @@ public sealed class DeferredStartupTests : IDisposable
 
         _fixture.Http.Requests.Count.ShouldBe(2);
         _fixture.Http.Requests[^1].Headers["If-None-Match"].ShouldBe(EngineFixture.Tag(1));
+    }
+
+    // A switch whose caller cancelled it read nothing, so the first read is still the one of the host.
+    [Fact]
+    public async Task ASwitchCancelledBeforeTheFirstRead_StartsNoPolls()
+    {
+        var (root, engine) = _fixture.Build(Deferred);
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => engine.SwitchKeyAsync(engine.ActiveKey, cancelled.Token));
+        await _fixture.AdvanceAsync(engine, TimeSpan.FromMinutes(5));
+
+        _fixture.Http.Requests.ShouldBeEmpty();
+        engine.IsAwaitingFirstRead.ShouldBeTrue();
+
+        await AssertTheFirstReadStartsThePollsAsync(root, engine);
+    }
+
+    // The same when the caller gives up while the platform answers.
+    [Fact]
+    public async Task ASwitchCancelledDuringItsRead_StartsNoPolls()
+    {
+        var (root, engine) = _fixture.Build(Deferred);
+        using var caller = new CancellationTokenSource();
+        var gate = new GatedResponse(() => EngineFixture.Document("late", EngineFixture.Tag(9)));
+        _fixture.Http.Respond(gate.RespondAsync);
+
+        var switching = engine.SwitchKeyAsync(engine.ActiveKey, caller.Token);
+        await gate.Entered;
+        await caller.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(() => switching);
+        await _fixture.AdvanceAsync(engine, TimeSpan.FromMinutes(5));
+
+        _fixture.Http.Requests.ShouldHaveSingleItem();
+        engine.IsAwaitingFirstRead.ShouldBeTrue();
+
+        await AssertTheFirstReadStartsThePollsAsync(root, engine);
+    }
+
+    // A switch that got its answer, or a failure, made the first read: the polls follow it.
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task ASwitchBeforeTheHost_IsTheFirstRead_AndThePollsFollowIt(HttpStatusCode status)
+    {
+        var (root, engine) = _fixture.Build(Deferred);
+
+        if (status == HttpStatusCode.OK)
+        {
+            _fixture.RespondDocument("one", EngineFixture.Tag(1));
+            await engine.SwitchKeyAsync(engine.ActiveKey);
+        }
+        else
+        {
+            _fixture.Http.Respond(status);
+            await Should.ThrowAsync<StorytellerConfigurationException>(() => engine.SwitchKeyAsync(engine.ActiveKey));
+        }
+
+        engine.IsAwaitingFirstRead.ShouldBeFalse();
+        _fixture.RespondDocument("two", EngineFixture.Tag(2));
+        await _fixture.AdvanceAsync(engine, TimeSpan.FromSeconds(30));
+
+        root["App:Name"].ShouldBe("two");
+    }
+
+    // A root built again before the host has started, after the last one was disposed.
+    [Fact]
+    public async Task ARestartBeforeTheFirstRead_StartsNoPolls()
+    {
+        var builder = new ConfigurationBuilder();
+        var engine = _fixture.Add(builder, Deferred);
+        ((IDisposable)builder.Build()).Dispose();
+        var root = _fixture.Track(builder.Build());
+
+        await _fixture.AdvanceAsync(engine, TimeSpan.FromMinutes(5));
+
+        _fixture.Http.Requests.ShouldBeEmpty();
+        engine.IsAwaitingFirstRead.ShouldBeTrue();
+
+        await AssertTheFirstReadStartsThePollsAsync(root, engine);
+    }
+
+    // The host starts the first read once. When the last root was disposed while it ran, nobody starts it again, so the
+    // polls of the next root make it.
+    [Fact]
+    public async Task ARestartDuringTheFirstRead_LeavesItToThePolls()
+    {
+        var builder = new ConfigurationBuilder();
+        var engine = _fixture.Add(builder, Deferred);
+        var gate = new GatedResponse(() => EngineFixture.Document("late", EngineFixture.Tag(9)));
+        _fixture.Http.Respond(gate.RespondAsync);
+        var first = builder.Build();
+        engine.StartFirstRead();
+        await gate.Entered;
+
+        ((IDisposable)first).Dispose();
+        var root = _fixture.Track(builder.Build());
+        engine.IsAwaitingFirstRead.ShouldBeTrue();
+        _fixture.RespondDocument("one", EngineFixture.Tag(1));
+        await _fixture.AdvanceAsync(engine, TimeSpan.FromSeconds(30));
+
+        root["App:Name"].ShouldBe("one");
+        engine.Status.Origin.ShouldBe(StorytellerConfigurationOrigin.Platform);
     }
 
     // The time between Build() and the start of the host (migrations, a wait for a dependency) can outlast the refresh
@@ -326,6 +431,24 @@ public sealed class DeferredStartupTests : IDisposable
     private static List<RecordingLoggerFactory.LogEntry> Ours(RecordingLoggerFactory logs)
     {
         return [.. logs.Entries.Where(entry => entry.Category.StartsWith("_42.Platform.Storyteller", StringComparison.Ordinal))];
+    }
+
+    private async Task AssertTheFirstReadStartsThePollsAsync(IConfiguration root, StorytellerConfigurationEngine engine)
+    {
+        var requests = _fixture.Http.Requests.Count;
+        _fixture.RespondDocument("one", EngineFixture.Tag(1));
+        engine.StartFirstRead();
+        await WaitUntilAsync(() => engine.Status.Origin == StorytellerConfigurationOrigin.Platform && root["App:Name"] == "one");
+
+        // One more run, so the first one has ended and armed the timer before the clock moves.
+        _fixture.RespondNotModified(EngineFixture.Tag(1));
+        (await engine.TryRefreshAsync()).ShouldBeTrue();
+
+        _fixture.RespondDocument("two", EngineFixture.Tag(2));
+        await _fixture.AdvanceAsync(engine, TimeSpan.FromSeconds(30));
+
+        root["App:Name"].ShouldBe("two");
+        _fixture.Http.Requests.Count.ShouldBe(requests + 3);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)

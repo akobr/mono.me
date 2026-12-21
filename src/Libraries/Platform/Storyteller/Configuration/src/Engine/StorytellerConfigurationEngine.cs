@@ -67,6 +67,7 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
     private EngineLifetime? _lifetime;
     private Task? _startup;
     private bool _isLoaded;
+    private bool _isRefreshRequested;
     private QueuedRefresh? _queuedRefresh;
     private Task _timerRun = Task.CompletedTask;
     private DateTimeOffset? _lastAppliedAt;
@@ -197,6 +198,10 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
             {
                 return Task.FromResult(false);
             }
+
+            // The host has started, or the application made the first read of a deferred source its own: polls may follow,
+            // also when a stop interrupts this run and nobody asks again after the restart.
+            _isRefreshRequested = true;
 
             // Callers share a run that has not taken the gate yet; one that has may have sent its request before them.
             if (_queuedRefresh is null || _queuedRefresh.Lifetime != _lifetime)
@@ -376,10 +381,7 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
         if (IsAwaitingFirstRead)
         {
             // Not degraded: a deferred source has not read yet, and its first read logs its own outcome.
-            _logger.LogInformation(
-                "Started the configuration {Key} without waiting for the platform, from {Origin}; its first read runs when the host has started.",
-                ActiveKey,
-                Snapshot.Origin);
+            ReportDeferredStart(Snapshot);
         }
         else if (Status is { IsDegraded: true } status)
         {
@@ -512,6 +514,14 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
             listed);
     }
 
+    private void ReportDeferredStart(ConfigurationSnapshot snapshot)
+    {
+        _logger.LogInformation(
+            "Started the configuration {Key} without waiting for the platform, from {Origin}; its first read runs when the host has started (AddStorytellerConfiguration), or at TryRefreshAsync.",
+            snapshot.Identity.Key,
+            snapshot.Origin);
+    }
+
     private DateTimeOffset Now()
     {
         return _settings.TimeProvider.GetUtcNow();
@@ -548,6 +558,11 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
     }
 
     // One-shot, re-armed after each run under the epoch check, so runs never overlap and a stopped engine never polls.
+    //
+    // A deferred source polls only after its first read, which the host starts once it has started: a poll before that
+    // could apply a document that no IOptionsMonitor rolls back yet, and that ValidateOnStart then refuses. So nothing is
+    // armed while the first read is awaited and was never asked for: at the startup, at a restart, and after a switch
+    // that its caller cancelled.
     private void ArmTimer(EngineLifetime lifetime)
     {
         if (_settings.RefreshInterval == TimeSpan.Zero)
@@ -559,7 +574,7 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
 
         lock (_lock)
         {
-            if (_lifetime != lifetime || !_isLoaded)
+            if (_lifetime != lifetime || !_isLoaded || (IsAwaitingFirstRead && !_isRefreshRequested))
             {
                 return;
             }
@@ -816,11 +831,8 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
 
         switch (started.Origin)
         {
-            case var origin when _settings.Startup == StorytellerStartup.Deferred:
-                _logger.LogInformation(
-                    "Started the configuration {Key} without waiting for the platform, from {Origin}; its first read runs when the host has started.",
-                    identity.Key,
-                    origin);
+            case var _ when _settings.Startup == StorytellerStartup.Deferred:
+                ReportDeferredStart(started);
                 break;
 
             case StorytellerConfigurationOrigin.Platform:
@@ -843,12 +855,7 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
                 break;
         }
 
-        // A deferred source polls only after its first read, which the host starts once it has started: a poll before
-        // that could apply a document that no IOptionsMonitor rolls back yet, and that ValidateOnStart then refuses.
-        if (_settings.Startup != StorytellerStartup.Deferred)
-        {
-            ArmTimer(lifetime);
-        }
+        ArmTimer(lifetime);
     }
 
     // A transient failure at startup: the entry is usable only if it applies, references included. A resolution that
