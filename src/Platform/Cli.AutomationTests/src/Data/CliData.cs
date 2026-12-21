@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using _42.Testing.UI.Automation.Runtime.Data;
+using _42.Testing.UI.Automation.Runtime.Models;
 
 namespace _42.Platform.Cli.AutomationTests.Data;
 
@@ -13,6 +14,10 @@ namespace _42.Platform.Cli.AutomationTests.Data;
 //     40 characters, so <rst> of the catalogue is e.g. rst.cli-20261108-142233-k3x9-1f2e-dolor-amet;
 //   - a key-value key: dot-separated segments of letters, digits and '_' that do not start with a digit, at most 128, no
 //     '-', so "cli_<runId>.<word>_<hex4>"; such a key is also a path of a binding (@cli_….word_1f2e).
+// With the test's placeholders, each generator names what it returns automatically, <kind-n> in the order of the calls
+// (PlaceholderMap.Next): prj, view, mach, the type code of a key (rst, unt, …), part (also the parts of a key), kv,
+// label, value and prefix. So the output model shows <rst-1> where the run printed the key, the same in every run of the
+// test's code. Naming draws nothing from the seed. A secret value is never named: it goes to AddSecret.
 public sealed class CliData
 {
     public const string Prefix = "cli";
@@ -42,7 +47,11 @@ public sealed class CliData
         [UnitOfExecution] = 4,
     };
 
-    public CliData(SeededData data, string runId)
+    private readonly PlaceholderMap? placeholders;
+
+    // placeholders: where the generated values get their automatic names (the test's, TestScope.Placeholders); none when
+    // null.
+    public CliData(SeededData data, string runId, PlaceholderMap? placeholders = null)
     {
         ArgumentNullException.ThrowIfNull(data);
         ArgumentException.ThrowIfNullOrWhiteSpace(runId);
@@ -50,6 +59,7 @@ public sealed class CliData
         Data = data;
         RunId = runId.ToLowerInvariant();
         RunSlug = $"{Prefix}-{RunId}";
+        this.placeholders = placeholders;
     }
 
     public SeededData Data { get; }
@@ -68,17 +78,17 @@ public sealed class CliData
 
     public string ProjectName()
     {
-        return Slug("prj");
+        return Named("prj", Slug("prj"));
     }
 
     public string ViewName()
     {
-        return Slug("view");
+        return Named("view", Slug("view"));
     }
 
     public string MachineName()
     {
-        return Slug("mach");
+        return Named("mach", Slug("mach"));
     }
 
     // A key of the type code (rst, sbt, unt, cnt, usg, exe, uxe). parts: the leading parts to use, e.g. the name of an
@@ -97,7 +107,7 @@ public sealed class CliData
         }
 
         var all = parts.Concat(Enumerable.Range(0, count - parts.Length).Select(_ => AnnotationPart()));
-        return $"{code}.{string.Join('.', all)}";
+        return Named(code, $"{code}.{string.Join('.', all)}");
     }
 
     // A responsibility key, <rst> of the catalogue.
@@ -122,25 +132,25 @@ public sealed class CliData
     // One generated key part, "cli-<runId>-<hex4>-<word>-<word>" (cut to 40).
     public string AnnotationPart()
     {
-        return Cut(Data.Slug($"{RunSlug}-{Data.Hex(HexLength)}"), MaxPartLength);
+        return Named("part", Cut(Data.Slug($"{RunSlug}-{Data.Hex(HexLength)}"), MaxPartLength));
     }
 
     // "cli_<runId>.<name>" with '_' for '-': a key of the key/value store; name defaults to "<word>_<hex4>".
     public string KeyValueKey(string? name = null)
     {
-        return $"{Prefix}_{RunId.Replace('-', '_')}.{name ?? $"{Data.Word()}_{Data.Hex(HexLength)}"}";
+        return Named("kv", $"{Prefix}_{RunId.Replace('-', '_')}.{name ?? $"{Data.Word()}_{Data.Hex(HexLength)}"}");
     }
 
     // A label, "cli-<runId>-lbl-<hex4>-<word>" (at most 40).
     public string LabelName()
     {
-        return Cut(Data.Slug($"{RunSlug}-lbl-{Data.Hex(HexLength)}", words: 1), MaxPartLength);
+        return Named("label", Cut(Data.Slug($"{RunSlug}-lbl-{Data.Hex(HexLength)}", words: 1), MaxPartLength));
     }
 
     // A plain value of a pair or a property, "<word>-<hex4>".
     public string Value()
     {
-        return $"{Data.Word()}-{Data.Hex(HexLength)}";
+        return Named("value", $"{Data.Word()}-{Data.Hex(HexLength)}");
     }
 
     // A secret value: random (never from the seed, so a replayed seed does not repeat a secret), 24 characters of
@@ -154,11 +164,17 @@ public sealed class CliData
     // An environment prefix of --env-prefix (story config) or --prefix (story config export), e.g. APP_1F2E_.
     public string EnvironmentPrefix()
     {
-        return $"APP_{Data.Hex(HexLength).ToUpperInvariant()}_";
+        return Named("prefix", $"APP_{Data.Hex(HexLength).ToUpperInvariant()}_");
     }
 
     private static string Cut(string value, int maxLength)
     {
         return value.Length <= maxLength ? value : value[..maxLength].TrimEnd('-');
+    }
+
+    // The value with its automatic placeholder <kind-n>; a value that has a name already keeps it.
+    private string Named(string kind, string value)
+    {
+        return placeholders?.Next(kind, value) ?? value;
     }
 }

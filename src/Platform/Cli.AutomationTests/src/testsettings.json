@@ -71,6 +71,19 @@
     "Video": "Off",
     "ArtifactsPath": "TestResults/artifacts"
   },
+  // The output model of each test (output.json next to input.json: every run of sform), kept in every profile. What
+  // differs in every run and has no placeholder becomes the replacement of its pattern.
+  "Output": {
+    // sform prints times without a T, and dates alone. A date that a test sets itself is hidden too: its check compares it.
+    "Normalize": [
+      { "Pattern": "\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?( ?(Z|[+-]\\d{2}:\\d{2}))?", "Replacement": "<time>" },
+      { "Pattern": "(?<![\\d-])\\d{4}-\\d{2}-\\d{2}(?![\\d-])", "Replacement": "<date>" },
+      // The id of the leased user's account in AuthKit. An account of Entra ID is two GUIDs, which <guid> covers.
+      { "Pattern": "\\buser_[0-9A-Z]{26}\\b", "Replacement": "<account>" },
+      // The version of sform, for example 1.0.3.14964 (1.0.3+3a742140f0).
+      { "Pattern": "\\d+(\\.\\d+){1,3} \\([^)\\s]+\\+[0-9a-f]{7,40}\\)", "Replacement": "<version>" }
+    ]
+  },
   "Users": {
     "LeaseTimeoutSeconds": 120,
     // The CLI's own pre-provisioned AuthKit users (not the admin UI's ui-test-* pool, so both suites run at the same

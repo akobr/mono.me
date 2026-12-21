@@ -74,6 +74,8 @@ public sealed class DeviceCodeSignIn
             return new DeviceCodeSignInResult(early, null, []);
         }
 
+        // sform prints the code in three forms, so a pattern would need all of them: the outputs show <user-code>.
+        scope.Placeholders.Set("user-code", prompt.UserCode);
         var number = Interlocked.Increment(ref attempts);
         IReadOnlyList<string> steps = [];
         IPage? page = null;

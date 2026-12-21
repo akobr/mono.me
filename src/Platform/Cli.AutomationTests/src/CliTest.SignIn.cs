@@ -32,7 +32,8 @@ public abstract partial class CliTest
     }
 
     // A second pool user for the test (returned at its end), with the user's own home of the session, signed in on its
-    // first run; never a feature user unless the requirement is one (FeatureUser, WithoutFeatureUsers).
+    // first run; never a feature user unless the requirement is one (FeatureUser, WithoutFeatureUsers). The user is
+    // <user-n> in the outputs, the home <home-n>.
     protected async Task<SformActor> AsAnotherUserAsync(UserRequirement requirement)
     {
         ArgumentNullException.ThrowIfNull(requirement);
@@ -40,6 +41,7 @@ public abstract partial class CliTest
         var other = await LeaseAnotherUserAsync(WithoutFeatureUsers(requirement));
         var otherHome = SformHomes.ForUser(Session, other);
         otherHome.ResetDefaults();
+        Placeholders.Next("home", otherHome.Path);
         return new SformActor(other, otherHome, (actor, options, arguments) => Sform(options with { Home = actor.Home, Label = options.Label ?? $"as {actor.User}" }, arguments));
     }
 
@@ -89,7 +91,8 @@ public abstract partial class CliTest
         }
     }
 
-    private async Task<SformResult> RenewExpiredSessionAsync(IReadOnlyList<string> arguments, SformRunOptions options, SformResult result)
+    // again: called right before the second run, so the refused one is not observed (RunObserver.OnlyLastAsync).
+    private async Task<SformResult> RenewExpiredSessionAsync(IReadOnlyList<string> arguments, SformRunOptions options, SformResult result, Action again)
     {
         if (result.ExitCode != (int)CliExit.Unauthorized
             || !options.RenewExpiredSession
@@ -103,7 +106,13 @@ public abstract partial class CliTest
         // sform account reuses a session it can refresh ("already logged in"): then the refusal was real. A session it
         // cannot use any more starts a device code, which the sign-in approves, and the run goes once more.
         var signIn = await UnrecordedAsync(() => SignInAsync(OwnerOf(userHome), userHome));
-        return signIn.Prompt is null ? result : await Runner.RunAsync(arguments, options with { RenewExpiredSession = false });
+        if (signIn.Prompt is null)
+        {
+            return result;
+        }
+
+        again();
+        return await Runner.RunAsync(arguments, options with { RenewExpiredSession = false });
     }
 
     // The pool user a user's home belongs to: the leased user or one of the test's other users.

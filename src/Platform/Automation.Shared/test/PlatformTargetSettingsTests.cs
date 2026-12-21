@@ -107,6 +107,20 @@ public sealed class PlatformTargetSettingsTests
         target.RoleProjectOf(Role.Reader).ShouldBe("acme/shipping");
     }
 
+    // The placeholders of every test, in this order; the role projects are constants of the target and not among them.
+    [Fact]
+    public void Placeholders_AreTheOrganizationTheProjectAndTheView()
+    {
+        var target = Valid();
+        target.RoleProjects["Reader"] = "acme/shipping";
+
+        target.Placeholders().ShouldBe([
+            new KeyValuePair<string, string>("organization", "acme"),
+            new KeyValuePair<string, string>("project", "billing"),
+            new KeyValuePair<string, string>("view", "default"),
+        ]);
+    }
+
     private static PlatformTargetSettings Valid()
     {
         return new PlatformTargetSettings { Organization = "acme", Project = "billing", View = "default" };

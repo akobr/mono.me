@@ -20,8 +20,8 @@ namespace _42.Platform.UI.Admin.AutomationTests;
 
 // What the Platform adds to the UI automation runtime: the AuthKit sign-in (Target:SignIn AuthKit, the default; None
 // for the mock target), the test management system of its cases (Testiny: the runs, the steps and the recordings), the
-// checks of its own settings (Target and Maintenance), and the check of the target before the first test (the
-// organization, project and view exist and a pool user may open them).
+// checks of its own settings (Target and Maintenance), the names of the target as placeholders of every test, and the
+// check of the target before the first test (the organization, project and view exist and a pool user may open them).
 public sealed partial class PlatformAutomationSetup : IUiAutomationSetup
 {
     public string ReadmeHint => "docs/Platform/UI.Admin.AutomationTests/automation-tests.md";
@@ -32,6 +32,13 @@ public sealed partial class PlatformAutomationSetup : IUiAutomationSetup
 
     // The QA review of the recordings (Recording:Review, the recording profile): Claude, with Recording:Review:Anthropic:ApiKey.
     public IReadOnlyList<IRecordingReviewerProvider> RecordingReviewerProviders { get; } = [new AnthropicRecordingReviewerProvider()];
+
+    // The target's organization, project and view: <organization>, <project> and <view> of every test.
+    public IReadOnlyDictionary<string, string> TargetPlaceholders(UiAutomationSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.Bind<PlatformTarget>(PlatformTarget.Section).Placeholders();
+    }
 
     public void Validate(UiAutomationSettings settings, ICollection<string> errors)
     {

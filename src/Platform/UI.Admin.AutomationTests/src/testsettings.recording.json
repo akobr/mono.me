@@ -12,7 +12,22 @@
   },
   "Execution": {
     "Video": "Off",
-    "Trace": "OnFailure"
+    "Trace": "OnFailure",
+    // A fixed seed: the words of generated names and texts repeat in every recording (the names stay unique by the
+    // run's id). A second attempt has another seed.
+    "Seed": 4711
+  },
+  // The output model of each recorded test (output.json next to input.json).
+  "Output": {
+    // The admin UI has no main landmark, and its dialogs and toasts are children of body.
+    "AriaRoot": "body",
+    // A grid row has five lines: 50 rows with the navigation are more than the default 200.
+    "MaxLines": 500,
+    // The RSA keys that some tests generate.
+    "Normalize": [
+      { "Pattern": "-----BEGIN PUBLIC KEY-----[\\s\\S]+?-----END PUBLIC KEY-----", "Replacement": "<public-key>" },
+      { "Pattern": "[A-Za-z0-9_-]{300,}", "Replacement": "<key>" }
+    ]
   },
   "Recording": {
     "Enabled": true,
