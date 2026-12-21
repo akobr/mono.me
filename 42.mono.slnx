@@ -25,6 +25,7 @@
     <Project Path="src/Crumble/OpenTelemetry/src/OpenTelemetry.csproj" />
     <Project Path="src/Crumble/Runtime.Core/src/Runtime.Core.csproj" />
     <Project Path="src/Crumble/Runtime.Orleans/src/Runtime.Orleans.csproj" />
+    <Project Path="src/Crumble/Runtime.Orleans/testint/Runtime.Orleans.IntegrationTests.csproj" />
     <Project Path="src/Crumble/SourceGenerator.Orleans/src/SourceGenerator.Orleans.csproj" />
     <Project Path="src/Crumble/SourceGenerator.Orleans/test/SourceGenerator.Orleans.UnitTests.csproj" />
     <Project Path="src/Crumble/Volume.Abstractions/src/Volume.Abstractions.csproj" />
