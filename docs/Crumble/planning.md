@@ -43,6 +43,7 @@ Much of what surrounds that core is written but has never run. Triggers cannot s
 
 | Problem | Evidence |
 |---|---|
+| Two crumbs with the same class and method name in different namespaces compile, but the silo does not start: `An entry with the key samerun is already present`. Orleans names a grain type after its class, without the namespace. A `[GrainType]` with the namespace on each generated grain would fix it, and would change the identity of every crumb grain | Run |
 | `AddCrumble()` does not register `IFlowClient` or `IActionRegistry` | Run |
 | `IFlowClient` as a crumb parameter is treated as the crumb's input, not injected, and fails with `CodecNotFoundException`. This is how the Playground's `Orchestrator.Orchestrate` uses it, and the build now warns about it with `CRUMB0007` | Run |
 | The context key does not propagate. `OrleansCrumbExecutionContextProvider` is a singleton that captures one context at creation, and `PrepareExecutionContext` updates a different instance. Chained calls and volume clients always see `"default"` | Run for a chained call, read for volume clients |

@@ -111,6 +111,17 @@ internal static class CrumbValidator
             output.ReportDiagnostic(Diagnostic.Create(CrumbDiagnostics.DuplicateKey, Location.None, names, group.Key));
         }
 
+        // not renamed automatically: a file is generated on its own, and the name is the identity of the grain in Orleans
+        foreach (var group in files
+                     .SelectMany(static file => file.Classes)
+                     .SelectMany(static @class => @class.Crumbs.Select(crumb => (Name: $"{@class.Namespace}.{crumb.GrainClassName}", crumb.Identity)))
+                     .GroupBy(static grain => grain.Name, static grain => grain.Identity, StringComparer.Ordinal)
+                     .Where(static group => group.Count() > 1))
+        {
+            var names = string.Join(", ", group.Select(static identity => $"'{identity}'"));
+            output.ReportDiagnostic(Diagnostic.Create(CrumbDiagnostics.DuplicateGrain, Location.None, names, group.Key.TrimStart('.')));
+        }
+
         if (isExpectedPhase)
         {
             ReportDifferences(output, declarations, generated);
@@ -372,8 +383,12 @@ internal static class CrumbValidator
         ImmutableArray<CrumbProblem>.Builder problems,
         Func<DiagnosticDescriptor, string[], CrumbProblem> problem)
     {
+        var isReadAsTask = FrameworkTypeReader.IsTask(syntax.ReturnType, out var result);
+        var hasResult = method.ReturnType is INamedTypeSymbol { TypeArguments.Length: > 0 };
+
+        // an alias of another file can hide the whole task, or only its result
         if (method.ReturnType.TypeKind != TypeKind.Error
-            && FrameworkTypeReader.IsTask(syntax.ReturnType, out _) != IsTask(method.ReturnType))
+            && (isReadAsTask != IsTask(method.ReturnType) || (isReadAsTask && (result is not null) != hasResult)))
         {
             Add(syntax.ReturnType, method.ReturnType);
         }

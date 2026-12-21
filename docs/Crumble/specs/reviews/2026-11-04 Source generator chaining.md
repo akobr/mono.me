@@ -170,11 +170,18 @@ CodeRabbit left 12 comments on pull request 270. Each one about the generator wa
 
 **`CRUMB0011` (error) is new.** Syntax alone cannot tell an alias from another file, or a type of the user named `Task` in the same namespace. The validator now asks the reader how it understood the return type and the input of a message trigger, compares that with the semantic model, and reports a difference with the full name to write.
 
+**A second round** on the fixes found two more, both right:
+
+- A global alias named `Task` for `Task<int>` was still read as a task without a result, so the result was lost. `CRUMB0011` now also compares whether there is a result.
+- `Order.ItemAdd` and `OrderItem.Add` in one namespace both give the grain `OrderItemAddGrain`, and the build failed with `CS0101` in generated code. The new `CRUMB0012` (error) names both crumbs. It also covers overloads across parts of a partial class, listed under "Known limitations". The names are not made unique automatically, because each file is generated on its own, and because Orleans identifies a grain by its name.
+
+**Found while checking this, not fixed:** the same class and method name in two *namespaces* compiles, but stops the silo at startup, because the Orleans grain type has no namespace. Section 5 above says that such classes can coexist, which is true for the compiler only. It is recorded in [planning.md](../../planning.md).
+
 **Not changed:** a type nested in another part of a partial class. The reader sees one file at a time, so it cannot qualify such a name, but `CRUMB0010` already stops the build and gives the name to write. This had no test, and now has one, also for the case where the simple name would find a different type.
 
 **A limit of Orleans, found on the way.** The Orleans generator does not escape names in its own output, so no grain can be in a namespace that contains a keyword, such as `@event`, or use a model nested in a class with such a name. This is the same for a grain written by hand. The Crumble output for these is right, and is tested without the Orleans generator.
 
-**Tests:** 132 for the generator and 9 on the cluster.
+**Tests:** 136 for the generator and 9 on the cluster.
 
 ## Still to verify
 

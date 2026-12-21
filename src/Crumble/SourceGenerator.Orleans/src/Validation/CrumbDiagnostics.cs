@@ -96,6 +96,14 @@ internal static class CrumbDiagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor DuplicateGrain = new(
+        "CRUMB0012",
+        "Duplicate grain name",
+        "The crumbs {0} would share the grain '{1}'. The name is made of the class and the method: rename one of them, or write overloads of a crumb in the same part of the class.",
+        "Crumble",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public static DiagnosticDescriptor? Find(string id)
     {
         return id switch
@@ -111,6 +119,7 @@ internal static class CrumbDiagnostics
             "CRUMB0009" => NoPreCompilationPhase,
             "CRUMB0010" => TypeNeedsQualifying,
             "CRUMB0011" => TypeMisread,
+            "CRUMB0012" => DuplicateGrain,
             _ => null,
         };
     }

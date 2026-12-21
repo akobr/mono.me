@@ -296,7 +296,7 @@ Names use the namespace, so classes with the same name in two namespaces no long
 | `CRUMB0007` | Warning | An input or output type has no Orleans serializer. Today this is `CodecNotFoundException` at runtime |
 | `CRUMB0008` | Error | A non-literal `Key` or trigger argument |
 
-`CRUMB0009` to `CRUMB0011` came later, see the [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md).
+`CRUMB0009` to `CRUMB0012` came later, see the [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md).
 
 ### 7. Define crumb keys without type names
 
