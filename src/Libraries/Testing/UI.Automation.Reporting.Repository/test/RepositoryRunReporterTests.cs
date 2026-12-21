@@ -67,6 +67,35 @@ public sealed class RepositoryRunReporterTests
             "- A warning of two lines.\n");
     }
 
+    // The list of the first case ends after that of the second began: lists one after another would wait for ever.
+    [Fact]
+    public async Task Complete_ListsTheRecordingsOfItsCases_AtTheSameTime_AndKeepsTheirOrder()
+    {
+        store.Add("SCH-TYP-06/case-SCH-TYP-06-20261219-3a6b6db.webm", "video");
+        store.Add("SCH-LST-01/case-SCH-LST-01-20261201-1111111.webm", "video");
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.Listing = async prefix =>
+        {
+            if (prefix.StartsWith("SCH-LST-01/", StringComparison.Ordinal))
+            {
+                second.SetResult();
+            }
+            else if (prefix.StartsWith("SCH-TYP-06/", StringComparison.Ordinal))
+            {
+                await second.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            }
+        };
+        var reporter = Create(new RepositoryOptions { Runs = true });
+
+        await reporter.StartAsync(Run, [Restore, List], TestContext.Current.CancellationToken);
+        await reporter.CompleteAsync(new TestRunSummary(StartedAt, 0, 0, 0, 0, []), TestContext.Current.CancellationToken);
+
+        var rows = store.Text($"{Folder}/summary.md").Split('\n').Where(line => line.StartsWith("| SCH-", StringComparison.Ordinal)).ToArray();
+        rows.Length.ShouldBe(2);
+        rows[0].ShouldEndWith("| [2026-12-19 3a6b6db](../../SCH-TYP-06/case-SCH-TYP-06-20261219-3a6b6db.webm) |");
+        rows[1].ShouldEndWith("| [2026-12-01 1111111](../../SCH-LST-01/case-SCH-LST-01-20261201-1111111.webm) |");
+    }
+
     [Fact]
     public async Task Complete_NamesTheCasesByTheirIds_InTheResultsFile()
     {

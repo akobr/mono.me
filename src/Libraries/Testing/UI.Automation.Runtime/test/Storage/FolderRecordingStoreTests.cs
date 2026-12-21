@@ -83,6 +83,20 @@ public sealed class FolderRecordingStoreTests
     }
 
     [Fact]
+    public async Task ACancelledCall_DoesNothing()
+    {
+        var store = new FolderRecordingStore(Root, files);
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => store.PutAsync(Timeline, Content("{}"), "application/json", cancellation.Token));
+        files.AllDirectories.ShouldNotContain(directory => directory.Contains("SCH-TYP-06", StringComparison.Ordinal));
+
+        await store.PutAsync(Timeline, Content("{}"), "application/json", TestContext.Current.CancellationToken);
+        await Should.ThrowAsync<OperationCanceledException>(() => store.OpenAsync(Timeline, cancellation.Token));
+    }
+
+    [Fact]
     public async Task PutAsync_OfAPathThatAnotherWriteStoresMeanwhile_IsAConflict_AndKeepsItsFile()
     {
         var store = new FolderRecordingStore(Root, files);

@@ -377,7 +377,11 @@ public static async Task<string?> CheckAsync(ITestRecordingSource recordings, st
 
     await using var content = await recordings.OpenAsync(timeline, cancellationToken);
     using var document = await JsonDocument.ParseAsync(content, cancellationToken: cancellationToken);
-    var recorded = document.RootElement.TryGetProperty("test", out var test) && test.TryGetProperty("sourceHash", out var hash) ? hash.GetString() : null;
+    var recorded = document.RootElement is { ValueKind: JsonValueKind.Object } root
+        && root.TryGetProperty("test", out var test) && test.ValueKind == JsonValueKind.Object
+        && test.TryGetProperty("sourceHash", out var hash) && hash.ValueKind == JsonValueKind.String
+            ? hash.GetString()
+            : null;
     return recorded == sourceHash
         ? null
         : $"The newest recording of {recordings.System} case {caseId} ({timeline.Name}) is of an older version of the test.";

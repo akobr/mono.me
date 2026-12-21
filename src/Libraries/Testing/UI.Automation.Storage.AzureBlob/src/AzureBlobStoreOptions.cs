@@ -128,6 +128,6 @@ public sealed partial class AzureBlobStoreOptions
 
     // Azure's rules: 3 to 63 characters, lowercase letters, digits and hyphens, no two hyphens in a row, a letter or a
     // digit at both ends.
-    [GeneratedRegex("^(?=.{3,63}$)[a-z0-9]+(?:-[a-z0-9]+)*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?=.{3,63}\z)[a-z0-9]+(?:-[a-z0-9]+)*\z", RegexOptions.CultureInvariant)]
     private static partial Regex ContainerNamePattern();
 }

@@ -18,6 +18,9 @@ public sealed class RepositoryRunReporter : ITestRunReporter
 
     private const int MaxFolderAttempts = 10;
 
+    // The cases whose recordings the summary lists at the same time: a list is a request in a store such as Azure Blob.
+    private const int MaxParallelLists = 8;
+
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     private readonly IRecordingStore? store;
@@ -120,11 +123,11 @@ public sealed class RepositoryRunReporter : ITestRunReporter
         var folder = await PutResultsAsync(store, started, Results(started, plannedTests, reported, catalog), cancellationToken);
 
         var (collected, unlinked) = RepositoryRunSummary.Collect(plannedTests, reported, catalog);
-        var withSets = new List<RepositoryRunCase>(collected.Count);
-        foreach (var item in collected)
-        {
-            withSets.Add(item with { Sets = await SetsAsync(store, item.Case.Id, cancellationToken) });
-        }
+        var withSets = new RepositoryRunCase[collected.Count];
+        await Parallel.ForEachAsync(
+            Enumerable.Range(0, collected.Count),
+            new ParallelOptions { MaxDegreeOfParallelism = MaxParallelLists, CancellationToken = cancellationToken },
+            async (index, token) => withSets[index] = collected[index] with { Sets = await SetsAsync(store, collected[index].Case.Id, token) });
 
         var text = RepositoryRunSummary.Write(started, summary, Commit, withSets, unlinked, options);
         await using (var content = new MemoryStream(Utf8.GetBytes(text)))

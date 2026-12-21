@@ -2,7 +2,7 @@ namespace _42.Testing.UI.Automation;
 
 // The recording sets of a store, written and listed alike by every publisher and source of a store: the set of a case
 // is the files <folder>/<base name><suffix> (RecordingSetName, RecordingSetFiles), the folder being the case's id, e.g.
-// SCH-TYP-06/case-SCH-TYP-06-20261219-3a6b6db.webm.
+// SCH-TYP-06/case-SCH-TYP-06-20261219-3a6b6db.webm. The folder may end with '/', and an empty one is the store's root.
 public static class RecordingStoreSets
 {
     // Writes a set into the folder: the artifacts of RecordingSetFiles (by artifact name, the first of a name), in its
@@ -24,7 +24,7 @@ public static class RecordingStoreSets
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(artifacts);
         ArgumentNullException.ThrowIfNull(open);
-        CheckFolder(folder);
+        RecordingStorePaths.CheckPrefix(folder, nameof(folder));
         ArgumentNullException.ThrowIfNull(baseName);
         if (!RecordingSetName.TryParse(baseName, out var name) || name.Suffix.Length > 0)
         {
@@ -103,7 +103,7 @@ public static class RecordingStoreSets
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(system);
         ArgumentNullException.ThrowIfNull(caseId);
-        CheckFolder(folder);
+        RecordingStorePaths.CheckPrefix(folder, nameof(folder));
 
         var stored = await store.ListAsync(RecordingStorePaths.Combine(folder, RecordingSetName.CasePrefix(caseId)), cancellationToken);
         var files = stored
@@ -112,16 +112,5 @@ public static class RecordingStoreSets
             .Select(file => RecordingSetFile.FromName(RecordingStorePaths.NameOf(file.Path), file.Size, file.Path))
             .OfType<RecordingSetFile>();
         return RecordingSet.Group(system, caseId, files);
-    }
-
-    // An empty folder is the store's root.
-    private static void CheckFolder(string folder)
-    {
-        ArgumentNullException.ThrowIfNull(folder);
-        var trimmed = folder.TrimEnd(RecordingStorePaths.Separator);
-        if (trimmed.Length > 0)
-        {
-            RecordingStorePaths.CheckPath(trimmed, nameof(folder));
-        }
     }
 }

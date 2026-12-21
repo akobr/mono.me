@@ -36,6 +36,20 @@ public sealed class RecordingFreshnessTests
         await Assert.That(problem).IsEqualTo("The newest recording of Testiny case 12 (case-12-20261219-aaaaaaa.timeline.json) is of an older version of the test.");
     }
 
+    // A timeline of another shape, such as one that a person uploaded, is no failure of the check.
+    [Test]
+    [Arguments("[]")]
+    [Arguments("""{ "test": "Recorded" }""")]
+    [Arguments("""{ "test": { "sourceHash": 12 } }""")]
+    [Arguments("""{ "test": { "name": "Recorded" } }""")]
+    public async Task ATimelineWithoutASourceHash_IsOfAnOlderVersion(string timeline, CancellationToken cancellationToken)
+    {
+        var recordings = new FakeRecordings("Testiny").AddSet("12", "20261219", "aaaaaaa", timeline, video: true);
+
+        await Assert.That(await RecordingFreshness.CheckAsync(recordings, "12", Current, cancellationToken))
+            .IsEqualTo("The newest recording of Testiny case 12 (case-12-20261219-aaaaaaa.timeline.json) is of an older version of the test.");
+    }
+
     [Test]
     public async Task ASetWithoutItsVideo_DoesNotCount(CancellationToken cancellationToken)
     {
@@ -105,8 +119,13 @@ public sealed class RecordingFreshnessTests
 
         public FakeRecordings Add(string caseId, string date, string commit, string sourceHash, bool video)
         {
+            return AddSet(caseId, date, commit, $$"""{ "test": { "sourceHash": "{{sourceHash}}" } }""", video);
+        }
+
+        public FakeRecordings AddSet(string caseId, string date, string commit, string timeline, bool video)
+        {
             var baseName = $"case-{caseId}-{date}-{commit}";
-            AddFile(caseId, $"{baseName}{RecordingSetFiles.Timeline.Suffix}", $$"""{ "test": { "sourceHash": "{{sourceHash}}" } }""");
+            AddFile(caseId, $"{baseName}{RecordingSetFiles.Timeline.Suffix}", timeline);
             if (video)
             {
                 AddFile(caseId, $"{baseName}{RecordingSetFiles.Video.Suffix}", "webm");

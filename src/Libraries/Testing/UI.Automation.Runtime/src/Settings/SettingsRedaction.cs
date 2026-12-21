@@ -15,7 +15,9 @@ public static class SettingsRedaction
 
     private const string ContainerUrlName = "ContainerUrl";
 
-    private static readonly string[] SecretWords = ["Password", "AccessKey", "ApiKey", "Secret", "Token", "ConnectionString"];
+    private const string ConnectionStringName = "ConnectionString";
+
+    private static readonly string[] SecretWords = ["Password", "AccessKey", "ApiKey", "Secret", "Token", ConnectionStringName];
 
     private static readonly JsonSerializerOptions FlattenOptions = new()
     {
@@ -56,9 +58,9 @@ public static class SettingsRedaction
 
     // The values of the settings' secrets: of every configuration key IsSecret finds (Users:Pool:<n>:Password,
     // BrowserStack:AccessKey, Reporting:Testiny:ApiKey, Recording:Store:AzureBlob:ConnectionString, a consumer's own),
-    // the query of every ContainerUrl and its signature (sig) as written and URL-decoded, the bound pool passwords,
-    // access key and connection string, and the password in the user info of Target:BaseUrl
-    // (https://user:password@host/), as written and URL-decoded.
+    // the account key and the SAS of every connection string, the query of every ContainerUrl, the signature (sig) of
+    // these two as written and URL-decoded, the bound pool passwords, access key and connection string, and the password
+    // in the user info of Target:BaseUrl (https://user:password@host/), as written and URL-decoded.
     public static IReadOnlyList<string> SecretValues(UiAutomationSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -69,6 +71,10 @@ public static class SettingsRedaction
             if (!string.IsNullOrEmpty(value) && IsSecret(key))
             {
                 values.Add(value);
+                if (key.Contains(ConnectionStringName, StringComparison.OrdinalIgnoreCase))
+                {
+                    AddConnectionStringSecrets(values, value);
+                }
             }
             else if (IsContainerUrl(key))
             {
@@ -85,6 +91,7 @@ public static class SettingsRedaction
         if (settings.Recording.Store.AzureBlob.ConnectionString is { } connectionString)
         {
             values.Add(connectionString);
+            AddConnectionStringSecrets(values, connectionString);
         }
 
         AddQuery(values, settings.Recording.Store.AzureBlob.ContainerUrl);
@@ -175,11 +182,40 @@ public static class SettingsRedaction
     // The query of a container's URL, and its signature as written and URL-decoded.
     private static void AddQuery(List<string> values, string? url)
     {
-        if (QueryOf(url) is not { } query)
+        if (QueryOf(url) is { } query)
         {
-            return;
+            AddSas(values, query);
         }
+    }
 
+    // The secrets of a storage connection string, which a message may show without the rest of it: AccountKey=…, and
+    // SharedAccessSignature=… with its signature.
+    private static void AddConnectionStringSecrets(List<string> values, string connectionString)
+    {
+        foreach (var part in connectionString.Split(';', StringSplitOptions.TrimEntries))
+        {
+            var equals = part.IndexOf('=', StringComparison.Ordinal);
+            if (equals < 0)
+            {
+                continue;
+            }
+
+            var name = part[..equals];
+            var value = part[(equals + 1)..];
+            if (string.Equals(name, "AccountKey", StringComparison.OrdinalIgnoreCase))
+            {
+                values.Add(value);
+            }
+            else if (string.Equals(name, "SharedAccessSignature", StringComparison.OrdinalIgnoreCase))
+            {
+                AddSas(values, value.TrimStart('?'));
+            }
+        }
+    }
+
+    // A SAS (sv=…&sig=…), and its signature as written and URL-decoded.
+    private static void AddSas(List<string> values, string query)
+    {
         values.Add(query);
         foreach (var parameter in query.Split('&'))
         {
