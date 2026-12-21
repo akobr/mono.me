@@ -72,6 +72,53 @@ public sealed class RecordingSetNameTests
         name.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("491", "type", "case-491-20261219-3a6b6db-type")]
+    [InlineData("SCH-TYP-06", "two-words", "case-SCH-TYP-06-20261219-3a6b6db-two_words")]
+    [InlineData("X-20261218-abc", "20261217", "case-X-20261218-abc-20261219-3a6b6db-20261217")]
+    [InlineData("12-20261218", "abcdefg", "case-12-20261218-20261219-3a6b6db-abcdefg")]
+    [InlineData("491", "a-1-b", "case-491-20261219-3a6b6db-a_1_b")]
+    public void ANameWithAVariant_EndsWithIt_AndParsesBack(string caseId, string variant, string expected)
+    {
+        var baseName = RecordingSetName.Create(caseId, RecordedAt, "3a6b6db6fa59593bbec879394eb853051bc2180f", variant);
+
+        baseName.ShouldBe(expected);
+        RecordingSetName.TryParse(baseName, out var name).ShouldBeTrue();
+        name.ShouldBe(new RecordingSetName(caseId, new DateOnly(2026, 12, 19), "3a6b6db", string.Empty, variant));
+        RecordingSetName.TryParse(baseName + RecordingSetFiles.Timeline.Suffix, out var file).ShouldBeTrue();
+        file.ShouldBe(name with { Suffix = ".timeline.json" });
+        file.FileName.ShouldBe(baseName + ".timeline.json");
+    }
+
+    // A short commit that looks like a day has 7 digits, one less than a day, and a variant may look like a commit.
+    [Theory]
+    [InlineData("case-491-20261219-2026121", "491", "2026121", null)]
+    [InlineData("case-491-20261219-2026121-3a6b6db", "491", "2026121", "3a6b6db")]
+    [InlineData("case-491-20261218-abc-20261219-3a6b6db", "491-20261218-abc", "3a6b6db", null)]
+    [InlineData("case-491-20261219-local", "491", "local", null)]
+    [InlineData("case-491-20261219-local-type", "491", "local", "type")]
+    public void TryParse_ReadsANameInOneWayOnly(string baseName, string caseId, string commit, string? variant)
+    {
+        RecordingSetName.TryParse(baseName, out var name).ShouldBeTrue();
+
+        name.ShouldBe(new RecordingSetName(caseId, new DateOnly(2026, 12, 19), commit, string.Empty, variant));
+        name.BaseName.ShouldBe(baseName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("two_words")]
+    [InlineData("two words")]
+    [InlineData("-type")]
+    [InlineData("type-")]
+    [InlineData("a--b")]
+    [InlineData("type.v1")]
+    public void Create_RefusesAVariantThatANameCannotHold(string variant)
+    {
+        Should.Throw<ArgumentException>(() => RecordingSetName.Create("491", RecordedAt, "3a6b6db", variant))
+            .Message.ShouldStartWith($"'{variant}' cannot name a recording set: the name of a variant is letters and digits in words joined by '-'.");
+    }
+
     [Fact]
     public void ANameThatCreateMade_ParsesBack()
     {

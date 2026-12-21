@@ -10,4 +10,8 @@ public sealed record TestIdentity(
     string MethodName,
     string Assembly,
     IReadOnlyList<string> Categories,
-    IReadOnlyList<TestCaseLink> Cases);
+    IReadOnlyList<TestCaseLink> Cases)
+{
+    // The $name of the variant of the JSON models the test runs; null for a test without one.
+    public string? Variant { get; init; }
+}

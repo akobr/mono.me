@@ -1,9 +1,10 @@
 namespace _42.Testing.UI.Automation;
 
 // A recording set of a case as a source lists it: the system, the case, the base name, the day and the short commit of
-// its name, and its files in the order of RecordingSetFiles. Complete when its video is there: a publisher writes the
-// video last, and a terminal recording renders one too.
-public sealed record RecordingSet(string System, string CaseId, string BaseName, DateOnly Date, string Commit, IReadOnlyList<RecordingSetFile> Files, bool Complete)
+// its name, its files in the order of RecordingSetFiles, and the variant of the test ($name) for a set of one. Complete
+// when its video is there: a publisher writes the video last, and a terminal recording renders one too. Variants that
+// share a case have a set each.
+public sealed record RecordingSet(string System, string CaseId, string BaseName, DateOnly Date, string Commit, IReadOnlyList<RecordingSetFile> Files, bool Complete, string? Variant = null)
 {
     // The file of the kind, e.g. RecordingSetFiles.Timeline; null when the set lacks it.
     public RecordingSetFile? Find(RecordingSetFileKind kind)
@@ -53,7 +54,7 @@ public sealed record RecordingSet(string System, string CaseId, string BaseName,
                     .ThenBy(file => file.Name, StringComparer.Ordinal)
                     .ToArray();
                 var complete = ordered.Any(file => string.Equals(file.Suffix, RecordingSetFiles.Video.Suffix, StringComparison.OrdinalIgnoreCase));
-                return new RecordingSet(system, set.Name.CaseId, set.Name.BaseName, set.Name.Date, set.Name.Commit, ordered, complete);
+                return new RecordingSet(system, set.Name.CaseId, set.Name.BaseName, set.Name.Date, set.Name.Commit, ordered, complete, set.Name.Variant);
             })
             .ToArray();
     }

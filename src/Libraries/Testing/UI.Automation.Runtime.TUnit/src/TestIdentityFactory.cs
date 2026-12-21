@@ -18,7 +18,8 @@ namespace _42.Testing.UI.Automation.Runtime.TUnit;
 // A variant of the JSON models of the class (JsonModels) is found by its class, its method and its display name,
 // "<Method>(<$name>)", whatever the order of the rows or the argument instance. Its $name is unique in the method, so
 // its id has no hash of the method's rows (class rows and [Repeat] still add one), and its $case, when it has one, is
-// its only case link, in place of the method's and the class's [TestCase]. Its $labels are among the categories.
+// its only case link, in place of the method's and the class's [TestCase]. Its $labels are among the categories, and its
+// $name is the identity's Variant.
 public static class TestIdentityFactory
 {
     private static readonly ConcurrentDictionary<(Type Type, string Method), TestCaseLink[]> Cases = new();
@@ -133,7 +134,10 @@ public static class TestIdentityFactory
             methodName,
             assembly,
             categories.Concat(variant?.Labels ?? []).Distinct(StringComparer.Ordinal).ToArray(),
-            CasesOf(classType, methodName, variant));
+            CasesOf(classType, methodName, variant))
+        {
+            Variant = variant?.Name,
+        };
     }
 
     internal static ScenarioVariant? FindVariant(ScenarioModelFile? file, string methodName, string displayName)
