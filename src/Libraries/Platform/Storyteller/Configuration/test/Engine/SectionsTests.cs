@@ -45,6 +45,19 @@ public sealed class SectionsTests : IDisposable
         engine.Status.IsDegraded.ShouldBeFalse();
     }
 
+    // Two spellings of one section are both kept, so the rules of a whole document apply to them: they merge.
+    [Fact]
+    public void TwoSpellingsOfASection_Merge()
+    {
+        Respond("""{ "App": { "Name": "one" }, "APP": { "Port": 81 }, "Auth": { "Provider": "AuthKit" } }""", EngineFixture.Tag(1));
+
+        var (root, _) = _fixture.Build(options => options.Sections = ["App"]);
+
+        root["App:Name"].ShouldBe("one");
+        root["App:Port"].ShouldBe("81");
+        root["Auth:Provider"].ShouldBeNull();
+    }
+
     [Fact]
     public void AnInvalidSection_StillFailsTheDocument()
     {
