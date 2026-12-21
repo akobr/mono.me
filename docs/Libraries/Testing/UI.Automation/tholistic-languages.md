@@ -75,7 +75,7 @@ flowchart LR
   - keeps the test's identity and its case links;
   - writes the run manifest (`run.jsonl`) and the event log (`events.jsonl`).
 
-  It is small. It needs no network, and its files hold no secrets.
+  It is small, and it needs no network. It redacts the known secrets in the manifest and the event log as it writes them. The trace is raw: it can hold a value that the test typed, so the core redacts it before anything is published.
 - **The core**, a `tholistic` CLI, has one implementation and runs in the customer's CI after the tests:
   - reads the files;
   - builds the recording sets: the timeline, captions, the terminal video and the review;

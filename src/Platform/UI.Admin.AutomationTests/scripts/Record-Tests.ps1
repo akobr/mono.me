@@ -183,6 +183,13 @@ $publishers = @($needs.publishers)
 $store = $needs.store
 Write-Host "Case system: $($needs.caseSystem); publishing to: $(if ($publishers) { $publishers -join ', ' } else { 'no system' })$(if ($store) { "; recording store: $($store.kind)" })."
 
+# Nothing to record needs no key, store or sign-in.
+$selected = (Get-Content $selectionFile -Raw | ConvertFrom-Json).tests
+if (-not $selected) {
+    Write-Host 'No test to record.'
+    exit 0
+}
+
 # The Testiny key: publishing to Testiny needs it; a preview uses it when it is at hand, for the cases' expected
 # results, titles and links.
 $testinyKey = $env:UITESTS_Reporting__Testiny__ApiKey
@@ -244,12 +251,6 @@ if (-not $anthropicKey) {
     if (-not $anthropicKey) {
         Write-Warning 'No Claude API key (Recording:Review:Anthropic:ApiKey): the QA reviews have the checks only.'
     }
-}
-
-$selected = (Get-Content $selectionFile -Raw | ConvertFrom-Json).tests
-if (-not $selected) {
-    Write-Host 'No test to record.'
-    exit 0
 }
 
 Write-Host "$(@($selected).Count) test(s) to record:"

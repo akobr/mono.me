@@ -165,7 +165,7 @@ public void Combine_IsPinned_SoASeedReproducesInEveryProcess()
 
 The guide quotes the code of both suites and of the packages, so a rename there can break one of its examples: the guide's checks belong to every row but the last two.
 
-A pull request that adds or changes a test, or a page object that tests use, also follows the routine of the root `CLAUDE.md`: narrate the test, push, run `Record-Tests.ps1` after the last change to the tests, and put its table in the description.
+A pull request that adds or changes a test of the admin suite, or a page object that its tests use, also follows the routine of the root `CLAUDE.md`: narrate the test, push, run `Record-Tests.ps1` after the last change to the tests, and put its table in the description. The script records the admin suite only. The recordings of the CLI suite need its target, so the workflow `Platform.Cli.Recordings.yml` makes them, run by hand ([Record a test](../../../../Platform/Cli.AutomationTests/automation-tests.md#record-a-test)).
 
 **Example.** CI runs the same target-free checks of the admin suite, the guide's among them, on every pull request that touches the admin suite, the CLI suite, `Automation.Shared`, the platform's packages, the guide or the pages it links, in `Platform.UI.Admin.AutomationTests-checks.yml`:
 
