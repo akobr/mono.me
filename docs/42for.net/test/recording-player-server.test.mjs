@@ -102,6 +102,11 @@ describe('the names of recording sets', () => {
     }
   })
 
+  it('accepts leap day only in a leap year', () => {
+    assert.equal(setFileOf('case-SCH-TYP-06-20240229-abc.webm')?.date, '2024-02-29')
+    assert.equal(setFileOf('case-SCH-TYP-06-20230229-abc.webm'), null)
+  })
+
   it('groups the blobs of a reference into its sets', () => {
     const sets = setsOf([
       { id: 9, blob_id: 'b9', filename: 'case-SCH-TYP-06-20261219-3a6b6db.webm', title: 'Recording 2026-12-19 3a6b6db · video' },
@@ -135,6 +140,18 @@ describe('the names of recording sets', () => {
       title: null,
       files: [{ name: 'case-SCH-TYP-06-20261219-3a6b6db.timeline.json', size: 4 }, { name: 'case-SCH-TYP-06-20261219-3a6b6db.webm', size: 3 }],
     })
+  })
+})
+
+describe('case search in a recording store', () => {
+  it('sorts case IDs numerically before taking the first 200 matches', async () => {
+    const cases = Array.from({ length: 202 }, (_, index) => `SCH-${202 - index}`)
+    const store = { cases: async () => ['OTHER-1', ...cases] }
+
+    const matches = await storeCases(store, '  sch-  ')
+
+    assert.deepEqual(matches, Array.from({ length: 200 }, (_, index) => ({ id: `SCH-${index + 1}`, title: null })))
+    assert.deepEqual(await storeCases(store, 'missing'), [])
   })
 })
 
@@ -214,6 +231,25 @@ describe('the settings of a store', () => {
     assert.equal(asked, 1)
     assert.deepEqual(await Promise.all([token(), token(), token()]), ['token-2', 'token-2', 'token-2'])
     assert.equal(asked, 2)
+  })
+
+  it('passes an opaque Azure continuation marker through to the next listing request', async () => {
+    const markers = []
+    const store = blobStore('https://acct.blob.core.windows.net/recordings', {
+      prefix: 'cli',
+      token: async () => 'fake-token',
+      fetch: async target => {
+        markers.push(new URL(target).searchParams.get('marker'))
+        if (markers.length === 1) {
+          return new Response('<EnumerationResults><Blobs/><NextMarker>page+2&amp;next=/=</NextMarker></EnumerationResults>')
+        }
+        assert.equal(markers.length, 2)
+        return new Response('<EnumerationResults><Blobs><BlobPrefix><Name>cli/SCH-2/</Name></BlobPrefix></Blobs></EnumerationResults>')
+      },
+    })
+
+    assert.deepEqual(await store.cases(), ['SCH-2'])
+    assert.deepEqual(markers, [null, 'page+2&next=/='])
   })
 
   it('reads a page of List Blobs: blobs, folders and the next marker', () => {
