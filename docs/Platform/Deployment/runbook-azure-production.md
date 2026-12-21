@@ -751,7 +751,7 @@ Tracked in [424-248](https://linear.app/424fun/issue/424-248/report-the-apis-err
 
 ## Turning the exhibition on
 
-Tracked in [424-267](https://linear.app/424fun/issue/424-267/admin-ui-onboarding-wizard-eu-hosting-security-and-federated-auth-join). The exhibition is the demo project that the onboarding of the admin UI offers to a new user, who joins it as a Reader ([access](../Storyteller/access.md#exhibition)). The API has one only with the three app settings `Exhibition__Organization`, `Exhibition__Project` and `Exhibition__Owner`. Without any of them it answers `404`, and the onboarding has no exhibition step. With only one or two of them, or with an owner that has white space around it, the API does not start at all: its start validation stops it, and every route fails, so a missing exhibition step and a stopped API are two different cases. In production it is the data set `exhibit` of DbCreator ([data sets](../Storyteller/data-sets.md)) in the organization `fourth-wall` and the project `toons-and-tyrants` (the names of the set's `set.json`), owned by your account ([decisions](decisions.md#the-exhibition)).
+Tracked in [424-267](https://linear.app/424fun/issue/424-267/admin-ui-onboarding-wizard-eu-hosting-security-and-federated-auth-join). The exhibition is the demo project that the onboarding of the admin UI offers to a new user, who joins it as a Reader ([access](../Storyteller/access.md#exhibition)). The API has one only with the three app settings `Exhibition__Organization`, `Exhibition__Project` and `Exhibition__Owner`. Without any of them it answers `404`, and the onboarding has no exhibition step. With one of them only, with two other than the organization and the owner, or with an owner that has white space around it, the API does not start at all: its start validation stops it, and every route fails, so a missing exhibition step and a stopped API are two different cases. With only the organization and the owner (the pins of the [own configuration](#the-apis-own-configuration)), the API starts while `OwnConfiguration__Enabled` is on and offers no exhibition until its own configuration names the project; while it is off, the API does not start. In production it is the data set `exhibit` of DbCreator ([data sets](../Storyteller/data-sets.md)) in the organization `fourth-wall` and the project `toons-and-tyrants` (the names of the set's `set.json`), owned by your account ([decisions](decisions.md#the-exhibition)).
 
 **Keep the order: the seed first, the settings last.**
 
@@ -845,7 +845,14 @@ Tracked in [424-449](https://linear.app/424fun/issue/424-449) (spec: [The API Re
      --exclude-change-types NoChange Ignore
    ```
 
-   **Expect** only a `Modify` of `prod-2s-api-fa/appsettings`: `+ OwnConfiguration__Enabled`, `+ STORYTELLER_ENDPOINT`, `+ STORYTELLER_KEY`, `+ STORYTELLER_CLIENT_ID`, `+ STORYTELLER_MANAGED_IDENTITY_RESOURCE`, `+ STORYTELLER_MANAGED_IDENTITY_CLIENT_ID` and `+ STORYTELLER_REFRESH_INTERVAL` (`150s`), and nothing removed. If `main.bicep` has not run since the claude.ai connector was trusted (`mcpTrustedClientIds`, 424-449), the same `Modify` also adds `+ Auth__TokenExchange__Actors__0__TrustedClientIds__0` (`https://claude.ai/oauth/mcp-oauth-client-metadata`); anything else is a reason to stop. Then `create` with the same arguments. Changing the app settings restarts the Function App.
+   **Expect** only a `Modify` of `prod-2s-api-fa/appsettings`: `+ OwnConfiguration__Enabled`, `+ STORYTELLER_ENDPOINT`, `+ STORYTELLER_KEY`, `+ STORYTELLER_CLIENT_ID`, `+ STORYTELLER_MANAGED_IDENTITY_RESOURCE`, `+ STORYTELLER_MANAGED_IDENTITY_CLIENT_ID` and `+ STORYTELLER_REFRESH_INTERVAL` (`150s`), and nothing removed. If `main.bicep` has not run since the claude.ai connector was trusted (`mcpTrustedClientIds`, 424-449), the same `Modify` also adds `+ Auth__TokenExchange__Actors__0__TrustedClientIds__0` (`https://claude.ai/oauth/mcp-oauth-client-metadata`); anything else is a reason to stop. Then `create`, without the what-if's `--exclude-change-types`:
+
+   ```powershell
+   az deployment sub create --name prod-2s-main --location swedencentral `
+     --template-file main.bicep --parameters parameters/prod.bicepparam
+   ```
+
+   Changing the app settings restarts the Function App.
 4. **Check**, within a few minutes of the restart:
    - Application Insights (`prod-2s-api-appi`, **Logs → traces**): "The API reads its own configuration @42dotnet.main.default.exe.42.storyteller.system, the sections Exhibition, Clients, as Federated." and then "Applied version … of the configuration @42dotnet.main.default.exe.42.storyteller.system". No warning of the provider.
    - The clients' settings, as `sform` and the admin UI ask for them:
