@@ -160,6 +160,24 @@ describe('environment configuration of a deployment', () => {
     },
   )
 
+  it.each([
+    'http://o1.ingest.de.sentry.io',
+    'o1.ingest.de.sentry.io',
+    "https://eu.i.posthog.com 'unsafe-inline'",
+    'https://eu.i.posthog.com/',
+    dsn,
+  ])('fails for the telemetry origins %s, and never prints them', (value) => {
+    let message = ''
+    try {
+      environmentConfig({ ...deployment, TELEMETRY_ORIGINS: value })
+    } catch (error) {
+      message = (error as Error).message
+    }
+
+    expect(message).toMatch(/^VITE_TELEMETRY_ORIGINS must be /)
+    expect(message).not.toContain(value)
+  })
+
   describe('public/staticwebapp.config.json', () => {
     let text: string
 
@@ -194,9 +212,20 @@ describe('environment configuration of a deployment', () => {
       )
 
       expect(csp(configured)).toContain(
-        "connect-src 'self' https://api.2s.42for.net https://o1.ingest.de.sentry.io https://eu.i.posthog.com https://api.workos.com https://auth.42for.net;",
+        // The empty list of more origins leaves two spaces.
+        "connect-src 'self' https://api.2s.42for.net https://o1.ingest.de.sentry.io https://eu.i.posthog.com  https://api.workos.com https://auth.42for.net;",
       )
       expect(csp(configured)).not.toContain('0123456789abcdef')
+    })
+
+    it('lets the app connect to the origins of the platform\'s telemetry settings', () => {
+      const origins = 'https://o1.ingest.de.sentry.io https://eu.i.posthog.com'
+      const { appConfig, replacements } = environmentConfig({ ...deployment, TELEMETRY_ORIGINS: ` ${origins}\n` })
+
+      expect(csp(applyReplacements(text, replacements))).toContain(` ${origins} https://api.workos.com `)
+      // The app asks the platform: the deployment names no setting.
+      expect(appConfig.sentryDsn).toBeUndefined()
+      expect(appConfig.posthogProjectToken).toBeUndefined()
     })
   })
 })

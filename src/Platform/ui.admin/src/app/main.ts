@@ -7,11 +7,11 @@ import ui from '@nuxt/ui/vue-plugin'
 import type { Router } from 'vue-router'
 import App from './App.vue'
 import { configureApi } from './boot/api'
-import { loadAppConfig } from './boot/app-config'
+import { loadAppConfig, type AppConfig } from './boot/app-config'
 import { createAuth, loadAuthConfiguration } from './boot/auth'
 import { createQueryClient } from './boot/query'
 import { setBootState, type BootState } from './boot/state'
-import { resetTelemetry, startTelemetry } from './boot/telemetry'
+import { resetTelemetry, resolveTelemetryConfig, startTelemetry } from './boot/telemetry'
 import { createAppRouter } from './router'
 import { onSignOut, useSessionStore } from './stores/session'
 // For its sign-out hook: the keys of a compared selection are in sessionStorage, and after a reload no page that
@@ -23,9 +23,14 @@ import { useStepUpStore } from './composables/useStepUp'
 // so production builds drop the mock modules entirely.
 const isMock = import.meta.env.MODE === 'e2e'
 
+// The configuration with the platform's telemetry settings, read next to the sign-in so that the first render waits for one
+// of them, not for both.
+let telemetryConfig: Promise<AppConfig> | undefined
+
 async function boot(router: Router): Promise<BootState> {
   try {
     const config = await loadAppConfig()
+    telemetryConfig = resolveTelemetryConfig(config)
     configureApi(
       config,
       () => void useSessionStore().signIn(router.currentRoute.value.fullPath),
@@ -61,7 +66,7 @@ const state = await boot(router)
 setBootState(state)
 // The configuration is known and AuthKit has removed code and state from the URL; the router and the mount come after,
 // so Sentry's Vue error handler also catches the errors of the first render.
-await startTelemetry(app, router, state.config)
+await startTelemetry(app, router, state.config && (await telemetryConfig))
 onSignOut(() => queryClient.clear())
 onSignOut(() => resetTelemetry())
 

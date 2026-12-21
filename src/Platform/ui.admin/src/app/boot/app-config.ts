@@ -10,11 +10,14 @@ export interface AppConfig {
    */
   authLocalStorageSession?: boolean
   environmentName: string
-  /** Sentry DSN of the admin UI project; no error reporting without it. */
+  /**
+   * Sentry DSN of the admin UI project; no error reporting without it. Missing: the platform may set it
+   * (boot/client-configuration.ts), as the two PostHog settings. Empty: turned off, whatever the platform says.
+   */
   sentryDsn?: string
   /** PostHog project token (phc_…); no product analytics without it. */
   posthogProjectToken?: string
-  /** PostHog API host; loadAppConfig fills in the EU cloud when it is missing. */
+  /** PostHog API host; startTelemetry takes the EU cloud when nobody sets it. */
   posthogHost?: string
   /** Written by the deployment (the commit SHA); the Sentry release. */
   release?: string
@@ -26,8 +29,13 @@ export class AppConfigError extends Error {}
 
 type Fetch = typeof globalThis.fetch
 
-const nonEmpty = (value: unknown): string | undefined =>
+export const nonEmpty = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined
+
+/** A telemetry setting: the first value that is not blank, '' when one is set but blank (off), undefined when unset. */
+const telemetrySetting = (...values: unknown[]): string | undefined =>
+  values.map(nonEmpty).find((value) => value !== undefined) ??
+  (values.some((value) => typeof value === 'string') ? '' : undefined)
 
 /**
  * Loads /app-config.json, written per environment by the deployment, so one build serves every environment.
@@ -59,9 +67,9 @@ export async function loadAppConfig(
     authApiHostname: nonEmpty(file.authApiHostname) ?? nonEmpty(env.VITE_AUTH_API_HOSTNAME),
     authLocalStorageSession: file.authLocalStorageSession === true || env.VITE_AUTH_LOCAL_STORAGE_SESSION === 'true' || undefined,
     environmentName: nonEmpty(file.environmentName) ?? nonEmpty(env.VITE_ENVIRONMENT_NAME) ?? 'unknown',
-    sentryDsn: nonEmpty(file.sentryDsn) ?? nonEmpty(env.VITE_SENTRY_DSN),
-    posthogProjectToken: nonEmpty(file.posthogProjectToken) ?? nonEmpty(env.VITE_POSTHOG_PROJECT_TOKEN),
-    posthogHost: nonEmpty(file.posthogHost) ?? nonEmpty(env.VITE_POSTHOG_HOST) ?? defaultPostHogHost,
+    sentryDsn: telemetrySetting(file.sentryDsn, env.VITE_SENTRY_DSN),
+    posthogProjectToken: telemetrySetting(file.posthogProjectToken, env.VITE_POSTHOG_PROJECT_TOKEN),
+    posthogHost: telemetrySetting(file.posthogHost, env.VITE_POSTHOG_HOST),
     release: nonEmpty(file.release),
   }
 }

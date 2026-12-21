@@ -63,7 +63,7 @@ describe('the environment configuration step of the deployment', () => {
     ]
     expect(configured).not.toContain('__')
     expect(csp).toContain(
-      "connect-src 'self' https://api.2s.42for.net https://o1.ingest.de.sentry.io https://eu.i.posthog.com https://api.workos.com https://auth.42for.net;",
+      "connect-src 'self' https://api.2s.42for.net https://o1.ingest.de.sentry.io https://eu.i.posthog.com  https://api.workos.com https://auth.42for.net;",
     )
     expect(csp).not.toContain(dsnKey)
   })

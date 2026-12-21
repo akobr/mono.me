@@ -2,12 +2,20 @@ import { watch, type App } from 'vue'
 import type { Router } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 import { defaultPostHogHost, isLocalhost, type AppConfig } from './app-config'
+import { withClientConfiguration } from './client-configuration'
 import type { PostHogTelemetry } from './posthog'
 import type { SentryTelemetry } from './sentry'
 
 // Static, like isMock in main.ts: the e2e mode (dev:mock, every Playwright run) and Vitest load neither SDK, even when
 // a developer's .env.local sets the keys, and the e2e build drops both modules.
 const telemetryAllowed = import.meta.env.MODE !== 'e2e' && import.meta.env.MODE !== 'test'
+
+/**
+ * The configuration for startTelemetry, with the platform's settings where the deployment has none. No request when
+ * telemetry never starts. Never rejects, so the boot can run it next to the sign-in.
+ */
+export const resolveTelemetryConfig = async (config: AppConfig): Promise<AppConfig> =>
+  telemetryAllowed ? await withClientConfiguration(config) : config
 
 let sentry: SentryTelemetry | undefined
 let posthog: PostHogTelemetry | undefined

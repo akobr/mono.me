@@ -12,6 +12,11 @@ export interface EnvironmentVariables {
   SENTRY_DSN?: string
   POSTHOG_PROJECT_TOKEN?: string
   POSTHOG_HOST?: string
+  /**
+   * More origins the app may connect to, separated by white space: those of the Sentry DSN and the PostHog host that the
+   * platform sets for the app (Clients:AdminUi of the API) instead of the variables above.
+   */
+  TELEMETRY_ORIGINS?: string
   /** The commit SHA. */
   RELEASE?: string
 }
@@ -28,7 +33,8 @@ export interface AppConfigFile {
   release?: string
 }
 
-export type Placeholder = '__API_ORIGIN__' | '__AUTH_HOSTNAME__' | '__SENTRY_ORIGIN__' | '__POSTHOG_ORIGIN__'
+export type Placeholder =
+  '__API_ORIGIN__' | '__AUTH_HOSTNAME__' | '__SENTRY_ORIGIN__' | '__POSTHOG_ORIGIN__' | '__TELEMETRY_ORIGINS__'
 
 export interface EnvironmentConfig {
   appConfig: AppConfigFile
@@ -56,6 +62,15 @@ function httpsOrigin(value: string, variable: string): string {
     throw new Error(`${variable} must be an absolute https URL.`)
   }
   return url.origin
+}
+
+/** The origins of a list; an entry with a path, a DSN with its key for example, is refused instead of cut. */
+function httpsOrigins(value: string | undefined, variable: string): string {
+  const origins = (value ?? '').split(/\s+/).filter(Boolean)
+  if (origins.some((origin) => httpsOrigin(origin, variable) !== origin)) {
+    throw new Error(`${variable} must be a list of origins (https://<host>), separated by spaces.`)
+  }
+  return origins.join(' ')
 }
 
 /**
@@ -98,6 +113,7 @@ export function environmentConfig(variables: EnvironmentVariables): EnvironmentC
       __SENTRY_ORIGIN__: sentryOrigin,
       // PostHog does not start without its token, whatever the host.
       __POSTHOG_ORIGIN__: posthogProjectToken ? posthogOrigin : '',
+      __TELEMETRY_ORIGINS__: httpsOrigins(variables.TELEMETRY_ORIGINS, 'VITE_TELEMETRY_ORIGINS'),
     },
   }
 }
