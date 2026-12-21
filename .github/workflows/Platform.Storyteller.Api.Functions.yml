@@ -29,11 +29,14 @@ on:
       - '!src/Platform/Storyteller/scripts/**'
       - '!src/Platform/Storyteller/sdk.typescript/**'
       - '!src/Platform/Storyteller/conformance/**'
+      # The SDK's source, which the configuration provider of the API's own configuration builds on; not its OpenAPI documents.
+      - 'src/Platform/Storyteller/Sdk.NSwag/src/**'
       # The catalog of project settings, embedded by Abstractions.Annotations.
       - 'src/Platform/Storyteller/conformance/project-settings.json'
       - '!src/Platform/Storyteller/*/test/**'
       - '!src/Platform/Storyteller/*/testint/**'
       - '!src/Platform/Storyteller/**/*.md'
+      - 'src/Libraries/Platform/Storyteller/Configuration/src/**'
       - 'src/Libraries/Platform/Storyteller/ConfigurationFormats/src/**'
       - 'src/Libraries/Utils/Async/src/**'
       - 'src/.stylecop/**'
