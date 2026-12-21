@@ -8,7 +8,8 @@ namespace _42.Testing.UI.Automation.Reporting.Repository;
 // when the files are right). Its rules:
 // - every file parses, and its id is its file name;
 // - the ids are unique, and so are the aliases of each system (compared in the system's canonical form when its
-//   provider is given), and no alias is the id of another case;
+//   provider is given); no alias is the id of another case, or an alias of another case in another system, since a link
+//   finds a case by the alias alone;
 // - no id is one that another system reads as its own (NormalizeCaseId of every other provider is null for it), and an
 //   alias of a given provider's system is one of its ids;
 // - the file names its test, the test exists, the file is in the folder of the test's class and the class
@@ -133,6 +134,15 @@ public static class RepositoryCases
         {
             var first = group.First().Alias;
             problems.Add($"The {first.System} alias {first.Id} is in {group.Select(item => item.Case).Distinct().Count()} cases: {string.Join(", ", group.Select(item => item.Case).Distinct().Select(testCase => $"{testCase.Id} ({testCase.Path})"))}.");
+        }
+
+        // One id for two cases in two systems: Find takes the alias without its system, so a link would find the first.
+        foreach (var group in aliases
+            .GroupBy(item => item.Alias.Id, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Select(item => item.Case).Distinct().Count() > 1
+                && group.Select(item => item.Alias.System).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1))
+        {
+            problems.Add($"The alias {group.Key} is in several systems for different cases, so a link of it finds only the first: {string.Join(", ", group.Select(item => $"{item.Case.Id} ({item.Alias.System}, {item.Case.Path})"))}.");
         }
 
         foreach (var (testCase, alias, provider) in aliases)

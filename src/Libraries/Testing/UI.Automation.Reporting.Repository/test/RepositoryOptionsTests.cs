@@ -21,6 +21,16 @@ public sealed class RepositoryOptionsTests
             .Message.ShouldStartWith("CasesPath must not be empty; it is the folder of the case files (Reporting:Repository:CasesPath");
     }
 
+    [Theory]
+    [InlineData("{Path2}")]
+    [InlineData("{Case-Id}")]
+    [InlineData("{}")]
+    public void Validate_RefusesAnythingElseInBraces(string placeholder)
+    {
+        new RepositoryOptions { CaseUrlTemplate = $"https://example.com/{placeholder}/{{Path}}" }.Validate()
+            .ShouldBe([$"CaseUrlTemplate has the unknown placeholder {placeholder}; use {{CaseId}}, {{Path}}."]);
+    }
+
     [Fact]
     public void FormatCaseUrl_EscapesTheIdAndEachNameOfThePath()
     {

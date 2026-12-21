@@ -56,6 +56,43 @@ public sealed class FolderRecordingStoreTests
         await Should.ThrowAsync<IOException>(() => store.PutAsync(Timeline, new FailingStream(), "application/json", TestContext.Current.CancellationToken));
 
         (await store.ListAsync(string.Empty, TestContext.Current.CancellationToken)).ShouldBeEmpty();
+        files.AllFiles.ShouldBeEmpty();
+    }
+
+    // A process that ends during the copy leaves what is there at that moment: no file at the path, and nothing listed.
+    [Fact]
+    public async Task PutAsync_ShowsNoFile_UntilItIsWhole()
+    {
+        var store = new FolderRecordingStore(Root, files);
+        var file = files.Path.Combine(Root, "SCH-TYP-06", "case-SCH-TYP-06-20261219-3a6b6db.timeline.json");
+        IReadOnlyList<StoredFile>? listed = null;
+        bool? exists = null;
+        var content = new ActingStream("{}", async () =>
+        {
+            exists = files.File.Exists(file);
+            listed = await store.ListAsync(string.Empty, TestContext.Current.CancellationToken);
+            files.AllFiles.ShouldHaveSingleItem().ShouldEndWith(".partial");
+        });
+
+        await store.PutAsync(Timeline, content, "application/json", TestContext.Current.CancellationToken);
+
+        exists.ShouldBe(false);
+        listed.ShouldNotBeNull().ShouldBeEmpty();
+        files.AllFiles.ShouldBe([file]);
+        files.File.ReadAllText(file).ShouldBe("{}");
+    }
+
+    [Fact]
+    public async Task PutAsync_OfAPathThatAnotherWriteStoresMeanwhile_IsAConflict_AndKeepsItsFile()
+    {
+        var store = new FolderRecordingStore(Root, files);
+        var content = new ActingStream("second", () => store.PutAsync(Timeline, Content("first"), "application/json", TestContext.Current.CancellationToken));
+
+        var conflict = await Should.ThrowAsync<RecordingStoreConflictException>(() => store.PutAsync(Timeline, content, "application/json", TestContext.Current.CancellationToken));
+
+        conflict.Path.ShouldBe(Timeline);
+        var file = files.AllFiles.ShouldHaveSingleItem();
+        files.File.ReadAllText(file).ShouldBe("first");
     }
 
     [Theory]
@@ -124,6 +161,22 @@ public sealed class FolderRecordingStoreTests
     private static Stream? Open(TestArtifact artifact)
     {
         return Content(artifact.Name);
+    }
+
+    // A content that runs an action once, when its copy starts: what else happens to the store during a write.
+    private sealed class ActingStream(string text, Func<Task> action) : MemoryStream(Encoding.UTF8.GetBytes(text))
+    {
+        private Func<Task>? once = action;
+
+        public override async Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken)
+        {
+            if (Interlocked.Exchange(ref once, null) is { } act)
+            {
+                await act();
+            }
+
+            await base.CopyToAsync(destination, bufferSize, cancellationToken);
+        }
     }
 
     // A stream that fails after its first read, as a broken upload source would.

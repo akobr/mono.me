@@ -72,8 +72,9 @@ public sealed class AzureBlobRecordingStoreProvider(TokenCredential? credential 
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        // The services' credential is asked for only when it signs in: a SAS or a connection string needs none.
         var options = BindOptions(section);
-        var container = CreateContainerClient(options, credential ?? services.GetService(typeof(TokenCredential)) as TokenCredential, clientOptions);
-        return new AzureBlobRecordingStore(container);
+        var identity = options.SignsInWithCredential() ? credential ?? services.GetService(typeof(TokenCredential)) as TokenCredential : null;
+        return new AzureBlobRecordingStore(CreateContainerClient(options, identity, clientOptions));
     }
 }

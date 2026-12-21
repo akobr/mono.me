@@ -76,6 +76,23 @@ public sealed class RepositoryCasesTests
             .ShouldBe(["The testiny alias 491 is in 2 cases: SCH-LST-01 (Schemas/SchemaListTests/SCH-LST-01.md), SCH-LST-02 (Schemas/SchemaListTests/SCH-LST-02.md)."]);
     }
 
+    // A link finds a case by the alias alone, so [TestCase(491)] would find the first of the two.
+    [Fact]
+    public void Validate_RefusesAnAliasOfTwoCasesInTwoSystems()
+    {
+        var files = CaseFiles.Folder(
+            ("Schemas/SchemaListTests/SCH-LST-01.md", CaseFiles.Case("SCH-LST-01", "SchemaListTests.Schema_List", "{ testiny: 491, jira: 491 }")),
+            ("Schemas/SchemaListTests/SCH-LST-02.md", CaseFiles.Case("SCH-LST-02", "SchemaListTests.Schema_Other", "{ testrail: 491 }")));
+        var tests = new[]
+        {
+            new RepositoryTest("Schemas", "SchemaListTests", "Schema_List", null, [new TestCaseLink("SCH-LST-01", null)]),
+            new RepositoryTest("Schemas", "SchemaListTests", "Schema_Other", null, [new TestCaseLink("SCH-LST-02", null)]),
+        };
+
+        RepositoryCases.Validate(CaseFiles.Root, tests, Systems, files)
+            .ShouldBe(["The alias 491 is in several systems for different cases, so a link of it finds only the first: SCH-LST-01 (testiny, Schemas/SchemaListTests/SCH-LST-01.md), SCH-LST-01 (jira, Schemas/SchemaListTests/SCH-LST-01.md), SCH-LST-02 (testrail, Schemas/SchemaListTests/SCH-LST-02.md)."]);
+    }
+
     [Fact]
     public void Validate_RefusesAnAliasThatIsTheIdOfAnotherCase()
     {

@@ -220,7 +220,7 @@ public sealed class TestinyReporterProviderTests
             MinUploadBytesPerSecond = 0,
             ResultForSkipped = "skipped",
             ResultForBlocked = " ",
-            RunUrlTemplate = "{AppUrl}/{Project}/testruns/{RunId}",
+            RunUrlTemplate = "{AppUrl}/{Project}/testruns/{RunId2}",
         };
 
         options.Validate().ShouldBe(
@@ -233,6 +233,7 @@ public sealed class TestinyReporterProviderTests
             "ResultForSkipped must be a result status such as SKIPPED or BLOCKED (upper-case letters, digits and underscores); it is 'skipped'.",
             "ResultForBlocked must be a result status such as SKIPPED or BLOCKED (upper-case letters, digits and underscores); it is ' '.",
             "RunUrlTemplate has the unknown placeholder {Project}; use {AppUrl}, {ProjectId}, {RunId}.",
+            "RunUrlTemplate has the unknown placeholder {RunId2}; use {AppUrl}, {ProjectId}, {RunId}.",
         ]);
     }
 
