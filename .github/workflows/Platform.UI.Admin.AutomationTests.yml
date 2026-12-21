@@ -343,13 +343,16 @@ jobs:
 
       # A trace holds the session cookies and tokens of the pool user; artifacts of this public repository are readable
       # by anyone, so a deployed target's traces never go into the artifact (the mock UI's user is fake, so its traces
-      # stay). Every .zip goes: the TRX copies of a retried test's traces are trace_1.zip and so on. Also after a
-      # cancelled run (timeout-minutes included), on the same condition as the upload.
-      - name: Keep the traces private
+      # stay). Every .zip goes: the TRX copies of a retried test's traces are trace_1.zip and so on. A test's output.json
+      # goes too, with its copies output_1.json and so on: its snapshots of the pages may show a value that no code
+      # registered as a secret. Its input.json stays (its model and the facts of the run), and so do both files of the
+      # mock UI, whose user and data are fixtures. Also after a cancelled run (timeout-minutes included), on the same
+      # condition as the upload.
+      - name: Keep the traces and pages private
         if: (failure() || cancelled()) && !inputs.use_mock_ui
         run: |
           if [ -d "$RESULTS_DIR" ]; then
-            find "$RESULTS_DIR" -type f -name '*.zip' -print -delete
+            find "$RESULTS_DIR" -type f \( -name '*.zip' -o -name 'output.json' -o -name 'output_*.json' \) -print -delete
           fi
 
       - name: Upload the test results

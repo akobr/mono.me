@@ -290,7 +290,8 @@ jobs:
           set -e
 
           # GitHub masks the secrets in its console log only, not in files: every text file of the results (run.log above
-          # all, which holds whatever TUnit and the reporters printed) gets them replaced by *** before anything is uploaded.
+          # all, which holds whatever TUnit and the reporters printed, and each test's input.json and output.json) gets
+          # them replaced by *** before anything is uploaded.
           python3 - "$results" <<'PY'
           import os
           import sys
@@ -344,22 +345,44 @@ jobs:
               echo "Kept in the run's folder store (repository mode, not uploaded): $stored set(s)."
               echo "QA reviews: $reviewed review(s), $covered covered, $gaps with gaps (the gaps are in each case's review in Testiny)."
             } >> "$GITHUB_STEP_SUMMARY"
+
+            # The output diff (OutputDiffUpdate): the output.json of each test that passed against the newest set of its
+            # case and variant on Testiny, with the key above, whose commit is in the history of the commit where the
+            # branch starts (git merge-base with main; both git commands need the whole history). It runs after the
+            # masking, so the head's files are masked already; the library redacted the base when it wrote it. Without
+            # the target no session starts, without its artifacts path the tool's own plan stays in the build output,
+            # and without the GitHub reporter TUnit writes no second summary. It never changes the exit code ($code).
+            env -u UITESTS_PROFILE -u UITESTS_Target__BaseUrl -u UITESTS_Execution__ArtifactsPath TUNIT_DISABLE_GITHUB_REPORTER=true \
+              OUTPUT_DIFF_ARTIFACTS="$results/artifacts" OUTPUT_DIFF_OUTPUT="$results" OUTPUT_DIFF_HEAD="$GITHUB_SHA" \
+              OUTPUT_DIFF_SINCE="$(git merge-base origin/main "$GITHUB_SHA" || true)" \
+              dotnet run --project "$PROJECT" -c Release --no-build -- --treenode-filter '/*/*/OutputDiffUpdate/*' || true
+            if [ -f "$results/output-diff.md" ]; then
+              {
+                echo
+                echo '### Changes of the output'
+                cat "$results/output-diff.md"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
           exit "$code"
 
       # The repository is public: the recordings go to Testiny only, never into an artifact.
-      # Whatever turned the recording mode on (record, or the recording profile given by hand).
+      # Whatever turned the recording mode on (record, or the recording profile given by hand). The TRX report copies the
+      # files of a retried test with a number (recording_1.webm, timeline_1.json), so those go too.
       - name: Keep the recordings out of the artifact
         if: failure() || cancelled()
         run: |
           if [ -d "$RESULTS_DIR" ]; then
-            find "$RESULTS_DIR" -type f \( -name 'recording.*' -o -name 'chapters.vtt' -o -name 'timeline.json' -o -name 'review.json' -o -name 'reviews.jsonl' \) -delete
+            find "$RESULTS_DIR" -type f \( -name 'recording.*' -o -name 'recording_*' -o -name 'chapters.vtt' -o -name 'chapters_*.vtt' \
+              -o -name 'timeline.json' -o -name 'timeline_*.json' -o -name 'review.json' -o -name 'review_*.json' -o -name 'reviews.jsonl' \) -delete
           fi
 
-      # The artifacts are the run's plan.json and results.jsonl, the TRX report and each test's sform-<n>.txt runs, which
-      # the runner wrote with every known secret masked. The homes of sform, with the pool users' sessions, live in the
-      # runner's temporary folder and are never uploaded; a trace (off in every committed profile) would hold the device
-      # page's typed password, so any .zip is removed first.
+      # The artifacts are the run's plan.json and results.jsonl, the TRX report, and each test's sform-<n>.txt runs and
+      # its input.json and output.json (its input, and what sform printed), written with every known secret masked and
+      # masked again by the step Run; with record also the output diff (output-diff.json and output-diff.md, which the
+      # job summary shows too). The homes of sform, with the pool users' sessions, live in the runner's temporary folder
+      # and are never uploaded; a trace (off in every committed profile) would hold the device page's typed password, so
+      # any .zip is removed first.
       - name: Keep the traces private
         if: failure() || cancelled()
         run: |
