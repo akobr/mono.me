@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
+using System.IO.Abstractions;
 using System.Reflection;
 using _42.Testing.UI.Automation.Runtime.Browsers;
+using _42.Testing.UI.Automation.Runtime.Planning;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using Microsoft.Extensions.Logging;
 using TUnit.Core;
@@ -19,6 +21,13 @@ namespace _42.Testing.UI.Automation.Runtime.TUnit;
 // and the run summary goes to the terminal. A failure to load or to start (a failed target check
 // included) is logged once and kept, and fails each UI test at once with its message (UiAutomationUnavailableException,
 // never retried), instead of failing TUnit's discovery or every test of the assembly.
+//
+// Before the first test the run also writes its plan, <ArtifactsPath>/<RunId>/plan.json (RunPlanFactory), with or
+// without a target: the session writes it right after it creates the run directory, and a start that failed before
+// leaves it to FinishPlan. TUnit runs no Before(TestSession) when every selected test is skipped by an attribute or
+// failed at discovery, so After(TestSession) writes it then. No plan for a replay, for settings that did not load, for
+// --list-tests or a filter that matches nothing (TUnit runs no session hook), and for two tests with one id (a
+// warning). The code of the plan never throws, because an exception in Before(TestSession) fails every test.
 public static class UiAutomationSession
 {
     private static readonly object Gate = new();
@@ -29,6 +38,9 @@ public static class UiAutomationSession
     private static Exception? failure;
     private static AutomationSession? current;
     private static bool closed;
+
+    // Whether Before(TestSession) ran; when it did not, After(TestSession) writes the plan.
+    private static bool started;
 
     // Whether the run starts its browser with the session (a selected test is a UiTest); the end receiver's reports of
     // plain tests name the browser only then.
@@ -124,6 +136,7 @@ public static class UiAutomationSession
     {
         ArgumentNullException.ThrowIfNull(context);
 
+        started = true;
         if (settings is null || failure is not null)
         {
             return;
@@ -135,8 +148,10 @@ public static class UiAutomationSession
             return;
         }
 
+        WarnAboutDataSources(context);
         if (!settings.IsConfigured)
         {
+            PlanWithoutSession(context, settings);
             return;
         }
 
@@ -145,6 +160,7 @@ public static class UiAutomationSession
         options.BrowserProviderStart = ChooseBrowserProviderStart(context.AllTests.Select(test => test.Metadata.TestDetails.ClassType));
         browserRun = options.BrowserProviderStart == BrowserProviderStart.WithSession;
         options.TestEngine = EngineVersion;
+        AddPlan(context, settings, options);
 
         AutomationSession session;
         try
@@ -163,6 +179,11 @@ public static class UiAutomationSession
 
             Logger.LogError("The UI automation session did not start: {Message}{NewLine}Every UI test fails.", exception.Message, Environment.NewLine);
             return;
+        }
+        finally
+        {
+            // The session wrote the plan, unless its start failed before the run directory.
+            FinishPlan(context, settings, options);
         }
 
         PendingReport[] waiting;
@@ -195,6 +216,13 @@ public static class UiAutomationSession
 
         if (session is null)
         {
+            // Every selected test was skipped by an attribute or failed at discovery: TUnit ran no Before(TestSession).
+            if (!started && settings is { IsReplay: false } loaded)
+            {
+                WarnAboutDataSources(context);
+                PlanWithoutSession(context, loaded);
+            }
+
             return;
         }
 
@@ -351,6 +379,104 @@ public static class UiAutomationSession
         return string.IsNullOrEmpty(output) ? errors : $"{output}{Environment.NewLine}{errors}";
     }
 
+    // The plan of the run from TUnit's selected tests. Throws for what RunPlan.Create refuses, e.g. two tests with one id.
+    private static RunPlan CreatePlan(TestSessionContext context, UiAutomationSettings settings, AutomationSessionOptions options)
+    {
+        var suite = (setup?.GetType().Assembly ?? Assembly.GetEntryAssembly())?.GetName().Name ?? "unknown";
+        return RunPlanFactory.Create(settings, suite, context.TestFilter, context.AllTests, new PlanCases(settings, options));
+    }
+
+    // The run id of the run directory, and the plan for the session to write; after an exception the plan stays null.
+    private static void AddPlan(TestSessionContext context, UiAutomationSettings settings, AutomationSessionOptions options)
+    {
+        options.RunId ??= AutomationSession.NewRunId((options.TimeProvider ?? TimeProvider.System).GetLocalNow());
+        try
+        {
+            options.Plan = CreatePlan(context, settings, options);
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("The plan of the run was not written: {Message}", exception.Message);
+        }
+    }
+
+    // Writes the plan when the session did not (no session, or a start that failed before the run directory), and
+    // attaches plan.json to TUnit's session, as StopAsync does with results.jsonl.
+    private static void FinishPlan(TestSessionContext context, UiAutomationSettings settings, AutomationSessionOptions options)
+    {
+        if (options.Plan is not { } plan || options.RunId is not { } runId)
+        {
+            return;
+        }
+
+        try
+        {
+            var fileSystem = options.FileSystem ?? new FileSystem();
+            var runDirectory = fileSystem.Path.Combine(settings.ResolvePath(settings.Execution.ArtifactsPath), runId);
+            var path = fileSystem.Path.Combine(runDirectory, RunPlanFile.FileName);
+            if (!fileSystem.File.Exists(path) && RunPlanFile.WriteForRun(settings, plan, runDirectory, fileSystem, Logger) is null)
+            {
+                return;
+            }
+
+            context.AddArtifact(new Artifact
+            {
+                File = new FileInfo(path),
+                DisplayName = RunPlanFile.FileName,
+                Description = $"UI automation run {runId}: the tests it selected, with their cases and constraints, comparable with Execution:ComparePlan",
+            });
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("The plan of the run was not written: {Message}", exception.Message);
+        }
+    }
+
+    // The plan of a run without a session: no target, or every selected test skipped by an attribute or failed at
+    // discovery. A setup that throws for its options here must not fail a run that never asked it for them before.
+    private static void PlanWithoutSession(TestSessionContext context, UiAutomationSettings settings)
+    {
+        AutomationSessionOptions options;
+        try
+        {
+            options = CreateOptions();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("The plan of the run was not written: {Message}", exception.Message);
+            return;
+        }
+
+        AddPlan(context, settings, options);
+        FinishPlan(context, settings, options);
+    }
+
+    // A test whose data source failed at discovery has no category, so a category filter leaves it out, and the run
+    // would pass without a word: one warning per such test.
+    private static void WarnAboutDataSources(TestSessionContext context)
+    {
+        try
+        {
+            var discovered = context.TestDiscoveryContext.AllTests;
+            var selected = context.AllTests.Select(test => test.Metadata.TestDetails.TestId);
+            foreach (var id in RunPlanFactory.LeftOutDataSources(discovered.Select(test => test.Metadata.TestDetails.TestId), selected))
+            {
+                var test = discovered.First(test => string.Equals(test.Metadata.TestDetails.TestId, id, StringComparison.Ordinal));
+                var details = test.Metadata.TestDetails;
+                var message = TestOutcomeMapper.Unwrap(test.Execution.Result?.Exception)?.Message ?? "no message";
+                Logger.LogWarning(
+                    "The data source of {Class}.{Method} failed at discovery, and the filter left its test out of the run: {Message}",
+                    details.ClassType.Name,
+                    details.MethodName,
+                    message);
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("The tests whose data source failed at discovery were not checked: {Message}", exception.Message);
+        }
+    }
+
     private static AutomationSessionOptions CreateOptions()
     {
         var options = setup is null ? new AutomationSessionOptions() : AutomationSessionOptions.FromSetup(setup);
@@ -437,6 +563,7 @@ public static class UiAutomationSession
 
         Claimed.Clear();
         browserRun = false;
+        started = false;
         settings = null;
         setup = null;
         failure = null;
