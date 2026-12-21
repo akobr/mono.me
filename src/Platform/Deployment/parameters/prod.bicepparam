@@ -82,10 +82,21 @@ param budgetStartDate = '2026-11-01'
 // The exhibition, the demo project that the onboarding of the admin UI offers to a new user (runbook, "Turning the
 // exhibition on"): the set exhibit of DbCreator, seeded with its own names and with the operator's production account
 // as its --owner. All three or none; the API offers it only while that account is the only Administrator or Owner of
-// the project. Removing the three turns it off again.
+// the project. Removing the three turns it off again. With ownConfigurationEnabled the project may go (runbook, "The API's
+// own configuration", step 7): the organization and the owner stay as the pins, and the platform names the project.
 param exhibitionOrganization = 'fourth-wall'
 param exhibitionProject = 'toons-and-tyrants'
 param exhibitionOwner = 'user_01M75BRGA307NA3QWSH3JYZ8G3'
+
+// The API's own configuration (runbook, "The API's own configuration"; 424-449): exe.42.storyteller.system of
+// 42dotnet.main, read by the API from itself as its Federated machine on prod-2s-api-mi, every 150 seconds per instance.
+// Off until the operator has assigned prod-2s-api-mi to "2S Platform Machine Federation" and created the machine; then
+// ownConfigurationMachineId is the id sform account machine create printed, and ownConfigurationEnabled = true. Before a
+// rollback of the API to a build from before 424-449: ownConfigurationEnabled = false, with all three exhibition values.
+param ownConfigurationEnabled = false
+param ownConfigurationAppId = '8e6538ee-d6cf-49f6-9663-efbcebd0b12f'
+param ownConfigurationMachineId = ''
+param ownConfigurationRefreshInterval = '150s'
 
 // The agreements a user accepts with the account (Legal): the versions the onboarding of the admin UI already shows, and
 // their published documents. Publish a new document first, then change its version here; existing accounts are asked
@@ -121,15 +132,20 @@ param mcpBudgetStartDate = '2026-12-01'
 param mcpBudgetAmount = 12
 
 // The MCP clients (runbook-mcp-server.md, "Trust a client"): every client outside mcpTrustedClientIds only reads and
-// reveals no secret. The trusted list stays empty until a sign-in of a client with a Client ID Metadata Document has been
-// recorded: copy the id the API recorded (its request log line "… via mcp (client <id>) …", or ViaClient in the access
-// audit trail), never one read from a decoded token, and only of a client whose document lists only web redirects,
-// none on loopback (any local process can present such a client's URL). Never a dynamically registered id (client_01…): it is random per registration.
+// reveals no secret. A client joins the trusted list only after a sign-in of a client with a Client ID Metadata Document
+// has been recorded: copy the id the API recorded (its request log line "… via mcp (client <id>) …", or ViaClient in the
+// access audit trail), never one read from a decoded token, and only of a client whose document lists only web
+// redirects, none on loopback (any local process can present such a client's URL). Never a dynamically registered id
+// (client_01…): it is random per registration.
+// The claude.ai connector is trusted: its document lists only https redirects of claude.ai, and production recorded its
+// id. Claude Code's (https://claude.ai/oauth/claude-code-client-metadata) is not: its redirects are on loopback.
 // mcpDeniedClientIds cuts off one client with a stable id; mcpAllowedClientIds set to the trusted list cuts off every
 // other client, dynamically registered ones too. That needs at least one trusted client: an empty list accepts every
 // client, so with none turn the exchange off instead (mcpEnabled = false).
 param mcpAllowedClientIds = []
-param mcpTrustedClientIds = []
+param mcpTrustedClientIds = [
+  'https://claude.ai/oauth/mcp-oauth-client-metadata'
+]
 param mcpUntrustedClientRestrictions = [
   'ReadOnly'
   'NoSecretReveal'

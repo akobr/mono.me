@@ -66,9 +66,9 @@ var host = new HostBuilder()
             configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
         }
 
-        // The API's own configuration from the platform, with OwnConfiguration__Enabled=true, in Development only for now:
-        // only its sections (the exhibition and the settings of the clients), below every other source, and deferred, so
-        // the API never waits for its own answer.
+        // The API's own configuration from the platform, with OwnConfiguration__Enabled=true: only its sections (the
+        // settings of the clients, and the exhibition, outside Development only with its organization and owner pinned in
+        // the app settings), below every other source, and deferred, so the API never waits for its own answer.
         configuration.AddOwnConfiguration(context.HostingEnvironment);
     })
     .ConfigureServices((context, services) =>
@@ -79,7 +79,9 @@ var host = new HostBuilder()
         DevelopmentAuthenticationGuard.Ensure(context.HostingEnvironment);
 
         // The logger of the own configuration, and its first read once the host has started; nothing without the source.
+        // Then what it takes and as whom, logged at the start.
         services.AddStorytellerConfiguration();
+        services.AddOwnConfigurationLog(context.HostingEnvironment);
 
         // Registered after the OpenAPI extension's own singleton, so this one is used.
         // The extension's schema dictionary throws if two documents are built at once.
@@ -137,7 +139,8 @@ var host = new HostBuilder()
         services.AddConditionalReads(context.Configuration);
 
         // The exhibition, the demo project a newcomer may join as a Reader (v1/access/exhibition): Exhibition:Organization,
-        // Exhibition:Project and Exhibition:Owner, all three or none.
+        // Exhibition:Project and Exhibition:Owner, all three or none, or the organization and the owner pinned while the own
+        // configuration names the project.
         services.AddExhibition(context.Configuration);
 
         // The agreements a user accepts with the account (v1/access/agreements): Legal:CustomerLicenseVersion,

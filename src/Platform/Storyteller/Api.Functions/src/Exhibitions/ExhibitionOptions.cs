@@ -1,7 +1,8 @@
 namespace _42.Platform.Storyteller.Api.Exhibitions;
 
 // Settings of the exhibition, the demo project of the deployment that a newcomer may join as a Reader (section
-// Exhibition). All three are set, or none: without them the deployment has no exhibition.
+// Exhibition). All three are set, or none: without them the deployment has no exhibition. Or the organization and the
+// owner alone: pinned by the app settings, while the API's own configuration names the project.
 public class ExhibitionOptions
 {
     public const string SectionName = "Exhibition";
@@ -21,13 +22,25 @@ public class ExhibitionOptions
         && !string.IsNullOrWhiteSpace(Project)
         && !string.IsNullOrWhiteSpace(Owner);
 
-    // None is set, or all three are, both names are valid names and the owner has no surrounding white space. All
-    // three are compared as written: a valid name is lower-case, and no account id has white space around it (a
-    // registration and the seed trim it), so a padded owner would start and never match.
+    // The organization and the owner without the project: the pins of the app settings, until the platform names the
+    // project (OwnConfigurationEntryPoint). Every start of a pinned deployment begins so, because the first read of its
+    // own configuration comes after the start; it has no exhibition until then.
+    public bool IsPinned => !string.IsNullOrWhiteSpace(Organization)
+        && string.IsNullOrWhiteSpace(Project)
+        && !string.IsNullOrWhiteSpace(Owner);
+
+    // None is set; or all three are, both names are valid names and the owner has no surrounding white space; or the
+    // organization and the owner are, by the same rules. All three are compared as written: a valid name is lower-case,
+    // and no account id has white space around it (a registration and the seed trim it), so a padded owner would start
+    // and never match.
     public bool IsValid => IsConfigured
-        ? NameRules.IsValidName(Organization) && NameRules.IsValidName(Project) && Owner!.Trim().Length == Owner.Length
-        : string.IsNullOrWhiteSpace(Organization) && string.IsNullOrWhiteSpace(Project) && string.IsNullOrWhiteSpace(Owner);
+        ? NameRules.IsValidName(Organization) && NameRules.IsValidName(Project) && IsOwnerAsWritten
+        : IsPinned
+            ? NameRules.IsValidName(Organization) && IsOwnerAsWritten
+            : string.IsNullOrWhiteSpace(Organization) && string.IsNullOrWhiteSpace(Project) && string.IsNullOrWhiteSpace(Owner);
 
     // "organization.project"; only for a configured exhibition.
     public string ProjectKey => $"{Organization}.{Project}";
+
+    private bool IsOwnerAsWritten => Owner!.Trim().Length == Owner.Length;
 }

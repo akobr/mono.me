@@ -7,7 +7,8 @@ using Microsoft.Extensions.Options;
 
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
 
-// The settings of the exhibition (section Exhibition): all three, or none; anything else stops the start.
+// The settings of the exhibition (section Exhibition): all three, or none, or the organization and the owner as pins;
+// anything else stops the start.
 public class ExhibitionOptionsTests
 {
     private const string Organization = "fourth-wall";
@@ -45,7 +46,6 @@ public class ExhibitionOptionsTests
     [InlineData(null, Project, null)]
     [InlineData(null, null, Owner)]
     [InlineData(Organization, Project, null)]
-    [InlineData(Organization, null, Owner)]
     [InlineData(null, Project, Owner)]
     [InlineData(Organization, Project, " ")]
     [InlineData("", Project, Owner)]
@@ -55,6 +55,41 @@ public class ExhibitionOptionsTests
 
         options.IsValid.ShouldBeFalse();
         options.IsConfigured.ShouldBeFalse();
+        options.IsPinned.ShouldBeFalse();
+    }
+
+    // The pins of the app settings, while the API's own configuration names the project: valid, and no exhibition yet.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void TheOrganizationAndTheOwner_ArePinnedAndValid_AndNotConfigured(string? project)
+    {
+        var options = new ExhibitionOptions { Organization = Organization, Project = project, Owner = Owner };
+
+        options.IsPinned.ShouldBeTrue();
+        options.IsValid.ShouldBeTrue();
+        options.IsConfigured.ShouldBeFalse();
+    }
+
+    // The pins follow the rules of the three: a valid name, an owner as written.
+    [Theory]
+    [InlineData("Fourth-Wall", Owner)]
+    [InlineData("fourth.wall", Owner)]
+    [InlineData(Organization, " " + Owner)]
+    [InlineData(Organization, Owner + "\n")]
+    public void PinsThatAreNotValid_AreNotValid(string organization, string owner)
+    {
+        var options = new ExhibitionOptions { Organization = organization, Owner = owner };
+
+        options.IsPinned.ShouldBeTrue();
+        options.IsValid.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AllThree_AreNotPinned()
+    {
+        new ExhibitionOptions { Organization = Organization, Project = Project, Owner = Owner }.IsPinned.ShouldBeFalse();
     }
 
     // The names are compared as written, and a valid name is lower-case and has no dot (NameRules.IsValidName).
@@ -108,14 +143,15 @@ public class ExhibitionOptionsTests
     [Theory]
     [InlineData(null, null, null)]
     [InlineData(Organization, Project, Owner)]
-    public async Task AddExhibition_NoneOrAllThree_Starts(string? organization, string? project, string? owner)
+    [InlineData(Organization, null, Owner)]
+    public async Task AddExhibition_NoneOrAllThreeOrThePins_Starts(string? organization, string? project, string? owner)
     {
         using var host = new HostBuilder().ConfigureServices(services => services.AddExhibition(Configuration(organization, project, owner))).Build();
 
         await host.StartAsync();
         await host.StopAsync();
 
-        host.Services.GetRequiredService<IOptions<ExhibitionOptions>>().Value.IsConfigured.ShouldBe(organization is not null);
+        host.Services.GetRequiredService<IOptions<ExhibitionOptions>>().Value.IsConfigured.ShouldBe(project is not null);
     }
 
     // The message names the three settings and never a value: the owner is the id of a person's account.
@@ -124,8 +160,8 @@ public class ExhibitionOptionsTests
     [InlineData(null, Project, null)]
     [InlineData(null, null, Owner)]
     [InlineData(Organization, Project, null)]
-    [InlineData(Organization, null, Owner)]
     [InlineData(null, Project, Owner)]
+    [InlineData("Fourth-Wall", null, Owner)]
     [InlineData("Fourth-Wall", Project, Owner)]
     [InlineData(Organization, "toons.and.tyrants", Owner)]
     [InlineData(Organization, Project, Owner + " ")]

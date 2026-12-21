@@ -58,14 +58,29 @@ param byokClientId string
 @description('The DSN of the Sentry project of the API (2s-api); the setting is left out while it is empty, and the API reports nothing.')
 param sentryDsn string
 
-@description('The organization of the exhibition project; the three Exhibition__ settings are left out unless all three parameters are set, and the API then has no exhibition.')
+@description('The organization of the exhibition project; the three Exhibition__ settings are left out unless all three parameters are set, or the organization and the owner with ownConfigurationEnabled (the pins), and the API then has no exhibition. main.bicep refuses anything else.')
 param exhibitionOrganization string
 
-@description('The exhibition project.')
+@description('The exhibition project; empty with the pins, when the API\'s own configuration names it.')
 param exhibitionProject string
 
 @description('The id of the account that owns the exhibition project: the --owner of its seed.')
 param exhibitionOwner string
+
+@description('Writes the settings of the API\'s own configuration: its Federated machine on the user-assigned identity.')
+param ownConfigurationEnabled bool
+
+@description('The audience of the managed identity token, api://<application id of "2S Platform Machine Federation">; checked by main.bicep.')
+param ownConfigurationAudience string
+
+@description('The id of the API\'s Federated machine; checked by main.bicep.')
+param ownConfigurationMachineId string
+
+@description('The full key of the API\'s configuration.')
+param ownConfigurationKey string
+
+@description('STORYTELLER_REFRESH_INTERVAL; left out while empty (30s, the provider\'s default).')
+param ownConfigurationRefreshInterval string
 
 @description('The current version of the Customer License Agreement; the four Legal__ settings are left out unless the two versions and the two URLs are all set, and the API then asks for no agreements. main.bicep refuses a part of them.')
 param legalCustomerLicenseVersion string
@@ -288,14 +303,37 @@ var byokSetting = empty(byokClientId) ? {} : { KeyValues__Protection__Byok__Clie
 
 var sentryDsnSetting = empty(sentryDsn) ? {} : { Sentry__Dsn: sentryDsn }
 
-// All three or none: the API stops at its start with one or two of them.
-var exhibitionSettings = empty(exhibitionOrganization) || empty(exhibitionProject) || empty(exhibitionOwner)
+// All three or none: the API stops at its start with one or two of them. Or, with the own configuration, the organization
+// and the owner alone: the pins, above the platform's source, so the platform names only the project (main.bicep refuses
+// every other combination).
+var exhibitionPinned = !empty(exhibitionOrganization) && !empty(exhibitionOwner)
+var exhibitionPins = {
+  Exhibition__Organization: exhibitionOrganization
+  Exhibition__Owner: exhibitionOwner
+}
+var exhibitionSettings = !exhibitionPinned
   ? {}
-  : {
-      Exhibition__Organization: exhibitionOrganization
-      Exhibition__Project: exhibitionProject
-      Exhibition__Owner: exhibitionOwner
-    }
+  : !empty(exhibitionProject)
+      ? union(exhibitionPins, { Exhibition__Project: exhibitionProject })
+      : ownConfigurationEnabled ? exhibitionPins : {}
+
+// The API's own configuration (docs/Platform/Storyteller/own-configuration.md): it reads exe.42.storyteller.system from
+// itself, through its custom domain, as its Federated machine. The SDK asks the identity endpoint of the Function App for a
+// token of the user-assigned identity for the audience, and exchanges it at the token endpoint of the machine's project.
+// No setting is a secret.
+var ownConfigurationSettings = !ownConfigurationEnabled
+  ? {}
+  : union(
+      {
+        OwnConfiguration__Enabled: 'true'
+        STORYTELLER_ENDPOINT: 'https://${apiHostName}/api'
+        STORYTELLER_KEY: ownConfigurationKey
+        STORYTELLER_CLIENT_ID: ownConfigurationMachineId
+        STORYTELLER_MANAGED_IDENTITY_RESOURCE: ownConfigurationAudience
+        STORYTELLER_MANAGED_IDENTITY_CLIENT_ID: identityClientId
+      },
+      empty(ownConfigurationRefreshInterval) ? {} : { STORYTELLER_REFRESH_INTERVAL: ownConfigurationRefreshInterval }
+    )
 
 // The agreements (Legal): the two versions and the two URLs, all four or none, and the dates and the privacy policy with
 // the four only, as the API stops at its start otherwise. main.bicep fails the deployment on a part of them, so leaving them out here only
@@ -420,7 +458,7 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
 resource appSettings 'Microsoft.Web/sites/config@2025-03-01' = {
   parent: site
   name: 'appsettings'
-  properties: union(baseSettings, disabledKindSettings, authKitAudienceSettings, authKitClientIdSetting, authKitDomainSetting, authKitApiKeySetting, tokenExchangeSettings, tokenExchangeIssuerSettings, allowedClientSettings, trustedClientSettings, untrustedClientRestrictionSettings, deniedClientSettings, byokSetting, sentryDsnSetting, exhibitionSettings, legalSettings, legalCustomerLicenseEffectiveFromSetting, legalDataProcessingEffectiveFromSetting, legalPrivacyPolicyUrlSetting, stepUpEnabledSetting, stepUpMaxAgeSetting)
+  properties: union(baseSettings, disabledKindSettings, authKitAudienceSettings, authKitClientIdSetting, authKitDomainSetting, authKitApiKeySetting, tokenExchangeSettings, tokenExchangeIssuerSettings, allowedClientSettings, trustedClientSettings, untrustedClientRestrictionSettings, deniedClientSettings, byokSetting, sentryDsnSetting, exhibitionSettings, ownConfigurationSettings, legalSettings, legalCustomerLicenseEffectiveFromSetting, legalDataProcessingEffectiveFromSetting, legalPrivacyPolicyUrlSetting, stepUpEnabledSetting, stepUpMaxAgeSetting)
 }
 
 resource scmCredentials 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2025-03-01' = {

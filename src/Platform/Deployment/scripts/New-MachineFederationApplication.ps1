@@ -9,7 +9,9 @@
     tokens and nothing else: a workload asks its managed identity for a token for api://<application id>
     (STORYTELLER_MANAGED_IDENTITY_RESOURCE) and exchanges it at the token endpoint of its project for a Storyteller
     token of its Federated machine (docs/Platform/Storyteller/authentication.md, "Azure managed identity"). The first
-    workloads are the five services of the exhibition playground (docs/Platform/Deployment/runbook-exhibition.md).
+    workloads are the five services of the exhibition playground (docs/Platform/Deployment/runbook-exhibition.md), and
+    the API itself, which reads its own configuration as a Federated machine on prod-2s-api-mi
+    (docs/Platform/Deployment/runbook-azure-production.md, "The API's own configuration").
 
     The tokens are v1 (api.requestedAccessTokenVersion unset), as those of "2S Platform Token Exchange". So a project
     whose machines use them needs:
@@ -33,7 +35,9 @@
     until the script runs again for it.
 
     Run it as an Application Administrator of the tenant. Then put the printed application id into
-    storytellerAudienceAppId of parameters/prod.exhibition.bicepparam and commit it. Safe to run again.
+    storytellerAudienceAppId of parameters/prod.exhibition.bicepparam and ownConfigurationAppId of
+    parameters/prod.bicepparam and commit it. Safe to run again; a run with -IdentityName only adds assignments, so run it
+    once per resource group (the playground's identities live in prod-2sx-eusec-rg, the API's in prod-2s-eusec-rg).
 
 .EXAMPLE
     $federation = ./scripts/New-MachineFederationApplication.ps1
@@ -43,6 +47,9 @@
 
 .EXAMPLE
     ./scripts/New-MachineFederationApplication.ps1 -IdentityName prod-2sx-director-mi, prod-2sx-cad-mi, prod-2sx-crm-mi, prod-2sx-hr-mi, prod-2sx-social-mi
+
+.EXAMPLE
+    ./scripts/New-MachineFederationApplication.ps1 -IdentityName prod-2s-api-mi -ResourceGroup prod-2s-eusec-rg
 #>
 [CmdletBinding()]
 param(
@@ -130,7 +137,7 @@ if ($IdentityName.Count -gt 0) {
     }
 }
 else {
-    Write-Host "Put storytellerAudienceAppId = '$appId' into parameters/prod.exhibition.bicepparam and commit it."
+    Write-Host "Put storytellerAudienceAppId = '$appId' into parameters/prod.exhibition.bicepparam and ownConfigurationAppId = '$appId' into parameters/prod.bicepparam, and commit them."
     Write-Host "The trusted issuer of the project: the issuer $issuer (discovery), a maximum token lifetime of 86700 seconds (--max-lifetime 86700, step 6 of the runbook)."
     Write-Host "The rule of each machine: the audience $identifierUri, the subject the object (principal) id of its managed identity."
 

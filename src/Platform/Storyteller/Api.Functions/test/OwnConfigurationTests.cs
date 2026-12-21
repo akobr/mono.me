@@ -4,6 +4,7 @@ using _42.Platform.Storyteller.Api.Exhibitions;
 using _42.Platform.Storyteller.Api.OwnConfiguration;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Sdk.Configuring;
+using _42.Platform.Storyteller.Sdk.Credentials;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -13,6 +14,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
@@ -96,18 +98,56 @@ public sealed class OwnConfigurationTests
         }
     }
 
-    // Until phase 2 pins the exhibition's owner and organization in the app settings, any writer of the chain could name any
-    // project as the exhibition: the own configuration runs in Development only.
-    [Theory]
-    [InlineData("Production")]
-    [InlineData("Staging")]
-    public void OutsideDevelopment_TheSwitchStopsTheStart(string environment)
+    [Fact]
+    public void InDevelopment_BothSectionsAreRead_WithoutPins()
     {
-        var exception = Should.Throw<InvalidOperationException>(() => new ConfigurationBuilder()
-            .AddOwnConfiguration(new TestHostEnvironment(environment), Variables("http://127.0.0.1:1/api").GetValueOrDefault));
+        OwnConfigurationEntryPoint.SectionsFor(Development, Variables("http://127.0.0.1:1/api").GetValueOrDefault)
+            .ShouldBe(OwnConfigurationEntryPoint.Sections);
+    }
 
-        exception.Message.ShouldContain(OwnConfigurationEntryPoint.EnabledVariable);
-        exception.Message.ShouldContain(environment);
+    // Outside Development the exhibition's organization and owner must be pinned in the app settings, above the platform:
+    // a writer of the chain may then choose only the project.
+    [Theory]
+    [InlineData("Production", "__")]
+    [InlineData("Staging", "__")]
+    [InlineData("Production", ":")]
+    public void OutsideDevelopment_WithBothPins_BothSectionsAreRead(string environment, string separator)
+    {
+        var variables = Variables("http://127.0.0.1:1/api");
+        variables[$"Exhibition{separator}Organization"] = "fourth-wall";
+        variables[$"Exhibition{separator}Owner"] = "owner-1";
+
+        OwnConfigurationEntryPoint.SectionsFor(new TestHostEnvironment(environment), variables.GetValueOrDefault)
+            .ShouldBe(OwnConfigurationEntryPoint.Sections);
+    }
+
+    // Without both pins the platform cannot reach the exhibition at all: the section is left out, and the start goes on.
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("fourth-wall", null)]
+    [InlineData(null, "owner-1")]
+    [InlineData("fourth-wall", " ")]
+    [InlineData("", "owner-1")]
+    public void OutsideDevelopment_WithoutBothPins_OnlyTheClientsAreRead(string? organization, string? owner)
+    {
+        var variables = Variables("http://127.0.0.1:1/api");
+        variables["Exhibition__Organization"] = organization;
+        variables["Exhibition__Owner"] = owner;
+        var production = new TestHostEnvironment(Environments.Production);
+
+        OwnConfigurationEntryPoint.SectionsFor(production, variables.GetValueOrDefault).ShouldBe([ClientsOptions.SectionName]);
+        new ConfigurationBuilder().AddOwnConfiguration(production, variables.GetValueOrDefault).Sources.ShouldHaveSingleItem();
+    }
+
+    // The project alone pins nothing: the platform could still name the organization and the owner.
+    [Fact]
+    public void TheProjectAsAnAppSetting_IsNoPin()
+    {
+        var variables = Variables("http://127.0.0.1:1/api");
+        variables["Exhibition__Project"] = "toons-and-tyrants";
+        variables["Exhibition__Organization"] = "fourth-wall";
+
+        OwnConfigurationEntryPoint.IsExhibitionPinned(variables.GetValueOrDefault).ShouldBeFalse();
     }
 
     [Fact]
@@ -123,29 +163,16 @@ public sealed class OwnConfigurationTests
         return [.. DevelopmentAuthenticationGuard.HostingVariables];
     }
 
-    // A deployment whose environment was set to Development: the variables of its platform refuse it, in every build.
+    // A deployment reads its own configuration: the variables of its hosting platform refuse only a Debug build
+    // (DevelopmentAuthenticationGuard), never the source.
     [Theory]
     [MemberData(nameof(HostingVariables))]
-    public void OnAHostingPlatform_TheSwitchStopsTheStart_AlsoInDevelopment(string variable)
+    public void OnAHostingPlatform_TheSwitchIsTaken(string variable)
     {
         var variables = Variables("http://127.0.0.1:1/api");
         variables[variable] = "prod-2s-api-fa";
 
-        var exception = Should.Throw<InvalidOperationException>(() => new ConfigurationBuilder().AddOwnConfiguration(Development, variables.GetValueOrDefault));
-
-        exception.Message.ShouldContain(OwnConfigurationEntryPoint.EnabledVariable);
-        exception.Message.ShouldContain(variable);
-        exception.Message.ShouldNotContain("prod-2s-api-fa");
-    }
-
-    [Theory]
-    [MemberData(nameof(HostingVariables))]
-    public void AnEmptyHostingVariable_IsNoHostingPlatform(string variable)
-    {
-        var variables = Variables("http://127.0.0.1:1/api");
-        variables[variable] = string.Empty;
-
-        new ConfigurationBuilder().AddOwnConfiguration(Development, variables.GetValueOrDefault).Sources.ShouldHaveSingleItem();
+        new ConfigurationBuilder().AddOwnConfiguration(new TestHostEnvironment(Environments.Production), variables.GetValueOrDefault).Sources.ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -155,6 +182,69 @@ public sealed class OwnConfigurationTests
         variables["WEBSITE_SITE_NAME"] = "prod-2s-api-fa";
 
         new ConfigurationBuilder().AddOwnConfiguration(Development, variables.GetValueOrDefault).Sources.ShouldBeEmpty();
+    }
+
+    // The app settings of main.bicep: the Federated machine on the user-assigned identity of the Function App. They make a
+    // credential, and the source is built without a request (the credential asks the identity endpoint at its first read).
+    [Fact]
+    public void TheFederatedVariablesOfADeployment_MakeTheCredential()
+    {
+        var variables = FederatedVariables();
+        var production = new TestHostEnvironment(Environments.Production);
+
+        new ConfigurationBuilder().AddOwnConfiguration(production, variables.GetValueOrDefault).Sources.ShouldHaveSingleItem();
+
+        var plan = OwnConfigurationEntryPoint.Plan(production, variables.GetValueOrDefault).ShouldNotBeNull();
+        plan.Credential.ShouldBe(StorytellerCredentialKind.Federated);
+        plan.Sections.ShouldBe(OwnConfigurationEntryPoint.Sections);
+        plan.ExhibitionLeftOut.ShouldBeFalse();
+        plan.HasSecretOutsideDevelopment.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void TheStartLog_NamesTheKeyTheSectionsAndTheCredential()
+    {
+        var entries = StartLog(new TestHostEnvironment(Environments.Production), FederatedVariables());
+
+        var entry = entries.ShouldHaveSingleItem();
+        entry.Level.ShouldBe(LogLevel.Information);
+        entry.Message.ShouldBe($"The API reads its own configuration {Key}, the sections Exhibition, Clients, as Federated.");
+    }
+
+    [Fact]
+    public void TheStartLog_SaysWhyTheExhibitionIsLeftOut()
+    {
+        var variables = FederatedVariables();
+        variables.Remove("Exhibition__Owner");
+
+        var entries = StartLog(new TestHostEnvironment(Environments.Production), variables);
+
+        entries.Count.ShouldBe(2);
+        entries[0].Message.ShouldContain("the sections Clients,");
+        entries[1].Level.ShouldBe(LogLevel.Information);
+        entries[1].Message.ShouldBe("The section Exhibition is not read from the platform: outside Development both Exhibition__Organization and Exhibition__Owner must be set as app settings.");
+    }
+
+    // A secret in the app settings works, for an emergency, and is warned about; locally an API key is the usual machine.
+    [Fact]
+    public void TheStartLog_WarnsOfAnApiKeyOutsideDevelopment_Only()
+    {
+        var variables = Variables("http://127.0.0.1:1/api");
+
+        var production = StartLog(new TestHostEnvironment(Environments.Production), variables);
+        var development = StartLog(Development, variables);
+
+        production.ShouldContain(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("with the credential kind ApiKey outside Development", StringComparison.Ordinal));
+        production.ShouldAllBe(entry => !entry.Message.Contains(ApiKey, StringComparison.Ordinal));
+        development.ShouldHaveSingleItem().Message.ShouldContain("as ApiKey.");
+    }
+
+    [Fact]
+    public void WithoutTheSwitch_NothingIsLogged()
+    {
+        var services = new ServiceCollection().AddOwnConfigurationLog(Development, Variables("http://127.0.0.1:1/api", enabled: null).GetValueOrDefault);
+
+        services.ShouldBeEmpty();
     }
 
     // The API keeps no disk cache, which would be applied at every start, and Optional means nothing to a deferred source.
@@ -229,6 +319,87 @@ public sealed class OwnConfigurationTests
         platform.Authorization.ShouldBe($"ApiKey {ApiKey}");
 
         await host.StopAsync(cancellationToken);
+    }
+
+    // End to end in production: the app settings pin the organization and the owner, so the host starts with the pinned
+    // exhibition that waits for its project (a start ValidateOnStart lets through), and then takes only the project of the
+    // platform's Exhibition: the organization and the owner of the document never apply.
+    [Fact]
+    public async Task InProduction_TheHost_TakesOnlyTheProjectOfThePinnedExhibition()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        const string document = """
+            {
+              "Exhibition": { "Organization": "elsewhere", "Project": "toons-and-tyrants", "Owner": "intruder" },
+              "Clients": { "AdminUi": { "SentryDsn": "https://key@o1.ingest.de.sentry.io/2" } }
+            }
+            """;
+        await using var platform = await StartPlatformAsync(document, cancellationToken);
+        var variables = Variables($"{platform.BaseUrl}/api");
+        variables["Exhibition__Organization"] = "fourth-wall";
+        variables["Exhibition__Owner"] = "owner-1";
+
+        // The pins as the environment gives them, above the platform's source (which goes below the environment).
+        var pins = new Dictionary<string, string?>
+        {
+            ["Exhibition:Organization"] = "fourth-wall",
+            ["Exhibition:Owner"] = "owner-1",
+        };
+        using var host = new HostBuilder()
+            .ConfigureAppConfiguration(configuration => configuration
+                .AddEnvironmentVariables()
+                .AddOwnConfiguration(new TestHostEnvironment(Environments.Production), variables.GetValueOrDefault)
+                .AddInMemoryCollection(pins))
+            .ConfigureServices((context, services) => services
+                .AddStorytellerConfiguration()
+                .AddExhibition(context.Configuration)
+                .AddClientsConfiguration(context.Configuration))
+            .Build();
+        var monitor = host.Services.GetRequiredService<IOptionsMonitor<ExhibitionOptions>>();
+
+        monitor.CurrentValue.IsPinned.ShouldBeTrue();
+        monitor.CurrentValue.IsValid.ShouldBeTrue();
+
+        await host.StartAsync(cancellationToken);
+        await WaitUntilAsync(() => monitor.CurrentValue.IsConfigured, cancellationToken);
+
+        monitor.CurrentValue.ProjectKey.ShouldBe("fourth-wall.toons-and-tyrants");
+        monitor.CurrentValue.Owner.ShouldBe("owner-1");
+        host.Services.GetRequiredService<IOptionsMonitor<ClientsOptions>>().CurrentValue.AdminUi!.SentryDsn.ShouldBe("https://key@o1.ingest.de.sentry.io/2");
+
+        await host.StopAsync(cancellationToken);
+    }
+
+    // What AddOwnConfigurationLog logs when the host starts.
+    private static List<CapturingLogger<OwnConfigurationStartupLog>.Entry> StartLog(IHostEnvironment environment, Dictionary<string, string?> variables)
+    {
+        var logger = new CapturingLogger<OwnConfigurationStartupLog>();
+        using var services = new ServiceCollection()
+            .AddSingleton<ILogger<OwnConfigurationStartupLog>>(logger)
+            .AddOwnConfigurationLog(environment, variables.GetValueOrDefault)
+            .BuildServiceProvider();
+
+        foreach (var service in services.GetServices<IHostedService>())
+        {
+            service.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
+        }
+
+        return [.. logger.Entries];
+    }
+
+    // The app settings of a deployment (main.bicep, ownConfigurationEnabled): no secret at all.
+    private static Dictionary<string, string?> FederatedVariables()
+    {
+        var variables = Variables("https://api.2s.42for.net/api");
+        variables.Remove("STORYTELLER_API_KEY");
+        variables["STORYTELLER_CLIENT_ID"] = "7d0c4bc6-0c0a-4b5e-9f6a-3f1d2a1b0c9e";
+        variables["STORYTELLER_MANAGED_IDENTITY_RESOURCE"] = "api://8e6538ee-d6cf-49f6-9663-efbcebd0b12f";
+        variables["STORYTELLER_MANAGED_IDENTITY_CLIENT_ID"] = "3b1f0a52-6c55-4f0e-a0d4-5f2b7c9e8d10";
+        variables["STORYTELLER_REFRESH_INTERVAL"] = "150s";
+        variables["Exhibition__Organization"] = "fourth-wall";
+        variables["Exhibition__Owner"] = "owner-1";
+        variables["WEBSITE_SITE_NAME"] = "prod-2s-api-fa";
+        return variables;
     }
 
     private static Dictionary<string, string?> Variables(string? endpoint, string? enabled = "true")
