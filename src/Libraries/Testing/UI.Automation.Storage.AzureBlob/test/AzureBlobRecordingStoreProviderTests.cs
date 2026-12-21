@@ -63,6 +63,18 @@ public sealed class AzureBlobRecordingStoreProviderTests
         store.ShouldBeOfType<AzureBlobRecordingStore>().Location.ShouldBe(Stores.ContainerUrl);
     }
 
+    // The services' credential may need a sign-in that this machine does not have, and these settings need none.
+    [Fact]
+    public void Create_DoesNotAskTheServicesForACredential_WithASasOrAConnectionString()
+    {
+        var provider = Stores.Provider(service);
+
+        provider.Create(new RefusingServices(), Stores.Section(("ContainerUrl", $"{Stores.ContainerUrl}?sig={Signature}"))).ShouldNotBeNull();
+        provider.Create(new RefusingServices(), Stores.Section(("ConnectionString", ConnectionString), ("ContainerUrl", Stores.ContainerUrl))).ShouldNotBeNull();
+        Should.Throw<InvalidOperationException>(() => provider.Create(new RefusingServices(), Stores.Section(("ContainerUrl", Stores.ContainerUrl))))
+            .Message.ShouldBe("No sign-in here.");
+    }
+
     [Fact]
     public async Task ConnectionString_SignsWithTheAccountKey_InTheContainerItNames()
     {
@@ -155,5 +167,14 @@ public sealed class AzureBlobRecordingStoreProviderTests
     private static MemoryStream Text(string text)
     {
         return new MemoryStream(Encoding.UTF8.GetBytes(text));
+    }
+
+    // Services whose credential cannot be made.
+    private sealed class RefusingServices : IServiceProvider
+    {
+        public object? GetService(Type serviceType)
+        {
+            throw new InvalidOperationException("No sign-in here.");
+        }
     }
 }

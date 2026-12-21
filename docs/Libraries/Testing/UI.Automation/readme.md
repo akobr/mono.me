@@ -691,7 +691,7 @@ A type schema of `unt` that requires `req` (v1), then one that does not (v2), th
 
 (The CLI suite's file, shortened: `docs/Platform/Cli.AutomationTests/cases/Schemas/SchemaRestoreTests/SCH-TYP-06.md`.)
 
-- **The front matter** (YAML) needs `id` and `title`. `priority`, `test` (`<Class>.<Method>`, or `<Class>.<Method>(<variant>)` for a variant) and `links` are optional, and every other key is the suite's own (`RepositoryCase.Properties`), such as the CLI suite's `role`, `modes` and `covers`.
+- **The front matter** (YAML) needs `id` and `title`. `priority`, `test` (`<Class>.<Method>`, or `<Class>.<Method>(<variant>)` for a variant) and `links` are optional, and every other key is the suite's own (`RepositoryCase.Properties`), such as the CLI suite's `role`, `modes` and `covers`. YAML aliases (`*name`) are refused.
 - **The steps.** `## Steps` holds one ordered list numbered from 1; an indented `Expected:` line is a step's expected result. `## Preconditions` is the case's `TestCaseDetails.Preconditions`, which the QA reviewer of recordings reads (masked as the steps are); any other text is a note for people.
 - **Aliases.** `links` names the case's ids in other systems (`testiny: 491`). A link resolves by the case's id or by an alias, so `[TestCase(491)]` finds `SCH-TYP-06`; the publications, run summaries, timelines and reviews of recordings name the case by its own id (the timeline with the system `Repository`), and the tools of a case system `Repository` compare the cases by it (`CanonicalCaseId`).
 - **A file that does not parse** is a warning that names it and its line; its case has no steps.

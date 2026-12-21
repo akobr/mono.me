@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using YamlDotNet.Core;
+using YamlDotNet.Core.Events;
 using YamlDotNet.RepresentationModel;
 
 namespace _42.Testing.UI.Automation.Reporting.Repository;
@@ -7,13 +8,14 @@ namespace _42.Testing.UI.Automation.Reporting.Repository;
 // Reads a case file: YAML front matter between two lines ---, then markdown sections. The front matter is required, and
 // so are its id (a case id that can name a recording set, RecordingSetName.IsCaseId) and title; priority and test are
 // optional single values, and links an optional mapping of systems to an id or a list of ids (the aliases). Every
-// other key is the suite's (RepositoryCase.Properties). The body's grammar is strict, so this hand-written reader is
-// enough: ## Preconditions is optional, and its text is kept as it is written; ## Steps holds one ordered list at the
-// start of the lines, numbered from 1 without gaps; an item's first paragraph (its marker line and the indented lines
-// right after it) is the step's action, and an indented line Expected: … (with the indented lines right after it) is
-// its expected result, which is optional. Other indented paragraphs of an item, and code fences in it, are notes. Text
-// outside these two sections is a note for people and is ignored. Headings count at the start of a line only, and not
-// inside a code fence. Every problem names the file and its line; a body with a problem leaves the case without steps.
+// other key is the suite's (RepositoryCase.Properties), and no value is a YAML alias (*name). The body's grammar is
+// strict, so this hand-written reader is enough: ## Preconditions is optional, and its text is kept as it is
+// written; ## Steps holds one ordered list at the start of the lines, numbered from 1 without gaps; an item's first
+// paragraph (its marker line and the indented lines right after it) is the step's action, and an indented line
+// Expected: … (with the indented lines right after it) is its expected result, which is optional. Other indented
+// paragraphs of an item, and code fences in it, are notes. Text outside these two sections is a note for people and is
+// ignored. Headings count at the start of a line only, and not inside a code fence. Every problem names the file and its
+// line; a body with a problem leaves the case without steps.
 public static partial class RepositoryCaseParser
 {
     public const string PreconditionsHeading = "Preconditions";
@@ -84,6 +86,12 @@ public static partial class RepositoryCaseParser
         YamlNode? root;
         try
         {
+            if (FirstAlias(yaml) is { } alias)
+            {
+                problems.Add(new RepositoryCaseProblem(path, LineOf(alias.Start), $"the front matter uses the YAML alias *{alias.Value}; write the value itself, or quote one that starts with *."));
+                return null;
+            }
+
             var stream = new YamlStream();
             stream.Load(new StringReader(yaml));
             root = stream.Documents.Count == 0 ? null : stream.Documents[0].RootNode;
@@ -175,6 +183,22 @@ public static partial class RepositoryCaseParser
         }
 
         return usable ? new FrontMatter(id!, title!, priority, test, aliases, properties) : null;
+    }
+
+    // The first alias (*name) of the front matter: none is taken, since one inside the node it names (&t [*t]) is a node
+    // without an end, and nested ones grow without a bound.
+    private static AnchorAlias? FirstAlias(string yaml)
+    {
+        var parser = new Parser(new StringReader(yaml));
+        while (parser.MoveNext())
+        {
+            if (parser.Current is AnchorAlias alias)
+            {
+                return alias;
+            }
+        }
+
+        return null;
     }
 
     // links: { testiny: 491 }, or a list of ids per system.
@@ -307,7 +331,7 @@ public static partial class RepositoryCaseParser
             if (HeadingPattern().Match(line) is { Success: true } heading)
             {
                 var level = heading.Groups["level"].Length;
-                var title = heading.Groups["title"].Value.TrimEnd('#').TrimEnd();
+                var title = heading.Groups["title"].Value;
                 if (level <= 2)
                 {
                     if (section == Section.Steps)
@@ -388,7 +412,8 @@ public static partial class RepositoryCaseParser
         }
     }
 
-    [GeneratedRegex(@"^(?<level>#{1,6})(?:[ \t]+(?<title>.*?))?[ \t]*\z", RegexOptions.CultureInvariant)]
+    // A closing run of # belongs to the heading only after a space ("## Steps ##"); "## Steps#" is the title "Steps#".
+    [GeneratedRegex(@"^(?<level>#{1,6})(?:[ \t]+(?<title>.*?))?(?:[ \t]+#+)?[ \t]*\z", RegexOptions.CultureInvariant)]
     private static partial Regex HeadingPattern();
 
     [GeneratedRegex(@"^(?<number>[0-9]{1,9})\.(?:[ \t]+(?<text>.*))?\z", RegexOptions.CultureInvariant)]

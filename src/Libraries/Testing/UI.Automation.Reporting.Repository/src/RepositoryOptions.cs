@@ -73,6 +73,7 @@ public sealed partial class RepositoryOptions
         return errors;
     }
 
-    [GeneratedRegex(@"\{(?<name>[A-Za-z]+)\}", RegexOptions.CultureInvariant)]
+    // Anything in braces, so that a mistyped placeholder ({Path2}, {Case-Id}) is an unknown one and not a part of the URL.
+    [GeneratedRegex(@"\{(?<name>[^{}]*)\}", RegexOptions.CultureInvariant)]
     private static partial Regex PlaceholderPattern();
 }

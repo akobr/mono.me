@@ -247,6 +247,30 @@ public sealed partial class TestScopeRecordingTests
         line.ShouldContain("\"case\":\"SCH-TYP-06\"");
     }
 
+    // Two systems with a case of the same id: the review of each link takes the timeline's case of its own system.
+    [Fact]
+    public async Task Review_OfCasesOfTwoSystemsWithOneId_TakesTheCaseOfTheLinksSystem()
+    {
+        var source = new FakeStepSource("Fake", new Dictionary<string, IReadOnlyList<TestCaseStep>> { ["SCH-TYP-06"] = [] });
+        source.Aliases["491"] = "SCH-TYP-06";
+        source.Details["SCH-TYP-06"] = ("Restore an earlier version", new Uri("https://cases.example/SCH-TYP-06"));
+        await using var session = await StartAsync(Settings(recording: true, review: "{ \"Enabled\": true }"), new CaseProvider(source, null));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("SCH-TYP-06", "Other"), new TestCaseLink("491", "Fake")));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Open the form", 1, TestContext.Current.CancellationToken);
+        trace = Trace();
+
+        await scope.EndAsync(TestOutcome.Passed);
+
+        using var review = await ReviewOfAsync(scope);
+        var cases = review.RootElement.GetProperty("cases");
+        cases[0].GetProperty("system").GetString().ShouldBe("Other");
+        cases[0].TryGetProperty("title", out _).ShouldBeFalse();
+        cases[1].GetProperty("system").GetString().ShouldBe("Fake");
+        cases[1].GetProperty("id").GetString().ShouldBe("SCH-TYP-06");
+        cases[1].GetProperty("title").GetString().ShouldBe("Restore an earlier version");
+    }
+
     private static CaseProvider CaseSource(FakeRecordingPublisher? publisher = null)
     {
         return new CaseProvider(new FakeStepSource("Fake", new Dictionary<string, IReadOnlyList<TestCaseStep>> { ["2"] = CaseSteps }), publisher);

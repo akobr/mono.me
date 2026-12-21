@@ -251,6 +251,32 @@ public sealed class RepositoryCaseParserTests
         file.Problems.ShouldHaveSingleItem().Message.ShouldStartWith("the front matter is not valid YAML: ");
     }
 
+    // A list that holds itself has no end: reading its value would end the process, which no catch can stop.
+    [Theory]
+    [InlineData("tags: &t [*t]", "*t")]
+    [InlineData("tags: &t\n  own: *t", "*t")]
+    [InlineData("a: &a [x, x]\nb: [*a, *a]", "*a")]
+    [InlineData("tags: *missing", "*missing")]
+    public void Parse_RefusesAYamlAlias(string yaml, string alias)
+    {
+        var file = RepositoryCaseParser.Parse($"---\nid: CASE-ONE-01\ntitle: A case\n{yaml}\n---\n\n## Steps\n\n1. Run it.\n", "CASE-ONE-01.md");
+
+        file.Case.ShouldBeNull();
+        var problem = file.Problems.ShouldHaveSingleItem();
+        problem.Line.ShouldBe(yaml.Contains('\n', StringComparison.Ordinal) ? 5 : 4);
+        problem.Message.ShouldBe($"the front matter uses the YAML alias {alias}; write the value itself, or quote one that starts with *.");
+    }
+
+    // CommonMark: a closing run of # is not of the title only after a space.
+    [Fact]
+    public void Parse_TakesAClosingRunOfAHeading_OnlyAfterASpace()
+    {
+        var file = RepositoryCaseParser.Parse("---\nid: CASE-ONE-01\ntitle: A case\n---\n\n## Steps#\n\nA note.\n\n## Steps ##\n\n1. Run it.\n", "CASE-ONE-01.md");
+
+        file.Problems.ShouldBeEmpty();
+        file.Case!.Steps.ShouldHaveSingleItem().Action.ShouldBe("Run it.");
+    }
+
     [Fact]
     public void Parse_RefusesAHeadingInsideTheSteps()
     {

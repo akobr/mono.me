@@ -11,7 +11,8 @@ namespace _42.Testing.UI.Automation.Reporting.Testiny;
 // are joined by a new line, and so are the lines of a code block (code_block of code_line nodes). A text that is not a
 // Slate document is taken as plain text. As markdown (e.g. for a case file of repository mode), a leaf keeps its marks
 // (`code`, **bold**, *italic*, ~~struck~~; an underline as bold), a link is [text](url), a list item starts with "- " or
-// "N. ", a code block is a fenced block of its lines as written, and the markdown characters of plain text are escaped.
+// "N. " and its other blocks, a nested list too, are indented under its text, a code block is a fenced block of its lines
+// as written, and the markdown characters of plain text are escaped.
 internal static class TestinySteps
 {
     // The characters of plain text that markdown would read: '_' only at the edge of a word (CommonMark takes an
@@ -188,6 +189,15 @@ internal static class TestinySteps
         return $"{fence}{padding}{text}{padding}{fence}";
     }
 
+    // The destination of a link: in angle brackets when a character of the URL (a parenthesis, a space) would end it.
+    private static string Destination(string url)
+    {
+        var written = url.ReplaceLineEndings(string.Empty);
+        return written.Any(character => character is '(' or ')' or '<' or '>' || char.IsWhiteSpace(character))
+            ? $"<{written.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("<", "\\<", StringComparison.Ordinal).Replace(">", "\\>", StringComparison.Ordinal)}>"
+            : written;
+    }
+
     // The blocks of a node's text. As markdown, the leaves of a run that share their marks are written as one, so that
     // two bold leaves side by side are one bold span.
     private sealed class Collector(bool markdown)
@@ -195,7 +205,10 @@ internal static class TestinySteps
         private readonly StringBuilder current = new();
         private readonly StringBuilder pending = new();
         private (bool Code, bool Bold, bool Italic, bool Struck) pendingMarks;
+
+        // The marker of a list item, for its first block; its other blocks are indented under its text.
         private string? prefix;
+        private string indent = string.Empty;
 
         public List<string> Blocks { get; } = [];
 
@@ -223,18 +236,21 @@ internal static class TestinySteps
                 }
 
                 inner.Flush();
-                current.Append('[').Append(inner.current.ToString().Trim()).Append("](").Append(url).Append(')');
+                current.Append('[').Append(inner.current.ToString().Trim()).Append("](").Append(Destination(url)).Append(')');
                 return;
             }
 
             if (markdown && type is "ul" or "ol")
             {
                 var number = 0;
+                var outer = indent;
                 foreach (var item in Children(node))
                 {
                     number++;
                     EndBlock();
-                    prefix = type == "ol" ? $"{number}. " : "- ";
+                    var marker = type == "ol" ? $"{number}. " : "- ";
+                    prefix = outer + marker;
+                    indent = outer + new string(' ', marker.Length);
                     Collect(item);
                     EndBlock();
 
@@ -242,6 +258,7 @@ internal static class TestinySteps
                     prefix = null;
                 }
 
+                indent = outer;
                 return;
             }
 
@@ -271,8 +288,7 @@ internal static class TestinySteps
             current.Clear();
             if (block.Length > 0)
             {
-                Blocks.Add(prefix is null ? block : prefix + block);
-                prefix = null;
+                Add(block);
             }
         }
 
@@ -319,8 +335,15 @@ internal static class TestinySteps
             return null;
         }
 
+        // A block with the marker of its list item, or indented under its text, and so are its other lines.
+        private void Add(string block)
+        {
+            Blocks.Add((prefix ?? indent) + block.Replace("\n", "\n" + indent, StringComparison.Ordinal));
+            prefix = null;
+        }
+
         // A code block: its lines (code_line nodes, or its leaves as one line) joined by a new line, as written. As
-        // markdown a fenced block; a list item's prefix indents its other lines, so they stay in the item.
+        // markdown a fenced block.
         private void CodeBlock(JsonElement node)
         {
             EndBlock();
@@ -339,14 +362,9 @@ internal static class TestinySteps
             {
                 var fence = FenceOf(code);
                 block = $"{fence}\n{code}\n{fence}";
-                if (prefix is not null)
-                {
-                    block = block.Replace("\n", "\n" + new string(' ', prefix.Length), StringComparison.Ordinal);
-                }
             }
 
-            Blocks.Add(prefix is null ? block : prefix + block);
-            prefix = null;
+            Add(block);
         }
 
         private void Leaf(JsonElement leaf, string text)

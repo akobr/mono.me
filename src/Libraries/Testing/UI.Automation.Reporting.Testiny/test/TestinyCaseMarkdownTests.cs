@@ -73,6 +73,32 @@ public sealed class TestinyCaseMarkdownTests
         TestinySteps.PlainText(text).ShouldBe("one\ntwo\nfirst\nsecond\nSee the doc.");
     }
 
+    // The items of a nested list, and the other blocks of an item, are indented under the item's text; the item after them
+    // is one of the outer list again.
+    [Fact]
+    public void Markdown_IndentsWhatAnItemHolds_UnderItsText()
+    {
+        var nested = new JsonObject { ["t"] = "ul", ["children"] = new JsonArray(Item(Leaf("child")), Item(Paragraph(Leaf("other")), CodeBlock("cmd1", "cmd2"))) };
+        var text = Slate(
+            new JsonObject { ["t"] = "ol", ["children"] = new JsonArray(Item(Paragraph(Leaf("parent")), nested, Paragraph(Leaf("more"))), Item(Leaf("second"))) },
+            Paragraph(Leaf("After.")));
+
+        TestinySteps.Markdown(text, "\n").ShouldBe("1. parent\n   - child\n   - other\n     ```\n     cmd1\n     cmd2\n     ```\n   more\n2. second\nAfter.");
+        TestinySteps.PlainText(text).ShouldBe("parent\nchild\nother\ncmd1\ncmd2\nmore\nsecond\nAfter.");
+    }
+
+    [Theory]
+    [InlineData("https://example.test/a?b=1#c_d", "https://example.test/a?b=1#c_d")]
+    [InlineData("https://example.test/a)b", "<https://example.test/a)b>")]
+    [InlineData("https://example.test/a_(b)", "<https://example.test/a_(b)>")]
+    [InlineData("https://example.test/a b>c", "<https://example.test/a b\\>c>")]
+    public void Markdown_WritesALinkWhoseUrlWouldEndIt_InAngleBrackets(string url, string destination)
+    {
+        var text = Slate(Paragraph(new JsonObject { ["t"] = "a", ["url"] = url, ["children"] = new JsonArray(Leaf("open")) }));
+
+        TestinySteps.Markdown(text).ShouldBe($"[open]({destination})");
+    }
+
     // The empty bullet an editor leaves at the end of a list has no block, and its prefix is not the next block's.
     [Fact]
     public void Markdown_AnEmptyLastItem_LeavesTheNextParagraphOutOfTheList()

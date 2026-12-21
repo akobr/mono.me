@@ -253,7 +253,8 @@ public sealed partial class TestinyOptions
         }
     }
 
-    [GeneratedRegex(@"\{(?<name>[A-Za-z]+)\}", RegexOptions.CultureInvariant)]
+    // Anything in braces, so that a mistyped placeholder ({RunId2}, {Case-Id}) is an unknown one and not a part of the URL.
+    [GeneratedRegex(@"\{(?<name>[^{}]*)\}", RegexOptions.CultureInvariant)]
     private static partial Regex PlaceholderPattern();
 
     [GeneratedRegex(@"^[A-Z][A-Z0-9_]*\z", RegexOptions.CultureInvariant)]

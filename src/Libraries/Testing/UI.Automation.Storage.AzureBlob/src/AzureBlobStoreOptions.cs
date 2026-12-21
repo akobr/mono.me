@@ -98,6 +98,12 @@ public sealed partial class AzureBlobStoreOptions
             .Any(parameter => string.Equals(parameter.Split('=')[0], "sig", StringComparison.OrdinalIgnoreCase));
     }
 
+    // Whether a credential signs in: a ContainerUrl without a SAS, and no ConnectionString.
+    internal bool SignsInWithCredential()
+    {
+        return string.IsNullOrWhiteSpace(ConnectionString) && TryParseUrl(out var url) && !HasSas(url);
+    }
+
     internal static bool IsContainerName(string name)
     {
         return ContainerNamePattern().IsMatch(name);

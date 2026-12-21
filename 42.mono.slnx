@@ -86,6 +86,7 @@
     <Project Path="src/Libraries/Testing/UI.Automation.Runtime.TUnit/test/UI.Automation.Runtime.TUnit.UnitTests.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Storage.AzureBlob/src/UI.Automation.Storage.AzureBlob.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Storage.AzureBlob/test/UI.Automation.Storage.AzureBlob.UnitTests.csproj" />
+    <Project Path="src/Libraries/Testing/UI.Automation.Storage.AzureBlob/testint/UI.Automation.Storage.AzureBlob.IntegrationTests.csproj" />
   </Folder>
   <Folder Name="/Libraries/Utils/">
     <Project Path="src/Libraries/Utils/Async/src/Async.csproj" />
