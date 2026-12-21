@@ -263,12 +263,14 @@ The onboarding of the admin UI offers a new user the exhibition, a demo project 
    dotnet user-secrets set "Exhibition:Owner" "user_01…"
    ```
 
-   Or set them in the platform, in the API's [own configuration](Storyteller/own-configuration.md), which the Aspire host turns on: they apply within a poll (30 s), without a restart, and the user secrets of the same names still win:
+   Or set them in the platform, in the API's [own configuration](Storyteller/own-configuration.md), which the Aspire host turns on (a Release run of it only with the user secret `Parameters:storyteller-api-key`): they apply within a poll (30 s), without a restart, and the user secrets of the same names still win:
 
    ```sh
    sform account set -p 42dotnet.main -v default
    sform story config set exe.42.storyteller.system -x "Exhibition.Organization=fourth-wall" -x "Exhibition.Project=toons-and-tyrants" -x "Exhibition.Owner=user_01…"
    ```
+
+   The paths of `-x` need an `sform` built from this repository: the one on NuGet stores such a path as a single top-level property, without an error, and the API then takes nothing from it ([Write a configuration](../42for.net/cli/sform.md#write-a-configuration)).
 
 Set all three or none: one or two of them, a name that is not a valid name, or an owner with white space around it stop the API at its start (in the platform: the document is rolled back, and the previous exhibition stays). The API offers the exhibition only while the account of `Exhibition:Owner` is the Owner of the project and no other account is its Administrator or Owner; otherwise it answers `404` and logs a warning that says why. So give a second test user a role below Administrator in that project. The onboarding shows to a user without an account, so sign in as another user than the owner.
 

@@ -109,6 +109,8 @@ sform account set -p 42dotnet.main -v default
 sform story config set exe.42.storyteller.system -x "Exhibition.Organization=fourth-wall" -x "Exhibition.Project=toons-and-tyrants" -x "Exhibition.Owner=<account id>"
 ```
 
+The paths of `-x` need an `sform` built from this repository: the one on NuGet stores such a path as a single top-level property, without an error, and the API then takes nothing from it ([Write a configuration](../../42for.net/cli/sform.md#write-a-configuration)).
+
 The project must exist and be owned by that account, as for the app settings: see [The exhibition](../development.md#the-exhibition). The API's log shows "Applied version … of the configuration @42dotnet.main.default.exe.42.storyteller.system", and `GET v1/access/exhibition` offers the project from the next request.
 
 ### In a deployment
@@ -148,6 +150,8 @@ With the own configuration on (locally, with Aspire), in the platform:
 sform account set -p 42dotnet.main -v default
 sform story config set exe.42.storyteller.system -x "Clients.Sform.SentryDsn=https://<key>@<host>/<project>"
 ```
+
+As above, with an `sform` built from this repository.
 
 In any environment, as settings of the API, which win over the platform: `Clients__Sform__SentryDsn`, `Clients__AdminUi__PostHogProjectToken` and so on. An empty one turns the feature off in the clients, and one that breaks a rule above stops the start of the API. `main.bicep` writes the complete app settings of the Function App and has no parameter for these yet, so one that is set by hand is gone after its next deployment.
 
