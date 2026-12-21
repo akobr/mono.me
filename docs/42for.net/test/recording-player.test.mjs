@@ -21,6 +21,7 @@ import {
   sourceOf,
   srtToVtt,
   stepsOf,
+  testNameOf,
 } from '../public/tools/recording-player/recording-set.js'
 
 const timeline = {
@@ -215,6 +216,18 @@ describe('the timeline', () => {
     assert.equal(details['Pull request'], '#239')
     assert.equal(details.Video, '0:37, 1280 × 800')
     assert.equal(details.Device, undefined)
+  })
+
+  it('names the test by its class and display name, which holds the variant', () => {
+    const variant = { ...timeline, test: { ...timeline.test, class: '_42.Platform.Cli.AutomationTests.Tests.Schemas.SchemaRestoreTests', method: 'Schema_Restore', displayName: 'Schema_Restore(type)' } }
+    assert.equal(Object.fromEntries(detailsOf(variant)).Test, 'SchemaRestoreTests.Schema_Restore(type)')
+    assert.equal(testNameOf(variant.test), 'SchemaRestoreTests.Schema_Restore(type)')
+    // Without a display name, the method, as before; without a class or a method, no name.
+    assert.equal(testNameOf(timeline.test), 'AnnotationBulkCreateTests.Annotations_CreateResponsibility_AppearsInGrid')
+    assert.equal(testNameOf({ ...variant.test, displayName: ' ' }), 'SchemaRestoreTests.Schema_Restore')
+    assert.equal(testNameOf({ method: 'Schema_Restore', displayName: 'Schema_Restore(type)' }), null)
+    assert.equal(testNameOf(undefined), null)
+    assert.equal(Object.fromEntries(detailsOf({ test: { displayName: 'Schema_Restore(type)' } })).Test, 'Schema_Restore(type)')
   })
 })
 

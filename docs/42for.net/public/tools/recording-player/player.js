@@ -22,6 +22,7 @@ import {
   sourceOf,
   srtToVtt,
   stepsOf,
+  testNameOf,
 } from './recording-set.js'
 
 const byId = id => document.getElementById(id)
@@ -289,8 +290,7 @@ function renderHeading(set, timeline) {
   byId('title').textContent = title
   document.title = `${title} · Recording player`
 
-  const className = typeof test.class === 'string' ? test.class.split('.').pop() : ''
-  byId('subtitle').textContent = className && test.method ? `${className}.${test.method}` : ''
+  byId('subtitle').textContent = testNameOf(test) ?? ''
 
   const chips = []
   if (timeline) {
@@ -703,7 +703,7 @@ async function findSets(project, testCase) {
     sourceStatus(sets.length === 0 ? `${label} has no recording.` : `${named}: ${sets.length} recording(s), the newest first.`)
     listOf('source-sets', sets.map(set => element('li', {},
       element('button', { type: 'button', class: 'set', onclick: () => openSet(set, testCase.id) },
-        element('span', { class: 'base' }, `${set.date} · ${set.commit}`),
+        element('span', { class: 'base' }, [set.date, set.commit, set.variant].filter(Boolean).join(' · ')),
         element('span', { class: 'parts' }, `${set.files.length} file(s)`)))))
   } catch (error) {
     if (token === discovering) {
