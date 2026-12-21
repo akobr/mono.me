@@ -2128,7 +2128,7 @@ The token endpoints of federated machines and of the user token exchange are ano
 
 ## CORS for browser clients
 
-Browser clients, such as the admin UI, call the API from another origin. The deployed Function App's CORS settings must allow the origin of each such client (for example `https://admin.42for.net`). The clients send bearer tokens in the `Authorization` header and no cookies, so `Access-Control-Allow-Credentials` stays off and no cookie settings are needed. The anonymous `GET v1/auth/configuration` must be reachable from the same origins, because clients read it before they sign in. Local development keeps `"CORS": "*"` in `local.settings.json`.
+Browser clients, such as the admin UI, call the API from another origin. The deployed Function App's CORS settings must allow the origin of each such client (for example `https://admin.42for.net`). The clients send bearer tokens in the `Authorization` header and no cookies, so `Access-Control-Allow-Credentials` stays off and no cookie settings are needed. The anonymous `GET v1/auth/configuration` must be reachable from the same origins, because clients read it before they sign in, and so must the internal `GET internal/v1/clients/configuration`, whose request header `X-2S-Client-Key` the preflight must allow ([the clients](own-configuration.md#the-clients)); without it the admin UI works with its own settings. Local development keeps `"CORS": "*"` in `local.settings.json`.
 
 ```bash
 az functionapp cors add --name <function-app> --resource-group <group> --allowed-origins https://admin.42for.net

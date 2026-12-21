@@ -669,7 +669,7 @@ Every command ends with one of these codes. A refusal or a failure of the API is
 
 | File | Default location |
 |---|---|
-| `sform.settings.json` (the editor, the default project and the output switches, see [Settings](#settings)), the session (`authkit.cache`, or `msal.cache` for Entra ID) and `telemetry.json` | your `.42for.net` folder: `%LOCALAPPDATA%\.42for.net` on Windows, `~/.42for.net` elsewhere |
+| `sform.settings.json` (the editor, the default project and the output switches, see [Settings](#settings)), the session (`authkit.cache`, or `msal.cache` for Entra ID) `telemetry.json` and `client-configuration.cache.json` (the settings that `sform` takes from the platform, see [Settings of the platform](#settings-of-the-platform)) | your `.42for.net` folder: `%LOCALAPPDATA%\.42for.net` on Windows, `~/.42for.net` elsewhere |
 | `auth.discovery.json` (the sign-in settings of the server), `project-settings.cache.json` (the project settings that the console output last read, see [The cache](#the-cache)), `logs/`, and the `access.default.json` and `editor.config.json` of earlier versions, which are still read | next to `sform` itself, the folder of the tool |
 
 The log in `logs/` (`cli<date>.log`, one file a day) is for you and the support. It keeps the address of every request `sform` sends, with the names of the organization, project, view and key in its path (.NET hides the query), and a line for every failure `sform` reports (see [Error reports](#error-reports)): what happened, the command and the names of its options, the project and the view given with `-p` and `-v`, and the failure with its stack. The values of the other arguments and options, the secrets of the `STORYTELLER_*` variables, and whatever has the shape of a token, a key or a password never go into those lines: a value becomes `***`, a secret found by its shape `[Filtered]`. A failure a command handles itself, such as a key it refuses before any call, prints its message and leaves no line.
@@ -736,6 +736,21 @@ $env:DO_NOT_TRACK = "1"
 ```
 
 In a pipeline, set the variable in the `env` of the job like the sign-in variables above.
+
+### Settings of the platform
+
+The project that the usage data and the [error reports](#error-reports) go to comes from the platform you use. `sform` asks the API once an hour at most, with a request that carries no name, session or credential of yours: only the first run against an API waits for the answer, two seconds at most, and a run without an answer uses the values `sform` was built with. The answer stays in `client-configuration.cache.json`.
+
+Your own values win over the platform's, each on its own. Set them in `app.config.json`, in the folder of the installed tool:
+
+``` json
+{
+  "logging": { "sentryDsn": "https://<key>@<host>/<project>" },
+  "telemetry": { "postHogProjectToken": "phc_…", "postHogHost": "https://eu.i.posthog.com" }
+}
+```
+
+Or set them as variables, which also survive an update of the tool: `SFORM_logging__sentryDsn`, `SFORM_telemetry__postHogProjectToken` and `SFORM_telemetry__postHogHost`. An empty value turns the error reports or the usage data off. With all three set, or with `DO_NOT_TRACK` or `SFORM_TELEMETRY_OPTOUT`, `sform` does not ask.
 
 ### Error reports
 

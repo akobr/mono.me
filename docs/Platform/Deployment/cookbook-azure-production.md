@@ -519,6 +519,7 @@ The checklist of the admin UI ([README](../../../src/Platform/ui.admin/README.md
 
   Add an **uptime monitor** on `https://api.2s.42for.net/api/v1/auth/configuration` (expects 200). Turn on **spike protection** for the organization: both projects share the plan's errors, and a storm of one must not use them up. Give the client key of `2s-api` a **rate limit** (e.g. 100 events an hour): the API's own throttle is per instance and restarts with it.
 - **PostHog** (EU cloud): the production project's token goes to `VITE_POSTHOG_PROJECT_TOKEN`, the host is `https://eu.i.posthog.com`.
+- **From the platform instead:** without `VITE_SENTRY_DSN` and the PostHog variables, the admin UI takes these settings from the API (`Clients:AdminUi`, [the clients](../Storyteller/own-configuration.md#the-clients)), and `VITE_TELEMETRY_ORIGINS` names their origins for the content security policy. Production keeps the variables until the API reads its own configuration there.
 
 The API reports its errors to `2s-api` and keeps them in Application Insights. Its events carry the route template, the environment and the release, never a request, a token or a value ([error reporting](../Storyteller/error-reporting.md)).
 
@@ -542,6 +543,7 @@ In the repository settings, **Environments → New environment → `prod.42.Plat
 | variable | `VITE_ENVIRONMENT_NAME` | `production` |
 | variable | `VITE_SENTRY_DSN` | step 14 |
 | variable | `VITE_POSTHOG_PROJECT_TOKEN`, `VITE_POSTHOG_HOST` | step 14 |
+| variable | `VITE_TELEMETRY_ORIGINS` | none; the origins of the telemetry settings, separated by spaces, when the platform sets them (step 14) |
 | **secret** | `AZURE_STATIC_WEB_APPS_API_TOKEN` | `$SWA_TOKEN` (step 9) |
 
 The API deploys from its workflow, `Platform.Storyteller.Api.Functions.yml` (16.1); a workflow for the infrastructure (spec section 10) is written separately.
@@ -594,7 +596,7 @@ unset AUTH_API_HOSTNAME   # no custom AuthKit domain yet; with it: export AUTH_A
 API_BASE_URL="https://$API_HOST/api" AUTH_LOCAL_STORAGE_SESSION=true ENVIRONMENT_NAME=production \
 SENTRY_DSN="<dsn>" POSTHOG_PROJECT_TOKEN="<token>" POSTHOG_HOST="https://eu.i.posthog.com" RELEASE="$(git rev-parse HEAD)" \
   node build/write-environment-config.ts
-grep -cE "__(API_ORIGIN|AUTH_HOSTNAME|SENTRY_ORIGIN|POSTHOG_ORIGIN)__" dist/staticwebapp.config.json   # must print 0
+grep -cE "__(API_ORIGIN|AUTH_HOSTNAME|SENTRY_ORIGIN|POSTHOG_ORIGIN|TELEMETRY_ORIGINS)__" dist/staticwebapp.config.json   # must print 0
 SWA_TOKEN=$(az staticwebapp secrets list -g "$RG" -n "$SWA" --query properties.apiKey -o tsv)   # also when step 9 was the templates
 SWA_CLI_DEPLOYMENT_TOKEN="$SWA_TOKEN" npx @azure/static-web-apps-cli deploy ./dist --env production   # the token isn't an argument
 unset SWA_TOKEN

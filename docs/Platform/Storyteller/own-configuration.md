@@ -8,9 +8,9 @@ The 2S Platform reads its own configuration from the platform, one part at a tim
 | MCP server | Not yet (phase 3) | – |
 | DbCreator | Not yet (phase 4) | – |
 | Scheduler and Supervisor | Not yet (phase 5) | – |
-| `sform` and the admin UI | Open: they run on the machines of end customers, where a machine credential is not safe | – |
+| `sform` and the admin UI | Through the API: they run on the machines of end customers, where a machine credential is not safe | They ask [an internal endpoint of the API](#the-clients), which answers their public settings |
 
-The plan and its phases: [The Platform Uses Its Own Configuration](specs/2026-12-01%20The%20Platform%20Uses%20Its%20Own%20Configuration.md).
+The plan and its phases: [The Platform Uses Its Own Configuration](specs/2026-12-01%20The%20Platform%20Uses%20Its%20Own%20Configuration.md), and for the clients [Configuration of the Clients from the Platform](specs/2026-12-21%20Configuration%20of%20the%20Clients%20from%20the%20Platform.md).
 
 ## The API
 
@@ -34,6 +34,7 @@ The API takes only these top-level sections of the document; the provider leaves
 | Section | Settings | Consumed by |
 | --- | --- | --- |
 | `Exhibition` | `Organization`, `Project`, `Owner` ([the exhibition](access.md#exhibition)) | `ExhibitionHttp`, through `IOptionsMonitor`, once per invocation |
+| `Clients` | `Sform` and `AdminUi`, each with `SentryDsn`, `PostHogProjectToken` and `PostHogHost` ([the clients](#the-clients)) | `InternalClientsHttp`, through `IOptionsMonitor`, once per request |
 
 `OwnConfigurationEntryPoint.Sections` (`Api.Functions/src/OwnConfiguration/`) is the list. A section is added only when:
 
@@ -82,13 +83,15 @@ The source starts [deferred](configuration-provider.md#deferred-startup): the AP
 
 ### Trust
 
-Writing the effective configuration of the API's key chooses the API's sections, today its exhibition. That is why the own configuration runs in Development only for now. The writers are:
+Writing the effective configuration of the API's key chooses the API's sections, today its exhibition and the telemetry settings of the clients. That is why the own configuration runs in Development only for now. The writers are:
 
 - the Contributors and above of `42dotnet.main`, through the configurations of `rst.storyteller`, `sbt.42`, `usg.42.storyteller`, `cnt.42.system` and `exe.42.storyteller.system`;
 - the writers of the view's templates of those types, and an Administrator's view import;
 - machines with `Configuration.Write`, `Template.Write` or `Configuration.Transfer` in the project.
 
 The checks of the exhibition (its owner is the project's only Owner or Administrator) do not stop a writer who names their own project and account, nor one who names any other project whose only Owner they know (an account id shows in member lists and audit stamps), in any organization: every signed-in user is then offered that project with its description, and may join it as a `Reader`. The joined users stay `Readers` after the document is changed back. So keep the members of `42dotnet.main` to the operators of the deployment, and give the project no writing machine. The platform's history and audit of the configuration name every writer, and the access audit records every join ("Joined the exhibition."). Phase 2 pins the owner and the organization in the app settings, so the platform chooses only a project of the operator's organization that the operator owns.
+
+With `Clients` a writer can turn the telemetry of `sform` and the admin UI off, or send it to a Sentry project and a PostHog project of their own: the error reports and the usage data that [sform](../../42for.net/cli/sform.md#telemetry) and the [admin UI](../../../src/Platform/ui.admin/README.md#telemetry) describe, never a token or a secret. A deployed admin UI sends only to the origins its deployment allows in the content security policy. No setting of the section reaches the sign-in or the address of the API.
 
 ### Locally, with Aspire
 
@@ -111,3 +114,61 @@ The project must exist and be owned by that account, as for the app settings: se
 ### In a deployment
 
 Not yet: the API refuses `OwnConfiguration__Enabled=true` outside `Development`. Phase 2 adds the app settings, the machine and its key in the vault, and moves the exhibition of production from the app settings into the platform, with its owner and organization pinned in the app settings.
+
+## The clients
+
+`sform` and the admin UI hold no credential of the platform: whatever ships in a tool or a bundle can be read out of it. So the API reads the section `Clients` of its own configuration and answers the public part of it to them.
+
+### The endpoint
+
+`GET internal/v1/clients/configuration`, under the API's base URL. It is internal: it is in no OpenAPI document and in no SDK, and it may change without a new version of the API, as long as the released clients keep working.
+
+```sh
+curl -H "X-2S-Client-Key: 2s-client-e424f6210d0ab1435c3a1d64116a8af8" http://localhost:7071/api/internal/v1/clients/configuration
+```
+
+```json
+{
+  "Sform": { "SentryDsn": "https://<key>@<host>/<project>" },
+  "AdminUi": { "PostHogProjectToken": "phc_…", "PostHogHost": "https://eu.i.posthog.com" }
+}
+```
+
+- A member that is missing: the platform says nothing, and the client uses its own value. An empty string: turned off. Without any setting the answer is `{}`, so a new deployment needs no step before its clients work.
+- **The client key** is a constant of the code base (`ClientsContract` in `Abstractions.Access`; `app/boot/client-configuration.ts` in the admin UI, which a unit test compares with it). A missing or wrong one gets `401` with `ClientKeyInvalid`. **It protects nothing**: the repository is public, and the key ships in the tool and in the bundle. It keeps casual callers out, so every value of the answer must be fit for anybody to read.
+- **Only the listed fields leave the server.** The handler copies them one by one, so a member that somebody adds to the section stays in the API. The options accept only the public kind of each value: a DSN with a public key and no secret part, a project token of PostHog (`phc_…`, never a personal key), and an `https` host without a user name, a query or a fragment. A document that fails the rules is rolled back as a whole.
+- **Caching:** the answer comes from memory, without a read of the database, with `Cache-Control: private, max-age=300` and an `ETag`; `If-None-Match` gets `304`.
+- **Rate limit:** 60 requests a minute per client address and instance of the API, counted before the key is checked. More get `429` with `RateLimited` and `Retry-After`.
+
+### Setting a value
+
+With the own configuration on (locally, with Aspire), in the platform:
+
+```sh
+sform account set -p 42dotnet.main -v default
+sform story config set exe.42.storyteller.system -x "Clients.Sform.SentryDsn=https://<key>@<host>/<project>"
+```
+
+In any environment, as settings of the API, which win over the platform: `Clients__Sform__SentryDsn`, `Clients__AdminUi__PostHogProjectToken` and so on. An empty one turns the feature off in the clients, and one that breaks a rule above stops the start of the API. `main.bicep` writes the complete app settings of the Function App and has no parameter for these yet, so one that is set by hand is gone after its next deployment.
+
+### The order of the sources
+
+Both clients use the same order, for each setting on its own: the built-in default < the platform < the local configuration.
+
+| Client | Built-in default | Local configuration, which always wins |
+| --- | --- | --- |
+| `sform` | `ClientConfigurationDefaults` of the tool | `logging.sentryDsn`, `telemetry.postHogProjectToken` and `telemetry.postHogHost` in `app.config.json`, the user secrets of Development, or `SFORM_logging__sentryDsn`, `SFORM_telemetry__postHogProjectToken` and `SFORM_telemetry__postHogHost` |
+| Admin UI | None in a build; `VITE_DEFAULT_*` of `.env.development` in a local run | `sentryDsn`, `posthogProjectToken` and `posthogHost` in `/app-config.json`, then `VITE_SENTRY_DSN`, `VITE_POSTHOG_PROJECT_TOKEN` and `VITE_POSTHOG_HOST` |
+
+A local value that is set but empty turns the feature off, whatever the platform says.
+
+### When a client asks
+
+Neither client needs the answer: without one, it uses what it read before or its own values, and nothing fails.
+
+- **`sform`** keeps the answer per API address in `client-configuration.cache.json`, next to the stored session. Only the first run against an API waits for it, 2 s at most; a later run uses the cache at once, and reads one that is older than an hour again in the background, for the next run. A failure is tried again after 10 minutes. It asks nobody when all three settings are local, or when `DO_NOT_TRACK` or `SFORM_TELEMETRY_OPTOUT` turns telemetry off.
+- **The admin UI** asks next to the sign-in, waits 3 s at most and keeps the answer in `sessionStorage` for 5 minutes. It asks nobody when all three settings are local, or in the mock mode. A deployment names the origins it lets the platform choose in `VITE_TELEMETRY_ORIGINS` ([README](../../../src/Platform/ui.admin/README.md#deployment)): the browser blocks any other.
+
+### Adding a setting
+
+Only when anybody may read it, and never the address of the API or a setting of the sign-in (`v1/auth/configuration` serves those). It needs a field in `ClientConfiguration`, a rule in `ClientsOptionsValidator`, a line in `InternalClientsHttp.Publish`, and a local override in the client.
