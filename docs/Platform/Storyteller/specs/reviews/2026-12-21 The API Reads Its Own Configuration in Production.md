@@ -59,7 +59,7 @@ So the operator's step 1 is a run of the existing script with `-IdentityName pro
 **`main.bicep`.**
 
 - **The parameters:** `ownConfigurationEnabled` (`false`), `ownConfigurationAppId`, `ownConfigurationMachineId`, `ownConfigurationKey` (`@42dotnet.main.default.exe.42.storyteller.system`) and `ownConfigurationRefreshInterval`.
-- **The checks:** with the switch on, both ids must be GUIDs (a new function, `isGuidText`) and the key must be a full key, or the deployment fails.
+- **The checks:** with the switch on, both ids must be GUIDs and the key must be a full key, or the deployment fails. The new function `isGuidText` checks five groups of 8, 4, 4, 4 and 12 hexadecimal digits (after CodeRabbit's review, which found that a check of the length and the dashes let `zzzzzzzz-…` through), and the check of `mcpExchangeAppId` now uses it too.
 - **Deviation: the refresh interval.** The default is `150s`, not the spec's `60s`, at the owner's request.
 - **The exhibition rule is now enforced:** all three or none, or the pins alone with `ownConfigurationEnabled`. Anything else fails the deployment (`exhibitionProjectChecked`). Before this change, one or two of them were silently dropped. A part of them now fails instead, because a build of the API refuses one or two, and an older build refuses the pins too.
 

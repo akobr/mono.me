@@ -519,7 +519,7 @@ The checklist of the admin UI ([README](../../../src/Platform/ui.admin/README.md
 
   Add an **uptime monitor** on `https://api.2s.42for.net/api/v1/auth/configuration` (expects 200). Turn on **spike protection** for the organization: both projects share the plan's errors, and a storm of one must not use them up. Give the client key of `2s-api` a **rate limit** (e.g. 100 events an hour): the API's own throttle is per instance and restarts with it.
 - **PostHog** (EU cloud): the production project's token goes to `VITE_POSTHOG_PROJECT_TOKEN`, the host is `https://eu.i.posthog.com`.
-- **From the platform instead:** without `VITE_SENTRY_DSN` and the PostHog variables, the admin UI takes these settings from the API (`Clients:AdminUi`, [the clients](../Storyteller/own-configuration.md#the-clients)), and `VITE_TELEMETRY_ORIGINS` names their origins for the content security policy. Production keeps the variables until the API reads its own configuration there ([runbook](runbook-azure-production.md#the-apis-own-configuration), step 6 hands them over).
+- **From the platform instead:** without `VITE_SENTRY_DSN` and the PostHog variables, the admin UI takes these settings from the API (`Clients:AdminUi`, [the clients](../Storyteller/own-configuration.md#the-clients)), and `VITE_TELEMETRY_ORIGINS` names their origins for the content security policy. Production keeps the variables until the API reads its own configuration there ([runbook](runbook-azure-production.md#the-apis-own-configuration), step 5 hands them over).
 
 The API reports its errors to `2s-api` and keeps them in Application Insights. Its events carry the route template, the environment and the release, never a request, a token or a value ([error reporting](../Storyteller/error-reporting.md)).
 
