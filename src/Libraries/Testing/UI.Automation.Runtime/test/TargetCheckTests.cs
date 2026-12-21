@@ -1,5 +1,6 @@
 using System.IO.Abstractions.TestingHelpers;
 using _42.Testing.UI.Automation.Runtime.Browsers;
+using _42.Testing.UI.Automation.Runtime.Planning;
 using _42.Testing.UI.Automation.Runtime.Reporting;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.UnitTests.Fakes;
@@ -95,6 +96,21 @@ public sealed class TargetCheckTests
         browserProvider.Released.ShouldHaveSingleItem().ShouldNotBeNull().Outcome.ShouldBe(TestOutcome.Failed);
         browserProvider.Disposed.ShouldBeTrue();
         files.FileExists(files.Path.Combine(BaseDirectory, "TestResults", "artifacts", "20261031-142500-abcd", ResultsFile.FileName)).ShouldBeFalse();
+    }
+
+    // The plan says what the run wanted to run, also when it never starts.
+    [Fact]
+    public async Task StartAsync_LeavesThePlan_AndNoResultsFile_WhenTheCheckFails()
+    {
+        var settings = Load(Settings);
+        var options = Options((_, _) => throw new TargetCheckException("Target:Project 'nope' was not found in organization 'acme'."));
+        options.Plan = RunPlan.Create("Suite", null, null, [new PlannedTest("Tests/A", [], new Dictionary<string, IReadOnlyList<string>>(), Reported: true)]);
+
+        await Should.ThrowAsync<TargetCheckException>(() => AutomationSession.StartAsync(settings, options));
+
+        var runDirectory = files.Path.Combine(BaseDirectory, "TestResults", "artifacts", "20261031-142500-abcd");
+        RunPlanFile.Read(files, files.Path.Combine(runDirectory, RunPlanFile.FileName)).Tests.ShouldHaveSingleItem().Id.ShouldBe("Tests/A");
+        files.FileExists(files.Path.Combine(runDirectory, ResultsFile.FileName)).ShouldBeFalse();
     }
 
     [Fact]

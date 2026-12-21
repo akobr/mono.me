@@ -28,6 +28,8 @@
   <ItemGroup>
     <!-- The JSON models of the fixture classes, named after the classes' full names as a test project embeds them. -->
     <EmbeddedResource Include="Scenarios\Fixtures\*.json" />
+    <!-- The plans of the planning tests: plan.json is the example of the reference and the guide. -->
+    <EmbeddedResource Include="Planning\Fixtures\*.json" />
   </ItemGroup>
 
   <ItemGroup>

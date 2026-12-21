@@ -1,6 +1,7 @@
 using System.IO.Abstractions;
 using _42.Testing.UI.Automation.Runtime.Access;
 using _42.Testing.UI.Automation.Runtime.Browsers;
+using _42.Testing.UI.Automation.Runtime.Planning;
 using _42.Testing.UI.Automation.Runtime.Reporting;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using Microsoft.Extensions.Logging;
@@ -25,6 +26,9 @@ public sealed class AutomationSessionOptions
 
     // Every test the engine is about to run, with its [TestCase] links.
     public IReadOnlyList<TestIdentity> PlannedTests { get; set; } = [];
+
+    // The plan of the run; the session adds the seed and writes plan.json into the run directory. Not written when null.
+    public RunPlan? Plan { get; set; }
 
     // Handed to the providers; an empty provider when unset.
     public IServiceProvider? Services { get; set; }
