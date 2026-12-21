@@ -587,6 +587,7 @@ Then approve the `deploy` job (**Actions → Platform.Storyteller.Api.Functions*
 A rollback changes the code only. Before you go back past a change, check what it needs:
 
 - **The app settings** belong to `main.bicep` and stay: the older build ignores a setting it doesn't know, and misses one it needs that the template no longer sets.
+- **The API's own configuration**: a build from before 424-449 refuses `OwnConfiguration__Enabled=true` on Azure, and the exhibition's pins without a project: its start stops. Before such a rollback set `ownConfigurationEnabled = false` and all three exhibition parameters, and run `main.bicep` ([The API's own configuration](#the-apis-own-configuration), "Turning it off").
 - **The MCP server**: a build from before 424-302 ignores the client lists of the token exchange; turn the exchange off first (`mcpEnabled = false`, [runbook of the MCP server](runbook-mcp-server.md#10-rolling-back), "The API rolled back past 424-302").
 - **The stored data**: a build older than a change of the stored data (such as the shared `organizations` container of 424-230) can't read it.
 
@@ -803,6 +804,65 @@ Tracked in [424-267](https://linear.app/424fun/issue/424-267/admin-ui-onboarding
 6. Check: a person who signs up and has no account yet sees the step **Exhibition** in the onboarding of `https://app.2s.42for.net`, and after joining opens `fourth-wall` / `toons-and-tyrants` as a Reader. In Application Insights (`prod-2s-api-appi`, **Logs → traces**) no warning names the `Exhibition` settings. Such a warning has one of three causes, and says which: the project does not exist, the account of `Exhibition__Owner` is not its Owner, or another account is an Administrator or Owner of the project ([access](../Storyteller/access.md#when-the-exhibition-is-not-offered)).
 
 To turn the exhibition off, remove the three parameters and run `main.bicep` again. The onboarding then has no exhibition step; the project and its members stay.
+
+## The API's own configuration
+
+Tracked in [424-449](https://linear.app/424fun/issue/424-449) (spec: [The API Reads Its Own Configuration in Production](../Storyteller/specs/2026-12-21%20The%20API%20Reads%20Its%20Own%20Configuration%20in%20Production.md)). The API reads `exe.42.storyteller.system` of `42dotnet.main` from itself, through the .NET provider, as a **Federated machine on its managed identity** `prod-2s-api-mi`: no API key, no secret in the vault ([own configuration](../Storyteller/own-configuration.md#in-a-deployment)). Today it takes two sections: `Clients`, the telemetry settings that `sform` and the admin UI ask for, and `Exhibition`, of which the app settings pin the organization and the owner, so the platform can choose only the project.
+
+**Keep the order.** The build first, with the own configuration off; then the identity, the issuer and the machine; then the settings; the admin UI last.
+
+0. **Prerequisites.**
+   - A build of 424-449 or later runs: `curl.exe -s https://api.2s.42for.net/api/v1/health/build`. An older build refuses the settings of step 4 and stops.
+   - The configuration and its annotation schema of `exe.42.storyteller.system` are stored in `42dotnet.main`, view `default` (`sform story config exe.42.storyteller.system -p 42dotnet.main -v default`): `Clients.Sform` and `Clients.AdminUi` with `SentryDsn`, `PostHogProjectToken` and `PostHogHost`, and `Exhibition` with the project.
+   - The members of `42dotnet.main` are the operators only, and the project has no writing machine: every writer of the configuration's chain chooses the clients' telemetry and the exhibition's project ([trust](../Storyteller/own-configuration.md#trust)).
+   - An `sform` built from this repository (`dotnet run --project src/Platform/Cli/src -- …`, or a local pack): the published 1.0.3 refuses `--max-lifetime 86700` ("60 to 86400").
+1. **The identity's assignment.** "2S Platform Machine Federation" (`8e6538ee-d6cf-49f6-9663-efbcebd0b12f`, `ownConfigurationAppId` of `prod.bicepparam`) requires an assignment since the exhibition playground's identities got theirs, so `prod-2s-api-mi` gets no token for it until it has one. As an Application Administrator, from the repository root:
+
+   ```powershell
+   ./src/Platform/Deployment/scripts/New-MachineFederationApplication.ps1 -IdentityName prod-2s-api-mi -ResourceGroup prod-2s-eusec-rg
+   ```
+
+   **Expect** `Application '2S Platform Machine Federation' exists: 8e6538ee-…`, `The identity prod-2s-api-mi (<object id>) is assigned …` and `… requires an assignment.` The playground's assignments stay. A `ClientId` other than `ownConfigurationAppId` means another application: stop.
+2. **The policy, the trusted issuer and the machine** in `42dotnet.main`. Creating a machine needs a sign-in of the last 10 minutes; if `sform` ends with `44` and `StepUpRequired`, sign in again and repeat the command.
+
+   ```powershell
+   sform account set -p 42dotnet.main -v default
+   sform account machine machine-auth -p 42dotnet.main                                   # the kinds now
+   sform account machine machine-auth -k api-key -k federated -d api-key -p 42dotnet.main   # keep every kind it listed, and add federated
+   sform account machine issuer set entra --issuer https://sts.windows.net/86327991-3898-4353-a87e-506e3e27a36e/ --max-lifetime 86700 `
+     --description 'Managed identities of the 42for.net tenant, for 2S Platform Machine Federation' -p 42dotnet.main
+   $subject = az identity show -g prod-2s-eusec-rg -n prod-2s-api-mi --query principalId -o tsv   # the object id, never the client id
+   sform account machine create -a exe.42.storyteller.system --scope configuration-read `
+     --issuer entra --audience api://8e6538ee-d6cf-49f6-9663-efbcebd0b12f --subject $subject -p 42dotnet.main
+   ```
+
+   **Note the `Id`** of the machine: `ownConfigurationMachineId`. It has `Configuration.Read` only, restricted to the key, without `Secrets.Read`: the document needs no secret.
+3. **The parameters.** In `parameters/prod.bicepparam` set `ownConfigurationMachineId = '<Id>'` and `ownConfigurationEnabled = true`; keep all three exhibition values for now. Commit through a pull request, then what-if, in `src/Platform/Deployment` with the `PLATFORM_OWNER_*` variables set (phase 2):
+
+   ```powershell
+   az deployment sub what-if --name prod-2s-main --location swedencentral `
+     --template-file main.bicep --parameters parameters/prod.bicepparam `
+     --exclude-change-types NoChange Ignore
+   ```
+
+   **Expect** only a `Modify` of `prod-2s-api-fa/appsettings`: `+ OwnConfiguration__Enabled`, `+ STORYTELLER_ENDPOINT`, `+ STORYTELLER_KEY`, `+ STORYTELLER_CLIENT_ID`, `+ STORYTELLER_MANAGED_IDENTITY_RESOURCE`, `+ STORYTELLER_MANAGED_IDENTITY_CLIENT_ID` and `+ STORYTELLER_REFRESH_INTERVAL` (`150s`), and nothing removed. Then `create` with the same arguments. Changing the app settings restarts the Function App.
+4. **Check**, within a few minutes of the restart:
+   - Application Insights (`prod-2s-api-appi`, **Logs → traces**): "The API reads its own configuration @42dotnet.main.default.exe.42.storyteller.system, the sections Exhibition, Clients, as Federated." and then "Applied version … of the configuration @42dotnet.main.default.exe.42.storyteller.system". No warning of the provider.
+   - The clients' settings, as `sform` and the admin UI ask for them:
+
+     ```powershell
+     curl.exe -s https://api.2s.42for.net/api/internal/v1/clients/configuration -H 'X-2S-Client-Key: 2s-client-e424f6210d0ab1435c3a1d64116a8af8'
+     ```
+
+     **Expect** `Sform` and `AdminUi` with the values of the document, not `{}`.
+   - The access audit of `42dotnet.main` in the admin UI names the machine's token exchange, about once a day per instance.
+   - `GET v1/access/exhibition` still offers `fourth-wall` / `toons-and-tyrants`.
+
+   **When it reads nothing:** a `401` or `403` of the token endpoint in the traces means the rule of the machine (the issuer without its trailing slash, the client id as the subject, `federated` not in the policy) or a missing assignment (step 1); the exhibition runbook lists the same causes ([its step 7](runbook-exhibition.md)). Fix the rule with `sform account machine rules <Id> --issuer entra --audience api://8e6538ee-d6cf-49f6-9663-efbcebd0b12f --subject $subject -p 42dotnet.main`; the API reads again at its next poll.
+5. **The admin UI's telemetry from the platform.** In the GitHub environment `prod.42.Platform`, set `VITE_TELEMETRY_ORIGINS` to the origins of the document's Sentry DSN and PostHog host, separated by a space (for example `https://o1.ingest.de.sentry.io https://eu.i.posthog.com`), then delete `VITE_SENTRY_DSN`, `VITE_POSTHOG_PROJECT_TOKEN` and `VITE_POSTHOG_HOST`, and run `Platform.UI.Admin.yml` from `main`. **Check:** in the browser's network tab of `https://app.2s.42for.net`, the request to `internal/v1/clients/configuration`, and events reaching Sentry and PostHog without a block of the content security policy in the console. `sform` asks the same endpoint, and the platform's values win over its built-in ones.
+6. **Optional, after some days: the project from the platform.** Set `exhibitionProject = ''` and run `main.bicep` (what-if: `- Exhibition__Project` only). The organization and the owner stay as the pins; the exhibition is not offered (`404`) from the restart until the first read names the project, about a minute. **Check** `v1/access/exhibition` again. From then on a change of `Exhibition.Project` in the document applies within a poll.
+
+**Turning it off.** Set `ownConfigurationEnabled = false` and all three exhibition values, and run `main.bicep`. The machine, the issuer and the assignment can stay. Do this before any rollback of the API to a build from before 424-449 ([Rolling back the API](#rolling-back-the-api)), and set the admin UI's telemetry variables of step 5 back first if the API's answer is to stay `{}` for a while.
 
 ## Publishing a new version of an agreement
 

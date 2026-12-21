@@ -67,14 +67,29 @@ param byokClientId string = ''
 @description('The DSN of the Sentry project of the API (2s-api), known after step 14; the setting is left out while it is empty.')
 param sentryDsn string = ''
 
-@description('The organization of the exhibition, the demo project that the admin UI offers to a new user; set with exhibitionProject and exhibitionOwner, after its seed (runbook, "Turning the exhibition on"). The three Exhibition__ settings are left out unless all three are set.')
+@description('The organization of the exhibition, the demo project that the admin UI offers to a new user; set with exhibitionProject and exhibitionOwner, after its seed (runbook, "Turning the exhibition on"). All three or none; with ownConfigurationEnabled also exhibitionOrganization and exhibitionOwner alone, the pins, while the API\'s own configuration names the project. Anything else fails the deployment.')
 param exhibitionOrganization string = ''
 
-@description('The exhibition project.')
+@description('The exhibition project; empty with the two pins and ownConfigurationEnabled: the platform names it then.')
 param exhibitionProject string = ''
 
 @description('The id of the account that owns the exhibition project: the --owner of its seed.')
 param exhibitionOwner string = ''
+
+@description('The API reads its own configuration from the platform, from itself (docs/Platform/Storyteller/own-configuration.md; runbook, "The API\'s own configuration"): as its Federated machine ownConfigurationMachineId on its managed identity, with a token for the audience api://ownConfigurationAppId. false (the default) leaves the seven settings out. Before a rollback of the API to a build from before 424-449, set it to false and set all three exhibition parameters: such a build refuses both.')
+param ownConfigurationEnabled bool = false
+
+@description('The application id of "2S Platform Machine Federation" (scripts/New-MachineFederationApplication.ps1), the audience of the managed identity token: STORYTELLER_MANAGED_IDENTITY_RESOURCE is api://<it>. Required with ownConfigurationEnabled.')
+param ownConfigurationAppId string = ''
+
+@description('The id (a GUID) of the API\'s Federated machine in the project of ownConfigurationKey, with Configuration.Read on that configuration only: STORYTELLER_CLIENT_ID. Required with ownConfigurationEnabled.')
+param ownConfigurationMachineId string = ''
+
+@description('The full key of the API\'s configuration: STORYTELLER_KEY.')
+param ownConfigurationKey string = '@42dotnet.main.default.exe.42.storyteller.system'
+
+@description('How often each instance of the API asks the platform for a change of its configuration (STORYTELLER_REFRESH_INTERVAL): a duration such as 150s, at least 1s; an unchanged configuration is answered 304.')
+param ownConfigurationRefreshInterval string = '150s'
 
 @description('The current version of the Customer License Agreement, as the published document names it (runbook, "Publishing a new version of an agreement"). legalCustomerLicenseVersion, legalCustomerLicenseUrl, legalDataProcessingVersion and legalDataProcessingUrl are set together or not at all: a part of them fails the deployment, and without them the four Legal__ settings are left out and the API asks for no agreements.')
 param legalCustomerLicenseVersion string = ''
@@ -263,6 +278,30 @@ var mcpDeniedClientIdsChecked = mcpEnabled && hasBlankEntry(mcpDeniedClientIds)
   ? fail('mcpDeniedClientIds entries must not be blank with mcpEnabled: the API would not start.')
   : mcpDeniedClientIds
 
+// The API's own configuration: both ids are checked before anything is written, as a wrong one would leave the API
+// reading anonymously (401 at every poll) or with a token no machine accepts.
+var ownConfigurationAudience = !ownConfigurationEnabled
+  ? ''
+  : !isGuidText(ownConfigurationAppId)
+      ? fail('ownConfigurationAppId must be the application id (a GUID) of "2S Platform Machine Federation" with ownConfigurationEnabled: New-MachineFederationApplication.ps1 prints it.')
+      : 'api://${ownConfigurationAppId}'
+var ownConfigurationMachineIdChecked = !ownConfigurationEnabled
+  ? ''
+  : !isGuidText(ownConfigurationMachineId)
+      ? fail('ownConfigurationMachineId must be the id (a GUID) of the API\'s Federated machine with ownConfigurationEnabled: sform account machine create prints it.')
+      : ownConfigurationMachineId
+var ownConfigurationKeyChecked = ownConfigurationEnabled && (!startsWith(ownConfigurationKey, '@') || length(split(ownConfigurationKey, '.')) < 5)
+  ? fail('ownConfigurationKey must be a full key, @organization.project.view.annotation, with ownConfigurationEnabled.')
+  : ownConfigurationKey
+
+// The exhibition: all three or none, or with the own configuration the organization and the owner alone (the pins, which
+// let the platform choose only the project). A build of the API refuses one or two of them otherwise, and a build from
+// before 424-449 refuses the pins too.
+var exhibitionPinned = !empty(exhibitionOrganization) && !empty(exhibitionOwner)
+var exhibitionProjectChecked = (empty(exhibitionOrganization) && empty(exhibitionProject) && empty(exhibitionOwner)) || (exhibitionPinned && (!empty(exhibitionProject) || ownConfigurationEnabled))
+  ? exhibitionProject
+  : fail('exhibitionOrganization, exhibitionProject and exhibitionOwner must be set together or not at all, or, with ownConfigurationEnabled, exhibitionOrganization and exhibitionOwner alone: the API would not start.')
+
 // The agreements: the two versions and the two URLs together or none, and an effective date or the privacy policy only
 // with them, as the API checks at its start. A part of them fails the deployment before anything is written: the module
 // would leave all of them out, and new accounts would be created without a record of what they accepted. The check
@@ -275,6 +314,8 @@ var legalCustomerLicenseVersionChecked = legalParameterCount > 0 && legalParamet
       : legalCustomerLicenseVersion
 
 func hasBlankEntry(values string[]) bool => !empty(filter(values, value => empty(trim(value))))
+
+func isGuidText(value string) bool => length(value) == 36 && length(split(value, '-')) == 5
 
 func relativeName(hostName string, zone string) string =>
   endsWith(hostName, '.${zone}') ? substring(hostName, 0, length(hostName) - length(zone) - 1) : hostName
@@ -519,8 +560,13 @@ module functions 'modules/functions.bicep' = {
     byokClientId: byokClientId
     sentryDsn: sentryDsn
     exhibitionOrganization: exhibitionOrganization
-    exhibitionProject: exhibitionProject
+    exhibitionProject: exhibitionProjectChecked
     exhibitionOwner: exhibitionOwner
+    ownConfigurationEnabled: ownConfigurationEnabled
+    ownConfigurationAudience: ownConfigurationAudience
+    ownConfigurationMachineId: ownConfigurationMachineIdChecked
+    ownConfigurationKey: ownConfigurationKeyChecked
+    ownConfigurationRefreshInterval: ownConfigurationRefreshInterval
     legalCustomerLicenseVersion: legalCustomerLicenseVersionChecked
     legalCustomerLicenseUrl: legalCustomerLicenseUrl
     legalCustomerLicenseEffectiveFrom: legalCustomerLicenseEffectiveFrom

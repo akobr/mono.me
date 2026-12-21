@@ -4,13 +4,13 @@ The 2S Platform reads its own configuration from the platform, one part at a tim
 
 | Part | Reads its configuration from the platform | How |
 | --- | --- | --- |
-| Storyteller API (`Api.Functions`) | Locally (Development only), through the Aspire host | The provider, with a deferred startup and the sections of the API |
+| Storyteller API (`Api.Functions`) | Locally through the Aspire host, and in a deployment as its Federated machine on its managed identity (phase 2) | The provider, with a deferred startup and the sections of the API |
 | MCP server | Not yet (phase 3) | – |
 | DbCreator | Not yet (phase 4) | – |
 | Scheduler and Supervisor | Not yet (phase 5) | – |
 | `sform` and the admin UI | Through the API: they run on the machines of end customers, where a machine credential is not safe | They ask [an internal endpoint of the API](#the-clients), which answers their public settings |
 
-The plan and its phases: [The Platform Uses Its Own Configuration](specs/2026-12-01%20The%20Platform%20Uses%20Its%20Own%20Configuration.md), and for the clients [Configuration of the Clients from the Platform](specs/2026-12-21%20Configuration%20of%20the%20Clients%20from%20the%20Platform.md).
+The plan and its phases: [The Platform Uses Its Own Configuration](specs/2026-12-01%20The%20Platform%20Uses%20Its%20Own%20Configuration.md), for the clients [Configuration of the Clients from the Platform](specs/2026-12-21%20Configuration%20of%20the%20Clients%20from%20the%20Platform.md), and for production [The API Reads Its Own Configuration in Production](specs/2026-12-21%20The%20API%20Reads%20Its%20Own%20Configuration%20in%20Production.md).
 
 ## The API
 
@@ -33,13 +33,21 @@ The API takes only these top-level sections of the document; the provider leaves
 
 | Section | Settings | Consumed by |
 | --- | --- | --- |
-| `Exhibition` | `Organization`, `Project`, `Owner` ([the exhibition](access.md#exhibition)) | `ExhibitionHttp`, through `IOptionsMonitor`, once per invocation |
+| `Exhibition` | `Organization`, `Project`, `Owner` ([the exhibition](access.md#exhibition)); outside Development only with [its pins](#the-pins-of-the-exhibition) | `ExhibitionHttp`, through `IOptionsMonitor`, once per invocation |
 | `Clients` | `Sform` and `AdminUi`, each with `SentryDsn`, `PostHogProjectToken` and `PostHogHost` ([the clients](#the-clients)) | `InternalClientsHttp`, through `IOptionsMonitor`, once per request |
 
 `OwnConfigurationEntryPoint.Sections` (`Api.Functions/src/OwnConfiguration/`) is the list. A section is added only when:
 
 1. its consumers follow a change: `IOptionsMonitor<T>` (or a read of `IConfiguration` when it is needed), with `ValidateOnStart`, so a document that fails the validation is rolled back instead of applied;
-2. every key in it is safe for any writer of the configuration's chain to set (see [Trust](#trust)). `Exhibition` is the exception of phase 1, which is why the own configuration runs in Development only until phase 2 pins its owner and organization in the app settings.
+2. every key in it is safe for any writer of the configuration's chain to set (see [Trust](#trust)). `Exhibition` is so only with its organization and owner pinned in the app settings, so outside Development the API takes it only then.
+
+`OwnConfigurationEntryPoint.SectionsFor` chooses the sections at the start, and the API logs them: "The API reads its own configuration … the sections …, as …".
+
+#### The pins of the exhibition
+
+Outside `Development` the API takes the section `Exhibition` only while both `Exhibition__Organization` and `Exhibition__Owner` are set as app settings (environment variables; `Exhibition:Organization` works too). They sit above the platform, so the platform can choose only the project: one of the operator's organization that the operator's account owns, which `ExhibitionHttp` checks at every offer and join. Without both pins the section is left out, the start logs why at Information, and the platform cannot reach the exhibition at all; the settings of the clients still come from it. In `Development` no pin is needed.
+
+With the pins and no `Exhibition__Project`, the exhibition is pinned and waits for its project: valid, and not offered (`404`) until the platform names a project. Every start of such a deployment begins so, because the first read comes after the start. `Exhibition__Project` as an app setting wins over the platform's project, as every app setting wins.
 
 These never become sections: `Auth`, `MachineAuth`, `Kestrel`, `AllowedHosts`, `Sentry`, `AzureKeyVaults`, `KeyValues`, `ConditionalReads` and the retentions of the audit trails. Settings that are read while the services are registered (the provider of users, the vaults, Sentry) cannot follow the platform anyway.
 
@@ -47,11 +55,11 @@ These never become sections: `Auth`, `MachineAuth`, `Kestrel`, `AllowedHosts`, `
 
 | Variable | Value |
 | --- | --- |
-| `OwnConfiguration__Enabled` | `true`; unset or `false` turns it off, any other value stops the start. Only in the environment `Development` and outside the hosting platforms (Azure Functions and App Service, Container Apps, Kubernetes, known by the variables they set): elsewhere `true` stops the start, in a Release build too |
+| `OwnConfiguration__Enabled` | `true`; unset or `false` turns it off, any other value stops the start. Outside `Development` the exhibition needs [its pins](#the-pins-of-the-exhibition) |
 | `STORYTELLER_ENDPOINT` | The API's own base URL, `/api` included |
 | `STORYTELLER_KEY` | The full key of the configuration |
-| `STORYTELLER_API_KEY` (or another [credential](configuration-provider.md#credentials)) | A machine of `42dotnet.main`; required by a Release build |
-| `STORYTELLER_REFRESH_INTERVAL` | Optional: 30 s by default |
+| `STORYTELLER_CLIENT_ID` with `STORYTELLER_MANAGED_IDENTITY_RESOURCE` (a deployment), `STORYTELLER_API_KEY` (locally), or another [credential](configuration-provider.md#credentials) | A machine of `42dotnet.main`; required by a Release build. Outside `Development` a credential with a secret is logged as a warning: a deployment reads as its Federated machine |
+| `STORYTELLER_REFRESH_INTERVAL` | Optional: 30 s by default; production polls every 150 s |
 
 - **An explicit switch.** `sform` reads the same `STORYTELLER_*` variables, so a developer's shell never turns the API's own configuration on.
 - **Wrong settings stop the start**, as other wrong app settings do: the switch on without a key or an endpoint, or, in a Release build, without a credential (it would read anonymously and get `401` at every poll).
@@ -72,24 +80,26 @@ The source starts [deferred](configuration-provider.md#deferred-startup): the AP
 ### Credentials
 
 - **A Debug build** (`DEV_AUTH`, a run of the Aspire host in Debug) serves the read without a credential, as the actor `System`, which has secret rights: a local self-read gets the secret values of the whole chain from the server, into memory only. It does not prove the machine access.
-- **A Release build** needs a machine of `42dotnet.main` with exactly `Configuration.Read`, restricted to the key, without `Secrets.Read` and without a certificate:
+- **A Release build** needs a machine of `42dotnet.main` with exactly `Configuration.Read`, restricted to the key, without `Secrets.Read` and without a certificate. Locally an API key:
 
   ```sh
   sform account set -p 42dotnet.main -v default
   sform account machine create -a exe.42.storyteller.system --scope configuration-read
   ```
 
+- **A deployment** reads as a Federated machine on the managed identity of the Function App, without any secret: the SDK asks the identity endpoint for a token of `prod-2s-api-mi` for the audience `api://<application id of "2S Platform Machine Federation">` and exchanges it at the token endpoint of `42dotnet.main` ([Azure managed identity](authentication.md#azure-managed-identity)). See [In a deployment](#in-a-deployment).
+
   Without `Secrets.Read` a secret binding comes back as its `@…` text, which the provider applies as written with a warning, and the read never fails on withheld secrets. The document of the API needs no secrets.
 
 ### Trust
 
-Writing the effective configuration of the API's key chooses the API's sections, today its exhibition and the telemetry settings of the clients. That is why the own configuration runs in Development only for now. The writers are:
+Writing the effective configuration of the API's key chooses the API's sections, today its exhibition and the telemetry settings of the clients. The writers are:
 
 - the Contributors and above of `42dotnet.main`, through the configurations of `rst.storyteller`, `sbt.42`, `usg.42.storyteller`, `cnt.42.system` and `exe.42.storyteller.system`;
 - the writers of the view's templates of those types, and an Administrator's view import;
 - machines with `Configuration.Write`, `Template.Write` or `Configuration.Transfer` in the project.
 
-The checks of the exhibition (its owner is the project's only Owner or Administrator) do not stop a writer who names their own project and account, nor one who names any other project whose only Owner they know (an account id shows in member lists and audit stamps), in any organization: every signed-in user is then offered that project with its description, and may join it as a `Reader`. The joined users stay `Readers` after the document is changed back. So keep the members of `42dotnet.main` to the operators of the deployment, and give the project no writing machine. The platform's history and audit of the configuration name every writer, and the access audit records every join ("Joined the exhibition."). Phase 2 pins the owner and the organization in the app settings, so the platform chooses only a project of the operator's organization that the operator owns.
+The checks of the exhibition (its owner is the project's only Owner or Administrator) do not stop a writer who names their own project and account, nor one who names any other project whose only Owner they know (an account id shows in member lists and audit stamps), in any organization: every signed-in user is then offered that project with its description, and may join it as a `Reader`. The joined users stay `Readers` after the document is changed back. So keep the members of `42dotnet.main` to the operators of the deployment, and give the project no writing machine. The platform's history and audit of the configuration name every writer, and the access audit records every join ("Joined the exhibition."). That is why a deployment takes the exhibition only with [its pins](#the-pins-of-the-exhibition): the platform then chooses only a project of the operator's organization that the operator owns, and the rest of this paragraph applies to a local run only.
 
 With `Clients` a writer can turn the telemetry of `sform` and the admin UI off, or send it to a Sentry project and a PostHog project of their own: the error reports and the usage data that [sform](../../42for.net/cli/sform.md#telemetry) and the [admin UI](../../../src/Platform/ui.admin/README.md#telemetry) describe, never a token or a secret. A deployed admin UI sends only to the origins its deployment allows in the content security policy. No setting of the section reaches the sign-in or the address of the API.
 
@@ -115,7 +125,21 @@ The project must exist and be owned by that account, as for the app settings: se
 
 ### In a deployment
 
-Not yet: the API refuses `OwnConfiguration__Enabled=true` outside `Development`, and on a hosting platform also when its environment was set to `Development`. Phase 2 adds the app settings, the machine and its key in the vault, and moves the exhibition of production from the app settings into the platform, with its owner and organization pinned in the app settings.
+`main.bicep` writes the settings with `ownConfigurationEnabled = true` (off by default):
+
+| App setting | Value |
+| --- | --- |
+| `OwnConfiguration__Enabled` | `true` |
+| `STORYTELLER_ENDPOINT` | `https://<apiHostName>/api`: the API reads from itself through its custom domain |
+| `STORYTELLER_KEY` | `ownConfigurationKey`, by default `@42dotnet.main.default.exe.42.storyteller.system` |
+| `STORYTELLER_CLIENT_ID` | `ownConfigurationMachineId`: the API's Federated machine |
+| `STORYTELLER_MANAGED_IDENTITY_RESOURCE` | `api://<ownConfigurationAppId>`, the application id of "2S Platform Machine Federation" |
+| `STORYTELLER_MANAGED_IDENTITY_CLIENT_ID` | The client id of `prod-2s-api-mi`, the user-assigned identity |
+| `STORYTELLER_REFRESH_INTERVAL` | `ownConfigurationRefreshInterval`, `150s` in production |
+
+None is a secret. The exhibition's parameters may then leave the project out: `exhibitionOrganization` and `exhibitionOwner` stay as the pins, and the platform names the project. The steps of the operator (the identity's assignment, the trusted issuer, the machine, the deployment, the checks, and the admin UI's telemetry handed over) are in the runbook: [The API's own configuration](../Deployment/runbook-azure-production.md#the-apis-own-configuration).
+
+A build of the API from before 424-449 refuses `OwnConfiguration__Enabled=true` on a hosting platform, and the pins without a project: before a rollback to such a build, set `ownConfigurationEnabled = false` and all three exhibition parameters, and deploy `main.bicep`.
 
 ## The clients
 
