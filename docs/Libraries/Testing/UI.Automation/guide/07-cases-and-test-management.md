@@ -342,9 +342,9 @@ A case file can be written by hand, or from its Testiny case by the CLI suite's 
 
 **The concept.** A case file's `id` is its **reference**, such as `SCH-TYP-06`: the name of its file, of its folder in the recording store, and of its recordings. `links` lists the case's ids in other systems, its **aliases**: `testiny: 491`. A link finds a case by its id or by an alias. So the variant that links Testiny case 491 finds `SCH-TYP-06`:
 
-<!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaRestoreTests.json#$.Schema_Restore[0] -->
+<!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaRestoreTests.json#$.Schema_Restore.$variants[0] -->
 ```json
-{ "$name": "type", "$case": 491, "kind": "type" }
+{ "$name": "type", "$case": 491, "kind": "type", "annotations": ["<rst>", "<unt>"], "address": ["unt"], "configured": "<unt>" }
 ```
 
 Each system has its own canonical form of an id, `NormalizeCaseId`. Testiny reads `491` and `TC-491` as case 491, and reads no id such as `SCH-TYP-06`. The case system compares cases by `CanonicalCaseId`. For a system whose cases are at hand (`ReadsLocalCases`), that is the id of the case that has the id or the alias, so `491` is `SCH-TYP-06`. For any other system it is `NormalizeCaseId`. A local step source finds the case by `FindCaseId`:

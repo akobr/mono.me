@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using System.Text.Json.Nodes;
 using _42.Platform.Cli.AutomationTests.Data;
 using _42.Platform.Cli.AutomationTests.Running;
+using _42.Platform.Cli.AutomationTests.Tests.Schemas;
 using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime;
 using _42.Testing.UI.Automation.Runtime.Browsers;
@@ -12,12 +13,40 @@ using _42.Testing.UI.Automation.Runtime.Settings;
 
 namespace _42.Platform.Cli.AutomationTests.SelfTests;
 
-// The input and output models of the suite without a target: the names CliData gives what it generates, the patterns
-// of testsettings.json (Output:Normalize) on lines that sform prints, and a secret that a test registers after the run
-// that printed it. A model is built by a session and a scope of their own over the committed testsettings.json.
+// The input and output models of the suite without a target: the pilot's variants (SchemaRestoreTests.json) filled as
+// its test fills them, the names CliData gives what it generates, the patterns of testsettings.json (Output:Normalize)
+// on lines that sform prints, and a secret that a test registers after the run that printed it. An output model is
+// built by a session and a scope of their own over the committed testsettings.json.
 [Category(CliCategories.SelfTest)]
 public sealed class ModelSelfTests
 {
+    // Each variant binds, and once the test named <rst> (and <unt> for type and descendant) its model has no placeholder
+    // left.
+    [Test]
+    public async Task ThePilotsVariants_BindAndFill_WithNoPlaceholderLeft()
+    {
+        var rows = SchemaRestoreTests.Kinds().ToList();
+
+        await Assert.That(string.Join(' ', rows.Select(row => row.DisplayName))).IsEqualTo("Schema_Restore(type) Schema_Restore(annotation) Schema_Restore(descendant)");
+        foreach (var row in rows)
+        {
+            var placeholders = new PlaceholderMap();
+            var data = new CliData(new SeededData(7, row.DisplayName!), "20261222-101500-abcd", placeholders);
+            var rst = placeholders.Set("rst", data.ResponsibilityKey());
+            if (row.Data.Kind != SchemaKind.Annotation)
+            {
+                placeholders.Set("unt", data.UnitKeyOf(rst));
+            }
+
+            var model = placeholders.Fill(row.Data);
+
+            string[] texts = [.. model.Annotations, .. model.Address, model.Configured, model.Schemas.V1.ToJsonString(), model.Schemas.V2.ToJsonString(), model.Configuration.ToJsonString()];
+            await Assert.That(string.Join(' ', texts)).DoesNotContain("<");
+            await Assert.That(model.Annotations).Contains(rst);
+            await Assert.That(model.Annotations).Contains(model.Configured);
+        }
+    }
+
     [Test]
     public async Task CliData_NamesEachKindItGenerates_InTheOrderOfTheCalls()
     {
