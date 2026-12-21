@@ -67,7 +67,7 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
     // A typed execution and a compact line (two parts, a usage) are reviewed as two new keys with five missing
     // ancestors; the result lists all seven, the list's keys "From the list" and the rest "Missing ancestor", and
     // "Create more" empties the input for the next list. The subject's filter then counts the five keys of the subject,
-    // and a bulk-created key has no title and no time zone of its own.
+    // whose list the output model observes, and a bulk-created key has no title and no time zone of its own.
     [Test]
     [TestCase(18)]
     [UserRole(Role.Editor)]
@@ -127,6 +127,10 @@ public sealed partial class AnnotationBulkCreateTests : PlatformTest
         await annotations.FilterAsync($"subject:{subject}");
         await Because("the filter shows the 5 annotations of the subject");
         await Expect(annotations.FilterCount).ToHaveTextAsync(AnnotationsPage.FilterCountOf(5));
+
+        // The grid, or on a phone the list, as the page shows it.
+        var items = Page.ViewportSize is { Width: < AnnotationsPage.GridWidth } ? annotations.AnnotationList : annotations.AnnotationGrid;
+        await ObserveAsync("annotations", items);
 
         await Step(7, "Open the execution's page");
         var detail = new AnnotationDetail(App, Routes);
