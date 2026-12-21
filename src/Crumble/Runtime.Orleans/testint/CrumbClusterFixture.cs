@@ -5,7 +5,10 @@ using Xunit;
 
 namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 
-/// <summary>A cluster of two silos in this process, with the crumbs of this project registered.</summary>
+/// <summary>
+/// A cluster of two silos in this process, with the crumbs of this project registered, a volume client that keeps its
+/// context and a middleware that records the context it gets.
+/// </summary>
 public sealed class CrumbClusterFixture : IAsyncLifetime
 {
     public TestCluster Cluster { get; private set; } = null!;
@@ -34,7 +37,12 @@ public sealed class CrumbClusterFixture : IAsyncLifetime
     {
         public void Configure(ISiloBuilder siloBuilder)
         {
-            siloBuilder.ConfigureServices(static services => services.AddCrumble().AddCrumbs());
+            // before AddCrumble(), which adds its defaults only for what is not registered yet
+            siloBuilder.ConfigureServices(static services => services
+                .AddSingleton<IVolumeClientFactory, ContextVolumeClientFactory>()
+                .AddSingleton<IMiddlewaresProvider, RecordingMiddlewaresProvider>()
+                .AddCrumble()
+                .AddCrumbs());
         }
     }
 }
