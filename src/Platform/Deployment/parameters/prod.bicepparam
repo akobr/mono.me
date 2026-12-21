@@ -83,7 +83,7 @@ param budgetStartDate = '2026-11-01'
 // exhibition on"): the set exhibit of DbCreator, seeded with its own names and with the operator's production account
 // as its --owner. All three or none; the API offers it only while that account is the only Administrator or Owner of
 // the project. Removing the three turns it off again. With ownConfigurationEnabled the project may go (runbook, "The API's
-// own configuration", step 7): the organization and the owner stay as the pins, and the platform names the project.
+// own configuration", step 6): the organization and the owner stay as the pins, and the platform names the project.
 param exhibitionOrganization = 'fourth-wall'
 param exhibitionProject = 'toons-and-tyrants'
 param exhibitionOwner = 'user_01M75BRGA307NA3QWSH3JYZ8G3'

@@ -252,7 +252,7 @@ var mcpResourceUrl = !mcpEnabled
   : empty(mcpHostName) ? fail('mcpHostName is required with mcpEnabled, e.g. mcp.2s.42for.net.') : 'https://${mcpHostName}/mcp'
 var mcpExchangeAudience = !mcpEnabled
   ? ''
-  : length(mcpExchangeAppId) != 36 || length(split(mcpExchangeAppId, '-')) != 5
+  : !isGuidText(mcpExchangeAppId)
       ? fail('mcpExchangeAppId must be the application id (a GUID) of "2S Platform Token Exchange" with mcpEnabled: New-TokenExchangeApplication.ps1 prints it.')
       : 'api://${mcpExchangeAppId}'
 var mcpAuthKitIssuer = !mcpEnabled
@@ -315,7 +315,12 @@ var legalCustomerLicenseVersionChecked = legalParameterCount > 0 && legalParamet
 
 func hasBlankEntry(values string[]) bool => !empty(filter(values, value => empty(trim(value))))
 
-func isGuidText(value string) bool => length(value) == 36 && length(split(value, '-')) == 5
+// A GUID as text: five groups of 8, 4, 4, 4 and 12 hexadecimal digits, in either case, without braces or white space.
+func isGuidText(value string) bool =>
+  map(split(value, '-'), group => length(group)) == [8, 4, 4, 4, 12] && empty(filter(
+    split(toLower(value), ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', '-']),
+    rest => !empty(rest)
+  ))
 
 func relativeName(hostName string, zone string) string =>
   endsWith(hostName, '.${zone}') ? substring(hostName, 0, length(hostName) - length(zone) - 1) : hostName
