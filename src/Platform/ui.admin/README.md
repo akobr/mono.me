@@ -162,12 +162,22 @@ One build serves every environment. At start-up the app reads `/app-config.json`
 | `authApiHostname` | `VITE_AUTH_API_HOSTNAME` | Custom AuthKit domain, for example `auth.42for.net`. **Required on every host except localhost**: without it AuthKit keeps the refresh token in `localStorage` (devMode), so the app refuses to start, unless `authLocalStorageSession` opts in. |
 | `authLocalStorageSession` | `VITE_AUTH_LOCAL_STORAGE_SESSION` (`true`) | A deployed host without a custom AuthKit domain: AuthKit runs in devMode and keeps the refresh token in `localStorage`, where an injected script could read it. A deliberate stopgap until the custom domain exists (production until its first customer, see `docs/Platform/Deployment/decisions.md`); ignored when `authApiHostname` is set. |
 | `environmentName` | `VITE_ENVIRONMENT_NAME` | Shown in the sidebar footer; `production` (in any case) shows the version of the app there instead (see [Releases](#releases)). |
-| `sentryDsn` | `VITE_SENTRY_DSN` | Sentry DSN of the admin UI project; no Sentry without it. |
-| `posthogProjectToken` | `VITE_POSTHOG_PROJECT_TOKEN` | PostHog project token (`phc_…`); no PostHog without it. |
-| `posthogHost` | `VITE_POSTHOG_HOST` | PostHog API host; `https://eu.i.posthog.com` when missing. |
+| `sentryDsn` | `VITE_SENTRY_DSN` | Sentry DSN of the admin UI project. Missing: the [platform's value](#telemetry-settings-of-the-platform); empty: no Sentry. |
+| `posthogProjectToken` | `VITE_POSTHOG_PROJECT_TOKEN` | PostHog project token (`phc_…`). Missing: the platform's value; empty: no PostHog. |
+| `posthogHost` | `VITE_POSTHOG_HOST` | PostHog API host. Missing: the platform's value, then `https://eu.i.posthog.com`. |
 | `release` | — | The commit SHA, written by the deployment; the Sentry release, and the build that What's new names. |
 
 The sign-in provider and the AuthKit client ID come from the API (`GET v1/auth/configuration`). A deployment that uses another provider shows an "unsupported" page.
+
+### Telemetry settings of the platform
+
+The API serves telemetry settings to its clients at the internal endpoint `internal/v1/clients/configuration` ([the clients](../../../docs/Platform/Storyteller/own-configuration.md#the-clients)). `boot/client-configuration.ts` asks it next to the sign-in and fills only what this app has no value of its own for:
+
+1. `/app-config.json`, then `VITE_*`: a value here always wins, and an empty one turns the feature off;
+2. the platform (`Clients:AdminUi` of the API);
+3. `VITE_DEFAULT_*` of `.env.development`, for local runs only; a build has none.
+
+The boot waits 3 s at most and goes on without the answer when it fails. A tab keeps the answer for 5 minutes in `sessionStorage`. There is no request when all three settings are set, or in the `e2e` and `test` modes. The key that the request sends is public, as everything in the bundle: it protects nothing, and the endpoint answers only what anybody may read.
 
 ### WorkOS dashboard checklist
 
@@ -237,9 +247,10 @@ On `main` it also deploys `dist/` to Azure Static Web Apps (`skip_app_build`). T
 | `VITE_SENTRY_DSN` | variable | optional `sentryDsn`; its origin, without the key, goes into `connect-src` |
 | `VITE_POSTHOG_PROJECT_TOKEN` | variable | optional `posthogProjectToken`; puts the PostHog host into `connect-src` |
 | `VITE_POSTHOG_HOST` | variable | optional `posthogHost`; its origin goes into `connect-src` (`https://eu.i.posthog.com` when missing) |
+| `VITE_TELEMETRY_ORIGINS` | variable | optional: more origins for `connect-src`, separated by spaces, for example `https://o1.ingest.de.sentry.io https://eu.i.posthog.com`. Needed for the telemetry settings that the platform sets, which the deployment does not know: without their origins the browser blocks what Sentry and PostHog send |
 | `AZURE_STATIC_WEB_APPS_API_TOKEN` | secret | deployment token of the Static Web App |
 
-The deploy step runs `node build/write-environment-config.ts` (Node 24 runs TypeScript). It writes `dist/app-config.json`, with `release` set to the commit SHA, and replaces `__API_ORIGIN__`, `__AUTH_HOSTNAME__`, `__SENTRY_ORIGIN__` and `__POSTHOG_ORIGIN__` in `dist/staticwebapp.config.json`. Without a DSN or a PostHog token, the Sentry or PostHog origin is empty, and a deployment without the three variables deploys as before. A DSN or host that is not an absolute `https` URL fails the step. Playwright serves `vite preview` without the CSP, so `test/unit/build/csp.test.ts` and `environment-config.test.ts` check the policy and the step, and `write-environment-config.test.ts` runs the script with Node, as the deploy step does: syntax that Node's type stripping rejects, such as an `enum`, fails `npm test` instead of the deployment. The config file (from `public/`) sets the following:
+The deploy step runs `node build/write-environment-config.ts` (Node 24 runs TypeScript). It writes `dist/app-config.json`, with `release` set to the commit SHA, and replaces `__API_ORIGIN__`, `__AUTH_HOSTNAME__`, `__SENTRY_ORIGIN__`, `__POSTHOG_ORIGIN__` and `__TELEMETRY_ORIGINS__` in `dist/staticwebapp.config.json`. Without a DSN or a PostHog token, the Sentry or PostHog origin is empty, and the app asks the platform for the setting. To let the platform choose, delete `VITE_SENTRY_DSN` and the two PostHog variables (`gh variable delete`; the script leaves the variable of an empty parameter as it is, and sets the PostHog host unless it gets `-PostHogHost ''`) and set `VITE_TELEMETRY_ORIGINS`. A DSN or host that is not an absolute `https` URL fails the step, and so does an entry of `VITE_TELEMETRY_ORIGINS` that is more than an origin. Playwright serves `vite preview` without the CSP, so `test/unit/build/csp.test.ts` and `environment-config.test.ts` check the policy and the step, and `write-environment-config.test.ts` runs the script with Node, as the deploy step does: syntax that Node's type stripping rejects, such as an `enum`, fails `npm test` instead of the deployment. The config file (from `public/`) sets the following:
 
 - the SPA navigation fallback;
 - the headers: CSP, `Referrer-Policy`, `X-Content-Type-Options`;
@@ -271,9 +282,9 @@ To release a version:
 
 ### Telemetry
 
-Sentry reports errors and PostHog counts pages and clicks. Each starts only when the deployment sets its key (`sentryDsn`, `posthogProjectToken`). `boot/telemetry.ts`, the only module the app calls, loads the SDKs with dynamic imports, so a deployment without keys downloads neither. A failure to load or start an SDK is logged with `console.warn` and changes nothing else.
+Sentry reports errors and PostHog counts pages and clicks. Each starts only with its key (`sentryDsn`, `posthogProjectToken`), from the deployment or from the [platform](#telemetry-settings-of-the-platform). `boot/telemetry.ts`, the only module the app calls, loads the SDKs with dynamic imports, so a deployment without keys downloads neither. A failure to load or start an SDK is logged with `console.warn` and changes nothing else.
 
-- **Off:** in the `e2e` and `test` modes (mock mode, Playwright, Vitest) neither SDK is imported, whatever the variables say, because Vite loads `.env.local` in these modes too. `public/app-config.json` and `.env.development` set no keys, so local development sends nothing.
+- **Off:** in the `e2e` and `test` modes (mock mode, Playwright, Vitest) neither SDK is imported, whatever the variables say, because Vite loads `.env.local` in these modes too. `npm run dev` and Aspire send to the projects of `VITE_DEFAULT_*` in `.env.development`, with the environment `local`; an empty `VITE_SENTRY_DSN=` or `VITE_POSTHOG_PROJECT_TOKEN=` in `.env.local` turns one off.
 - **URLs:** a page goes out as its route template, for example `https://<admin-host>/:org/:project/:view/key-values/:key`, without the query and the hash (`utils/telemetry-privacy.ts`). The AuthKit `code` and `state`, the `invitation_token` and the filter text stay in the browser, and no page URL names an organization, project, view or key. The names still leave the browser in two ways: a PostHog click keeps the text of its link or button, which is a name on the organizations page, in the context switcher, in the breadcrumb of an annotation and in the lists; and Sentry's request breadcrumbs keep the paths (without the query) of the API calls before the error, which name their organization, project, view and key.
 - **Identity:** both get the AuthKit user id, never the e-mail, the name or the picture. Sign-out resets both.
 - **Sentry** (`boot/sentry.ts`) gets errors only, with `environmentName` and `release`: Vue errors, unhandled errors and rejections, and the API errors of the global toast (network failures, timeouts and `5xx`). An API error is sent with its status and error code, never with its message, hint or body; a timeout is "Storyteller API did not answer in time" with its own fingerprint, so it does not merge with network failures. There is no tracing (no trace headers to the API), no replay, no release-health session and no component prop. There are no console, click or key-press breadcrumbs (Sentry writes the `aria-label`, `title` and `alt` of the clicked element into them, which can be a name or an e-mail) and no breadcrumbs of PostHog's own requests, and the `Referer` header is removed. Each event carries the `posthog_session_id` and `posthog_distinct_id` tags of the current PostHog session, so an error leads to the PostHog session and user.
@@ -294,7 +305,7 @@ src/
 │   ├── App.vue                    # <UApp>, layout switch on route.meta.layout
 │   ├── assets/                    # css/main.css (Tailwind, Nuxt UI theme with the purple accent, fonts, type
 │   │                              #   tokens), images/ (the 42 logo)
-│   ├── boot/                      # app-config, auth (AuthKit), api (SDK fetcher), query (QueryClient), api-errors,
+│   ├── boot/                      # app-config, client-configuration (the platform's telemetry settings), auth (AuthKit), api (SDK fetcher), query (QueryClient), api-errors,
 │   │                              #   telemetry, sentry and posthog (the SDKs, loaded only when configured), build
 │   │                              #   (the running build and the deployed one)
 │   ├── router/                    # router + guards (auth: sign-in, account, onboarding; context: org/project/view;

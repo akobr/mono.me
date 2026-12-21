@@ -23,6 +23,11 @@
     as an argument). -SentryOrganization sets SENTRY_ORGANIZATION, the slug that links the build's Sentry release in the
     deployment's summary. Each is optional: without it, the variable or the secret is left as it is.
 
+    -TelemetryOrigins sets VITE_TELEMETRY_ORIGINS: the origins the admin UI may also connect to, for the Sentry DSN and the
+    PostHog host that the platform sets for it (Clients:AdminUi of the API) instead of -SentryDsn and -PostHog*. The
+    platform's values count only while VITE_SENTRY_DSN and VITE_POSTHOG_* don't exist: delete them with gh variable delete,
+    and pass -PostHogHost '', which has a default.
+
 .EXAMPLE
     ./scripts/Set-GitHubEnvironment.ps1 -DeploymentClientId <appId> -BaseAccountId user_01... `
         -SentryDsn https://...@o0.ingest.de.sentry.io/0 -PostHogProjectToken phc_...
@@ -55,6 +60,10 @@ param(
     [string] $SentryDsn = '',
     [string] $PostHogProjectToken = '',
     [string] $PostHogHost = 'https://eu.i.posthog.com',
+
+    [Parameter(HelpMessage = 'VITE_TELEMETRY_ORIGINS: https origins of the telemetry settings that the platform sets for the admin UI.')]
+    [ValidatePattern('^https://[^/\s?#@]+$')]
+    [string[]] $TelemetryOrigins = @(),
 
     [Parameter(HelpMessage = 'AZURE_MCP_APP_NAME: the Container App of the MCP server; the output mcpAppName of the deployment by default.')]
     [string] $McpAppName = '',
@@ -187,6 +196,7 @@ Set-GitHubVariable 'VITE_ENVIRONMENT_NAME' $EnvironmentName
 Set-GitHubVariable 'VITE_SENTRY_DSN' $SentryDsn
 Set-GitHubVariable 'VITE_POSTHOG_PROJECT_TOKEN' $PostHogProjectToken
 Set-GitHubVariable 'VITE_POSTHOG_HOST' $PostHogHost
+Set-GitHubVariable 'VITE_TELEMETRY_ORIGINS' ($TelemetryOrigins -join ' ')
 Set-GitHubVariable 'STORYTELLER_SMOKE_KEY' $SmokeKey.Trim()
 Set-GitHubVariable 'STORYTELLER_SMOKE_PROPERTY' $SmokeProperty
 Set-GitHubVariable 'SENTRY_ORGANIZATION' $SentryOrganization

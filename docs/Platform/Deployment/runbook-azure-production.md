@@ -526,7 +526,7 @@ A later schema change that adds a container needs the limit back at `-1` for the
     $env:POSTHOG_HOST = 'https://eu.i.posthog.com'
     $env:RELEASE = git rev-parse HEAD
     node build/write-environment-config.ts
-    if (Select-String -Path dist/staticwebapp.config.json -Pattern '__(API_ORIGIN|AUTH_HOSTNAME|SENTRY_ORIGIN|POSTHOG_ORIGIN)__') {
+    if (Select-String -Path dist/staticwebapp.config.json -Pattern '__(API_ORIGIN|AUTH_HOSTNAME|SENTRY_ORIGIN|POSTHOG_ORIGIN|TELEMETRY_ORIGINS)__') {
       throw 'dist/staticwebapp.config.json still has CSP placeholders.'
     }
 
