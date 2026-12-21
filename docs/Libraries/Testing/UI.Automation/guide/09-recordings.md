@@ -189,6 +189,7 @@ public void Verification(string text, bool passed, string? error = null)
 
 - The base name is `case-<id>-<yyyyMMdd>-<commit7>`: the case id, the day, and the first 7 characters of the commit.
 - Each file adds its suffix: `.vtt`, `.chapters.vtt`, `.srt`, `.timeline.json`, `.cast`, `.log`, `.review.json` and `.webm`. The video and the captions share the base name, so a desktop player loads the captions next to the video.
+- A variant of JSON models adds its `$name` after the commit, with `_` for its `-`, as in `case-491-20261219-3a6b6db-type`. Variants that link one case have a set each.
 - A case id may contain `-`, as in `case-SCH-TYP-06-20261219-3a6b6db`, so a name is read from its end.
 - The video is written last. A set whose video is there is complete.
 
@@ -196,7 +197,7 @@ public void Verification(string text, bool passed, string? error = null)
 
 <!-- excerpt: src/Libraries/Testing/UI.Automation.Abstractions/src/RecordingSetName.cs#RecordingSetName.BaseName -->
 ```csharp
-public string BaseName => string.Create(CultureInfo.InvariantCulture, $"{Prefix}{CaseId}-{Date:yyyyMMdd}-{Commit}");
+public string BaseName => string.Create(CultureInfo.InvariantCulture, $"{Prefix}{CaseId}-{Date:yyyyMMdd}-{Commit}{VariantPart}");
 ```
 
 And the order of writing, the video last:

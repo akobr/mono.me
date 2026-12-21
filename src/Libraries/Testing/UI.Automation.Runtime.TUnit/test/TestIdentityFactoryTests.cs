@@ -101,6 +101,8 @@ public sealed class TestIdentityFactoryTests
         identity.DisplayName.ShouldBe("Restore(type)");
         identity.MethodName.ShouldBe("Restore");
         identity.ClassName.ShouldBe(typeof(VariantTests).FullName);
+        identity.Variant.ShouldBe("type");
+        TestIdentityFactory.Create(typeof(VariantTests), nameof(VariantTests.Restore), "Restore", instanceId: null, [], variant: null).Variant.ShouldBeNull();
     }
 
     [Theory]

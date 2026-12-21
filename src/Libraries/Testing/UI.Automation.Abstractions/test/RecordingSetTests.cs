@@ -51,6 +51,28 @@ public sealed class RecordingSetTests
     }
 
     [Fact]
+    public void Group_GivesTheVariantsOfOneCaseDayAndCommit_ASetEach()
+    {
+        var sets = RecordingSet.Group(
+            "Testiny",
+            "491",
+            [
+                File("case-491-20261219-3a6b6db-type.webm"),
+                File("case-491-20261219-3a6b6db-two_words.webm"),
+                File("case-491-20261219-3a6b6db-type.timeline.json"),
+                File("case-491-20261219-3a6b6db.webm"),
+            ]);
+
+        sets.Select(set => (set.BaseName, set.Variant, set.Files.Count)).ShouldBe(
+        [
+            ("case-491-20261219-3a6b6db-type", "type", 2),
+            ("case-491-20261219-3a6b6db-two_words", "two-words", 1),
+            ("case-491-20261219-3a6b6db", null, 1),
+        ]);
+        sets.ShouldAllBe(set => set.Complete && set.CaseId == "491" && set.Commit == "3a6b6db");
+    }
+
+    [Fact]
     public void RecordingSetFile_FromName_ReadsTheSuffix_AndRefusesANameNotOfASet()
     {
         RecordingSetFile.FromName("case-491-20261219-3a6b6db.chapters.vtt", 12, "blob-1").ShouldBe(new RecordingSetFile("case-491-20261219-3a6b6db.chapters.vtt", ".chapters.vtt", 12, "blob-1"));

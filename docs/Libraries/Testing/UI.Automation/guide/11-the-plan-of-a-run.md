@@ -30,7 +30,11 @@ public sealed record TestIdentity(
     string MethodName,
     string Assembly,
     IReadOnlyList<string> Categories,
-    IReadOnlyList<TestCaseLink> Cases);
+    IReadOnlyList<TestCaseLink> Cases)
+{
+    // The $name of the variant of the JSON models the test runs; null for a test without one.
+    public string? Variant { get; init; }
+}
 ```
 
 A sketch of a plan with one variant of the CLI suite's `SchemaRestoreTests`. The variant links Testiny case 491 by its `$case`, and the case file `SCH-TYP-06.md` names `testiny: 491` in its `links`, so the plan has the variant's case in both systems:

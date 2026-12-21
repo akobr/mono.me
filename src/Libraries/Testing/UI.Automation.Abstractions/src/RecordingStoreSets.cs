@@ -28,7 +28,7 @@ public static class RecordingStoreSets
         ArgumentNullException.ThrowIfNull(baseName);
         if (!RecordingSetName.TryParse(baseName, out var name) || name.Suffix.Length > 0)
         {
-            throw new ArgumentException($"'{baseName}' is not the base name of a recording set, case-<id>-<yyyyMMdd>-<commit> (RecordingSetName.Create).", nameof(baseName));
+            throw new ArgumentException($"'{baseName}' is not the base name of a recording set, case-<id>-<yyyyMMdd>-<commit>[-<variant>] (RecordingSetName.Create).", nameof(baseName));
         }
 
         var files = new List<string>();
