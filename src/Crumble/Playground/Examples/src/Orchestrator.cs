@@ -27,9 +27,13 @@ public class Orchestrator
         await flow.ExecuteCrumbAsync<List<InputData>, string>(GenerateGreeting, data);
     }
 
+    [GenerateSerializer]
     public class InputData
     {
+        [Id(0)]
         public string Key { get; set; }
+
+        [Id(1)]
         public string value { get; set; }
     }
 }

@@ -1,0 +1,24 @@
+<Project>
+
+  <!-- The generator finds crumbs in the pre-compilation phase of Roslyn, the only phase whose output the Orleans generator
+       can see. That phase has no compilation, so it reads the source files as additional files. A target and not a static
+       item, to include also the Compile items that other targets add. -->
+  <Target Name="CrumbleCollectSources" BeforeTargets="GenerateMSBuildEditorConfigFileShouldRun;CoreCompile">
+
+    <!-- Rider hides a source file from every generator when the file is also an additional file. For its code analysis (it
+         loads the project without running the compiler) the generator reads the compilation instead, and the Orleans
+         generator does not see the grains. Real builds, also the ones Rider starts, do run the compiler. -->
+    <PropertyGroup>
+      <_CrumbleReadsCompilation>false</_CrumbleReadsCompilation>
+      <_CrumbleReadsCompilation Condition="'$(BuildingByReSharper)' == 'true' and '$(SkipCompilerExecution)' == 'true'">true</_CrumbleReadsCompilation>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <AdditionalFiles Include="@(Compile)" Condition="'$(_CrumbleReadsCompilation)' != 'true' and '%(Compile.Extension)' == '.cs'" Visible="false" />
+      <!-- This file itself tells the generator to read the compilation. Not a compiler-visible property: that is written to a
+           file in obj, which real builds share, so it would recompile them, or take away their proxies when both run at once. -->
+      <AdditionalFiles Include="$(MSBuildThisFileFullPath)" Condition="'$(_CrumbleReadsCompilation)' == 'true'" Visible="false" />
+    </ItemGroup>
+  </Target>
+
+</Project>
