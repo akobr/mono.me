@@ -161,9 +161,9 @@ sequenceDiagram
     Proxy->>Grain: grain call across the cluster
     Grain->>CE: CreateExecutor() opens a DI scope
     Grain->>CE: PrepareExecutionContext(grain)
-    Grain->>CE: CreateCrumbInstance<ChainedCrumbs>()
+    Grain->>CE: CreateCrumbInstance<ChainedCrumbs>(), with the running context
     Grain->>CE: ExecuteCrumbWithMiddlewares(context, action)
-    CE->>CE: start activity, log before middleware, journal begin
+    CE->>CE: enter the running context, start activity, log before middleware, journal begin
     CE->>Crumb: First(), through the middleware chain
     Crumb-->>CE: result or exception
     CE->>CE: record metrics, log after, journal end
@@ -177,15 +177,21 @@ Some properties follow from this design:
 - **Concurrency.** `[StatelessWorker]` lets Orleans run several local activations and places them on the calling silo. A synchronised crumb is a normal grain: one activation in the cluster for each context key, with Orleans processing its calls one at a time.
 - **Scope.** Each execution has its own dependency injection scope, so scoped services behave as they would in a web request.
 - **Serialisation.** Inputs and outputs cross a grain boundary, so their types need Orleans serializers (`[GenerateSerializer]`), even between activations on the same silo, because Orleans copies them.
-- **Context propagation.** Flags and properties are designed to travel in the Orleans `RequestContext`, under keys prefixed with `#Crumble.Flag.` and `#Crumble.Prop.`.
+- **Context propagation.** `PrepareExecutionContext` builds the context of the call: its key is the grain key, and its flags and properties come from the Orleans `RequestContext`. The executor makes it the running context, in an `AsyncLocal` of the call's asynchronous flow, while it creates the crumb and while it runs the middleware and the crumb. The singleton `OrleansCrumbExecutionContextProvider` gives the running context, so the crumb, its generated executors, an injected volume client, the middleware, the tracer and the journal share one object, and calls running at the same time never see each other's. Outside a crumb the provider has no key (`null`, which a generated executor takes as `"default"`) and gives a new context with the key `"default"` on each call.
+  - The key travels as the grain key: a generated executor injected into a crumb calls the next crumb under the running key. An executor created with a provider of its own uses that provider's key.
+  - Flags and properties travel in the `RequestContext`, under keys prefixed with `#Crumble.Flag.` and `#Crumble.Prop.`. An outgoing grain call filter (`RunningCrumbContextCallFilter`) writes the running context's flags and properties into each call a crumb makes, so the next crumb starts with what its caller's context has when the call is made, also after changes made in an awaited method. Their values must be types Orleans can copy and serialize.
+  - A grain that is not a crumb runs outside any crumb. It passes flags and properties on, but not the key.
+  - A crumb called through `IFlowClient` runs under its crumb key as its context key (see below), and passes that key on to the crumbs it calls.
+  - The chain no longer falls back to `"default"`, so a synchronised crumb that calls itself under the same key, directly or through other crumbs, waits for its own call until the call times out. A `[StatelessWorker]` crumb that calls itself under one key can run at most as many nested calls on a silo as it has activations (`Environment.ProcessorCount`).
+  - A task the crumb starts keeps its context after the crumb ends, and the context is not thread-safe: a crumb that changes it from several tasks at once must synchronise them. Code that suppresses the flow of the execution context (`ExecutionContext.SuppressFlow`, the `Unsafe*` scheduling methods) runs outside the crumb.
 
 ### Loosely coupled calls
 
-`OrleansFlowClient` implements `IFlowClient`. It looks up the grain interface for a crumb key in `CrumbToGrainRegistry`, gets a grain through `IGrainFactory.GetGrain(Type, key)` and casts it to the matching `ICrumbGrain` contract. The overloads that take a delegate derive the key with reflection, in `MethodInfoExtensions.GetCrumbKey`.
+`OrleansFlowClient` implements `IFlowClient`. It looks up the grain interface for a crumb key in `CrumbToGrainRegistry`, gets a grain through `IGrainFactory.GetGrain(Type, key)` and casts it to the matching `ICrumbGrain` contract. The overloads that take a delegate derive the key with reflection, in `MethodInfoExtensions.GetCrumbKey`. The grain key is the crumb key, not the running context key, so a call through the flow client leaves the caller's context key behind.
 
 ### Dependency injection
 
-`AddCrumble()` registers the registry, the executor factory, the Orleans context provider, the tracer, a null journal, a null volume factory and blank middleware. Most use `TryAdd`, so a provider such as `AddTableJournal()` can replace them. The generated `AddCrumbs()` adds a library's executors and fills the crumb-to-grain and trigger registries through the options pattern.
+`AddCrumble()` registers the registry, the executor factory, the Orleans context provider with the outgoing grain call filter of the running context, the tracer, a null journal, a null volume factory with a transient `IVolumeClient` for the running crumb's context, and blank middleware. Most use `TryAdd`, so a provider such as `AddTableJournal()` can replace them. The generated `AddCrumbs()` adds a library's executors and fills the crumb-to-grain and trigger registries through the options pattern.
 
 ## Triggers
 

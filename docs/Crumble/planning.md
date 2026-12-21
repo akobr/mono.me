@@ -22,6 +22,7 @@ Much of what surrounds that core is written but has never run. Triggers cannot s
 | The whole repository builds, with one Crumble project for crumbs and grains | Run: 0 errors, also on Linux with SDK 10.0.401 |
 | The Playground under Aspire with three silo replicas, `GET /dev` | Run |
 | A crumb through its generated executor, and a crumb calling another crumb | Run: tests |
+| A chain keeps the context key, flags and properties of its first call, chains under different keys stay apart, and an injected volume client gets the context of its crumb | Run: tests |
 | Crumbs across the two silos of a test cluster, with a model of the same project | Run: tests |
 | A synchronised crumb handles one call at a time | Run: tests |
 | `IFlowClient` by crumb key and by delegate, when constructed by hand | Run: tests |
@@ -46,8 +47,7 @@ Much of what surrounds that core is written but has never run. Triggers cannot s
 | Two crumbs with the same class and method name in different namespaces compile, but the silo does not start: `An entry with the key samerun is already present`. Orleans names a grain type after its class, without the namespace. A `[GrainType]` with the namespace on each generated grain would fix it, and would change the identity of every crumb grain | Run |
 | `AddCrumble()` does not register `IFlowClient` or `IActionRegistry` | Run |
 | `IFlowClient` as a crumb parameter is treated as the crumb's input, not injected, and fails with `CodecNotFoundException`. This is how the Playground's `Orchestrator.Orchestrate` uses it, and the build now warns about it with `CRUMB0007` | Run |
-| The context key does not propagate. `OrleansCrumbExecutionContextProvider` is a singleton that captures one context at creation, and `PrepareExecutionContext` updates a different instance. Chained calls and volume clients always see `"default"` | Run for a chained call, read for volume clients |
-| `IFlowClient` uses the crumb key as the grain key, while executors use the context key, so the two reach different activations | Read |
+| `IFlowClient` uses the crumb key as the grain key, while executors use the context key, so the two reach different activations, and a crumb called through the flow client does not get its caller's key | Read |
 | `StartCrumb` returns a new GUID unrelated to the execution id, and does not observe the call | Read |
 | `FuncMiddleware` runs its function and then the next one, so it cannot wrap an execution. Only the blank provider exists | Read |
 | `DefaultCrumbTracer` does not await the journal calls, so `try/catch` cannot see failures, and "end" can overtake "begin" | Read |
@@ -102,7 +102,7 @@ See the [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md). W
 
 ### 2. Make the core correct
 
-1. Propagate the context key and execution context through chained calls.
+1. Propagate the context key and execution context through chained calls: done, see the [review](specs/reviews/2026-12-22%20Context%20key%20propagation.md).
 2. Give `IFlowClient` one rule for grain keys, and register it in `AddCrumble()`.
 3. Let crumb methods take injected services as parameters, or remove this from the examples (the existing P2 `TODO`).
 4. Make the middleware chain a real wrapping pipeline, with a way to register middleware.
