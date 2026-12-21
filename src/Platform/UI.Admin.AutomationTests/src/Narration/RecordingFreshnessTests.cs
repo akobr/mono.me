@@ -144,7 +144,7 @@ public sealed class RecordingFreshnessTests
         ]);
         await Assert.That(one).IsEquivalentTo(
         [
-            $"::warning title=Recordings of tests that use changed code::1 test uses changed code (App.WaitForReadyAsync, SamplePage.Filter, SamplePage.Title, …), and its newest recording does not show it: SampleTests.Shared02. Record them: {RecordingFreshness.RecordCommand}",
+            $"::warning title=Recordings of tests that use changed code::1 test uses changed code (App.WaitForReadyAsync, SamplePage.Filter, SamplePage.Title, …), and its newest recording does not show it: SampleTests.Shared02. Record it: {RecordingFreshness.RecordCommand}",
         ]);
 
         // The workflow's summary cuts each line at the first "::" after its title, so no title has a colon.

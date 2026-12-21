@@ -143,9 +143,9 @@ public static class RecordingFreshness
         var names = stale.Select(item => item.Test.Name).Distinct(StringComparer.Ordinal).ToList();
         var shown = string.Join(", ", names.Take(ShownTests)) + (names.Count > ShownTests ? $", and {names.Count - ShownTests} more" : string.Empty);
         var subject = names.Count == 1
-            ? $"1 test uses changed code ({Names(members, ShownMembers)}), and its newest recording does not show it"
-            : $"{names.Count} tests use changed code ({Names(members, ShownMembers)}), and their newest recordings do not show it";
-        return $"::warning title=Recordings of tests that use changed code::{subject}: {shown}. Record them: {RecordCommand}";
+            ? $"1 test uses changed code ({Names(members, ShownMembers)}), and its newest recording does not show it: {shown}. Record it"
+            : $"{names.Count} tests use changed code ({Names(members, ShownMembers)}), and their newest recordings do not show it: {shown}. Record them";
+        return $"::warning title=Recordings of tests that use changed code::{subject}: {RecordCommand}";
     }
 
     private static string Names(IReadOnlyList<string> names, int shown)
