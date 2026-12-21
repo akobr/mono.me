@@ -36,7 +36,7 @@ Much of what surrounds that core is written but has never run. Triggers cannot s
 
 | Open point | Evidence |
 |---|---|
-| Visual Studio 2026 18.11 works, but a new crumb reaches the executor only after a save or a build, not while the file is unsaved. This is most likely its default "Balanced" generator mode, which has not been confirmed by switching it | Run through automation |
+| Visual Studio 2026 18.11 works, but a new crumb reaches the executor only after a save or a build. This is its default "Balanced" generator mode: saving any other file is enough | Run through automation |
 | Rider's editor itself, including unsaved edits, has not been tried. Its engine on the command line gives the same errors and `CRUMB` diagnostics as a build, in 2026.2.4.1 and 2026.3.2 | Run through `jb inspectcode` |
 
 ### Runtime
