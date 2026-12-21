@@ -10,6 +10,11 @@ namespace _42.Crumble.SourceGenerator.Emit;
 /// </summary>
 internal static class CrumbAssemblyEmitter
 {
+    // The members of an executor are the crumbs of the user, which can have any name. C# reserves names with two
+    // consecutive underscores for generated code, so only these cannot be the name of a crumb.
+    public const string GrainFactoryField = "__grainFactory";
+    public const string ContextProviderField = "__contextProvider";
+
     public static IEnumerable<(string HintName, string Source)> Emit(ImmutableArray<CrumbFileModel> files)
     {
         if (files.IsDefaultOrEmpty)
@@ -73,13 +78,18 @@ internal static class CrumbAssemblyEmitter
             source.AppendLine("}");
             source.AppendLine();
             source.AppendLine(GeneratedCode.Attribute);
-            source.AppendLine($"public partial class {group.Key.Name}Executor(");
-            source.AppendLine("    global::Orleans.IGrainFactory grainFactory,");
-            source.AppendLine("    global::_42.Crumble.ICrumbExecutionContextProvider? contextProvider)");
+            source.AppendLine($"public partial class {group.Key.Name}Executor");
             source.AppendLine("{");
-            source.AppendLine("    private global::Orleans.IGrainFactory GrainFactory => grainFactory;");
+            source.AppendLine($"    private readonly global::Orleans.IGrainFactory {GrainFactoryField};");
+            source.AppendLine($"    private readonly global::_42.Crumble.ICrumbExecutionContextProvider? {ContextProviderField};");
             source.AppendLine();
-            source.AppendLine("    private string ContextKey => contextProvider?.ContextKey ?? \"default\";");
+            source.AppendLine($"    public {group.Key.Name}Executor(");
+            source.AppendLine("        global::Orleans.IGrainFactory grainFactory,");
+            source.AppendLine("        global::_42.Crumble.ICrumbExecutionContextProvider? contextProvider)");
+            source.AppendLine("    {");
+            source.AppendLine($"        {GrainFactoryField} = grainFactory;");
+            source.AppendLine($"        {ContextProviderField} = contextProvider;");
+            source.AppendLine("    }");
             source.AppendLine("}");
             WriteCloseNamespace(source, group.Key.Namespace);
         }
@@ -101,14 +111,14 @@ internal static class CrumbAssemblyEmitter
 
             foreach (var group in @namespace.GroupBy(static @class => @class.Name))
             {
-                source.AppendLine($"    public static class {group.Key}");
+                source.AppendLine($"    public static class {GeneratedCode.Identifier(group.Key)}");
                 source.AppendLine("    {");
                 var names = new HashSet<string>(StringComparer.Ordinal);
 
                 foreach (var crumb in group.SelectMany(static @class => @class.Crumbs))
                 {
                     var name = names.Add(crumb.Method)
-                        ? crumb.Method
+                        ? GeneratedCode.Identifier(crumb.Method)
                         : $"{crumb.Method}_{MurmurHash3.Hash32(Encoding.UTF8.GetBytes(crumb.Key)):x8}";
 
                     source.AppendLine($"        public const string {name} = {GeneratedCode.Literal(crumb.Key)};");
@@ -211,7 +221,7 @@ internal static class CrumbAssemblyEmitter
         body.AppendLine("            Executor = (services, input) =>");
         body.AppendLine("            {");
         body.AppendLine($"                var executor = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<{@class.GlobalPrefix}I{@class.Name}Executor>(services);");
-        body.AppendLine($"                return executor.{crumb.Method}({inputParameter});");
+        body.AppendLine($"                return executor.{GeneratedCode.Identifier(crumb.Method)}({inputParameter});");
         body.AppendLine("            },");
         body.AppendLine("        });");
     }
@@ -268,7 +278,7 @@ internal static class CrumbAssemblyEmitter
     {
         if (@namespace.Length > 0)
         {
-            source.AppendLine($"namespace {@namespace}");
+            source.AppendLine($"namespace {GeneratedCode.Namespace(@namespace)}");
             source.AppendLine("{");
         }
     }

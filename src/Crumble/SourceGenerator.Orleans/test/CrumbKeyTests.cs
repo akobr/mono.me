@@ -51,6 +51,23 @@ public class CrumbKeyTests
     }
 
     [Fact]
+    public void Escaped_names_have_the_key_reflection_computes()
+    {
+        var outcome = GeneratorRunner.Run(
+            new GeneratorRunOptions { IncludeOrleans = false },
+            """
+            using _42.Crumble;
+
+            namespace _42.Crumble.SourceGenerator.UnitTests.@event;
+
+            public class @EscapedCrumbs { [Crumb] public void @new() { } }
+            """);
+
+        outcome.Errors.ShouldBeEmpty();
+        outcome.CrumbleText("GrainKeys").ShouldContain($"\"{typeof(@event.EscapedCrumbs).GetMethod("new")!.GetCrumbKey()}\"");
+    }
+
+    [Fact]
     public void The_key_does_not_depend_on_how_the_parameter_type_is_written()
     {
         static string KeyOf(string type)

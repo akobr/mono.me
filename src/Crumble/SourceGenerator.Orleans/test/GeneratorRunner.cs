@@ -39,16 +39,18 @@ internal static class GeneratorRunner
             _ => [],
         };
 
-        var driver = CreateDriver(options.UsePreCompilationPhase, additionalTexts, parseOptions);
+        var driver = CreateDriver(options.UsePreCompilationPhase, additionalTexts, parseOptions, options.IncludeOrleans);
 
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         return new GeneratorOutcome(driver.GetRunResult(), output, diagnostics);
     }
 
-    public static GeneratorDriver CreateDriver(bool usePreCompilationPhase, IEnumerable<AdditionalText> additionalTexts, CSharpParseOptions parseOptions)
+    public static GeneratorDriver CreateDriver(bool usePreCompilationPhase, IEnumerable<AdditionalText> additionalTexts, CSharpParseOptions parseOptions, bool includeOrleans = true)
     {
+        var crumble = new GrainSourceGenerator(usePreCompilationPhase).AsSourceGenerator();
+
         return CSharpGeneratorDriver.Create(
-            [new GrainSourceGenerator(usePreCompilationPhase).AsSourceGenerator(), new OrleansSerializationSourceGenerator().AsSourceGenerator()],
+            includeOrleans ? [crumble, new OrleansSerializationSourceGenerator().AsSourceGenerator()] : [crumble],
             additionalTexts,
             parseOptions,
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));

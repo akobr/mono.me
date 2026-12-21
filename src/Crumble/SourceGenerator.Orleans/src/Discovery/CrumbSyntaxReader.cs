@@ -17,9 +17,10 @@ internal static class CrumbSyntaxReader
     private const string CrumbMarker = "Crumb";
 
     /// <summary>What the reader and the validator agree on to tell a crumb apart, as a string both can build.</summary>
-    public static string CreateIdentity(string classFullName, string method, int parameterCount)
+    /// <remarks>The parameter types are as written, because the reader cannot resolve them.</remarks>
+    public static string CreateIdentity(string classFullName, MethodDeclarationSyntax method)
     {
-        return $"{classFullName}.{method}/{parameterCount}";
+        return $"{classFullName}.{method.Identifier.ValueText}({WriteParameterTypes(method)})";
     }
 
     public static CrumbFileModel? Read(AdditionalText file, CSharpParseOptions options, CancellationToken token)
@@ -113,16 +114,16 @@ internal static class CrumbSyntaxReader
             .OfType<BaseNamespaceDeclarationSyntax>()
             .Reverse()
             .Select(static scope => new NamespaceScopeModel(
-                scope.Name.ToString(),
+                ReadNamespace(scope.Name),
                 string.Join("\n", scope.Externs.Select(static external => external.ToString()).Concat(scope.Usings.Select(static @using => @using.ToString())))))
             .ToImmutableArray();
 
         var @namespace = string.Join(".", scopes.Select(static scope => scope.Name));
-        var className = declaration.Identifier.Text;
+        var className = declaration.Identifier.ValueText;
         var fullName = string.IsNullOrEmpty(@namespace) ? className : $"{@namespace}.{className}";
         var qualifier = CreateQualifier(declaration);
         var overloaded = new HashSet<string>(
-            methods.GroupBy(static method => method.Identifier.Text).Where(static group => group.Count() > 1).Select(static group => group.Key),
+            methods.GroupBy(static method => method.Identifier.ValueText).Where(static group => group.Count() > 1).Select(static group => group.Key),
             StringComparer.Ordinal);
 
         var crumbs = methods
@@ -136,15 +137,25 @@ internal static class CrumbSyntaxReader
             new EquatableArray<CrumbModel>(crumbs));
     }
 
+    private static string ReadNamespace(NameSyntax name)
+    {
+        return string.Join(".", name.DescendantTokens().Where(static token => token.IsKind(SyntaxKind.IdentifierToken)).Select(static token => token.ValueText));
+    }
+
+    private static string WriteParameterTypes(MethodDeclarationSyntax method)
+    {
+        return string.Join(",", method.ParameterList.Parameters.Select(static parameter => parameter.Type?.ToString()));
+    }
+
     private static NestedTypeQualifier? CreateQualifier(TypeDeclarationSyntax declaration)
     {
         var nestedTypes = declaration.Members
             .OfType<BaseTypeDeclarationSyntax>()
-            .Select(static type => type.Identifier.Text)
+            .Select(static type => type.Identifier.ValueText)
             .ToArray();
 
         return nestedTypes.Length > 0
-            ? new NestedTypeQualifier(declaration.Identifier.Text, nestedTypes)
+            ? new NestedTypeQualifier(declaration.Identifier.ValueText, nestedTypes)
             : null;
     }
 
@@ -167,7 +178,7 @@ internal static class CrumbSyntaxReader
         NestedTypeQualifier? qualifier,
         ISet<string> overloaded)
     {
-        var name = method.Identifier.Text;
+        var name = method.Identifier.ValueText;
         var parameterCount = method.ParameterList.Parameters.Count;
         var attribute = FindAttribute(method, "Crumb")!;
         var key = ReadString(attribute, "Key");
@@ -181,19 +192,19 @@ internal static class CrumbSyntaxReader
 
         if (overloaded.Contains(name))
         {
-            var signature = string.Join(",", method.ParameterList.Parameters.Select(static parameter => parameter.Type?.ToString()));
-            grainName += $"_{MurmurHash3.Hash32(Encoding.UTF8.GetBytes(signature)):x8}";
+            grainName += $"_{MurmurHash3.Hash32(Encoding.UTF8.GetBytes(WriteParameterTypes(method))):x8}";
         }
 
         var (output, isAsync) = ReadReturn(method.ReturnType, qualifier);
         var inputSyntax = method.ParameterList.Parameters.FirstOrDefault()?.Type;
 
         return new CrumbModel(
-            CreateIdentity(classFullName, name, parameterCount),
+            CreateIdentity(classFullName, method),
             name,
             grainName,
             key!,
             inputSyntax is null ? null : TypeText(inputSyntax, qualifier),
+            inputSyntax is not null && FrameworkTypeReader.IsString(inputSyntax),
             output,
             isAsync,
             ReadBoolean(attribute, "IsSingleAndSynchronized"),
@@ -202,26 +213,21 @@ internal static class CrumbSyntaxReader
 
     private static (string? Output, bool IsAsync) ReadReturn(TypeSyntax type, NestedTypeQualifier? qualifier)
     {
-        var name = type switch
+        if (type is PredefinedTypeSyntax predefined && predefined.Keyword.IsKind(SyntaxKind.VoidKeyword))
         {
-            QualifiedNameSyntax qualified => qualified.Right,
-            AliasQualifiedNameSyntax alias => alias.Name,
-            _ => type,
-        };
+            return (null, false);
+        }
 
-        return name switch
-        {
-            PredefinedTypeSyntax predefined when predefined.Keyword.IsKind(SyntaxKind.VoidKeyword) => (null, false),
-            IdentifierNameSyntax { Identifier.Text: "Task" or "ValueTask" } => (null, true),
-            GenericNameSyntax { Identifier.Text: "Task" or "ValueTask", TypeArgumentList.Arguments.Count: 1 } generic
-                => (TypeText(generic.TypeArgumentList.Arguments[0], qualifier), true),
-            _ => (TypeText(type, qualifier), false),
-        };
+        return FrameworkTypeReader.IsTask(type, out var result)
+            ? (result is null ? null : TypeText(result, qualifier), true)
+            : (TypeText(type, qualifier), false);
     }
 
     private static string TypeText(TypeSyntax type, NestedTypeQualifier? qualifier)
     {
-        return (qualifier?.Visit(type) ?? type).WithoutTrivia().ToString();
+        // the result of an aliased task is written in the using directive, where the types of the class are not in scope
+        var isInClass = type.FirstAncestorOrSelf<UsingDirectiveSyntax>() is null;
+        return ((isInClass ? qualifier?.Visit(type) : null) ?? type).WithoutTrivia().ToString();
     }
 
     private static ImmutableArray<CrumbActionModel> ReadActions(MethodDeclarationSyntax method)
@@ -261,9 +267,9 @@ internal static class CrumbSyntaxReader
     {
         var name = attribute.Name switch
         {
-            QualifiedNameSyntax qualified => qualified.Right.Identifier.Text,
-            AliasQualifiedNameSyntax alias => alias.Name.Identifier.Text,
-            SimpleNameSyntax simple => simple.Identifier.Text,
+            QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
+            AliasQualifiedNameSyntax alias => alias.Name.Identifier.ValueText,
+            SimpleNameSyntax simple => simple.Identifier.ValueText,
             _ => string.Empty,
         };
 
@@ -274,7 +280,7 @@ internal static class CrumbSyntaxReader
     private static string? ReadString(AttributeSyntax attribute, string property)
     {
         var argument = attribute.ArgumentList?.Arguments
-            .FirstOrDefault(argument => argument.NameEquals?.Name.Identifier.Text == property);
+            .FirstOrDefault(argument => argument.NameEquals?.Name.Identifier.ValueText == property);
 
         return argument?.Expression is LiteralExpressionSyntax literal && literal.IsKind(SyntaxKind.StringLiteralExpression)
             ? literal.Token.ValueText
@@ -293,7 +299,7 @@ internal static class CrumbSyntaxReader
     private static bool ReadBoolean(AttributeSyntax attribute, string property)
     {
         return attribute.ArgumentList?.Arguments.Any(argument =>
-            argument.NameEquals?.Name.Identifier.Text == property
+            argument.NameEquals?.Name.Identifier.ValueText == property
             && argument.Expression.IsKind(SyntaxKind.TrueLiteralExpression)) == true;
     }
 

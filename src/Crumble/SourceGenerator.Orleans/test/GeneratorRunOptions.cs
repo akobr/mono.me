@@ -9,5 +9,8 @@ internal sealed record GeneratorRunOptions
     /// <summary>Passes the marker of the targets file instead of the sources, as for the code analysis of Rider.</summary>
     public bool ReadsCompilation { get; init; }
 
+    /// <summary>Leaves out the Orleans generator, for names that it does not escape in its own output.</summary>
+    public bool IncludeOrleans { get; init; } = true;
+
     public IEnumerable<string> PreprocessorSymbols { get; init; } = [];
 }

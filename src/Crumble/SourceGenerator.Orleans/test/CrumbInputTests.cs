@@ -152,6 +152,31 @@ public class CrumbInputTests
         outcome.CrumbleText("Crumbs.D.C").ShouldContain("List<C.Input>");
     }
 
+    [Theory]
+    [InlineData("System.Collections.Generic.List<Input>", "System.Collections.Generic.List<C.Input>")]
+    [InlineData("global::System.Collections.Generic.List<Input>", "global::System.Collections.Generic.List<C.Input>")]
+    [InlineData("System.Collections.Generic.Dictionary<string, List<Input>>", "System.Collections.Generic.Dictionary<string, List<C.Input>>")]
+    [InlineData("Generic::List<Input>", "Generic::List<C.Input>")]
+    [InlineData("List<C.Input>", "List<C.Input>")]
+    [InlineData("D.C.Input", "D.C.Input")]
+    public void A_nested_type_is_qualified_inside_a_qualified_name(string written, string expected)
+    {
+        var outcome = ShouldCompile($$"""
+                                      using Generic = System.Collections.Generic;
+
+                                      namespace D;
+                                      public class C
+                                      {
+                                          [Crumb] public void A({{written}} input) { }
+
+                                          [Orleans.GenerateSerializer]
+                                          public class Input { }
+                                      }
+                                      """);
+
+        outcome.CrumbleText("Crumbs.D.C").ShouldContain($"ExecuteCrumb({expected} input)");
+    }
+
     [Fact]
     public void A_type_nested_in_a_base_class_is_reported_with_how_to_write_it()
     {
@@ -170,6 +195,21 @@ public class CrumbInputTests
                                                    """);
 
         outcome.GeneratorDiagnostics.ShouldContain(static diagnostic => diagnostic.Id == "CRUMB0010" && diagnostic.GetMessage().Contains("D.Base.Input"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("[Orleans.GenerateSerializer] public class Input { }")] // the simple name then binds to another type
+    public void A_type_nested_in_another_part_of_the_class_always_fails_with_how_to_write_it(string sameName)
+    {
+        var outcome = GeneratorRunner.Run(
+            Usings + "namespace D; public partial class C { [Crumb] public void A(Input input) { } }",
+            $"namespace D; {sameName} public partial class C {{ [Orleans.GenerateSerializer] public class Input {{ }} }}");
+
+        var diagnostic = outcome.GeneratorDiagnostics.ShouldHaveSingleItem();
+        diagnostic.Id.ShouldBe("CRUMB0010");
+        diagnostic.Severity.ShouldBe(DiagnosticSeverity.Error);
+        diagnostic.GetMessage().ShouldContain("D.C.Input");
     }
 
     [Fact]
@@ -201,6 +241,47 @@ public class CrumbInputTests
                       namespace D;
                       public record C { [Crumb] public void A() { } }
                       """);
+    }
+
+    [Theory]
+    [InlineData("GrainFactory")]
+    [InlineData("grainFactory")]
+    [InlineData("ContextKey")]
+    [InlineData("contextProvider")]
+    [InlineData("ExecuteCrumb")]
+    [InlineData("grain")]
+    public void A_crumb_can_have_the_name_of_something_in_the_generated_code(string method)
+    {
+        ShouldCompile($$"""
+                        namespace D;
+                        public class C { [Crumb] public string {{method}}(string input) => input; }
+                        """);
+    }
+
+    [Theory]
+    [InlineData("namespace D; public class @class { [Crumb] public void A() { } }")]
+    [InlineData("namespace D; public class @Plain { [Crumb] public void @Method() { } }")]
+    [InlineData("namespace D; public class C { [Crumb] public Task<string> @await(string input) => Task.FromResult(input); }")]
+    [InlineData("namespace D; public class C { [Crumb, MessageAction] public void @new(string input) { } }")]
+    [InlineData("namespace @D; public class C { [Crumb] public void A(@Input input) { } [Orleans.GenerateSerializer] public class Input { } }")]
+    public void Names_can_be_escaped(string source)
+    {
+        ShouldCompile(source).ProxyNames.ShouldHaveSingleItem();
+    }
+
+    [Theory]
+    [InlineData("namespace @event.@class.Plain; public class C { [Crumb] public void A() { } }")]
+    [InlineData("namespace @event { namespace @class { public class C { [Crumb] public void A() { } } } }")]
+    [InlineData("namespace D; public class @class { [Crumb] public void A(@struct input) { } [Orleans.GenerateSerializer] public class @struct { } }")]
+    [InlineData("namespace D; public class @class { [Crumb] public void A(Input input) { } [Orleans.GenerateSerializer] public class @Input { } }")]
+    public void Names_that_the_Orleans_generator_does_not_escape_are_escaped_in_the_grains(string source)
+    {
+        // a hand-written grain in such a namespace, or with a model nested in such a class, does not compile either
+        var outcome = GeneratorRunner.Run(new GeneratorRunOptions { IncludeOrleans = false }, Usings + source);
+
+        outcome.Errors.ShouldBeEmpty();
+        outcome.GeneratorDiagnosticIds.ShouldBeEmpty();
+        outcome.CrumbleSources.ShouldNotBeEmpty();
     }
 
     [Fact]
@@ -264,6 +345,30 @@ public class CrumbInputTests
                                     """);
 
         outcome.ProxyNames.Count().ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData("[Other.Crumb(Key = \"other\")]", "CRUMB0002")] // read as a crumb, but it is not the Crumble attribute
+    [InlineData("[Job(Key = \"other\")]", "CRUMB0001")] // the Crumble attribute, but the reader cannot see it
+    public void An_overload_does_not_hide_a_problem_of_another_overload(string attribute, string expectedId)
+    {
+        var outcome = GeneratorRunner.Run(Usings + $$"""
+                                                     using Job = _42.Crumble.CrumbAttribute;
+
+                                                     namespace Other { public class CrumbAttribute : Attribute { public string? Key { get; set; } } }
+
+                                                     namespace D
+                                                     {
+                                                         public class C
+                                                         {
+                                                             [Crumb(Key = "real")] public void Run(string input) { }
+                                                             {{attribute}} public void Run(int input) { }
+                                                         }
+                                                     }
+                                                     """);
+
+        var diagnostic = outcome.GeneratorDiagnostics.ShouldHaveSingleItem();
+        diagnostic.Id.ShouldBe(expectedId);
     }
 
     [Fact]
@@ -352,6 +457,93 @@ public class CrumbInputTests
     }
 
     [Theory]
+    [InlineData("Text")]
+    [InlineData("string?")]
+    [InlineData("Sys.String")]
+    public void A_message_trigger_passes_the_text_to_a_string_in_any_form(string type)
+    {
+        var outcome = ShouldCompile($$"""
+                                      using Text = System.String;
+                                      using Sys = System;
+
+                                      namespace D;
+                                      public class C { [Crumb, MessageAction] public void A({{type}} input) { } }
+                                      """);
+
+        outcome.CrumbleText("ActionRegistrations").ShouldContain("executor.A(input.MessageText)");
+    }
+
+    [Theory]
+    [InlineData("ResultTask", "global::System.Threading.Tasks.Task<int> A()")]
+    [InlineData("Tasks.Task<int>", "global::System.Threading.Tasks.Task<int> A()")]
+    [InlineData("Tasks.ValueTask<int>", "global::System.Threading.Tasks.Task<int> A()")]
+    [InlineData("Tasks::Task<int>", "global::System.Threading.Tasks.Task<int> A()")]
+    [InlineData("System.Threading.Tasks.Task<int>", "global::System.Threading.Tasks.Task<int> A()")]
+    [InlineData("global::System.Threading.Tasks.Task<int>", "global::System.Threading.Tasks.Task<int> A()")]
+    [InlineData("PlainTask", "global::System.Threading.Tasks.Task A()")]
+    [InlineData("Work.Task", "global::System.Threading.Tasks.Task<Work.Task> A()")] // a type of the user, not awaitable
+    [InlineData("Work.Task<int>", "global::System.Threading.Tasks.Task<Work.Task<int>> A()")]
+    [InlineData("WorkTask", "global::System.Threading.Tasks.Task<WorkTask> A()")]
+    public void A_task_is_told_apart_from_other_types(string type, string expected)
+    {
+        var outcome = ShouldCompile($$"""
+                                      using Tasks = System.Threading.Tasks;
+                                      using ResultTask = System.Threading.Tasks.Task<int>;
+                                      using PlainTask = System.Threading.Tasks.Task;
+                                      using WorkTask = Work.Task;
+
+                                      namespace Work
+                                      {
+                                          [Orleans.GenerateSerializer] public class Task { }
+                                          [Orleans.GenerateSerializer] public class Task<T> { }
+                                      }
+
+                                      namespace D
+                                      {
+                                          public class C { [Crumb] public {{type}} A() => default!; }
+                                      }
+                                      """);
+
+        outcome.CrumbleText("Crumbs.D.C").ShouldContain(expected);
+    }
+
+    [Theory]
+    [InlineData("using Task = Task;")]
+    [InlineData("using Task = Other; using Other = Task;")]
+    public void An_alias_of_itself_does_not_stop_the_generator(string usings)
+    {
+        // code like this does not compile, but an editor runs the generator on it while it is written
+        var outcome = GeneratorRunner.Run(usings + " public class C { [_42.Crumble.Crumb] public Task A() => default!; }");
+
+        outcome.CrumbleException.ShouldBeNull();
+        outcome.CrumbleText("GrainKeys").ShouldContain("C.A.");
+    }
+
+    [Theory]
+    [InlineData("[Crumb] public Shared A() => default!;", "", "global::System.Threading.Tasks.Task<int>")]
+    [InlineData("[Crumb, MessageAction] public void A(SharedText input) { }", "", "string")]
+    [InlineData("[Crumb] public Task A() => default!;", "[Orleans.GenerateSerializer] public class Task { }", "global::D.Task")]
+    [InlineData("[Crumb] public Task<int> A() => default!;", "[Orleans.GenerateSerializer] public class Task<T> { }", "global::D.Task<int>")]
+    public void A_type_the_reader_would_take_for_another_is_reported_with_how_to_write_it(string method, string type, string expected)
+    {
+        var outcome = GeneratorRunner.Run(
+            Usings + $$"""
+                       namespace D;
+                       {{type}}
+                       public class C { {{method}} }
+                       """,
+            """
+            global using Shared = System.Threading.Tasks.Task<int>;
+            global using SharedText = System.String;
+            """);
+
+        var diagnostic = outcome.GeneratorDiagnostics.ShouldHaveSingleItem();
+        diagnostic.Id.ShouldBe("CRUMB0011");
+        diagnostic.Severity.ShouldBe(DiagnosticSeverity.Error);
+        diagnostic.GetMessage().ShouldContain($"'{expected}'");
+    }
+
+    [Theory]
     [InlineData("""[Crumb(Key = D.Keys.Value)] public void A() { }""")]
     [InlineData("""[Crumb, TimeAction(D.Keys.Value)] public void A(DateTime input) { }""")]
     [InlineData("""[Crumb, VolumeAction(PathFilter = D.Keys.Value)] public void A(string input) { }""")]
@@ -419,11 +611,14 @@ public class CrumbInputTests
     [InlineData("public Dictionary<string, DateTime> A() => [];")]
     [InlineData("public void A(Serializable input) { }")]
     [InlineData("public void A(List<Serializable> input) { }")]
+    [InlineData("public void A(Status input) { }")]
+    [InlineData("public Task<Status?> A(List<Status> input) => Task.FromResult<Status?>(null);")]
     public void A_type_with_a_serializer_gets_no_warning(string method)
     {
         var outcome = GeneratorRunner.Run(Usings + $$"""
                                                      namespace D;
                                                      [Orleans.GenerateSerializer] public class Serializable { }
+                                                     public enum Status { Open }
                                                      public class C { [Crumb] {{method}} }
                                                      """);
 

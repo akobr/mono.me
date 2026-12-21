@@ -88,6 +88,14 @@ internal static class CrumbDiagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor TypeMisread = new(
+        "CRUMB0011",
+        "Type must be written in full",
+        "The crumb '{0}' uses the type '{1}', which the generator takes for another type, because it reads only the source file of the crumb: '{1}' is an alias from another file, or shares its name with a framework type. Write it as '{2}'.",
+        "Crumble",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public static DiagnosticDescriptor? Find(string id)
     {
         return id switch
@@ -102,6 +110,7 @@ internal static class CrumbDiagnostics
             "CRUMB0008" => NonLiteralArgument,
             "CRUMB0009" => NoPreCompilationPhase,
             "CRUMB0010" => TypeNeedsQualifying,
+            "CRUMB0011" => TypeMisread,
             _ => null,
         };
     }

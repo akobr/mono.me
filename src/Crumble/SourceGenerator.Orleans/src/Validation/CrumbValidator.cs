@@ -72,10 +72,15 @@ internal static class CrumbValidator
             }
 
             CheckNestedTypes(context.SemanticModel, syntax, type, name, problems, Problem, token);
+
+            if (!problems.Any(static problem => problem.DescriptorId == CrumbDiagnostics.TypeNeedsQualifying.Id))
+            {
+                CheckMisreadTypes(method, syntax, name, problems, Problem);
+            }
         }
 
         return new CrumbDeclaration(
-            CrumbSyntaxReader.CreateIdentity(classFullName, method.Name, method.Parameters.Length),
+            CrumbSyntaxReader.CreateIdentity(classFullName, syntax),
             isGenerated,
             Problem(CrumbDiagnostics.NotDiscovered, name),
             new EquatableArray<CrumbProblem>(problems.ToImmutable()));
@@ -254,10 +259,9 @@ internal static class CrumbValidator
             yield break;
         }
 
-        if (method.ReturnType is INamedTypeSymbol { Name: "Task" or "ValueTask" } task
-            && task.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks")
+        if (IsTask(method.ReturnType))
         {
-            foreach (var argument in task.TypeArguments)
+            foreach (var argument in ((INamedTypeSymbol)method.ReturnType).TypeArguments)
             {
                 yield return argument;
             }
@@ -266,6 +270,12 @@ internal static class CrumbValidator
         }
 
         yield return method.ReturnType;
+    }
+
+    private static bool IsTask(ITypeSymbol type)
+    {
+        return type is INamedTypeSymbol { Name: "Task" or "ValueTask" }
+               && type.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks";
     }
 
     private static ITypeSymbol? FindTypeWithoutSerializer(ITypeSymbol type)
@@ -284,7 +294,8 @@ internal static class CrumbValidator
                     }
                 }
 
-                if (named.SpecialType != SpecialType.None || named.IsTupleType || IsFrameworkType(named))
+                // Orleans writes an enum as its number, without the attribute
+                if (named.SpecialType != SpecialType.None || named.TypeKind == TypeKind.Enum || named.IsTupleType || IsFrameworkType(named))
                 {
                     return null;
                 }
@@ -325,7 +336,7 @@ internal static class CrumbValidator
             return;
         }
 
-        var written = declaration.Members.OfType<BaseTypeDeclarationSyntax>().Select(static member => member.Identifier.Text).ToImmutableHashSet();
+        var written = declaration.Members.OfType<BaseTypeDeclarationSyntax>().Select(static member => member.Identifier.ValueText).ToImmutableHashSet();
         var signature = syntax.ParameterList.Parameters
             .Select(static parameter => parameter.Type)
             .Append(syntax.ReturnType)
@@ -336,7 +347,7 @@ internal static class CrumbValidator
             var isQualifiedRight = simpleName.Parent is QualifiedNameSyntax qualified && qualified.Right == simpleName;
 
             if (isQualifiedRight
-                || written.Contains(simpleName.Identifier.Text)
+                || written.Contains(simpleName.Identifier.ValueText)
                 || model.GetSymbolInfo(simpleName, token).Symbol is not INamedTypeSymbol { ContainingType: { } owner } nested)
             {
                 continue;
@@ -350,6 +361,37 @@ internal static class CrumbValidator
                     break;
                 }
             }
+        }
+    }
+
+    /// <summary>Reports a type of the signature that the syntax-only reader does not recognise as what it is.</summary>
+    private static void CheckMisreadTypes(
+        IMethodSymbol method,
+        MethodDeclarationSyntax syntax,
+        string name,
+        ImmutableArray<CrumbProblem>.Builder problems,
+        Func<DiagnosticDescriptor, string[], CrumbProblem> problem)
+    {
+        if (method.ReturnType.TypeKind != TypeKind.Error
+            && FrameworkTypeReader.IsTask(syntax.ReturnType, out _) != IsTask(method.ReturnType))
+        {
+            Add(syntax.ReturnType, method.ReturnType);
+        }
+
+        // only a message trigger passes something else to a string than to another type
+        if (syntax.ParameterList.Parameters.FirstOrDefault()?.Type is { } inputSyntax
+            && method.Parameters[0].Type is { TypeKind: not TypeKind.Error } input
+            && FrameworkTypeReader.IsString(inputSyntax) != (input.SpecialType == SpecialType.System_String)
+            && method.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() == "_42.Crumble.MessageActionAttribute"))
+        {
+            Add(inputSyntax, input);
+        }
+
+        void Add(TypeSyntax written, ITypeSymbol actual)
+        {
+            problems.Add(problem(
+                CrumbDiagnostics.TypeMisread,
+                [name, written.ToString(), actual.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)]));
         }
     }
 }

@@ -24,7 +24,7 @@ internal static class CrumbFileEmitter
         {
             foreach (var scope in @class.Scopes)
             {
-                source.AppendLine($"namespace {scope.Name}");
+                source.AppendLine($"namespace {GeneratedCode.Namespace(scope.Name)}");
                 source.AppendLine("{");
 
                 if (scope.Usings.Length > 0)
@@ -71,7 +71,7 @@ internal static class CrumbFileEmitter
             var argument = crumb.InputType is null ? string.Empty : "input";
             source.AppendLine($"    public {Signature(crumb)}");
             source.AppendLine("    {");
-            source.AppendLine($"        var grain = GrainFactory.GetGrain<{crumb.GrainInterfaceName}>(ContextKey);");
+            source.AppendLine($"        var grain = {CrumbAssemblyEmitter.GrainFactoryField}.GetGrain<{crumb.GrainInterfaceName}>({CrumbAssemblyEmitter.ContextProviderField}?.ContextKey ?? \"default\");");
             source.AppendLine($"        return grain.ExecuteCrumb({argument});");
             source.AppendLine("    }");
             source.AppendLine();
@@ -106,7 +106,7 @@ internal static class CrumbFileEmitter
         source.AppendLine("    {");
         source.AppendLine("        await using var executor = executorFactory.CreateExecutor();");
         source.AppendLine("        var executionContext = executor.PrepareExecutionContext(this);");
-        source.AppendLine($"        var instance = executor.CreateCrumbInstance<{@class.GlobalPrefix}{@class.Name}>();");
+        source.AppendLine($"        var instance = executor.CreateCrumbInstance<{@class.GlobalPrefix}{GeneratedCode.Identifier(@class.Name)}>();");
 
         if (crumb.OutputType is not null)
         {
@@ -145,7 +145,7 @@ internal static class CrumbFileEmitter
 
     private static void WriteCall(StringBuilder source, CrumbModel crumb, string argument)
     {
-        var call = $"instance.{crumb.Method}({argument})";
+        var call = $"instance.{GeneratedCode.Identifier(crumb.Method)}({argument})";
 
         if (crumb.IsAsync)
         {
@@ -180,7 +180,7 @@ internal static class CrumbFileEmitter
     private static string Signature(CrumbModel crumb)
     {
         var parameter = crumb.InputType is null ? string.Empty : $"{crumb.InputType} input";
-        return $"{ResultType(crumb)} {crumb.Method}({parameter})";
+        return $"{ResultType(crumb)} {GeneratedCode.Identifier(crumb.Method)}({parameter})";
     }
 
     private static string ResultType(CrumbModel crumb)
