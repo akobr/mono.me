@@ -41,6 +41,10 @@
 
   <ItemGroup>
     <None Update="testsettings*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The JSON models of the tests (<Class>.json next to <Class>.cs, read by JsonModels, the narration tools and
+         Checks/ScenarioModelsCheck), embedded without DependentUpon, so that a resource's name is the class's full name
+         plus .json. -->
+    <EmbeddedResource Include="Tests\**\*.json" />
   </ItemGroup>
 
 </Project>

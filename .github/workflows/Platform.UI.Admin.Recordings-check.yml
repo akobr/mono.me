@@ -1,9 +1,12 @@
 name: Platform.UI.Admin.Recordings-check
 
-# On a pull request that changes the admin UI's tests: is the newest recording of each changed test, on its case in the
-# suite's case system (Reporting:CaseSystem, Testiny), of the test's source as it is (RecordingFreshnessCheck reads it
-# through the case system's recording source; the source hash in the recording's timeline.json)? A missing or older
-# recording is a warning annotation on the test, never a failure: the routine is to record the changed tests with
+# On a pull request that changes the code of the admin UI's tests (the folders of RecordingSelector.SourceFolders: the
+# suite without its Checks/ and Narration/, and Automation.Shared; a test of the suite compares the paths below with
+# them): is the newest recording of each changed test, and of each test that uses changed code, on its case in the
+# suite's case system (Reporting:CaseSystem, Testiny), of the test's source as it is and newer than the change of the
+# code it uses (RecordingFreshnessCheck reads it through the case system's recording source; the source hash and the
+# commit of the recording's set)? A missing or older recording of a changed test is a warning annotation on the test,
+# and the tests that only use changed code share one annotation, never a failure: the routine is to record them with
 # src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 after the pull request's last change to them. The
 # Testiny key comes from the environment test.42.Platform.UI.Admin.Recordings (a key that may only read, open to every
 # branch); without it, e.g. on a fork, the check says so and passes. A recording store as the source (an Azure Blob
@@ -13,9 +16,10 @@ name: Platform.UI.Admin.Recordings-check
 on:
   pull_request:
     paths:
-      - src/Platform/UI.Admin.AutomationTests/src/Tests/**
-      - src/Platform/UI.Admin.AutomationTests/src/Pages/**
-      - src/Platform/UI.Admin.AutomationTests/src/PlatformTest*.cs
+      - 'src/Platform/UI.Admin.AutomationTests/src/**'
+      - '!src/Platform/UI.Admin.AutomationTests/src/Checks/**'
+      - '!src/Platform/UI.Admin.AutomationTests/src/Narration/**'
+      - 'src/Platform/Automation.Shared/src/**'
 
 permissions:
   contents: read

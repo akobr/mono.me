@@ -11,7 +11,9 @@ namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 //   id (SnapshotCases); in a case system whose cases are files at hand (repository mode), which has no snapshot, the
 //   files have every case of the tests, and every [TestCase] has an id (LinkedCasesAsync).
 // The cases are found by the ids of NarratedTest.Cases: the case system's CanonicalCaseId, as the snapshot keeps them
-// and as the case files name their cases (an alias resolved to its case).
+// and as the case files name their cases (an alias resolved to its case). A variant of the JSON models is a test with
+// its case, so its method's steps are checked against the case of each variant, and the snapshot names it as
+// "<Class>.<Method>(<variant>)", or as "<Class>.<Method>" for a case that several variants of the method share.
 public sealed class NarrationChecks
 {
     // The explicit test that reads the snapshot again.
@@ -68,7 +70,7 @@ public sealed class NarrationChecks
             {
                 problems.Add($"{Where(test)}: case {id} is not in {CaseStepsSnapshot.FileName}.");
             }
-            else if (testCase.Test != test.Name)
+            else if (testCase.Test != test.Name && testCase.Test != test.MethodName)
             {
                 problems.Add($"{Where(test)}: {CaseStepsSnapshot.FileName} gives case {id} to {testCase.Test}.");
             }
@@ -97,6 +99,7 @@ public sealed class NarrationChecks
         ArgumentNullException.ThrowIfNull(tests);
 
         var problems = new List<string>();
+        var unreadable = new HashSet<string>(StringComparer.Ordinal);
         foreach (var test in tests.Where(test => test.IsNarrated))
         {
             if (test.Cases.Count != 1)
@@ -111,9 +114,14 @@ public sealed class NarrationChecks
                 continue;
             }
 
+            // Once per call, also when several variants of the method narrate it.
             foreach (var unresolved in test.Steps.Where(step => step.Unresolved))
             {
-                problems.Add($"{test.File}:{unresolved.Line}: Step(…, \"{unresolved.Title}\") has a number the check cannot read; give it as a literal or a constant.");
+                var problem = $"{test.File}:{unresolved.Line}: Step(…, \"{unresolved.Title}\") has a number the check cannot read; give it as a literal or a constant.";
+                if (unreadable.Add(problem))
+                {
+                    problems.Add(problem);
+                }
             }
 
             var numbers = test.Steps.Where(step => step.Number is not null).Select(step => step.Number!.Value).ToList();

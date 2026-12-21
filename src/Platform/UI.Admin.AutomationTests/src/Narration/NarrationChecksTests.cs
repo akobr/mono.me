@@ -185,6 +185,88 @@ public sealed class NarrationChecksTests
         ]);
     }
 
+    // A variant is a test with its case: the method's steps are checked against the case of each variant, and a problem
+    // that has only a file and a line (a step number the check cannot read) is reported once.
+    [Test]
+    public async Task NarratedSteps_FollowTheCaseOfEachVariant(CancellationToken cancellationToken)
+    {
+        const string source = """
+            public sealed class SampleTests
+            {
+                [Test]
+                [MethodDataSource(nameof(Kinds))]
+                public async Task Restore(SampleModel model)
+                {
+                    await Step(1, "Open");
+                    await Step(2, "Restore");
+                    await Step(Next(), "Again");
+                }
+            }
+            """;
+        const string models = """
+            {
+              "Restore": [
+                { "$name": "two", "$case": "SMP-NAR-01", "kind": "two" },
+                { "$name": "three", "$case": "SMP-NAR-02", "kind": "three" },
+              ],
+            }
+            """;
+        var tests = TestNarration.Parse("Annotations/SampleTests.cs", source, References.Instance.NormalizeCaseId, name => name == "SampleTests" ? models : null);
+        var checks = new NarrationChecks(new MemoryStepSource(("SMP-NAR-01", 2), ("SMP-NAR-02", 3)), "the case files", "add its file");
+
+        var problems = await checks.NarratedStepsAsync(tests, cancellationToken);
+
+        await Assert.That(problems).IsEquivalentTo(
+        [
+            "Annotations/SampleTests.cs:9: Step(…, \"Again\") has a number the check cannot read; give it as a literal or a constant.",
+            "SampleTests.Restore(three) (Tests/Annotations/SampleTests.cs:3): the steps are 1, 2; case SMP-NAR-02 has 3 steps, so they are 1, 2, 3.",
+        ]);
+    }
+
+    // The snapshot names a case's test by its Name, or by its MethodName when several variants of the method share the
+    // case; the check takes both, and no other name.
+    [Test]
+    public async Task SnapshotCases_TakeAVariantsNameOrItsMethods()
+    {
+        const string source = """
+            [TestCase("TC-3")]
+            public sealed class SampleTests
+            {
+                [Test]
+                [MethodDataSource(nameof(Kinds))]
+                public async Task Restore(SampleModel model) { }
+            }
+            """;
+        const string models = """
+            {
+              "Restore": [
+                { "$name": "type", "$case": "TC-1", "kind": "type" },
+                { "$name": "annotation", "$case": 2, "kind": "annotation" },
+                { "$name": "descendant", "kind": "descendant" },
+                { "$name": "kind", "kind": "kind" },
+              ],
+            }
+            """;
+        var tests = TestNarration.Parse("Annotations/SampleTests.cs", source, TestinyReporterProvider.Instance.NormalizeCaseId, name => name == "SampleTests" ? models : null);
+        var steps = new[] { new CaseStepsSnapshot.Step(1, "Open", null) };
+
+        var named = NarrationChecks.SnapshotCases(tests, Snapshot(
+            new CaseStepsSnapshot.Case("1", "SampleTests.Restore(type)", steps),
+            new CaseStepsSnapshot.Case("2", "SampleTests.Restore", steps),
+            new CaseStepsSnapshot.Case("3", "SampleTests.Restore", steps)));
+        var misnamed = NarrationChecks.SnapshotCases(tests, Snapshot(
+            new CaseStepsSnapshot.Case("1", "SampleTests.Restore(annotation)", steps),
+            new CaseStepsSnapshot.Case("2", "SampleTests.Restore(annotation)", steps),
+            new CaseStepsSnapshot.Case("3", "SampleTests.Restore", steps)));
+
+        await Assert.That(named).IsEmpty();
+        await Assert.That(misnamed).IsEquivalentTo(
+        [
+            "SampleTests.Restore(type) (Tests/Annotations/SampleTests.cs:4): case-steps.json gives case 1 to SampleTests.Restore(annotation).",
+            $"Update the snapshot: {NarrationChecks.UpdateSnapshot}",
+        ]);
+    }
+
     [Test]
     public async Task TheSnapshot_NamesItsCaseSystem_AndIsAStepSourceOfIt(CancellationToken cancellationToken)
     {
