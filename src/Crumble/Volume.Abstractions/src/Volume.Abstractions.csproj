@@ -8,6 +8,10 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>true</IsPackable>
+    <Description>The contracts of Crumble volumes: an abstraction over a source of entities organised in a tree.</Description>
+    <PackageTags>$(PackageTags);crumble</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
