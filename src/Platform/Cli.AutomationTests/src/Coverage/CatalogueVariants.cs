@@ -16,7 +16,8 @@ namespace _42.Platform.Cli.AutomationTests.Coverage;
 //   - no label of the variant is a category of the suite (CliCategories, Requires-<feature>, Machine-<name>): CliTest
 //     switches modes on them, and the row's modes would no longer show in the method's attributes;
 //   - the Covers of the variant rows of one method are compared once, as one row (OneRow), with the method's [Covers]:
-//     they cover its variants together, so the check cannot tell which variant covers which command.
+//     a row names a command by its last word only (restore), so it does not tell which [Covers] is its variant's.
+//     Variant on a [Covers] does, for the coverage of a command whose one variant has $skip (AreAllSkipped).
 public static class CatalogueVariants
 {
     // The categories CliTest acts on, from the constants of CliCategories, and RequiresMachineAttribute's prefix; a value
@@ -106,12 +107,27 @@ public static class CatalogueVariants
             : string.Equals(label, category, StringComparison.OrdinalIgnoreCase));
     }
 
-    // Whether the method has variants in the file and every one of them has $skip: its [Covers] are then gated like those
-    // of a [Skip] method (CoversUsage).
-    public static bool AreAllSkipped(ScenarioModelFile? file, string method)
+    // Whether the method has variants in the file and every one of them has $skip, or the one named does: a [Covers] of
+    // them is then gated like one of a [Skip] method (CoversUsage).
+    public static bool AreAllSkipped(ScenarioModelFile? file, string method, string? variantName = null)
     {
         ArgumentNullException.ThrowIfNull(method);
-        var variants = file?.VariantsOf(method) ?? [];
+        var variants = (file?.VariantsOf(method) ?? []).Where(variant => variantName is null || variant.Name == variantName).ToList();
         return variants.Count > 0 && variants.All(variant => variant.Skip is not null);
+    }
+
+    // What is wrong with the Variant of a [Covers] of the method: null without one, and for a variant of the file.
+    public static string? VariantProblem(ScenarioModelFile? file, string method, string? variantName)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        if (variantName is null)
+        {
+            return null;
+        }
+
+        var names = (file?.VariantsOf(method) ?? []).Select(variant => variant.Name).ToList();
+        return names.Contains(variantName, StringComparer.Ordinal)
+            ? null
+            : $"'{variantName}' is no variant of {method} ({(names.Count == 0 ? "it has none" : $"it has {string.Join(", ", names)}")}).";
     }
 }

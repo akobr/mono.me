@@ -108,7 +108,7 @@ public sealed class CoverageReport
             foreach (var item in UnlistedExceptions)
             {
                 var users = CoveredBy[item.Key];
-                builder.AppendLine($"  {item}: {string.Join(", ", users.Select(user => user.IsSkipped ? $"{user.TestName} ([Skip], or $skip on every variant)" : $"{user.TestName} ([RequiresFeature({string.Join(", ", user.Features)})])"))}");
+                builder.AppendLine($"  {item}: {string.Join(", ", users.Select(user => user.IsSkipped ? $"{user.TestName} ([Skip], or $skip on every variant it covers)" : $"{user.TestName} ([RequiresFeature({string.Join(", ", user.Features)})])"))}");
             }
         }
 

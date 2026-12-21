@@ -14,7 +14,7 @@ namespace _42.Platform.Cli.AutomationTests.Coverage;
 //     coverage-values.json), a positional argument as arg0, arg1, …, and a value of an argument with a fixed set as
 //     "arg0=value" (the value in any case, from coverage-values.json).
 //   - A [Covers] counts whether its test runs or skips; an item that only feature-gated tests ([RequiresFeature]) or
-//     skipped ones ([Skip]) cover belongs in coverage-exceptions.json.
+//     skipped ones ([Skip], or $skip on the variants) cover belongs in coverage-exceptions.json.
 public sealed partial class CoverageModel
 {
     public CoverageModel(CommandTree tree, CoverageValues values)
@@ -35,7 +35,7 @@ public sealed partial class CoverageModel
     {
         ArgumentNullException.ThrowIfNull(usage);
 
-        var problems = new List<string>();
+        List<string> problems = usage.Problem is { } variantProblem ? [variantProblem] : [];
         var items = new List<CoverageItem>();
         var commandTokens = new List<string>();
         var itemTokens = usage.Covers.Items.Select(item => item.Trim()).ToList();

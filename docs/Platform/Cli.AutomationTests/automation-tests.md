@@ -253,9 +253,9 @@ public sealed class SchemaRestoreTests : CliTest
     [MethodDataSource(nameof(Kinds))]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    [Covers("story schema type restore", "arg0", "--version", "-f", "--force")]
-    [Covers("story schema annotation restore", "arg0", "--version", "-f", "--force")]
-    [Covers("story schema descendant restore", "arg0", "arg1", "--version", "-f", "--force")]
+    [Covers("story schema type restore", "arg0", "--version", "-f", "--force", Variant = "type")]
+    [Covers("story schema annotation restore", "arg0", "--version", "-f", "--force", Variant = "annotation")]
+    [Covers("story schema descendant restore", "arg0", "arg1", "--version", "-f", "--force", Variant = "descendant")]
     public async Task Schema_Restore(SchemaRestoreModel model)
     {
         await CreateDisposableProjectAsync();
@@ -270,7 +270,7 @@ public sealed class SchemaRestoreTests : CliTest
 - **The project** embeds every model file: `<EmbeddedResource Include="Tests\**\*.json" />` in `Cli.AutomationTests.csproj`. The namespaces of `Tests/` mirror their folders, so the resource of `Tests/Schemas/SchemaRestoreTests.json` is the class's full name plus `.json`.
 - **The names.** TUnit names each variant `<Method>(<$name>)`: `--list-tests` shows `Schema_Restore(type)`, `Schema_Restore(annotation)` and `Schema_Restore(descendant)`. `--treenode-filter "/*/*/SchemaRestoreTests/*"` runs all three; a path cannot pick one variant (a label of `$labels` that is no category of the suite can).
 - **The cases.** Each variant has its own `$case`, the Testiny id of its row, and the method has no `[TestCase]`: in this catalogue one row is one case.
-- **The attributes are the method's.** The role, the modes, `[Elementary]` and `[Covers]` apply to all the variants. `$labels` cannot add a category of the suite, so a mode cannot differ per variant.
+- **The attributes are the method's.** The role, the modes and `[Elementary]` apply to all the variants, and so does a `[Covers]`, unless its `Variant` names the one variant that runs its command. Name it when the variants run different commands: a command whose only variant has `$skip` is then covered by a skipped test, although the others run ([coverage-exceptions.json](#coverage-exceptionsjson)). `$labels` cannot add a category of the suite, so a mode cannot differ per variant.
 - **The comments.** The comment above the method starts with each row's reference, one line each.
 - **The steps** name the kind, as each case's steps do, so each variant's recording reads as its case.
 - **A model error** (a misspelled `kind`) fails `Schema_Restore` at once with the message of the library, and also `EveryAutomatedCase_MatchesItsRow` of [the catalogue check](#the-catalogue-check), which needs no target.
@@ -352,11 +352,11 @@ In the guide: [06, Categories](../../Libraries/Testing/UI.Automation/guide/06-se
 | `[MachineOnly]` | Mode M: leases no pool user |
 | `[FreshSignIn]` | Mode F: the test's user runs use an empty home of its own; the test signs in itself |
 | `[Terminal]` | Mode T: skipped where no pseudo terminal is supported |
-| `[DisposableProject]` | Mode P: creates its own project (`CreateDisposableProjectAsync`, needs a pseudo terminal). The project stays: neither sform nor the API can delete a project yet, so each run leaves its P projects in `Target:Organization`, named `cli-<runId>-prj-…` (the run id starts with its date); remove those of past runs by hand from time to time, or skip mode P with `--treenode-filter "/**[Category!=DisposableProject]"` |
+| `[DisposableProject]` | Mode P: creates its own project (`CreateDisposableProjectAsync`, needs a pseudo terminal). The project stays: neither sform nor the API can delete a project yet, so each run leaves its P projects in `Target:Organization`, named `cli-<runId>-prj-…` (the run id starts with its date); to leave none, skip mode P with `--treenode-filter "/**[Category!=DisposableProject]"` |
 | `[CertificateKinds]` | Needs the credential kind `Certificate` or `CertificateAndApiKey` (a machine of that kind, its renewal, a shared certificate, or a policy that enables them): 11 cases of Machines, Shared Certificates and Key/Values. A deployment that turns these kinds off (`MachineAuth:DisabledCredentialKinds`, e.g. one without mTLS) refuses them, so leave them out there with `--treenode-filter "/**[Category!=CertificateKinds]"` |
 | `[RequiresFeature("<Feature>")]` | Mode X: skipped unless `Target:Features` lists it |
 | `[RequiresMachine("<name>")]` | Skipped unless `Machines:<name>` is configured with a credential |
-| `[Covers("<command path>", "<item>", …)]` | What the test exercises: the command path as typed after sform, and the options (each form), fixed values (`--protection=public`) and arguments (`arg0`) of that command whose effect it checks; repeat it per command, or put it on the class for all its tests. The rules of [the command coverage](#command-coverage) |
+| `[Covers("<command path>", "<item>", …)]` | What the test exercises: the command path as typed after sform, and the options (each form), fixed values (`--protection=public`) and arguments (`arg0`) of that command whose effect it checks; repeat it per command, or put it on the class for all its tests. `Variant = "<$name>"` names the only variant of the method that runs the command ([A test with variants](#a-test-with-variants)). The rules of [the command coverage](#command-coverage) |
 
 Categories (`CliCategories`): `MachineOnly`, `FreshSignIn`, `Terminal`, `DisposableProject`, `CertificateKinds`, `Requires-<Feature>`, `Machine-<name>`, `SelfTest`, `Coverage`, plus the library's `Elementary`, `Serial`, `Area-<section>`.
 
@@ -626,7 +626,7 @@ Every `[Covers]` of the assembly counts, on a method or a class, whether its tes
 | Test | Checks |
 |---|---|
 | `CommandTree_IsReadFromTheCli` | The reader on stable commands: the root and its `--version`, the alias `story`, the inherited context options, the own `-p` of `account set`, the help-only groups, the arguments of `config diff` |
-| `Covers_NameOnlyWhatSformHas` | Every `[Covers]` names a path, options, values and arguments sform has, and sits on a `[Test]`; the message says what the command has instead |
+| `Covers_NameOnlyWhatSformHas` | Every `[Covers]` names a path, options, values and arguments sform has, and sits on a `[Test]`, and its `Variant` is one of the method; the message says what the command has instead |
 | `CoverageValues_MatchTheCli` | [coverage-values.json](#coverage-valuesjson) against the CLI |
 | `CoverageExceptions_ListTheFeatureGatedItems` | [coverage-exceptions.json](#coverage-exceptionsjson) against the tests |
 | `EveryCommandOptionArgumentAndValue_IsCovered` | The gap: every item no `[Covers]` covers, grouped by command in the tree's order, one line per kind |
@@ -673,7 +673,7 @@ It also has the 3 positional arguments with a fixed set: the type of `account se
 
 ### `coverage-exceptions.json`
 
-`src/Platform/Cli.AutomationTests/src/coverage-exceptions.json` (copied to the output) lists the items that only tests a target may lack the feature for (`[RequiresFeature]`, mode X) or that never run (`[Skip]`, or `$skip` on every variant of the method) cover, each with the reason; their tests exist and skip where `Target:Features` lacks the feature:
+`src/Platform/Cli.AutomationTests/src/coverage-exceptions.json` (copied to the output) lists the items that only tests a target may lack the feature for (`[RequiresFeature]`, mode X) or that never run (`[Skip]`, or `$skip` on every variant of the method or on the `Variant` of the `[Covers]`) cover, each with the reason; their tests exist and skip where `Target:Features` lacks the feature:
 
 ```json
 { "command": "storyteller kv set", "item": "--protection=byok", "feature": "Byok", "reason": "KV-POL-07: a value at the byok level needs the customer key of KV-POL-05." }
@@ -727,7 +727,7 @@ A variant row matches its test by the rules above, except `[TestCase]` and Cover
 - **Model**: the method has `[MethodDataSource]` and takes one parameter, and the variant binds to that parameter's type (`ScenarioVariant.Bind`). A binding problem shows as `model: <the library's message>`, so a misspelled value fails this check of a pull request, which needs no target, and not only a run against a target.
 - **Labels**: no label of `$labels` is a category of the suite (the constants of `CliCategories`, `Requires-…`, `Machine-…`, compared without case). `CliTest` acts on them, and the row's modes would no longer show in the attributes.
 - **Role, modes, features and priority**: the attributes of the method and the class, for each variant row of the method, as for a plain row.
-- **Covers**: compared once per method, against the Covers of all its variant rows in the order of the catalogue, as if one row listed them (`CatalogueVariants.OneRow`). The counts then add up: the three restore rows list `arg0`, `--version`, `-f` and `--force` three times and `arg1` once, and the three `[Covers]` of `Schema_Restore` give three commands for each of them and one for `arg1`. The check cannot tell which variant covers which command, because the method's `[Covers]` cover its variants together. A difference names the method and its rows.
+- **Covers**: compared once per method, against the Covers of all its variant rows in the order of the catalogue, as if one row listed them (`CatalogueVariants.OneRow`). The counts then add up: the three restore rows list `arg0`, `--version`, `-f` and `--force` three times and `arg1` once, and the three `[Covers]` of `Schema_Restore` give three commands for each of them and one for `arg1`. The rows cannot tell which variant covers which command: a row names a command by its last word, here `restore` in all three. The `Variant` of a `[Covers]` tells it. A difference names the method and its rows.
 
 Each of the 271 rows has its test (three of them the variants of `SchemaRestoreTests.Schema_Restore`), and each of the 24 case files its row, so all five pass; a row added to the catalogue fails `EveryCase_IsAutomated` until its test exists, and a changed row fails `EveryAutomatedCase_MatchesItsRow` until its test follows, and `EveryCaseFile_MatchesItsRow` until its case file follows.
 
@@ -769,7 +769,7 @@ For a new row of the catalogue, or a new command, option or value of sform (ever
 4. Run the checks again: `EveryAutomatedCase_MatchesItsRow` names every difference from the row, `Covers_NameOnlyWhatSformHas` a `[Covers]` that names something sform does not have, and the gap of `EveryCommandOptionArgumentAndValue_IsCovered` shrinks.
 5. A case gated by a feature (X) whose items no other case covers: `CoverageExceptions_ListTheFeatureGatedItems` lists the items to add to `coverage-exceptions.json` (with the feature, and the case in the reason); a stale entry is to be removed.
 6. A new fixed set (an option whose values the code restricts): add it to `coverage-values.json` with its source (and its enum), and a case per value to the catalogue.
-7. A variant row (`<Method>(<variant>)`, or `<Class>.<Method>(<variant>)` under the heading of another class): `EveryCase_IsAutomated` asks for `[Test] [MethodDataSource(…)]` and the row's other attributes, without `[TestCase]`, and for `{ "$name": "<variant>", "$case": <id>, … }` under the method in `<Class>.json`. Add the variant to the file with its model's values. A new method also needs its model record as its only parameter, the static source that returns `JsonModels.Read`, and the comment line of each row's reference; see [A test with variants](#a-test-with-variants). Its `[Covers]` are one per command of all its variant rows together.
+7. A variant row (`<Method>(<variant>)`, or `<Class>.<Method>(<variant>)` under the heading of another class): `EveryCase_IsAutomated` asks for `[Test] [MethodDataSource(…)]` and the row's other attributes, without `[TestCase]`, and for `{ "$name": "<variant>", "$case": <id>, … }` under the method in `<Class>.json`. Add the variant to the file with its model's values. A new method also needs its model record as its only parameter, the static source that returns `JsonModels.Read`, and the comment line of each row's reference; see [A test with variants](#a-test-with-variants). Its `[Covers]` are one per command of all its variant rows together, each with the `Variant` that runs it when the variants run different commands.
 8. When a row changes in the catalogue, the same checks show what its test has to follow; the catalogue stays the source of truth, also for Testiny.
 9. A case with a [case file](#the-case-files) (Schemas today): change the file with its row. `EveryCaseFile_MatchesItsRow` names every difference between the two, and `CaseFiles_MatchTheTests` a file whose test does not link it. A new case of such a section gets its file too, written by hand in the library's format or by the export from its Testiny case; a case only in its file leaves the Testiny cell empty and is linked by its reference.
 
