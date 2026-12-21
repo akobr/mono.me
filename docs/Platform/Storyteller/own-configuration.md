@@ -47,7 +47,7 @@ These never become sections: `Auth`, `MachineAuth`, `Kestrel`, `AllowedHosts`, `
 
 | Variable | Value |
 | --- | --- |
-| `OwnConfiguration__Enabled` | `true`; unset or `false` turns it off, any other value stops the start. Only in the environment `Development`: in any other, `true` stops the start |
+| `OwnConfiguration__Enabled` | `true`; unset or `false` turns it off, any other value stops the start. Only in the environment `Development` and outside the hosting platforms (Azure Functions and App Service, Container Apps, Kubernetes, known by the variables they set): elsewhere `true` stops the start, in a Release build too |
 | `STORYTELLER_ENDPOINT` | The API's own base URL, `/api` included |
 | `STORYTELLER_KEY` | The full key of the configuration |
 | `STORYTELLER_API_KEY` (or another [credential](configuration-provider.md#credentials)) | A machine of `42dotnet.main`; required by a Release build |
@@ -115,7 +115,7 @@ The project must exist and be owned by that account, as for the app settings: se
 
 ### In a deployment
 
-Not yet: the API refuses `OwnConfiguration__Enabled=true` outside `Development`. Phase 2 adds the app settings, the machine and its key in the vault, and moves the exhibition of production from the app settings into the platform, with its owner and organization pinned in the app settings.
+Not yet: the API refuses `OwnConfiguration__Enabled=true` outside `Development`, and on a hosting platform also when its environment was set to `Development`. Phase 2 adds the app settings, the machine and its key in the vault, and moves the exhibition of production from the app settings into the platform, with its owner and organization pinned in the app settings.
 
 ## The clients
 

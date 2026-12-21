@@ -43,6 +43,13 @@ internal static class DevelopmentAuthenticationGuard
         }
     }
 
+    // The name of the first hosting variable that is set, null outside a hosting platform. Also asked by what else runs
+    // locally only, whatever the build (the API's own configuration).
+    internal static string? FindHostingVariable(Func<string, string?> getVariable)
+    {
+        return HostingVariables.FirstOrDefault(name => !string.IsNullOrEmpty(getVariable(name)));
+    }
+
     // Null when the build may start; otherwise one line that names the environment or the hosting variable, never a value
     // of a variable. It starts with DEV_AUTH, so the host log can be searched for it.
     internal static string? GetRefusal(string? environmentName, Func<string, string?> getVariable, bool developmentAuthentication)
@@ -58,7 +65,7 @@ internal static class DevelopmentAuthenticationGuard
             return $"DEV_AUTH: this Debug build of the Storyteller API skips the checks of users, so it starts only in the {Environments.Development} environment, and the host environment is '{environmentName}'. {Advice}";
         }
 
-        var hosting = HostingVariables.FirstOrDefault(name => !string.IsNullOrEmpty(getVariable(name)));
+        var hosting = FindHostingVariable(getVariable);
 
         return hosting is null
             ? null

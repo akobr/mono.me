@@ -2,6 +2,7 @@ using System.Diagnostics;
 using _42.Platform.Storyteller.Api.Clients;
 using _42.Platform.Storyteller.Api.Exhibitions;
 using _42.Platform.Storyteller.Api.OwnConfiguration;
+using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Sdk.Configuring;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -115,6 +116,45 @@ public sealed class OwnConfigurationTests
         var variables = Variables("http://127.0.0.1:1/api", enabled: null);
 
         new ConfigurationBuilder().AddOwnConfiguration(new TestHostEnvironment("Production"), variables.GetValueOrDefault).Sources.ShouldBeEmpty();
+    }
+
+    public static TheoryData<string> HostingVariables()
+    {
+        return [.. DevelopmentAuthenticationGuard.HostingVariables];
+    }
+
+    // A deployment whose environment was set to Development: the variables of its platform refuse it, in every build.
+    [Theory]
+    [MemberData(nameof(HostingVariables))]
+    public void OnAHostingPlatform_TheSwitchStopsTheStart_AlsoInDevelopment(string variable)
+    {
+        var variables = Variables("http://127.0.0.1:1/api");
+        variables[variable] = "prod-2s-api-fa";
+
+        var exception = Should.Throw<InvalidOperationException>(() => new ConfigurationBuilder().AddOwnConfiguration(Development, variables.GetValueOrDefault));
+
+        exception.Message.ShouldContain(OwnConfigurationEntryPoint.EnabledVariable);
+        exception.Message.ShouldContain(variable);
+        exception.Message.ShouldNotContain("prod-2s-api-fa");
+    }
+
+    [Theory]
+    [MemberData(nameof(HostingVariables))]
+    public void AnEmptyHostingVariable_IsNoHostingPlatform(string variable)
+    {
+        var variables = Variables("http://127.0.0.1:1/api");
+        variables[variable] = string.Empty;
+
+        new ConfigurationBuilder().AddOwnConfiguration(Development, variables.GetValueOrDefault).Sources.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void OnAHostingPlatform_WithoutTheSwitch_NothingHappens()
+    {
+        var variables = Variables("http://127.0.0.1:1/api", enabled: null);
+        variables["WEBSITE_SITE_NAME"] = "prod-2s-api-fa";
+
+        new ConfigurationBuilder().AddOwnConfiguration(Development, variables.GetValueOrDefault).Sources.ShouldBeEmpty();
     }
 
     // The API keeps no disk cache, which would be applied at every start, and Optional means nothing to a deferred source.
