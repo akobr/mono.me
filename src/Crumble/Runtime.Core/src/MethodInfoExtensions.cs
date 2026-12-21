@@ -32,19 +32,14 @@ public static class MethodInfoExtensions
         return crumbKey;
     }
 
+    // Must stay the same as CrumbKeyCalculator in the source generator, which sees the method only as syntax:
+    // no type names of parameters, which the two would write differently.
     private static string CalculateCrumbKey(MethodInfo method)
     {
-        var parameters = method.GetParameters();
-        var nameSuffix = method.IsGenericMethod
-            ? $"~{method.GetGenericArguments().Length}"
-            : string.Empty;
-        var argumentList = parameters.Length > 0
-            ? string.Join(",", parameters.Select(p => p.ParameterType.FullName))
-            : string.Empty;
-
-        var crumbFullName = $"{method.DeclaringType!.FullName}.{method.Name}{nameSuffix}({argumentList})";
-        var crumbFullNameHash = MurmurHash3.Hash32(Encoding.UTF8.GetBytes(crumbFullName));
-        var crumbKey = $"{method.DeclaringType!.FullName}.{method.Name}.{crumbFullNameHash:x2}";
-        return crumbKey;
+        var type = method.DeclaringType!;
+        var genericArity = method.IsGenericMethod ? method.GetGenericArguments().Length : 0;
+        var identity = $"{type.FullName}.{method.Name}~{genericArity}/{method.GetParameters().Length}";
+        var hash = MurmurHash3.Hash32(Encoding.UTF8.GetBytes(identity));
+        return $"{type.Name}.{method.Name}.{hash:x8}";
     }
 }

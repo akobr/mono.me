@@ -21,25 +21,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\Runtime.Orleans\src\Runtime.Orleans.csproj" />
-    <!-- Build dependency only -->
-    <ProjectReference Include="..\..\Examples.Crumble\src\Examples.Crumble.csproj" ReferenceOutputAssembly="false" />
-    </ItemGroup>
-
-  <ItemGroup>
-    <Compile Include="..\..\Examples.Crumble\src\*.cs" />
-    <!-- for the fast up-to-date check of Visual Studio, which sees only evaluated items: the generated files below change
-         whenever this assembly of Examples.Crumble is compiled again -->
-    <UpToDateCheckInput Include="..\..\Examples.Crumble\src\obj\$(Configuration)\$(TargetFramework)\42.Crumble.Playground.Examples.Crumble.dll" />
+    <ProjectReference Include="..\..\..\SourceGenerator.Orleans\src\SourceGenerator.Orleans.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" SetTargetFramework="TargetFramework=netstandard2.0" />
   </ItemGroup>
 
-  <!-- The files the Crumble source generator emits into the obj of Examples.Crumble exist only after that project has
-       built, so they are collected after the project references are built, not by a static glob that a clean build
-       evaluates before they exist. -->
-  <Target Name="IncludeCrumbleGeneratedFiles" AfterTargets="ResolveProjectReferences" BeforeTargets="BeforeCompile;CompileDesignTime">
-    <ItemGroup>
-      <Compile Remove="..\..\Examples.Crumble\src\obj\Generated\42.Crumble.SourceGenerator*\**\*.cs" />
-      <Compile Include="..\..\Examples.Crumble\src\obj\Generated\42.Crumble.SourceGenerator*\**\*.cs" AutoGen="true" />
-    </ItemGroup>
-  </Target>
+  <!-- A project reference does not bring the build files of a package; the NuGet package imports this by itself. -->
+  <Import Project="..\..\..\SourceGenerator.Orleans\src\build\42.Crumble.SourceGenerator.Orleans.targets" />
 
 </Project>

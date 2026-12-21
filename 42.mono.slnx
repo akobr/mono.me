@@ -32,9 +32,7 @@
   <Folder Name="/Crumble/Playground/">
     <Project Path="src/Crumble/Playground/Aspire.Host/src/Aspire.Host.Crumble.csproj" />
     <Project Path="src/Crumble/Playground/Aspire.ServiceDefaults/src/Aspire.ServiceDefaults.csproj" />
-    <Project Path="src/Crumble/Playground/Crumble/src/Examples.Full.csproj" />
     <Project Path="src/Crumble/Playground/Development/src/Development.csproj" />
-    <Project Path="src/Crumble/Playground/Examples.Crumble/src/Examples.Crumble.csproj" />
     <Project Path="src/Crumble/Playground/Examples/src/Examples.csproj" />
     <Project Path="src/Crumble/Playground/Orleans.Silo/src/Orleans.Silo.csproj" />
   </Folder>

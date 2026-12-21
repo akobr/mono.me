@@ -3,9 +3,9 @@
     "SourceGenerator.Orleans": {
       "commandName": "Project"
     },
-    "Examples.Crumble": {
+    "Examples": {
       "commandName": "DebugRoslynComponent",
-      "targetProject": "..\\..\\Playground\\Examples.Crumble\\src\\Examples.Crumble.csproj"
+      "targetProject": "..\\..\\Playground\\Examples\\src\\Examples.csproj"
     }
   }
 }
