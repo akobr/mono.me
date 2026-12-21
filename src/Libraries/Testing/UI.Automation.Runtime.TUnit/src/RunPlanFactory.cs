@@ -9,8 +9,8 @@ namespace _42.Testing.UI.Automation.Runtime.TUnit;
 // identity of each test as for its results (TestIdentityFactory), its cases by system (PlanCases), whether it is
 // reported, the skip an attribute decided at registration ([RequiresEngine], [RequiresProvider], a $skip; not the skip
 // of a run without a target, which says nothing about the test, and through the settings' redactor, because CI uploads
-// the artifacts), and the parallel constraints TUnit was told. The seed is Execution:Seed, fixed, or none; the session
-// replaces it by the seed it draws. A skip decided later (GetSkipReason, a recording selection, Skip.Test) is not in the
+// the artifacts), the parallel constraints TUnit was told, and the ModelHash of its variant of the JSON models. The seed
+// is Execution:Seed, fixed, or none; the session replaces it by the seed it draws. A skip decided later (GetSkipReason, a recording selection, Skip.Test) is not in the
 // plan; the results have it.
 internal static class RunPlanFactory
 {
@@ -44,7 +44,8 @@ internal static class RunPlanFactory
             ConstraintsOf(
                 item.Context.Parallelism.Constraints,
                 item.Context.Parallelism.Limiter,
-                DependsOnIds(item.Context.Dependencies.DependsOn.Select(dependency => dependency.TestId), ids))));
+                DependsOnIds(item.Context.Dependencies.DependsOn.Select(dependency => dependency.TestId), ids)),
+            ModelOf(item.Context.Metadata.TestDetails.ClassType, item.Context.Metadata.TestDetails.MethodName, item.Context.Metadata.DisplayName)));
 
         var seed = settings.Execution.Seed is { } value ? new PlanSeed(value, Fixed: true) : null;
         return RunPlan.Create(suite, filter, seed, planned);
@@ -73,6 +74,13 @@ internal static class RunPlanFactory
             groups.Length == 0 ? null : groups,
             limit,
             dependsOn.Count == 0 ? null : dependsOn);
+    }
+
+    // The model of a test in the plan: the ModelHash of its variant of the class's JSON models ("sha256:…"), as its
+    // input.json declares it, so two plans show which tests got other data; null for a test without JSON models.
+    internal static string? ModelOf(Type classType, string methodName, string? displayName)
+    {
+        return TestIdentityFactory.FindVariant(classType, methodName, displayName)?.ModelHash;
     }
 
     // The TestIds of the tests whose data source failed at discovery and that the filter left out.
