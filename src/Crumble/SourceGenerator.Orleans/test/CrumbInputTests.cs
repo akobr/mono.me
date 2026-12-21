@@ -626,6 +626,34 @@ public class CrumbInputTests
         outcome.Errors.ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData("Task", "global using Task = System.Threading.Tasks.Task<int>;", "global::System.Threading.Tasks.Task<int>")]
+    [InlineData("ValueTask", "global using ValueTask = System.Threading.Tasks.ValueTask<int>;", "global::System.Threading.Tasks.ValueTask<int>")]
+    public void A_result_hidden_by_an_alias_of_another_file_is_reported(string type, string alias, string expected)
+    {
+        var outcome = GeneratorRunner.Run(
+            $"namespace D; public class C {{ [_42.Crumble.Crumb] public {type} A() => default!; }}",
+            alias);
+
+        var diagnostic = outcome.GeneratorDiagnostics.ShouldHaveSingleItem();
+        diagnostic.Id.ShouldBe("CRUMB0011");
+        diagnostic.GetMessage().ShouldContain($"'{expected}'");
+    }
+
+    [Theory]
+    [InlineData("public class Order { [Crumb] public void ItemAdd() { } }", "public class OrderItem { [Crumb] public void Add() { } }", "D.Order.ItemAdd()", "D.OrderItem.Add()")]
+    [InlineData("public partial class C { [Crumb] public void Run() { } }", "public partial class C { [Crumb] public void Run(string input) { } }", "D.C.Run()", "D.C.Run(string)")]
+    public void Crumbs_that_would_share_a_grain_name_are_reported(string first, string second, string firstCrumb, string secondCrumb)
+    {
+        var outcome = GeneratorRunner.Run(Usings + "namespace D; " + first, Usings + "namespace D; " + second);
+
+        var diagnostic = outcome.GeneratorDiagnostics.ShouldHaveSingleItem();
+        diagnostic.Id.ShouldBe("CRUMB0012");
+        diagnostic.Severity.ShouldBe(DiagnosticSeverity.Error);
+        diagnostic.GetMessage().ShouldContain($"'{firstCrumb}'");
+        diagnostic.GetMessage().ShouldContain($"'{secondCrumb}'");
+    }
+
     private static GeneratorOutcome ShouldCompile(params string[] sources)
     {
         var outcome = GeneratorRunner.Run(sources.Select(static source => Usings + source).ToArray());
