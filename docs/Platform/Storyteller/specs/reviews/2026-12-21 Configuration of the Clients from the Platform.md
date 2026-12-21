@@ -13,7 +13,7 @@ This review covers all of [the spec](../2026-12-21%20Configuration%20of%20the%20
 - **The contract** (`Abstractions.Access/src/Clients/`): `ClientsContract` (the route, the header `X-2S-Client-Key` and the key), `ClientsConfiguration` (`Sform`, `AdminUi`) and `ClientConfiguration` (`SentryDsn`, `PostHogProjectToken`, `PostHogHost`). The API and `sform` reference it.
 - **`Api.Functions/src/V1/InternalClientsHttp.cs`**, function `GetClientsConfiguration`: the rate limit first (guesses of the key count too), then the key in constant time (`401` with the new `ErrorCodes.ClientKeyInvalid`), then the answer. It has no `OpenApi*` attribute; `OpenApiExportTests.Document_HasNoInternalRoute` guards that no route under `internal/` gets into the document. `Definitions.Routes.Internal` holds the prefix.
 - `Publish` copies the three fields one by one, so another member of the section is never answered.
-- While the settings are invalid, before the provider has rolled a document back, the endpoint answers `{}` and logs a warning, instead of a `500`.
+- While the settings are invalid, before the provider has rolled a document back, the endpoint answers `503` with `ErrorCodes.ClientsConfigurationUnavailable` and `no-store`, and logs a warning. The first version answered `{}`; the review of CodeRabbit pointed out that the clients would keep that answer, which undoes a setting that the platform turned off.
 
 ### 2. The settings of the API
 
@@ -37,6 +37,7 @@ This review covers all of [the spec](../2026-12-21%20Configuration%20of%20the%20
 ### 5. The admin UI
 
 - **`app/boot/client-configuration.ts`**: `withClientConfiguration` fills the missing settings. `main.ts` starts it next to the sign-in through `resolveTelemetryConfig` of `boot/telemetry.ts`, which asks nobody in the modes `e2e` and `test`.
+- An answer counts also when `sessionStorage` is full or denied; the next page load asks again (found by CodeRabbit).
 - `loadAppConfig` now tells a missing telemetry setting (`undefined`) from an empty one (`''`, turned off), and no longer fills in the PostHog host; `startTelemetry` does.
 - `.env.development` has its values as `VITE_DEFAULT_*`, below the platform. The README said that local development sends nothing, which stopped being true when these values were committed; it is corrected there and in `docs/42for.net/platform/admin-ui.md`.
 - **The CSP**: `TELEMETRY_ORIGINS` of `build/environment-config.ts` (the variable `VITE_TELEMETRY_ORIGINS` of the GitHub environment) fills the new placeholder `__TELEMETRY_ORIGINS__` in `connect-src`. An entry that is more than an origin, a DSN with its key for example, fails the deployment instead of being cut.
@@ -46,7 +47,7 @@ This review covers all of [the spec](../2026-12-21%20Configuration%20of%20the%20
 
 - The endpoint answers `{}` there: the own configuration of the API stays in Development until phase 2, and `main.bicep` has no parameter for the section. An app setting such as `Clients__Sform__SentryDsn` works at once, but the next deployment of `main.bicep`, which writes the complete app settings, removes it.
 - The deployed admin UI keeps `VITE_SENTRY_DSN` and the PostHog variables, which win, so it makes no request. To let the platform choose, the operator deletes them and sets `VITE_TELEMETRY_ORIGINS`.
-- A released `sform` asks the production API once an hour at most. Until this API is deployed it gets `404`, which counts as an answer without values.
+- A released `sform` asks the production API about once an hour of use, and 10 minutes after a failure. Until this API is deployed it gets `404`, which counts as an answer without values.
 
 ### 7. Tests
 

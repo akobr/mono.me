@@ -739,7 +739,7 @@ In a pipeline, set the variable in the `env` of the job like the sign-in variabl
 
 ### Settings of the platform
 
-The project that the usage data and the [error reports](#error-reports) go to comes from the platform you use. `sform` asks the API once an hour at most, with a request that carries no name, session or credential of yours: only the first run against an API waits for the answer, two seconds at most, and a run without an answer uses the values `sform` was built with. The answer stays in `client-configuration.cache.json`.
+The project that the usage data and the [error reports](#error-reports) go to comes from the platform you use. `sform` asks the API again when the last answer is an hour old, or ten minutes after a request that failed. The request carries no name, session or credential of yours. Only the first run against an API waits for the answer, two seconds at most, and a run without an answer uses the values `sform` was built with. The answer stays in `client-configuration.cache.json`.
 
 Your own values win over the platform's, each on its own. Set them in `app.config.json`, in the folder of the installed tool:
 

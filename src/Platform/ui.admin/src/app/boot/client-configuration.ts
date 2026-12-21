@@ -74,11 +74,20 @@ async function loadClientConfiguration(apiBaseUrl: string): Promise<ClientConfig
     }
 
     const configuration = response.ok ? settingsOf(await response.json()) : {}
-    sessionStorage.setItem(key, JSON.stringify({ storedAt: Date.now(), configuration } satisfies CachedClientConfiguration))
+    keepConfiguration(key, { storedAt: Date.now(), configuration })
     return configuration
   } catch {
-    // Offline, a timeout, no JSON, no sessionStorage: the app starts with its own values.
+    // Offline, a timeout, no JSON: the app starts with its own values.
     return {}
+  }
+}
+
+/** A storage that is full or denied only means that the next page load asks again. */
+function keepConfiguration(key: string, cached: CachedClientConfiguration): void {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(cached))
+  } catch {
+    // The answer counts all the same.
   }
 }
 

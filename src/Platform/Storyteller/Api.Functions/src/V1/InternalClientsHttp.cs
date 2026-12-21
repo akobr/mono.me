@@ -60,7 +60,11 @@ public class InternalClientsHttp
             return Refuse(request, StatusCodes.Status401Unauthorized, ErrorCodes.ClientKeyInvalid, $"The header {ClientsContract.KeyHeader} is missing or not the key of the platform's clients.");
         }
 
-        var configuration = Read();
+        if (Read() is not { } configuration)
+        {
+            return Refuse(request, StatusCodes.Status503ServiceUnavailable, ErrorCodes.ClientsConfigurationUnavailable, "The settings of the clients are not valid at the moment.");
+        }
+
         request.SetResponseHeader(HeaderNames.CacheControl, CacheControl);
         return request.OkOrNotModified(configuration, EntityTagOf(configuration));
     }
@@ -98,8 +102,9 @@ public class InternalClientsHttp
     }
 
     // The current value, so a change of the own configuration applies to the next request. A document that failed the
-    // validation throws until the provider has rolled it back; meanwhile the clients use their own values.
-    private ClientsConfiguration Read()
+    // validation throws until the provider has rolled it back: null then, never an answer without values, which the clients
+    // would keep and which would undo a setting that is turned off.
+    private ClientsConfiguration? Read()
     {
         try
         {
@@ -108,8 +113,8 @@ public class InternalClientsHttp
         }
         catch (OptionsValidationException)
         {
-            _logger.LogWarning("The settings of the clients ({Section}) are not valid, and the previous ones are being restored. The clients get none meanwhile.", ClientsOptions.SectionName);
-            return new ClientsConfiguration();
+            _logger.LogWarning("The settings of the clients ({Section}) are not valid, and the previous ones are being restored. The clients keep what they have meanwhile.", ClientsOptions.SectionName);
+            return null;
         }
     }
 }

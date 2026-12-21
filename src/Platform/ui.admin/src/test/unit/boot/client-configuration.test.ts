@@ -153,7 +153,7 @@ describe('the answer of the platform', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it('never fails the boot: offline, a timeout, no JSON, another shape, no sessionStorage', async () => {
+  it('never fails the boot: offline, a timeout, no JSON, another shape', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     fetchMock.mockRejectedValueOnce(new DOMException('The operation timed out.', 'TimeoutError'))
     fetchMock.mockResolvedValueOnce(new Response('<html>'))
@@ -166,7 +166,9 @@ describe('the answer of the platform', () => {
       answer(body)
       expect(await withClientConfiguration(config, noDefaults)).toEqual(config)
     }
+  })
 
+  it('counts without sessionStorage too, and is asked for at every load', async () => {
     vi.stubGlobal('sessionStorage', {
       getItem: () => {
         throw new DOMException('denied', 'SecurityError')
@@ -176,7 +178,10 @@ describe('the answer of the platform', () => {
       },
     })
     answer({ AdminUi: platform })
-    expect((await withClientConfiguration(config, defaults)).posthogProjectToken).toBe('phc_default')
+
+    expect((await withClientConfiguration(config, defaults)).posthogProjectToken).toBe('phc_platform')
+    expect((await withClientConfiguration(config, defaults)).posthogProjectToken).toBe('phc_platform')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('is not waited for longer than three seconds', async () => {
