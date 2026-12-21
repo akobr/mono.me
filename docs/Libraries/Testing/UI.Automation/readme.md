@@ -129,7 +129,7 @@ A narrated video of each test with a page; see "Recording mode". Checked only wh
 | `Terminal:MaxIdleMs` | `800` | The longest pause between two lines of output; a longer wait of the real run is cut to it |
 | `Terminal:VerificationMs` | `700` | How long each verification holds the frame |
 | `Terminal:LeadMs` | `500` | The empty terminal before the first command |
-| `Tests` | `null` | A file of the tests to record, `recording-selection.json`, written by the consuming project's selector. Every other test is skipped as not selected. A test is `<Class>.<Method>`; an entry with `phone` is taken by a phone session only. The entry's `sourceHash`, and its `source` (the test's file, relative to the repository root) and `line`, go into the test's `timeline.json` |
+| `Tests` | `null` | A file of the tests to record, `recording-selection.json`, written by the consuming project's selector. Every other test is skipped as not selected. A test is `<Class>.<Method>`, and an entry's `variant` names one variant of the JSON models (`null`: every variant of the method); an entry with `phone` is taken by a phone session only. The entry's `sourceHash`, and its `source` (the test's file, relative to the repository root) and `line`, go into the test's `timeline.json` |
 | `Publish` | `false` | Publishes each recording of a test that passed (see "Publishing") and lists it in `recordings.jsonl` of the run; needs `Commit` |
 | `Commit` / `Branch` / `PullRequest` | `null` | What the recordings are of: in the timeline and in the name of a published set. The recording script sets them; the run's git values when unset |
 | `Review:Enabled` | `false` | The QA review of each recording of a test that passed (`review.json`, see "QA review") |
@@ -595,7 +595,7 @@ SchemaRestoreTests.json: Schema_Restore[1] (annotation): $.kind: The JSON value 
 |---|---|
 | `ScenarioModels` | `ResourceNameOf(type)` (`<full name of the class>.json`), `Find(type)` (the class's `ScenarioModelFile`, `null` without the resource), `Parse(json, source)` (for tools and tests; `source` is the file name the problems give) |
 | `ScenarioModelFile` | `Source` (`SchemaRestoreTests.json`), `Methods` (the keys, in the order of the file), `VariantsOf(method)` (empty without the key) |
-| `ScenarioVariant` | `Source`, `Method`, `Index`, `Name`, `Case` (a `TestCaseLink` or `null`), `Labels`, `Skip`, `Model` (a `JsonElement`), `DisplayName`, `Bind(type)`, `Bind<T>()` |
+| `ScenarioVariant` | `Source`, `Method`, `Index`, `Name`, `Case` (a `TestCaseLink` or `null`), `Labels`, `Skip`, `Model` (a `JsonElement`), `ModelHash` (`sha256:<hex>` of the model as canonical JSON: the order of keys, whitespace, comments and escapes do not count, a value and the order of an array do), `DisplayName`, `Bind(type)`, `Bind<T>()` |
 | `ScenarioModelException` | `Problems` |
 
 ## Attributes and filters
@@ -855,7 +855,7 @@ dotnet test --project <test project> --treenode-filter "/**[Category=Elementary]
 - A secret produced at run time is masked only once the test registers it (`Scope.AddSecret`), and only in what the scope writes and reports; a file the test lists with `Artifacts.Add` is kept as written, and TUnit's own TRX and HTML reports show the exception of a test body as thrown.
 - A tree node filter selects all the variants of a method: the variant's name is no segment of the path. A label of `$labels` selects some (`/**[Category=<label>]`).
 - TUnit's `[DisplayName]` does not go with JSON models: on the method, its class or the assembly, it fails the method's variants.
-- `Recording:Tests` names a test `<Class>.<Method>`, so one entry of `recording-selection.json` selects every variant of the method.
+- `Recording:Tests` names a test `<Class>.<Method>`, so an entry of `recording-selection.json` without a `variant` selects every variant of the method.
 - Testiny's automation API (`Mode` `Automation`) and real mobile devices on BrowserStack are not implemented.
 - A recording store has no deletes: every set it got stays until its own retention removes it.
 - With two systems that read cases, the steps of a case that both know come from the first in `TestManagementProviders`; the other's steps are not compared.

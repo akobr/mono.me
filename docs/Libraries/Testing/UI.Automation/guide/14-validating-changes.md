@@ -79,7 +79,7 @@ public async Task TheTestsOfANarratedArea_AreNarrated()
 
 **The problem.** A green run in CI says that the assertions held. A reviewer of the change cannot see what the test did, and cannot tell a test that checks each expected result from one that clicks through the screens.
 
-**The concept.** A recording of a test that passed is its evidence: a video with the case's steps as chapters, or a terminal recording of the runs of `sform`. Its QA review judges each step of the case, `covered`, `partial`, `uncovered`, `not-narrated` or `no-expectation`, with the evidence and the gaps ([09, The QA review with Claude](09-recordings.md#the-qa-review-with-claude)). Both are published to the case. A pull request that adds or changes a test, or a page object that tests use, records the changed tests and puts the script's table, with its reviews and gaps, in its description ([09 Recordings](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)). The freshness check tells when the newest recording of a case is of an older version of its test.
+**The concept.** A recording of a test that passed is its evidence: a video with the case's steps as chapters, or a terminal recording of the runs of `sform`. Its QA review judges each step of the case, `covered`, `partial`, `uncovered`, `not-narrated` or `no-expectation`, with the evidence and the gaps ([09, The QA review with Claude](09-recordings.md#the-qa-review-with-claude)). Both are published to the case. A pull request that adds or changes a test, or a page object or shared code that tests use (`Automation.Shared`), records the tests it changed and those that reach the changed code, and puts the script's table, with its reviews and gaps, in its description ([09 Recordings](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)). The freshness check tells when the newest recording of a case is of an older version of its test, or older than a change of the code the test reaches.
 
 **Example.** What `review.json` holds for each step of the case. The verdict comes with the verifications that back it and with what nothing checks:
 
@@ -101,6 +101,7 @@ public sealed record CaseStepReview(
 **What goes wrong.**
 
 - A pull request whose recordings are older than its tests. `Platform.UI.Admin.Recordings-check` warns on it with `The newest recording of Testiny case … (…) is of an older version of the test.` Record the changed tests again: `pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1`.
+- A pull request whose recordings are older than the code its tests reach, such as a page object or a step of `Automation.Shared`. The check warns on a test that changed, such as through a helper of its class, with `… is older than the change of <declarations>.`, and gives the tests that only use changed code one shared warning, `<n> tests use changed code (…), and their newest recordings do not show it: …`. Record them with the script, or with `-DirectOnly` only the tests that changed, and the rest after the merge with the pipeline `Platform.UI.Admin.Recordings` (selection `changed`).
 - A recording without Claude's verdict. Without a key, the reviews hold the checks of each step only, and the run says so: `The QA reviews of the recordings have the checks only. No reviewer: …`.
 
 **Reference.** [Recording mode](../readme.md#recording-mode) in the reference, and [Record a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#record-a-test) in the admin suite.
@@ -165,7 +166,7 @@ public void Combine_IsPinned_SoASeedReproducesInEveryProcess()
 
 The guide quotes the code of both suites and of the packages, so a rename there can break one of its examples: the guide's checks belong to every row but the last two.
 
-A pull request that adds or changes a test of the admin suite, or a page object that its tests use, also follows the routine of the root `CLAUDE.md`: narrate the test, push, run `Record-Tests.ps1` after the last change to the tests, and put its table in the description. The script records the admin suite only. The recordings of the CLI suite need its target, so the workflow `Platform.Cli.Recordings.yml` makes them, run by hand ([Record a test](../../../../Platform/Cli.AutomationTests/automation-tests.md#record-a-test)).
+A pull request that adds or changes a test of the admin suite, or a page object or shared code that its tests use, also follows the routine of the root `CLAUDE.md`: narrate the test, push, run `Record-Tests.ps1` after the last change to the tests, and put its table in the description. The script records the admin suite only. The recordings of the CLI suite need its target, so the workflow `Platform.Cli.Recordings.yml` makes them, run by hand ([Record a test](../../../../Platform/Cli.AutomationTests/automation-tests.md#record-a-test)).
 
 **Example.** CI runs the same target-free checks of the admin suite, the guide's among them, on every pull request that touches the admin suite, the CLI suite, `Automation.Shared`, the platform's packages, the guide or the pages it links, in `Platform.UI.Admin.AutomationTests-checks.yml`:
 

@@ -13,6 +13,8 @@
 
 Page objects, target checks, API helpers and settings that only one project uses stay in that project; the documentation of the framework is [UI Automation](../../../docs/Libraries/Testing/UI.Automation/readme.md#tests-without-a-browser-automationtest).
 
+A change of `src/` can change what the admin suite's recordings show. Its recording selector reads this folder too (`RecordingSelector.SourceFolders`), so `Record-Tests.ps1` selects every admin test that reaches a changed declaration, and the check `Platform.UI.Admin.Recordings-check` warns about their older recordings. The routine of a pull request that changes a page object applies here as well: record the tests the script selects, or with `-DirectOnly` only those the pull request changed, and the rest after the merge with the pipeline `Platform.UI.Admin.Recordings` ([Record a test](../../../docs/Platform/UI.Admin.AutomationTests/automation-tests.md#record-a-test)).
+
 ```bash
 dotnet build src/Platform/Automation.Shared/src
 dotnet test --project src/Platform/Automation.Shared/test
