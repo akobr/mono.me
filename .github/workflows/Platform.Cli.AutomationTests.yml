@@ -357,9 +357,9 @@ jobs:
           fi
 
       # The artifacts are the run's plan.json and results.jsonl, the TRX report and each test's sform-<n>.txt runs, which
-      # the runner wrote with every known secret masked. The homes of sform, with the pool users' sessions, live in the runner's temporary
-      # folder and are never uploaded; a trace (off in every committed profile) would hold the device page's typed
-      # password, so any .zip is removed first.
+      # the runner wrote with every known secret masked. The homes of sform, with the pool users' sessions, live in the
+      # runner's temporary folder and are never uploaded; a trace (off in every committed profile) would hold the device
+      # page's typed password, so any .zip is removed first.
       - name: Keep the traces private
         if: failure() || cancelled()
         run: |
