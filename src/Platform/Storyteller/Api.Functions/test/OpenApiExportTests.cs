@@ -8,6 +8,7 @@ using _42.Platform.Storyteller.Api.OpenApi;
 using _42.Platform.Storyteller.Api.OpenApi.Filters;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Api.V1;
+using _42.Platform.Storyteller.Clients;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.Azure.Functions.Worker.Extensions.OpenApi;
@@ -101,6 +102,19 @@ public class OpenApiExportTests
         Definitions.RouteIds.Access.RenewMachineCertificate,
         Definitions.RouteIds.Health.GetBuild,
     ];
+
+    // The internal routes (Definitions.Routes.Internal) belong to the platform's own clients, not to the public API.
+    [Fact]
+    public async Task Document_HasNoInternalRoute()
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+
+        document.RootElement.GetProperty("paths").EnumerateObject().Select(path => path.Name)
+            .ShouldNotContain(path => path.Contains("internal", StringComparison.OrdinalIgnoreCase));
+        json.ShouldNotContain(nameof(InternalClientsHttp.GetClientsConfiguration));
+        json.ShouldNotContain(ClientsContract.KeyHeader);
+    }
 
     [Fact]
     public async Task Document_HasEveryKeyValueOperation_UnderTheKeyValuesTag()

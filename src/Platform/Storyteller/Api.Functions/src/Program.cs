@@ -3,6 +3,7 @@ using _42.Platform.Storyteller;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Api;
 using _42.Platform.Storyteller.Api.Agreements;
+using _42.Platform.Storyteller.Api.Clients;
 using _42.Platform.Storyteller.Api.ConditionalReads;
 using _42.Platform.Storyteller.Api.ErrorHandling;
 using _42.Platform.Storyteller.Api.ErrorReporting;
@@ -66,8 +67,8 @@ var host = new HostBuilder()
         }
 
         // The API's own configuration from the platform, with OwnConfiguration__Enabled=true, in Development only for now:
-        // only its sections (the exhibition), below every other source, and deferred, so the API never waits for its own
-        // answer.
+        // only its sections (the exhibition and the settings of the clients), below every other source, and deferred, so
+        // the API never waits for its own answer.
         configuration.AddOwnConfiguration(context.HostingEnvironment);
     })
     .ConfigureServices((context, services) =>
@@ -143,6 +144,9 @@ var host = new HostBuilder()
         // Legal:CustomerLicenseUrl, Legal:DataProcessingVersion and Legal:DataProcessingUrl, all four or none, and the
         // optional effective dates and Legal:PrivacyPolicyUrl.
         services.AddAgreements(context.Configuration);
+
+        // What sform and the admin UI take from this deployment (GET internal/v1/clients/configuration, section Clients).
+        services.AddClientsConfiguration(context.Configuration);
 
         // The build of the running API (GET v1/health/build): the commit of the assembly and the package's build.json.
         services.AddBuildInfo();

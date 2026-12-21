@@ -1,3 +1,4 @@
+using _42.Platform.Storyteller.Api.Clients;
 using _42.Platform.Storyteller.Api.Exhibitions;
 using _42.Platform.Storyteller.Sdk.Configuring;
 using _42.Platform.Storyteller.Sdk.Credentials;
@@ -24,7 +25,10 @@ public static class OwnConfigurationEntryPoint
     // Exhibition is the exception of phase 1: a writer of the chain can name any project whose only Owner they know, and
     // every user may join it as a Reader. So the own configuration runs in Development only, until phase 2 pins the owner
     // and the organization of the exhibition in the app settings.
-    public static readonly IReadOnlyList<string> Sections = [ExhibitionOptions.SectionName];
+    //
+    // Clients holds public settings of sform and the admin UI: a writer of the chain could send their anonymous telemetry
+    // to a project of their own, and nothing more.
+    public static readonly IReadOnlyList<string> Sections = [ExhibitionOptions.SectionName, ClientsOptions.SectionName];
 
     // The API keeps no disk cache, which would be applied at every start, and Optional means nothing to a deferred source.
     private static readonly HashSet<string> HiddenVariables = new(StringComparer.Ordinal)

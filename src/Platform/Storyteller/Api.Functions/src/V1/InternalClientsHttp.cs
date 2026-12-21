@@ -1,0 +1,115 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+using _42.Platform.Storyteller.Api.Clients;
+using _42.Platform.Storyteller.Api.ConditionalReads;
+using _42.Platform.Storyteller.Api.Models;
+using _42.Platform.Storyteller.Api.Security;
+using _42.Platform.Storyteller.Clients;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
+
+using HttpRequestData = Microsoft.Azure.Functions.Worker.Http.HttpRequestData;
+
+namespace _42.Platform.Storyteller.Api.V1;
+
+// What sform and the admin UI take from this deployment (section Clients). Internal: no OpenApi attribute, so the route is
+// in no OpenAPI document and no SDK. No machine key leaves the server: the API reads its own configuration and answers
+// exactly the public settings of ClientsConfiguration.
+public class InternalClientsHttp
+{
+    // How long a client may use an answer without asking again.
+    private const string CacheControl = "private, max-age=300";
+
+    private static readonly byte[] ClientKey = Encoding.UTF8.GetBytes(ClientsContract.Key);
+
+    private readonly IOptionsMonitor<ClientsOptions> _options;
+    private readonly ClientsRateLimiter _rateLimiter;
+    private readonly ILogger<InternalClientsHttp> _logger;
+
+    public InternalClientsHttp(IOptionsMonitor<ClientsOptions> options, ClientsRateLimiter rateLimiter, ILogger<InternalClientsHttp> logger)
+    {
+        _options = options;
+        _rateLimiter = rateLimiter;
+        _logger = logger;
+    }
+
+    // Anonymous for the host: the client key is no identity, and it protects nothing (ClientsContract.Key). Answered from
+    // memory, without a read of the database.
+    [Function(nameof(GetClientsConfiguration))]
+    public IActionResult GetClientsConfiguration(
+        [HttpTrigger(AuthorizationLevel.Anonymous, Definitions.Methods.Get, Route = Definitions.Routes.Internal.V1.ClientsConfiguration)]
+        HttpRequestData request)
+    {
+        // Before the key: guesses count too.
+        if (!_rateLimiter.TryAcquire(request, out var retryAfter))
+        {
+            request.SetResponseHeader(HeaderNames.RetryAfter, Math.Ceiling(retryAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture));
+            return Refuse(request, StatusCodes.Status429TooManyRequests, ErrorCodes.RateLimited, "Too many requests.");
+        }
+
+        if (!HasClientKey(request))
+        {
+            return Refuse(request, StatusCodes.Status401Unauthorized, ErrorCodes.ClientKeyInvalid, $"The header {ClientsContract.KeyHeader} is missing or not the key of the platform's clients.");
+        }
+
+        var configuration = Read();
+        request.SetResponseHeader(HeaderNames.CacheControl, CacheControl);
+        return request.OkOrNotModified(configuration, EntityTagOf(configuration));
+    }
+
+    // Exactly these settings, one by one: a member somebody adds to the section is not published until it is added here.
+    private static ClientConfiguration? Publish(ClientOptions? options)
+    {
+        return options is null or { SentryDsn: null, PostHogProjectToken: null, PostHogHost: null }
+            ? null
+            : new ClientConfiguration
+            {
+                SentryDsn = options.SentryDsn?.Trim(),
+                PostHogProjectToken = options.PostHogProjectToken?.Trim(),
+                PostHogHost = options.PostHogHost?.Trim(),
+            };
+    }
+
+    private static EntityTagHeaderValue EntityTagOf(ClientsConfiguration configuration)
+    {
+        var hash = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(configuration));
+        return new EntityTagHeaderValue($"\"{Convert.ToHexStringLower(hash.AsSpan(0, 16))}\"");
+    }
+
+    private static bool HasClientKey(HttpRequestData request)
+    {
+        return request.Headers.TryGetValues(ClientsContract.KeyHeader, out var values)
+            && values.ToList() is [var key]
+            && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), ClientKey);
+    }
+
+    private static ObjectResult Refuse(HttpRequestData request, int status, string errorCode, string message)
+    {
+        request.MarkNoStore();
+        return new ObjectResult(new ErrorResponse(message) { ErrorCode = errorCode }) { StatusCode = status };
+    }
+
+    // The current value, so a change of the own configuration applies to the next request. A document that failed the
+    // validation throws until the provider has rolled it back; meanwhile the clients use their own values.
+    private ClientsConfiguration Read()
+    {
+        try
+        {
+            var options = _options.CurrentValue;
+            return new ClientsConfiguration { Sform = Publish(options.Sform), AdminUi = Publish(options.AdminUi) };
+        }
+        catch (OptionsValidationException)
+        {
+            _logger.LogWarning("The settings of the clients ({Section}) are not valid, and the previous ones are being restored. The clients get none meanwhile.", ClientsOptions.SectionName);
+            return new ClientsConfiguration();
+        }
+    }
+}
