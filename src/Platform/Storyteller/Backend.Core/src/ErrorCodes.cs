@@ -155,4 +155,9 @@ public static class ErrorCodes
     // Export and import of a view: warnings of written documents.
     public const string AncestorCreated = "AncestorCreated";
     public const string AnnotationRecreated = "AnnotationRecreated";
+
+    // The internal endpoint of the platform's own clients: a missing or wrong client key (401), and more requests of one
+    // address than its window allows (429, with Retry-After).
+    public const string ClientKeyInvalid = "ClientKeyInvalid";
+    public const string RateLimited = "RateLimited";
 }

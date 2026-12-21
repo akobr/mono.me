@@ -1,4 +1,5 @@
 using _42.Platform.Storyteller.Api.Security;
+using _42.Platform.Storyteller.Clients;
 
 namespace _42.Platform.Storyteller.Api;
 
@@ -111,6 +112,15 @@ public static class Definitions
             {
                 // Three literal segments: no route of a tenant is that short.
                 public const string Build = "v1/health/build";
+            }
+        }
+
+        // Outside the public API: no OpenAPI document and no SDK has these routes.
+        public static class Internal
+        {
+            public static class V1
+            {
+                public const string ClientsConfiguration = ClientsContract.ConfigurationRoute;
             }
         }
 

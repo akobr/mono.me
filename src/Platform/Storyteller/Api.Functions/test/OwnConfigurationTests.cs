@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using _42.Platform.Storyteller.Api.Clients;
 using _42.Platform.Storyteller.Api.Exhibitions;
 using _42.Platform.Storyteller.Api.OwnConfiguration;
 using _42.Platform.Storyteller.Sdk.Configuring;
@@ -22,10 +23,11 @@ public sealed class OwnConfigurationTests
     private const string Key = "@acme.billing.default.exe.42.storyteller.system";
     private const string ApiKey = "2s.YWNtZTpiaWxsaW5nOm1hY2hpbmUtMQ.k3y-s3cret";
 
-    // Every setting the API reads besides the exhibition, as a writer of the configuration's chain could put it there.
+    // Every setting the API reads besides its sections, as a writer of the configuration's chain could put it there.
     private const string Document = """
         {
           "Exhibition": { "Organization": "fourth-wall", "Project": "toons-and-tyrants", "Owner": "owner-1" },
+          "Clients": { "Sform": { "PostHogProjectToken": "phc_platform" } },
           "Auth": { "Provider": "Keycloak", "StepUp": { "Enabled": false } },
           "MachineAuth": { "Federation": { "AllowPrivateNetworks": true } },
           "AllowedHosts": "*",
@@ -38,9 +40,9 @@ public sealed class OwnConfigurationTests
     private static readonly IHostEnvironment Development = new TestHostEnvironment(Environments.Development);
 
     [Fact]
-    public void TheSections_AreTheExhibitionAlone()
+    public void TheSections_AreTheExhibitionAndTheClients()
     {
-        OwnConfigurationEntryPoint.Sections.ShouldBe([ExhibitionOptions.SectionName]);
+        OwnConfigurationEntryPoint.Sections.ShouldBe([ExhibitionOptions.SectionName, ClientsOptions.SectionName]);
     }
 
     [Theory]
@@ -150,9 +152,9 @@ public sealed class OwnConfigurationTests
     }
 
     // End to end: the host starts without the platform's answer, reads the configuration once it has started, and takes
-    // the exhibition and nothing else of the document; the exhibition's monitor follows it.
+    // the exhibition, the settings of the clients and nothing else of the document; their monitors follow it.
     [Fact]
-    public async Task TheHost_TakesTheExhibitionFromThePlatform_AndNothingElse()
+    public async Task TheHost_TakesItsSectionsFromThePlatform_AndNothingElse()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var platform = await StartPlatformAsync(Document, cancellationToken);
@@ -163,7 +165,8 @@ public sealed class OwnConfigurationTests
                 .AddOwnConfiguration(Development, variables.GetValueOrDefault))
             .ConfigureServices((context, services) => services
                 .AddStorytellerConfiguration()
-                .AddExhibition(context.Configuration))
+                .AddExhibition(context.Configuration)
+                .AddClientsConfiguration(context.Configuration))
             .Build();
         var configuration = host.Services.GetRequiredService<IConfiguration>();
         var monitor = host.Services.GetRequiredService<IOptionsMonitor<ExhibitionOptions>>();
@@ -175,6 +178,7 @@ public sealed class OwnConfigurationTests
 
         monitor.CurrentValue.ProjectKey.ShouldBe("fourth-wall.toons-and-tyrants");
         monitor.CurrentValue.Owner.ShouldBe("owner-1");
+        host.Services.GetRequiredService<IOptionsMonitor<ClientsOptions>>().CurrentValue.Sform!.PostHogProjectToken.ShouldBe("phc_platform");
         configuration["Auth:Provider"].ShouldBeNull();
         configuration["Auth:StepUp:Enabled"].ShouldBeNull();
         configuration["MachineAuth:Federation:AllowPrivateNetworks"].ShouldBeNull();
