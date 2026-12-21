@@ -351,7 +351,7 @@ public sealed partial class TestScopeRecordingTests
         submission.Commit.ShouldBe("3a6b6db6fa59593bbec879394eb853051bc2180f");
         submission.Files.Select(file => file.Name).ShouldBe(["recording.webm", "timeline.json", "recording.vtt", "chapters.vtt", "recording.srt"]);
         var log = await files.File.ReadAllLinesAsync(files.Path.Combine(session.RunDirectory, AutomationSession.RecordingLogFileName), TestContext.Current.CancellationToken);
-        log.ShouldHaveSingleItem().ShouldContain("\"test\":\"SampleTests.Bulk\"");
+        log.ShouldHaveSingleItem().ShouldContain("\"test\":\"SampleTests.Bulk\",\"variant\":null");
         log[0].ShouldContain("\"case\":\"2\"");
 
         using var timeline = JsonDocument.Parse(await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, "timeline.json"), TestContext.Current.CancellationToken));
@@ -362,6 +362,26 @@ public sealed partial class TestScopeRecordingTests
         timeline.RootElement.GetProperty("run").GetProperty("branch").GetString().ShouldBe("feat/424-375");
         timeline.RootElement.GetProperty("run").GetProperty("pullRequest").GetString().ShouldBe("238");
         timeline.RootElement.GetProperty("run").GetProperty("os").GetString().ShouldNotBeNullOrEmpty();
+    }
+
+    // The recording script joins the lines on test, <Class>.<Method>: a variant keeps it, and names itself in variant.
+    [Fact]
+    public async Task Publish_OfAVariant_GivesThePublisherItsVariant_AndNamesItInRecordingsJsonl()
+    {
+        var publisher = new FakeRecordingPublisher();
+        await using var session = await StartAsync(Settings(recording: true, publish: true), new FakeRecordingPublisher.Provider(publisher));
+        var test = TestData.Identity("Bulk", new TestCaseLink("2", null)) with { DisplayName = "Bulk(two-words)", Variant = "two-words" };
+        var scope = TestScope.Create(session, test);
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Open the form", 1, TestContext.Current.CancellationToken);
+        trace = Trace();
+
+        await scope.EndAsync(TestOutcome.Passed);
+
+        publisher.Submissions.ShouldHaveSingleItem().Test.Variant.ShouldBe("two-words");
+        var log = await files.File.ReadAllLinesAsync(files.Path.Combine(session.RunDirectory, AutomationSession.RecordingLogFileName), TestContext.Current.CancellationToken);
+        log.ShouldHaveSingleItem().ShouldContain("\"test\":\"SampleTests.Bulk\",\"variant\":\"two-words\",\"system\":");
+        log[0].ShouldContain("\"case\":\"2\"");
     }
 
     [Fact]

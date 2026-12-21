@@ -6,12 +6,14 @@ namespace _42.Testing.UI.Automation.Reporting.Testiny;
 
 // Publishes a recording as attachments of the Testiny cases the test links: the files of RecordingSetFiles in its order
 // (the captions, the chapters, the SRT, the timeline, the terminal's cast and log, the QA review and, last, the video),
-// named <base name><suffix> by RecordingSetName, case-<id>-<yyyyMMdd>-<commit7> (the video, the captions and the SRT
-// share their base name, so a desktop player loads the captions next to the downloaded video) and titled "Recording
-// <date> <commit> · <label>". Testiny keeps every set (its API key cannot delete an attachment), so the newest set is the
-// reference (TestinyRecordingSource reads them back); a set of the same day and commit that is there already (its video
-// is) is not uploaded again. A file larger than MaxAttachmentBytes is left out. A commit that cannot name a set (its
-// first 7 characters are not letters, digits or '_') is an error of each case's publication.
+// named <base name><suffix> by RecordingSetName, case-<id>-<yyyyMMdd>-<commit7>, and -<variant> for a test that runs a
+// variant of JSON models, so variants that link one case have a set each (the video, the captions and the SRT share
+// their base name, so a desktop player loads the captions next to the downloaded video), and titled "Recording <date>
+// <commit> · <label>", or "Recording <date> <commit> (<variant>) · <label>". Testiny keeps every set (its API key cannot
+// delete an attachment), so the newest set is the reference (TestinyRecordingSource reads them back); a set of the same
+// day, commit and variant that is there already (its video is) is not uploaded again. A file larger than
+// MaxAttachmentBytes is left out. A commit or a variant that cannot name a set (the first 7 characters of the commit are
+// not letters, digits or '_') is an error of each case's publication.
 public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
 {
     private readonly TestinyClient client;
@@ -30,12 +32,13 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
 
     public string System => TestinyTestRunReporter.SystemName;
 
-    // The base name of a set: case-<id>-<yyyyMMdd>-<first 7 of the commit>, as RecordingSetName.Create makes it; throws
-    // ArgumentException for a commit that cannot name a set.
-    public static string BaseName(long caseId, DateTimeOffset recordedAt, string commit)
+    // The base name of a set: case-<id>-<yyyyMMdd>-<first 7 of the commit>, and -<variant> ('-' written '_') for a test
+    // that is a variant (TestIdentity.Variant), as RecordingSetName.Create makes it; throws ArgumentException for a
+    // commit or a variant that cannot name a set.
+    public static string BaseName(long caseId, DateTimeOffset recordedAt, string commit, string? variant = null)
     {
         ArgumentNullException.ThrowIfNull(commit);
-        return RecordingSetName.Create(caseId.ToString(CultureInfo.InvariantCulture), recordedAt, commit);
+        return RecordingSetName.Create(caseId.ToString(CultureInfo.InvariantCulture), recordedAt, commit, variant);
     }
 
     public async Task<IReadOnlyList<RecordingPublication>> PublishAsync(RecordingSubmission submission, CancellationToken cancellationToken = default)
@@ -51,7 +54,8 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
             .ToList();
 
         var publications = new List<RecordingPublication>(caseIds.Count);
-        var title = string.Create(CultureInfo.InvariantCulture, $"Recording {submission.RecordedAt:yyyy-MM-dd} {RecordingSetName.ShortCommit(submission.Commit)}");
+        var variant = submission.Test.Variant is { } name ? $" ({name})" : string.Empty;
+        var title = string.Create(CultureInfo.InvariantCulture, $"Recording {submission.RecordedAt:yyyy-MM-dd} {RecordingSetName.ShortCommit(submission.Commit)}{variant}");
         foreach (var caseId in caseIds)
         {
             try
@@ -70,8 +74,13 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
     // One case's set: nothing when its video is there, else the files of the set it lacks, the video last.
     private async Task<RecordingPublication> PublishCaseAsync(long caseId, string title, RecordingSubmission submission, CancellationToken cancellationToken)
     {
-        var baseName = BaseName(caseId, submission.RecordedAt, submission.Commit);
-        var existing = await client.FindBlobsAsync(options.ProjectId, $"{baseName}.%", cancellationToken: cancellationToken);
+        var baseName = BaseName(caseId, submission.RecordedAt, submission.Commit, submission.Test.Variant);
+
+        // The search is a like, where '_' (of a variant's name) may stand for any character: only the files whose name
+        // starts with exactly "<base name>." are of this set.
+        var existing = (await client.FindBlobsAsync(options.ProjectId, $"{baseName}.%", cancellationToken: cancellationToken))
+            .Where(blob => blob.FileName?.StartsWith($"{baseName}.", StringComparison.Ordinal) == true)
+            .ToList();
         if (existing.Any(blob => string.Equals(blob.FileName, baseName + RecordingSetFiles.Video.Suffix, StringComparison.Ordinal)))
         {
             return new RecordingPublication(System, caseId.ToString(CultureInfo.InvariantCulture), title, [.. existing.Select(blob => blob.FileName ?? string.Empty)], AlreadyPublished: true);
