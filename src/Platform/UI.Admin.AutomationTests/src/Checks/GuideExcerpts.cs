@@ -34,10 +34,10 @@ public static partial class GuideExcerpts
     // The phases of the roadmap (docs/Libraries/Testing/UI.Automation/tholistic-plan.md) that are done: their code exists,
     // so the guide shows it by excerpts. A phase that is done moves here from PhasesToCome, and its sketches become
     // excerpts.
-    public static readonly IReadOnlySet<int> DonePhases = new HashSet<int> { 1, 2, 3 };
+    public static readonly IReadOnlySet<int> DonePhases = new HashSet<int> { 1, 2, 3, 4 };
 
-    // The phases whose code the guide may sketch: the plan of a run (4), step libraries and shared fixtures (5), journeys (6).
-    public static readonly IReadOnlySet<int> PhasesToCome = new HashSet<int> { 4, 5, 6 };
+    // The phases whose code the guide may sketch: step libraries and shared fixtures (5), journeys (6).
+    public static readonly IReadOnlySet<int> PhasesToCome = new HashSet<int> { 5, 6 };
 
     // The languages of the fences that must be an excerpt or a sketch.
     public static readonly IReadOnlySet<string> MarkedLanguages = new HashSet<string>(StringComparer.Ordinal) { "csharp", "cs", "json", "jsonc" };

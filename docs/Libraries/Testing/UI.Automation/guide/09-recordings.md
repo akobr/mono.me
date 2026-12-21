@@ -189,7 +189,7 @@ public void Verification(string text, bool passed, string? error = null)
 
 - The base name is `case-<id>-<yyyyMMdd>-<commit7>`: the case id, the day, and the first 7 characters of the commit.
 - Each file adds its suffix: `.vtt`, `.chapters.vtt`, `.srt`, `.timeline.json`, `.cast`, `.log`, `.review.json` and `.webm`. The video and the captions share the base name, so a desktop player loads the captions next to the video.
-- A variant of JSON models adds its `$name` after the commit, with `_` for its `-`, as in `case-491-20261219-3a6b6db-type`. Variants that link one case have a set each.
+- A variant of JSON models adds its `$name` after the commit, with `_` for its `-`, as in `case-491-20261219-3a6b6db-type`. Every variant has it, also the only variant of its case, so the name depends on the test alone. Two variants that link one case have a set each. A set of a test without a variant, and every set published before the variants were in the name, keeps the name without it.
 - A case id may contain `-`, as in `case-SCH-TYP-06-20261219-3a6b6db`, so a name is read from its end.
 - The video is written last. A set whose video is there is complete.
 
@@ -209,7 +209,7 @@ public static IReadOnlyList<RecordingSetFileKind> All { get; } = [Captions, Chap
 
 **What goes wrong.**
 
-- A second recording of the same case on the same day and commit. It is not published again, because a set with its video is there already. `recordings.jsonl` says `alreadyPublished`. Commit, push and record again to get a new set.
+- A second recording of the same case and variant on the same day and commit. It is not published again, because a set with its video is there already. `recordings.jsonl` says `alreadyPublished`. Commit, push and record again to get a new set. The rows of `[Arguments]`, a `[Repeat]`, two tests that link one case and one test on two layouts have no variant, so they still share one set ([Limits](../readme.md#limits)).
 - A commit that cannot name a set, such as one whose first 7 characters hold a `+`. The publication fails: `'<commit>' cannot name a recording set: its first 7 characters must be letters, digits or '_'.`
 - A case id with a space or another sign: `'<id>' cannot name a recording set: a case id is letters, digits, '.', '_' and '-', and starts and ends with a letter or a digit.`
 
@@ -224,11 +224,11 @@ public static IReadOnlyList<RecordingSetFileKind> All { get; } = [Captions, Chap
 - Testiny attaches the set to each Testiny case of the test. Its API key cannot delete an attachment, so a case keeps every set it got, and the newest one is the reference.
 - Repository mode puts the set into the recording store, under the case's own id ([Repository mode](07-cases-and-test-management.md#repository-mode)).
 
-Publishing needs `Recording:Commit`, the commit the recordings are of; the recording script and the workflows set it. The upload runs after the scope released its browser and user. Each case a publisher published is a line of the run's `recordings.jsonl`: the test, the system, the case, the title, the files, `alreadyPublished` and `error`. Tools read the sets back through a recording source (`ITestRecordingSource`) of the same system.
+Publishing needs `Recording:Commit`, the commit the recordings are of; the recording script and the workflows set it. The upload runs after the scope released its browser and user. Each set a publisher published is a line of the run's `recordings.jsonl`: the test, its `variant` (`null` without one), the system, the case, the title, the files, `alreadyPublished` and `error`. The title of a variant's set names it, as in `Recording 2026-12-21 3a6b6db (type)`. Tools read the sets back through a recording source (`ITestRecordingSource`) of the same system.
 
 ```mermaid
 flowchart LR
-    Test["A recorded test<br/>that passed"] --> Set["The set<br/>case-&lt;id&gt;-&lt;day&gt;-&lt;commit7&gt;"]
+    Test["A recorded test<br/>that passed"] --> Set["The set<br/>case-&lt;id&gt;-&lt;day&gt;-&lt;commit7&gt;[-&lt;variant&gt;]"]
     Set --> Testiny["Testiny<br/>attachments of the case"]
     Set --> Store["Repository mode<br/>the recording store"]
     Set --> Log["recordings.jsonl<br/>of the run"]
@@ -266,7 +266,7 @@ public interface ITestRecordingPublisher
 - `Folder` is built in: `Recording:Store:Folder:Path`, relative to the test assembly's directory.
 - `AzureBlob` comes from the package `42.Testing.UI.Automation.Storage.AzureBlob`. A suite registers its provider in `IUiAutomationSetup.RecordingStoreProviders`. It signs in with `DefaultAzureCredential`, a SAS, or a connection string, and puts each blob with `If-None-Match: *`. It never creates the container.
 
-The set of a case is `<prefix>/<case id>/case-<id>-<yyyyMMdd>-<commit7>.<suffix>`, under `Recording:Store:Prefix`. The store is checked and made whenever the `Recording:Store` section exists, also outside the recording mode, because repository mode reads it too.
+The set of a case is `<prefix>/<case id>/case-<id>-<yyyyMMdd>-<commit7>.<suffix>`, under `Recording:Store:Prefix`, and the set of a variant `<prefix>/<case id>/case-<id>-<yyyyMMdd>-<commit7>-<variant>.<suffix>`. The store is checked and made whenever the `Recording:Store` section exists, also outside the recording mode, because repository mode reads it too.
 
 **Example.** The contract:
 
@@ -327,7 +327,7 @@ public IReadOnlyList<IRecordingStoreProvider> RecordingStoreProviders { get; } =
 - A terminal recording's `.log` shows in a **Log** tab, and the QA review in a **Review** tab.
 - The files stay in the browser. The page connects nowhere.
 
-The helper `tools/recording-player-server.mjs` in `docs/42for.net` serves the same page on `http://localhost:4180/tools/recording-player/`, with a panel that finds a case and opens its recordings from one source: Testiny, a folder store or an Azure Blob store. The keys stay in the helper; the page never sees them. It listens on `127.0.0.1` only and needs Node 22 or later.
+The helper `tools/recording-player-server.mjs` in `docs/42for.net` serves the same page on `http://localhost:4180/tools/recording-player/`, with a panel that finds a case and opens its recordings from one source: Testiny, a folder store or an Azure Blob store. The panel lists each set by its day, commit and variant, as in `2026-12-21 · 3a6b6db · type`, and an opened set names its test with the variant, `SchemaRestoreTests.Schema_Restore(type)`. The keys stay in the helper; the page never sees them. It listens on `127.0.0.1` only and needs Node 22 or later.
 
 **Example.** The helper's three sources:
 

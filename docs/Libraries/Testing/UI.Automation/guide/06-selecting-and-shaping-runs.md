@@ -163,7 +163,7 @@ Because the requirement is a category, a filter can also leave such tests out, o
 - `Requires the machine apikey: Machines:apikey is not configured with a credential (Machines:apikey:ApiKey in the user secrets or UITESTS_Machines__apikey__ApiKey; docs/Platform/Cli.AutomationTests/automation-tests.md, "Machines").`
 - `Terminal: A pseudo terminal on Linux needs util-linux script (/usr/bin/script); install util-linux (or bsdutils).`
 
-Without a target, the session's own skip reason wins over all of these ([02 A first test](02-first-test.md#skipping-without-a-target)). A skip is not a pass: a run without `Machines:apikey` passes without testing a machine's sign-in, so read the skip reasons of a run. A run in which an attribute skips every selected test starts no session and writes no `results.jsonl`.
+Without a target, the session's own skip reason wins over all of these ([02 A first test](02-first-test.md#skipping-without-a-target)). A skip is not a pass: a run without `Machines:apikey` passes without testing a machine's sign-in, so read the skip reasons of a run. A run in which an attribute skips every selected test starts no session and writes no `results.jsonl`; its `plan.json` has the reasons ([11 The plan of a run](11-the-plan-of-a-run.md#the-plan-file)).
 
 **Reference.** [Attributes and filters](../readme.md#attributes-and-filters) and `GetSkipReason` in [Tests: `UiTest`](../readme.md#tests-uitest); the CLI suite's [Attributes](../../../../Platform/Cli.AutomationTests/automation-tests.md#attributes) and [feature users](../../../../Platform/Cli.AutomationTests/automation-tests.md#feature-users).
 

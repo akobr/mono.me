@@ -72,7 +72,7 @@ The identity names a test across runs, languages and machines. It is the key of 
 - **The browser is not part of the identity.** A Playwright Test project, or pytest-playwright's browser parameter, is the result's `project`, not part of `id`, so the same test on two browsers has one identity and two recordings.
 - **The key of a test's recordings.** `key` is the first 12 hexadecimal digits of the SHA-256 of `id`, a line feed and `project`.
   - **Without a case**, a test's sets are named `test-<key>-<yyyyMMdd>-<commit7><suffix>` and kept in the store's folder `_tests/<key>/`. A case id cannot start with `_`, so these folders never meet the `<case id>/` folders of today.
-  - **With a case**, a set keeps today's name, `case-<id>-<yyyyMMdd>-<commit7><suffix>` ([`RecordingSetName`](../../../../src/Libraries/Testing/UI.Automation.Abstractions/src/RecordingSetName.cs)).
+  - **With a case**, a set keeps today's name, `case-<id>-<yyyyMMdd>-<commit7><suffix>`, and a variant of a test adds its name after the commit, `case-<id>-<yyyyMMdd>-<commit7>-<variant><suffix>`, with `_` for each `-` of the variant ([`RecordingSetName`](../../../../src/Libraries/Testing/UI.Automation.Abstractions/src/RecordingSetName.cs)). So two variants that link one case have a set each, and the name is still read from its end.
 
 **How each runner fills it:**
 
@@ -277,7 +277,7 @@ One file per attempt of a test, appended by the capture package while the test r
 ## Open questions
 
 - **Renames.** How a renamed test keeps its history: a hint in the code (an earlier `id`), or a match of the source hash within a pull request.
-- **Variants of one case recorded on one day** share a set name (`case-<id>-<yyyyMMdd>-<commit7>`). The test's `key` solves it for tests without a case. With a case, the name could take the key too, but readers parse the name from its end, so that changes the set's name.
+- **Variants of one case recorded on one day**: closed by [The Plan of a Run](specs/2026-12-21%20The%20Plan%20of%20a%20Run.md#8-the-variant-in-the-name-of-a-recording-set-abstractions) (Phase 4): a variant's set has the variant after the commit, `case-<id>-<yyyyMMdd>-<commit7>-<variant>`, and older names read as before. The rows of `[Arguments]`, a `[Repeat]`, two tests that link one case and one test on two layouts still share a set; the test's `key` would separate them.
 - **Plain videos.** Aligning a `recordVideo` video with its trace.
 - **Previews of HTTP and MCP calls.** Their size limit, and which content types are shown at all.
 - **The schema names.** Whether `timeline.json` keeps its name `42.ui-automation.timeline.v1` or becomes `tholistic.timeline.v2` with the others.

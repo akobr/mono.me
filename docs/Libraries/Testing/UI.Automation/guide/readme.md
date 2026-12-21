@@ -13,7 +13,7 @@ The guide teaches, and the other pages keep their jobs. The guide links them ins
 
 ## How to read it
 
-Read chapters 01 to 06 in order before a first test: they take a test from its setup to a run of the tests you choose. Chapters 07 to 10 come next, once your tests link cases, report runs, record videos or run variants from data. Chapters 11 to 13 describe the phases of the [roadmap](../tholistic-plan.md#roadmap) that are not built yet. Read chapter 14 before you change code that the suites check, chapter 15 when you write a provider, and chapter 16 when a run fails and the message is all you have.
+Read chapters 01 to 06 in order before a first test: they take a test from its setup to a run of the tests you choose. Chapters 07 to 10 come next, once your tests link cases, report runs, record videos or run variants from data. Chapter 11 describes the plan of a run, which Phase 4 of the [roadmap](../tholistic-plan.md#roadmap) built. Chapters 12 and 13 describe the phases that are not built yet. Read chapter 14 before you change code that the suites check, chapter 15 when you write a provider, and chapter 16 when a run fails and the message is all you have.
 
 Every chapter has the same parts:
 
@@ -34,7 +34,7 @@ Every concept has one home, the section listed in the [index](#index-of-concepts
 An example of C# or JSON is either an excerpt or a sketch.
 
 - **An excerpt** is code of the repository. A marker before its fence names the source and the member, such as `<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Tests/Access/SignInTests.cs#SignInTests.SignIn_ShowsOrganizations -->`. A member of C# is `Name` or `Type.Name`, and a constructor is `Type.Type`. A C# excerpt is the declaration from its first attribute to its closing brace, without the comments above it. A name that several declarations share, such as overloads, cannot be excerpted: choose another member. A value of JSON is a path such as `$.Target` or `$.cases[0]`. Without a `#`, the excerpt is the whole file.
-- **A sketch** is code that does not exist yet. Its marker names the phase that builds it, `<!-- sketch: Phase 4 -->`. Only the phases to come, 4, 5 and 6, may have sketches. When a phase is done, its sketches become excerpts.
+- **A sketch** is code that does not exist yet. Its marker names the phase that builds it, `<!-- sketch: Phase 5 -->`. Only the phases to come, 5 and 6, may have sketches. When a phase is done, its sketches become excerpts.
 
 The plain test `GuideExcerptTests` (category `Checks`, no target) reads every chapter of this folder. It finds each member with Roslyn and compares the fence with the declaration, apart from the indentation. It compares a value of JSON as JSON. It fails on a fence of C# or JSON without a marker, and on a sketch of a phase that is done. Next to it, `GuideLinkTests` resolves every relative link of the chapters, and its `#anchor` by the headings of the page it links. CI runs both on a pull request that changes the guide, the suites, their case files or the packages. Run them after a change to the guide, or to code or a page that the guide quotes or links:
 
@@ -58,7 +58,7 @@ When an excerpt fails, copy the declaration from the source again: from its firs
 | [08 Reporting](08-reporting.md) | The reporter contract, the dispatcher and `results.jsonl`, replays, run names, unmapped tests and transient failures |
 | [09 Recordings](09-recordings.md) | The recording mode, narration and its checks, terminal recordings, recording sets, publishing, recording stores, the player, the tools that pick what to record, and the QA review |
 | [10 Scenario models](10-scenario-models.md) | One test method for a family of cases, with its variants as data in JSON: the model file, `JsonModels`, and a variant's identity and case |
-| [11 The plan of a run](11-the-plan-of-a-run.md) | `plan.json`, why the same commit gives the same plan, and comparing two runs; sketches until Phase 4 |
+| [11 The plan of a run](11-the-plan-of-a-run.md) | `plan.json`, written before the first test, why the same commit gives the same plan, and comparing two runs with `Execution:ComparePlan` |
 | [12 Step libraries and shared fixtures](12-step-libraries-and-shared-fixtures.md) | Business actions as step classes, fixtures shared by key, and the narration kept in the test; sketches until Phase 5 |
 | [13 Journeys](13-journeys.md) | Scenarios across the admin UI, `sform` and the API, the code they share, and their limits; sketches until Phase 6 |
 | [14 Validating changes with tHolistic](14-validating-changes.md) | Why the tests are holistic, what a person or an agent runs before a push, and what to read when a check fails |
@@ -90,7 +90,7 @@ Each concept with its home in the guide and its section of the reference. A conc
 | Catalogues, `test-cases.md`, and the catalogue's Mode column | [07, Catalogues](07-cases-and-test-management.md#catalogues) | The admin suite's [The catalogue](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#the-catalogue) |
 | The checks of the sources | [16, The checks of the sources](16-troubleshooting.md#the-checks-of-the-sources) | The admin suite's [Narrate a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#narrate-a-test), the CLI suite's [Self tests](../../../../Platform/Cli.AutomationTests/automation-tests.md#self-tests) |
 | Command coverage | [07, Command coverage](07-cases-and-test-management.md#command-coverage) | The CLI suite's [Command coverage](../../../../Platform/Cli.AutomationTests/automation-tests.md#command-coverage) |
-| Comparing two runs | [11, Comparing two runs](11-the-plan-of-a-run.md#comparing-two-runs) | [The dispatcher and `results.jsonl`](../readme.md#the-dispatcher-and-resultsjsonl) |
+| Comparing two runs | [11, Comparing two runs](11-the-plan-of-a-run.md#comparing-two-runs) | [The plan of a run](../readme.md#the-plan-of-a-run) |
 | `[ConfiguredRetry]` and the retries of a test | [06, Retries](06-selecting-and-shaping-runs.md#retries) | [Retries](../readme.md#retries) |
 | `[DesktopOnly]` and `[PhoneOnly]` | [03, The layouts](03-browser-tests.md#the-layouts-desktoponly-and-phoneonly) | [`Browser`](../readme.md#browser) |
 | A disposable project, `[DisposableProject]` | [05, A disposable project for destructive tests](05-test-data.md#a-disposable-project-for-destructive-tests) | The admin suite's [Data rules](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#data-rules) |
@@ -101,6 +101,7 @@ Each concept with its home in the guide and its section of the reference. A conc
 | The engine-neutral runtime and the TUnit adapter | [01, The engine-neutral runtime](01-overview.md#the-engine-neutral-runtime-and-the-tunit-adapter) | [How a run works](../readme.md#how-a-run-works) |
 | Every test fails at once | [16, Every test fails at once](16-troubleshooting.md#every-test-fails-at-once) | [The target check](../readme.md#the-target-check) |
 | The evidence of a run | [01, The evidence of a run](01-overview.md#the-evidence-of-a-run) | [Principles](../tholistic.md#principles) |
+| `Execution:ComparePlan`, the comparison with the plan of another run | [11, Comparing two runs](11-the-plan-of-a-run.md#comparing-two-runs) | [`Execution`](../readme.md#execution), [The plan of a run](../readme.md#the-plan-of-a-run) |
 | Exit codes | [16, Exit codes](16-troubleshooting.md#exit-codes) | [Running](../readme.md#running) |
 | The fake editor | [04, The terminal and the fake editor](04-tests-without-a-browser.md#the-terminal-and-the-fake-editor) | The CLI suite's [The fake editor](../../../../Platform/Cli.AutomationTests/automation-tests.md#the-fake-editor-mode-e) |
 | A family of tests as one method | [10, When a family of tests becomes one method](10-scenario-models.md#when-a-family-of-tests-becomes-one-method) | The CLI suite's [A test with variants](../../../../Platform/Cli.AutomationTests/automation-tests.md#a-test-with-variants) |
@@ -122,7 +123,7 @@ Each concept with its home in the guide and its section of the reference. A conc
 | The narration stays in the test | [12, Keeping the narration in the test](12-step-libraries-and-shared-fixtures.md#keeping-the-narration-in-the-test) | [Steps](../readme.md#steps) |
 | Packages of the platform | [01, tHolistic and its packages](01-overview.md#tholistic-and-its-packages) | [Packages](../readme.md#packages) |
 | Page objects | [03, Page objects](03-browser-tests.md#page-objects) | The admin suite's [Write a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#write-a-test) |
-| The plan of a run, `plan.json` | [11, The plan file](11-the-plan-of-a-run.md#the-plan-file) | The row "Plan artifacts" in [Mapping](../tholistic-plan.md#mapping) |
+| The plan of a run, `plan.json` | [11, The plan file](11-the-plan-of-a-run.md#the-plan-file) | [The plan of a run](../readme.md#the-plan-of-a-run) |
 | The player of recordings and its helper | [09, The player and its helper](09-recordings.md#the-player-and-its-helper) | [Recording mode](../readme.md#recording-mode) |
 | The pool of users and `[UserRole]` | [03, The pool of users and `[UserRole]`](03-browser-tests.md#the-pool-of-users-and-userrole) | [`Users`](../readme.md#users) |
 | Publishing a recording | [09, Publishing](09-recordings.md#publishing) | [Recording mode](../readme.md#recording-mode) |
@@ -155,7 +156,7 @@ Each concept with its home in the guide and its section of the reference. A conc
 | Skip reasons | [16, Skip reasons](16-troubleshooting.md#skip-reasons) | [Attributes and filters](../readme.md#attributes-and-filters) |
 | Skipping without a target | [02, Skipping without a target](02-first-test.md#skipping-without-a-target) | [Layers and profiles](../readme.md#layers-and-profiles), [Limits](../readme.md#limits) |
 | Stable ids and seeds, a test's id | [14, Stable ids and seeds](14-validating-changes.md#stable-ids-and-seeds) | [A variant's identity and cases](../readme.md#a-variants-identity-and-cases) |
-| The same commit gives the same plan | [11, The same commit gives the same plan](11-the-plan-of-a-run.md#the-same-commit-gives-the-same-plan) | [A variant's identity and cases](../readme.md#a-variants-identity-and-cases) |
+| The same commit gives the same plan | [11, The same commit gives the same plan](11-the-plan-of-a-run.md#the-same-commit-gives-the-same-plan) | [The plan of a run](../readme.md#the-plan-of-a-run) |
 | Step classes | [12, Business actions as step classes](12-step-libraries-and-shared-fixtures.md#business-actions-as-step-classes) | [Mapping](../tholistic-plan.md#mapping) |
 | `Step(n, "…")` | [03, Steps and `Because`](03-browser-tests.md#steps-and-because) | [Steps](../readme.md#steps) |
 | Suites: what a suite owns | [01, What a suite owns](01-overview.md#what-a-suite-owns) | [Adopt the framework in another project](../readme.md#adopt-the-framework-in-another-project) |

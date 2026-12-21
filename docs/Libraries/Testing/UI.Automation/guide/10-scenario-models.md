@@ -138,7 +138,7 @@ public static IEnumerable<TestDataRow<SchemaRestoreModel>> Kinds()
 
 - **The id** is a test's id ([14, Stable ids and seeds](14-validating-changes.md#stable-ids-and-seeds)) whose display name is the variant's, `<Method>(<name>)`, without the positional hash that other data rows get. A variant keeps its seeds, its artifact folder and its key in `results.jsonl` when the file is reordered or gets more variants.
 - **The case** is the variant's `$case` when it has one. It replaces the `[TestCase]` of the method and of its class. A variant without `$case` takes those. A `$case` has no system, so it applies to every reporter.
-- **What follows.** The session plans each variant with its case, and each variant's result goes to its own case. A recording takes the steps of the variant's case and is published to it, and its QA review compares it with that case ([09 Recordings](09-recordings.md)).
+- **What follows.** The plan of the run lists each variant with its `variant` and its case ([11 The plan of a run](11-the-plan-of-a-run.md#the-plan-file)), and each variant's result goes to its own case. A recording takes the steps of the variant's case and is published to it as a set of its own, `case-<id>-<yyyyMMdd>-<commit7>-<variant>`, so two variants that share a case have two sets ([09, Recording sets and their names](09-recordings.md#recording-sets-and-their-names)). Its QA review compares it with that case.
 
 **Example.** A fixture of the TUnit adapter's tests, with the variants of `$.Restore` above. The class links case 56 and the method case 12:
 
@@ -253,6 +253,6 @@ UITESTS_PROFILE=dev dotnet run --project src/Platform/Cli.AutomationTests/src --
 
 ## Where to go next
 
-- [11 The plan of a run](11-the-plan-of-a-run.md): the plan of a run lists the variants with their cases.
+- [11 The plan of a run](11-the-plan-of-a-run.md): the plan of a run lists the variants with their cases, and a comparison of two plans shows a variant that changed its case.
 - [14 Validating changes with tHolistic](14-validating-changes.md#stable-ids-and-seeds): why a variant's id has to stay the same from run to run.
 - [16 Troubleshooting](16-troubleshooting.md), and the reference's [Variants from JSON models](../readme.md#variants-from-json-models).
