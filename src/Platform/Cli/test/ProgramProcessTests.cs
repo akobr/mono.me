@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -8,6 +9,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.Platform.Storyteller.Clients;
 using Shouldly;
 using Xunit;
 
@@ -90,6 +92,37 @@ public sealed class ProgramProcessTests : IDisposable
         result.Output.ShouldNotContain("Total mayhem");
     }
 
+    // The settings of sform itself from the platform (ClientConfigurationProvider): the first run asks the API of the run,
+    // a machine's here, with the key of the platform's clients and without the machine's own; the second takes the cache.
+    // The host is set locally, so no event of the test leaves the machine.
+    [Fact]
+    public async Task TheConfigurationOfSform_IsReadFromTheApiOfTheRun_Once()
+    {
+        using var api = new HttpListener();
+        var baseUrl = $"http://localhost:{ClosedPort()}/api";
+        api.Prefixes.Add($"{baseUrl}/");
+        api.Start();
+        var requests = new ConcurrentQueue<(string Path, string? Key, string? Authorization)>();
+        var server = ServeAsync(api, requests, """{"Sform":{"SentryDsn":"","PostHogProjectToken":"phc_process-test"}}""");
+        var variables = MachineVariables(baseUrl);
+        variables["DO_NOT_TRACK"] = "0";
+        variables["SFORM_telemetry__postHogHost"] = $"https://127.0.0.1:{ClosedPort()}";
+
+        var first = await RunAsync(["account"], variables);
+        var second = await RunAsync(["account"], variables);
+
+        api.Stop();
+        await server;
+        first.ExitCode.ShouldBe(ExitCodes.SUCCESS, first.ToString());
+        second.ExitCode.ShouldBe(ExitCodes.SUCCESS, second.ToString());
+        requests.ShouldBe([("/api/internal/v1/clients/configuration", ClientsContract.Key, null)]);
+        File.ReadAllText(Path.Combine(_home, "client-configuration.cache.json")).ShouldContain("phc_process-test");
+
+        // The telemetry is on with the platform's token: its first run says so and keeps an installation id.
+        first.Error.ShouldContain("sform sends anonymous usage data");
+        File.Exists(Path.Combine(_home, "telemetry.json")).ShouldBeTrue();
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_home))
@@ -108,6 +141,28 @@ public sealed class ProgramProcessTests : IDisposable
             ["STORYTELLER_ENDPOINT"] = endpoint,
             ["STORYTELLER_API_KEY"] = $"2s.{machine}.not-a-real-secret",
         };
+    }
+
+    // Answers every request with the body until the listener stops.
+    private static async Task ServeAsync(HttpListener listener, ConcurrentQueue<(string Path, string? Key, string? Authorization)> requests, string body)
+    {
+        while (true)
+        {
+            HttpListenerContext context;
+
+            try
+            {
+                context = await listener.GetContextAsync();
+            }
+            catch (Exception exception) when (exception is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+            {
+                return;
+            }
+
+            requests.Enqueue((context.Request.Url!.AbsolutePath, context.Request.Headers[ClientsContract.KeyHeader], context.Request.Headers["Authorization"]));
+            context.Response.ContentType = "application/json";
+            context.Response.Close(Encoding.UTF8.GetBytes(body), willBlock: true);
+        }
     }
 
     // A port nothing listens on: bound, then released.

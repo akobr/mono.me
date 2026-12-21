@@ -11,7 +11,7 @@ namespace _42.Platform.Cli.Configuration;
 // - ApplicationDirectory, the folder of the assembly: app.config.json, always;
 // - StateDirectory: access.default.json, editor.config.json, auth.discovery.json, project-settings.cache.json and the
 //   log files (logs/). Without SFORM_HOME the folder of the assembly, as before;
-// - UserDirectory: the AuthKit session, the Entra ID MSAL cache and telemetry.json. Without SFORM_HOME the user's
+// - UserDirectory: the AuthKit session, the Entra ID MSAL cache, telemetry.json and client-configuration.cache.json. Without SFORM_HOME the user's
 //   .42for.net folder (%LOCALAPPDATA%\.42for.net on Windows, ~/.42for.net elsewhere), which survives tool updates.
 // With SFORM_HOME both are SFORM_HOME. SFORM_HOME must be an absolute path; a relative one, or one that names a file,
 // is an input error. A directory that does not exist yet is created by the first write.
@@ -52,6 +52,9 @@ public sealed class CliPaths
     public string AuthDiscoveryFile => _fileSystem.Path.Combine(StateDirectory, Constants.AUTH_DISCOVERY_JSON);
 
     public string ProjectSettingsCacheFile => _fileSystem.Path.Combine(StateDirectory, Constants.PROJECT_SETTINGS_CACHE_JSON);
+
+    // In the user directory, which survives tool updates and can be written also when the tool's folder cannot.
+    public string ClientConfigurationCacheFile => _fileSystem.Path.Combine(UserDirectory, Constants.CLIENT_CONFIGURATION_CACHE_JSON);
 
     // sform.settings.json, the user's settings (the editor and the default project; IUserSettingsStore).
     public string UserSettingsFile => _fileSystem.Path.Combine(UserDirectory, Constants.USER_SETTINGS_JSON);

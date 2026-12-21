@@ -272,29 +272,8 @@ public sealed class ProjectSettingsProvider : IProjectSettingsProvider, IProject
         }
     }
 
-    // Written next to the file and moved over it, so a run that reads it meanwhile never sees half of it.
     private void WriteCache(ProjectSettingsCacheFile file)
     {
-        var directory = _fileSystem.Path.GetDirectoryName(_cachePath);
-
-        if (!string.IsNullOrEmpty(directory))
-        {
-            _fileSystem.Directory.CreateDirectory(directory);
-        }
-
-        var temporary = $"{_cachePath}.{Guid.NewGuid():N}.tmp";
-        _fileSystem.File.WriteAllText(temporary, JsonSerializer.Serialize(file, CacheJson));
-
-        try
-        {
-            _fileSystem.File.Move(temporary, _cachePath, overwrite: true);
-        }
-        finally
-        {
-            if (_fileSystem.File.Exists(temporary))
-            {
-                _fileSystem.File.Delete(temporary);
-            }
-        }
+        CacheFile.Write(_fileSystem, _cachePath, JsonSerializer.Serialize(file, CacheJson));
     }
 }
