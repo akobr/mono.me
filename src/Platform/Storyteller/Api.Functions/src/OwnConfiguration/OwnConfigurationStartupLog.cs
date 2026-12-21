@@ -32,10 +32,10 @@ internal sealed class OwnConfigurationStartupLog : IHostedService
                 OwnConfigurationEntryPoint.ExhibitionPins[1]);
         }
 
-        if (_plan.HasSecretOutsideDevelopment)
+        if (_plan.IsNotFederatedOutsideDevelopment)
         {
             _logger.LogWarning(
-                "The API reads its own configuration with the credential kind {Credential} outside Development: a deployment is meant to read as its Federated machine on its managed identity, without a secret in the app settings (STORYTELLER_CLIENT_ID and STORYTELLER_MANAGED_IDENTITY_RESOURCE).",
+                "The API reads its own configuration with the credential kind {Credential}, not Federated, outside Development: a deployment is meant to read as its Federated machine on its managed identity, without a long-lived secret (STORYTELLER_CLIENT_ID and STORYTELLER_MANAGED_IDENTITY_RESOURCE).",
                 _plan.Credential);
         }
 

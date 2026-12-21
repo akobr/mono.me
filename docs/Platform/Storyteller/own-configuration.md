@@ -47,7 +47,7 @@ The API takes only these top-level sections of the document; the provider leaves
 
 Outside `Development` the API takes the section `Exhibition` only while both `Exhibition__Organization` and `Exhibition__Owner` are set as app settings (environment variables; `Exhibition:Organization` works too). They sit above the platform, so the platform can choose only the project: one of the operator's organization that the operator's account owns, which `ExhibitionHttp` checks at every offer and join. Without both pins the section is left out, the start logs why at Information, and the platform cannot reach the exhibition at all; the settings of the clients still come from it. In `Development` no pin is needed.
 
-With the pins and no `Exhibition__Project`, the exhibition is pinned and waits for its project: valid, and not offered (`404`) until the platform names a project. Every start of such a deployment begins so, because the first read comes after the start. `Exhibition__Project` as an app setting wins over the platform's project, as every app setting wins.
+With the pins and no `Exhibition__Project`, the exhibition is pinned and waits for its project: valid, and not offered (`404`) until the platform names a project. The pins are valid only while the own configuration is on: with `OwnConfiguration__Enabled` off nothing could name the project, so the start stops and names `Exhibition:Project` and `OwnConfiguration__Enabled`. Every start of such a deployment begins so, because the first read comes after the start. `Exhibition__Project` as an app setting wins over the platform's project, as every app setting wins.
 
 These never become sections: `Auth`, `MachineAuth`, `Kestrel`, `AllowedHosts`, `Sentry`, `AzureKeyVaults`, `KeyValues`, `ConditionalReads` and the retentions of the audit trails. Settings that are read while the services are registered (the provider of users, the vaults, Sentry) cannot follow the platform anyway.
 
@@ -58,7 +58,7 @@ These never become sections: `Auth`, `MachineAuth`, `Kestrel`, `AllowedHosts`, `
 | `OwnConfiguration__Enabled` | `true`; unset or `false` turns it off, any other value stops the start. Outside `Development` the exhibition needs [its pins](#the-pins-of-the-exhibition) |
 | `STORYTELLER_ENDPOINT` | The API's own base URL, `/api` included |
 | `STORYTELLER_KEY` | The full key of the configuration |
-| `STORYTELLER_CLIENT_ID` with `STORYTELLER_MANAGED_IDENTITY_RESOURCE` (a deployment), `STORYTELLER_API_KEY` (locally), or another [credential](configuration-provider.md#credentials) | A machine of `42dotnet.main`; required by a Release build. Outside `Development` a credential with a secret is logged as a warning: a deployment reads as its Federated machine |
+| `STORYTELLER_CLIENT_ID` with `STORYTELLER_MANAGED_IDENTITY_RESOURCE` (a deployment), `STORYTELLER_API_KEY` (locally), or another [credential](configuration-provider.md#credentials) | A machine of `42dotnet.main`; required by a Release build. Outside `Development` any credential but a Federated one (a key, a client secret, a certificate, a token file) is logged as a warning: a deployment reads as its Federated machine |
 | `STORYTELLER_REFRESH_INTERVAL` | Optional: 30 s by default; production polls every 150 s |
 
 - **An explicit switch.** `sform` reads the same `STORYTELLER_*` variables, so a developer's shell never turns the API's own configuration on.

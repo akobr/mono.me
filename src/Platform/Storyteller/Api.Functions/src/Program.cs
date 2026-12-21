@@ -140,8 +140,8 @@ var host = new HostBuilder()
 
         // The exhibition, the demo project a newcomer may join as a Reader (v1/access/exhibition): Exhibition:Organization,
         // Exhibition:Project and Exhibition:Owner, all three or none, or the organization and the owner pinned while the own
-        // configuration names the project.
-        services.AddExhibition(context.Configuration);
+        // configuration names the project (refused while it is off).
+        services.AddExhibition(context.Configuration, OwnConfigurationEntryPoint.IsEnabled(Environment.GetEnvironmentVariable));
 
         // The agreements a user accepts with the account (v1/access/agreements): Legal:CustomerLicenseVersion,
         // Legal:CustomerLicenseUrl, Legal:DataProcessingVersion and Legal:DataProcessingUrl, all four or none, and the

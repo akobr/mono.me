@@ -11,6 +11,7 @@ internal sealed record OwnConfigurationPlan(
     StorytellerCredentialKind? Credential,
     bool IsDevelopment)
 {
-    // A credential with a secret in the app settings, outside Development: a deployment reads as its Federated machine.
-    public bool HasSecretOutsideDevelopment => !IsDevelopment && Credential is { } kind && kind != StorytellerCredentialKind.Federated;
+    // A credential other than Federated (a long-lived secret: a key, a client secret, a certificate, a token file),
+    // outside Development: a deployment reads as its Federated machine.
+    public bool IsNotFederatedOutsideDevelopment => !IsDevelopment && Credential is { } kind && kind != StorytellerCredentialKind.Federated;
 }

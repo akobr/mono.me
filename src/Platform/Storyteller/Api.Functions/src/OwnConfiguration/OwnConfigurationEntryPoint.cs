@@ -89,7 +89,7 @@ public static class OwnConfigurationEntryPoint
     }
 
     // What the start logs about the own configuration once the host has started: the key, the sections and the kind of the
-    // credential, why the exhibition is left out, and a warning for a credential with a secret outside Development. Nothing
+    // credential, why the exhibition is left out, and a warning for any credential but a Federated one outside Development. Nothing
     // while the own configuration is off. getVariable: the environment when null.
     public static IServiceCollection AddOwnConfigurationLog(this IServiceCollection services, IHostEnvironment environment, Func<string, string?>? getVariable = null)
     {
