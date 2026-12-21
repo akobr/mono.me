@@ -1,0 +1,424 @@
+using System.IO.Abstractions;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using _42.Testing.UI.Automation.Runtime.Reporting;
+
+namespace _42.Testing.UI.Automation.Runtime.Models.Diff;
+
+// The output diff of a run (Head: its commit): each test that passed against its base. RunAsync reads it from the
+// variables of the run's tool (the suites' OutputDiffUpdate) and writes output-diff.json (schema
+// 42.ui-automation.output-diff.v1) and output-diff.md (OutputDiffMarkdown) into OUTPUT_DIFF_OUTPUT.
+//
+// The head: every output.json below OUTPUT_DIFF_ARTIFACTS, found by its name (the paths in results.jsonl may be a
+// container's); of the attempts of one test id and layout the highest that passed. A test that did not pass is left out,
+// because it has no published set.
+//
+// The base of a test, a variant and a case (a link of the test for the case system, in its canonical id) is the newest
+// complete set of the case system's recordings
+// - of the same variant (a set without a variant is not the base of a variant);
+// - whose commit is not the head's own and not "local";
+// - that has an output model, whose layout is the head's;
+// - whose commit is in the history of OUTPUT_DIFF_SINCE (the commit where the branch starts), or of the head without it
+//   (ICommitAncestry), so a pull request's own first recording is not the base of its second.
+// Without a known ancestor it is the newest set of unknown ancestry, with a note; without any set the test is new, and
+// when the case has sets but none qualifies, new with a note. The conditions that need no file come first, so the
+// output models of few sets are downloaded. With OUTPUT_DIFF_BASE, an artifacts folder of another run is the base: a
+// test pairs by its id and layout, its case is its first link, and no case system, commit or network is used.
+//
+// What cannot be read is a note of its test (Unread): the recordings of its case, a base's output model, or the head's
+// own file, which is then named by its folder.
+public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry> Tests)
+{
+    public const string SchemaName = "42.ui-automation.output-diff.v1";
+
+    public const string JsonFileName = "output-diff.json";
+
+    public const string MarkdownFileName = "output-diff.md";
+
+    // The artifacts folder of the run.
+    public const string ArtifactsVariable = "OUTPUT_DIFF_ARTIFACTS";
+
+    // The commit of the run.
+    public const string HeadVariable = "OUTPUT_DIFF_HEAD";
+
+    // The folder for output-diff.json and output-diff.md.
+    public const string OutputVariable = "OUTPUT_DIFF_OUTPUT";
+
+    // Optional: the commit where the branch starts; the head when missing or empty.
+    public const string SinceVariable = "OUTPUT_DIFF_SINCE";
+
+    // Optional: an artifacts folder of another run as the base.
+    public const string BaseVariable = "OUTPUT_DIFF_BASE";
+
+    public const string UnknownAncestryNote = "the base is not known to be on this branch's history";
+
+    public const string NoBaseNote = "the case has recordings, but none is a base for this run";
+
+    // The commit of a set recorded without one (RecordingSubmission).
+    private const string LocalCommit = "local";
+
+    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
+
+    private static readonly JsonSerializerOptions WriteOptions = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    // Reads the variables, compares, and writes output-diff.json and output-diff.md. What cannot be read is a note of its
+    // test. Throws only for a missing OUTPUT_DIFF_ARTIFACTS, OUTPUT_DIFF_HEAD or OUTPUT_DIFF_OUTPUT (an
+    // InvalidOperationException that names it). caseSystem is asked only without OUTPUT_DIFF_BASE, once.
+    public static async Task<OutputDiffReport> RunAsync(
+        IFileSystem fileSystem,
+        Func<CaseSystem> caseSystem,
+        ICommitAncestry ancestry,
+        Func<string, string?> variable,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        ArgumentNullException.ThrowIfNull(caseSystem);
+        ArgumentNullException.ThrowIfNull(ancestry);
+        ArgumentNullException.ThrowIfNull(variable);
+
+        var artifacts = Required(variable, ArtifactsVariable, "the artifacts folder of the run");
+        var head = Required(variable, HeadVariable, "the commit of the run");
+        var output = Required(variable, OutputVariable, "the folder for output-diff.json and output-diff.md");
+        var since = Optional(variable, SinceVariable) ?? head;
+        var baseFolder = Optional(variable, BaseVariable);
+
+        var entries = new List<OutputDiffEntry>();
+        var heads = Latest(Read(fileSystem, artifacts, entries));
+        if (baseFolder is not null)
+        {
+            CompareWithFolder(fileSystem, baseFolder, heads, entries);
+        }
+        else
+        {
+            await CompareWithRecordingsAsync(caseSystem, ancestry, head, since, heads, entries, cancellationToken);
+        }
+
+        var report = new OutputDiffReport(head.Trim(), Sorted(entries));
+        report.Write(fileSystem, output);
+        return report;
+    }
+
+    // output-diff.json: the schema, the head, and per test its status, its count of changes (null without a base), its
+    // base and its note.
+    public string ToJson()
+    {
+        var tests = new JsonArray();
+        foreach (var entry in Tests)
+        {
+            tests.Add(new JsonObject
+            {
+                ["test"] = entry.Test,
+                ["variant"] = entry.Variant,
+                ["case"] = entry.Case,
+                ["layout"] = entry.Layout,
+                ["status"] = JsonNamingPolicy.CamelCase.ConvertName(entry.Status.ToString()),
+                ["changes"] = entry.Diff?.Changes.Count,
+                ["base"] = entry.Base,
+                ["note"] = entry.Note,
+            });
+        }
+
+        var root = new JsonObject { ["schema"] = SchemaName, ["head"] = Head, ["tests"] = tests };
+        return root.ToJsonString(WriteOptions).ReplaceLineEndings("\n") + "\n";
+    }
+
+    // Writes output-diff.json and output-diff.md into the directory, UTF-8 without a byte order mark; creates it.
+    public void Write(IFileSystem fileSystem, string directory)
+    {
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+
+        fileSystem.Directory.CreateDirectory(directory);
+        fileSystem.File.WriteAllText(fileSystem.Path.Combine(directory, JsonFileName), ToJson(), Utf8);
+        fileSystem.File.WriteAllText(fileSystem.Path.Combine(directory, MarkdownFileName), OutputDiffMarkdown.Render(this), Utf8);
+    }
+
+    // "<Class>.<Method>" of a test, as RecordingSelection.NameOf names it: the class's name without its namespace.
+    internal static string NameOf(ModelTest test)
+    {
+        return $"{test.Class[(test.Class.LastIndexOf('.') + 1)..]}.{test.Method}";
+    }
+
+    private static string Required(Func<string, string?> variable, string name, string meaning)
+    {
+        return Optional(variable, name) ?? throw new InvalidOperationException($"{name} is not set: it is {meaning}.");
+    }
+
+    private static string? Optional(Func<string, string?> variable, string name)
+    {
+        var value = variable(name);
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
+    // The output models below the folder; a file that cannot be read is an Unread entry named by its folder.
+    private static List<Attempt> Read(IFileSystem fileSystem, string folder, List<OutputDiffEntry> entries)
+    {
+        var root = fileSystem.Path.GetFullPath(folder);
+        var attempts = new List<Attempt>();
+        if (!fileSystem.Directory.Exists(root))
+        {
+            return attempts;
+        }
+
+        var files = fileSystem.Directory.EnumerateFiles(root, OutputModelFile.FileName, SearchOption.AllDirectories)
+            .Where(path => string.Equals(fileSystem.Path.GetFileName(path), OutputModelFile.FileName, StringComparison.OrdinalIgnoreCase))
+            .Order(StringComparer.Ordinal);
+        foreach (var path in files)
+        {
+            var where = Relative(fileSystem, root, fileSystem.Path.GetDirectoryName(path) ?? root);
+            try
+            {
+                attempts.Add(new Attempt(OutputModelFile.Read(fileSystem.File.ReadAllText(path, Utf8)), where));
+            }
+            catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                entries.Add(new OutputDiffEntry(where, null, null, null, OutputDiffStatus.Unread, null, $"{where}/{OutputModelFile.FileName} cannot be read: {exception.Message}", null));
+            }
+        }
+
+        return attempts;
+    }
+
+    // The highest attempt that passed of each test id and layout, in the order of the files.
+    private static List<Attempt> Latest(IEnumerable<Attempt> attempts)
+    {
+        return attempts
+            .Where(attempt => attempt.Model.Outcome == TestOutcome.Passed)
+            .GroupBy(attempt => (attempt.Model.Test.Id, attempt.Model.Layout))
+            .Select(group => group.MaxBy(attempt => attempt.Model.Attempt)!)
+            .ToList();
+    }
+
+    private static void CompareWithFolder(IFileSystem fileSystem, string folder, List<Attempt> heads, List<OutputDiffEntry> entries)
+    {
+        var root = fileSystem.Path.GetFullPath(folder);
+        if (!fileSystem.Directory.Exists(root))
+        {
+            entries.AddRange(heads.Select(head => Entry(head.Model, FirstCase(head.Model), OutputDiffStatus.Unread, null, $"the base folder {folder} does not exist", null)));
+            return;
+        }
+
+        var bases = Latest(Read(fileSystem, root, entries)).ToDictionary(attempt => (attempt.Model.Test.Id, attempt.Model.Layout));
+        foreach (var head in heads)
+        {
+            var caseId = FirstCase(head.Model);
+            entries.Add(bases.TryGetValue((head.Model.Test.Id, head.Model.Layout), out var found)
+                ? Compared(head.Model, caseId, found.Model, found.Folder, null)
+                : Entry(head.Model, caseId, OutputDiffStatus.New, null, null, null));
+        }
+    }
+
+    private static async Task CompareWithRecordingsAsync(
+        Func<CaseSystem> caseSystem,
+        ICommitAncestry ancestry,
+        string head,
+        string since,
+        List<Attempt> heads,
+        List<OutputDiffEntry> entries,
+        CancellationToken cancellationToken)
+    {
+        if (heads.Count == 0)
+        {
+            return;
+        }
+
+        CaseSystem system;
+        ITestRecordingSource source;
+        try
+        {
+            system = caseSystem();
+            source = system.CreateRecordingSource();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // No recordings to read: every case of every test is not compared.
+            foreach (var attempt in heads)
+            {
+                var links = attempt.Model.Test.Cases.Select(link => link.Id.Trim()).Distinct(StringComparer.Ordinal).ToList();
+                entries.AddRange(links.Count == 0
+                    ? [Entry(attempt.Model, null, OutputDiffStatus.Unread, null, exception.Message, null)]
+                    : links.Select(id => Entry(attempt.Model, id, OutputDiffStatus.Unread, null, exception.Message, null)));
+            }
+
+            return;
+        }
+
+        var recordings = new Recordings(source, ancestry, RecordingSetName.ShortCommit(head), since);
+        foreach (var attempt in heads)
+        {
+            List<string> cases;
+            try
+            {
+                cases = attempt.Model.Test.Cases
+                    .Where(link => link.AppliesTo(system.System))
+                    .Select(link => system.CanonicalCaseId(link.Id))
+                    .OfType<string>()
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                entries.Add(Entry(attempt.Model, FirstCase(attempt.Model), OutputDiffStatus.Unread, null, exception.Message, null));
+                continue;
+            }
+
+            if (cases.Count == 0)
+            {
+                entries.Add(Entry(attempt.Model, null, OutputDiffStatus.New, null, $"the test links no case of {system.System}", null));
+                continue;
+            }
+
+            foreach (var caseId in cases)
+            {
+                entries.Add(await recordings.CompareAsync(attempt.Model, caseId, cancellationToken));
+            }
+        }
+    }
+
+    private static OutputDiffEntry Compared(OutputModelFile head, string? caseId, OutputModelFile basis, string name, string? note)
+    {
+        var diff = OutputModelDiff.Compare(basis, head);
+        return Entry(head, caseId, diff.Same ? OutputDiffStatus.Same : OutputDiffStatus.Changed, name, note, diff);
+    }
+
+    private static OutputDiffEntry Entry(OutputModelFile head, string? caseId, OutputDiffStatus status, string? name, string? note, OutputDiff? diff)
+    {
+        return new OutputDiffEntry(NameOf(head.Test), head.Test.Variant, caseId, head.Layout, status, name, note, diff);
+    }
+
+    // The id of the test's first case link, as written; null without one.
+    private static string? FirstCase(OutputModelFile head)
+    {
+        return head.Test.Cases.Count > 0 ? head.Test.Cases[0].Id : null;
+    }
+
+    // By test, variant, case and layout, a missing value first.
+    private static IReadOnlyList<OutputDiffEntry> Sorted(IEnumerable<OutputDiffEntry> entries)
+    {
+        return entries
+            .OrderBy(entry => entry.Test, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Variant, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Case, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Layout, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    // The path below the root with '/', "." for the root itself.
+    private static string Relative(IFileSystem fileSystem, string root, string path)
+    {
+        var relative = fileSystem.Path.GetRelativePath(root, path).Replace('\\', '/');
+        return relative.Length == 0 ? "." : relative;
+    }
+
+    private sealed record Attempt(OutputModelFile Model, string Folder);
+
+    // The recordings of the case system for one run: the sets of a case, the ancestry of a commit and the output model of
+    // a set, each read once.
+    private sealed class Recordings(ITestRecordingSource source, ICommitAncestry ancestry, string headCommit, string since)
+    {
+        private readonly Dictionary<string, IReadOnlyList<RecordingSet>> sets = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, CommitAncestry> commits = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, OutputModelFile> models = new(StringComparer.Ordinal);
+
+        public async Task<OutputDiffEntry> CompareAsync(OutputModelFile head, string caseId, CancellationToken cancellationToken)
+        {
+            IReadOnlyList<RecordingSet> listed;
+            try
+            {
+                listed = await SetsAsync(caseId, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                return Entry(head, caseId, OutputDiffStatus.Unread, null, $"the recordings of case {caseId} cannot be read: {exception.Message}", null);
+            }
+
+            if (listed.Count == 0)
+            {
+                return Entry(head, caseId, OutputDiffStatus.New, null, null, null);
+            }
+
+            var candidates = listed
+                .Where(set => set.Complete
+                    && string.Equals(set.Variant, head.Test.Variant, StringComparison.Ordinal)
+                    && !string.Equals(set.Commit, headCommit, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(set.Commit, LocalCommit, StringComparison.OrdinalIgnoreCase)
+                    && set.Find(RecordingSetFiles.Output) is not null)
+                .ToList();
+
+            // The known ancestors first, newest first; a set of unknown ancestry only when there is none.
+            var unknown = new List<RecordingSet>();
+            foreach (var set in candidates)
+            {
+                var known = AncestryOf(set.Commit);
+                if (known == CommitAncestry.Unknown)
+                {
+                    unknown.Add(set);
+                    continue;
+                }
+
+                if (known == CommitAncestry.Ancestor && await BaseAsync(head, caseId, set, null, cancellationToken) is { } entry)
+                {
+                    return entry;
+                }
+            }
+
+            foreach (var set in unknown)
+            {
+                if (await BaseAsync(head, caseId, set, UnknownAncestryNote, cancellationToken) is { } entry)
+                {
+                    return entry;
+                }
+            }
+
+            return Entry(head, caseId, OutputDiffStatus.New, null, NoBaseNote, null);
+        }
+
+        private async Task<IReadOnlyList<RecordingSet>> SetsAsync(string caseId, CancellationToken cancellationToken)
+        {
+            if (!sets.TryGetValue(caseId, out var listed))
+            {
+                sets[caseId] = listed = await source.ListAsync(caseId, cancellationToken);
+            }
+
+            return listed;
+        }
+
+        private CommitAncestry AncestryOf(string commit)
+        {
+            if (!commits.TryGetValue(commit, out var known))
+            {
+                commits[commit] = known = ancestry.Of(commit, since);
+            }
+
+            return known;
+        }
+
+        // The entry of the head against the set, when the set's output model has the head's layout; null for another
+        // layout. A model that cannot be read makes the test Unread.
+        private async Task<OutputDiffEntry?> BaseAsync(OutputModelFile head, string caseId, RecordingSet set, string? note, CancellationToken cancellationToken)
+        {
+            var file = set.Find(RecordingSetFiles.Output)!;
+            if (!models.TryGetValue(file.Locator, out var model))
+            {
+                try
+                {
+                    await using var content = await source.OpenAsync(file, cancellationToken);
+                    using var reader = new StreamReader(content, Utf8);
+                    models[file.Locator] = model = OutputModelFile.Read(await reader.ReadToEndAsync(cancellationToken));
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    return Entry(head, caseId, OutputDiffStatus.Unread, set.BaseName, $"{file.Name} cannot be read: {exception.Message}", null);
+                }
+            }
+
+            return string.Equals(model.Layout, head.Layout, StringComparison.Ordinal) ? Compared(head, caseId, model, set.BaseName, note) : null;
+        }
+    }
+}
