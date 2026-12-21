@@ -1,3 +1,5 @@
+using _42.Crumble.SourceGenerator.Emit;
+
 namespace _42.Crumble.SourceGenerator.Model;
 
 internal sealed record CrumbClassModel(
@@ -8,5 +10,5 @@ internal sealed record CrumbClassModel(
 {
     public string FullName => string.IsNullOrEmpty(Namespace) ? Name : $"{Namespace}.{Name}";
 
-    public string GlobalPrefix => string.IsNullOrEmpty(Namespace) ? "global::" : $"global::{Namespace}.";
+    public string GlobalPrefix => string.IsNullOrEmpty(Namespace) ? "global::" : $"global::{GeneratedCode.Namespace(Namespace)}.";
 }

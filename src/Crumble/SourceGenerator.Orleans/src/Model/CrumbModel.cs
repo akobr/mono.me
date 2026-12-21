@@ -6,6 +6,7 @@ internal sealed record CrumbModel(
     string GrainName,
     string Key,
     string? InputType,
+    bool IsInputString,
     string? OutputType,
     bool IsAsync,
     bool IsSingleAndSynchronized,
@@ -14,6 +15,4 @@ internal sealed record CrumbModel(
     public string GrainInterfaceName => $"I{GrainName}Grain";
 
     public string GrainClassName => $"{GrainName}Grain";
-
-    public bool IsInputString => InputType is "string" or "String" or "System.String" or "global::System.String";
 }

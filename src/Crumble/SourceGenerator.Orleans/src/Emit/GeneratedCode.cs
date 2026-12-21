@@ -18,6 +18,19 @@ internal static class GeneratedCode
 
     public const string Task = "global::System.Threading.Tasks.Task";
 
+    /// <summary>
+    /// A name of the user where it stands alone. The models hold names without the @, as reflection and the semantic
+    /// model see them, and a name composed with another one, such as <c>IclassExecutor</c>, needs none.
+    /// </summary>
+    public static string Identifier(string name)
+    {
+        return SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None || SyntaxFacts.GetContextualKeywordKind(name) != SyntaxKind.None
+            ? $"@{name}"
+            : name;
+    }
+
+    public static string Namespace(string name) => string.Join(".", name.Split('.').Select(Identifier));
+
     public static string Literal(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
 
     public static string LiteralOrNull(string? value) => value is null ? "null" : Literal(value);
