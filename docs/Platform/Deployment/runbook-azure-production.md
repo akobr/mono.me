@@ -812,7 +812,7 @@ Tracked in [424-449](https://linear.app/424fun/issue/424-449) (spec: [The API Re
 **Keep the order.** The build first, with the own configuration off; then the identity, the issuer and the machine; then the settings; the admin UI last.
 
 0. **Prerequisites.**
-   - A build of 424-449 or later runs: `curl.exe -s https://api.2s.42for.net/api/v1/health/build`. An older build refuses the settings of step 4 and stops.
+   - A build of 424-449 or later runs: `curl.exe -s https://api.2s.42for.net/api/v1/health/build`. An older build refuses the settings of step 3 and stops.
    - The configuration and its annotation schema of `exe.42.storyteller.system` are stored in `42dotnet.main`, view `default` (`sform story config exe.42.storyteller.system -p 42dotnet.main -v default`): `Clients.Sform` and `Clients.AdminUi` with `SentryDsn`, `PostHogProjectToken` and `PostHogHost`, and `Exhibition` with the project.
    - The members of `42dotnet.main` are the operators only, and the project has no writing machine: every writer of the configuration's chain chooses the clients' telemetry and the exhibition's project ([trust](../Storyteller/own-configuration.md#trust)).
    - An `sform` built from this repository (`dotnet run --project src/Platform/Cli/src -- …`, or a local pack): the published 1.0.3 refuses `--max-lifetime 86700` ("60 to 86400").
@@ -845,7 +845,7 @@ Tracked in [424-449](https://linear.app/424fun/issue/424-449) (spec: [The API Re
      --exclude-change-types NoChange Ignore
    ```
 
-   **Expect** only a `Modify` of `prod-2s-api-fa/appsettings`: `+ OwnConfiguration__Enabled`, `+ STORYTELLER_ENDPOINT`, `+ STORYTELLER_KEY`, `+ STORYTELLER_CLIENT_ID`, `+ STORYTELLER_MANAGED_IDENTITY_RESOURCE`, `+ STORYTELLER_MANAGED_IDENTITY_CLIENT_ID` and `+ STORYTELLER_REFRESH_INTERVAL` (`150s`), and nothing removed. Then `create` with the same arguments. Changing the app settings restarts the Function App.
+   **Expect** only a `Modify` of `prod-2s-api-fa/appsettings`: `+ OwnConfiguration__Enabled`, `+ STORYTELLER_ENDPOINT`, `+ STORYTELLER_KEY`, `+ STORYTELLER_CLIENT_ID`, `+ STORYTELLER_MANAGED_IDENTITY_RESOURCE`, `+ STORYTELLER_MANAGED_IDENTITY_CLIENT_ID` and `+ STORYTELLER_REFRESH_INTERVAL` (`150s`), and nothing removed. If `main.bicep` has not run since the claude.ai connector was trusted (`mcpTrustedClientIds`, 424-449), the same `Modify` also adds `+ Auth__TokenExchange__Actors__0__TrustedClientIds__0` (`https://claude.ai/oauth/mcp-oauth-client-metadata`); anything else is a reason to stop. Then `create` with the same arguments. Changing the app settings restarts the Function App.
 4. **Check**, within a few minutes of the restart:
    - Application Insights (`prod-2s-api-appi`, **Logs → traces**): "The API reads its own configuration @42dotnet.main.default.exe.42.storyteller.system, the sections Exhibition, Clients, as Federated." and then "Applied version … of the configuration @42dotnet.main.default.exe.42.storyteller.system". No warning of the provider.
    - The clients' settings, as `sform` and the admin UI ask for them:

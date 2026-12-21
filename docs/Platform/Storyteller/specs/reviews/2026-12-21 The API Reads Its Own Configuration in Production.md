@@ -136,6 +136,8 @@ A "Turning it off" paragraph closes the section.
 | Release | 4,636 | 4,635 | 1 (the Debug-only entry point test) |
 | Debug | 4,636 | 4,636 | 0 |
 
+After the reviews' fixes: Release 4,639 (4,638 passed, 1 skipped), Debug 4,639 (all passed).
+
 **Bicep and scripts.**
 
 - `az bicep build` and `az bicep lint` of `main.bicep` and `modules/functions.bicep`, and `az bicep build-params` of `prod.bicepparam`, pass.
@@ -143,3 +145,14 @@ A "Turning it off" paragraph closes the section.
 - PSScriptAnalyzer finds nothing in the changed script.
 
 Not covered by tests: the managed identity's token in Azure. The checks in step 4 of the runbook are its test.
+
+## After the reviews
+
+The pull request (#271) had two reviews, one by CodeRabbit and one by Grok. Both were checked against the code; what was right was fixed.
+
+- **The pins need the own configuration.** `AddExhibition(configuration, ownConfigurationEnabled)` has a second validation: the organization and the owner without the project stop the start while `OwnConfiguration__Enabled` is off, because nothing else would ever name the project. The message names `Exhibition:Project` and `OwnConfiguration__Enabled`, never a value. `Program.cs` passes `OwnConfigurationEntryPoint.IsEnabled(Environment.GetEnvironmentVariable)`. Bicep already refused that state (`exhibitionProjectChecked`); this covers app settings written by hand. New test: `AddExhibition_ThePinsWithoutTheOwnConfiguration_StopTheStart`; the pinned starts pass `true`.
+- **The warning's name.** `HasSecretOutsideDevelopment` became `IsNotFederatedOutsideDevelopment`. It fires for every kind but `Federated`, and a certificate or a token file is no secret in the app settings. The warning now says "the credential kind {Credential}, not Federated, outside Development … without a long-lived secret".
+- **The runbook.** Step 0 named the wrong step. Step 3's what-if also shows `+ Auth__TokenExchange__Actors__0__TrustedClientIds__0` when `main.bicep` has not run since the claude.ai connector was trusted.
+- **Not changed.**
+  - The trust of the claude.ai connector (`mcpTrustedClientIds`) stays in this pull request, as it was asked for here; the runbook names it instead.
+  - The end-to-end test of the pins adds them after the platform's source, so it does not test the source's place among the environment variables. `TheSource_GoesBelowTheAppSettings_AndTheBuildDoesNotWait` already checks that order.

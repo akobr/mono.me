@@ -198,7 +198,7 @@ public sealed class OwnConfigurationTests
         plan.Credential.ShouldBe(StorytellerCredentialKind.Federated);
         plan.Sections.ShouldBe(OwnConfigurationEntryPoint.Sections);
         plan.ExhibitionLeftOut.ShouldBeFalse();
-        plan.HasSecretOutsideDevelopment.ShouldBeFalse();
+        plan.IsNotFederatedOutsideDevelopment.ShouldBeFalse();
     }
 
     [Fact]
@@ -234,7 +234,7 @@ public sealed class OwnConfigurationTests
         var production = StartLog(new TestHostEnvironment(Environments.Production), variables);
         var development = StartLog(Development, variables);
 
-        production.ShouldContain(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("with the credential kind ApiKey outside Development", StringComparison.Ordinal));
+        production.ShouldContain(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("with the credential kind ApiKey, not Federated, outside Development", StringComparison.Ordinal));
         production.ShouldAllBe(entry => !entry.Message.Contains(ApiKey, StringComparison.Ordinal));
         development.ShouldHaveSingleItem().Message.ShouldContain("as ApiKey.");
     }
@@ -352,7 +352,7 @@ public sealed class OwnConfigurationTests
                 .AddInMemoryCollection(pins))
             .ConfigureServices((context, services) => services
                 .AddStorytellerConfiguration()
-                .AddExhibition(context.Configuration)
+                .AddExhibition(context.Configuration, ownConfigurationEnabled: true)
                 .AddClientsConfiguration(context.Configuration))
             .Build();
         var monitor = host.Services.GetRequiredService<IOptionsMonitor<ExhibitionOptions>>();

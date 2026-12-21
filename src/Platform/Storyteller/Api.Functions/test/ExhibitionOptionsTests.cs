@@ -140,13 +140,16 @@ public class ExhibitionOptionsTests
         options.ProjectKey.ShouldBe($"{Organization}.{Project}");
     }
 
+    // The pins only with the own configuration on: nothing else would ever name the project.
     [Theory]
-    [InlineData(null, null, null)]
-    [InlineData(Organization, Project, Owner)]
-    [InlineData(Organization, null, Owner)]
-    public async Task AddExhibition_NoneOrAllThreeOrThePins_Starts(string? organization, string? project, string? owner)
+    [InlineData(null, null, null, false)]
+    [InlineData(null, null, null, true)]
+    [InlineData(Organization, Project, Owner, false)]
+    [InlineData(Organization, Project, Owner, true)]
+    [InlineData(Organization, null, Owner, true)]
+    public async Task AddExhibition_NoneOrAllThreeOrThePins_Starts(string? organization, string? project, string? owner, bool ownConfigurationEnabled)
     {
-        using var host = new HostBuilder().ConfigureServices(services => services.AddExhibition(Configuration(organization, project, owner))).Build();
+        using var host = new HostBuilder().ConfigureServices(services => services.AddExhibition(Configuration(organization, project, owner), ownConfigurationEnabled)).Build();
 
         await host.StartAsync();
         await host.StopAsync();
@@ -168,7 +171,7 @@ public class ExhibitionOptionsTests
     [InlineData(Organization, Project, " " + Owner)]
     public async Task AddExhibition_OneOrTwoOrANameOrAnOwnerThatIsNotValid_StopsTheStart(string? organization, string? project, string? owner)
     {
-        using var host = new HostBuilder().ConfigureServices(services => services.AddExhibition(Configuration(organization, project, owner))).Build();
+        using var host = new HostBuilder().ConfigureServices(services => services.AddExhibition(Configuration(organization, project, owner), ownConfigurationEnabled: true)).Build();
 
         var exception = await Should.ThrowAsync<OptionsValidationException>(() => host.StartAsync());
 
@@ -181,6 +184,21 @@ public class ExhibitionOptionsTests
         {
             exception.Message.ShouldNotContain(value, Case.Insensitive);
         }
+    }
+
+    // The pins wait for the own configuration to name the project; while it is off they would leave the deployment
+    // without an exhibition for good, so the start stops and says what to set, without a value.
+    [Fact]
+    public async Task AddExhibition_ThePinsWithoutTheOwnConfiguration_StopTheStart()
+    {
+        using var host = new HostBuilder().ConfigureServices(services => services.AddExhibition(Configuration(Organization, null, Owner))).Build();
+
+        var exception = await Should.ThrowAsync<OptionsValidationException>(() => host.StartAsync());
+
+        exception.Message.ShouldContain("Exhibition:Project", Case.Sensitive);
+        exception.Message.ShouldContain("OwnConfiguration__Enabled", Case.Sensitive);
+        exception.Message.ShouldNotContain(Organization, Case.Insensitive);
+        exception.Message.ShouldNotContain(Owner, Case.Insensitive);
     }
 
     private static IConfiguration Configuration(string? organization, string? project, string? owner)

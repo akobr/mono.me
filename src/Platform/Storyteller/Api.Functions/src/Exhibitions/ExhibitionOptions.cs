@@ -24,7 +24,8 @@ public class ExhibitionOptions
 
     // The organization and the owner without the project: the pins of the app settings, until the platform names the
     // project (OwnConfigurationEntryPoint). Every start of a pinned deployment begins so, because the first read of its
-    // own configuration comes after the start; it has no exhibition until then.
+    // own configuration comes after the start; it has no exhibition until then. Valid here; AddExhibition refuses it
+    // while the own configuration is off.
     public bool IsPinned => !string.IsNullOrWhiteSpace(Organization)
         && string.IsNullOrWhiteSpace(Project)
         && !string.IsNullOrWhiteSpace(Owner);
