@@ -78,6 +78,30 @@ public sealed class RecordingStoreSetsTests
         write.AlreadyStored.ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WriteAsync_DisposesTheStream_EvenWhenTheStoreRejectsTheWrite(bool fails)
+    {
+        var path = $"{Folder}/{BaseName}.webm";
+        store.FailOn = fails ? path : null;
+        using var content = new MemoryStream([1, 2, 3]);
+
+        var write = await RecordingStoreSets.WriteAsync(store, Folder, BaseName, Artifacts("recording.webm"), _ => content, TestContext.Current.CancellationToken);
+
+        content.CanRead.ShouldBeFalse();
+        if (fails)
+        {
+            write.Error.ShouldNotBeNull();
+            write.Files.ShouldBeEmpty();
+        }
+        else
+        {
+            write.Error.ShouldBeNull();
+            write.Files.ShouldBe([path]);
+        }
+    }
+
     [Fact]
     public async Task WriteAsync_RefusesABaseNameThatIsNotOneOfASet_AndAFolderThatIsNoPath()
     {

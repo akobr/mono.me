@@ -180,6 +180,21 @@ describe('the timeline', () => {
     ])
   })
 
+  it('keeps cases with the same numeric ID distinct across systems', () => {
+    const mixed = { test: { cases: [
+      { id: 'TC-491', system: 'tEsTiNy' },
+      { id: '491', system: 'rEpOsItOrY', title: ' Restore schema ' },
+      { id: '491', system: 'Other' },
+      { id: '492' },
+    ] } }
+
+    assert.deepEqual(linksOf(mixed, { caseUrl: 'https://testiny.example/cases/{id}' }).cases, [
+      { label: 'TC-491', url: 'https://testiny.example/cases/491', title: null },
+      { label: '491', url: null, title: 'Restore schema' },
+      { label: 'TC-492', url: 'https://testiny.example/cases/492', title: null },
+    ])
+  })
+
   it('makes no link of values that are not what they claim', () => {
     const forged = {
       ...timeline,

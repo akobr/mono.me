@@ -78,6 +78,24 @@ public sealed class GuideLinkTests
     }
 
     [Test]
+    public async Task ALink_DecodesTheFileNameAndAnchorSeparately()
+    {
+        var fileSystem = Sources();
+        fileSystem.AddFile("/repo/docs/Guide #2.md", new MockFileData("## Résumé"));
+
+        var report = GuideLinks.CheckChapter(fileSystem, Repository, Chapter, """
+            [Working link](../docs/Guide%20%232.md#r%C3%A9sum%C3%A9)
+            [Missing anchor](../docs/Guide%20%232.md#r%C3%A9sum%C3%A9-2)
+            """);
+
+        await Assert.That(report.Links).IsEqualTo(2);
+        await Assert.That(Problems(report)).IsEquivalentTo(
+        [
+            $"{Chapter}:2: ../docs/Guide%20%232.md#r%C3%A9sum%C3%A9-2: docs/Guide #2.md has no heading #résumé-2{Hint}",
+        ]);
+    }
+
+    [Test]
     public async Task ABrokenLink_FailsWithTheChapterAndTheLine()
     {
         const string markdown = """

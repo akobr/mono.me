@@ -112,6 +112,7 @@ public sealed class ScenarioModelsParseTests
     [InlineData("-491", "not -491.")]
     [InlineData("491.5", "not 491.5.")]
     [InlineData("4.91e2", "not 4.91e2.")]
+    [InlineData("9223372036854775808", "not 9223372036854775808.")]
     [InlineData("\"\"", "not \"\".")]
     [InlineData("\"  \"", "not \"  \".")]
     [InlineData("true", "not true.")]
@@ -123,12 +124,16 @@ public sealed class ScenarioModelsParseTests
             .ShouldHaveSingleItem().ShouldBe($"Models.json: Restore[0] (type): $case must be a positive integer or a non-empty string, {what}");
     }
 
-    [Fact]
-    public void Parse_WritesANumericCaseInInvariantDigits_AsTestCaseAttributeDoes()
+    [Theory]
+    [InlineData(1L)]
+    [InlineData(1234567890123L)]
+    [InlineData(long.MaxValue)]
+    public void Parse_WritesANumericCaseInInvariantDigits_AsTestCaseAttributeDoes(long id)
     {
-        var variant = ScenarioModels.Parse("""{ "Restore": [{ "$name": "type", "$case": 1234567890123 }] }""", "Models.json").VariantsOf("Restore")[0];
+        var digits = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var variant = ScenarioModels.Parse($$"""{ "Restore": [{ "$name": "type", "$case": {{digits}} }] }""", "Models.json").VariantsOf("Restore")[0];
 
-        variant.Case.ShouldBe(new TestCaseAttribute(1234567890123).ToLink());
+        variant.Case.ShouldBe(new TestCaseAttribute(id).ToLink());
     }
 
     [Theory]
