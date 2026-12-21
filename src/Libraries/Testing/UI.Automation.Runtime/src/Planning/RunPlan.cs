@@ -24,7 +24,8 @@ public sealed record RunPlan(
     // The canonical plan: the schema set, an empty filter null, and the tests, categories, systems, case ids, keys,
     // constraints and dependencies sorted ordinally (an id once in its list); a system without ids and constraints
     // without any are left out. Throws ArgumentException for two tests with one id, because the reports, the seeds of
-    // the data and the artifact folders are keyed by it too, and for a null in a list, which the reader of a file needs.
+    // the data and the artifact folders are keyed by it too, and for a null in a list or a group or limiter without a
+    // name, which the reader of a file would refuse.
     public static RunPlan Create(string suite, string? filter, PlanSeed? seed, IEnumerable<PlannedTest> tests)
     {
         ArgumentNullException.ThrowIfNull(suite);
@@ -185,11 +186,22 @@ public sealed record RunPlan(
             .ThenBy(exclusion => exclusion.Order ?? int.MinValue)
             .ToArray();
         var groups = (constraints.ParallelGroups ?? [])
-            .Select(group => group?.Name is null ? throw new ArgumentException($"The list 'parallelGroups' of the test '{id}' holds a null.") : group)
+            .Select(group => group switch
+            {
+                null => throw new ArgumentException($"The list 'parallelGroups' of the test '{id}' holds a null."),
+                { Name: null } => throw new ArgumentException($"The test '{id}' has a parallel group without a name."),
+                _ => group,
+            })
             .OrderBy(group => group.Name, StringComparer.Ordinal)
             .ThenBy(group => group.Order)
             .ToArray();
         var dependsOn = constraints.DependsOn is null ? [] : Sorted(constraints.DependsOn, "dependsOn", id);
+
+        // The writer leaves a null name out, and the reader then refuses the file: refused here, so both agree.
+        if (constraints.Limiter is { Name: null })
+        {
+            throw new ArgumentException($"The test '{id}' has a limiter without a name.");
+        }
 
         if (exclusions.Length == 0 && groups.Length == 0 && constraints.Limiter is null && dependsOn.Length == 0)
         {
