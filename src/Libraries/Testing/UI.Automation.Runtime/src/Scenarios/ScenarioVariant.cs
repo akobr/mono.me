@@ -34,6 +34,12 @@ public sealed record ScenarioVariant(
 
     public string DisplayName => $"{Method}({Name})";
 
+    // "sha256:" and the lower-case hex digits of the model's canonical JSON (CanonicalJson): the keys of every object
+    // sorted by ordinal, arrays in their order, no whitespace, strings written by one encoder. The order of the keys and a
+    // comment do not change it; a number keeps its text, so 1.0 and 1 have different hashes. The descriptors are not part
+    // of the model.
+    public string ModelHash => CanonicalJson.HashOf(Model);
+
     // "SchemaRestoreTests.json: Schema_Restore[1] (annotation)", the start of each problem of the variant.
     internal string Location => $"{Source}: {Method}[{Index}] ({Name})";
 
