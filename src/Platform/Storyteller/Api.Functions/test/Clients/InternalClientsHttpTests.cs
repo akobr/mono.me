@@ -135,16 +135,23 @@ public sealed class InternalClientsHttpTests : IDisposable
         Body(http.GetClientsConfiguration(Request())).ShouldBe($$$"""{"AdminUi":{"PostHogHost":"{{{Host}}}"}}""");
     }
 
-    // While the provider rolls a refused document back: the clients use their own values, and the log names no value.
+    // While the provider rolls a refused document back. Not an answer without values: the clients would keep it, and a
+    // setting that the platform turned off would be on again. The answer and the log name no value.
     [Fact]
-    public void WhileTheSettingsAreNotValid_AnswersNone_AndWarns()
+    public void WhileTheSettingsAreNotValid_Answers503_AndWarns()
     {
         var monitor = new TestOptionsMonitor<ClientsOptions>(new ClientsOptions())
         {
             Failure = new OptionsValidationException(string.Empty, typeof(ClientsOptions), ["Clients:Sform:SentryDsn must be …"]),
         };
 
-        Body(new InternalClientsHttp(monitor, _rateLimiter, _logger).GetClientsConfiguration(Request())).ShouldBe("{}");
+        var request = Request();
+
+        var result = new InternalClientsHttp(monitor, _rateLimiter, _logger).GetClientsConfiguration(request).ShouldBeOfType<ObjectResult>();
+
+        result.StatusCode.ShouldBe(StatusCodes.Status503ServiceUnavailable);
+        result.Value.ShouldBeOfType<ErrorResponse>().ErrorCode.ShouldBe(ErrorCodes.ClientsConfigurationUnavailable);
+        ResponseHeader(request, "Cache-Control").ShouldBe("no-store");
         _logger.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Warning);
     }
 

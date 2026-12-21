@@ -156,8 +156,10 @@ public static class ErrorCodes
     public const string AncestorCreated = "AncestorCreated";
     public const string AnnotationRecreated = "AnnotationRecreated";
 
-    // The internal endpoint of the platform's own clients: a missing or wrong client key (401), and more requests of one
-    // address than its window allows (429, with Retry-After).
+    // The internal endpoint of the platform's own clients: a missing or wrong client key (401), more requests of one
+    // address than its window allows (429, with Retry-After), and settings that are not valid until they are rolled back
+    // (503).
     public const string ClientKeyInvalid = "ClientKeyInvalid";
     public const string RateLimited = "RateLimited";
+    public const string ClientsConfigurationUnavailable = "ClientsConfigurationUnavailable";
 }
