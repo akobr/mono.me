@@ -92,7 +92,46 @@ beforeEach(() => {
 afterEach(() => {
   vi.doUnmock('@/boot/sentry')
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+  sessionStorage.clear()
   history.replaceState(null, '', '/')
+})
+
+describe('the configuration of telemetry', () => {
+  const withPlatform = () => {
+    const fetchMock = vi.fn(async () => Response.json({ AdminUi: { SentryDsn: dsn, PostHogProjectToken: token } }))
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  it('takes the settings of the platform, and Sentry and PostHog start with them', async () => {
+    withPlatform()
+    const { telemetry } = await load()
+
+    await telemetry.startTelemetry(app, router, await telemetry.resolveTelemetryConfig(baseConfig))
+
+    expect(sentryOptions().dsn).toBe(dsn)
+    expect(sdk.posthog.init).toHaveBeenCalledWith(token, expect.objectContaining({ api_host: baseConfig.posthogHost }))
+  })
+
+  it('stays off when the deployment turns a setting off, whatever the platform says', async () => {
+    withPlatform()
+    const { telemetry } = await load()
+    const config = { ...baseConfig, sentryDsn: '', posthogProjectToken: '' }
+
+    await telemetry.startTelemetry(app, router, await telemetry.resolveTelemetryConfig(config))
+
+    expect(sdk.sentry.init).not.toHaveBeenCalled()
+    expect(sdk.posthog.init).not.toHaveBeenCalled()
+  })
+
+  it.each(['e2e', 'test'])('asks nobody in the %s mode', async (mode) => {
+    const fetchMock = withPlatform()
+    const { telemetry } = await load(mode)
+
+    expect(await telemetry.resolveTelemetryConfig(baseConfig)).toBe(baseConfig)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
 })
 
 describe('starting telemetry', () => {

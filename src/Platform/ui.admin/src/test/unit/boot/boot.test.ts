@@ -23,11 +23,10 @@ describe('loadAppConfig', () => {
       apiBaseUrl: 'https://api.test/api',
       authApiHostname: 'auth.test',
       environmentName: 'staging',
-      posthogHost: 'https://eu.i.posthog.com',
     })
   })
 
-  it('reads the telemetry keys and the release, with the PostHog EU host by default', async () => {
+  it('reads the telemetry keys and the release', async () => {
     const config = await loadAppConfig(
       json({
         apiBaseUrl: 'https://api.test/api',
@@ -44,12 +43,13 @@ describe('loadAppConfig', () => {
     expect(config).toMatchObject({
       sentryDsn: 'https://key@o1.ingest.de.sentry.io/2',
       posthogProjectToken: 'phc_file',
-      posthogHost: 'https://eu.i.posthog.com',
       release: '65c570ed',
     })
+    // startTelemetry takes the EU host when the platform sets none either.
+    expect(config.posthogHost).toBeUndefined()
   })
 
-  it('falls back to the telemetry variables and leaves the keys out when neither is set', async () => {
+  it('falls back to the telemetry variables, and keeps an empty key apart from a missing one', async () => {
     const fromVariables = await loadAppConfig(json({ apiBaseUrl: 'https://api.test/api', posthogHost: ' ' }), {
       VITE_POSTHOG_PROJECT_TOKEN: 'phc_env',
       VITE_POSTHOG_HOST: 'https://posthog.example.com',
@@ -61,7 +61,8 @@ describe('loadAppConfig', () => {
       posthogHost: 'https://posthog.example.com',
     })
     expect(fromVariables.sentryDsn).toBeUndefined()
-    expect(none.sentryDsn).toBeUndefined()
+    // Empty turns it off; missing leaves it to the platform (withClientConfiguration).
+    expect(none.sentryDsn).toBe('')
     expect(none.posthogProjectToken).toBeUndefined()
     expect(none.release).toBeUndefined()
   })

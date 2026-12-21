@@ -33,6 +33,7 @@ describe('Content-Security-Policy of the deployment', () => {
       '__API_ORIGIN__',
       '__SENTRY_ORIGIN__',
       '__POSTHOG_ORIGIN__',
+      '__TELEMETRY_ORIGINS__',
       'https://api.workos.com',
       'https://__AUTH_HOSTNAME__',
     ])

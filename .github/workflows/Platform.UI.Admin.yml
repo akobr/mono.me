@@ -166,6 +166,7 @@ jobs:
           SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
           POSTHOG_PROJECT_TOKEN: ${{ vars.VITE_POSTHOG_PROJECT_TOKEN }}
           POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST }}
+          TELEMETRY_ORIGINS: ${{ vars.VITE_TELEMETRY_ORIGINS }}
           RELEASE: ${{ github.sha }}
         run: node build/write-environment-config.ts
 
