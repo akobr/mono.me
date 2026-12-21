@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.SourceGenerator.Orleans.UnitTests</AssemblyName>
+    <RootNamespace>_42.Crumble.SourceGenerator.UnitTests</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- xUnit v3 on Microsoft.Testing.Platform: the tests are an executable, and 'dotnet run' takes the options of 'dotnet test'. -->
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.Common" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="xunit.v3" />
+
+    <!-- The real Orleans generator, run together with the Crumble generator by the tests. -->
+    <PackageReference Include="Microsoft.Orleans.CodeGenerator" GeneratePathProperty="true" />
+    <Reference Include="Orleans.CodeGenerator">
+      <HintPath>$(PkgMicrosoft_Orleans_CodeGenerator)\analyzers\dotnet\cs\Orleans.CodeGenerator.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\SourceGenerator.Orleans.csproj" />
+    <!-- What the tested sources compile against. -->
+    <ProjectReference Include="..\..\Runtime.Orleans\src\Runtime.Orleans.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The targets file next to a project that imports it, for TargetsTests. -->
+    <None Include="Assets\Consumer.proj" Link="Consumer.proj" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\src\build\42.Crumble.SourceGenerator.Orleans.targets" Link="42.Crumble.SourceGenerator.Orleans.targets" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
