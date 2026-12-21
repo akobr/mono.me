@@ -143,11 +143,13 @@ Each concept with its home in the guide and its section of the reference. A conc
 | Run names and descriptions | [08, Run names and descriptions](08-reporting.md#run-names-and-descriptions) | [`Reporting`](../readme.md#reporting) |
 | Running a command line: `CliTest`, `SformProcess`, `SformResult` | [04, Running a command line](04-tests-without-a-browser.md#running-a-command-line) | The CLI suite's [Running sform](../../../../Platform/Cli.AutomationTests/automation-tests.md#running-sform) |
 | A scenario model, a test as data plus steps | [10, A test as data plus steps](10-scenario-models.md#a-test-as-data-plus-steps) | [Variants from JSON models](../readme.md#variants-from-json-models) |
+| `ScenarioModelsCheck`, the admin suite's check of its model files | [10, When a family of tests becomes one method](10-scenario-models.md#when-a-family-of-tests-becomes-one-method) | The admin suite's [Write a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#write-a-test) |
 | `SeededData` and the run's seed | [05, `SeededData` and the run's seed](05-test-data.md#seededdata-and-the-runs-seed) | [`Execution`](../readme.md#execution) |
 | `[Serial]` | [06, Categories](06-selecting-and-shaping-runs.md#categories) | [Serial](../readme.md#serial) |
 | The settings: layers and profiles | [02, Settings layers and profiles](02-first-test.md#settings-layers-and-profiles) | [Layers and profiles](../readme.md#layers-and-profiles) |
 | The settings validator | [16, The settings validator](16-troubleshooting.md#the-settings-validator) | [Settings](../readme.md#settings) |
 | The setup of a suite, `IUiAutomationSetup` and `[UiAutomationSetup<T>]` | [02, The setup of a suite](02-first-test.md#the-setup-of-a-suite) | [The setup of a project](../readme.md#the-setup-of-a-project-iuiautomationsetup) |
+| Shared code in the recording selection, the source graph and `-DirectOnly` | [09, The recording selector, the freshness check and `Record-Tests.ps1`](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1) | The admin suite's [Record a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#record-a-test) |
 | Sign-in flows and the cached storage state | [03, Sign-in flows and the cached storage state](03-browser-tests.md#sign-in-flows-and-the-cached-storage-state) | [Sign-in](../readme.md#sign-in) |
 | A sign-in flow of your own | [15, A sign-in flow](15-extending-the-platform.md#a-sign-in-flow) | [Sign-in](../readme.md#sign-in) |
 | Skip reasons | [16, Skip reasons](16-troubleshooting.md#skip-reasons) | [Attributes and filters](../readme.md#attributes-and-filters) |

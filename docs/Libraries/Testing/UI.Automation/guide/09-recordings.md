@@ -57,11 +57,11 @@ A recorded test is slower than the same test without the mode: each action takes
 
 The expected results, the case's title and its link come from the case system ([07 Cases and test management](07-cases-and-test-management.md)). Without them the recording still has its steps.
 
-The admin suite checks its narration without a target. `NarrationTests` reads each test's `[TestCase]` and `Step` calls from the source with Roslyn. It compares them with `Narration/case-steps.json`, a snapshot of the steps of every linked case. Its three tests:
+The admin suite checks its narration without a target. `NarrationTests` reads each test's `[TestCase]` and `Step` calls from the source with Roslyn. It compares them with `Narration/case-steps.json`, a snapshot of the steps of every linked case. A method with variants in the JSON models of its class ([10 Scenario models](10-scenario-models.md)) is one test per variant. Each variant links its `$case`, or else the method's `[TestCase]`, and the method's steps are checked against the case of each variant. Its three tests:
 
 - `NarratedTests_StartEveryStepOfTheirCase_InOrder`: a narrated test links one case, and its numbers are 1 to the case's step count, in order.
 - `TheTestsOfANarratedArea_AreNarrated`: every test of a narrated area links its case and narrates it.
-- `TheSnapshot_HasEveryCaseOfTheTests_AndNoOther`: the snapshot is current.
+- `TheSnapshot_HasEveryCaseOfTheTests_AndNoOther`: the snapshot is current. It names the test of a variant `<Class>.<Method>(<variant>)`, and `<Class>.<Method>` for a case that several variants of the method share.
 
 They are the category `Narration` and `[Unreported]`, so no test run reporter plans or reports them.
 
@@ -354,11 +354,15 @@ npm run player -- --store blob:<container URL> [--prefix <prefix>]    # an Azure
 
 **The concept.** The admin suite has three tools for it:
 
-- **`RecordingSelector`** picks the tests to record. `Changed`, the default, takes the tests the work since the merge base with `origin/main` changed, committed or not, and every test that uses the name of a changed page-object member. `All`, `Cases` and `Area` select by the source as it is. Each selected test has a reason: `new test`, `test changed`, or `uses …`. The explicit test `RecordingSelectionUpdate` (`[Explicit]`: it runs only when a `--treenode-filter` names it, [07, Case files](07-cases-and-test-management.md#case-files)) writes the selection, `recording-selection.json`, which `Recording:Tests` names, and `recording-needs.json`: the case system, the systems that publish, and the recording store. A test that is not in the selection is skipped as not selected.
-- **`Record-Tests.ps1`** runs the routine. It checks a clean, pushed commit before it publishes. It selects the tests, builds the admin UI's mock and the tests in Playwright's Linux images with Docker, records them with `mock,recording`, reviews and publishes each recording, and prints a Markdown table of the cases for the pull request's description. `-Preview` records without publishing.
-- **`RecordingFreshnessCheck`** runs on a pull request (`Platform.UI.Admin.Recordings-check`). It reads the newest complete set of each changed test's case through the case system's recording source, and compares the test's source hash with the `sourceHash` of that set's timeline. A missing or older recording is a warning, never a failure.
+- **`RecordingSelector`** picks the tests to record. It reads the folders of `RecordingSelector.SourceFolders`: the admin suite and `Automation.Shared`. `Changed`, the default, compares the declarations of these sources with those of the merge base with `origin/main`, committed work or not. It takes two groups of tests:
+  - the tests that changed: a test method, a variant of the JSON models or its model, with the reasons `new test`, `new variant`, `test changed` and `model changed`, and the tests whose class has a changed header or helper (`uses <Class>.<member>`);
+  - the tests that use changed code: a page object, a helper or a step of `Automation.Shared` that they reach. A graph of bound symbols finds them (Roslyn's semantic model over the same sources), so a call through a helper or a base class counts. Their reason names the code: `uses AuthKitHostedPage.EnterCredentialsAsync`.
 
-**The routine of a pull request** that adds or changes a test, or a page object that tests use: narrate the test, commit and push after the last change, run the script, and put its table in the description.
+  A comment, the layout, the line ends of a literal, an access modifier and a move to another folder or namespace change no declaration, so they select nothing. A changed declaration that no test with a case reaches is listed as `unused`. A skipped variant (`$skip`) is never selected. `All`, `Cases` and `Area` select by the source as it is. The explicit test `RecordingSelectionUpdate` (`[Explicit]`: it runs only when a `--treenode-filter` names it, [07, Case files](07-cases-and-test-management.md#case-files)) writes the selection, `recording-selection.json`, which `Recording:Tests` names, and `recording-needs.json`: the case system, the systems that publish, and the recording store. An entry of the selection has the test, its `variant` and `shared` (true for a test that only uses changed code). A test that is not in the selection is skipped as not selected.
+- **`Record-Tests.ps1`** runs the routine. It checks a clean, pushed commit before it publishes. It selects the tests and says how many of each group it found: `12 test(s) to record: 3 changed, 9 use changed code.` It builds the admin UI's mock and the tests in Playwright's Linux images with Docker, records them with `mock,recording`, reviews and publishes each recording, and prints a Markdown table of the cases for the pull request's description, one row per test, variant and case. `-Preview` records without publishing. `-DirectOnly` leaves out the tests that only use changed code; the pipeline `Platform.UI.Admin.Recordings` records them after the merge.
+- **`RecordingFreshnessCheck`** runs on a pull request (`Platform.UI.Admin.Recordings-check`). For each selected test it reads the newest complete set of the test's case and variant through the case system's recording source, and compares the test's source hash with the `sourceHash` of that set's timeline. For a test that uses changed code it also asks git whether the code the test reaches differs between the set's commit and the working tree. It compares contents, not the order of commits, so a change that was taken back makes no recording old. A missing or older recording is a warning, never a failure. The tests that only use changed code share one warning.
+
+**The routine of a pull request** that adds or changes a test, or a page object or shared code that tests use: narrate the test, commit and push after the last change, run the script, and put its table in the description.
 
 **Example.** The freshness check of one case:
 
@@ -424,14 +428,21 @@ The script's usual runs:
 pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Preview                       # record, do not publish
 pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1                                # record and publish the changed tests
 pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Selection Cases -Cases 2,18
+pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -DirectOnly                    # only the tests that changed
 ```
 
 **What goes wrong.**
 
 - Uncommitted work when publishing: `Commit the work first: a published recording names its commit, which must hold the test as it was recorded.`
-- A wide selection: `<n> tests are more than -MaxTests 25; record them with -Force, or narrow the selection (-Selection Cases or Area).`
+- A wide selection: `<n> tests are more than -MaxTests 25; record them with -Force, or narrow the selection (-Selection Cases or Area).` For `Changed` the message has both numbers, and names `-DirectOnly` when both groups have tests and the changed ones fit: `120 tests are more than -MaxTests 25: 3 changed, 117 use changed code. Record the 3 with -DirectOnly, all of them with -Force, or others with -Selection Cases or Area.`
+- Tests left out by `-DirectOnly`. Below the table: ``-DirectOnly left out <n> test(s) that only use changed code. Record them after the merge with the pipeline Platform.UI.Admin.Recordings: selection `changed`, base the commit of `main` before the merge.``
+- Changed code that no recorded test uses: `Changed, but no recorded test uses: <declarations>.` Nothing to record for it.
 - A run on this machine: `A run outside the Playwright image (-NoContainer) records a preview only: it does not publish.`
 - An old recording on a pull request. The check annotates the test: `The newest recording of Testiny case <id> (<timeline file>) is of an older version of the test. Record it: pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1`
+- No recording of a variant: `Testiny case <id> has no complete recording of the variant <name> yet.`
+- A recording older than a change of the code a test uses: `The newest recording of Testiny case <id> (<timeline file>) is older than the change of App.WaitForReadyAsync.` The tests that only use changed code share one annotation without a file: `<n> tests use changed code (<declarations>), and their newest recordings do not show it: <up to 10 tests>, and <n> more. Record them: …`
+- A recording of a commit git does not know, such as one of a merged pull request, whose merge rebased it: `… is of commit 1a2b3c4, which is not in this repository, so it may show older code.` Record the test again.
+- A name the source graph cannot bind, such as a type without its using. The selection takes every declaration of that name, and `SourceGraphTests` fails with the line to fix or the global using to add.
 - A change that no test change triggers, such as a new style of the UI. The selector does not see it. Run the pipeline `Platform.UI.Admin.Recordings` by hand from `main` with the selection `all`.
 
 **Reference.** [Record a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#record-a-test) in the admin suite, and the script itself, [`Record-Tests.ps1`](../../../../../src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1).

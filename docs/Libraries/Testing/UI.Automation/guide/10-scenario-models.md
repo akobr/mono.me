@@ -194,7 +194,7 @@ Keep tests apart when they differ in anything else. The admin suite's most simil
 Each suite has its own rules:
 
 - **The CLI suite.** Every variant has a `$case`, and the method has no `[TestCase]`: one row of the catalogue is one case. The rows stay under the headings of their kinds in `test-cases.md`, and their Test cells name the method's class: `SchemaRestoreTests.Schema_Restore(type)`. `CatalogueTests.EveryAutomatedCase_MatchesItsRow` checks each variant against its row, without a target.
-- **The admin suite.** It takes no variants yet. Its narration checks, its case snapshot, its recording selector and its freshness check read only the C# of the tests and their `[TestCase]`, so a variant would escape all four. The guard `ScenarioModelsTests.NoTest_TakesJsonModels_UntilTheSuitesToolsReadThem` (category `Checks`) fails while a class has JSON models or a source names `JsonModels`.
+- **The admin suite.** A variant links its `$case`, or else the method's `[TestCase]`. Its four tools read the variants as tests: the narration checks hold the method's steps to each variant's case, the case snapshot names `<Class>.<Method>(<variant>)` (or `<Class>.<Method>` for a case that several variants share), and the recording selector and the freshness check take each variant with its model's hash ([09, The recording selector](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)). `ScenarioModelsCheck` (the test `ScenarioModelsTests.TheModelsOfTheAssembly_MatchTheirTests`, category `Checks`, no target) holds every embedded model file to its test: a key is a public `[Test]` method with `[MethodDataSource]` that takes its model as its only parameter, each variant binds to that model, no `$labels` is a category of the suite (`PlatformCategories`), and every data source that returns `TestDataRow<…>` reads without an error. No admin test has variants yet.
 
 **Example.** What differs per kind in the merged restore test, computed in one place from the model:
 
@@ -219,7 +219,13 @@ The steps then name the kind, as each case's steps do: `Step(1, $"Run sform stor
 
 - A mode of the catalogue for one variant only, through a label. The CLI's catalogue check refuses its own categories: `$labels: "<label>" is a category of the CLI suite (…), which CliTest acts on; the method's attributes give it to all its variants.`
 - A method that takes more than its model: `model: <method> takes <n> parameters; a method with variants takes its model as its only parameter.`
-- JSON models in the admin suite. The guard lists each class with a model file, `<full name of the class> has the embedded JSON models <resource> (of <methods>).`, and each source that names the reader, `<file>:<line> names JsonModels.` Write the test as a `[TestCase]` method of its own until a later spec teaches the four tools the models.
+- A model file of the admin suite that does not match its test. `ScenarioModelsCheck` lists each problem with its file:
+  - `<file>: <key> is not a public [Test] method of <class>.`
+  - `<file>: <key> has no [MethodDataSource]; a test with JSON models takes its variants from JsonModels.Read.`
+  - `<file>: <key> takes <n> parameters; a test with JSON models takes its model as its only parameter.`
+  - `<file>: <method>[<index>] (<variant>): $labels: "PhoneOnly" is a category of the admin UI suite (…), which the suite acts on; …`
+  - `<resource> is embedded, but the assembly … has no class <name>, so no test reads it; …`
+  - `<Class>.<Method>: its data source <Class>.<Source> throws: <problem>`, for example when the file or the method's key is missing. TUnit gives such a test no category, so only this check finds it.
 
 **Reference.** [A test with variants](../../../../Platform/Cli.AutomationTests/automation-tests.md#a-test-with-variants) and [The catalogue check](../../../../Platform/Cli.AutomationTests/automation-tests.md#the-catalogue-check) in the CLI suite.
 

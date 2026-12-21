@@ -58,11 +58,11 @@ public sealed class OrganizationSteps(TestScope scope, PlatformTargetSettings ta
 **What goes wrong.**
 
 - The two copies of the rule have drifted already. Both throw `A disposable project needs an Owner of Target:Organization '…', and … is none; mark the test [UserRole(Role.Owner)]`, and only the CLI suite's adds `(every P case of the catalogue is an Owner case)`. And the property `disposableProject` has two forms: the admin suite writes `<organization>/<project>`, the CLI suite `<organization>.<project>`, as `sform -p` takes it.
-- A change in a shared project does not select the tests that use it for a new recording. The recording selector diffs only the admin suite's folder, and the freshness check compares the source of the test, not of the steps it calls ([09 Recordings](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)). When step classes move to a shared project, the selector diffs that project too. The folder it diffs today:
+- A recording that shows a shared step as it was before a change. The recording selector compares the declarations of every folder whose code runs in the admin tests, `Automation.Shared` among them, and selects each test that reaches a changed one, also through a helper or a base class. The freshness check warns about such a test when a step it reaches was different at the commit of its newest recording ([09 Recordings](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)). A shared project that the admin tests start to use joins this list, and `SourceGraphTests` checks that the workflow `Platform.UI.Admin.Recordings-check` runs for each folder of it:
 
-<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Narration/RecordingSelector.cs#RecordingSelector.ProjectFolder -->
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Narration/RecordingSelector.cs#RecordingSelector.SourceFolders -->
 ```csharp
-public const string ProjectFolder = "src/Platform/UI.Admin.AutomationTests/src";
+public static readonly IReadOnlyList<string> SourceFolders = [ProjectFolder, "src/Platform/Automation.Shared/src"];
 ```
 
 **Reference.** The rows "`[Steps]` and `[Step]`" in [Mapping](../tholistic-plan.md#mapping) and [Where the code goes](../tholistic-plan.md#where-the-code-goes) of the plan; [Steps](../readme.md#steps) in the reference.
