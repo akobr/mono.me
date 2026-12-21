@@ -1,5 +1,8 @@
+using System.Security.Cryptography;
+using System.Text;
 using _42.Testing.UI.Automation.Runtime.Planning;
 using _42.Testing.UI.Automation.Runtime.Settings;
+using _42.Testing.UI.Automation.Runtime.TUnit.UnitTests.Fixtures;
 using TUnit.Core;
 using TUnit.Core.Interfaces;
 
@@ -157,6 +160,29 @@ public sealed class RunPlanFactoryTests
             "_42.Sample.Tests.KeyValueTests.1.1.Set.1.1.0",
         ]);
         RunPlanFactory.DependsOnIds([], planIds).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void ModelOf_IsTheModelHashOfTheVariant_TheHashOfItsCanonicalJson()
+    {
+        var variant = TestIdentityFactory.FindVariant(typeof(VariantTests), nameof(VariantTests.Restore), "Restore(annotation)").ShouldNotBeNull();
+        var model = RunPlanFactory.ModelOf(typeof(VariantTests), nameof(VariantTests.Restore), "Restore(annotation)");
+
+        // The descriptors ($name, $labels) are not part of the model.
+        model.ShouldBe(variant.ModelHash);
+        model.ShouldBe($"sha256:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("{\"kind\":\"annotation\"}")))}");
+        RunPlanFactory.ModelOf(typeof(VariantTests), nameof(VariantTests.Restore), "Restore(type)").ShouldNotBe(model);
+    }
+
+    [Fact]
+    public void ModelOf_IsNull_WithoutJsonModels()
+    {
+        RunPlanFactory.ModelOf(typeof(TestIdentityFactoryTests.LinkedTests), nameof(TestIdentityFactoryTests.LinkedTests.Linked), "Linked").ShouldBeNull();
+        RunPlanFactory.ModelOf(typeof(VariantTests), nameof(VariantTests.Restore), "Restore").ShouldBeNull();
+        RunPlanFactory.ModelOf(typeof(VariantTests), nameof(VariantTests.Restore), null).ShouldBeNull();
+
+        // A file that does not parse: the method's failed test says why.
+        RunPlanFactory.ModelOf(typeof(BrokenTests), nameof(BrokenTests.Restore), "Restore(type)").ShouldBeNull();
     }
 
     private sealed class ThreeAtOnce : IParallelLimit
