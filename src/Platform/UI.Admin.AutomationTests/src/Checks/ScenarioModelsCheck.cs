@@ -139,7 +139,7 @@ public static class ScenarioModelsCheck
         var reported = problems.ToList();
         foreach (var method in type.GetMethods(Declared).Where(IsTest).OrderBy(method => method.Name, StringComparer.Ordinal))
         {
-            problems.AddRange(DataSourceProblems(method).Where(problem => !reported.Any(problem.EndsWith)));
+            problems.AddRange(DataSourceProblems(method).Where(problem => !reported.Any(known => problem.EndsWith(known, StringComparison.Ordinal))));
         }
 
         return problems;

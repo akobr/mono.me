@@ -119,13 +119,15 @@ public sealed class RecordingSelector
             }
         }
 
-        var old = before.Where(test => !test.Skipped).ToDictionary(test => test.Name, StringComparer.Ordinal);
+        // Two test classes of one name in two namespaces share their tests' names, as their declarations share a key: a
+        // test is unchanged when one old test of its name has its hash.
+        var old = before.Where(test => !test.Skipped).ToLookup(test => test.Name, StringComparer.Ordinal);
         var oldMethods = before.Select(test => test.MethodName).ToHashSet(StringComparer.Ordinal);
         var selected = new List<SelectedTest>();
         foreach (var test in recorded)
         {
             var members = reached.TryGetValue(test.MethodName, out var found) ? found.Order(StringComparer.Ordinal).ToList() : [];
-            var reason = ReasonOf(test, old.GetValueOrDefault(test.Name), oldMethods);
+            var reason = ReasonOf(test, [.. old[test.Name]], oldMethods);
 
             if (reason is not null)
             {
@@ -144,20 +146,21 @@ public sealed class RecordingSelector
             [.. selected.OrderBy(item => item.Test.Area, StringComparer.Ordinal).ThenBy(item => item.Test.Name, StringComparer.Ordinal)],
             unused);
 
-        // The first reason of a test that changed itself; null when only code that it uses can have changed.
-        static string? ReasonOf(NarratedTest test, NarratedTest? was, IReadOnlySet<string> oldMethods)
+        // The first reason of a test that changed itself; null when only code that it uses can have changed. was: the old
+        // tests of its name, one unless two classes share the name.
+        static string? ReasonOf(NarratedTest test, IReadOnlyList<NarratedTest> was, IReadOnlySet<string> oldMethods)
         {
-            if (was is null)
+            if (was.Count == 0)
             {
                 return test.Variant is not null && oldMethods.Contains(test.MethodName) ? "new variant" : "new test";
             }
 
-            if (was.MethodHash != test.MethodHash)
+            if (was.Any(item => item.SourceHash == test.SourceHash))
             {
-                return "test changed";
+                return null;
             }
 
-            return was.SourceHash != test.SourceHash ? "model changed" : null;
+            return was.Any(item => item.MethodHash == test.MethodHash) ? "model changed" : "test changed";
         }
     }
 

@@ -151,6 +151,35 @@ public sealed class RecordingSelectorTests
         }
         """;
 
+    // Two test classes of one name in two folders and namespaces: their tests share a name.
+    private const string AnnotationListTests = """
+        namespace Annotations;
+
+        public sealed class ListTests : PlatformTest
+        {
+            [Test]
+            [TestCase(7)]
+            public async Task Lists()
+            {
+                await page.FilterCount.ClickAsync();
+            }
+        }
+        """;
+
+    private const string GraphListTests = """
+        namespace Graph;
+
+        public sealed class ListTests : PlatformTest
+        {
+            [Test]
+            [TestCase(8)]
+            public async Task Lists()
+            {
+                await page.Title.ClickAsync();
+            }
+        }
+        """;
+
     // A class whose test takes its variants from JSON models (ModelTests.json next to it), and its helper.
     private const string ModelTestsPath = $"{Project}/Tests/Configurations/ModelTests.cs";
 
@@ -265,15 +294,45 @@ public sealed class RecordingSelectorTests
         ]);
     }
 
-    // A page object that moves into the shared project (another folder, namespace and access) changes no declaration.
+    // Two test classes of one name share their tests' name, as their declarations share a key: a change that one of them
+    // reaches takes both, and a change of one class takes its own test alone.
+    [Test]
+    public async Task Changed_WithTwoTestClassesOfOneName_ComparesEachTestWithTheOldTestsOfItsName()
+    {
+        const string annotationsPath = $"{Project}/Tests/Annotations/ListTests.cs";
+        const string graphPath = $"{Project}/Tests/Graph/ListTests.cs";
+        files.AddFile($"{Repository}/{annotationsPath}", new MockFileData(AnnotationListTests));
+        files.AddFile($"{Repository}/{graphPath}", new MockFileData(GraphListTests));
+        Only(($"{Project}/Pages/SamplePage.cs", OldPage));
+
+        var ofThePage = Selector().Changed("origin/main").Tests;
+
+        files.AddFile($"{Repository}/{graphPath}", new MockFileData(GraphListTests.Replace("await page.Title.ClickAsync();", "await page.Title.ClickAsync();\n        await Close();", StringComparison.Ordinal)));
+        Only((graphPath, GraphListTests));
+        var ofTheClass = Selector().Changed("origin/main").Tests;
+
+        await Assert.That(ofThePage.Select(Described)).IsEquivalentTo(
+        [
+            "ListTests.Lists (7): uses SamplePage.FilterCount",
+            "ListTests.Lists (8): uses SamplePage.FilterCount",
+            "OtherTests.UsesTheFilter (4): uses SamplePage.FilterCount",
+        ]);
+        await Assert.That(ofTheClass.Select(Described)).IsEquivalentTo(["ListTests.Lists (8): test changed"]);
+
+        static string Described(RecordingSelector.SelectedTest item) => $"{item.Test.Name} ({string.Join(", ", item.Test.Cases)}): {item.Reason}";
+    }
+
+    // A page object that moves into the shared project (another folder, namespace and access, partial) changes no
+    // declaration.
     [Test]
     public async Task Changed_OfAFileThatMovesToAnotherSourceFolder_SelectsNothing()
     {
         const string movedPath = "src/Platform/Automation.Shared/src/Pages/SamplePage.cs";
+        var internalPage = OldPage.Replace("public sealed class", "internal sealed class", StringComparison.Ordinal);
         var moved = $"namespace _42.Platform.Automation.Shared.Pages;\n\n{OldPage.Replace("public sealed class", "public sealed partial class", StringComparison.Ordinal)}";
         files.RemoveFile($"{Repository}/{Project}/Pages/SamplePage.cs");
         files.AddFile($"{Repository}/{movedPath}", new MockFileData(moved));
-        Only(($"{Project}/Pages/SamplePage.cs", OldPage), (movedPath, null));
+        Only(($"{Project}/Pages/SamplePage.cs", internalPage), (movedPath, null));
 
         var changed = Selector().Changed("origin/main");
 
@@ -319,6 +378,7 @@ public sealed class RecordingSelectorTests
         await Assert.That(Reasons(Models, skipped)).IsEquivalentTo(["ModelTests.Restore(annotation): new variant"]);
         await Assert.That(Reasons(skipped, Models)).IsEmpty();
         await Assert.That(Selector().Tests().Select(test => test.Name)).Contains("ModelTests.Restore(type)").And.DoesNotContain("ModelTests.Restore(annotation)");
+        await Assert.That(Reasons(Models.Replace("\"$name\": \"annotation\"", "\"$name\": \"descendant\"", StringComparison.Ordinal), Models)).IsEquivalentTo(["ModelTests.Restore(descendant): new variant"]);
     }
 
     // A model file that does not parse stops the selection with its problems; in the old state it counts as absent.
