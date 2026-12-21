@@ -99,6 +99,7 @@ Orleans-based actor (grain) framework with Azure Storage backing.
 - `Abstractions/` — `IFlowClient`, `CrumbAttribute`, action interfaces
 - `Runtime.Orleans/` — Orleans grain runtime implementation
 - `Runtime.Core/` — core runtime abstractions
+- `SourceGenerator.Orleans/` — turns `[Crumb]` methods into grains in the same project as the Orleans generator; a project reference to it must import `src/build/42.Crumble.SourceGenerator.Orleans.targets` (the package does this by itself); docs in `docs/Crumble/`
 - `Volume.*/` / `Actions.Volume.*/` — blob storage volumes
 - `Actions.Message.*/` — message queue actions (Azure Storage Queues)
 - `Actions.Time.*/` — timer/reminder actions
@@ -150,7 +151,7 @@ Reusable NuGet packages (suppressed as top-level mrepo item, referenced internal
 ## Project File Conventions
 
 - All projects target `net10.0` with `Nullable>enable</Nullable>`, except the libraries that target `netstandard` (`Crumble/Abstractions`, `Crumble/Volume.Abstractions`, `Libraries/Functional/Monads`, `Monads.Trees`, `Libraries/Roslyn/Compose`, `Libraries/Utils/Async`, `Texo/Core.Markdown`), which keep their `netstandard` targets
-- The Crumble source generator (`Crumble/SourceGenerator.Orleans`) must stay on `netstandard2.0` and on Roslyn 5.3 (pinned by its own nested `Directory.Packages.props`): a generator loads only in compilers at least as new as the Roslyn it is built against
+- The Crumble source generator (`Crumble/SourceGenerator.Orleans`) must stay on `netstandard2.0` and on Roslyn 5.9 (pinned by its own nested `Directory.Packages.props`): a generator loads only in compilers at least as new as the Roslyn it is built against, and 5.9 is the first stable package with `RegisterPreCompilationSourceOutput`, the API that lets the Orleans generator see the generated grains
 - Source lives in `<project>/src/`, unit tests in `<project>/test/`, integration tests in `<project>/testint/`
 - **Never** specify package versions in `.csproj` — all versions are in `Directory.Packages.props`
 - Packages in `Directory.Packages.props` are kept in **alphabetical order, no grouping**
