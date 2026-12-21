@@ -8,6 +8,10 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>true</IsPackable>
+    <Description>The contracts of Crumble: the [Crumb] attribute, the trigger attributes and IFlowClient.</Description>
+    <PackageTags>$(PackageTags);crumble</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

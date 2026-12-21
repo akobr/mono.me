@@ -14,9 +14,19 @@
 
     <!-- RS2008: no release tracking of the analyzer rules, they are listed in CrumbDiagnostics -->
     <NoWarn>$(NoWarn);RS2008</NoWarn>
+
+    <IsPackable>true</IsPackable>
+    <Description>Source generator of Crumble for Orleans: turns methods marked with [Crumb] into grains, typed executors and registrations, in the same project as the Orleans code generator.</Description>
+    <PackageTags>$(PackageTags);crumble;orleans;source-generator</PackageTags>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoPackageAnalysis>true</NoPackageAnalysis>
   </PropertyGroup>
 
   <ItemGroup>
+    <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="build\42.Crumble.SourceGenerator.Orleans.targets" Pack="true" PackagePath="build/" />
     <InternalsVisibleTo Include="42.Crumble.SourceGenerator.Orleans.UnitTests" />
   </ItemGroup>
 
