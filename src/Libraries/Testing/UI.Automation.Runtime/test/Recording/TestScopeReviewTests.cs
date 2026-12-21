@@ -52,10 +52,26 @@ public sealed partial class TestScopeRecordingTests
         reviewed.GetProperty("counts").GetProperty("notNarrated").GetInt32().ShouldBe(2);
 
         var line = (await files.File.ReadAllLinesAsync(files.Path.Combine(session.RunDirectory, AutomationSession.ReviewLogFileName), TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+        line.ShouldContain("\"test\":\"SampleTests.Bulk\",\"variant\":null");
         line.ShouldContain("\"case\":\"2\"");
         line.ShouldContain("\"verdict\":\"gaps\"");
         line.ShouldContain("\"reviewer\":\"fake-model-1\"");
         line.ShouldContain("{\"step\":3,\"verdict\":\"uncovered\",\"gaps\":[\"The step makes no verification.\"]}");
+    }
+
+    // The recording script joins the lines on test, <Class>.<Method>: a variant keeps it, and names itself in variant.
+    [Fact]
+    public async Task ReviewsJsonl_NamesTheVariantOfTheTest_AndTheTestByItsClassAndMethod()
+    {
+        await using var session = await StartAsync(Settings(recording: true, review: "{ \"Enabled\": true }"), CaseSource());
+        var test = TestData.Identity("Bulk", new TestCaseLink("2", null)) with { DisplayName = "Bulk(two-words)", Variant = "two-words" };
+        var scope = await RecordedScopeAsync(session, test);
+
+        await scope.EndAsync(TestOutcome.Passed);
+
+        var line = (await files.File.ReadAllLinesAsync(files.Path.Combine(session.RunDirectory, AutomationSession.ReviewLogFileName), TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+        line.ShouldContain("\"test\":\"SampleTests.Bulk\",\"variant\":\"two-words\",\"system\":");
+        line.ShouldContain("\"case\":\"2\"");
     }
 
     [Fact]
@@ -276,9 +292,9 @@ public sealed partial class TestScopeRecordingTests
         return new CaseProvider(new FakeStepSource("Fake", new Dictionary<string, IReadOnlyList<TestCaseStep>> { ["2"] = CaseSteps }), publisher);
     }
 
-    private async Task<TestScope> RecordedScopeAsync(AutomationSession session)
+    private async Task<TestScope> RecordedScopeAsync(AutomationSession session, TestIdentity? test = null)
     {
-        var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("2", null)));
+        var scope = TestScope.Create(session, test ?? TestData.Identity("Bulk", new TestCaseLink("2", null)));
         await scope.BeginAsync(TestContext.Current.CancellationToken);
         await scope.StepAsync("Open the form", 1, TestContext.Current.CancellationToken);
         await scope.StepAsync("Type the key", 3, TestContext.Current.CancellationToken);

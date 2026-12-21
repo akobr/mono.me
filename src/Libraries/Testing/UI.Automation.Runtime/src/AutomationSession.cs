@@ -29,10 +29,12 @@ namespace _42.Testing.UI.Automation.Runtime;
 // settings' secrets and the pool users' e-mails as *** (Redact).
 public sealed class AutomationSession : IAsyncDisposable
 {
-    // recordings.jsonl: the recordings a run published (Recording:Publish), one line per case.
+    // recordings.jsonl: the recordings a run published (Recording:Publish), one line per case of each test, with the
+    // test's variant.
     public const string RecordingLogFileName = "recordings.jsonl";
 
-    // reviews.jsonl: the QA reviews of a run's recordings (Recording:Review), one line per case.
+    // reviews.jsonl: the QA reviews of a run's recordings (Recording:Review), one line per case of each test, with the
+    // test's variant.
     public const string ReviewLogFileName = "reviews.jsonl";
 
     private const string RunIdCharacters = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -137,8 +139,9 @@ public sealed class AutomationSession : IAsyncDisposable
     // Why no reviewer judges the recordings of a reviewing run; in each review's error.
     public string? ReviewerUnavailable { get; private set; }
 
-    // Appends the review of a test to reviews.jsonl of the run directory, one line per case: the test, the case, its
-    // verdict, counts and summary, the steps with gaps, the reviewer and why it did not judge.
+    // Appends the review of a test to reviews.jsonl of the run directory, one line per case: the test (<Class>.<Method>),
+    // its variant (null for a test without JSON models), the case, its verdict, counts and summary, the steps with gaps,
+    // the reviewer and why it did not judge.
     // Each line passes through redact (the scope's, so its AddSecret values are masked too).
     public void LogReview(TestIdentity test, RecordingReviewFile review, Func<string?, string>? redact = null)
     {
@@ -153,8 +156,9 @@ public sealed class AutomationSession : IAsyncDisposable
         }
     }
 
-    // Appends the recordings published for a test to recordings.jsonl of the run directory, one line per case: the test,
-    // the system, the case, the title of the set, its files and whether it was there already.
+    // Appends the recordings published for a test to recordings.jsonl of the run directory, one line per case: the test
+    // (<Class>.<Method>, as the recording tools join it), its variant (null for a test without JSON models; the variants
+    // of a case have a set each), the system, the case, the title of the set, its files and whether it was there already.
     public void LogPublications(TestIdentity test, IReadOnlyList<RecordingPublication> publications)
     {
         ArgumentNullException.ThrowIfNull(test);
@@ -164,6 +168,7 @@ public sealed class AutomationSession : IAsyncDisposable
         var lines = publications.Select(publication => System.Text.Json.JsonSerializer.Serialize(new
         {
             test = RecordingSelection.NameOf(test),
+            variant = test.Variant,
             system = publication.System,
             @case = publication.CaseId,
             title = publication.Title,
@@ -712,6 +717,7 @@ public sealed class AutomationSession : IAsyncDisposable
         var line = new
         {
             test = RecordingSelection.NameOf(test),
+            variant = test.Variant,
             system = reviewed.System,
             @case = reviewed.Id,
             verdict = reviewed.Verdict,

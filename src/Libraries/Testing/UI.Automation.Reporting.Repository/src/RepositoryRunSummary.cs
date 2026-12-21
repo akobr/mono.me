@@ -6,9 +6,9 @@ namespace _42.Testing.UI.Automation.Reporting.Repository;
 // The summary.md of a run in the recording store: the run (its name, id, commit, times and environment), the totals,
 // a row per case of the repository that the run's tests link (by id or alias; the case named by its id, linked by
 // CaseUrlTemplate) with the worst outcome of its tests (Failed, Timeout and Cancelled over Blocked over Skipped over
-// Passed; Not run when none was reported), its tests and its recording sets of the run's commit (else its newest set),
-// each linked relative to the summary, runs/<run>/summary.md to <case id>/<file>; then how many tests link no case, and
-// the run's warnings.
+// Passed; Not run when none was reported), its tests and its recording sets of the run's commit, of every variant (else
+// the newest set of each variant), each linked relative to the summary, runs/<run>/summary.md to <case id>/<file>; then
+// how many tests link no case, and the run's warnings.
 internal static class RepositoryRunSummary
 {
     public const string FileName = "summary.md";
@@ -154,13 +154,14 @@ internal static class RepositoryRunSummary
         };
     }
 
-    // The sets of the commit, else the newest; each linked by its video (else its timeline, else its first file).
+    // The sets of the commit, of every variant; else the newest set of each variant (the sets come newest first). Each is
+    // linked by its video (else its timeline, else its first file), its text the day, the commit and the variant.
     private static string Recordings(IReadOnlyList<RecordingSet> sets, string commit)
     {
         var shown = sets.Where(set => string.Equals(set.Commit, commit, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (shown.Length == 0)
         {
-            shown = [.. sets.Take(1)];
+            shown = [.. sets.DistinctBy(set => set.Variant)];
         }
 
         if (shown.Length == 0)
@@ -171,7 +172,8 @@ internal static class RepositoryRunSummary
         return string.Join(", ", shown.Select(set =>
         {
             var file = set.Find(RecordingSetFiles.Video) ?? set.Find(RecordingSetFiles.Timeline) ?? set.Files[0];
-            var label = string.Create(CultureInfo.InvariantCulture, $"{set.Date:yyyy-MM-dd} {set.Commit}{(set.Complete ? string.Empty : " (no video)")}");
+            var variant = set.Variant is null ? string.Empty : $" ({set.Variant})";
+            var label = string.Create(CultureInfo.InvariantCulture, $"{set.Date:yyyy-MM-dd} {set.Commit}{variant}{(set.Complete ? string.Empty : " (no video)")}");
             return $"[{Cell(label)}](../../{string.Join('/', file.Locator.Split(RecordingStorePaths.Separator).Select(Uri.EscapeDataString))})";
         }));
     }

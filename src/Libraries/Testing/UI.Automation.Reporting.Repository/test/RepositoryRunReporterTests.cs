@@ -96,6 +96,35 @@ public sealed class RepositoryRunReporterTests
         rows[1].ShouldEndWith("| [2026-12-01 1111111](../../SCH-LST-01/case-SCH-LST-01-20261201-1111111.webm) |");
     }
 
+    // SCH-TYP-06 has sets of the run's commit, one per variant, and an older one; SCH-LST-01 has none of the commit, so
+    // its row shows the newest set of each variant, the set without a variant among them.
+    [Fact]
+    public async Task Complete_ShowsTheSetsOfTheCommit_OfEveryVariant_ElseTheNewestOfEachVariant()
+    {
+        var modified = new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.Zero);
+        store.Add("SCH-TYP-06/case-SCH-TYP-06-20261218-1111111-type.webm", "video", modified.AddDays(-1));
+        store.Add("SCH-TYP-06/case-SCH-TYP-06-20261219-3a6b6db-annotation.webm", "video", modified);
+        store.Add("SCH-TYP-06/case-SCH-TYP-06-20261219-3a6b6db-type.timeline.json", "{}", modified.AddMinutes(1));
+        store.Add("SCH-LST-01/case-SCH-LST-01-20261201-1111111-type.webm", "video", modified.AddDays(-18));
+        store.Add("SCH-LST-01/case-SCH-LST-01-20261205-2222222-type.webm", "video", modified.AddDays(-14));
+        store.Add("SCH-LST-01/case-SCH-LST-01-20261203-3333333.webm", "video", modified.AddDays(-16));
+        store.Add("SCH-LST-01/case-SCH-LST-01-20261202-4444444-annotation.webm", "video", modified.AddDays(-17));
+        var reporter = Create(new RepositoryOptions { Runs = true });
+
+        await reporter.StartAsync(Run, [Restore, List], TestContext.Current.CancellationToken);
+        await reporter.CompleteAsync(new TestRunSummary(StartedAt, 0, 0, 0, 0, []), TestContext.Current.CancellationToken);
+
+        var rows = store.Text($"{Folder}/summary.md").Split('\n').Where(line => line.StartsWith("| SCH-", StringComparison.Ordinal)).ToArray();
+        rows.Length.ShouldBe(2);
+        rows[0].ShouldEndWith(
+            "| [2026-12-19 3a6b6db (type) (no video)](../../SCH-TYP-06/case-SCH-TYP-06-20261219-3a6b6db-type.timeline.json)" +
+            ", [2026-12-19 3a6b6db (annotation)](../../SCH-TYP-06/case-SCH-TYP-06-20261219-3a6b6db-annotation.webm) |");
+        rows[1].ShouldEndWith(
+            "| [2026-12-05 2222222 (type)](../../SCH-LST-01/case-SCH-LST-01-20261205-2222222-type.webm)" +
+            ", [2026-12-03 3333333](../../SCH-LST-01/case-SCH-LST-01-20261203-3333333.webm)" +
+            ", [2026-12-02 4444444 (annotation)](../../SCH-LST-01/case-SCH-LST-01-20261202-4444444-annotation.webm) |");
+    }
+
     [Fact]
     public async Task Complete_NamesTheCasesByTheirIds_InTheResultsFile()
     {

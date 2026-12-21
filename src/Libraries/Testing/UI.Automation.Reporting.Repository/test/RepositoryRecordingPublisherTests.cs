@@ -68,6 +68,27 @@ public sealed class RepositoryRecordingPublisherTests
     }
 
     [Fact]
+    public async Task Publish_OfTwoVariantsThatLinkOneCase_WritesASetOfEach()
+    {
+        var publisher = Create();
+
+        var type = (await publisher.PublishAsync(Submission("type", new TestCaseLink("491", null)), TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+        var twoWords = (await publisher.PublishAsync(Submission("two-words", new TestCaseLink("SCH-TYP-06", null)), TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+
+        type.Title.ShouldBe("Recording 2026-12-19 3a6b6db (type)");
+        type.AlreadyPublished.ShouldBeFalse();
+        type.Files.ShouldBe([$"{Set}-type.vtt", $"{Set}-type.chapters.vtt", $"{Set}-type.srt", $"{Set}-type.timeline.json", $"{Set}-type.review.json", $"{Set}-type.webm"]);
+        twoWords.Title.ShouldBe("Recording 2026-12-19 3a6b6db (two-words)");
+        twoWords.AlreadyPublished.ShouldBeFalse();
+        twoWords.Files[^1].ShouldBe($"{Set}-two_words.webm");
+        store.Puts.Count.ShouldBe(12);
+
+        var sets = await RecordingStoreSets.ListAsync(store, "Repository", "SCH-TYP-06", "SCH-TYP-06", TestContext.Current.CancellationToken);
+        sets.Select(set => set.Variant).Order(StringComparer.Ordinal).ShouldBe(["two-words", "type"]);
+        sets.ShouldAllBe(set => set.Complete);
+    }
+
+    [Fact]
     public async Task Publish_LeavesOutTheLinksOfOtherSystems_AndOfNoCase_AndPublishesACaseOnce()
     {
         var publisher = Create();
@@ -123,10 +144,17 @@ public sealed class RepositoryRecordingPublisherTests
 
     private RecordingSubmission Submission(params TestCaseLink[] links)
     {
+        return Submission(null, links);
+    }
+
+    // variant: the $name of the test's variant; null for a test without JSON models.
+    private RecordingSubmission Submission(string? variant, params TestCaseLink[] links)
+    {
         var artifacts = ArtifactFiles
             .Select(file => new TestArtifact(file.Name, files.Path.Combine(Artifacts, file.Name), file.Mime, file.Kind, file.Text.Length))
             .ToArray();
-        var test = new TestIdentity("Suite/SchemaRestoreTests/Schema_Restore", "Schema_Restore(type)", "Suite.Tests.Schemas.SchemaRestoreTests", "Schema_Restore", "Suite", [], links);
+        var displayName = $"Schema_Restore({variant ?? "type"})";
+        var test = new TestIdentity($"Suite/SchemaRestoreTests/Schema_Restore/{displayName}", displayName, "Suite.Tests.Schemas.SchemaRestoreTests", "Schema_Restore", "Suite", [], links) { Variant = variant };
         return new RecordingSubmission(test, "3a6b6db0123456789", RecordedAt, artifacts);
     }
 }

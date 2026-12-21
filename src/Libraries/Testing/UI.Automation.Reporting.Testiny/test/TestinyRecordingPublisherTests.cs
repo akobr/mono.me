@@ -122,6 +122,70 @@ public sealed class TestinyRecordingPublisherTests
     }
 
     [Fact]
+    public async Task PublishAsync_OfAVariant_NamesAndTitlesItsOwnSet()
+    {
+        var submission = Submission(new TestCaseLink("2", null));
+        submission = submission with { Test = submission.Test with { Variant = "two-words" } };
+
+        var publication = (await Publisher().PublishAsync(submission, TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+
+        publication.Title.ShouldBe("Recording 2026-12-03 3a6b6db (two-words)");
+        publication.Files.ShouldBe(
+        [
+            "case-2-20261203-3a6b6db-two_words.vtt",
+            "case-2-20261203-3a6b6db-two_words.chapters.vtt",
+            "case-2-20261203-3a6b6db-two_words.srt",
+            "case-2-20261203-3a6b6db-two_words.timeline.json",
+            "case-2-20261203-3a6b6db-two_words.review.json",
+            "case-2-20261203-3a6b6db-two_words.webm",
+        ]);
+        var uploads = testiny.Requests.Where(request => request.Path.StartsWith("testcase/upload-attachment/", StringComparison.Ordinal)).ToList();
+        uploads.Select(request => request.Query["filename"]).ShouldBe(publication.Files);
+        uploads[^1].Query["title"].ShouldBe("Recording 2026-12-03 3a6b6db (two-words) · video");
+        testiny.Requests.First(request => request.Path == "blob/find")
+            .Json.GetProperty("filter").GetProperty("filename").GetProperty("value").GetString().ShouldBe("case-2-20261203-3a6b6db-two_words.%");
+    }
+
+    // Testiny's like may read '_' as any character, so its search for two_words can also find twoxwords: such a file, and
+    // one of the set without a variant, is not taken for a file of the set.
+    [Fact]
+    public async Task PublishAsync_TakesOnlyTheFilesOfItsOwnSet_FromTheListing()
+    {
+        existing.AddRange(["case-2-20261203-3a6b6db-twoxwords.webm", "case-2-20261203-3a6b6db.webm", "case-2-20261203-3a6b6db-two_words.vtt"]);
+        var submission = Submission(new TestCaseLink("2", null));
+        submission = submission with { Test = submission.Test with { Variant = "two-words" } };
+
+        var publication = (await Publisher().PublishAsync(submission, TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+
+        publication.AlreadyPublished.ShouldBeFalse();
+        publication.Files.ShouldAllBe(file => file.StartsWith("case-2-20261203-3a6b6db-two_words.", StringComparison.Ordinal));
+        publication.Files.Count.ShouldBe(6);
+        testiny.Requests.Where(request => request.Path.StartsWith("testcase/upload-attachment/", StringComparison.Ordinal))
+            .Select(request => request.Query["filename"])
+            .ShouldBe(
+            [
+                "case-2-20261203-3a6b6db-two_words.chapters.vtt",
+                "case-2-20261203-3a6b6db-two_words.srt",
+                "case-2-20261203-3a6b6db-two_words.timeline.json",
+                "case-2-20261203-3a6b6db-two_words.review.json",
+                "case-2-20261203-3a6b6db-two_words.webm",
+            ]);
+    }
+
+    [Fact]
+    public async Task PublishAsync_OfASetWhoseVideoIsThere_ListsOnlyTheFilesOfThatSet()
+    {
+        existing.AddRange(["case-2-20261203-3a6b6db-typex.webm", "case-2-20261203-3a6b6db-type.vtt", "case-2-20261203-3a6b6db-type.webm"]);
+        var submission = Submission(new TestCaseLink("2", null));
+        submission = submission with { Test = submission.Test with { Variant = "type" } };
+
+        var publication = (await Publisher().PublishAsync(submission, TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+
+        publication.AlreadyPublished.ShouldBeTrue();
+        publication.Files.ShouldBe(["case-2-20261203-3a6b6db-type.vtt", "case-2-20261203-3a6b6db-type.webm"]);
+    }
+
+    [Fact]
     public async Task PublishAsync_IsAnErrorOfEachCase_WhenTheCommitCannotNameASet()
     {
         var submission = Submission(new TestCaseLink("2", null)) with { Commit = "v1.2-rc" };
@@ -202,6 +266,14 @@ public sealed class TestinyRecordingPublisherTests
     {
         TestinyRecordingPublisher.BaseName(2, RecordedAt, commit).ShouldBe(expected);
         RecordingSetName.Create("2", RecordedAt, commit).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void BaseName_OfAVariant_EndsWithItsName_ItsDashesWrittenAsUnderscores()
+    {
+        TestinyRecordingPublisher.BaseName(2, RecordedAt, "3a6b6db6fa59593bbec879394eb853051bc2180f", "two-words").ShouldBe("case-2-20261203-3a6b6db-two_words");
+        TestinyRecordingPublisher.BaseName(2, RecordedAt, "3a6b6db", "type").ShouldBe("case-2-20261203-3a6b6db-type");
+        Should.Throw<ArgumentException>(() => TestinyRecordingPublisher.BaseName(2, RecordedAt, "3a6b6db", "two_words")).ParamName.ShouldBe("variant");
     }
 
     [Fact]

@@ -23,7 +23,25 @@ public sealed class TestinyRecordingSourceTests
         find.Json.GetProperty("order")[0].GetProperty("column").GetString().ShouldBe("id");
         find.Json.GetProperty("order")[0].GetProperty("order").GetString().ShouldBe("desc");
         find.Json.GetProperty("pagination").GetProperty("limit").GetInt32().ShouldBe(TestinyRecordingSource.DefaultLimit);
-        TestinyRecordingSource.DefaultLimit.ShouldBe(200);
+        TestinyRecordingSource.DefaultLimit.ShouldBe(500);
+    }
+
+    [Fact]
+    public async Task ListAsync_HasASetPerVariant_OfOneDayAndCommit()
+    {
+        testiny.AddBlob("case-12-20261219-2222222.webm", new byte[] { 1 });
+        testiny.AddBlob("case-12-20261219-2222222-type.timeline.json", "{}");
+        testiny.AddBlob("case-12-20261219-2222222-type.webm", new byte[] { 2 });
+        testiny.AddBlob("case-12-20261219-2222222-two_words.webm", new byte[] { 3 });
+
+        var sets = await Source().ListAsync("12", TestContext.Current.CancellationToken);
+
+        sets.Select(set => (set.BaseName, set.Variant, set.Files.Count)).ShouldBe(
+        [
+            ("case-12-20261219-2222222-two_words", "two-words", 1),
+            ("case-12-20261219-2222222-type", "type", 2),
+            ("case-12-20261219-2222222", null, 1),
+        ]);
     }
 
     [Fact]

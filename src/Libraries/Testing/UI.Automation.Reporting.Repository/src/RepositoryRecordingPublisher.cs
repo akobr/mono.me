@@ -5,10 +5,11 @@ namespace _42.Testing.UI.Automation.Reporting.Repository;
 
 // Publishes a recording into the recording store, once per case of the repository that the test links: the links meant
 // for the repository resolve to their cases (by id or alias), and the set goes into the case's folder, named by the
-// case's own id: <case id>/case-<id>-<yyyyMMdd>-<commit7><suffix> (RecordingStoreSets, below Recording:Store:Prefix,
-// which the runtime applies), the files of RecordingSetFiles in its order with the video last. A set whose video the
-// store has is not written again (AlreadyPublished), and a file of the store is never overwritten. A link that finds no
-// case is left out: it belongs to another system.
+// case's own id: <case id>/case-<id>-<yyyyMMdd>-<commit7>[-<variant>]<suffix> (RecordingStoreSets, below
+// Recording:Store:Prefix, which the runtime applies), the files of RecordingSetFiles in its order with the video last.
+// The variant is the test's (TestIdentity.Variant), so variants that link one case have a set each, titled "Recording
+// <date> <commit> (<variant>)". A set whose video the store has is not written again (AlreadyPublished), and a file of
+// the store is never overwritten. A link that finds no case is left out: it belongs to another system.
 public sealed class RepositoryRecordingPublisher : ITestRecordingPublisher
 {
     private readonly IRecordingStore store;
@@ -39,13 +40,14 @@ public sealed class RepositoryRecordingPublisher : ITestRecordingPublisher
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var title = string.Create(CultureInfo.InvariantCulture, $"Recording {submission.RecordedAt:yyyy-MM-dd} {RecordingSetName.ShortCommit(submission.Commit)}");
+        var variant = submission.Test.Variant is { } name ? $" ({name})" : string.Empty;
+        var title = string.Create(CultureInfo.InvariantCulture, $"Recording {submission.RecordedAt:yyyy-MM-dd} {RecordingSetName.ShortCommit(submission.Commit)}{variant}");
         var publications = new List<RecordingPublication>(ids.Count);
         foreach (var id in ids)
         {
             try
             {
-                var baseName = RecordingSetName.Create(id, submission.RecordedAt, submission.Commit);
+                var baseName = RecordingSetName.Create(id, submission.RecordedAt, submission.Commit, submission.Test.Variant);
                 var write = await RecordingStoreSets.WriteAsync(store, id, baseName, submission.Files, Open, cancellationToken);
                 publications.Add(new RecordingPublication(System, id, title, write.Files, write.AlreadyStored, write.Error));
             }

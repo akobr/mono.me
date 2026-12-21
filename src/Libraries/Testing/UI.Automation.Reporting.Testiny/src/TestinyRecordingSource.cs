@@ -5,14 +5,16 @@ namespace _42.Testing.UI.Automation.Reporting.Testiny;
 
 // Reads back the recording sets that TestinyRecordingPublisher put on the cases of one Testiny project
 // (Reporting:Testiny:ProjectId). A case's attachments cannot be listed by the case, so its sets are found by their names:
-// POST /blob/find of case-<id>-% (newest first, at most limit blobs), grouped into sets by RecordingSet.Group. A file is
+// POST /blob/find of case-<id>-% (newest first, at most limit blobs), grouped into sets by RecordingSet.Group: a set per
+// case-<id>-<yyyyMMdd>-<commit7>[-<variant>], so the variants of a test that link the case have a set each. A file is
 // read with GET /blob/raw/{id}/{blobId}; its Locator is "<id>/<blob id>". The case id is taken as TestinyCaseIds takes
 // it ("TC-12" is case 12), and an id that is not Testiny's has no sets. A blob without its ids cannot be read, so it is
 // left out. Errors of the API are thrown (TestinyApiException, TestinyTransientException).
 public sealed class TestinyRecordingSource : ITestRecordingSource
 {
-    // Blobs per listing: the freshness check of recordings read so many, about 25 sets of 8 files.
-    public const int DefaultLimit = 200;
+    // Blobs per listing, one page: the page size that the recording player's helper asks Testiny for, about 60 sets of 8
+    // files. The sets of every variant of the case share it.
+    public const int DefaultLimit = 500;
 
     private readonly TestinyClient client;
     private readonly TestinyOptions options;
