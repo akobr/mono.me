@@ -1,21 +1,85 @@
 using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
+using System.Text;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.AutomationTests.Data;
+using _42.Platform.UI.Admin.AutomationTests.Tests.Annotations;
+using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Reporting.Testiny;
+using _42.Testing.UI.Automation.Runtime;
 using _42.Testing.UI.Automation.Runtime.Data;
 using _42.Testing.UI.Automation.Runtime.Models;
+using _42.Testing.UI.Automation.Runtime.Models.Diff;
+using _42.Testing.UI.Automation.Runtime.Reporting;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.TUnit;
+using Microsoft.Extensions.Configuration;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 
-// What the output models of the suite's recordings hide, without a target: the patterns of the recording profile
-// (Output:Normalize of testsettings.recording.json, over the committed files) on the RSA keys that tests generate, and
-// the names PlatformData gives what it generates.
+// The output diff of the suite's recordings, without a target: the report over recordings in memory, read through the
+// case system of the recording profile (OutputDiffUpdate), and what the output models hide: the patterns of the
+// recording profile (Output:Normalize of testsettings.recording.json, over the committed files) on the RSA keys that
+// tests generate, and the names PlatformData gives what it generates.
 [Category(PlatformCategories.Narration)]
 [Unreported]
 public sealed class OutputDiffUpdateTests
 {
+    private const string Head = "cccccccccccccccccccccccccccccccccccccccc";
+    private const string Since = "5ecc948aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    // Each test of the run that passed against the newest set of its case in the history of OUTPUT_DIFF_SINCE: case 18
+    // against the ancestor aaaaaaa, not the newer set of another branch (bbbbbbb) or the head's own set (ccccccc);
+    // case 2 is the same, case 64 has no recording, and the recordings of case 67 cannot be read. The base's ancestry is
+    // asked for the branch's start, and the head's own commit never.
+    [Test]
+    public async Task TheReport_ComparesEachTestThatPassed_WithTheNewestRecordingOfItsCase_OnTheBranch(CancellationToken cancellationToken)
+    {
+        const string compact = nameof(AnnotationBulkCreateTests.BulkCreate_CompactLines_CreatesMissingAncestors);
+        const string grid = nameof(AnnotationBulkCreateTests.Annotations_CreateResponsibility_AppearsInGrid);
+        var files = new MockFileSystem();
+        var run = MockUnixSupport.Path(@"C:\recordings\run");
+        var artifacts = files.Path.Combine(run, "artifacts");
+        WriteHead(files, artifacts, "case-18", Model(compact, "18", "  - row \"<rst-1>.<part-1>\""));
+        WriteHead(files, artifacts, "case-2", Model(grid, "2", "  - row \"<rst-1>\""));
+        WriteHead(files, artifacts, "case-64", Model(nameof(AnnotationBulkCreateTests.BulkCreate_ReviewProblems_BlockUntilRemoved), "64", "  - row \"<rst-1>\""));
+        WriteHead(files, artifacts, "case-67", Model(nameof(AnnotationBulkCreateTests.BulkCreate_DeletedKey_OffersRestore), "67", "  - row \"<rst-1>\""));
+        var recordings = new RecordingsInMemory()
+            .Add("18", "20261222", "ccccccc", Model(compact, "18", "  - row \"<rst-1>.<part-1>\""))
+            .Add("18", "20261221", "bbbbbbb", Model(compact, "18", "  - row \"<rst-1>.<part-1>\""))
+            .Add("18", "20261219", "aaaaaaa", Model(compact, "18", "  - row \"<rst-1>\""))
+            .Add("2", "20261219", "aaaaaaa", Model(grid, "2", "  - row \"<rst-1>\""))
+            .Failing("67");
+        var ancestry = new AncestryOf(new Dictionary<string, CommitAncestry> { ["aaaaaaa"] = CommitAncestry.Ancestor, ["bbbbbbb"] = CommitAncestry.NotAncestor });
+        var variables = new Dictionary<string, string?>
+        {
+            [OutputDiffReport.ArtifactsVariable] = artifacts,
+            [OutputDiffReport.HeadVariable] = Head,
+            [OutputDiffReport.OutputVariable] = run,
+            [OutputDiffReport.SinceVariable] = Since,
+        };
+
+        var report = await OutputDiffReport.RunAsync(files, () => CaseSystem.Resolve(RecordingSettings(), new RecordingsSetup(recordings)), ancestry, variables.GetValueOrDefault, cancellationToken);
+
+        await Assert.That(report.Tests.Select(entry => $"{entry.Test} {entry.Case} {entry.Layout} {entry.Status} {entry.Base}")).IsEquivalentTo(
+        [
+            "AnnotationBulkCreateTests.Annotations_CreateResponsibility_AppearsInGrid 2 desktop Same case-2-20261219-aaaaaaa",
+            "AnnotationBulkCreateTests.BulkCreate_CompactLines_CreatesMissingAncestors 18 desktop Changed case-18-20261219-aaaaaaa",
+            "AnnotationBulkCreateTests.BulkCreate_DeletedKey_OffersRestore 67 desktop Unread ",
+            "AnnotationBulkCreateTests.BulkCreate_ReviewProblems_BlockUntilRemoved 64 desktop New ",
+        ]);
+        await Assert.That(ancestry.Asked).IsEquivalentTo([("bbbbbbb", Since), ("aaaaaaa", Since)]);
+        await Assert.That(files.File.Exists(files.Path.Combine(run, OutputDiffReport.JsonFileName))).IsTrue();
+        await Assert.That(files.File.ReadAllText(files.Path.Combine(run, OutputDiffReport.MarkdownFileName)))
+            .Contains("<code>AnnotationBulkCreateTests.BulkCreate_CompactLines_CreatesMissingAncestors</code>");
+        await Assert.That(OutputDiffUpdate.Summary(report)).IsEqualTo($"""
+            The output of 4 test(s) of {Head}: 1 same, 1 changed, 1 new, 1 not compared.
+              AnnotationBulkCreateTests.BulkCreate_CompactLines_CreatesMissingAncestors, desktop, case 18: 1 change(s) against case-18-20261219-aaaaaaa
+              AnnotationBulkCreateTests.BulkCreate_DeletedKey_OffersRestore, desktop, case 67: not compared: the recordings of case 67 cannot be read: Testiny answered 503.
+            """.ReplaceLineEndings());
+    }
+
     [Test]
     public async Task ThePatternsOfTheRecordingProfile_HideAGeneratedPemKey()
     {
@@ -68,6 +132,21 @@ public sealed class OutputDiffUpdateTests
         return text;
     }
 
+    // The output model of a passed attempt of a test of AnnotationBulkCreateTests on the desktop layout, with its case and
+    // the last line of the grid's snapshot in step 6.
+    private static OutputModelFile Model(string method, string caseId, string row)
+    {
+        var className = typeof(AnnotationBulkCreateTests).FullName!;
+        var test = new ModelTest(TestIdentityFactory.CreateId("42.Platform.UI.Admin.AutomationTests", className, method, null), className, method, method, null, [new TestCaseLink(caseId, null)]);
+        var aria = new JsonObject { ["kind"] = "aria", ["aria"] = new JsonArray("- grid \"Annotations\":", row) };
+        return new OutputModelFile(test, 1, OutputModelFile.DesktopLayout, TestOutcome.Passed, [new OutputStep(6, 6, "Review the created annotations", new JsonObject { ["annotations"] = aria })]);
+    }
+
+    private static void WriteHead(MockFileSystem files, string artifacts, string folder, OutputModelFile model)
+    {
+        files.AddFile(files.Path.Combine(artifacts, "20261222-101500-abcd", folder, OutputModelFile.FileName), new MockFileData(model.Write()));
+    }
+
     // The committed testsettings.json and testsettings.recording.json of the test assembly, without the user secrets and
     // the environment.
     private static UiAutomationSettings RecordingSettings()
@@ -87,5 +166,92 @@ public sealed class OutputDiffUpdateTests
             Profile = ToolSettings.DefaultProfile,
             EnvironmentVariables = new Dictionary<string, string?>(),
         });
+    }
+
+    // The ancestry of each commit by its answers, Unknown for any other; every ask is kept.
+    private sealed class AncestryOf(IReadOnlyDictionary<string, CommitAncestry> answers) : ICommitAncestry
+    {
+        public List<(string Commit, string Head)> Asked { get; } = [];
+
+        public CommitAncestry Of(string commit, string head)
+        {
+            Asked.Add((commit, head));
+            return answers.GetValueOrDefault(commit, CommitAncestry.Unknown);
+        }
+    }
+
+    // The published sets of Testiny's cases in memory, newest first as a source lists them: each with its output model
+    // and its video. The listing of a failing case throws.
+    private sealed class RecordingsInMemory : ITestRecordingSource
+    {
+        private readonly List<(string CaseId, RecordingSetFile File, string Content)> files = [];
+        private readonly HashSet<string> failing = new(StringComparer.Ordinal);
+
+        public string System => "Testiny";
+
+        public RecordingsInMemory Add(string caseId, string date, string commit, OutputModelFile output)
+        {
+            var baseName = $"case-{caseId}-{date}-{commit}";
+            AddFile(caseId, $"{baseName}{RecordingSetFiles.Output.Suffix}", output.Write());
+            AddFile(caseId, $"{baseName}{RecordingSetFiles.Video.Suffix}", "webm");
+            return this;
+        }
+
+        public RecordingsInMemory Failing(string caseId)
+        {
+            failing.Add(caseId);
+            return this;
+        }
+
+        public Task<IReadOnlyList<RecordingSet>> ListAsync(string caseId, CancellationToken cancellationToken = default)
+        {
+            if (failing.Contains(caseId))
+            {
+                throw new HttpRequestException("Testiny answered 503.");
+            }
+
+            return Task.FromResult(RecordingSet.Group(System, caseId, files.Where(item => item.CaseId == caseId).Select(item => item.File)));
+        }
+
+        public Task<Stream> OpenAsync(RecordingSetFile file, CancellationToken cancellationToken = default)
+        {
+            var content = files.Single(item => item.File.Locator == file.Locator).Content;
+            return Task.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes(content), writable: false));
+        }
+
+        private void AddFile(string caseId, string name, string content)
+        {
+            var file = RecordingSetFile.FromName(name, content.Length, $"{caseId}/{name}") ?? throw new InvalidOperationException($"{name} is no name of a set.");
+            files.Add((caseId, file, content));
+        }
+    }
+
+    // The suite's case system as the recording profile configures it, Testiny, with its recordings in memory: the
+    // provider normalizes case ids as Testiny's does, and reads no case.
+    private sealed class RecordingsSetup(ITestRecordingSource recordings) : IUiAutomationSetup
+    {
+        public string ReadmeHint => "docs/Platform/UI.Admin.AutomationTests/automation-tests.md";
+
+        public IReadOnlyList<ITestManagementProvider> TestManagementProviders { get; } = [new RecordingsProvider(recordings)];
+    }
+
+    private sealed class RecordingsProvider(ITestRecordingSource recordings) : ITestCaseStepSourceProvider, ITestRecordingSourceProvider
+    {
+        public string System => TestinyReporterProvider.Instance.System;
+
+        public string? NormalizeCaseId(string id)
+        {
+            return TestinyReporterProvider.Instance.NormalizeCaseId(id);
+        }
+
+        public ITestCaseStepSource CreateStepSource(IServiceProvider services, IConfiguration section)
+        {
+            throw new NotSupportedException("The output diff reads no case.");
+        }
+
+        public ITestRecordingSource CreateRecordingSource(IServiceProvider services, IConfiguration section)
+        {
+            return recordings;
+        }
     }
 }
