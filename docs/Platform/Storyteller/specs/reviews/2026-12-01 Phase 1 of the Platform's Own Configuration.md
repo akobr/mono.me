@@ -90,3 +90,28 @@ Not taken: a deterministic negative check of "not read again" (the skeptic showe
   - A `PUT` of a padded owner was stored by the platform, rolled back by the API, and the exhibition stayed offered.
   - The containers and the processes were removed afterwards.
 - Not verified here: a run of the whole Aspire host (it would share the persistent Cosmos DB volume of the developer's own runs) and a Release API reading with a machine key; both are in the docs, and phase 2 exercises the machine.
+
+### 10. The reviews of the pull request (2026-12-21)
+
+CodeRabbit and Grok read the pull request. Every finding was checked against the code first, the two about the timer with tests that failed before the fix.
+
+Fixed:
+
+| Finding | By | Change |
+| --- | --- | --- |
+| A `SwitchKeyAsync` that its caller cancelled armed the timer of a deferred source in the `finally` of its run | CodeRabbit | `ArmTimer` is the one guard now: nothing is armed while the first read is awaited and nobody asked for it (`_isRefreshRequested`, set in `TryRefreshAsync`) |
+| A root that is built again before the first read armed the timer in `Attach` | Grok | The same guard. It is not the suggested "skip while the first read is awaited": a first read that a restart interrupts would then leave the source without any poll, which `ARestartDuringTheFirstRead_LeavesItToThePolls` pins |
+| "Development only" looked at the name of the environment, which is one app setting, and `DevelopmentAuthenticationGuard` lets every Release build start | Grok | `AddOwnConfiguration` also refuses where a hosting platform sets its variables (`DevelopmentAuthenticationGuard.FindHostingVariable`), in every build |
+| `RequireCredential` read other variables than the source | Grok | Both read `Visible(variables)` |
+| The line of a deferred start was logged from two places | Grok | `ReportDeferredStart`, which also names what starts the first read |
+| Section names that differ only in case were not tested | Grok | `TwoSpellingsOfASection_Merge`; the code merged them already |
+
+Not taken:
+
+- **A fallback or a warning for a deferred source without `AddStorytellerConfiguration()`** (Grok). A timer that starts anyway is the poll before the start of the host that section 1 removed. A warning after a while has no logger in exactly that case, and would be wrong for a host that starts slowly. The option, the documentation and a test state the rule, and the status is degraded meanwhile.
+- **A version, a changelog or an API baseline for the new public members** (Grok): the package is `0.10-alpha` under Nerdbank.GitVersioning, and the repository has neither of the other two.
+- **`Retry-After` on the `503` of the clients' endpoint** (CodeRabbit; the `503` itself was taken). Neither client reads the header, and the time of the rollback is not known.
+- **A warning in the browser's console for a telemetry host outside the content security policy** (CodeRabbit). The page cannot read the policy of its own response, and the browser already reports every blocked request with its URL and directive.
+- **Awaiting the task of `StartFirstRead`, throttling the warning of an invalid exhibition, and the look of `isDebugHost` in the Aspire host** (Grok): the run catches and logs everything, the rollback comes in the same pass, and the last is a matter of taste.
+
+Of the provider's 717 tests 715 pass and 2 are skipped on Windows, and the deferred ones passed six times in a row; Hosting's 565 pass; the API's 4620 pass in Debug, and 4619 in Release with 1 skipped.
