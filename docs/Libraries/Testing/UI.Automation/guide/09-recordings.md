@@ -364,28 +364,57 @@ npm run player -- --store blob:<container URL> [--prefix <prefix>]    # an Azure
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Narration/RecordingFreshness.cs#RecordingFreshness.CheckAsync -->
 ```csharp
-public static async Task<string?> CheckAsync(ITestRecordingSource recordings, string caseId, string sourceHash, CancellationToken cancellationToken = default)
+public static async Task<string?> CheckAsync(
+    ITestRecordingSource recordings,
+    string caseId,
+    RecordingSelector.SelectedTest selected,
+    Func<string, IReadOnlySet<string>?> changedSince,
+    CancellationToken cancellationToken = default)
 {
     ArgumentNullException.ThrowIfNull(recordings);
     ArgumentException.ThrowIfNullOrWhiteSpace(caseId);
-    ArgumentNullException.ThrowIfNull(sourceHash);
+    ArgumentNullException.ThrowIfNull(selected);
+    ArgumentNullException.ThrowIfNull(changedSince);
 
+    var test = selected.Test;
     var sets = await recordings.ListAsync(caseId, cancellationToken);
-    if (sets.Where(set => set.Complete).Select(set => set.Find(RecordingSetFiles.Timeline)).FirstOrDefault(file => file is not null) is not { } timeline)
+    var newest = sets
+        .Where(set => set.Complete && string.Equals(set.Variant, test.Variant, StringComparison.Ordinal))
+        .Select(set => (Set: set, Timeline: set.Find(RecordingSetFiles.Timeline)))
+        .FirstOrDefault(item => item.Timeline is not null);
+    if (newest.Timeline is not { } timeline)
     {
-        return $"{recordings.System} case {caseId} has no complete recording yet.";
+        return test.Variant is null
+            ? $"{recordings.System} case {caseId} has no complete recording yet."
+            : $"{recordings.System} case {caseId} has no complete recording of the variant {test.Variant} yet.";
     }
 
     await using var content = await recordings.OpenAsync(timeline, cancellationToken);
     using var document = await JsonDocument.ParseAsync(content, cancellationToken: cancellationToken);
     var recorded = document.RootElement is { ValueKind: JsonValueKind.Object } root
-        && root.TryGetProperty("test", out var test) && test.ValueKind == JsonValueKind.Object
-        && test.TryGetProperty("sourceHash", out var hash) && hash.ValueKind == JsonValueKind.String
+        && root.TryGetProperty("test", out var recordedTest) && recordedTest.ValueKind == JsonValueKind.Object
+        && recordedTest.TryGetProperty("sourceHash", out var hash) && hash.ValueKind == JsonValueKind.String
             ? hash.GetString()
             : null;
-    return recorded == sourceHash
-        ? null
-        : $"The newest recording of {recordings.System} case {caseId} ({timeline.Name}) is of an older version of the test.";
+    var where = $"The newest recording of {recordings.System} case {caseId} ({timeline.Name})";
+    if (recorded != test.SourceHash)
+    {
+        return $"{where} is of an older version of the test.";
+    }
+
+    if (selected.Members.Count == 0)
+    {
+        return null;
+    }
+
+    // The contents at the set's commit, not the order of commits: a change taken back again makes no recording old.
+    if (changedSince(newest.Set.Commit) is not { } changed)
+    {
+        return $"{where} is of commit {newest.Set.Commit}, which is not in this repository, so it may show older code.";
+    }
+
+    var newer = selected.Members.Where(changed.Contains).ToList();
+    return newer.Count == 0 ? null : $"{where} is older than the change of {Names(newer, ShownMembers)}.";
 }
 ```
 

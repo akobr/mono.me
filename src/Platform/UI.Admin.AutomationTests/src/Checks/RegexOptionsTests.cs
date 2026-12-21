@@ -13,12 +13,9 @@ namespace _42.Platform.UI.Admin.AutomationTests.Checks;
 [Unreported]
 public sealed class RegexOptionsTests
 {
-    // The folders whose code reaches Playwright in the admin UI tests, relative to the repository.
-    public static readonly IReadOnlyList<string> Folders =
-    [
-        "src/Platform/UI.Admin.AutomationTests/src",
-        "src/Platform/Automation.Shared/src",
-    ];
+    // The folders whose code reaches Playwright in the admin UI tests, relative to the repository: those whose code runs in
+    // them (RecordingSelector.SourceFolders), Narration/ and Checks/ of the suite included.
+    public static readonly IReadOnlyList<string> Folders = RecordingSelector.SourceFolders;
 
     private const string Sample = """
         using System.Text.RegularExpressions;

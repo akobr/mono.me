@@ -1,6 +1,7 @@
 using System.IO.Abstractions;
 using System.Security.Cryptography;
 using System.Text;
+using _42.Testing.UI.Automation.Runtime.Scenarios;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -13,10 +14,15 @@ namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 // the id of its case, and an id the system does not read as written, trimmed), its area (the folder below Tests/), its Step(…) calls in order
 // (Step(n, "title") with the case step n, a literal or a constant in scope at the call, or Step("title"); a call in a
 // lambda or a local function is not one of them), whether it runs on the phone layout only ([PhoneOnly] on it or its
-// class), the identifiers it uses, and the hash of its tokens: its source without whitespace and comments, so a change
-// of a comment or of the layout keeps the hash.
+// class), and the hash of its tokens: its source without whitespace and comments, so a change of a comment or of the
+// layout keeps the hash. A method with variants in the JSON models of its class (<Class>.json in the folder of the .cs,
+// read by ScenarioModels.Parse as the tests read it) is one test per variant, with the variant's $case alone as its case
+// when it has one (as the runtime links it, TestIdentityFactory.CasesOf), and a hash that also covers its model
+// (ScenarioVariant.ModelHash) and its $case; a method without a key in the file is one test. A file that does not parse
+// throws its ScenarioModelException, with every problem of the file.
 public static class TestNarration
 {
+    // The tests of every .cs file below the folder, with the JSON models next to each file.
     public static IReadOnlyList<NarratedTest> Read(IFileSystem fileSystem, string testsFolder, Func<string, string?> normalizeCaseId)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
@@ -27,15 +33,26 @@ public static class TestNarration
         foreach (var file in fileSystem.Directory.EnumerateFiles(testsFolder, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             var relative = fileSystem.Path.GetRelativePath(testsFolder, file).Replace('\\', '/');
-            tests.AddRange(Parse(relative, fileSystem.File.ReadAllText(file), normalizeCaseId));
+            var folder = fileSystem.Path.GetDirectoryName(file) ?? testsFolder;
+            tests.AddRange(Parse(relative, fileSystem.File.ReadAllText(file), normalizeCaseId, className =>
+            {
+                var models = fileSystem.Path.Combine(folder, $"{className}.json");
+                return fileSystem.File.Exists(models) ? fileSystem.File.ReadAllText(models) : null;
+            }));
         }
 
         return tests;
     }
 
-    // The tests of one file of Tests/; relative is its path below Tests/ ("Annotations/AnnotationBulkCreateTests.cs"), and
-    // normalizeCaseId gives a case id in the case system's canonical form, or null for an id the system does not read.
-    public static IReadOnlyList<NarratedTest> Parse(string relative, string source, Func<string, string?> normalizeCaseId)
+    // The tests of one file of Tests/; relative is its path below Tests/ ("Annotations/AnnotationBulkCreateTests.cs"),
+    // normalizeCaseId gives a case id in the case system's canonical form, or null for an id the system does not read, and
+    // models gives the text of <Class>.json in the folder of the file by the class's name (not the file's: a class may
+    // have several files), or null without one.
+    public static IReadOnlyList<NarratedTest> Parse(
+        string relative,
+        string source,
+        Func<string, string?> normalizeCaseId,
+        Func<string, string?>? models = null)
     {
         ArgumentNullException.ThrowIfNull(relative);
         ArgumentNullException.ThrowIfNull(source);
@@ -48,10 +65,12 @@ public static class TestNarration
         {
             var classCases = CaseIds(type.AttributeLists, normalizeCaseId);
             var classPhone = HasAttribute(type.AttributeLists, "PhoneOnly");
+            var file = models?.Invoke(type.Identifier.ValueText) is { } json ? ScenarioModels.Parse(json, $"{type.Identifier.ValueText}.json") : null;
             foreach (var method in type.Members.OfType<MethodDeclarationSyntax>().Where(method => HasAttribute(method.AttributeLists, "Test")))
             {
                 var cases = CaseIds(method.AttributeLists, normalizeCaseId).Concat(classCases).ToList();
-                tests.Add(new NarratedTest(
+                var text = SourceTextOf(method, type);
+                var test = new NarratedTest(
                     relative,
                     method.GetLocation().GetLineSpan().StartLinePosition.Line + 1,
                     area,
@@ -61,28 +80,34 @@ public static class TestNarration
                     Steps(method, type))
                 {
                     BlankCases = cases.Count(id => id.Length == 0),
-                    SourceHash = SourceHashOf(method, type),
+                    MethodHash = Hash(text),
+                    SourceHash = Hash(text),
                     Phone = classPhone || HasAttribute(method.AttributeLists, "PhoneOnly"),
-                    Identifiers = method.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText).ToHashSet(StringComparer.Ordinal),
-                });
+                };
+
+                var variants = file?.VariantsOf(method.Identifier.ValueText) ?? [];
+                if (variants.Count == 0)
+                {
+                    tests.Add(test);
+                    continue;
+                }
+
+                foreach (var variant in variants)
+                {
+                    // The $case alone, canonical like a [TestCase]; else the links of the method and the class.
+                    var link = variant.Case is { } own ? Canonical(own.Id, normalizeCaseId) : null;
+                    tests.Add(test with
+                    {
+                        Cases = link is null ? test.Cases : [link],
+                        Variant = variant.Name,
+                        Skipped = variant.Skip is not null,
+                        SourceHash = Hash($"{text}\nmodel {variant.ModelHash}{(link is null ? string.Empty : $"\ncase {link}")}"),
+                    });
+                }
             }
         }
 
         return tests;
-    }
-
-    // The members of a file outside Tests/ (page objects, helpers) by their name, with the hash of each member's tokens;
-    // members of one name (overloads, partial types) share one hash of all of them.
-    public static IReadOnlyDictionary<string, string> MemberHashes(string source)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-
-        var root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();
-        return root.DescendantNodes().OfType<MemberDeclarationSyntax>()
-            .Where(member => member is not BaseNamespaceDeclarationSyntax and not TypeDeclarationSyntax)
-            .SelectMany(member => NamesOf(member).Select(name => (Name: name, Member: member)))
-            .GroupBy(item => item.Name, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => Hash(string.Join('\n', group.Select(item => Tokens(item.Member)))), StringComparer.Ordinal);
     }
 
     // sha256:<hex> of the method's tokens, attributes included.
@@ -92,9 +117,10 @@ public static class TestNarration
         return Hash(Tokens(method));
     }
 
+    // The texts of the node's tokens, "\r\n" as "\n" (SourceDeclarations.TextOf).
     private static string Tokens(SyntaxNode node)
     {
-        return string.Join(' ', node.DescendantTokens().Select(token => token.Text));
+        return string.Join(' ', node.DescendantTokens().Select(SourceDeclarations.TextOf));
     }
 
     private static string Hash(string text)
@@ -102,32 +128,22 @@ public static class TestNarration
         return "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 
-    // The names a member declares: one, or each variable of a field or event field ("private string a, b;").
-    private static IEnumerable<string> NamesOf(MemberDeclarationSyntax member)
-    {
-        return member switch
-        {
-            MethodDeclarationSyntax method => [method.Identifier.ValueText],
-            PropertyDeclarationSyntax property => [property.Identifier.ValueText],
-            BaseFieldDeclarationSyntax field => field.Declaration.Variables.Select(variable => variable.Identifier.ValueText),
-            ConstructorDeclarationSyntax constructor => [constructor.Identifier.ValueText],
-            EventDeclarationSyntax @event => [@event.Identifier.ValueText],
-            IndexerDeclarationSyntax => ["this[]"],
-            _ => [],
-        };
-    }
-
-    // The hash of a test: its method's tokens, with the [TestCase] and [PhoneOnly] attributes of its class and the
+    // The hashed text of a test: its method's tokens, after the [TestCase] and [PhoneOnly] attributes of its class and the
     // class's constants the method uses (e.g. the number of a step), as they change what the test records; a test without
-    // any of them keeps the method's hash.
-    private static string SourceHashOf(MethodDeclarationSyntax method, ClassDeclarationSyntax type)
+    // any of them has the method's hash (HashOf).
+    private static string SourceTextOf(MethodDeclarationSyntax method, ClassDeclarationSyntax type)
     {
         var context = type.AttributeLists.SelectMany(list => list.Attributes)
             .Where(attribute => Name(attribute) is "TestCase" or "PhoneOnly")
             .Select(attribute => Tokens(attribute))
             .Concat(UsedConstants(method, type).Select(field => Tokens(field)))
             .ToList();
-        return context.Count == 0 ? HashOf(method) : Hash(string.Join('\n', context.Append(Tokens(method))));
+        return context.Count == 0 ? Tokens(method) : string.Join('\n', context.Append(Tokens(method)));
+    }
+
+    private static string? Canonical(string id, Func<string, string?> normalizeCaseId)
+    {
+        return string.IsNullOrWhiteSpace(id) ? null : normalizeCaseId(id) ?? id.Trim();
     }
 
     // The class's constants the method uses, and the constants those use in turn (Title = Prefix + "…"), in source order.
@@ -172,7 +188,7 @@ public static class TestNarration
                 LiteralExpressionSyntax literal => literal.Token.ValueText,
                 _ => expression?.ToString(),
             })
-            .Select(id => string.IsNullOrWhiteSpace(id) ? string.Empty : normalizeCaseId(id) ?? id.Trim())
+            .Select(id => id is null ? string.Empty : Canonical(id, normalizeCaseId) ?? string.Empty)
             .ToList();
     }
 
