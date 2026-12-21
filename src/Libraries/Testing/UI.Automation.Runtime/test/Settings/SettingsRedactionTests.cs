@@ -68,6 +68,8 @@ public sealed class SettingsRedactionTests
         description.ShouldContain("Target:BaseUrl = https://admin.example.test");
         description.ShouldContain("Target:Organization = acme");
         description.ShouldContain("Reporting:Testiny:ProjectId = 7");
+        description.ShouldContain("Output:Enabled = true");
+        description.ShouldContain("Output:AriaRoot = main");
         description.ShouldContain("Execution:ActionTimeoutMs = 10000");
         description.ShouldContain("Browser:ColorScheme = Light");
         description.ShouldContain("Browser:Headless = true");

@@ -119,6 +119,17 @@ public sealed class CallTextTests
         CallText.Describe(Call(@class, method, new { selector = "internal:role=row" })).ShouldBeNull();
     }
 
+    // The three calls of the output model's ARIA snapshot (Locator.CountAsync, EvaluateAllAsync on the password fields,
+    // AriaSnapshotAsync) are no event of the timeline and no caption.
+    [Theory]
+    [InlineData("queryCount")]
+    [InlineData("evalOnSelectorAll")]
+    [InlineData("ariaSnapshot")]
+    public void Describe_LeavesOutTheCallsOfAnAriaSnapshot(string method)
+    {
+        CallText.Describe(Call("Frame", method, new { selector = "main >> nth=0", expression = "elements => elements.map(element => element.value)" })).ShouldBeNull();
+    }
+
     [Fact]
     public void Describe_ReadsTheKeyboard()
     {

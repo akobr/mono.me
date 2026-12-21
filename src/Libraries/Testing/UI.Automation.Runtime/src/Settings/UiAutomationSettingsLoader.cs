@@ -19,7 +19,8 @@ namespace _42.Testing.UI.Automation.Runtime.Settings;
 // the pool (its entries, nothing of the lower layers' entries), and Users:Pool:<n>:Password from any layer (typically the
 // user secrets) applies by index onto it; a password of an index the pool lacks (also one the winning layer sets alone)
 // is ignored. Without any Email the
-// layers merge as usual.
+// layers merge as usual. Output:Normalize resolves the same way: the highest layer with an entry gives the whole list, so
+// the patterns of two layers never mix by index; an empty list in a higher layer clears nothing.
 // A missing profile file or a file that is not JSON fails at once, also without a target. Without Target:BaseUrl the
 // suite is in skip mode and nothing else is validated (except Reporting for a replay); otherwise every error is
 // collected and thrown together.
@@ -83,11 +84,17 @@ public static class UiAutomationSettingsLoader
             BrowserStack = BindSection<BrowserStackSettings>(configuration, "BrowserStack", bindErrors),
             Reporting = BindSection<ReportingSettings>(configuration, "Reporting", bindErrors),
             Recording = BindSection<RecordingSettings>(configuration, "Recording", bindErrors),
+            Output = BindSection<OutputSettings>(configuration, "Output", bindErrors),
         };
 
         if (ResolvePool(configuration) is { } pool)
         {
             settings.Users.Pool = BindSection<UsersSettings>(pool, "Users", bindErrors).Pool;
+        }
+
+        if (ResolveList(configuration, "Output:Normalize") is { } normalize)
+        {
+            settings.Output.Normalize = BindSection<OutputSettings>(normalize, "Output", bindErrors).Normalize;
         }
 
         if (settings.IsConfigured)
@@ -315,6 +322,27 @@ public static class UiAutomationSettingsLoader
                         values[key] = value;
                     }
                 }
+            }
+        }
+
+        return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+    }
+
+    // The entries of a list from the highest layer that has one; null when no layer has one.
+    private static IConfiguration? ResolveList(IConfigurationRoot configuration, string path)
+    {
+        var provider = configuration.Providers.LastOrDefault(provider => ChildKeys(provider, path).Any());
+        if (provider is null)
+        {
+            return null;
+        }
+
+        var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in Leaves(provider, path))
+        {
+            if (provider.TryGet(key, out var value))
+            {
+                values[key] = value;
             }
         }
 

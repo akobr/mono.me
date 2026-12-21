@@ -1,4 +1,5 @@
 using _42.Testing.UI.Automation.Runtime.Browsers;
+using _42.Testing.UI.Automation.Runtime.Scenarios;
 using _42.Testing.UI.Automation.Runtime.Users;
 using TUnit.Core.Exceptions;
 
@@ -15,7 +16,9 @@ public sealed class AutomationTestTests
     {
         using var cancellation = new CancellationTokenSource();
 
-        var options = new CommandTest().CreateScopeOptions(2, Start, cancellation.Token);
+        var variant = ScenarioModels.Parse("""{ "Restore": [{ "$name": "type", "kind": "type" }] }""", "Models.json").VariantsOf("Restore")[0];
+
+        var options = new CommandTest().CreateScopeOptions(2, Start, cancellation.Token, variant);
 
         options.Browser.ShouldBeFalse();
         options.SignedIn.ShouldBeFalse();
@@ -24,15 +27,16 @@ public sealed class AutomationTestTests
         options.Attempt.ShouldBe(2);
         options.StartedAt.ShouldBe(Start);
         options.TestCancellation.ShouldBe(cancellation.Token);
+        options.Variant.ShouldBeSameAs(variant);
     }
 
     [Fact]
     public void AnAutomationTest_ThatUsesABrowser_StartsSignedIn_WhenItLeasesAUser()
     {
-        new BrowserCommandTest(leasesUser: true).CreateScopeOptions(1, null, CancellationToken.None).ShouldSatisfyAllConditions(
+        new BrowserCommandTest(leasesUser: true).CreateScopeOptions(1, null, CancellationToken.None, null).ShouldSatisfyAllConditions(
             options => options.Browser.ShouldBeTrue(),
             options => options.SignedIn.ShouldBeTrue());
-        new BrowserCommandTest(leasesUser: false).CreateScopeOptions(1, null, CancellationToken.None).ShouldSatisfyAllConditions(
+        new BrowserCommandTest(leasesUser: false).CreateScopeOptions(1, null, CancellationToken.None, null).ShouldSatisfyAllConditions(
             options => options.Browser.ShouldBeTrue(),
             options => options.SignedIn.ShouldBeFalse(),
             options => options.LeaseUser.ShouldBeFalse());
@@ -41,9 +45,9 @@ public sealed class AutomationTestTests
     [Fact]
     public void AUiTest_OpensItsPage_SignedInUnlessItSignsInItself()
     {
-        var signedIn = new PageTest(signedIn: true, leasesUser: true).CreateScopeOptions(1, null, CancellationToken.None);
-        var signsInItself = new PageTest(signedIn: false, leasesUser: true).CreateScopeOptions(1, null, CancellationToken.None);
-        var publicPage = new PageTest(signedIn: true, leasesUser: false).CreateScopeOptions(1, null, CancellationToken.None);
+        var signedIn = new PageTest(signedIn: true, leasesUser: true).CreateScopeOptions(1, null, CancellationToken.None, null);
+        var signsInItself = new PageTest(signedIn: false, leasesUser: true).CreateScopeOptions(1, null, CancellationToken.None, null);
+        var publicPage = new PageTest(signedIn: true, leasesUser: false).CreateScopeOptions(1, null, CancellationToken.None, null);
 
         signedIn.Browser.ShouldBeTrue();
         signedIn.SignedIn.ShouldBeTrue();

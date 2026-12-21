@@ -1,8 +1,8 @@
 namespace _42.Testing.UI.Automation;
 
 // The files of a recording set, in the order a publisher writes them: the captions, the chapters, the SRT, the
-// timeline, the terminal's cast and log, the QA review and, last, the video, so that its presence means the set is
-// complete (a terminal recording renders a video too). A file of a set is named <base name><suffix> (RecordingSetName):
+// timeline, the input and output models, the terminal's cast and log, the QA review and, last, the video, so that its
+// presence means the set is complete (a terminal recording renders a video too). A file of a set is named <base name><suffix> (RecordingSetName):
 // the video, the captions and the SRT share their base name, so a desktop player loads the captions next to the
 // downloaded video.
 public static class RecordingSetFiles
@@ -15,6 +15,10 @@ public static class RecordingSetFiles
 
     public static RecordingSetFileKind Timeline { get; } = new("timeline.json", ".timeline.json", "timeline");
 
+    public static RecordingSetFileKind Input { get; } = new("input.json", ".input.json", "input model");
+
+    public static RecordingSetFileKind Output { get; } = new("output.json", ".output.json", "output model");
+
     public static RecordingSetFileKind TerminalCast { get; } = new("recording.cast", ".cast", "terminal (asciicast)");
 
     public static RecordingSetFileKind TerminalLog { get; } = new("recording.log", ".log", "log");
@@ -23,8 +27,9 @@ public static class RecordingSetFiles
 
     public static RecordingSetFileKind Video { get; } = new("recording.webm", ".webm", "video");
 
-    // Every kind, in the order of writing: the video last.
-    public static IReadOnlyList<RecordingSetFileKind> All { get; } = [Captions, Chapters, Srt, Timeline, TerminalCast, TerminalLog, Review, Video];
+    // Every kind, in the order of writing: the video last. Declared after the kinds, because static properties are set in
+    // their order.
+    public static IReadOnlyList<RecordingSetFileKind> All { get; } = [Captions, Chapters, Srt, Timeline, Input, Output, TerminalCast, TerminalLog, Review, Video];
 
     // The kind of an artifact by its name, e.g. timeline.json; null for an artifact that is no part of a set.
     public static RecordingSetFileKind? ForArtifact(string artifactName)

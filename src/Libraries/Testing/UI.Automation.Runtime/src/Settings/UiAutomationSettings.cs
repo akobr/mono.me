@@ -36,6 +36,8 @@ public sealed class UiAutomationSettings
 
     public RecordingSettings Recording { get; set; } = new();
 
+    public OutputSettings Output { get; set; } = new();
+
     // Every layer of the configuration, the consumer's keys included.
     public IConfiguration Configuration { get; }
 

@@ -523,6 +523,87 @@ public sealed class SettingsLoaderTests
         settings.Users.Pool.Select(user => user.Email).ShouldBe(["m1@example.test", "m2@example.test", "m3@example.test", "m4@example.test"]);
     }
 
+    [Fact]
+    public void Load_GivesTheOutputSection_WithItsDefaults()
+    {
+        var settings = Load(Files(("testsettings.json", Configured)));
+
+        settings.Output.Enabled.ShouldBeTrue();
+        settings.Output.Keep.ShouldBe(ArtifactPolicy.Always);
+        settings.Output.AriaSnapshots.ShouldBeFalse();
+        settings.Output.AriaRoot.ShouldBe("main");
+        settings.Output.MaxLines.ShouldBe(200);
+        settings.Output.MaxValueLength.ShouldBe(2000);
+        settings.Output.Normalize.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Load_TakesTheNormalizersOfTheHighestLayerWithAnEntry_Whole()
+    {
+        var files = Files(
+            ("testsettings.json", """
+                {
+                  "Target": { "BaseUrl": "https://admin.example.test" },
+                  "Output": { "AriaRoot": "body", "Normalize": [ { "Pattern": "a+", "Replacement": "<a>" }, { "Pattern": "b+", "Replacement": "<b>" } ] }
+                }
+                """),
+            ("testsettings.recording.json", """{ "Output": { "MaxLines": 500, "Normalize": [ { "Pattern": "c+", "Replacement": "<c>" } ] } }"""),
+            ("testsettings.local.json", """{ "Output": { "Normalize": [] } }"""));
+
+        var settings = Load(files, profile: "recording");
+
+        settings.Output.Normalize.Select(normalizer => (normalizer.Pattern, normalizer.Replacement)).ShouldBe([("c+", "<c>")]);
+        settings.Output.AriaRoot.ShouldBe("body");
+        settings.Output.MaxLines.ShouldBe(500);
+    }
+
+    [Fact]
+    public void Load_KeepsTheLowerNormalizers_WhenNoHigherLayerHasAnEntry()
+    {
+        var files = Files(
+            ("testsettings.json", """{ "Target": { "BaseUrl": "https://admin.example.test" }, "Output": { "Normalize": [ { "Pattern": "a+", "Replacement": "<a>" } ] } }"""),
+            ("testsettings.local.json", """{ "Output": { "Normalize": [], "MaxValueLength": 100 } }"""));
+
+        var settings = Load(files);
+
+        settings.Output.Normalize.ShouldHaveSingleItem().Pattern.ShouldBe("a+");
+        settings.Output.MaxValueLength.ShouldBe(100);
+    }
+
+    [Fact]
+    public void Load_ChecksTheOutputSection()
+    {
+        var files = Files(("testsettings.json", """
+            {
+              "Target": { "BaseUrl": "https://admin.example.test" },
+              "Output": {
+                "AriaRoot": " ",
+                "MaxLines": 0,
+                "MaxValueLength": 0,
+                "Normalize": [ { "Pattern": "ok", "Replacement": "<ok>" }, { "Pattern": "", "Replacement": "<x>" }, { "Pattern": "(open", "Replacement": "<y>" } ]
+              }
+            }
+            """));
+
+        var exception = Should.Throw<UiAutomationSettingsException>(() => Load(files));
+
+        exception.Errors.ShouldContain("Output:MaxLines must be at least 1.");
+        exception.Errors.ShouldContain("Output:MaxValueLength must be at least 1.");
+        exception.Errors.ShouldContain("Output:AriaRoot must not be empty.");
+        exception.Errors.ShouldContain("Output:Normalize:1:Pattern must not be empty.");
+        exception.Errors.ShouldContain(error => error.StartsWith("Output:Normalize:2:Pattern is not a valid regular expression: ", StringComparison.Ordinal));
+        exception.Errors.ShouldNotContain(error => error.StartsWith("Output:Normalize:0", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Load_DoesNotCheckTheOutputSection_WithoutATarget()
+    {
+        var settings = Load(Files(("testsettings.json", """{ "Output": { "MaxLines": 0 } }""")));
+
+        settings.IsConfigured.ShouldBeFalse();
+        settings.Output.MaxLines.ShouldBe(0);
+    }
+
     private static MockFileSystem Files(params (string Name, string Json)[] files)
     {
         var fileSystem = new MockFileSystem();

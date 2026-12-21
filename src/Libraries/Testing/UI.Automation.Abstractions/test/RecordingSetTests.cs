@@ -5,7 +5,7 @@ public sealed class RecordingSetTests
     [Fact]
     public void RecordingSetFiles_AreInTheOrderOfWriting_TheVideoLast()
     {
-        RecordingSetFiles.All.Select(kind => kind.Suffix).ShouldBe([".vtt", ".chapters.vtt", ".srt", ".timeline.json", ".cast", ".log", ".review.json", ".webm"]);
+        RecordingSetFiles.All.Select(kind => kind.Suffix).ShouldBe([".vtt", ".chapters.vtt", ".srt", ".timeline.json", ".input.json", ".output.json", ".cast", ".log", ".review.json", ".webm"]);
         RecordingSetFiles.All[^1].ShouldBeSameAs(RecordingSetFiles.Video);
         RecordingSetFiles.ForArtifact("timeline.json").ShouldBeSameAs(RecordingSetFiles.Timeline);
         RecordingSetFiles.ForArtifact("console.log").ShouldBeNull();

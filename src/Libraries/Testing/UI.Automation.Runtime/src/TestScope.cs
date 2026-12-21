@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using _42.Testing.UI.Automation.Runtime.Artifacts;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Data;
+using _42.Testing.UI.Automation.Runtime.Models;
 using _42.Testing.UI.Automation.Runtime.Recording;
 using _42.Testing.UI.Automation.Runtime.Recording.Review;
 using _42.Testing.UI.Automation.Runtime.Recording.Terminal;
@@ -47,6 +48,12 @@ namespace _42.Testing.UI.Automation.Runtime;
 // per step with the case step's expected result. EndAsync holds the last frame, stops the screencast and builds the
 // timeline from the trace: timeline.json, recording.vtt, chapters.vtt and recording.srt. trace.zip stays only per
 // Execution:Trace.
+//
+// The input and output models (Output): Placeholders names the values of the attempt (the scope registers <run>,
+// <base-url>, the names of the target and <user>), Output keeps what the product answered per step, with the snapshot of
+// the page at the end of each step (Output:AriaSnapshots). CompleteStepsAsync ends the last step before the test's
+// clean-up; EndAsync writes input.json and output.json of a scope that is recorded (TestScopeOptions.Record), always in
+// recording mode and else as Output:Keep says.
 public sealed partial class TestScope : IAsyncDisposable
 {
     public const string RecordingFileName = "recording.webm";
@@ -56,6 +63,9 @@ public sealed partial class TestScope : IAsyncDisposable
 
     // The whole record of a terminal recording: commands, input, output with real times, verifications (TerminalLog).
     public const string LogFileName = "recording.log";
+
+    // The placeholders every scope registers itself: the run's id, the target's address and the leased user.
+    internal static readonly IReadOnlyList<string> OwnPlaceholders = ["run", "base-url", "user"];
 
     private readonly TestScopeOptions options;
     private readonly ConcurrentQueue<string> consoleLines = new();
@@ -84,6 +94,7 @@ public sealed partial class TestScope : IAsyncDisposable
     private int contextsClosed;
     private int released;
     private Task<TestResultReport>? ending;
+    private Task? completing;
 
     // The secrets of AddSecret; null until the first one.
     private volatile SecretRedactor? secretRedactor;
@@ -97,6 +108,9 @@ public sealed partial class TestScope : IAsyncDisposable
         StartedAt = options.StartedAt ?? session.TimeProvider.GetUtcNow();
         Data = session.CreateData(test, options.Attempt);
         Artifacts = session.CreateArtifacts(test, options.Attempt);
+        Placeholders = new PlaceholderMap(Warn, options.Variant?.Location);
+        Output = new OutputModel(session.Settings.Output, options.Record, session.TimeProvider, Warn);
+        RegisterOwnPlaceholders();
     }
 
     // What BeginAsync was doing when a budget of the engine ran out.
@@ -119,6 +133,13 @@ public sealed partial class TestScope : IAsyncDisposable
     public SeededData Data { get; }
 
     public ArtifactCollector Artifacts { get; }
+
+    // The placeholders of the attempt: what Fill puts into the test's model and texts, and what Normalize puts back into
+    // the output model. They work also with Output:Enabled off.
+    public PlaceholderMap Placeholders { get; }
+
+    // The output model of the attempt, written as output.json at the end.
+    public OutputModel Output { get; }
 
     // What BeginAsync threw; EndAsync reports it when the engine passes no exception of its own.
     public Exception? BeginException { get; private set; }
@@ -207,6 +228,10 @@ public sealed partial class TestScope : IAsyncDisposable
             if (options.LeaseUser)
             {
                 user = await Session.Users.LeaseAsync(options.User, cancellationToken);
+                if (user.DisplayName is { Length: > 0 } displayName)
+                {
+                    Placeholders.Set("user", displayName);
+                }
             }
 
             if (options.Browser)
@@ -299,6 +324,12 @@ public sealed partial class TestScope : IAsyncDisposable
             throw NotStarted();
         }
 
+        // The end of the step before: the snapshot of its page, in the trace's group of that step.
+        if (page is { } ending)
+        {
+            await Output.ObservePageAsync(ending);
+        }
+
         string? expected = null;
         if (IsRecording && caseStep is { } number && Session.CaseSteps is { } catalog)
         {
@@ -310,6 +341,7 @@ public sealed partial class TestScope : IAsyncDisposable
         {
             step = new RecordedStep(steps.Count + 1, caseStep, title.Trim(), expected);
             steps.Add(step);
+            Output.Step(step);
         }
 
         if (tracing && context is { } traced)
@@ -360,7 +392,8 @@ public sealed partial class TestScope : IAsyncDisposable
         return recorder is { } current ? current.HideActionsAsync() : Task.FromResult<IAsyncDisposable>(ScopeRecorder.NoAction.Instance);
     }
 
-    // A second user for the test (e.g. one who accepts an invitation); returned at the end.
+    // A second user for the test (e.g. one who accepts an invitation); returned at the end. Its display name, when the
+    // pool gives one, is <user-n> of the placeholders.
     public async Task<TestUser> LeaseAnotherUserAsync(UserRequirement requirement, CancellationToken cancellationToken = default)
     {
         var other = await Session.Users.LeaseAsync(requirement, cancellationToken);
@@ -369,7 +402,23 @@ public sealed partial class TestScope : IAsyncDisposable
             extraUsers.Add(other);
         }
 
+        if (other.DisplayName is { Length: > 0 } displayName)
+        {
+            Placeholders.Next("user", displayName);
+        }
+
         return other;
+    }
+
+    // Ends the last step for the output model: the snapshot of the page as the test left it. After it, nothing is observed
+    // any more. The engine adapter calls it before the test's clean-up, and EndAsync calls it for a scope without one. Once:
+    // later calls return the same task. Never throws.
+    public Task CompleteStepsAsync()
+    {
+        lock (gate)
+        {
+            return completing ??= CompleteStepsCoreAsync();
+        }
     }
 
     // A browser context for a test that needs one now, e.g. one without a browser that approves a device code on a web
@@ -401,6 +450,10 @@ public sealed partial class TestScope : IAsyncDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         ArgumentNullException.ThrowIfNull(content);
+        if (string.Equals(fileName, InputModelFile.FileName, StringComparison.OrdinalIgnoreCase) || string.Equals(fileName, OutputModelFile.FileName, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException($"The scope writes {fileName} itself (the input and output models); attach the text under another name.", nameof(fileName));
+        }
 
         return Artifacts.WriteTextAsync(fileName, Redact(content), kind, cancellationToken);
     }
@@ -613,6 +666,8 @@ public sealed partial class TestScope : IAsyncDisposable
 
     private async Task<TestResultReport> EndCoreAsync(TestOutcome outcome, Exception? exception, string? output, bool reportResult)
     {
+        await CompleteStepsAsync();
+
         outcome = AutomationOutcomes.Refine(outcome, exception);
         var failed = AutomationOutcomes.KeepsFailureArtifacts(outcome);
         var execution = Session.Settings.Execution;
@@ -714,6 +769,12 @@ public sealed partial class TestScope : IAsyncDisposable
         await CloseContextsAsync();
         await KeepVideoAsync(Keeps(execution.Video, failed));
 
+        if (WritesModels(failed))
+        {
+            await TryAsync(InputModelFile.FileName, WriteInputModelAsync);
+            await TryAsync(OutputModelFile.FileName, () => WriteOutputModelAsync(outcome));
+        }
+
         if (!consoleLines.IsEmpty)
         {
             // The secrets of AddSecret once more: a line may be older than its secret.
@@ -770,12 +831,13 @@ public sealed partial class TestScope : IAsyncDisposable
         return report with { Failure = failure with { Message = $"{Redact(last.Label)}: {failure.Message}" } };
     }
 
-    // The video, captions, chapters, SRT, timeline and review of the recording to every publisher; the cases each
-    // published go to recordings.jsonl. A publisher that fails is logged and leaves the others.
+    // The video, captions, chapters, SRT, timeline, input and output models and review of the recording to every
+    // publisher; the cases each published go to recordings.jsonl. A publisher that fails is logged and leaves the others.
     private async Task PublishRecordingAsync()
     {
         var files = Artifacts.Artifacts
-            .Where(artifact => artifact.Name is RecordingFileName or CastFileName or LogFileName || artifact.Kind is ArtifactKind.Subtitles or ArtifactKind.Timeline or ArtifactKind.Review)
+            .Where(artifact => artifact.Name is RecordingFileName or CastFileName or LogFileName
+                || artifact.Kind is ArtifactKind.Subtitles or ArtifactKind.Timeline or ArtifactKind.Review or ArtifactKind.InputModel or ArtifactKind.OutputModel)
             .ToList();
         var submission = new RecordingSubmission(Test, Session.Settings.Recording.Commit ?? "local", StartedAt, files);
         foreach (var publisher in Session.RecordingPublishers)
@@ -1105,6 +1167,90 @@ public sealed partial class TestScope : IAsyncDisposable
         {
             Session.Users.Return(other);
         }
+    }
+
+    // <run> in its three forms (as is, with _ for -, and that in upper case, as keys of the key/value store and names of
+    // variables have it), <base-url>, and the names of the target as whole tokens.
+    private void RegisterOwnPlaceholders()
+    {
+        var runId = Session.RunId;
+        var underscored = runId.Replace('-', '_');
+        Placeholders.Set("run", runId, underscored, underscored.ToUpperInvariant());
+        if (BaseUrl() is { Length: > 0 } baseUrl)
+        {
+            Placeholders.Set("base-url", baseUrl);
+        }
+
+        foreach (var (name, value) in Session.TargetPlaceholders)
+        {
+            Placeholders.SetTarget(name, value);
+        }
+    }
+
+    // The target's address without user info, query, fragment and trailing '/'.
+    private string? BaseUrl()
+    {
+        var target = Session.Settings.Target.BaseUrl;
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            return null;
+        }
+
+        return Uri.TryCreate(target, UriKind.Absolute, out var uri)
+            ? new UriBuilder(uri) { UserName = string.Empty, Password = string.Empty, Query = string.Empty, Fragment = string.Empty }.Uri.AbsoluteUri.TrimEnd('/')
+            : target.TrimEnd('/');
+    }
+
+    private async Task CompleteStepsCoreAsync()
+    {
+        try
+        {
+            if (page is { } current)
+            {
+                await Output.ObservePageAsync(current);
+            }
+        }
+        catch (Exception exception)
+        {
+            Session.Logger.LogWarning(exception, "{Test}: the snapshot of the last step failed.", Test.DisplayName);
+        }
+        finally
+        {
+            Output.Close();
+        }
+    }
+
+    // A scope that is recorded with Output:Enabled: always in recording mode, whose sets are published with both files,
+    // else as Output:Keep says.
+    private bool WritesModels(bool failed)
+    {
+        var settings = Session.Settings;
+        return options.Record && settings.Output.Enabled && (settings.Recording.Enabled || Keeps(settings.Output.Keep, failed));
+    }
+
+    private async Task WriteInputModelAsync()
+    {
+        var model = options.Variant is { } variant
+            ? new InputModelFile.DeclaredModel($"{Test.ClassName}.json", variant.Method, variant.Name, variant.ModelHash, variant.Model)
+            : null;
+        var run = new InputModelFile.RunFacts(Session.RunId, Session.Seed, Data.Seed, Session.Settings.Profile, BaseUrl(), user?.Fingerprint)
+        {
+            Names = Session.TargetPlaceholders.ToDictionary(pair => pair.Key, object? (pair) => pair.Value, StringComparer.Ordinal),
+        };
+        var file = new InputModelFile(ModelTest.Of(Test), Attempt, model, Placeholders.Values, run);
+        await Artifacts.WriteTextAsync(InputModelFile.FileName, file.Write(Redact), ArtifactKind.InputModel, CancellationToken.None);
+    }
+
+    private async Task WriteOutputModelAsync(TestOutcome outcome)
+    {
+        var layout = options.Browser ? (Session.ContextOptions.IsMobile ? OutputModelFile.PhoneLayout : OutputModelFile.DesktopLayout) : null;
+        var file = new OutputModelFile(ModelTest.Of(Test), Attempt, layout, outcome, Output.Build(Redact, Placeholders));
+        await Artifacts.WriteTextAsync(OutputModelFile.FileName, file.Write(Redact), ArtifactKind.OutputModel, CancellationToken.None);
+    }
+
+    private void Warn(string message)
+    {
+        Session.Logger.LogWarning("{Test}: {Warning}", Test.DisplayName, message);
     }
 
     private async Task TryAsync(string step, Func<Task> action)

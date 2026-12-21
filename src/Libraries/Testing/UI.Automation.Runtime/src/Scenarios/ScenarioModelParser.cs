@@ -10,6 +10,8 @@ namespace _42.Testing.UI.Automation.Runtime.Scenarios;
 // positive integer or a non-empty string, a case link without a system), $labels (unique, non-empty strings that are no
 // category of AutomationCategories) and $skip (a non-empty reason). Any other key that starts with $ is a problem, and
 // so is a key twice in any object of the file; the other keys of a variant are its model, which is not checked here.
+// A method's value is the array of its variants, or an object with $variants, that array, and $shared, the model keys
+// every variant starts from: a variant's own key replaces a shared key whole, at the top level only.
 internal sealed partial class ScenarioModelParser(string source)
 {
     private const int MaxNameLength = 40;
@@ -17,6 +19,8 @@ internal sealed partial class ScenarioModelParser(string source)
     private const string CaseKey = "$case";
     private const string LabelsKey = "$labels";
     private const string SkipKey = "$skip";
+    private const string SharedKey = "$shared";
+    private const string VariantsKey = "$variants";
     private const int MaxShownLength = 40;
 
     private static readonly JsonDocumentOptions DocumentOptions = new()
@@ -74,6 +78,12 @@ internal sealed partial class ScenarioModelParser(string source)
         return new ScenarioModelFile(source, methods, variants);
     }
 
+    // "$.kind", or "$['odd key']" for a name with a character of PathSpecialCharacters.
+    internal static string Child(string path, string name)
+    {
+        return name.AsSpan().ContainsAny(PathSpecialCharacters) ? $"{path}['{name}']" : $"{path}.{name}";
+    }
+
     [GeneratedRegex(@"^[a-z0-9]+(?:-[a-z0-9]+)*\z", RegexOptions.CultureInvariant)]
     private static partial Regex NamePattern();
 
@@ -92,11 +102,6 @@ internal sealed partial class ScenarioModelParser(string source)
             || label.StartsWith(AutomationCategories.AreaPrefix, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string Child(string path, string name)
-    {
-        return name.AsSpan().ContainsAny(PathSpecialCharacters) ? $"{path}['{name}']" : $"{path}.{name}";
-    }
-
     // A value as a problem names it: the text of a scalar, the kind of an object or an array.
     private static string Show(JsonElement element)
     {
@@ -110,13 +115,23 @@ internal sealed partial class ScenarioModelParser(string source)
         return text.Length > MaxShownLength ? $"{text[..(MaxShownLength - 1)]}…" : text;
     }
 
-    private static JsonElement ModelOf(IEnumerable<JsonProperty> properties)
+    // The merged model: the shared keys in their order, each replaced by the variant's key of the same name, then the
+    // variant's other model keys in their order.
+    private static JsonElement ModelOf(IReadOnlyList<JsonProperty> shared, IEnumerable<JsonProperty> properties)
     {
+        var own = properties.Where(property => !property.Name.StartsWith('$')).ToList();
+        var overrides = own.ToDictionary(property => property.Name, StringComparer.Ordinal);
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
-            foreach (var property in properties.Where(property => !property.Name.StartsWith('$')))
+            foreach (var property in shared)
+            {
+                (overrides.TryGetValue(property.Name, out var replaced) ? replaced : property).WriteTo(writer);
+            }
+
+            var sharedNames = shared.Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
+            foreach (var property in own.Where(property => !sharedNames.Contains(property.Name)))
             {
                 property.WriteTo(writer);
             }
@@ -131,35 +146,113 @@ internal sealed partial class ScenarioModelParser(string source)
     private IReadOnlyList<ScenarioVariant> ReadMethod(string method, JsonElement value)
     {
         var location = $"{source}: {method}";
-        if (value.ValueKind != JsonValueKind.Array)
+        JsonElement array;
+        IReadOnlyList<JsonProperty> shared = [];
+        if (value.ValueKind == JsonValueKind.Array)
         {
-            problems.Add($"{location}: the value must be an array of variants, not {Show(value)}.");
+            array = value;
+        }
+        else if (value.ValueKind == JsonValueKind.Object)
+        {
+            if (ReadShared(location, value, out shared) is not { } variants)
+            {
+                return [];
+            }
+
+            array = variants;
+        }
+        else
+        {
+            problems.Add($"{location}: the value must be an array of variants, or an object with $shared and $variants, not {Show(value)}.");
             return [];
         }
 
-        if (value.GetArrayLength() == 0)
+        if (array.GetArrayLength() == 0)
         {
             problems.Add($"{location}: the array of variants is empty.");
             return [];
         }
 
-        var variants = new List<ScenarioVariant>();
+        var read = new List<ScenarioVariant>();
         var names = new Dictionary<string, int>(StringComparer.Ordinal);
         var index = 0;
-        foreach (var item in value.EnumerateArray())
+        foreach (var item in array.EnumerateArray())
         {
-            if (ReadVariant(method, index, item, names) is { } variant)
+            if (ReadVariant(method, index, item, shared, names) is { } variant)
             {
-                variants.Add(variant);
+                read.Add(variant);
             }
 
             index++;
         }
 
+        return read;
+    }
+
+    // The object form of a method: its $variants, the array that the variants are read from, or null when it is missing
+    // or no array; shared, the model keys of a valid $shared (none when it is missing or wrong). Its problems are reported
+    // once, not once per variant.
+    private JsonElement? ReadShared(string location, JsonElement value, out IReadOnlyList<JsonProperty> shared)
+    {
+        shared = [];
+        JsonElement? variants = null;
+        var found = false;
+        foreach (var property in Distinct(value, location, name => name))
+        {
+            switch (property.Name)
+            {
+                case SharedKey when property.Value.ValueKind != JsonValueKind.Object:
+                    problems.Add($"{location}: $shared must be an object, not {Show(property.Value)}.");
+                    break;
+                case SharedKey:
+                    shared = ReadSharedKeys(location, property.Value);
+                    break;
+                case VariantsKey:
+                    found = true;
+                    if (property.Value.ValueKind == JsonValueKind.Array)
+                    {
+                        variants = property.Value;
+                    }
+                    else
+                    {
+                        problems.Add($"{location}: $variants must be an array of variants, not {Show(property.Value)}.");
+                    }
+
+                    break;
+                default:
+                    problems.Add($"{location}: {property.Name} is not a key of a method; the keys are $shared and $variants.");
+                    break;
+            }
+        }
+
+        if (!found)
+        {
+            problems.Add($"{location}: $variants is missing.");
+        }
+
         return variants;
     }
 
-    private ScenarioVariant? ReadVariant(string method, int index, JsonElement element, Dictionary<string, int> names)
+    // The keys of $shared, each named by its path below $shared ("$shared.configuration"); a $ key is a problem.
+    private List<JsonProperty> ReadSharedKeys(string location, JsonElement value)
+    {
+        var keys = new List<JsonProperty>();
+        foreach (var property in Distinct(value, location, key => Child(SharedKey, key)))
+        {
+            if (property.Name.StartsWith('$'))
+            {
+                problems.Add($"{location}: $shared: {property.Name} is a descriptor; $shared holds model keys only.");
+                continue;
+            }
+
+            CheckRepeatedKeys(location, Child(SharedKey, property.Name), property.Value);
+            keys.Add(property);
+        }
+
+        return keys;
+    }
+
+    private ScenarioVariant? ReadVariant(string method, int index, JsonElement element, IReadOnlyList<JsonProperty> shared, Dictionary<string, int> names)
     {
         var at = $"{source}: {method}[{index}]";
         if (element.ValueKind != JsonValueKind.Object)
@@ -196,9 +289,20 @@ internal sealed partial class ScenarioModelParser(string source)
             }
         }
 
+        // The models bind with names in any case, so a key that differs from a shared key only in case would bind twice.
+        foreach (var property in properties.Where(property => !property.Name.StartsWith('$')))
+        {
+            var sharedName = shared.Select(key => key.Name).FirstOrDefault(key => !string.Equals(key, property.Name, StringComparison.Ordinal)
+                && string.Equals(key, property.Name, StringComparison.OrdinalIgnoreCase));
+            if (sharedName is not null)
+            {
+                problems.Add($"{location}: {property.Name} and the shared key {sharedName} differ only in case.");
+            }
+        }
+
         return name is null || problems.Count > before
             ? null
-            : new ScenarioVariant(source, method, index, name, link, labels, skip, ModelOf(properties));
+            : new ScenarioVariant(source, method, index, name, link, labels, skip, ModelOf(shared, properties));
     }
 
     private string? ReadName(string location, string method, int index, Dictionary<string, JsonElement> values, Dictionary<string, int> names)

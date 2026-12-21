@@ -62,8 +62,8 @@ public sealed class ScenarioModelsParseTests
     [InlineData("[]", "Models.json: the root must be an object keyed by the names of test methods, not an array.")]
     [InlineData("\"Restore\"", "Models.json: the root must be an object keyed by the names of test methods, not \"Restore\".")]
     [InlineData("{}", "Models.json: the root object names no test method.")]
-    [InlineData("""{ "Restore": {} }""", "Models.json: Restore: the value must be an array of variants, not an object.")]
-    [InlineData("""{ "Restore": "type" }""", "Models.json: Restore: the value must be an array of variants, not \"type\".")]
+    [InlineData("""{ "Restore": {} }""", "Models.json: Restore: $variants is missing.")]
+    [InlineData("""{ "Restore": "type" }""", "Models.json: Restore: the value must be an array of variants, or an object with $shared and $variants, not \"type\".")]
     [InlineData("""{ "Restore": [] }""", "Models.json: Restore: the array of variants is empty.")]
     [InlineData("""{ "Restore": [1] }""", "Models.json: Restore[0]: a variant must be an object, not 1.")]
     [InlineData("""{ "Restore": [["type"]] }""", "Models.json: Restore[0]: a variant must be an object, not an array.")]
@@ -217,9 +217,63 @@ public sealed class ScenarioModelsParseTests
             "Models.json: Restore[2] (descendant): $labels[0] is \"Elementary\", a category of the framework (Elementary, Serial, Maintenance, Area-…) that the method's attributes decide for all its variants.",
             "Models.json: Restore[2] (descendant): $skip must be a non-empty string, the reason, not \"\".",
             "Models.json: Restore[2] (descendant): $.options.force: the key appears more than once.",
-            "Models.json: History: the value must be an array of variants, not an object.",
+            "Models.json: History: $variants is missing.",
         ]);
         exception.Message.ShouldStartWith($"7 problems in the JSON models:{Environment.NewLine}- Models.json: Restore[0]: $name is missing.{Environment.NewLine}");
+    }
+
+    [Fact]
+    public void Parse_OfTheObjectForm_MergesTheSharedKeys_SharedFirst_AnOverrideInItsPlace()
+    {
+        const string json = """
+            {
+              "Restore": {
+                "$shared": { "kind": "type", "configuration": { "a": 1 }, "size": 2 },
+                "$variants": [
+                  { "$name": "type", "$case": 491 },
+                  { "$name": "annotation", "extra": true, "configuration": { "b": 2 }, "kind": "annotation" },
+                ],
+              },
+            }
+            """;
+
+        var variants = ScenarioModels.Parse(json, "Models.json").VariantsOf("Restore");
+
+        variants.Select(variant => variant.Index).ShouldBe([0, 1]);
+        variants[0].Case.ShouldBe(new TestCaseLink("491", null));
+        variants[0].Model.GetRawText().ShouldBe("""{"kind":"type","configuration":{"a":1},"size":2}""");
+        variants[1].Model.GetRawText().ShouldBe("""{"kind":"annotation","configuration":{"b":2},"size":2,"extra":true}""");
+    }
+
+    [Fact]
+    public void Parse_OfTheObjectForm_WithoutShared_IsTheArrayForm()
+    {
+        var file = ScenarioModels.Parse("""{ "Restore": { "$variants": [{ "$name": "type", "kind": "type" }] } }""", "Models.json");
+
+        file.VariantsOf("Restore").ShouldHaveSingleItem().Model.GetRawText().ShouldBe("""{"kind":"type"}""");
+    }
+
+    [Theory]
+    [InlineData("""{ "$variants": {} }""", "Models.json: Restore: $variants must be an array of variants, not an object.")]
+    [InlineData("""{ "$variants": [] }""", "Models.json: Restore: the array of variants is empty.")]
+    [InlineData("""{ "$shared": [], "$variants": [{ "$name": "type" }] }""", "Models.json: Restore: $shared must be an object, not an array.")]
+    [InlineData("""{ "$shared": { "$case": 1 }, "$variants": [{ "$name": "type" }] }""", "Models.json: Restore: $shared: $case is a descriptor; $shared holds model keys only.")]
+    [InlineData("""{ "$shared": {}, "shared": {}, "$variants": [{ "$name": "type" }] }""", "Models.json: Restore: shared is not a key of a method; the keys are $shared and $variants.")]
+    [InlineData("""{ "$shared": { "kind": "type" }, "$variants": [{ "$name": "type", "Kind": "type" }] }""", "Models.json: Restore[0] (type): Kind and the shared key kind differ only in case.")]
+    [InlineData("""{ "$shared": { "a": { "b": 1, "b": 2 } }, "$variants": [{ "$name": "type" }, { "$name": "other" }] }""", "Models.json: Restore: $shared.a.b: the key appears more than once.")]
+    [InlineData("""{ "$shared": { "a": 1, "a": 2 }, "$variants": [{ "$name": "type" }, { "$name": "other" }] }""", "Models.json: Restore: $shared.a: the key appears more than once.")]
+    [InlineData("""{ "$variants": [{ "$name": "type" }], "$variants": [{ "$name": "other" }] }""", "Models.json: Restore: $variants: the key appears more than once.")]
+    public void Parse_OfTheObjectForm_RefusesItsShape(string method, string problem)
+    {
+        ProblemsOf($$"""{ "Restore": {{method}} }""").ShouldHaveSingleItem().ShouldBe(problem);
+    }
+
+    [Fact]
+    public void Parse_OfTheObjectForm_GivesTheIndexInVariants_InItsProblems()
+    {
+        ProblemsOf("""{ "Restore": { "$shared": { "kind": "type" }, "$variants": [{ "$name": "type" }, { "kind": "unit" }] } }""")
+            .ShouldHaveSingleItem()
+            .ShouldBe("Models.json: Restore[1]: $name is missing.");
     }
 
     [Fact]

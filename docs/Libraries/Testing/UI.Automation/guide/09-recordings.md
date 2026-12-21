@@ -204,7 +204,7 @@ And the order of writing, the video last:
 
 <!-- excerpt: src/Libraries/Testing/UI.Automation.Abstractions/src/RecordingSetFiles.cs#RecordingSetFiles.All -->
 ```csharp
-public static IReadOnlyList<RecordingSetFileKind> All { get; } = [Captions, Chapters, Srt, Timeline, TerminalCast, TerminalLog, Review, Video];
+public static IReadOnlyList<RecordingSetFileKind> All { get; } = [Captions, Chapters, Srt, Timeline, Input, Output, TerminalCast, TerminalLog, Review, Video];
 ```
 
 **What goes wrong.**

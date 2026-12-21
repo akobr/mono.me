@@ -213,6 +213,44 @@ public sealed class AutomationSessionTests
         browserProvider.Disposed.ShouldBeTrue();
     }
 
+    // The names of the setup read the session's settings once, at the start; an empty value names nothing.
+    [Fact]
+    public async Task StartAsync_ReadsTheNamesOfTheTarget_FromTheSetup_WithoutEmptyValues()
+    {
+        var settings = Load("""{ "Target": { "BaseUrl": "https://admin.example.test", "SignIn": "None", "Organization": "acme" } }""");
+        var options = Options();
+        options.TargetPlaceholders = AutomationSessionOptions.FromSetup(new NamedSetup()).TargetPlaceholders;
+
+        await using var session = await AutomationSession.StartAsync(settings, options);
+
+        session.TargetPlaceholders.ShouldBe(new Dictionary<string, string> { ["organization"] = "acme", ["project"] = "admin.example.test" });
+    }
+
+    [Theory]
+    [InlineData("<project>", "'<project>' is no placeholder name")]
+    [InlineData("2nd", "'2nd' is no placeholder name")]
+    [InlineData("seed", "'seed' is a field of the run in input.json already (runId, seed, testSeed, profile, target, user).")]
+    [InlineData("RunId", "'RunId' is a field of the run in input.json already")]
+    [InlineData("base-url", "'base-url' is a placeholder every scope registers itself (run, base-url, user).")]
+    [InlineData("User", "'User' is a field of the run in input.json already")]
+    public async Task StartAsync_FailsForAWrongNameOfTheTarget_BeforeABrowserStarts(string name, string expected)
+    {
+        var settings = Load("""{ "Target": { "BaseUrl": "https://admin.example.test", "SignIn": "None" } }""");
+        var options = Options();
+        var launched = false;
+        options.BrowserProviderFactory = (_, _) =>
+        {
+            launched = true;
+            return Task.FromResult<IBrowserProvider>(browserProvider);
+        };
+        options.TargetPlaceholders = _ => new Dictionary<string, string> { [name] = "acme" };
+
+        var exception = await Should.ThrowAsync<UiAutomationSettingsException>(() => AutomationSession.StartAsync(settings, options));
+
+        exception.Errors.ShouldHaveSingleItem().ShouldStartWith($"IUiAutomationSetup.TargetPlaceholders: {expected}");
+        launched.ShouldBeFalse();
+    }
+
     [Fact]
     public async Task StartAsync_HandsTheProviderTheRunValues_AndThePlannedTests()
     {

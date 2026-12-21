@@ -11,12 +11,14 @@ namespace _42.Testing.UI.Automation.Runtime.UnitTests;
 
 // A scope without a browser (TestScopeOptions.Browser false) leases its user and has its data and artifacts, but
 // acquires a browser only when the test asks for one (OpenBrowserAsync), from a provider that starts on the first lease.
+// The input and output models are off here: these tests are about the other artifacts (TestScopeModelTests has them).
 public sealed class TestScopeWithoutBrowserTests
 {
     private const string Settings = """
         {
           "Target": { "BaseUrl": "https://api.example.test/api", "SignIn": "AuthKit" },
           "Execution": { "Trace": "Always", "Screenshot": "Always", "Video": "Always" },
+          "Output": { "Enabled": false },
           "Users": { "Pool": [ { "Email": "ada@example.test", "Password": "pw-1" }, { "Email": "grace@example.test", "Password": "pw-2" } ] }
         }
         """;

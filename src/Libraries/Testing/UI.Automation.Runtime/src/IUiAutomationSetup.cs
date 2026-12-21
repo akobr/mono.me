@@ -35,6 +35,10 @@ public interface IUiAutomationSetup
     // before it asks for a browser.
     bool TargetCheckUsesBrowser => true;
 
+    // The names of the fixed things of the target that a test's models may name, such as organization, project and view:
+    // each is a placeholder <name> of every test, and a fact of the run in input.json. None by default.
+    IReadOnlyDictionary<string, string> TargetPlaceholders(UiAutomationSettings settings) => new Dictionary<string, string>();
+
     // Checks the project's own settings once they are loaded and Target:BaseUrl is set, e.g. through
     // settings.Bind<PlatformTarget>("Target"); each message added to errors fails the load.
     void Validate(UiAutomationSettings settings, ICollection<string> errors)

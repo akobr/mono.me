@@ -54,7 +54,7 @@ public static class JsonModels
 
             if (!file.Methods.Contains(method, StringComparer.Ordinal))
             {
-                problems.Add($"{source}: the file has no key {method}; its variants go in \"{method}\": [ {{ \"$name\": \"…\", … }} ].");
+                problems.Add($"{source}: the file has no key {method}; its variants go in \"{method}\": [ {{ \"$name\": \"…\", … }} ], or with shared keys in \"{method}\": {{ \"$shared\": {{ … }}, \"$variants\": [ … ] }}.");
             }
 
             foreach (var variant in file.VariantsOf(method))
