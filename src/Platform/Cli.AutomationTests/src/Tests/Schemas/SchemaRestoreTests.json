@@ -1,8 +1,17 @@
 {
   // SCH-TYP-06, SCH-ANN-06 and SCH-DSC-06 of docs/Platform/Cli.AutomationTests/test-cases.md: a Testiny case each.
-  "Schema_Restore": [
-    { "$name": "type", "$case": 491, "kind": "type" },
-    { "$name": "annotation", "$case": 489, "kind": "annotation" },
-    { "$name": "descendant", "$case": 490, "kind": "descendant" }
-  ]
+  "Schema_Restore": {
+    "$shared": {
+      "schemas": {
+        "v1": { "type": "object", "properties": { "req": { "type": "string" } }, "required": ["req"] },
+        "v2": { "type": "object", "properties": { "req": { "type": "string" } } }
+      },
+      "configuration": { "a": 1 }
+    },
+    "$variants": [
+      { "$name": "type", "$case": 491, "kind": "type", "annotations": ["<rst>", "<unt>"], "address": ["unt"], "configured": "<unt>" },
+      { "$name": "annotation", "$case": 489, "kind": "annotation", "annotations": ["<rst>"], "address": ["<rst>"], "configured": "<rst>" },
+      { "$name": "descendant", "$case": 490, "kind": "descendant", "annotations": ["<rst>", "<unt>"], "address": ["<rst>", "unt"], "configured": "<unt>" }
+    ]
+  }
 }

@@ -21,7 +21,7 @@ Each variant binds one model, and is one run of the steps and, in the CLI suite,
 
 <!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaRestoreModel.cs#SchemaRestoreModel -->
 ```csharp
-public sealed record SchemaRestoreModel(SchemaKind Kind);
+public sealed record SchemaRestoreModel(SchemaKind Kind, string[] Annotations, string[] Address, string Configured, SchemaVersions Schemas, JsonObject Configuration);
 ```
 
 <!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaKind.cs#SchemaKind -->
@@ -67,11 +67,20 @@ Comments and trailing commas are allowed. A key twice in one object is an error,
 ```jsonc
 {
   // SCH-TYP-06, SCH-ANN-06 and SCH-DSC-06 of docs/Platform/Cli.AutomationTests/test-cases.md: a Testiny case each.
-  "Schema_Restore": [
-    { "$name": "type", "$case": 491, "kind": "type" },
-    { "$name": "annotation", "$case": 489, "kind": "annotation" },
-    { "$name": "descendant", "$case": 490, "kind": "descendant" }
-  ]
+  "Schema_Restore": {
+    "$shared": {
+      "schemas": {
+        "v1": { "type": "object", "properties": { "req": { "type": "string" } }, "required": ["req"] },
+        "v2": { "type": "object", "properties": { "req": { "type": "string" } } }
+      },
+      "configuration": { "a": 1 }
+    },
+    "$variants": [
+      { "$name": "type", "$case": 491, "kind": "type", "annotations": ["<rst>", "<unt>"], "address": ["unt"], "configured": "<unt>" },
+      { "$name": "annotation", "$case": 489, "kind": "annotation", "annotations": ["<rst>"], "address": ["<rst>"], "configured": "<rst>" },
+      { "$name": "descendant", "$case": 490, "kind": "descendant", "annotations": ["<rst>", "<unt>"], "address": ["<rst>", "unt"], "configured": "<unt>" }
+    ]
+  }
 }
 ```
 
@@ -200,14 +209,13 @@ Each suite has its own rules:
 
 <!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaRestoreTests.cs#SchemaTarget.Of -->
 ```csharp
-public static SchemaTarget Of(SchemaKind kind, CliData data)
+public static SchemaTarget Of(SchemaKind kind, string rst)
 {
-    var rst = data.ResponsibilityKey();
     return kind switch
     {
-        SchemaKind.Type => WithUnit("type", rst, data.UnitKeyOf(rst), ["unt"], "the schema for 'unt'"),
-        SchemaKind.Annotation => new SchemaTarget("annotation", [rst], [rst], rst, $"the schema for '{rst}'"),
-        SchemaKind.Descendant => WithUnit("descendant", rst, data.UnitKeyOf(rst), [rst, "unt"], $"the schema for 'unt' under '{rst}'"),
+        SchemaKind.Type => new SchemaTarget("type", "the schema for 'unt'"),
+        SchemaKind.Annotation => new SchemaTarget("annotation", $"the schema for '{rst}'"),
+        SchemaKind.Descendant => new SchemaTarget("descendant", $"the schema for 'unt' under '{rst}'"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No kind of schema."),
     };
 }
