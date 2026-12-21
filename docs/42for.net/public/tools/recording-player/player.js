@@ -1,6 +1,6 @@
 // The recording player's page: takes the files of a recording set from a file picker or a drop (files or folders),
 // plays the video with its captions, lists the steps with their expected results and verifications, shows the QA
-// review of the recording, and follows the video. Everything stays in the browser: files become blob: URLs, and the page's CSP allows no connection.
+// review of the recording and the models of its test, and follows the video. Everything stays in the browser: files become blob: URLs, and the page's CSP allows no connection.
 import {
   CaseVerdicts,
   StepVerdicts,
@@ -12,8 +12,11 @@ import {
   groupFiles,
   humanize,
   linksOf,
+  modelOf,
   parseVtt,
   partsOf,
+  readInput,
+  readOutput,
   readReview,
   readTimeline,
   reviewOf,
@@ -114,17 +117,17 @@ function reset() {
   playhead = null
 }
 
-// The side panel: the steps, the QA review, or the log of a terminal recording.
+// The side panel: the steps, the QA review, the input and output models, or the log of a terminal recording.
+const tabs = ['steps', 'review', 'model', 'log']
+
 function showTab(name) {
-  for (const tab of ['steps', 'review', 'log']) {
+  for (const tab of tabs) {
     byId(tab).hidden = tab !== name
     byId(`tab-${tab}`).setAttribute('aria-selected', String(tab === name))
     // Only the selected tab is in the tab order; the arrow keys move between the tabs shown.
     byId(`tab-${tab}`).tabIndex = tab === name ? 0 : -1
   }
 }
-
-const tabs = ['steps', 'review', 'log']
 
 function moveTab(event, name) {
   const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
@@ -216,8 +219,26 @@ async function load(set) {
     }
   }
 
+  const models = {}
+  for (const [kind, parse] of [['input', readInput], ['output', readOutput]]) {
+    if (!set[kind]) {
+      continue
+    }
+
+    try {
+      models[kind] = parse(await read(set[kind]))
+    } catch (error) {
+      if (error instanceof Overtaken) {
+        return
+      }
+
+      notices.push(`${set[kind].name}: ${error.message}`)
+    }
+  }
+
+  const model = models.input || models.output ? modelOf(models.input ?? null, models.output ?? null) : null
   try {
-    await present(set, timeline, review, notices, read)
+    await present(set, timeline, review, model, notices, read)
   } catch (error) {
     if (!(error instanceof Overtaken)) {
       throw error
@@ -225,7 +246,7 @@ async function load(set) {
   }
 }
 
-async function present(set, timeline, review, notices, read) {
+async function present(set, timeline, review, model, notices, read) {
   if (timeline) {
     rows = stepsOf(timeline)
     durationMs = Number(timeline.video?.durationMs) || 0
@@ -271,9 +292,11 @@ async function present(set, timeline, review, notices, read) {
   renderDetails(timeline)
   renderReview(review)
   byId('tab-review').hidden = !review
+  renderModel(model)
+  byId('tab-model').hidden = !model
   byId('log').textContent = set.log ? await read(set.log) : ''
   byId('tab-log').hidden = !set.log
-  showTab('steps')
+  showTab(rows.length === 0 && model ? 'model' : 'steps')
 
   const notice = byId('notice')
   notice.textContent = notices.join(' ')
@@ -401,6 +424,48 @@ function findings(kind, mark, items) {
   return items.length === 0
     ? null
     : element('ul', { class: `findings ${kind}` }, items.map(item => element('li', {}, element('span', { class: 'mark', 'aria-hidden': 'true' }, mark), ' ', item)))
+}
+
+// The input and output models: the variant's model with its placeholders and the run, then what each step observed. The
+// values are the product's and the tests' own: they go in as text only. The title of a step seeks the video to it, because
+// the steps' index is the timeline's.
+function renderModel(model) {
+  const panel = byId('model')
+  if (!model) {
+    panel.replaceChildren()
+    return
+  }
+
+  const pairs = items => element('dl', { class: 'pairs' }, items.map(([label, value]) => [element('dt', {}, label), element('dd', {}, value)]).flat())
+  const input = [
+    model.model
+      ? element('section', { class: 'model-input' },
+        element('h3', {}, `Input · ${model.model.name}`),
+        element('p', { class: 'review-counts' }, [model.model.resource, model.model.hash].filter(Boolean).join(' · ')),
+        element('pre', { class: 'model-value' }, model.model.value))
+      : null,
+    model.placeholders.length > 0 ? element('section', {}, element('h3', {}, 'Placeholders'), pairs(model.placeholders)) : null,
+    model.run.length > 0 ? element('details', {}, element('summary', {}, 'The run'), pairs(model.run)) : null,
+  ]
+  const steps = model.steps.map(step => element('li', { class: 'model-step' },
+    element('button', { type: 'button', class: 'head', onclick: () => seekKey(step.key) },
+      element('span', { class: 'number' }, step.number ?? '·'),
+      element('span', { class: 'name' }, step.title)),
+    step.observations.length === 0 ? element('p', { class: 'review-counts' }, 'Nothing observed.') : null,
+    step.observations.map(observation => element('details', { class: 'observation' },
+      element('summary', {}, element('code', {}, observation.name), ' ', element('span', { class: 'kind' }, observation.kind)),
+      observation.parts.map(([label, value]) => [element('p', { class: 'label' }, label), element('pre', { class: 'model-value' }, value)]).flat(),
+      observation.truncated > 0 ? element('p', { class: 'review-counts' }, `${observation.truncated} more line(s) were left out.`) : null))))
+
+  panel.replaceChildren(...input.filter(Boolean),
+    ...(model.hasOutput ? [element('h3', {}, 'Output'), element('ol', { class: 'model-steps' }, steps)] : []))
+}
+
+function seekKey(key) {
+  const row = rows.find(item => item.key === key)
+  if (row) {
+    seek(row.startMs)
+  }
 }
 
 // The first row that narrates the case step (not one that only shows the same index).
@@ -628,6 +693,7 @@ window.addEventListener('drop', async event => {
 
 byId('tab-steps').addEventListener('click', () => showTab('steps'))
 byId('tab-review').addEventListener('click', () => showTab('review'))
+byId('tab-model').addEventListener('click', () => showTab('model'))
 byId('tab-log').addEventListener('click', () => showTab('log'))
 for (const tab of tabs) {
   byId(`tab-${tab}`).addEventListener('keydown', event => moveTab(event, tab))

@@ -11,9 +11,12 @@ import {
   groupFiles,
   humanize,
   linksOf,
+  modelOf,
   parseVtt,
   partsOf,
   rawPathOf,
+  readInput,
+  readOutput,
   readReview,
   readTimeline,
   reviewOf,
@@ -316,6 +319,97 @@ describe('the QA review', () => {
     assert.deepEqual(classify('case-112-20261204-3e00be6.review.json'), { kind: 'review', base: 'case-112-20261204-3e00be6' })
     assert.deepEqual(classify('review.json', 'Tests/Filter'), { kind: 'review', base: 'Tests/Filter/recording' })
     assert.equal(classify('case-112-20261204-3e00be6.timeline.json').kind, 'timeline')
+  })
+})
+
+describe('the input and output models', () => {
+  const input = {
+    schema: '42.ui-automation.input.v1',
+    test: { id: 'x', displayName: 'Schema_Restore(annotation)' },
+    attempt: 1,
+    model: { resource: 'SchemaRestoreTests.json', method: 'Schema_Restore', name: 'annotation', hash: 'sha256:5d1c', value: { kind: 'annotation' } },
+    placeholders: { '<rst>': 'rst.cli-1f2e' },
+    run: { runId: '20261220-101500-k3x9', seed: 4711, testSeed: 1234, profile: 'dev', target: 'http://localhost:7071/api', user: 'u-4f2a9c1e', view: null },
+  }
+  const output = {
+    schema: '42.ui-automation.output.v1',
+    outcome: 'Passed',
+    steps: [
+      { index: 0, caseStep: null, title: 'Preparation', observations: {} },
+      {
+        index: 2, caseStep: 2, title: 'Restore',
+        observations: {
+          'sform restore <rst>': { kind: 'command', exitCode: 0, stdout: ['Restored v1', 'as v3.'], truncated: 3 },
+          schema: { kind: 'value', value: { type: 'object' } },
+          odd: null,
+        },
+      },
+      null,
+    ],
+  }
+
+  it('reads each model and refuses other JSON', () => {
+    assert.equal(readInput(JSON.stringify(input)).model.name, 'annotation')
+    assert.equal(readOutput(`\uFEFF${JSON.stringify(output)}`).outcome, 'Passed')
+    assert.throws(() => readInput('{'), /The input model is not JSON/)
+    assert.throws(() => readInput(JSON.stringify(output)), /42\.ui-automation\.input\./)
+    assert.throws(() => readOutput('null'), /not a test's output model/)
+  })
+
+  it('gives what the Model tab shows, as text', () => {
+    const view = modelOf(input, output)
+
+    assert.equal(view.test, 'Schema_Restore(annotation)')
+    assert.equal(view.outcome, 'Passed')
+    assert.equal(view.model.name, 'annotation')
+    assert.equal(view.model.value, '{\n  "kind": "annotation"\n}')
+    assert.deepEqual(view.placeholders, [['<rst>', 'rst.cli-1f2e']])
+    assert.deepEqual(view.steps.map(step => [step.key, step.number, step.observations.length]), [['preparation', null, 0], ['step-2', 2, 3]])
+    const [command, value, odd] = view.steps[1].observations
+    assert.deepEqual(command, { name: 'sform restore <rst>', kind: 'command', truncated: 3, parts: [['exitCode', '0'], ['stdout', 'Restored v1\nas v3.']] })
+    assert.deepEqual(value.parts, [['value', '{\n  "type": "object"\n}']])
+    assert.deepEqual(odd, { name: 'odd', kind: 'value', truncated: 0, parts: [] })
+  })
+
+  it('labels the facts of the run, without the empty ones', () => {
+    assert.deepEqual(modelOf(input, null).run, [
+      ['Run', '20261220-101500-k3x9'],
+      ['Seed', '4711'],
+      ['Seed of the test', '1234'],
+      ['Profile', 'dev'],
+      ['Target', 'http://localhost:7071/api'],
+      ['User', 'u-4f2a9c1e'],
+    ])
+  })
+
+  it('shows a name of the target it does not know by its own name, after the known facts', () => {
+    const run = { organization: 'acme', user: 'u-1', project: 'cli-tests', runId: 'r-1' }
+    assert.deepEqual(modelOf({ ...input, run }, null).run, [['Run', 'r-1'], ['User', 'u-1'], ['Organization', 'acme'], ['Project', 'cli-tests']])
+  })
+
+  it('shows either model alone, and a test without JSON models', () => {
+    assert.deepEqual(modelOf(null, output).placeholders, [])
+    assert.equal(modelOf(null, output).test, null)
+    assert.equal(modelOf({ ...input, model: null }, null).model, null)
+    assert.equal(modelOf(input, null).hasOutput, false)
+    assert.deepEqual(modelOf(input, null).steps, [])
+  })
+
+  it('are files of a set, published or in the artifacts', () => {
+    const base = 'case-12-20261219-3a6b6db-two_words'
+    assert.deepEqual(classify(`${base}.input.json`), { kind: 'input', base })
+    assert.deepEqual(classify(`${base}.output.json`), { kind: 'output', base })
+    assert.deepEqual(classify('output.json', 'Tests/Restore'), { kind: 'output', base: 'Tests/Restore/recording' })
+    assert.equal(partsOf(groupFiles([`${base}.webm`, `${base}.input.json`, `${base}.output.json`].map(name => ({ name })))[0]), 'video, input, output')
+  })
+
+  it('make no recording of their own next to recordings', () => {
+    const files = ['A/recording.webm', 'A/input.json', 'B/input.json', 'B/output.json'].map(path => {
+      const [folder, name] = path.split('/')
+      return { name, folder }
+    })
+    assert.deepEqual(groupFiles(files).map(set => set.base), ['A/recording'])
+    assert.deepEqual(groupFiles(files.slice(2)).map(set => set.base), ['B/recording'])
   })
 })
 
