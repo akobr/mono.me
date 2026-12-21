@@ -126,7 +126,7 @@ private static RunPlan CreatePlan(TestSessionContext context, UiAutomationSettin
 
 **The problem.** A plan is useful for a comparison only if it changes when the tests change, and only then. A run id, a start time or a random seed in the compared part of the file would make every two plans differ.
 
-**The concept.** The plan holds what the commit, the settings and the command line decide: the tests with their ids, cases, categories and constraints, and the filter. It holds no run id and no time. Two runs of the same commit, with the same settings and the same filter, give the same plan, byte for byte. Three rules make that hold:
+**The concept.** The plan holds what the commit, the settings and the command line decide: the tests with their ids, cases, categories and constraints, and the filter. It holds no run id and no time. Two runs of the same commit, with the same settings and the same filter, give the same plan. Without a target, or with a fixed `Execution:Seed`, it is the same file. A run with a target and a random seed writes the seed it drew, so two such files differ only in the seed, and a comparison leaves it out. Three rules make that hold:
 
 - The ids are stable already: the TUnit adapter builds a test's id from its assembly, class, method and display name, never from TUnit's ids of one run ([14, Stable ids and seeds](14-validating-changes.md#stable-ids-and-seeds) has the code).
 - The tests are sorted by id, and the categories, systems, case ids and keys of each test are sorted too, so the order of TUnit's discovery does not matter.
@@ -236,7 +236,7 @@ public void Compare_ListsTheRunFirst_ThenTheTestsById()
 
 **What goes wrong.**
 
-- The file to compare with is missing, or is not a plan. The run goes on, and the log has the warning `The plan was not compared with …: The plan … does not exist.`, or `The plan was not compared with …: … has the schema '…', and this version reads '42.ui-automation.plan.v1'.` for a file of another kind, such as a `results.jsonl`.
+- The file to compare with is missing, or is not a plan. The run goes on, and the log has the warning `The plan was not compared with …: The plan … does not exist.`, or `The plan was not compared with …: … is not a plan of a run: …` with the serializer's message for a file that is not JSON, such as a `results.jsonl`, or `The plan was not compared with …: … has the schema '…', and this version reads '42.ui-automation.plan.v1'.` for a JSON file with another schema or none.
 - Every test differs, and the first line is `~ run: suite … -> …`. Under `dotnet test --solution` the variable reaches both suites, and one of them is compared with the plan of the other. Compare one suite at a time.
 - Two runs with different filters or profiles. Their plans differ, and that is right: a filter leaves tests out, and a profile changes skips, limiters and the ids of `Repository`. Use the same filter and the same profile on both sides.
 - No line about the comparison. `dotnet test` does not show the `ui-automation:` lines of a run that passes, so compare under `dotnet run`.

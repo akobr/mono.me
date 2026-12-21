@@ -11,6 +11,7 @@ This is part 2 of [tHolistic: Phases 4 to 6](../2026-12-21%20tHolistic%20Phases%
 | `dotnet test --project src/Libraries/Testing/UI.Automation.Runtime/test` | 513 passed, 0 failed, on the part's own branch. 508 before; 5 new: 3 in `ScenarioVariantHashTests`, 2 in `RecordingSelectionTests`. 576 at the end of the branch, with [Phase 4](2026-12-21%20Phase%204%20of%20tHolistic%2C%20The%20Plan%20of%20a%20Run.md) |
 | `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)\|(Category=Narration)]"` | 51 before; 100 after commits 2 to 4; 101 after the review's fix, which added a test. Before commit 2 one run failed on the guide's excerpt of `RecordingFreshness.CheckAsync`, which changed in the same commit as the code |
 | `dotnet build src/Platform/UI.Admin.AutomationTests/src` | 0 errors. Only the 3 older warnings: SA1143 at `PlatformTest.Helpers.cs:85` and `:136`, SA1515 at `SignInTests.cs:141` |
+| `dotnet build 42.mono.slnx`, after the review, at the commit of this review (the code of `2816487d8`, with Phase 4's docs commit's change of `GuideExcerpts`) | 0 errors, 1,142 warnings, none of them in a file that a commit of 424-433 changes. The projects that the runs above had built were up to date, so their older warnings are not among them |
 | `dotnet test --project src/Platform/Cli.AutomationTests/src --treenode-filter "/**[(Category=SelfTest)\|(Category=Coverage)]"` | 112 passed, 0 failed, before each commit |
 | `Invoke-ScriptAnalyzer -Path src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Severity Warning,Error` | 14 `PSAvoidUsingWriteHost` and 1 `PSUseBOMForUnicodeEncodedFile`, against 13 and 1 at the base `fefbe256e`: one more `Write-Host`, in `Write-Unused`. No new rule, 0 parse errors |
 | `actionlint` 1.7.12 on `Platform.UI.Admin.Recordings-check.yml` and `Platform.UI.Admin.AutomationTests-checks.yml` | Exit 0, no findings |
@@ -39,11 +40,11 @@ This is part 2 of [tHolistic: Phases 4 to 6](../2026-12-21%20tHolistic%20Phases%
 
 | Case | Test | Constant |
 |---|---|---|
-| 227 | `ConfigurationBindingTests.Configurations_FormBinding_UseAndConvertToValue` | a raw literal of the class |
-| 159 | `ConfigurationSchemaFormTests.Configurations_SchemaForm_SavesValue` | `EndpointSchema` or `RetriesAndEnabledSchema` |
-| 169 | `ConfigurationSchemaFormTests.Configurations_SchemaViolation_SaveAnywayStoresIt` | as above |
-| 174 | `ConfigurationSchemaFormTests.Configurations_InheritedValue_OverrideAndReset` | as above |
-| 185 | `ConfigurationSchemaFormTests.Configurations_FormListsAndMaps_SaveNestedValues` | as above |
+| 227 | `ConfigurationBindingTests.Configurations_FormBinding_UseAndConvertToValue` | `EndpointSchema` |
+| 159 | `ConfigurationSchemaFormTests.Configurations_SchemaForm_SavesValue` | `RetriesAndEnabledSchema` |
+| 169 | `ConfigurationSchemaFormTests.Configurations_SchemaViolation_SaveAnywayStoresIt` | `RetriesMaximumSchema` |
+| 174 | `ConfigurationSchemaFormTests.Configurations_InheritedValue_OverrideAndReset` | `RetriesSchema` |
+| 185 | `ConfigurationSchemaFormTests.Configurations_FormListsAndMaps_SaveNestedValues` | `TiersAndHeadersSchema` |
 
 On a checkout with CRLF the old rule hashed `\r\n` and the new one hashes `\n`, so these five hashes change on Windows. On a checkout with LF, as on the Linux runners of the check and of the pipeline, there is no `\r\n` to change, so the old and the new rule give the same hash. The run over LF copies of the two files gave the same 249 hashes as the run with CRLF after the change (run A). The code follows the spec's rule, which gives one hash on every system; the reviewer agreed to keep it. A set of one of these cases that was published from Windows before this change carries the old hash (section 8).
 
@@ -135,7 +136,7 @@ After the review, two comments of `RecordingSelectorTests` claimed more than the
 
 ### 10. Docs
 
-`22bfb8426` changed what the spec's table lists: `docs/Platform/UI.Admin.AutomationTests/automation-tests.md`; chapters 09, 10, 12, 14 and 16 of the guide, with two rows of its index; the reference `readme.md`; `tholistic-plan.md` and `tholistic.md`; `src/Platform/Automation.Shared/README.md`; `docs/github/workflows.md`; the rows of `CLAUDE.md`; and the comments of the two workflows. Chapter 12's excerpt shows `RecordingSelector.SourceFolders`. The excerpt of `RecordingFreshness.CheckAsync` in chapter 9 changed in `5fe0b2d2a`, with its code.
+`22bfb8426` changed what the spec's table lists: `docs/Platform/UI.Admin.AutomationTests/automation-tests.md`; chapters 09, 10, 12, 14 and 16 of the guide, with two rows of its index; the reference `readme.md`; `tholistic-plan.md` and `tholistic.md`; `src/Platform/Automation.Shared/README.md`; `docs/github/workflows.md`; and the rows of `CLAUDE.md`. Chapter 12's excerpt shows `RecordingSelector.SourceFolders`. The excerpt of `RecordingFreshness.CheckAsync` in chapter 9 changed in `5fe0b2d2a`, with its code, and so did the comments and the paths of the two workflows.
 
 | Deviation | Reason |
 |---|---|
