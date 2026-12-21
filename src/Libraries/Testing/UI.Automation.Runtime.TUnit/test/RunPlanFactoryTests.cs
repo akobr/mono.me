@@ -1,4 +1,5 @@
 using _42.Testing.UI.Automation.Runtime.Planning;
+using _42.Testing.UI.Automation.Runtime.Settings;
 using TUnit.Core;
 using TUnit.Core.Interfaces;
 
@@ -6,6 +7,8 @@ namespace _42.Testing.UI.Automation.Runtime.TUnit.UnitTests;
 
 public sealed class RunPlanFactoryTests
 {
+    private const string NoTarget = "Target:BaseUrl is not set: the tests are skipped.";
+
     [Fact]
     public void ConstraintsOf_IsNull_WithoutAny()
     {
@@ -110,6 +113,50 @@ public sealed class RunPlanFactoryTests
     public void LeftOutDataSources_IsEmpty_WhenEverySourceWorked()
     {
         RunPlanFactory.LeftOutDataSources(["_42.Sample.Tests.SignInTests.1.1.SignIn.1.1.0"], []).ShouldBeEmpty();
+    }
+
+    // The reason of a run without a target says nothing about the test, so the plans of such runs show no skip.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData(NoTarget)]
+    public void SkipOf_IsNull_WithoutAReason_AndForTheReasonOfARunWithoutATarget(string? reason)
+    {
+        RunPlanFactory.SkipOf(reason, NoTarget, text => text ?? string.Empty).ShouldBeNull();
+    }
+
+    // CI uploads the artifacts of a public repository.
+    [Fact]
+    public void SkipOf_KeepsAnyOtherReason_WithoutTheSecretsAndEmailsOfTheSettings()
+    {
+        var settings = new UiAutomationSettings
+        {
+            Users = new UsersSettings { Pool = [new PoolUserSettings { Email = "ada@example.test", Password = "pw-123" }] },
+            BrowserStack = new BrowserStackSettings { AccessKey = "bs-key-456" },
+        };
+        var redact = RunPlanFactory.SkipRedactor(settings);
+
+        RunPlanFactory.SkipOf("Needs the engine Playwright.", NoTarget, redact).ShouldBe("Needs the engine Playwright.");
+        RunPlanFactory.SkipOf("ada@example.test cannot sign in with pw-123 on bs-key-456.", NoTarget, redact).ShouldBe("*** cannot sign in with *** on ***.");
+        RunPlanFactory.SkipOf("Waits for the fix.", null, redact).ShouldBe("Waits for the fix.");
+    }
+
+    [Fact]
+    public void DependsOnIds_AreThePlanIds_AndTUnitsIdsForTestsOutsideTheRun()
+    {
+        var planIds = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["_42.Sample.Tests.SignInTests.1.1.SignIn.1.1.0"] = "42.Sample/_42.Sample.Tests.SignInTests/SignIn",
+            ["_42.Sample.Tests.HistoryTests.1.1.History.1.1.0"] = "42.Sample/_42.Sample.Tests.HistoryTests/History",
+        };
+
+        RunPlanFactory.DependsOnIds(["_42.Sample.Tests.HistoryTests.1.1.History.1.1.0", "_42.Sample.Tests.KeyValueTests.1.1.Set.1.1.0"], planIds).ShouldBe(
+        [
+            "42.Sample/_42.Sample.Tests.HistoryTests/History",
+            "_42.Sample.Tests.KeyValueTests.1.1.Set.1.1.0",
+        ]);
+        RunPlanFactory.DependsOnIds([], planIds).ShouldBeEmpty();
     }
 
     private sealed class ThreeAtOnce : IParallelLimit

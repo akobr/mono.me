@@ -112,6 +112,7 @@ public sealed class RunPlanFileTests
     [InlineData("""{ "suite": "Suite", "tests": [] }""", "none")]
     [InlineData("""{ "schema": null, "suite": "Suite", "tests": [] }""", "none")]
     [InlineData("""{ "schema": 2 }""", "2")]
+    [InlineData("""{ "Schema": "42.ui-automation.plan.v1", "suite": "Suite", "tests": [] }""", "none")]
     [InlineData("""[ { "schema": "42.ui-automation.plan.v1" } ]""", "none")]
     [InlineData("null", "none")]
     public void Read_RefusesAnotherSchema_OrNone(string json, string schema)
@@ -129,6 +130,10 @@ public sealed class RunPlanFileTests
     [InlineData("""{ "schema": "42.ui-automation.plan.v1", "suite": "Suite", "tests": [ { "id": "a", "cases": {}, "reported": true } ] }""", "categories")]
     [InlineData("""{ "schema": "42.ui-automation.plan.v1", "suite": null, "tests": [] }""", "suite")]
     [InlineData("""{ "schema": "42.ui-automation.plan.v1", "suite": "Suite", "seed": { "value": 1 }, "tests": [] }""", "fixed")]
+
+    // The names are matched as the writer writes them, like schema: another case is an unknown member.
+    [InlineData("""{ "schema": "42.ui-automation.plan.v1", "Suite": "Suite", "tests": [] }""", "'suite'")]
+    [InlineData("""{ "schema": "42.ui-automation.plan.v1", "suite": "Suite", "tests": [ { "Id": "a", "categories": [], "cases": {}, "reported": true } ] }""", "'id'")]
     public void Read_RefusesAMissingMember_OrANullThatIsNotAllowed(string json, string member)
     {
         files.AddFile(PlanPath, new MockFileData(json));

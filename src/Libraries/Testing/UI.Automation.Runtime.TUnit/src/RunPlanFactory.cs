@@ -27,7 +27,8 @@ internal static class RunPlanFactory
         ArgumentNullException.ThrowIfNull(tests);
         ArgumentNullException.ThrowIfNull(cases);
 
-        var redact = SettingsRedaction.CreateRedactor(settings, includeEmails: true);
+        var redact = SkipRedactor(settings);
+        var noTarget = UiAutomationSession.SkipReason;
         var identities = tests.Select(test => (Context: test, Identity: TestIdentityFactory.Create(test))).ToArray();
         var ids = identities
             .GroupBy(item => item.Context.Metadata.TestDetails.TestId, StringComparer.Ordinal)
@@ -39,11 +40,11 @@ internal static class RunPlanFactory
             cases.Of(item.Identity.Cases),
             UiAutomationSession.IsReported(item.Context.Metadata.TestDetails.ClassType),
             item.Identity.Variant,
-            SkipOf(item.Context, redact),
+            SkipOf(item.Context.Execution.SkipReason, noTarget, redact),
             ConstraintsOf(
                 item.Context.Parallelism.Constraints,
                 item.Context.Parallelism.Limiter,
-                item.Context.Dependencies.DependsOn.Select(dependency => ids.GetValueOrDefault(dependency.TestId, dependency.TestId)).ToArray())));
+                DependsOnIds(item.Context.Dependencies.DependsOn.Select(dependency => dependency.TestId), ids))));
 
         var seed = settings.Execution.Seed is { } value ? new PlanSeed(value, Fixed: true) : null;
         return RunPlan.Create(suite, filter, seed, planned);
@@ -88,14 +89,34 @@ internal static class RunPlanFactory
             .ToArray();
     }
 
-    private static string? SkipOf(TestContext context, Func<string?, string> redact)
+    // The redactor of the skips: every secret of the settings and the pool users' e-mail addresses, because CI uploads
+    // the artifacts of a public repository.
+    internal static Func<string?, string> SkipRedactor(UiAutomationSettings settings)
     {
-        var reason = context.Execution.SkipReason;
-        if (string.IsNullOrWhiteSpace(reason) || string.Equals(reason, UiAutomationSession.SkipReason, StringComparison.Ordinal))
+        return SettingsRedaction.CreateRedactor(settings, includeEmails: true);
+    }
+
+    // The skip of a test in the plan: null without a reason and for the reason of a run without a target (noTarget),
+    // which says nothing about the test; any other reason redacted.
+    internal static string? SkipOf(string? reason, string? noTarget, Func<string?, string> redact)
+    {
+        ArgumentNullException.ThrowIfNull(redact);
+
+        if (string.IsNullOrWhiteSpace(reason) || string.Equals(reason, noTarget, StringComparison.Ordinal))
         {
             return null;
         }
 
         return redact(reason);
+    }
+
+    // The plan ids of the tests a test waits for, from TUnit's TestIds (planIds: TestId to plan id); a test outside the
+    // run keeps its TestId.
+    internal static IReadOnlyList<string> DependsOnIds(IEnumerable<string> testIds, IReadOnlyDictionary<string, string> planIds)
+    {
+        ArgumentNullException.ThrowIfNull(testIds);
+        ArgumentNullException.ThrowIfNull(planIds);
+
+        return testIds.Select(testId => planIds.GetValueOrDefault(testId, testId)).ToArray();
     }
 }

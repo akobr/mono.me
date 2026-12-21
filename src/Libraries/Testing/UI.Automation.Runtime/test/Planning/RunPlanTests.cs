@@ -105,6 +105,16 @@ public sealed class RunPlanTests
             .ShouldBe("The list 'dependsOn' of the test 'a' holds a null.");
     }
 
+    // The writer would leave the name out, and the reader would refuse the file it wrote.
+    [Fact]
+    public void Create_RefusesAGroupOrALimiterWithoutAName()
+    {
+        Should.Throw<ArgumentException>(() => Plan(Test("a") with { Constraints = new PlanConstraints(ParallelGroups: [new PlanGroup(null!, 0)]) })).Message
+            .ShouldBe("The test 'a' has a parallel group without a name.");
+        Should.Throw<ArgumentException>(() => Plan(Test("a") with { Constraints = new PlanConstraints(Limiter: new PlanLimiter(null!, 5)) })).Message
+            .ShouldBe("The test 'a' has a limiter without a name.");
+    }
+
     [Fact]
     public void TheExample_IsWrittenInTheOrderOfTheReference()
     {
