@@ -449,6 +449,9 @@ public sealed class CoversAttribute(string command, params string[] items) : Att
 
     // Options, fixed values and arguments of that command: "-r", "--resolved", "--protection=public", "arg0".
     public IReadOnlyList<string> Items { get; } = items;
+
+    // The $name of the variant of the method's JSON models that covers it; null when every variant does.
+    public string? Variant { get; init; }
 }
 ```
 

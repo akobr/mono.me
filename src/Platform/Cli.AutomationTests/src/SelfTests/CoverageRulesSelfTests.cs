@@ -496,40 +496,61 @@ public sealed class CoverageRulesSelfTests
         await Assert.That(CatalogueVariants.AreAllSkipped(file, "Some")).IsFalse();
         await Assert.That(CatalogueVariants.AreAllSkipped(file, "None")).IsFalse();
         await Assert.That(CatalogueVariants.AreAllSkipped(null, "All")).IsFalse();
+        await Assert.That(CatalogueVariants.AreAllSkipped(file, "Some", "a")).IsTrue();
+        await Assert.That(CatalogueVariants.AreAllSkipped(file, "Some", "b")).IsFalse();
+        await Assert.That(CatalogueVariants.AreAllSkipped(file, "Some", "c")).IsFalse();
 
         var usage = new CoversUsage(typeof(CoverageRulesSelfTests), AnyTest, new CoversAttribute("story kv set", "--secret"), IsTest: true, [], CatalogueVariants.AreAllSkipped(file, "All"));
         var report = Model().Evaluate([Usage("story kv set"), usage], new CoverageExceptions { Exceptions = [] });
         await Assert.That(report.UnlistedExceptions.Select(item => item.Key)).Contains("storyteller kv set|Option|--secret");
     }
 
+    // A [Covers] of a variant that the models do not have is a problem of the coverage, not a cover that always runs.
+    [Test]
+    public async Task CoversUsage_WithAVariantThatDoesNotExist_IsInvalid()
+    {
+        var file = ScenarioModels.Parse("""{ "Some": [ { "$name": "a" }, { "$name": "b" } ] }""", "Sample.json");
+
+        await Assert.That(CatalogueVariants.VariantProblem(file, "Some", null)).IsNull();
+        await Assert.That(CatalogueVariants.VariantProblem(file, "Some", "b")).IsNull();
+        await Assert.That(CatalogueVariants.VariantProblem(null, "Some", "a")).IsEqualTo("'a' is no variant of Some (it has none).");
+
+        var problem = CatalogueVariants.VariantProblem(file, "Some", "c");
+        await Assert.That(problem).IsEqualTo("'c' is no variant of Some (it has a, b).");
+
+        var usage = new CoversUsage(typeof(CoverageRulesSelfTests), AnyTest, new CoversAttribute("story kv set", "--secret") { Variant = "c" }, IsTest: true, [], IsSkipped: false, problem);
+        await Assert.That(usage.Written).IsEqualTo("[Covers(\"story kv set\", \"--secret\", Variant = \"c\")]");
+        await Assert.That(Model().Evaluate([usage], new CoverageExceptions { Exceptions = [] }).InvalidCovers.Single()).EndsWith("'c' is no variant of Some (it has a, b).");
+    }
+
     // CoversUsage.Read reads the models of each class: the pilot's Schema_Restore with its embedded models runs, so its
     // three [Covers] are not gated; given models of the same class whose variants all have $skip, the three are gated, and
-    // with one variant that runs they are not.
+    // with one variant skipped only the [Covers] of that variant is.
     [Test]
-    public async Task CoversUsage_Read_GatesAMethodWhoseVariantsAreAllSkipped()
+    public async Task CoversUsage_Read_GatesTheCoversOfSkippedVariants()
     {
         const string allSkippedJson = """
-            { "Schema_Restore": [ { "$name": "type", "$skip": "not yet", "kind": "type" }, { "$name": "annotation", "$skip": "not yet", "kind": "annotation" } ] }
+            { "Schema_Restore": [ { "$name": "type", "$skip": "not yet", "kind": "type" }, { "$name": "annotation", "$skip": "not yet", "kind": "annotation" }, { "$name": "descendant", "$skip": "not yet", "kind": "descendant" } ] }
             """;
-        const string oneRunsJson = """
-            { "Schema_Restore": [ { "$name": "type", "$skip": "not yet", "kind": "type" }, { "$name": "annotation", "kind": "annotation" } ] }
+        const string oneSkippedJson = """
+            { "Schema_Restore": [ { "$name": "type", "$skip": "not yet", "kind": "type" }, { "$name": "annotation", "kind": "annotation" }, { "$name": "descendant", "kind": "descendant" } ] }
             """;
         var assembly = typeof(CoverageRulesSelfTests).Assembly;
         var restore = typeof(SchemaRestoreTests).GetMethod(nameof(SchemaRestoreTests.Schema_Restore))!;
         var allSkipped = ScenarioModels.Parse(allSkippedJson, "SchemaRestoreTests.json");
-        var oneRuns = ScenarioModels.Parse(oneRunsJson, "SchemaRestoreTests.json");
+        var oneSkipped = ScenarioModels.Parse(oneSkippedJson, "SchemaRestoreTests.json");
 
         var embedded = CoversUsage.ModelsOf(typeof(SchemaRestoreTests));
         await Assert.That(embedded?.Source).IsEqualTo("SchemaRestoreTests.json");
         await Assert.That(embedded!.VariantsOf(restore.Name).Count).IsEqualTo(3);
 
-        await Assert.That(Gating(CoversUsage.Read(assembly))).IsEquivalentTo(new[] { false, false, false });
-        await Assert.That(Gating(CoversUsage.Read(assembly, type => type == typeof(SchemaRestoreTests) ? allSkipped : CoversUsage.ModelsOf(type)))).IsEquivalentTo(new[] { true, true, true });
-        await Assert.That(Gating(CoversUsage.Read(assembly, type => type == typeof(SchemaRestoreTests) ? oneRuns : CoversUsage.ModelsOf(type)))).IsEquivalentTo(new[] { false, false, false });
+        await Assert.That(Gated(CoversUsage.Read(assembly))).IsEqualTo(string.Empty);
+        await Assert.That(Gated(CoversUsage.Read(assembly, type => type == typeof(SchemaRestoreTests) ? allSkipped : CoversUsage.ModelsOf(type)))).IsEqualTo("annotation, descendant, type");
+        await Assert.That(Gated(CoversUsage.Read(assembly, type => type == typeof(SchemaRestoreTests) ? oneSkipped : CoversUsage.ModelsOf(type)))).IsEqualTo("type");
 
-        bool[] Gating(IReadOnlyList<CoversUsage> usages)
+        string Gated(IReadOnlyList<CoversUsage> usages)
         {
-            return [.. usages.Where(usage => usage.Method == restore).Select(usage => usage.IsSkipped && usage.IsGated)];
+            return string.Join(", ", usages.Where(usage => usage.Method == restore && usage.IsSkipped && usage.IsGated).Select(usage => usage.Covers.Variant).Order(StringComparer.Ordinal));
         }
     }
 

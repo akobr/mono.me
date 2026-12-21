@@ -31,9 +31,9 @@ public sealed class SchemaRestoreTests : CliTest
     [MethodDataSource(nameof(Kinds))]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    [Covers("story schema type restore", "arg0", "--version", "-f", "--force")]
-    [Covers("story schema annotation restore", "arg0", "--version", "-f", "--force")]
-    [Covers("story schema descendant restore", "arg0", "arg1", "--version", "-f", "--force")]
+    [Covers("story schema type restore", "arg0", "--version", "-f", "--force", Variant = "type")]
+    [Covers("story schema annotation restore", "arg0", "--version", "-f", "--force", Variant = "annotation")]
+    [Covers("story schema descendant restore", "arg0", "arg1", "--version", "-f", "--force", Variant = "descendant")]
     public async Task Schema_Restore(SchemaRestoreModel model)
     {
         ArgumentNullException.ThrowIfNull(model);

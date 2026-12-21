@@ -13,6 +13,8 @@ namespace _42.Platform.Cli.AutomationTests;
 //   - The tokens of that command whose effect the test checks: options in the form used ("-l", "--labels": two items),
 //     each value of an option with a fixed set as "--option=value" ("--protection=public", coverage-values.json), and
 //     positional arguments as "arg0", "arg1", ….
+//   - Variant, on a method with JSON models: the $name of the one variant that runs the command, when the others run
+//     another one. While that variant has $skip, the [Covers] is one of a skipped test, though the others run.
 // CommandCoverageTests (Coverage/) reads every [Covers] of the assembly, resolves it against the command tree of
 // 42.Platform.Cli.dll and fails with each command, alias, option form, fixed value and argument no test covers, and with
 // each [Covers] that names something sform does not have; CatalogueTests compares the [Covers] of a test with the Covers
@@ -25,4 +27,7 @@ public sealed class CoversAttribute(string command, params string[] items) : Att
 
     // Options, fixed values and arguments of that command: "-r", "--resolved", "--protection=public", "arg0".
     public IReadOnlyList<string> Items { get; } = items;
+
+    // The $name of the variant of the method's JSON models that covers it; null when every variant does.
+    public string? Variant { get; init; }
 }
