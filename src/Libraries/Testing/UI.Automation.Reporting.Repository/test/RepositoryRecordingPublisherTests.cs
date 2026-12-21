@@ -20,7 +20,9 @@ public sealed class RepositoryRecordingPublisherTests
         ("recording.vtt", "text/vtt", ArtifactKind.Subtitles, "WEBVTT"),
         ("chapters.vtt", "text/vtt", ArtifactKind.Subtitles, "WEBVTT"),
         ("recording.srt", "application/x-subrip", ArtifactKind.Subtitles, "1"),
+        ("output.json", "application/json", ArtifactKind.OutputModel, "{}"),
         ("review.json", "application/json", ArtifactKind.Review, "{}"),
+        ("input.json", "application/json", ArtifactKind.InputModel, "{}"),
     ];
 
     private readonly MockFileSystem files = CaseFiles.Folder((CaseFiles.ExamplePath, CaseFiles.Example));
@@ -48,7 +50,7 @@ public sealed class RepositoryRecordingPublisherTests
         publication.Title.ShouldBe("Recording 2026-12-19 3a6b6db");
         publication.AlreadyPublished.ShouldBeFalse();
         publication.Error.ShouldBeNull();
-        string[] expected = [$"{Set}.vtt", $"{Set}.chapters.vtt", $"{Set}.srt", $"{Set}.timeline.json", $"{Set}.review.json", $"{Set}.webm"];
+        string[] expected = [$"{Set}.vtt", $"{Set}.chapters.vtt", $"{Set}.srt", $"{Set}.timeline.json", $"{Set}.input.json", $"{Set}.output.json", $"{Set}.review.json", $"{Set}.webm"];
         store.Puts.ShouldBe(expected);
         publication.Files.ShouldBe(expected);
         store.Text($"{Set}.webm").ShouldBe("the video");
@@ -64,7 +66,7 @@ public sealed class RepositoryRecordingPublisherTests
         var again = (await publisher.PublishAsync(Submission(new TestCaseLink("491", null)), TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
 
         again.AlreadyPublished.ShouldBeTrue();
-        store.Puts.Count.ShouldBe(6);
+        store.Puts.Count.ShouldBe(8);
     }
 
     [Fact]
@@ -77,11 +79,11 @@ public sealed class RepositoryRecordingPublisherTests
 
         type.Title.ShouldBe("Recording 2026-12-19 3a6b6db (type)");
         type.AlreadyPublished.ShouldBeFalse();
-        type.Files.ShouldBe([$"{Set}-type.vtt", $"{Set}-type.chapters.vtt", $"{Set}-type.srt", $"{Set}-type.timeline.json", $"{Set}-type.review.json", $"{Set}-type.webm"]);
+        type.Files.ShouldBe([$"{Set}-type.vtt", $"{Set}-type.chapters.vtt", $"{Set}-type.srt", $"{Set}-type.timeline.json", $"{Set}-type.input.json", $"{Set}-type.output.json", $"{Set}-type.review.json", $"{Set}-type.webm"]);
         twoWords.Title.ShouldBe("Recording 2026-12-19 3a6b6db (two-words)");
         twoWords.AlreadyPublished.ShouldBeFalse();
         twoWords.Files[^1].ShouldBe($"{Set}-two_words.webm");
-        store.Puts.Count.ShouldBe(12);
+        store.Puts.Count.ShouldBe(16);
 
         var sets = await RecordingStoreSets.ListAsync(store, "Repository", "SCH-TYP-06", "SCH-TYP-06", TestContext.Current.CancellationToken);
         sets.Select(set => set.Variant).Order(StringComparer.Ordinal).ShouldBe(["two-words", "type"]);

@@ -69,6 +69,8 @@ public sealed partial class TestScopeRecordingTests
             ("recording.vtt", ArtifactKind.Subtitles),
             ("chapters.vtt", ArtifactKind.Subtitles),
             ("recording.srt", ArtifactKind.Subtitles),
+            ("input.json", ArtifactKind.InputModel),
+            ("output.json", ArtifactKind.OutputModel),
         ]);
         files.File.Exists(files.Path.Combine(scope.Artifacts.Directory, "trace.zip")).ShouldBeFalse();
 
@@ -157,7 +159,7 @@ public sealed partial class TestScopeRecordingTests
         var cast = await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, TestScope.CastFileName), TestContext.Current.CancellationToken);
         cast.ShouldContain("\"m\", \"Step 1 · Show the version\"");
         cast.ShouldContain("\"o\", \"1.2.3\\r\\n\"");
-        scope.Artifacts.Artifacts.Select(artifact => artifact.Name).ShouldBe(["recording.cast", "recording.log", "recording.webm", "timeline.json", "recording.vtt", "chapters.vtt", "recording.srt"], ignoreOrder: true);
+        scope.Artifacts.Artifacts.Select(artifact => artifact.Name).ShouldBe(["recording.cast", "recording.log", "recording.webm", "timeline.json", "recording.vtt", "chapters.vtt", "recording.srt", "input.json", "output.json"], ignoreOrder: true);
 
         using var timeline = JsonDocument.Parse(await files.File.ReadAllTextAsync(files.Path.Combine(scope.Artifacts.Directory, "timeline.json"), TestContext.Current.CancellationToken));
         var step = timeline.RootElement.GetProperty("steps")[0];
@@ -178,7 +180,7 @@ public sealed partial class TestScopeRecordingTests
         await scope.EndAsync(TestOutcome.Passed);
 
         calls.ShouldBeEmpty();
-        scope.Artifacts.Artifacts.ShouldBeEmpty();
+        scope.Artifacts.Artifacts.Select(artifact => artifact.Name).ShouldBe(["input.json", "output.json"]);
     }
 
     [Fact]
@@ -192,7 +194,7 @@ public sealed partial class TestScopeRecordingTests
 
         await scope.EndAsync(TestOutcome.Passed);
 
-        publisher.Submissions.ShouldHaveSingleItem().Files.Select(file => file.Name).ShouldBe(["recording.cast", "recording.log", "recording.webm", "timeline.json", "recording.vtt", "chapters.vtt", "recording.srt"], ignoreOrder: true);
+        publisher.Submissions.ShouldHaveSingleItem().Files.Select(file => file.Name).ShouldBe(["recording.cast", "recording.log", "recording.webm", "timeline.json", "recording.vtt", "chapters.vtt", "recording.srt", "input.json", "output.json"], ignoreOrder: true);
     }
 
     [Fact]
@@ -240,6 +242,21 @@ public sealed partial class TestScopeRecordingTests
         cases[0].GetProperty("title").GetString().ShouldBe("Restore an earlier version");
         cases[1].GetProperty("id").GetString().ShouldBe("SCH-TYP-06");
         cases[1].TryGetProperty("system", out _).ShouldBeFalse();
+    }
+
+    // A recorded attempt keeps both models whatever Output:Keep says: its set is published with them.
+    [Fact]
+    public async Task Recording_KeepsTheModels_WhenOutputKeepsThemOnlyOnFailure()
+    {
+        await using var session = await StartAsync(Settings(recording: true, output: "{ \"Keep\": \"OnFailure\" }"));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("2", null)));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Open the form", 1, TestContext.Current.CancellationToken);
+        trace = Trace();
+
+        var report = await scope.EndAsync(TestOutcome.Passed);
+
+        report.Artifacts.Where(artifact => artifact.Kind is ArtifactKind.InputModel or ArtifactKind.OutputModel).Select(artifact => artifact.Name).ShouldBe(["input.json", "output.json"]);
     }
 
     [Fact]
@@ -349,7 +366,7 @@ public sealed partial class TestScopeRecordingTests
 
         var submission = publisher.Submissions.ShouldHaveSingleItem();
         submission.Commit.ShouldBe("3a6b6db6fa59593bbec879394eb853051bc2180f");
-        submission.Files.Select(file => file.Name).ShouldBe(["recording.webm", "timeline.json", "recording.vtt", "chapters.vtt", "recording.srt"]);
+        submission.Files.Select(file => file.Name).ShouldBe(["recording.webm", "timeline.json", "recording.vtt", "chapters.vtt", "recording.srt", "input.json", "output.json"]);
         var log = await files.File.ReadAllLinesAsync(files.Path.Combine(session.RunDirectory, AutomationSession.RecordingLogFileName), TestContext.Current.CancellationToken);
         log.ShouldHaveSingleItem().ShouldContain("\"test\":\"SampleTests.Bulk\",\"variant\":null");
         log[0].ShouldContain("\"case\":\"2\"");
@@ -404,6 +421,27 @@ public sealed partial class TestScopeRecordingTests
         log[1].ShouldContain("\"error\":\"Testiny answered 500\"");
     }
 
+    // The set has the two models by their kinds; a text the test attached stays an artifact of the attempt only.
+    [Fact]
+    public async Task Publish_SendsBothModels_ButNoTextTheTestAttached()
+    {
+        var publisher = new FakeRecordingPublisher();
+        await using var session = await StartAsync(Settings(recording: true, publish: true), new FakeRecordingPublisher.Provider(publisher));
+        var scope = TestScope.Create(session, TestData.Identity("Bulk", new TestCaseLink("2", null)));
+        await scope.BeginAsync(TestContext.Current.CancellationToken);
+        await scope.StepAsync("Open the form", 1, TestContext.Current.CancellationToken);
+        await scope.AttachTextAsync("notes.txt", "a note", cancellationToken: TestContext.Current.CancellationToken);
+        trace = Trace();
+
+        var report = await scope.EndAsync(TestOutcome.Passed);
+
+        report.Artifacts.Select(artifact => artifact.Name).ShouldContain("notes.txt");
+        var submitted = publisher.Submissions.ShouldHaveSingleItem().Files;
+        submitted.ShouldNotContain(file => file.Name == "notes.txt");
+        submitted.Where(file => file.Kind is ArtifactKind.InputModel or ArtifactKind.OutputModel).Select(file => (file.Name, file.Kind))
+            .ShouldBe([("input.json", ArtifactKind.InputModel), ("output.json", ArtifactKind.OutputModel)]);
+    }
+
     [Fact]
     public async Task Publish_LeavesOutATestThatDidNotPass()
     {
@@ -429,8 +467,9 @@ public sealed partial class TestScopeRecordingTests
         exception.Message.ShouldContain("Recording:Publish needs a system that keeps recordings");
     }
 
-    private static string Settings(bool recording, bool reporting = false, string signIn = "None", bool publish = false, string? tests = null, bool chapterCards = true, int stepHoldMs = 0, string? terminal = null, string? review = null)
+    private static string Settings(bool recording, bool reporting = false, string signIn = "None", bool publish = false, string? tests = null, bool chapterCards = true, int stepHoldMs = 0, string? terminal = null, string? review = null, string? output = null)
     {
+        var outputSection = output is null ? string.Empty : $"\"Output\": {output},";
         var publishing = publish ? ", \"Publish\": true, \"Commit\": \"3a6b6db6fa59593bbec879394eb853051bc2180f\", \"Branch\": \"feat/424-375\", \"PullRequest\": \"238\"" : string.Empty;
         var selection = tests is null ? string.Empty : $", \"Tests\": \"{tests}\"";
         selection += terminal is null ? string.Empty : $", \"Terminal\": {terminal}";
@@ -439,7 +478,7 @@ public sealed partial class TestScopeRecordingTests
             {
               "Target": { "BaseUrl": "https://admin.example.test", "SignIn": "{{signIn}}" },
               "Execution": { "Trace": "Off", "Screenshot": "Off" },
-              "Users": { "Pool": [ { "Email": "ada@example.test", "Password": "pw-1" } ] },
+              "Users": { "Pool": [ { "Email": "ada@example.test", "Password": "pw-1" } ] },{{outputSection}}
               "Recording": { "Enabled": {{(recording ? "true" : "false")}}, "ChapterCards": {{(chapterCards ? "true" : "false")}}, "StepHoldMs": {{stepHoldMs}}, "EndHoldMs": 0{{publishing}}{{selection}} },
               "Reporting": { "Fake": { "ProjectId": {{(reporting ? "1" : "0")}} } }
             }

@@ -4,6 +4,7 @@ using _42.Testing.UI.Automation.Runtime.Access;
 using _42.Testing.UI.Automation.Runtime.Artifacts;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Data;
+using _42.Testing.UI.Automation.Runtime.Models;
 using _42.Testing.UI.Automation.Runtime.Planning;
 using _42.Testing.UI.Automation.Runtime.Recording;
 using _42.Testing.UI.Automation.Runtime.Recording.Review;
@@ -117,6 +118,10 @@ public sealed class AutomationSession : IAsyncDisposable
 
     public ILogger Logger { get; }
 
+    // The names of the target (IUiAutomationSetup.TargetPlaceholders), without empty values: each a placeholder of every
+    // scope and a field of the run in input.json.
+    public IReadOnlyDictionary<string, string> TargetPlaceholders { get; private set; } = new Dictionary<string, string>();
+
     // In recording mode, the steps of the cases the tests link (for the expected results of their chapter cards); null
     // otherwise, and when no configured test management provider of the setup reads cases (ITestCaseStepSourceProvider).
     public TestCaseStepCatalog? CaseSteps { get; private set; }
@@ -215,6 +220,9 @@ public sealed class AutomationSession : IAsyncDisposable
             RunPlanFile.WriteForRun(settings, plan with { Seed = new PlanSeed(seed, settings.Execution.Seed is not null) }, runDirectory, fileSystem, logger);
         }
 
+        // Before the browser: a wrong name fails the start at once.
+        var targetPlaceholders = ReadTargetPlaceholders(settings, options.TargetPlaceholders);
+
         var environment = options.Environment ?? RunEnvironment.Current;
         var values = RunNameValues.For(settings, runId, TimeZoneInfo.ConvertTime(startedAt, timeProvider.LocalTimeZone), environment);
         var providerContext = new BrowserProviderContext(settings, values)
@@ -251,6 +259,7 @@ public sealed class AutomationSession : IAsyncDisposable
             var session = new AutomationSession(
                 settings, runId, seed, startedAt, runDirectory, run, browserProvider, contextOptions, signInFlow, users, reporting, fileSystem, timeProvider, logger);
             session.RecordingStore = recordingStore;
+            session.TargetPlaceholders = targetPlaceholders;
             session.LogStart();
             if (settings.Recording.Enabled)
             {
@@ -542,6 +551,40 @@ public sealed class AutomationSession : IAsyncDisposable
     }
 
     // The URL without user:password@, which never belongs in a report.
+    // The setup's names of the target, checked: a placeholder name that is no fixed field of the run in input.json and no
+    // name the scope registers itself; an empty value is left out.
+    private static Dictionary<string, string> ReadTargetPlaceholders(UiAutomationSettings settings, Func<UiAutomationSettings, IReadOnlyDictionary<string, string>>? read)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (read?.Invoke(settings) is not { } given)
+        {
+            return names;
+        }
+
+        var errors = new List<string>();
+        foreach (var (name, value) in given)
+        {
+            if (!PlaceholderMap.IsName(name))
+            {
+                errors.Add($"IUiAutomationSetup.TargetPlaceholders: '{name}' is no placeholder name: a letter, then letters, digits and '-', without the angle brackets.");
+            }
+            else if (InputModelFile.RunFields.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                errors.Add($"IUiAutomationSetup.TargetPlaceholders: '{name}' is a field of the run in input.json already ({string.Join(", ", InputModelFile.RunFields)}).");
+            }
+            else if (TestScope.OwnPlaceholders.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                errors.Add($"IUiAutomationSetup.TargetPlaceholders: '{name}' is a placeholder every scope registers itself ({string.Join(", ", TestScope.OwnPlaceholders)}).");
+            }
+            else if (!string.IsNullOrEmpty(value))
+            {
+                names[name] = value;
+            }
+        }
+
+        return errors.Count > 0 ? throw new UiAutomationSettingsException(errors, []) : names;
+    }
+
     private static string WithoutUserInfo(string url)
     {
         return Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.UserInfo.Length > 0

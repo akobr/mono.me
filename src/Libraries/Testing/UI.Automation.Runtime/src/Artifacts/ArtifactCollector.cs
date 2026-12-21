@@ -11,7 +11,8 @@ namespace _42.Testing.UI.Automation.Runtime.Artifacts;
 // share a folder; a name that had to be sanitized or shortened adds a short hash of the full name. The test is the
 // method; a data-driven case or a repetition, whose id is more than <Assembly>/<Class>/<Method>, is its display name
 // and a short hash of its id. Every test instance and attempt has a folder of its own, so parallel tests never write
-// over each other's files. The directory is created on first use, so a passing test without artifacts leaves none.
+// over each other's files. The directory is created on first use; with the default settings every attempt has at least
+// its input and output models (Output:Enabled), so a folder per attempt is the rule.
 public sealed class ArtifactCollector
 {
     private const int MaxSegmentLength = 80;

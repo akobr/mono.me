@@ -46,6 +46,17 @@ public sealed class ScenarioVariantHashTests
         Hash("""{ "$name": "only", "kinds": ["type", "annotation"], "count": 1, "extra": null }""").ShouldNotBe(plain);
     }
 
+    [Fact]
+    public void ModelHash_OfAVariantWithShared_IsTheHashOfTheSameModelWrittenOut()
+    {
+        var shared = ScenarioModels.Parse(
+                """{ "Restore": { "$shared": { "kind": "type", "configuration": { "a": 1 } }, "$variants": [{ "$name": "only", "kind": "unit", "size": 2 }] } }""",
+                "Models.json")
+            .VariantsOf("Restore").ShouldHaveSingleItem().ModelHash;
+
+        shared.ShouldBe(Hash("""{ "$name": "only", "kind": "unit", "configuration": { "a": 1 }, "size": 2 }"""));
+    }
+
     private static string Hash(string variant)
     {
         return ScenarioModels.Parse($$"""{ "Restore": [ {{variant}} ] }""", "Models.json").VariantsOf("Restore").ShouldHaveSingleItem().ModelHash;

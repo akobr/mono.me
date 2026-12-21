@@ -131,7 +131,7 @@ public static class SettingsRedaction
             .Order(StringComparer.OrdinalIgnoreCase);
     }
 
-    // Every key of the configuration and every effective value of the seven sections (defaults included), sorted; a
+    // Every key of the configuration and every effective value of the eight sections (defaults included), sorted; a
     // secret key shows ***, and a secret value elsewhere (the password in Target:BaseUrl) too.
     internal static string Describe(UiAutomationSettings settings)
     {
@@ -153,6 +153,7 @@ public static class SettingsRedaction
         Flatten(values, "BrowserStack", settings.BrowserStack);
         Flatten(values, "Reporting", settings.Reporting);
         Flatten(values, "Recording", settings.Recording);
+        Flatten(values, "Output", settings.Output);
 
         return string.Join(Environment.NewLine, values.Select(pair => $"{pair.Key} = {redactor.Redact(Redact(pair.Key, pair.Value))}"));
     }

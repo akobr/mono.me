@@ -28,7 +28,7 @@ public sealed class JsonModelsTests
         [
             $"TroubledTests.json: Helper is not a public [Test] method of {typeof(TroubledTests).FullName}.",
             $"TroubledTests.json: Missing is not a public [Test] method of {typeof(TroubledTests).FullName}.",
-            "TroubledTests.json: the file has no key Other; its variants go in \"Other\": [ { \"$name\": \"…\", … } ].",
+            "TroubledTests.json: the file has no key Other; its variants go in \"Other\": [ { \"$name\": \"…\", … } ], or with shared keys in \"Other\": { \"$shared\": { … }, \"$variants\": [ … ] }.",
         ]);
     }
 

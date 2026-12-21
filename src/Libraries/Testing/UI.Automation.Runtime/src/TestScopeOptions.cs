@@ -1,3 +1,4 @@
+using _42.Testing.UI.Automation.Runtime.Scenarios;
 using _42.Testing.UI.Automation.Runtime.Users;
 
 namespace _42.Testing.UI.Automation.Runtime;
@@ -24,6 +25,10 @@ public sealed class TestScopeOptions
     // Whether the page is recorded when the session records (Recording:Enabled); false for a scope that is not a test of
     // its own, such as the target check.
     public bool Record { get; set; } = true;
+
+    // The variant of the test's JSON models (ScenarioModels), which input.json declares and whose location starts the
+    // problems of Placeholders.Fill; null for a test without JSON models.
+    public ScenarioVariant? Variant { get; set; }
 
     // 1-based; the engine adapter passes its retry attempt + 1.
     public int Attempt { get; set; } = 1;

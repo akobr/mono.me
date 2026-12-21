@@ -67,8 +67,12 @@ public sealed class AutomationSessionOptions
     // its user only, and the check opens a browser when it needs one (TargetCheckContext.OpenBrowserAsync).
     public bool TargetCheckUsesBrowser { get; set; } = true;
 
-    // The setup's flows, test management systems, recording stores, reviewers and services, and its target check when
-    // it implements one.
+    // The names of the target, each a placeholder of every test and a field of the run in input.json
+    // (IUiAutomationSetup.TargetPlaceholders); none when unset.
+    public Func<UiAutomationSettings, IReadOnlyDictionary<string, string>>? TargetPlaceholders { get; set; }
+
+    // The setup's flows, test management systems, recording stores, reviewers, services and names of the target, and its
+    // target check when it implements one.
     public static AutomationSessionOptions FromSetup(IUiAutomationSetup setup)
     {
         ArgumentNullException.ThrowIfNull(setup);
@@ -82,6 +86,7 @@ public sealed class AutomationSessionOptions
             Services = setup.Services,
             TargetCheck = ImplementsTargetCheck(setup) ? setup.CheckTargetAsync : null,
             TargetCheckUsesBrowser = setup.TargetCheckUsesBrowser,
+            TargetPlaceholders = setup.TargetPlaceholders,
         };
     }
 

@@ -1,5 +1,7 @@
 using System.Runtime.ExceptionServices;
 using _42.Testing.UI.Automation.Runtime.Data;
+using _42.Testing.UI.Automation.Runtime.Models;
+using _42.Testing.UI.Automation.Runtime.Scenarios;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.Users;
 using Microsoft.Extensions.Logging;
@@ -35,6 +37,9 @@ public abstract class AutomationTest
     // The generated data of this attempt, seeded from the session seed and the test id.
     protected SeededData Data => Scope.Data;
 
+    // The placeholders of the attempt (TestScope.Placeholders): name a generated value with Set before Fill uses it.
+    protected PlaceholderMap Placeholders => Scope.Placeholders;
+
     protected TestScope Scope => scope ?? throw new InvalidOperationException("The test has not begun; use its scope from the test body or a Before(Test) hook of the derived class.");
 
     // Which pool user the test leases.
@@ -63,11 +68,17 @@ public abstract class AutomationTest
         SkipWhenAsked(context, session);
 
         // The hook's token also ends at TUnit's hook timeout (raised over the start's budget by UiAutomationSession); a
-        // start it ends is Blocked by the step that did not finish, not a cancelled test.
+        // start it ends is Blocked by the step that did not finish, not a cancelled test. The variant of the JSON models
+        // is the one the identity names (read once per class).
+        var details = context.Metadata.TestDetails;
         scope = TestScope.Create(
             session,
             TestIdentityFactory.Create(context),
-            CreateScopeOptions(context.Execution.CurrentRetryAttempt + 1, context.Execution.TestStart, context.Execution.CancellationToken));
+            CreateScopeOptions(
+                context.Execution.CurrentRetryAttempt + 1,
+                context.Execution.TestStart,
+                context.Execution.CancellationToken,
+                TestIdentityFactory.FindVariant(details.ClassType, details.MethodName, context.Metadata.DisplayName)));
 
         // On failure the scope keeps the exception; After(Test) still runs and reports it.
         await scope.BeginAsync(cancellationToken);
@@ -87,6 +98,9 @@ public abstract class AutomationTest
         var result = context.Execution.Result;
         var exception = current.BeginException ?? TestOutcomeMapper.Unwrap(result?.Exception);
         var outcome = TestOutcomeMapper.Map(result?.State ?? TestState.Failed, exception);
+
+        // The last step ends before the cleanup, so the output model shows what the test left, not what the cleanup did.
+        await current.CompleteStepsAsync();
 
         // The cleanup fails an attempt that passed; after a failure or a skip, the test's own outcome is the one reported.
         var cleanupFailure = current.IsStarted ? await CleanUpCoreAsync() : null;
@@ -150,8 +164,9 @@ public abstract class AutomationTest
         }
     }
 
-    // The options of the attempt's scope: the user it leases, whether it opens a browser and starts signed in.
-    internal TestScopeOptions CreateScopeOptions(int attempt, DateTimeOffset? startedAt, CancellationToken testCancellation)
+    // The options of the attempt's scope: the user it leases, whether it opens a browser and starts signed in, and the
+    // variant of its JSON models (null without them).
+    internal TestScopeOptions CreateScopeOptions(int attempt, DateTimeOffset? startedAt, CancellationToken testCancellation, ScenarioVariant? variant)
     {
         var leasesUser = LeasesUser;
         var usesBrowser = UsesBrowser;
@@ -164,6 +179,7 @@ public abstract class AutomationTest
             Attempt = attempt,
             StartedAt = startedAt,
             TestCancellation = testCancellation,
+            Variant = variant,
         };
     }
 
@@ -208,6 +224,34 @@ public abstract class AutomationTest
     protected Task<IAsyncDisposable> HideActionsAsync()
     {
         return Scope.HideActionsAsync();
+    }
+
+    // A new instance of the record with each <name> of its strings and property names replaced by its value
+    // (PlaceholderMap.Fill): call it once per declared model, after naming the test's keys.
+    protected T Fill<T>(T record)
+        where T : notnull
+    {
+        return Scope.Placeholders.Fill(record);
+    }
+
+    // The text with each <name> replaced by its value, e.g. an expected message of the test's code.
+    protected string Fill(string text)
+    {
+        return Scope.Placeholders.Fill(text);
+    }
+
+    // Adds an observation of the product's answer to the output model of the attempt (TestScope.Output): a value as JSON,
+    // a string of several lines as its lines. Throws for an empty name, an ILocator (use ObserveAsync) and a task (await
+    // it); any other value never: what cannot be serialized records its error.
+    protected void Observe(string name, object? value)
+    {
+        Scope.Output.Observe(name, value);
+    }
+
+    // The ARIA snapshot of the locator (kind aria), e.g. a grid or a dialog.
+    protected Task ObserveAsync(string name, ILocator locator)
+    {
+        return Scope.Output.ObserveAsync(name, locator);
     }
 
     // A browser context when the test needs one (TestScope.OpenBrowserAsync), signed in as asUser when given: the

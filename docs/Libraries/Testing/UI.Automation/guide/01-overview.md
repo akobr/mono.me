@@ -64,11 +64,17 @@ public async Task BeginUiTest(TestContext context, CancellationToken cancellatio
     SkipWhenAsked(context, session);
 
     // The hook's token also ends at TUnit's hook timeout (raised over the start's budget by UiAutomationSession); a
-    // start it ends is Blocked by the step that did not finish, not a cancelled test.
+    // start it ends is Blocked by the step that did not finish, not a cancelled test. The variant of the JSON models
+    // is the one the identity names (read once per class).
+    var details = context.Metadata.TestDetails;
     scope = TestScope.Create(
         session,
         TestIdentityFactory.Create(context),
-        CreateScopeOptions(context.Execution.CurrentRetryAttempt + 1, context.Execution.TestStart, context.Execution.CancellationToken));
+        CreateScopeOptions(
+            context.Execution.CurrentRetryAttempt + 1,
+            context.Execution.TestStart,
+            context.Execution.CancellationToken,
+            TestIdentityFactory.FindVariant(details.ClassType, details.MethodName, context.Metadata.DisplayName)));
 
     // On failure the scope keeps the exception; After(Test) still runs and reports it.
     await scope.BeginAsync(cancellationToken);
@@ -257,6 +263,12 @@ public enum ArtifactKind
 
     // The QA review of a recording (review.json): each case step's verdict with its evidence and gaps.
     Review,
+
+    // The input model of an attempt (input.json): the test's model as declared, its placeholders and the facts of the run.
+    InputModel,
+
+    // The output model of an attempt (output.json): per step what the product answered, normalized.
+    OutputModel,
 }
 ```
 

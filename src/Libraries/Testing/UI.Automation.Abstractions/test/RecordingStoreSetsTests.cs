@@ -14,11 +14,11 @@ public sealed class RecordingStoreSetsTests
     [Fact]
     public async Task WriteAsync_PutsTheFilesOfTheSet_InOrder_TheVideoLast()
     {
-        var artifacts = Artifacts("recording.webm", "review.json", "timeline.json", "recording.srt", "chapters.vtt", "recording.vtt", "recording.cast", "recording.log", "console.log", "trace.zip");
+        var artifacts = Artifacts("recording.webm", "review.json", "output.json", "timeline.json", "recording.srt", "chapters.vtt", "recording.vtt", "recording.cast", "input.json", "recording.log", "console.log", "trace.zip");
 
         var write = await RecordingStoreSets.WriteAsync(store, Folder, BaseName, artifacts, Open, TestContext.Current.CancellationToken);
 
-        string[] suffixes = [".vtt", ".chapters.vtt", ".srt", ".timeline.json", ".cast", ".log", ".review.json", ".webm"];
+        string[] suffixes = [".vtt", ".chapters.vtt", ".srt", ".timeline.json", ".input.json", ".output.json", ".cast", ".log", ".review.json", ".webm"];
         store.Puts.ShouldBe([.. suffixes.Select(suffix => $"{Folder}/{BaseName}{suffix}")]);
         write.BaseName.ShouldBe(BaseName);
         write.AlreadyStored.ShouldBeFalse();

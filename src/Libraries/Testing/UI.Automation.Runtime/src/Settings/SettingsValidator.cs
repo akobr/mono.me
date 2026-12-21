@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using _42.Testing.UI.Automation.Runtime.Access;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Reporting;
@@ -20,6 +21,7 @@ internal static class SettingsValidator
         ValidateBrowser(settings.Browser, errors);
         ValidateExecution(settings.Execution, errors);
         ValidateUsers(settings, setup, errors);
+        ValidateOutput(settings.Output, errors);
 
         if (settings.Recording.Enabled)
         {
@@ -263,6 +265,36 @@ internal static class SettingsValidator
         if (string.IsNullOrWhiteSpace(execution.ArtifactsPath))
         {
             errors.Add("Execution:ArtifactsPath must not be empty.");
+        }
+    }
+
+    private static void ValidateOutput(OutputSettings output, List<string> errors)
+    {
+        RequireAtLeast(output.MaxLines, 1, "Output:MaxLines", errors);
+        RequireAtLeast(output.MaxValueLength, 1, "Output:MaxValueLength", errors);
+
+        if (string.IsNullOrWhiteSpace(output.AriaRoot))
+        {
+            errors.Add("Output:AriaRoot must not be empty.");
+        }
+
+        for (var index = 0; index < output.Normalize.Count; index++)
+        {
+            var pattern = output.Normalize[index].Pattern;
+            if (string.IsNullOrEmpty(pattern))
+            {
+                errors.Add($"Output:Normalize:{index}:Pattern must not be empty.");
+                continue;
+            }
+
+            try
+            {
+                _ = new Regex(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+            }
+            catch (ArgumentException exception)
+            {
+                errors.Add($"Output:Normalize:{index}:Pattern is not a valid regular expression: {exception.Message}");
+            }
         }
     }
 
