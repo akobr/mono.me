@@ -8,6 +8,7 @@ using _42.Platform.Cli.Commands;
 using _42.Platform.Cli.Configuration;
 using _42.Platform.Cli.GitHubActions;
 using _42.Platform.Cli.Output;
+using _42.Platform.Cli.PlatformConfiguration;
 using _42.Platform.Cli.Services;
 using _42.Platform.Cli.Services.Projects;
 using _42.Platform.Storyteller.Sdk;
@@ -86,6 +87,7 @@ namespace _42.Platform.Cli
             services.AddSingleton<IBrowserLauncher, BrowserLauncher>();
             services.AddSingleton<IQrCodeWriter, QrCodeWriter>();
             services.AddSingleton<TransferPolling>();
+            ConfigurePlatformConfiguration(services);
 
             // McMaster's constructor injection ignores the default value of an optional parameter: every parameter of a
             // command's constructor has to be registered (CommandConstructionTests builds every command through this).
@@ -179,6 +181,18 @@ namespace _42.Platform.Cli
                     options.BaseUrl = machine.Endpoint;
                 }
             });
+        }
+
+        /// <summary>
+        /// Fills the telemetry settings that no local source sets from the platform, else from the built-in defaults.
+        /// </summary>
+        /// <param name="services">The service collection to configure.</param>
+        internal static void ConfigurePlatformConfiguration(IServiceCollection services)
+        {
+            services.AddSingleton<IClientConfigurationProvider, ClientConfigurationProvider>();
+            services.AddSingleton<ClientConfigurationOptionsSetup>();
+            services.AddSingleton<IPostConfigureOptions<LoggingOptions>>(provider => provider.GetRequiredService<ClientConfigurationOptionsSetup>());
+            services.AddSingleton<IPostConfigureOptions<TelemetryOptions>>(provider => provider.GetRequiredService<ClientConfigurationOptionsSetup>());
         }
 
         /// <summary>

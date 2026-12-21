@@ -11,6 +11,10 @@ namespace _42.Platform.Cli.Services;
 // its requests one after the other, so the last one started is the one that failed.
 public sealed class RequestTargetHandler : DelegatingHandler
 {
+    // An option of a request that is no part of the command, such as the background read of sform's own configuration: it
+    // may run next to the command's requests, and its address is never the one that failed.
+    internal static readonly HttpRequestOptionsKey<bool> IsUntracked = new("sform.untracked");
+
     private static string? _lastTarget;
 
     // The scheme, host and port of the last request sent; null before the first.
@@ -25,7 +29,7 @@ public sealed class RequestTargetHandler : DelegatingHandler
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (request.RequestUri is { IsAbsoluteUri: true } uri)
+        if (request.RequestUri is { IsAbsoluteUri: true } uri && !(request.Options.TryGetValue(IsUntracked, out var isUntracked) && isUntracked))
         {
             Volatile.Write(ref _lastTarget, uri.GetLeftPart(UriPartial.Authority));
         }
