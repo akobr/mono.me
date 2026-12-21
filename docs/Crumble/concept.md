@@ -77,11 +77,13 @@ A volume is an abstraction over a source of entities organised like a tree of fo
 
 ### Execution context
 
-Each execution carries a context: a unique id, a context key, a set of flags and a dictionary of properties. Flags and properties are meant to travel along a chain of crumb calls.
+Each execution carries a context: a unique id, a context key, a set of flags and a dictionary of properties. A crumb reads and changes its own context through `ICrumbExecutionContextProvider`. The key, the flags and the properties travel along a chain of crumb calls, while each crumb of the chain gets an id of its own.
 
 The **context key** partitions work. It is part of the identity of an execution, so the same crumb under two context keys runs independently. A natural use is one context key per tenant or per project.
 
-> **Not for chains yet.** Only the first call of a chain can choose its context key. The key does not reach the crumbs called from it: they always run under `"default"`, and so do volume clients. Do not rely on it to separate tenants before this is fixed ([planning.md](planning.md), issue 424-188).
+The first call of a chain chooses the key, for example with an executor created with `CrumbExecutionContextProvider.FromContextKey("tenant-a")`, and `"default"` without one. A crumb then calls the next crumbs through their executors under its own key, and a volume client injected into a crumb works for that crumb's context. Each crumb starts with the flags and properties its caller's context has when the call is made. [architecture.md](architecture.md#runtime-executing-a-crumb) lists the limits, such as a synchronised crumb that calls itself under the same key.
+
+> **Not through `IFlowClient` yet.** The flow client uses the crumb key as the grain key, so a crumb it calls does not run under the caller's key ([planning.md](planning.md), issue 424-193).
 
 ### Synchronised crumbs
 
