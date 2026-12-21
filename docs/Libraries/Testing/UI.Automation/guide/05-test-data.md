@@ -205,7 +205,7 @@ protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description
 **What goes wrong.**
 
 - A test without an Owner fails at once: `A disposable project needs an Owner of Target:Organization 'ui-tests', and Users:Pool:4 (u-…) is none; mark the test [UserRole(Role.Owner)].`
-- Every run leaves its disposable projects in the organization, 49 per desktop run of the admin suite. Leave the tests out with `--treenode-filter "/**[Category!=DisposableProject]"`, and remove old projects by hand from time to time.
+- Every run leaves its disposable projects in the organization, 49 per desktop run of the admin suite. They stay there: neither the purge nor the API can delete a project. To leave none, run without these tests: `--treenode-filter "/**[Category!=DisposableProject]"`.
 - In the CLI suite, `CreateDisposableProjectAsync` creates the project through `sform account points create` in a pseudo terminal, so a test of a disposable project there needs one.
 
 **Reference.** The admin suite's [Data rules](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#data-rules) and [The catalogue](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#the-catalogue) (the modes), the CLI suite's [Attributes](../../../../Platform/Cli.AutomationTests/automation-tests.md#attributes).

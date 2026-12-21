@@ -20,8 +20,8 @@ Playwright writes the other inputs, `trace.zip` and the video. The outputs exist
   - a time of day is ISO 8601 in UTC with milliseconds, `2026-12-20T10:15:02.317Z`;
   - a duration is a number of milliseconds, in a key that ends in `Ms`.
 - **Paths** in a manifest are relative to the folder of its `run.jsonl`, with `/`. A path into the repository is relative to the repository's root.
-- **No secrets.** No file holds a secret value:
-  - the package redacts known secrets before it writes a line;
+- **No secrets.** Neither the manifest nor the event log holds a secret value:
+  - the package redacts known secrets before it writes a line of these two files;
   - the manifest names where the secrets are, so that the core can redact the trace too ([Redaction](#redaction));
   - a user is a hash of the e-mail address, as `TestRunProperties.User` is today.
 

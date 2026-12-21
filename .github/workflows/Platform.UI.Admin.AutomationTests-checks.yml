@@ -6,8 +6,9 @@ name: Platform.UI.Admin.AutomationTests-checks
 # the code they quote and its links resolve, GuideExcerptTests and GuideLinkTests) and the narration checks (category
 # Narration: each test narrates its case's steps, case-steps.json has every linked case, and the recording selector).
 # The guide quotes the code of both suites and of the UI.Automation libraries and a case file of the CLI suite, and it
-# links the libraries' pages and the suites' pages, so those paths run the checks too. The tests of the cases need a
-# target and run in Platform.UI.Admin.AutomationTests.yml; without one they are not selected here. No secret is used.
+# links the libraries' pages, the suites' pages and the recording player's page, so those paths run the checks too.
+# The tests of the cases need a target and run in Platform.UI.Admin.AutomationTests.yml; without one they are not
+# selected here. No secret is used.
 # Usage: docs/Platform/UI.Admin.AutomationTests/automation-tests.md and docs/Libraries/Testing/UI.Automation/guide/readme.md.
 on:
   pull_request:
@@ -20,6 +21,7 @@ on:
       - 'docs/Platform/UI.Admin.AutomationTests/**'
       - 'docs/Platform/Cli.AutomationTests/**'
       - 'docs/github/workflows.md'
+      - 'docs/42for.net/public/tools/recording-player/index.html'
       - 'Directory.Packages.props'
       - '.github/workflows/Platform.UI.Admin.AutomationTests-checks.yml'
   push:
@@ -33,6 +35,7 @@ on:
       - 'docs/Platform/UI.Admin.AutomationTests/**'
       - 'docs/Platform/Cli.AutomationTests/**'
       - 'docs/github/workflows.md'
+      - 'docs/42for.net/public/tools/recording-player/index.html'
       - 'Directory.Packages.props'
       - '.github/workflows/Platform.UI.Admin.AutomationTests-checks.yml'
 
