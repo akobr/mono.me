@@ -182,7 +182,9 @@ public sealed class DeviceCodeSignInTests : CliTest
             ?? throw (await again.WaitForExitAsync()).Fail("started no new device code after the declined sign-in");
         await again.KillAsync();
 
-        await Assert.That(DeviceCodePrompt.Parse(line).UserCode).IsNotEqualTo(prompt.UserCode);
+        // The second code is <user-code> too: the outputs of the two prompts compare equal in every run.
+        var code = Placeholders.Set("user-code", DeviceCodePrompt.Parse(line).UserCode);
+        await Assert.That(code).IsNotEqualTo(prompt.UserCode);
         await Assert.That(Home.HasSession).IsFalse();
     }
 

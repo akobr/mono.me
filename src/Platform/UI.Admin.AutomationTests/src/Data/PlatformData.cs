@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using _42.Testing.UI.Automation.Runtime.Data;
+using _42.Testing.UI.Automation.Runtime.Models;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Data;
 
@@ -18,6 +19,10 @@ namespace _42.Platform.UI.Admin.AutomationTests.Data;
 //     short (40) so the key stays under 200 characters (a uxe at most 168);
 //   - a key-value key: dot-separated segments of letters, digits and '_' that do not start with a digit, at most 128,
 //     no '-' at all, so it starts with "at_<runId>" instead, and its generated segment ends in the hex digits.
+// With the test's placeholders, the generators of names name what they return automatically, <kind-n> in the order of
+// the calls (PlaceholderMap.Next): org, prj, view, mach, the type code of a key (rst, unt, …), part (also the parts of
+// a key), kv, label, recipient and email. So the output model shows <rst-1> where the page showed the key, the same in
+// every run of the test's code. Naming draws nothing from the seed. Titles, texts and documents are not named.
 // Sections add their own generators in PlatformData.<Section>.cs.
 public sealed partial class PlatformData
 {
@@ -57,8 +62,11 @@ public sealed partial class PlatformData
     private static readonly JsonSerializerOptions DocumentOptions = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly string emailDomain;
+    private readonly PlaceholderMap? placeholders;
 
-    public PlatformData(SeededData data, string runId, string emailDomain = "example.com")
+    // placeholders: where the generated names get their automatic names (the test's, TestScope.Placeholders); none when
+    // null.
+    public PlatformData(SeededData data, string runId, string emailDomain = "example.com", PlaceholderMap? placeholders = null)
     {
         ArgumentNullException.ThrowIfNull(data);
         ArgumentException.ThrowIfNullOrWhiteSpace(runId);
@@ -68,6 +76,7 @@ public sealed partial class PlatformData
         RunId = runId.ToLowerInvariant();
         RunSlug = $"{Prefix}-{RunId}";
         this.emailDomain = emailDomain;
+        this.placeholders = placeholders;
     }
 
     public SeededData Data { get; }
@@ -87,22 +96,22 @@ public sealed partial class PlatformData
 
     public string OrganizationKey()
     {
-        return Slug("org");
+        return Named("org", Slug("org"));
     }
 
     public string ProjectKey()
     {
-        return Slug("prj");
+        return Named("prj", Slug("prj"));
     }
 
     public string ViewName()
     {
-        return Slug("view");
+        return Named("view", Slug("view"));
     }
 
     public string MachineName()
     {
-        return Slug("mach");
+        return Named("mach", Slug("mach"));
     }
 
     // A key of the type code (rst, sbt, unt, cnt, usg, exe, uxe). parts: the leading parts to use, e.g. an existing
@@ -133,7 +142,7 @@ public sealed partial class PlatformData
             }
         }
 
-        return $"{code}.{string.Join('.', all)}";
+        return Named(code, $"{code}.{string.Join('.', all)}");
     }
 
     // One generated key part, "at-<runId>-<hex4>-<word>-<word>" (cut to 40), as AnnotationKey generates them: also a
@@ -141,7 +150,7 @@ public sealed partial class PlatformData
     // '\', '?', '#' or spaces, so it is also one free-text word of the filter.
     public string AnnotationPart()
     {
-        return Cut(Data.Slug($"{RunSlug}-{Data.Hex(HexLength)}"), MaxPartLength);
+        return Named("part", Cut(Data.Slug($"{RunSlug}-{Data.Hex(HexLength)}"), MaxPartLength));
     }
 
     // The key of an ancestor of the key's type made of the key's own parts, e.g. cnt.{s}.{c} of exe.{s}.{r}.{c}, the
@@ -171,14 +180,14 @@ public sealed partial class PlatformData
     // own.
     public string KeyValueKey(string? name = null)
     {
-        return $"{Prefix}_{RunId.Replace('-', '_')}.{name ?? $"{Data.Word()}_{Data.Hex(HexLength)}"}";
+        return Named("kv", $"{Prefix}_{RunId.Replace('-', '_')}.{name ?? $"{Data.Word()}_{Data.Hex(HexLength)}"}");
     }
 
     // A label of an annotation, "at-<runId>-lbl-<hex4>-<word>" (at most 40): one term of the label: filter, without
     // spaces or commas.
     public string LabelName()
     {
-        return Cut(Data.Slug($"{RunSlug}-lbl-{Data.Hex(HexLength)}", words: 1), MaxLabelLength);
+        return Named("label", Cut(Data.Slug($"{RunSlug}-lbl-{Data.Hex(HexLength)}", words: 1), MaxLabelLength));
     }
 
     // A title of an annotation (or another one-line text), "<Words> <hex4> (at-<runId>)", at most 80 characters.
@@ -270,14 +279,14 @@ public sealed partial class PlatformData
     // The id of a HYOK recipient, "at-<runId>-rcp-<hex4>-<word>-<word>": 1 to 64 of letters, digits, '_' and '-'.
     public string RecipientId()
     {
-        return Slug("rcp");
+        return Named("recipient", Slug("rcp"));
     }
 
     // ui-tests+<slug>@<Target:EmailDomain>: a sub-address, so the mailbox of the domain receives every invitation.
     public string Email()
     {
         const string local = "ui-tests+";
-        return $"{local}{Cut(Slug(), MaxEmailLocalLength - local.Length)}@{emailDomain}";
+        return Named("email", $"{local}{Cut(Slug(), MaxEmailLocalLength - local.Length)}@{emailDomain}");
     }
 
     // A new RSA public key of the bits as the members of a JWK: kty, the kid when given, then n and e (base64url),
@@ -308,5 +317,11 @@ public sealed partial class PlatformData
     private static string Cut(string value, int maxLength)
     {
         return value.Length <= maxLength ? value : value[..maxLength].TrimEnd('-');
+    }
+
+    // The value with its automatic placeholder <kind-n>; a value that has a name already keeps it.
+    private string Named(string kind, string value)
+    {
+        return placeholders?.Next(kind, value) ?? value;
     }
 }

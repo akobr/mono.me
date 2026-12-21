@@ -20,9 +20,10 @@ namespace _42.Platform.Cli.AutomationTests;
 
 // What the CLI suite adds to the UI automation runtime: no sign-in flow of the runtime (Target:SignIn None: a pool user
 // signs in through sform's device code, whose AuthKit page asks for the credentials), the test management systems of its
-// cases and the recording stores of repository mode, the checks of its own settings (Target, Cli, KeyValues, Machines, the pool), and the check of the target
-// before the first test without a page (CliTargetCheck: a pool user signs in through sform and reads the organization,
-// project and view; each configured machine signs in).
+// cases and the recording stores of repository mode, the checks of its own settings (Target, Cli, KeyValues, Machines,
+// the pool), the names of the target as placeholders of every test, and the check of the target before the first test
+// without a page (CliTargetCheck: a pool user signs in through sform and reads the organization, project and view; each
+// configured machine signs in).
 public sealed class CliAutomationSetup : IUiAutomationSetup
 {
     public string ReadmeHint => "docs/Platform/Cli.AutomationTests/automation-tests.md";
@@ -42,6 +43,14 @@ public sealed class CliAutomationSetup : IUiAutomationSetup
 
     // The check signs its user in through sform and opens a browser only to approve the device code.
     public bool TargetCheckUsesBrowser => false;
+
+    // The target's organization, project and view: <organization>, <project> and <view> of every test, so that the
+    // -p cli-tests.automation of a command line reads -p <organization>.<project> on every target.
+    public IReadOnlyDictionary<string, string> TargetPlaceholders(UiAutomationSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.Bind<CliTarget>(PlatformTargetSettings.Section).Placeholders();
+    }
 
     public void Validate(UiAutomationSettings settings, ICollection<string> errors)
     {

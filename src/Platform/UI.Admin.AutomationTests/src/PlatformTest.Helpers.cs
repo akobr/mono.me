@@ -25,7 +25,7 @@ public abstract partial class PlatformTest
     // New project on the organization overview with a generated key (PlatformData.ProjectKey()), as an Owner of the
     // organization ([UserRole(Role.Owner)]). Returns once the toast "Project <key> created" showed and the project's
     // annotations opened (the app's own landing), with the project's routes in its default view. The project stays in
-    // the organization; the report's properties name it.
+    // the organization; the report's properties name it, and the models and outputs call it <disposable-project>.
     protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description = null)
     {
         if (!User.HasRole(OwnerRole))
@@ -35,7 +35,7 @@ public abstract partial class PlatformTest
         }
 
         var organization = AppRoutes.For(Target);
-        var project = PlatformData.ProjectKey();
+        var project = Placeholders.Set("disposable-project", PlatformData.ProjectKey());
         var created = organization with { Project = project, View = AppRoutes.DefaultView };
 
         var overview = new OrganizationOverview(App, organization);

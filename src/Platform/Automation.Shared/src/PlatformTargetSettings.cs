@@ -36,6 +36,19 @@ public class PlatformTargetSettings : TargetSettings
         return role != Role.Any && RoleProjects.TryGetValue(role.ToString(), out var project) ? project : null;
     }
 
+    // The names of the target that a test's models and outputs name, for IUiAutomationSetup.TargetPlaceholders: each a
+    // placeholder of every test (<organization>, <project>, <view>) and a fact of the run in input.json. The projects of
+    // RoleProjects are not among them: they are constants of the target, so they cause no noise.
+    public IReadOnlyDictionary<string, string> Placeholders()
+    {
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["organization"] = Organization,
+            ["project"] = Project,
+            ["view"] = View,
+        };
+    }
+
     // Adds a message to errors for each shared key that is wrong: Organization, Project and View are Platform names, and
     // each RoleProjects entry is a role a test acts as (not Any) with "<org>/<project>[/<view>]" of Platform names.
     public void Validate(ICollection<string> errors)

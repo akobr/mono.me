@@ -12,6 +12,12 @@
   // JSON models, such as type of SchemaRestoreTests.Schema_Restore, adds its $name). The suite's case system stays
   // Testiny.
   // docs/Platform/Cli.AutomationTests/automation-tests.md, "Record a test".
+  // A fixed seed: the words of generated names and texts repeat in every recording, and so do the widths of sform's
+  // table columns, which a placeholder alone would not keep (the names stay unique by the run's id). A second attempt
+  // has another seed.
+  "Execution": {
+    "Seed": 4711
+  },
   "Recording": {
     "Enabled": true,
     "ChapterCards": false,

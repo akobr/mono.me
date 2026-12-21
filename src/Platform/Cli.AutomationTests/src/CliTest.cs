@@ -4,6 +4,7 @@ using _42.Platform.Cli.AutomationTests.Data;
 using _42.Platform.Cli.AutomationTests.Editing;
 using _42.Platform.Cli.AutomationTests.Running;
 using _42.Testing.UI.Automation;
+using _42.Testing.UI.Automation.Runtime.Models;
 using _42.Testing.UI.Automation.Runtime.Recording.Terminal;
 using _42.Testing.UI.Automation.Runtime.TUnit;
 
@@ -29,10 +30,13 @@ namespace _42.Platform.Cli.AutomationTests;
 //     when that cache expires.
 //   - Every run is attached as sform-<n>.txt (redacted); AddSecret registers a secret the test came by. The working
 //     directory and the homes are outside the artifacts (SformHomes).
+//   - Every run goes into the test's output model as a command (RunObserver): of runs that repeat one another, the
+//     poll of EventuallyAsync and a run again after a renewed session, only the last. The working directory is <work>
+//     there, the test's home <home>, the generated names <prj-1>, <rst-1>, … (CliData).
 //   - In recording mode (the recording profile) every run and every assertion of SformResult goes to the scope's
 //     terminal (TestScope.Terminal), and Verify records any other check: recording.cast, recording.webm and the
-//     timeline at the end. The sign-in a run needs first, or a renewal of an expired session, is not recorded; a test
-//     that signs in on purpose (SignInAsync) is.
+//     timeline at the end. The sign-in a run needs first, or a renewal of an expired session, is neither recorded nor
+//     observed; a test that signs in on purpose (SignInAsync) is both. Nor are the runs of the cleanup observed.
 // TUnit creates an instance per attempt, so everything here belongs to one attempt. The roles and the skips are in
 // CliTest.Roles.cs, the sign-in in CliTest.SignIn.cs, the machines in CliTest.Machines.cs, a disposable project in
 // CliTest.Projects.cs.
@@ -47,11 +51,17 @@ public abstract partial class CliTest : AutomationTest
     private readonly List<Func<Task>> cleanups = [];
     private readonly List<SformHome> testHomes = [];
     private readonly List<SformProcess> processes = [];
+    private readonly RunObserver runs;
     private SformRunner? runner;
     private int unrecorded;
     private SformHome? home;
     private CliData? cliData;
     private string? workingDirectory;
+
+    protected CliTest()
+    {
+        runs = new RunObserver(ObserveRun);
+    }
 
     protected CliTarget Target => Settings.Bind<CliTarget>(PlatformTargetSettings.Section);
 
@@ -59,8 +69,9 @@ public abstract partial class CliTest : AutomationTest
 
     protected MachineCatalog Machines => Settings.Bind<MachineCatalog>(MachineCatalog.Section);
 
-    // The generated names of this attempt (seeded): annotation keys (<rst>), key-value keys, values, labels.
-    protected CliData CliData => cliData ??= new CliData(Data, Session.RunId);
+    // The generated names of this attempt (seeded): annotation keys (<rst>), key-value keys, values, labels; each named
+    // in the test's placeholders.
+    protected CliData CliData => cliData ??= new CliData(Data, Session.RunId, Placeholders);
 
     // The runner of this attempt (its runs are numbered sform-1.txt, sform-2.txt, …).
     protected SformRunner Runner => runner ??= CreateRunner();
@@ -72,14 +83,40 @@ public abstract partial class CliTest : AutomationTest
     // GITHUB_ENV file) live: a folder of the test under <temp>/sform-automation/<run id>/work/, outside the artifacts
     // (it may hold a private key or a resolved secret). Removed when the test passes; kept when it does not (or with
     // Cli:KeepWorkingDirectories), and then the list of its files is attached (work-files.txt). Attach a file a failure
-    // needs with AttachFileAsync, which redacts it.
-    protected string WorkingDirectory => workingDirectory ??= SformHomes.NewWorkingDirectory(
-        Session,
-        $"{GetType().Name}.{TestContext.Current?.Metadata.TestDetails.MethodName ?? "test"}");
+    // needs with AttachFileAsync, which redacts it. The models and outputs call it <work>, also with '/' for '\'.
+    protected string WorkingDirectory
+    {
+        get
+        {
+            if (workingDirectory is null)
+            {
+                var directory = SformHomes.NewWorkingDirectory(
+                    Session,
+                    $"{GetType().Name}.{TestContext.Current?.Metadata.TestDetails.MethodName ?? "test"}");
+                workingDirectory = Placeholders.Set("work", directory, directory.Replace('\\', '/'));
+            }
+
+            return workingDirectory;
+        }
+    }
 
     // The home of the test's user runs: the leased user's for the session (default project and editor removed before the
-    // test), an empty one of the test with [FreshSignIn], an empty machine home with [MachineOnly].
+    // test), an empty one of the test with [FreshSignIn], an empty machine home with [MachineOnly]. The models and
+    // outputs call it <home>.
     protected SformHome Home => home ??= CreateHome();
+
+    // A run as a command of the output model: its command line, its exit code and its texts whole, so a secret over
+    // several lines is found, or in a terminal its screen.
+    internal static CommandOutput CommandOf(SformResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return new CommandOutput(
+            result.CommandLine,
+            result.ExitCode,
+            result.PlainStdOut,
+            result.PlainStdErr,
+            result.IsTerminal ? result.PlainStdOut : null);
+    }
 
     // Runs sform as the leased user (signed in first when the home is not yet) in Home and WorkingDirectory.
     protected Task<SformResult> Sform(params string[] arguments)
@@ -87,16 +124,20 @@ public abstract partial class CliTest : AutomationTest
         return Sform(new SformRunOptions(), arguments);
     }
 
-    // Runs sform with the options: a machine (AsMachine), another home (FreshHome()), input, variables, a timeout.
+    // Runs sform with the options: a machine (AsMachine), another home (FreshHome()), input, variables, a timeout. Of a
+    // run that goes again after a renewed session, only the second is observed.
     protected async Task<SformResult> Sform(SformRunOptions options, params string[] arguments)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(arguments);
 
         var complete = Complete(options);
-        await EnsureSignedInFor(complete);
-        var result = await Runner.RunAsync(arguments, complete);
-        return await RenewExpiredSessionAsync(arguments, complete, result);
+        return await runs.OnlyLastAsync(async again =>
+        {
+            await EnsureSignedInFor(complete);
+            var result = await Runner.RunAsync(arguments, complete);
+            return await RenewExpiredSessionAsync(arguments, complete, result, again);
+        });
     }
 
     // A check of the test that is not an assertion of SformResult (e.g. Shouldly on a run's JSON), shown in a recording
@@ -188,7 +229,8 @@ public abstract partial class CliTest : AutomationTest
     }
 
     // The same for any read (another actor's run, a machine's, the rows of several pages): read until passes says so, at
-    // most for within, every interval (5 s by default); returns the last read.
+    // most for within, every interval (5 s by default); returns the last read. Only the runs of the last read are
+    // observed.
     protected async Task<T> EventuallyAsync<T>(Func<Task<T>> read, Func<T, bool> passes, TimeSpan within, TimeSpan? interval = null)
     {
         ArgumentNullException.ThrowIfNull(read);
@@ -196,22 +238,27 @@ public abstract partial class CliTest : AutomationTest
 
         var cancellation = TestContext.Current?.Execution.CancellationToken ?? CancellationToken.None;
         var deadline = DateTimeOffset.UtcNow + within;
-        while (true)
+        return await runs.OnlyLastAsync(async again =>
         {
-            var result = await read();
-            if (passes(result) || DateTimeOffset.UtcNow >= deadline)
+            while (true)
             {
-                return result;
-            }
+                again();
+                var result = await read();
+                if (passes(result) || DateTimeOffset.UtcNow >= deadline)
+                {
+                    return result;
+                }
 
-            await Task.Delay(interval ?? EventuallyInterval, cancellation);
-        }
+                await Task.Delay(interval ?? EventuallyInterval, cancellation);
+            }
+        });
     }
 
-    // A new empty home of this test (removed at its end), e.g. for a second, separate sign-in.
+    // A new empty home of this test (removed at its end), e.g. for a second, separate sign-in; <home-n> in the outputs.
     protected SformHome FreshHome()
     {
         var created = SformHomes.NewForTest(Session, SformHomeKind.Fresh);
+        Placeholders.Next("home", created.Path);
         lock (testHomes)
         {
             testHomes.Add(created);
@@ -387,7 +434,7 @@ public abstract partial class CliTest : AutomationTest
             Redact = Scope.Redact,
             AddSecret = Scope.AddSecret,
             Attach = (name, text) => Scope.AttachTextAsync(name, text),
-            Finished = Record,
+            Finished = OnFinished,
             Verified = (sentence, held, failure) =>
             {
                 if (Volatile.Read(ref unrecorded) == 0)
@@ -398,6 +445,25 @@ public abstract partial class CliTest : AutomationTest
             CancellationToken = TestContext.Current?.Execution.CancellationToken ?? CancellationToken.None,
             FileSystem = FileSystem,
         });
+    }
+
+    // A finished run that the test asked for: into the output model (of repeated runs only the last, RunObserver) and to
+    // the recording's terminal at once.
+    private void OnFinished(SformResult result)
+    {
+        if (Volatile.Read(ref unrecorded) != 0)
+        {
+            return;
+        }
+
+        runs.Finished(result);
+        Record(result);
+    }
+
+    // A run that RunObserver lets through, into the current step of the output model.
+    private void ObserveRun(SformResult result)
+    {
+        Scope.Output.ObserveCommand(CommandOf(result));
     }
 
     // A finished run to the recording's terminal: its command line and its lines (both streams, or the terminal's screen)
@@ -444,26 +510,33 @@ public abstract partial class CliTest : AutomationTest
         }
     }
 
+    // The test's home, <home> in the models and outputs, also with '/' for '\'.
     private SformHome CreateHome()
     {
+        SformHome created;
         if (!LeasesUser)
         {
-            return NewMachineHome();
+            created = NewMachineHome();
         }
-
-        if (HasCategory(CliCategories.FreshSignIn))
+        else if (HasCategory(CliCategories.FreshSignIn))
         {
-            return FreshHome();
+            created = FreshHome();
+        }
+        else
+        {
+            created = SformHomes.ForUser(Session, User);
+            created.ResetDefaults();
         }
 
-        var userHome = SformHomes.ForUser(Session, User);
-        userHome.ResetDefaults();
-        return userHome;
+        Placeholders.Set("home", created.Path, created.Path.Replace('\\', '/'));
+        return created;
     }
 
+    // A new empty machine home of this test (removed at its end); <home-n> in the outputs.
     private SformHome NewMachineHome()
     {
         var created = SformHomes.NewForTest(Session, SformHomeKind.Machine);
+        Placeholders.Next("home", created.Path);
         lock (testHomes)
         {
             testHomes.Add(created);

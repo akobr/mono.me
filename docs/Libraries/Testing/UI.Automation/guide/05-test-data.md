@@ -68,7 +68,7 @@ public void AnotherTest_AnotherSessionSeed_OrARetry_GenerateOtherData()
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/PlatformTest.cs#PlatformTest.PlatformData -->
 ```csharp
-protected PlatformData PlatformData => platformData ??= new PlatformData(Data, Session.RunId, Target.EmailDomain);
+protected PlatformData PlatformData => platformData ??= new PlatformData(Data, Session.RunId, Target.EmailDomain, Placeholders);
 ```
 
 **Example.** A generator mixes a name of the run with values from Bogus:
@@ -153,7 +153,7 @@ public string Slug(string? kind = null)
 ```csharp
 public string KeyValueKey(string? name = null)
 {
-    return $"{Prefix}_{RunId.Replace('-', '_')}.{name ?? $"{Data.Word()}_{Data.Hex(HexLength)}"}";
+    return Named("kv", $"{Prefix}_{RunId.Replace('-', '_')}.{name ?? $"{Data.Word()}_{Data.Hex(HexLength)}"}");
 }
 ```
 
@@ -187,7 +187,7 @@ protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description
     }
 
     var organization = AppRoutes.For(Target);
-    var project = PlatformData.ProjectKey();
+    var project = Placeholders.Set("disposable-project", PlatformData.ProjectKey());
     var created = organization with { Project = project, View = AppRoutes.DefaultView };
 
     var overview = new OrganizationOverview(App, organization);

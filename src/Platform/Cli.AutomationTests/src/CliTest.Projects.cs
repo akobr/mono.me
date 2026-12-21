@@ -21,7 +21,8 @@ public abstract partial class CliTest
     // (the default) the test acts in it from then on (UseProject: ProjectKey, View, InProject and CreateMachineAsync name
     // it); Target.ProjectKey stays the target project (the <A> of a context case). points create sets the new project as
     // the home's default, which is removed again (SformHome.ResetDefaultProject), as every test starts without one; the
-    // editor of the home stays, so a test of modes E and P may call UseEditorAsync before or after.
+    // editor of the home stays, so a test of modes E and P may call UseEditorAsync before or after. The models and
+    // outputs call the generated name <disposable-project>.
     protected async Task<string> CreateDisposableProjectAsync(bool actInIt = true)
     {
         if (!User.HasRole(PlatformRoles.Owner))
@@ -30,7 +31,7 @@ public abstract partial class CliTest
                 $"A disposable project needs an Owner of Target:Organization '{Target.Organization}', and {User} is none; mark the test [UserRole(Role.Owner)] (every P case of the catalogue is an Owner case).");
         }
 
-        var name = CliData.ProjectName();
+        var name = Placeholders.Set("disposable-project", CliData.ProjectName());
         await using var terminal = await StartSformInTerminal(new SformRunOptions { Label = $"create the disposable project {name}" }, "account", "points", "create");
         await terminal.ExpectAsync("Select existing organization or create new");
         await terminal.SendAsync(Target.Organization);
