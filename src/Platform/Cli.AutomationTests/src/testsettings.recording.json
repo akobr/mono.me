@@ -8,7 +8,8 @@
   // UITESTS_Reporting__Testiny__ApiKey. Reporting stays off unless reporting-testiny is combined too; publishing to the
   // cases needs Recording:Publish and Recording:Commit (Platform.Cli.Recordings.yml sets them). Repository mode runs next
   // to Testiny (Reporting:Repository below): a published set goes to its Testiny case and to the folder store, under the
-  // case file's id (TestResults/recordings/<id>/case-<id>-<yyyyMMdd>-<commit7>.<suffix>). The suite's case system stays
+  // case file's id (TestResults/recordings/<id>/case-<id>-<yyyyMMdd>-<commit7>[-<variant>].<suffix>; a variant of the
+  // JSON models, such as type of SchemaRestoreTests.Schema_Restore, adds its $name). The suite's case system stays
   // Testiny.
   // docs/Platform/Cli.AutomationTests/automation-tests.md, "Record a test".
   "Recording": {
