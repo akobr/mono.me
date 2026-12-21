@@ -81,6 +81,8 @@ Each execution carries a context: a unique id, a context key, a set of flags and
 
 The **context key** partitions work. It is part of the identity of an execution, so the same crumb under two context keys runs independently. A natural use is one context key per tenant or per project.
 
+> **Not for chains yet.** Only the first call of a chain can choose its context key. The key does not reach the crumbs called from it: they always run under `"default"`, and so do volume clients. Do not rely on it to separate tenants before this is fixed ([planning.md](planning.md), issue 424-188).
+
 ### Synchronised crumbs
 
 By default a crumb can run concurrently and scales out freely. With `[Crumb(IsSingleAndSynchronized = true)]` there is one instance per context key, and its calls are processed one at a time. This gives you a simple form of mutual exclusion with no locks in your code.
