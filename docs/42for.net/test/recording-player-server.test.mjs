@@ -88,7 +88,7 @@ describe('the recording player helper', () => {
 describe('the names of recording sets', () => {
   it('reads a set\'s file whose case id is a reference with \'-\', from the end of its name', () => {
     assert.deepEqual(setFileOf('case-SCH-TYP-06-20261219-3a6b6db.timeline.json'), {
-      base: 'case-SCH-TYP-06-20261219-3a6b6db', caseId: 'SCH-TYP-06', date: '2026-12-19', commit: '3a6b6db', suffix: 'timeline.json',
+      base: 'case-SCH-TYP-06-20261219-3a6b6db', caseId: 'SCH-TYP-06', date: '2026-12-19', commit: '3a6b6db', variant: null, suffix: 'timeline.json',
     })
     assert.equal(SetFile.exec('case-SCH-TYP-06-20261219-3a6b6db.webm')[2], 'SCH-TYP-06')
     assert.equal(setFileOf('case-12-A-20261219-abc.chapters.vtt').caseId, '12-A')
@@ -96,10 +96,39 @@ describe('the names of recording sets', () => {
   })
 
   it('reads a numeric id as before, and no name of another kind', () => {
-    assert.deepEqual(setFileOf('case-2-20261203-5ecc948.webm'), { base: 'case-2-20261203-5ecc948', caseId: '2', date: '2026-12-03', commit: '5ecc948', suffix: 'webm' })
+    assert.deepEqual(setFileOf('case-2-20261203-5ecc948.webm'), { base: 'case-2-20261203-5ecc948', caseId: '2', date: '2026-12-03', commit: '5ecc948', variant: null, suffix: 'webm' })
     for (const name of ['notes.txt', 'case-2-x.webm', 'case--20261219-abc.webm', 'case-SCH-20261219.webm', 'case-SCH--20261219-abc.webm', 'case-SCH-TYP-06-20261219-3a6b6db', 'case-2-20260230-5ecc948.webm', 'case-2-20261301-5ecc948.webm', 'case-2-20261203-5ecc9481.webm', 'case-2-20261203-5ecc 94.webm', null]) {
       assert.equal(setFileOf(name), null, String(name))
     }
+  })
+
+  it('reads the variant after the commit, its words joined by \'-\' again', () => {
+    assert.deepEqual(setFileOf('case-SCH-TYP-06-20261219-3a6b6db-two_words.timeline.json'), {
+      base: 'case-SCH-TYP-06-20261219-3a6b6db-two_words', caseId: 'SCH-TYP-06', date: '2026-12-19', commit: '3a6b6db', variant: 'two-words', suffix: 'timeline.json',
+    })
+    assert.equal(SetFile.exec('case-491-20261219-3a6b6db-type.webm')[5], 'type')
+    // A variant that looks like a day or a commit, and an id that holds a day and a commit, read from the end.
+    assert.equal(setFileOf('case-491-20261219-local-20261218.webm').variant, '20261218')
+    assert.equal(setFileOf('case-491-20261219-abc-def.webm').commit, 'abc')
+    assert.equal(setFileOf('case-X-20261218-abc-20261219-3a6b6db.webm').caseId, 'X-20261218-abc')
+    assert.equal(setFileOf('case-X-20261218-abc-20261219-3a6b6db.webm').variant, null)
+    for (const name of ['case-491-20261219-3a6b6db-.webm', 'case-491-20261219-3a6b6db-two words.webm', 'case-491-20261219-3a6b6db-type']) {
+      assert.equal(setFileOf(name), null, name)
+    }
+  })
+
+  it('keeps the variants of a case apart, of one day and commit', () => {
+    const names = ['type', 'two_words'].flatMap(variant => ['timeline.json', 'webm'].map(suffix => `case-12-20261219-3a6b6db-${variant}.${suffix}`))
+    names.push('case-12-20261219-3a6b6db.webm')
+    const found = setsOf(names.map((filename, index) => ({ id: index + 1, blob_id: `b${index}`, filename, title: 'Recording 2026-12-19 3a6b6db (type) · video' })))
+    assert.deepEqual(found.map(set => [set.base, set.variant, set.files.length]), [
+      ['case-12-20261219-3a6b6db', null, 1],
+      ['case-12-20261219-3a6b6db-two_words', 'two-words', 2],
+      ['case-12-20261219-3a6b6db-type', 'type', 2],
+    ])
+    assert.equal(found[2].title, 'Recording 2026-12-19 3a6b6db (type)')
+    const listed = completeSetsOf('12', names.map((name, index) => ({ name, size: 1, lastModified: index })))
+    assert.deepEqual(listed.map(set => [set.variant, set.files.length]), [[null, 1], ['two-words', 2], ['type', 2]])
   })
 
   it('accepts leap day only in a leap year', () => {
@@ -137,6 +166,7 @@ describe('the names of recording sets', () => {
       base: 'case-SCH-TYP-06-20261219-3a6b6db',
       date: '2026-12-19',
       commit: '3a6b6db',
+      variant: null,
       title: null,
       files: [{ name: 'case-SCH-TYP-06-20261219-3a6b6db.timeline.json', size: 4 }, { name: 'case-SCH-TYP-06-20261219-3a6b6db.webm', size: 3 }],
     })

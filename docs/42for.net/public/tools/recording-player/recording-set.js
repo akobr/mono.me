@@ -435,15 +435,23 @@ export function rawPathOf(source, caseId, file) {
     : `/testiny/raw/${file.id}/${encodeURIComponent(file.blobId)}`
 }
 
+// The test of a timeline as the page names it: its class without the namespace, then its display name, which holds the
+// variant of a data-driven test, "SchemaRestoreTests.Schema_Restore(type)"; the method without a display name. Null
+// without a class or a method.
+export function testNameOf(test) {
+  const className = typeof test?.class === 'string' ? test.class.split('.').pop() : ''
+  const method = text(test?.method)
+  return className && method ? `${className}.${text(test?.displayName) || method}` : null
+}
+
 // The details of the recording, as label and text pairs, without the empty ones.
 export function detailsOf(timeline) {
   const run = timeline.run ?? {}
   const test = timeline.test ?? {}
   const video = timeline.video ?? {}
   const viewport = run.viewport && run.viewport.width ? `${run.viewport.width} × ${run.viewport.height}` : null
-  const className = typeof test.class === 'string' ? test.class.split('.').pop() : null
   const rows = [
-    ['Test', className && test.method ? `${className}.${test.method}` : test.displayName],
+    ['Test', testNameOf(test) ?? test.displayName],
     ['Outcome', timeline.outcome],
     ['Recorded', run.startedAt],
     ['Commit', run.commit],
