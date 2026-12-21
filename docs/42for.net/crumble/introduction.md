@@ -17,6 +17,10 @@ The main idea is to **bring together a proper event-driven approach, serverless 
 dotnet add package 42.Crumble.SourceGenerator.<architecture>
 ```
 
+::: warning
+The source generator needs a .NET SDK with Roslyn 5.9 or newer, such as 10.0.4xx. An older SDK reports warning `CS9057` and does not run it.
+:::
+
 3. Implement jobs.
    
 ```csharp

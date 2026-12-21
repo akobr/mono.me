@@ -1,0 +1,161 @@
+# Crumble: the concept
+
+Crumble lets you write an event-driven or scheduled job as a plain C# method and decide later where it runs.
+
+You mark a method with `[Crumb]`. A source generator writes the hosting code around it, so the method itself stays free of any framework. That hosting code can target a distributed Orleans cluster today. The goal is to also target Azure Functions and an in-process job runner (TickerQ) from the same crumbs, with no reflection at runtime.
+
+```csharp
+public class InvoiceCrumbs(IInvoiceStore store)
+{
+    [Crumb]
+    public Task<Invoice> Load(string invoiceId) => store.Get(invoiceId);
+}
+```
+
+This is the idea more than the current state. For what works today, see [planning.md](planning.md). For how it is built, see [architecture.md](architecture.md).
+
+## The problem it solves
+
+Background work in .NET usually ties business logic to the hosting technology. A method becomes an Azure Function with its trigger bindings, an Orleans grain with its interface, or a Hangfire job. Moving it means rewriting the host glue, and often the logic with it.
+
+Event-driven systems add a second difficulty: it is hard to see what happened. Work is spread over many small executions, and you often need to explain a run from days ago, not only the one in progress.
+
+Crumble's answer has three parts:
+
+1. **Keep the unit of work plain.** A crumb is an ordinary method on an ordinary class, created through dependency injection.
+2. **Generate the host, do not reflect over it.** Everything specific to the host is produced at compile time, which keeps startup fast and moves many mistakes to the build.
+3. **Build observability in.** Every execution passes through one pipeline that traces, measures and can journal it.
+
+## The building blocks
+
+### Crumb
+
+A crumb is one unit of work: a method marked with `[Crumb]`. Each execution is isolated from the others. A crumb has at most one input and one output, and it can be synchronous or asynchronous. Its class is resolved from dependency injection, or created with its constructor dependencies injected, so it can take services as usual. Crumbs that belong together live in the same class.
+
+### Crumb key
+
+Every crumb has a unique string identifier, the crumb key. It is used for loosely coupled calls, in logs and in the journal. It is calculated by default, and you can set your own with `[Crumb(Key = "...")]`. A generated `CrumbKeys` class holds the keys of a library as constants.
+
+### Executor
+
+For each class with crumbs the generator writes a typed client, `I<ClassName>Executor`, with one method per crumb. This is the preferred way to call a crumb: it is checked by the compiler and looks like a normal method call, even though the crumb may run on another machine.
+
+```csharp
+public class ChainedCrumbs(IChainedCrumbsExecutor executor)
+{
+    [Crumb]
+    public Task<string> First() => executor.Second();
+
+    [Crumb]
+    public Task<string> Second() => Task.FromResult("Hello from Second.");
+}
+```
+
+A crumb calling another crumb through its executor is the basic form of orchestration.
+
+### Flow client
+
+`IFlowClient` is the loosely coupled alternative. It calls a crumb by its key, so the caller needs no reference to the generated executor. It can wait for the result (`ExecuteCrumbAsync`) or start the crumb and move on (`StartCrumb`).
+
+### Triggers: time, message and volume
+
+Crumble deliberately supports only three kinds of trigger. The claim is that combining them covers almost every orchestration.
+
+| Trigger | Fires when | Input to the crumb |
+|---|---|---|
+| Time | A CRON schedule is due, optionally in a given time zone | The time of the occurrence |
+| Message | A message arrives on a queue | The raw text, or a `MessageModel` with the id and the text |
+| Volume | An entity in a volume matches a path filter | The path of the entity |
+
+The published documentation calls these *events* (`[TimeEvent]`, `[MessageEvent]`, `[VolumeEvent]`), while the code calls them *actions* (`[TimeAction]`, `[MessageAction]`, `[VolumeAction]`). This document uses the neutral word *trigger*. Choosing one name is listed in [planning.md](planning.md).
+
+A trigger can be declared in code as an attribute on the crumb. The plan is to also allow configuring triggers from the [2S platform](../42for.net/platform/introduction.md), so that they can change without a redeploy.
+
+### Volume
+
+A volume is an abstraction over a source of entities organised like a tree of folders: files, blob storage, or documents in a database. It is designed for large numbers of entities. A crumb reads and writes through `IVolumeClient` without knowing the backing store, and a volume trigger starts crumbs from the entities it finds.
+
+### Execution context
+
+Each execution carries a context: a unique id, a context key, a set of flags and a dictionary of properties. Flags and properties are meant to travel along a chain of crumb calls.
+
+The **context key** partitions work. It is part of the identity of an execution, so the same crumb under two context keys runs independently. A natural use is one context key per tenant or per project.
+
+### Synchronised crumbs
+
+By default a crumb can run concurrently and scales out freely. With `[Crumb(IsSingleAndSynchronized = true)]` there is one instance per context key, and its calls are processed one at a time. This gives you a simple form of mutual exclusion with no locks in your code.
+
+### Middleware, tracer and journal
+
+Every execution passes through the same pipeline:
+
+- **Middleware** wraps the execution with cross-cutting behaviour.
+- **The tracer** logs the execution, and the runtime reports OpenTelemetry traces and metrics.
+- **The journal** is optional. It records each execution in persistent storage, with the intent of keeping inputs and outputs so a past run can be examined or replayed.
+
+## How the pieces fit together
+
+```mermaid
+flowchart LR
+    subgraph triggers["What starts a crumb"]
+        T[Time]
+        M[Message]
+        V[Volume]
+        C["Code: executor<br/>or flow client"]
+    end
+
+    subgraph crumble["Crumble"]
+        P["Execution pipeline:<br/>context, middleware,<br/>tracing, journal"]
+    end
+
+    subgraph code["Your code"]
+        K["Crumb:<br/>a plain method"]
+    end
+
+    subgraph host["Where it runs"]
+        O["Orleans cluster"]
+        F["Azure Functions<br/>(planned)"]
+        Q["TickerQ in your app<br/>(planned)"]
+    end
+
+    T --> P
+    M --> P
+    V --> P
+    C --> P
+    P --> K
+    K -- "calls other crumbs" --> C
+    crumble -. "generated for" .-> host
+```
+
+## Using it
+
+From the point of view of an application developer, the intended experience has four steps:
+
+1. Create a project for your crumbs and add the source generator package for your host.
+2. Write crumbs.
+3. Reference the matching runtime package from your application.
+4. Register everything:
+
+```csharp
+builder.Services.AddCrumble().AddCrumbs();
+```
+
+The third and fourth steps stay the same when the host changes. Only the two package references differ, which is what makes swapping the host possible.
+
+On Orleans, crumbs, generated grains and your own Orleans types all live in one project. Making that possible took a Roslyn feature that lets the Orleans generator see Crumble's output, which [source-generator-issue.md](source-generator-issue.md) explains.
+
+## Principles
+
+- **The method is the contract.** No base class, no interface to implement, and no framework types are required in a crumb's signature.
+- **Compile time over runtime.** Discovery and wiring are generated. Runtime reflection is avoided as a goal, and mistakes should surface as build errors.
+- **Few concepts.** One unit of work and three triggers.
+- **Portable by construction.** Code that depends on a host is generated or lives in a runtime package, never in a crumb.
+- **Observable by default.** Tracing and metrics are part of the pipeline, not something added later for each job.
+
+## Choosing a host
+
+| Host | Best for | Status |
+|---|---|---|
+| Orleans | A central cluster for many jobs and products, with room to scale | Current focus |
+| Azure Functions | Serverless, paying per execution | Planned for 1.1 |
+| TickerQ | Smaller applications, with everything in one process | Planned for 1.1 |

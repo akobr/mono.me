@@ -1,0 +1,160 @@
+# Source generator chaining
+
+## Overview
+
+This review covers all phases of [source-generator-issue.md](../../source-generator-issue.md), option A. The Crumble generator now emits its grains in Roslyn's pre-compilation phase, so the Orleans generator sees them in the same compilation. Crumbs, grains and Orleans types live in one project, the Playground's workaround is gone, and the Orleans path can be packed and used from NuGet. Rider turned out to need a fallback that the plan did not foresee.
+
+## What Was Done
+
+### Phase 0: the gates
+
+| Gate | Result |
+|---|---|
+| Visual Studio with Roslyn 5.9 | **Not tested.** Only Visual Studio 2022 17.14 (Roslyn 4.14) is on the machine, which is too old to load this generator or the previous one. |
+| Stand-in for Visual Studio | **Passed**, with the Roslyn language server of the VS Code C# extension (Roslyn 5.12), driven over LSP, on the package consumer and on the real `Examples` project. Generated grains and the Orleans proxies resolved as symbols. An **unsaved** new crumb, used through its executor, gave no errors. A call to a crumb that does not exist did give `CS1061`, as a control. |
+| Rider | **Failed, and passes with a fallback**, see below. Unsaved edits in the editor are not tested. |
+| `dotnet watch` | **Passed.** A change to a crumb's body applied by hot reload. A new crumb restarted cleanly. See "Known limitations" for a harmless warning. |
+| SDK 10.0.401 and Linux | **Passed** in the `mcr.microsoft.com/dotnet/sdk:10.0.401` container: the Playground builds with 18 proxies, and all tests pass. |
+| Multi-silo | **Passed**, under Aspire with three replicas (`GET /dev`), and in a test across two silos. |
+
+**The Rider finding.** Rider's engine runs generators on its own Roslyn build (assembly version 42.42.42.42), which does not have the API. That version number passes the compiler check, so the generator loaded and then failed with `TypeLoadException` when it initialized. This was tested with `jb inspectcode` 2026.2.4.1, Rider's engine on the command line. The Roslyn bundled with the installed Rider 2026.2.3.1 lacks the API too.
+
+The plan treated a failure in Rider as a decision between IDEs. A fallback avoids that choice, because the two phases differ only in who sees the output:
+
+- `PreCompilationOutput.TryRegister` catches `TypeLoadException` and `MissingMethodException`, and the generator then registers the same output in the standard phase.
+- An editor only needs the declarations. Rider's builds use the SDK's compiler, which has the phase.
+- With the fallback, `jb inspectcode` reports no errors, and the generated files appear in its analysis.
+
+A second finding came from the same test: Rider's worker does not bind attributes from references, so `ForAttributeWithMetadataName` finds nothing there. This also affects Orleans's own `[GenerateSerializer]` discovery, and is not specific to Crumble. The first version of the validator therefore reported false `CRUMB0002` errors in Rider's log. The comparison of the reader and the compiler now runs only when the pre-compilation phase exists. The syntax-only reader was an advantage here, because it does not depend on that binding.
+
+### 1. Raise the Roslyn pin
+
+`src/Crumble/SourceGenerator.Orleans/Directory.Packages.props` is on 5.9.0, with a new comment, and the matching line in `CLAUDE.md` is updated. The suppression of `RSEXPERIMENTAL007` covers only the two registration calls in `PreCompilationOutput`, the one class that touches the API. Keeping the pin separate means a later Roslyn upgrade of the repository tools does not raise the minimum for users. On the machine, Roslyn 5.6.0 was checked and does not have the API, so 5.9.0 is the first stable package that does.
+
+### 2. Pass the sources to the generator
+
+Added `src/build/42.Crumble.SourceGenerator.Orleans.targets`, packed under `build/`, as planned. `Examples.csproj` and the integration test project import it, because a `ProjectReference` does not bring build files.
+
+### 3. Split the generator
+
+| Type | Responsibility |
+|---|---|
+| `GrainSourceGenerator` | The pipeline, and choosing the phase |
+| `PreCompilationOutput` | The experimental API, and detecting when it is missing |
+| `Discovery/CrumbSyntaxReader`, `NestedTypeQualifier`, `CrumbKeyCalculator` | Crumbs from syntax |
+| `Model/*` | Models without symbols or syntax, with `EquatableArray` |
+| `Emit/CrumbFileEmitter`, `CrumbAssemblyEmitter`, `GeneratedCode` | The output |
+| `Validation/CrumbValidator`, `CrumbDiagnostics` | The semantic checks |
+
+Deviations from the plan:
+
+- The generator no longer references `Abstractions`. It used that only for `nameof`, so the generator package has no dependencies.
+- Generated code imports nothing of its own. Everything except the user's types is written with `global::`, so a user's `using` or alias cannot clash with it.
+- An executor's constructor exposes `GrainFactory` as a property, because primary constructor parameters are visible only in the part that declares them.
+- `[GeneratedCode]` on an executor sits only on the part in `CrumbExecutors.g.cs`. A test with a partial class found that it cannot repeat across parts.
+
+### 4. Read crumbs from syntax
+
+As planned, including the rewriting of nested types (`List<InputData>` becomes `List<Orchestrator.InputData>`). Overloads in one class part get a suffix on their grain name, derived from the parameter types as written.
+
+### 5. Lay out the output per source file
+
+As planned, with one change: the hint name is made from the class name and a hash of the crumbs, not from the file path. An absolute path differs between machines and would end up in deterministic builds.
+
+`AddCrumbs()` goes in the longest namespace common to all crumbs, or the first one in ordinal order when they share none. `CrumbKeys` is now per namespace, which is what lets two classes of the same name coexist.
+
+### 6. Add diagnostics
+
+All eight planned diagnostics are implemented, and two are new:
+
+- `CRUMB0009` (warning): the host has no pre-compilation phase, so Orleans cannot see the grains. It is harmless in an editor, and its purpose is to name the cause if this ever happens in a real build.
+- `CRUMB0010` (error): a type nested in a base class must be qualified. The plan listed this case without an id.
+
+`CRUMB0002`, `CRUMB0005` and `CRUMB0009` are reported without a location, because the models hold no positions: an edit that only moves a crumb should not invalidate its model.
+
+### 7. Define crumb keys
+
+As planned, in `CrumbKeyCalculator` and `MethodInfoExtensions.CalculateCrumbKey`. **Default keys changed once**, for example to `ChainedCrumbs.Second.d2daac45`. `IFlowClient` overloads taking a delegate now work, which also fixes a defect recorded in the planning document.
+
+### 8. Simplify the Playground
+
+The crumbs moved to `Playground/Examples/src`, along with `TimeBasedCrumbs.cs`. `Playground/Examples.Crumble` and `Playground/Crumble` are deleted and removed from `42.mono.slnx`. `Examples.csproj` has no custom targets.
+
+`Orchestrator.InputData` got `[GenerateSerializer]`, because the new `CRUMB0007` pointed at the existing runtime failure. `Orchestrate(IFlowClient)` still warns, because it needs the injected parameters of milestone 2 in [planning.md](../../planning.md).
+
+### 9. Add tests
+
+| Project | Tests | Covers |
+|---|---|---|
+| `SourceGenerator.Orleans/test` | 74 | Both generators together in a driver; every input from the old defect table; each diagnostic; the fallback; incremental caching; repeatable output; key parity with reflection |
+| `Runtime.Orleans/testint` | 8 | An in-process cluster of two silos: chains, models across silos, placement across silos, one call at a time, `IFlowClient` by key and by delegate |
+
+`Microsoft.Orleans.CodeGenerator` and `Microsoft.Orleans.TestingHost` are new central package entries.
+
+### 10. Update the documentation
+
+Updated `docs/Crumble/concept.md`, `architecture.md` and `planning.md`, `docs/42for.net/crumble/introduction.md` and `deployment.md`, and the Crumble section of `CLAUDE.md`.
+
+### Packaging
+
+`Volume.Abstractions`, `Abstractions`, `Runtime.Core`, `Runtime.Orleans` and `SourceGenerator.Orleans` are packable. `Runtime.Orleans` now builds as `42.Crumble.Runtime.Orleans`, the name the docs use. `MessageModel` got `[GenerateSerializer]`, replacing its `TODO`.
+
+A project outside the repository, with the two packages and no custom build logic, ran a crumb chain on a local silo with no warnings.
+
+### Compile time
+
+The plan's measurements came from the spike, and were not repeated with the final generator. The real generator also emits keys and trigger registration.
+
+## Known limitations
+
+- **`dotnet watch` warnings.** It prints "Duplicate source file" for each source file, because they are both `Compile` items and additional files. This is only a warning from its workspace, and hot reload still works.
+- **Overloads across parts of a partial class.** An overload in another file of the class gets the same grain name, which is `CS0101` in generated code. With the same parameter count, `CRUMB0005` also reports it.
+- **`CRUMB0009` in Rider's log.** Rider logs `CRUMB0009` as "Roslyn Source Generator error" in its own log. It did not appear in the `jb inspectcode` results, but how the Rider editor shows it has not been checked.
+
+## Follow-up checks on 2026-11-05
+
+After Visual Studio 2026 and a current Rider were installed, the open gates were run against them.
+
+**Visual Studio 2026 18.11 Enterprise (Roslyn 5.11)**, driven through its automation API in a separate instance, on a sample project with project references to the generator and the runtime:
+
+| Step | Error List |
+|---|---|
+| Sample open, crumb file as saved, using the generated `IChainedCrumbsExecutor` | No items |
+| Unsaved: a new crumb, called through its executor | `CS1061`, the executor has no such member yet |
+| The same after saving | No items |
+| Control, unsaved: a call to a crumb that does not exist | `CS1061` |
+| Build inside Visual Studio | Succeeded, with a proxy for each of the three grains, and no items |
+
+So the pre-compilation path works in Visual Studio itself, in the editor and in its build. The unsaved case differs from the Roslyn language server, which picked up the new crumb without a save. The likely reason is Visual Studio's default "Balanced" source generator mode, which runs generators on save and build, but this was not confirmed by switching the option.
+
+**Rider 2026.2.4.1**, through `jb inspectcode` of the same version on the real `Examples` project: no errors, no `CRUMB` items, and the generated files in its analysis. Its bundled Roslyn still lacks the API, so it uses the fallback, and its log has the one `CRUMB0009` line.
+
+## Follow-up checks on 2026-12-21
+
+**Rider 2026.3.2 has the API.** Its own Roslyn is now a 5.12 build (assembly version still 42.42.42.42) with `RegisterPreCompilationSourceOutput`. `jb inspectcode` 2026.3.2 ships byte-identical Roslyn files, and there the Orleans generator sees the generated grains: a reference to the proxy `Proxy_IChainedCrumbsFirstGrain` resolves, and in 2026.2.4.1 it does not. The Playground has no errors in either version.
+
+**Correction: why Rider finds no attributes.** "The Rider finding" above says that Rider's worker does not bind attributes from references, and that this is not specific to Crumble. Both are wrong. A diagnostic generator showed that all references are there, but the project's source files are not. The engine drops a source file from the generators' compilation when the file is also an additional file, and `42.Crumble.SourceGenerator.Orleans.targets` adds every source as one. Without that file, the sources are back and `ForAttributeWithMetadataName` finds the crumbs. Both versions of Rider do this.
+
+`CRUMB0002` came with 2026.3.2, because the validator took the phase as proof that the compilation is complete.
+
+**The fix.** Rider loads a project with `BuildingByReSharper` and `SkipCompilerExecution` both `true`. In that case the targets file passes no sources as additional files, only itself as a marker. The generator then reads the crumbs from the compilation, with the same `CrumbSyntaxReader`, and writes them in the standard phase.
+
+| In a project with crumbs, in Rider's engine | 2026.2.4.1 before | 2026.3.2 before | Both after |
+|---|---|---|---|
+| Executors and grains of crumbs | Resolve | Resolve | Resolve |
+| Orleans proxies of crumb grains | Missing | Resolve | Missing, only builds need them |
+| Orleans proxies of grains written by hand | Missing | Missing | Resolve |
+| `[GeneratedRegex]` | Error, no implementation | Error, no implementation | Resolves |
+| Diagnostics in Rider's log | One `CRUMB0009` per project | A false `CRUMB0002` per crumb | The same as in a build |
+
+- **Why a marker and not a compiler-visible property.** A property was tried first. MSBuild writes it to a file in `obj` that real builds share, so each project load in Rider changed a compiler input of the next build, and a build running at the same moment could have lost its proxies.
+- **Builds started by Rider** should run the compiler without `SkipCompilerExecution`, and so get the proxies. This was tested on the command line with `BuildingByReSharper` set, not from Rider itself.
+- **The older fallback stays** for a host without the phase that is not Rider, and still reports `CRUMB0009`.
+- **Tests:** 11 new ones, 85 in total. They cover reading the compilation with and without the phase, the same output as in a build, validation, incremental caching, and what the targets file passes for a build, Visual Studio and Rider. The last group runs `dotnet msbuild` on `test/Assets/Consumer.proj`.
+
+## Still to verify
+
+- By hand in Visual Studio: the Playground itself, and the Balanced mode explanation.
+- By hand in Rider: its editor, including unsaved edits, and that a crumb runs after a build started from Rider.
+
+The spike projects from the plan were temporary, and have been deleted.

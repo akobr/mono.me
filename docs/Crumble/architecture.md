@@ -1,0 +1,288 @@
+# Crumble: architecture overview
+
+This document describes how Crumble is built today: the code in `src/Crumble/` as of 2026-11-04. For the ideas behind it, see [concept.md](concept.md). For what is unfinished or broken, see [planning.md](planning.md).
+
+## In one paragraph
+
+A Roslyn source generator reads methods marked `[Crumb]` and produces, for each one, an Orleans grain interface and grain class, plus a typed executor for each class and registration code for the assembly. It does this in a phase whose output the Orleans source generator can see, so Orleans produces the proxies and metadata for those grains in the same compilation. At runtime a call goes through the generated executor and proxy to a grain, which runs the crumb inside a shared execution pipeline. Trigger grains (time, message, volume) start crumbs through the same executors.
+
+## Layers and projects
+
+Only Orleans has a runtime today. `Runtime.Core` is meant to stay independent of any host, so the planned Azure Functions and TickerQ runtimes can share it.
+
+```mermaid
+flowchart TB
+    subgraph app["Application (Playground)"]
+        Silo["Orleans.Silo"]
+        Dev["Development"]
+        Examples["Examples<br/>(your crumbs)"]
+    end
+
+    subgraph triggers["Trigger implementations"]
+        AT["Actions.Time.Orleans"]
+        AM["Actions.Message.AzureStorageQueue.Orleans"]
+        AV["Actions.Volume.AzureStorageBlobs.Orleans"]
+    end
+
+    subgraph runtime["Runtime"]
+        RO["Runtime.Orleans"]
+        RC["Runtime.Core"]
+    end
+
+    subgraph abstractions["Contracts"]
+        A["Abstractions<br/>[Crumb], IFlowClient, trigger attributes"]
+        VA["Volume.Abstractions<br/>IVolumeClient"]
+    end
+
+    subgraph optional["Optional providers"]
+        J["Journal.AzureStorageTables"]
+        OT["OpenTelemetry"]
+        VB["Volume.AzureStorageBlobs"]
+    end
+
+    Gen["SourceGenerator.Orleans<br/>(compile time only)"]
+
+    Silo --> Examples
+    Dev --> Examples
+    Examples --> RO
+    Gen -. "generates code into" .-> Examples
+
+    AT --> RO
+    AM --> RO
+    AV --> RO
+    RO --> RC
+    RC --> A
+    A --> VA
+
+    J --> RC
+    OT --> RO
+    VB --> VA
+```
+
+| Project | Responsibility |
+|---|---|
+| `Abstractions` | `CrumbAttribute`, `IFlowClient`, `ActionAttribute` and the three trigger attributes. Also targets `netstandard2.0`. |
+| `Volume.Abstractions` | `IVolumeClient`, `IVolumeClient<TContext>`, `IVolumeContext`. Also targets `netstandard2.0`. |
+| `Runtime.Core` | Host-neutral runtime: execution context, middleware contracts, tracer, journal contract, telemetry, trigger registry, volume client factory. |
+| `Runtime.Orleans` | Orleans runtime: `ICrumbGrain` contracts, `CrumbExecutor`, `OrleansFlowClient`, the crumb-to-grain registry, `AddCrumble()`, the Orleans-based context, telemetry call filters. |
+| `SourceGenerator.Orleans` | `GrainSourceGenerator`, an incremental generator on `netstandard2.0` and Roslyn 5.9, plus the MSBuild targets that pass the sources to it. |
+| `Actions.Time.Orleans` | Scheduler grain on Orleans reminders, with CRON parsing by Cronos. |
+| `Actions.Message.AzureStorageQueue.Orleans` | Polling grains on Azure Storage Queues, with a poison queue. |
+| `Actions.Volume.AzureStorageBlobs.Orleans` | Polling grains that list blobs and match them with a glob filter. |
+| `Journal.AzureStorageTables` | `IJournalClient` that writes execution records to Azure Table Storage. |
+| `OpenTelemetry` | `AddCrumbleMetrics()` and `AddCrumbleTracing()`. |
+| `Volume.AzureStorageBlobs` | `BlobVolumeClient<TContext>`. |
+| `Actions.*.Abstractions` | Unused. They redefine trigger attributes that already live in `Abstractions`. |
+| `Playground/*` | Aspire-hosted demo: three silo replicas, Redis for clustering and grain state, a small web client, and the sample crumbs. |
+
+## Compile time: what gets generated
+
+`GrainSourceGenerator` reads each source file and finds every method with a `[Crumb]` attribute. It then writes these files:
+
+| Scope | File | Contents |
+|---|---|---|
+| Each source file | `Crumbs.{Class}.{hash}.g.cs` | Grain interfaces and grain classes (`I{Class}{Method}Grain`, `{Class}{Method}Grain`), and members of `I{Class}Executor` and `{Class}Executor` |
+| Assembly | `CrumbExecutors.g.cs` | The constructor of each executor |
+| Assembly | `GrainKeys.g.cs` | `CrumbKeys` constants |
+| Assembly | `CrumbToGrainRegistrations.g.cs` | Crumb key to grain interface mapping |
+| Assembly | `ActionRegistrations.g.cs` | Trigger definitions and how each one calls its crumb |
+| Assembly | `ExecutorTypeRegistrations.g.cs` | Dependency injection registration of the executors |
+| Assembly | `CrumblesEntryPoint.g.cs` | The `AddCrumbs()` extension method |
+
+The grain interface derives from one of four contracts in `Runtime.Orleans`, chosen by the crumb's shape:
+
+| Crumb shape | Grain contract |
+|---|---|
+| No input, no output | `ICrumbGrain` |
+| Input, no output | `ICrumbGrain<TInput>` |
+| No input, output | `ICrumbGrainWithOutput<TOutput>` |
+| Input and output | `ICrumbGrainWithOutput<TOutput, TInput>` |
+
+The grain class is marked `[StatelessWorker]` unless the crumb sets `IsSingleAndSynchronized`.
+
+### The second generator
+
+Orleans has its own source generator. A grain cannot be called without what it produces: a proxy for each grain interface and metadata that registers interfaces and implementations. Roslyn normally gives each generator the same input and never shows it the output of another generator.
+
+The one exception is the pre-compilation phase, `RegisterPreCompilationSourceOutput`. Source emitted there joins the compilation before the standard phase of any generator runs, so Crumble emits its grains there and the Orleans generator sees them as if they were hand-written:
+
+```mermaid
+flowchart TB
+    Src["Project .cs files"]
+    Targets["42.Crumble.SourceGenerator.Orleans.targets<br/>passes them also as AdditionalFiles"]
+
+    subgraph pre["Pre-compilation phase: no compilation available"]
+        Reader["CrumbSyntaxReader<br/>finds crumbs in the text of each file"]
+        Emit["CrumbFileEmitter, CrumbAssemblyEmitter<br/>write grains, executors, registrations"]
+    end
+
+    Comp["Compilation:<br/>your code + generated grains"]
+
+    subgraph std["Standard phase: full semantic model"]
+        Orl["Orleans generator<br/>proxies, serializers, metadata"]
+        Val["CrumbValidator<br/>reports CRUMB diagnostics"]
+    end
+
+    Out["One assembly"]
+
+    Src --> Targets --> Reader --> Emit --> Comp
+    Src --> Comp
+    Comp --> Orl --> Out
+    Comp --> Val
+    Comp --> Out
+```
+
+This has some consequences:
+
+- **Crumbs are read from syntax.** The phase cannot use a semantic model, so types stay as written and the generated file gets the `using` directives of its source file. `CrumbValidator` runs afterwards with the semantic model, and explains anything the reader could not see or generate.
+- **The generator needs Roslyn 5.9.** An older SDK cannot load it and reports `CS9057`.
+- **Rider's code analysis takes another path.** Rider hides a source file from every generator when the file is also an additional file. When Rider loads a project for its editor, the `.targets` file therefore passes no sources, only itself as a marker. The generator then reads the crumbs from the compilation, with the same reader, and writes the same code in the standard phase. The Orleans generator does not see those grains, but only a build needs their proxies, and a build always takes the path above.
+- **Visual Studio updates generated code on save.** In its tests, a new crumb reached the executor after a save or a build, not while the file was unsaved. This is the same for any generator in its "Balanced" mode.
+- **`dotnet watch` prints a warning for each source file.** It reports "Duplicate source file", because the file is both a `Compile` item and an additional file. It does no harm.
+
+[source-generator-issue.md](source-generator-issue.md) explains the choice, and its [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md) records what was verified.
+
+## Runtime: executing a crumb
+
+A call to a crumb through its generated executor:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Caller
+    participant Exec as ChainedCrumbsExecutor<br/>(generated)
+    participant Proxy as Orleans proxy<br/>(generated by Orleans)
+    participant Grain as ChainedCrumbsFirstGrain<br/>(generated)
+    participant CE as CrumbExecutor<br/>(Runtime.Orleans)
+    participant Crumb as ChainedCrumbs<br/>(your class)
+
+    Caller->>Exec: First()
+    Exec->>Proxy: GetGrain(contextKey).ExecuteCrumb()
+    Proxy->>Grain: grain call across the cluster
+    Grain->>CE: CreateExecutor() opens a DI scope
+    Grain->>CE: PrepareExecutionContext(grain)
+    Grain->>CE: CreateCrumbInstance<ChainedCrumbs>()
+    Grain->>CE: ExecuteCrumbWithMiddlewares(context, action)
+    CE->>CE: start activity, log before middleware, journal begin
+    CE->>Crumb: First(), through the middleware chain
+    Crumb-->>CE: result or exception
+    CE->>CE: record metrics, log after, journal end
+    CE-->>Grain: done
+    Grain-->>Caller: output, through the proxy
+```
+
+Some properties follow from this design:
+
+- **Identity.** The grain type identifies the crumb and the grain key is the context key, so an activation is one crumb under one context key.
+- **Concurrency.** `[StatelessWorker]` lets Orleans run several local activations and places them on the calling silo. A synchronised crumb is a normal grain: one activation in the cluster for each context key, with Orleans processing its calls one at a time.
+- **Scope.** Each execution has its own dependency injection scope, so scoped services behave as they would in a web request.
+- **Serialisation.** Inputs and outputs cross a grain boundary, so their types need Orleans serializers (`[GenerateSerializer]`), even between activations on the same silo, because Orleans copies them.
+- **Context propagation.** Flags and properties are designed to travel in the Orleans `RequestContext`, under keys prefixed with `#Crumble.Flag.` and `#Crumble.Prop.`.
+
+### Loosely coupled calls
+
+`OrleansFlowClient` implements `IFlowClient`. It looks up the grain interface for a crumb key in `CrumbToGrainRegistry`, gets a grain through `IGrainFactory.GetGrain(Type, key)` and casts it to the matching `ICrumbGrain` contract. The overloads that take a delegate derive the key with reflection, in `MethodInfoExtensions.GetCrumbKey`.
+
+### Dependency injection
+
+`AddCrumble()` registers the registry, the executor factory, the Orleans context provider, the tracer, a null journal, a null volume factory and blank middleware. Most use `TryAdd`, so a provider such as `AddTableJournal()` can replace them. The generated `AddCrumbs()` adds a library's executors and fills the crumb-to-grain and trigger registries through the options pattern.
+
+## Triggers
+
+Each trigger is implemented by grains that use an Orleans reminder to survive restarts, then call the generated `Executor` delegate from the trigger registry. The delegate resolves the typed executor, so triggered crumbs travel through the same path as any other call.
+
+```mermaid
+flowchart LR
+    Reg["Trigger registry<br/>(IActionRegistry, filled by AddCrumbs)"]
+
+    subgraph time["Time"]
+        TB["TimeActionsBootstrap<br/>(silo startup task)"]
+        TS["TimeActionsSchedulerGrain<br/>reminder every 10 minutes,<br/>runs the occurrences since the last tick"]
+    end
+
+    subgraph message["Message"]
+        MS["MessageActionPoolingStartupGrain"]
+        MP["MessageActionPoolingGrain<br/>one per queue: reminder plus a timer,<br/>interval backs off from 100 ms to 15 minutes"]
+        Q[("Azure Storage Queue<br/>and poison queue")]
+    end
+
+    subgraph volume["Volume"]
+        VS["VolumeActionPoolingStartupGrain"]
+        VP["VolumeActionPoolingGrain<br/>one per volume: reminder every 10 minutes,<br/>lists blobs matching the filter"]
+        B[("Blob container")]
+    end
+
+    Exec["Generated executor"] --> Crumb["Crumb grain"]
+
+    TB --> TS
+    MS --> MP
+    VS --> VP
+    MP <--> Q
+    VP --> B
+    Reg --> TS
+    Reg --> MP
+    Reg --> VP
+    TS --> Exec
+    MP --> Exec
+    VP --> Exec
+```
+
+None of the Playground projects reference these three implementations, and [planning.md](planning.md) lists what stops them from working today.
+
+## Observability
+
+| Signal | Source | Details |
+|---|---|---|
+| Traces | `ActivitySource` named `42.Crumble` | Spans for context creation, instantiation, execution and triggers |
+| Metrics | `Meter` named `42.Crumble` | `crumble.crumbs`, `crumble.actions`, and `crumble.crumb.duration` with a phase tag |
+| Logs | `ICrumbTracer` (`DefaultCrumbTracer`) | Exceptions with crumb key, execution id and context key |
+| Journal | `IJournalClient` | Optional, per execution; Azure Tables provider records state and duration |
+
+Grain call filters (`TelemetryIncomingGrainCallFilter`, `TelemetryOutgoingGrainCallFilter`) exist but are switched off in the Playground, which uses the Orleans `AddActivityPropagation()` instead.
+
+## Local development
+
+`Playground/Aspire.Host` is the entry point:
+
+```bash
+dotnet run --project src/Crumble/Playground/Aspire.Host/src
+```
+
+```mermaid
+flowchart LR
+    Aspire["Aspire.Host"]
+    Redis[("Redis<br/>clustering, grain storage")]
+    Silo["Orleans.Silo<br/>3 replicas, Orleans dashboard"]
+    Dev["Development<br/>web client, GET /dev"]
+
+    Aspire --> Redis
+    Aspire --> Silo
+    Aspire --> Dev
+    Silo --> Redis
+    Dev --> Redis
+    Dev -- "grain calls" --> Silo
+```
+
+`GET /dev` calls `IChainedCrumbsFirstGrain`, which calls the second crumb through its executor.
+
+## Extension points
+
+| To change | Implement or replace |
+|---|---|
+| Cross-cutting behaviour around crumbs | `IMiddlewaresProvider` |
+| Where execution records go | `IJournalClient` |
+| How executions are logged | `ICrumbTracerFactory`, `ICrumbTracer` |
+| Which storage a volume uses | `IVolumeClientFactory`, `IVolumeClient` |
+| A new host | A new `Runtime.*` and `SourceGenerator.*` pair, sharing `Runtime.Core` |
+| A new trigger source | A grain that reads the trigger registry and calls the generated delegate |
+
+## Where the host leaks today
+
+The aim is for hosts to be interchangeable, but some generated and shared code is still tied to Orleans:
+
+- The executors take `IGrainFactory`, and every generated file imports `Orleans`.
+- `MessageModel` lives in `Runtime.Orleans`, although crumbs on any host would use it.
+- `ICrumbExecutor.PrepareExecutionContext` takes an Orleans `Grain`.
+- All trigger implementations are written as grains.
+
+This is expected at this stage, because only one host exists. It becomes work when the second runtime starts.
