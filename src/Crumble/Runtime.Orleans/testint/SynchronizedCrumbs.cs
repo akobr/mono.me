@@ -11,8 +11,26 @@ public class SynchronizedCrumbs
     public async Task Work()
     {
         var running = Interlocked.Increment(ref _running);
-        Interlocked.Exchange(ref _mostRunning, Math.Max(_mostRunning, running));
+        RecordMostRunning(running);
         await Task.Delay(10);
         Interlocked.Decrement(ref _running);
+    }
+
+    /// <summary>Two calls at the same time must not overwrite the higher count with the lower one.</summary>
+    private static void RecordMostRunning(int running)
+    {
+        var known = Volatile.Read(ref _mostRunning);
+
+        while (running > known)
+        {
+            var current = Interlocked.CompareExchange(ref _mostRunning, running, known);
+
+            if (current == known)
+            {
+                return;
+            }
+
+            known = current;
+        }
     }
 }
