@@ -12,5 +12,8 @@ public class OrderCrumbs
     public ValueTask<Order> Echo(Order order) => ValueTask.FromResult(order);
 
     [Crumb]
+    public OrderStatus? Next(OrderStatus status) => status == OrderStatus.Open ? OrderStatus.Closed : null;
+
+    [Crumb]
     public string Read(MessageModel message) => message.MessageText;
 }

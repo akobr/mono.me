@@ -27,6 +27,13 @@ public class CrumbExecutionTests(CrumbClusterFixture fixture) : IClassFixture<Cr
     }
 
     [Fact]
+    public async Task An_enum_travels_to_a_crumb_and_back_without_a_serializer_attribute()
+    {
+        (await OrderExecutor.Next(OrderStatus.Open)).ShouldBe(OrderStatus.Closed);
+        (await OrderExecutor.Next(OrderStatus.Closed)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task The_message_model_of_the_runtime_is_serializable()
     {
         var message = new MessageModel { MessageId = "1", MessageText = "text" };

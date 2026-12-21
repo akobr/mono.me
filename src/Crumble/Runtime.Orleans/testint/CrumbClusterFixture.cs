@@ -20,8 +20,14 @@ public sealed class CrumbClusterFixture : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        await Cluster.StopAllSilosAsync();
-        await Cluster.DisposeAsync();
+        try
+        {
+            await Cluster.StopAllSilosAsync();
+        }
+        finally
+        {
+            await Cluster.DisposeAsync();
+        }
     }
 
     private sealed class SiloConfigurator : ISiloConfigurator
