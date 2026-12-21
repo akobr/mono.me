@@ -146,43 +146,28 @@ public sealed class TestinyRecordingPublisherTests
             .Json.GetProperty("filter").GetProperty("filename").GetProperty("value").GetString().ShouldBe("case-2-20261203-3a6b6db-two_words.%");
     }
 
-    // Testiny's like may read '_' as any character, so its search for two_words can also find twoxwords: such a file, and
-    // one of the set without a variant, is not taken for a file of the set.
+    // Testiny's like may read '_' as any character, so its search for two_words can also find twoxwords. The set's video is
+    // there, so the answer lists the files of the set: not that file, one of a variant whose name starts with two_words,
+    // or one of the set without a variant.
     [Fact]
     public async Task PublishAsync_TakesOnlyTheFilesOfItsOwnSet_FromTheListing()
     {
-        existing.AddRange(["case-2-20261203-3a6b6db-twoxwords.webm", "case-2-20261203-3a6b6db.webm", "case-2-20261203-3a6b6db-two_words.vtt"]);
+        existing.AddRange(
+        [
+            "case-2-20261203-3a6b6db-twoxwords.webm",
+            "case-2-20261203-3a6b6db-two_wordsx.webm",
+            "case-2-20261203-3a6b6db.webm",
+            "case-2-20261203-3a6b6db-two_words.vtt",
+            "case-2-20261203-3a6b6db-two_words.webm",
+        ]);
         var submission = Submission(new TestCaseLink("2", null));
         submission = submission with { Test = submission.Test with { Variant = "two-words" } };
 
         var publication = (await Publisher().PublishAsync(submission, TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
 
-        publication.AlreadyPublished.ShouldBeFalse();
-        publication.Files.ShouldAllBe(file => file.StartsWith("case-2-20261203-3a6b6db-two_words.", StringComparison.Ordinal));
-        publication.Files.Count.ShouldBe(6);
-        testiny.Requests.Where(request => request.Path.StartsWith("testcase/upload-attachment/", StringComparison.Ordinal))
-            .Select(request => request.Query["filename"])
-            .ShouldBe(
-            [
-                "case-2-20261203-3a6b6db-two_words.chapters.vtt",
-                "case-2-20261203-3a6b6db-two_words.srt",
-                "case-2-20261203-3a6b6db-two_words.timeline.json",
-                "case-2-20261203-3a6b6db-two_words.review.json",
-                "case-2-20261203-3a6b6db-two_words.webm",
-            ]);
-    }
-
-    [Fact]
-    public async Task PublishAsync_OfASetWhoseVideoIsThere_ListsOnlyTheFilesOfThatSet()
-    {
-        existing.AddRange(["case-2-20261203-3a6b6db-typex.webm", "case-2-20261203-3a6b6db-type.vtt", "case-2-20261203-3a6b6db-type.webm"]);
-        var submission = Submission(new TestCaseLink("2", null));
-        submission = submission with { Test = submission.Test with { Variant = "type" } };
-
-        var publication = (await Publisher().PublishAsync(submission, TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
-
         publication.AlreadyPublished.ShouldBeTrue();
-        publication.Files.ShouldBe(["case-2-20261203-3a6b6db-type.vtt", "case-2-20261203-3a6b6db-type.webm"]);
+        publication.Files.ShouldBe(["case-2-20261203-3a6b6db-two_words.vtt", "case-2-20261203-3a6b6db-two_words.webm"]);
+        testiny.Requests.ShouldNotContain(request => request.Path.StartsWith("testcase/upload-attachment/", StringComparison.Ordinal));
     }
 
     [Fact]
