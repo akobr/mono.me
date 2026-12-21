@@ -8,6 +8,7 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
 {
     private readonly AsyncServiceScope _scope = scope;
     private readonly IServiceProvider _services = scope.ServiceProvider;
+    private ICrumbExecutionContext? _context;
 
     public ValueTask DisposeAsync()
     {
@@ -19,24 +20,43 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
         _scope.Dispose();
     }
 
+    /// <summary>
+    /// Creates the context of the crumb: the key is the grain key, and the flags and properties come from the Orleans
+    /// request context, which carries them from the calling crumb.
+    /// </summary>
     public ICrumbExecutionContext PrepareExecutionContext(Grain crumbGrain)
     {
         using var activity = Telemetry.ActivitySource.StartActivity("crumble.crumb.context-creation");
         var contextKey = crumbGrain.GetPrimaryKeyString();
+
         // TODO: [P2] work with flags and properties in a better way if possible
         var context = OrleansCrumbExecutionContext.FromRequestContext();
         context.ContextKey = contextKey;
+        _context = context;
         return context;
     }
 
+    /// <summary>
+    /// Creates the crumb while its context is the running one, so what its constructor gets, such as a volume client,
+    /// is made for that context.
+    /// </summary>
     public TCrumbInstance CreateCrumbInstance<TCrumbInstance>()
     {
+        var context = _context ?? throw new InvalidOperationException(
+            $"Call {nameof(PrepareExecutionContext)} before {nameof(CreateCrumbInstance)}, so that the crumb gets its context.");
+
         using var activity = Telemetry.ActivitySource.StartActivity("crumble.crumb.instantiation");
+        using var running = RunningCrumbContext.Enter(context);
         return ActivatorUtilities.GetServiceOrCreateInstance<TCrumbInstance>(_services);
     }
 
+    /// <summary>
+    /// Runs the middleware and the crumb while the context of <paramref name="context"/> is the running one. The
+    /// crumb's generated executors, the middleware and the tracer see it, and so does any work the crumb starts.
+    /// </summary>
     public async Task ExecuteCrumbWithMiddlewares(ICrumbInnerExecutionContext context, Func<Task> crumbAction)
     {
+        using var running = RunningCrumbContext.Enter(context.ExecutionContext);
         using var activity = Telemetry.ActivitySource.StartActivity("crumble.crumb.execution");
         var stopwatch = new PhaseStopwatch();
         var middlewaresProvider = _services.GetRequiredService<IMiddlewaresProvider>();
