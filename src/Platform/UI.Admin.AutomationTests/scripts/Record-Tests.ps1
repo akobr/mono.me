@@ -12,8 +12,11 @@
        run needs (recording-needs.json): the case system (Reporting:CaseSystem of the recording profile; by default the
        one configured system that reads cases, Testiny), the systems that publish the recordings, and the recording store
        (Recording:Store) when one is configured. The selections:
-       - Changed (the default): the tests the work since the merge base with -Base changed, and the tests that use a
-         changed page-object member;
+       - Changed (the default): the tests the work since the merge base with -Base changed (a test, a variant of the
+         JSON models or its model), and the tests that use changed code: a page object, a helper or a step of
+         Automation.Shared that they reach (their recordings may show the code as it was). The list says how many of
+         each, and the changed code that no recorded test uses; -DirectOnly leaves out the tests that only use changed
+         code, which the pipeline Platform.UI.Admin.Recordings records after the merge;
        - All, Cases (-Cases, ids of the case system, e.g. Testiny's 2 or TC-2) or Area (-Area, a folder of Tests/).
     3. Checks what the case system and the systems that publish need:
        - Testiny: the API key, from UITESTS_Reporting__Testiny__ApiKey or Reporting:Testiny:ApiKey of the project's user
@@ -32,9 +35,9 @@
        verdict with the evidence and the gaps when the key is at hand (UITESTS_Recording__Review__Anthropic__ApiKey, or
        Recording:Review:Anthropic:ApiKey of the project's user secrets; without it the reviews have the checks only).
     7. Each recording of a test that passed goes to its case in each system that publishes, with its review
-       (Recording:Publish), and the script prints a Markdown table of the cases, with each review's verdict, and the
-       gaps the reviews found, for the pull request's description. It exits non-zero when a selected test did not pass
-       or a recording was not published.
+       (Recording:Publish), and the script prints a Markdown table of the cases (one row per test, variant and case),
+       with each review's verdict, and the gaps the reviews found, for the pull request's description. It exits
+       non-zero when a selected test did not pass or a recording was not published.
 
     -Preview records without publishing (uncommitted work allowed). -NoContainer runs on this machine against a mock UI
     on 127.0.0.1:4174 (npm run build:e2e and vite preview, or the CI job's): a preview only, never published.
@@ -53,6 +56,8 @@
     pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1
 .EXAMPLE
     pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Selection Cases -Cases 2,18
+.EXAMPLE
+    pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -DirectOnly
 #>
 [CmdletBinding()]
 param(
@@ -66,6 +71,7 @@ param(
     [switch] $InImage,
     [int] $MaxTests = 25,
     [switch] $Force,
+    [switch] $DirectOnly,
     [string] $PullRequest
 )
 
@@ -183,10 +189,40 @@ $publishers = @($needs.publishers)
 $store = $needs.store
 Write-Host "Case system: $($needs.caseSystem); publishing to: $(if ($publishers) { $publishers -join ', ' } else { 'no system' })$(if ($store) { "; recording store: $($store.kind)" })."
 
+# The selection: the tests (shared: one that only uses changed code), and the changed declarations no test with a case
+# reaches (unused, of Changed). -DirectOnly leaves out the shared tests before the count, also in the file that
+# Recording:Tests reads; -Depth 5 keeps each entry's cases an array. (Not $selection: names ignore case, so it would be
+# -Selection.)
+$selectionData = Get-Content $selectionFile -Raw | ConvertFrom-Json
+$selected = @($selectionData.tests)
+$unused = @($selectionData.unused | Where-Object { $_ })
+$leftOut = 0
+if ($DirectOnly) {
+    $leftOut = @($selected | Where-Object { $_.shared }).Count
+    $selected = @($selected | Where-Object { -not $_.shared })
+    if ($leftOut -gt 0) {
+        $selectionData.tests = [object[]] $selected
+        $selectionData | ConvertTo-Json -Depth 5 | Set-Content -Path $selectionFile
+    }
+}
+
+# "Class.Method", or "Class.Method(variant)" for a variant of the JSON models.
+function Get-TestName($Entry) {
+    if ($Entry.variant) { return "$($Entry.test)($($Entry.variant))" }
+    return $Entry.test
+}
+
+# The changed declarations that no recorded test uses: at most 20, then the number of the others.
+function Write-Unused {
+    if ($unused.Count -eq 0) { return }
+    $more = if ($unused.Count -gt 20) { ", and $($unused.Count - 20) more" } else { '' }
+    Write-Host "Changed, but no recorded test uses: $(($unused | Select-Object -First 20) -join ', ')$more."
+}
+
 # Nothing to record needs no key, store or sign-in.
-$selected = (Get-Content $selectionFile -Raw | ConvertFrom-Json).tests
-if (-not $selected) {
-    Write-Host 'No test to record.'
+if ($selected.Count -eq 0) {
+    Write-Unused
+    Write-Host "No test to record.$(if ($leftOut -gt 0) { " -DirectOnly left out $leftOut test(s) that only use changed code." })"
     exit 0
 }
 
@@ -253,10 +289,26 @@ if (-not $anthropicKey) {
     }
 }
 
-Write-Host "$(@($selected).Count) test(s) to record:"
-$selected | ForEach-Object { Write-Host "  $($_.test) (case $($_.cases -join ', '))$(if ($_.phone) { ', phone' }): $($_.reason)" }
-if (@($selected).Count -gt $MaxTests -and -not $Force) {
-    throw "$(@($selected).Count) tests are more than -MaxTests $MaxTests; record them with -Force, or narrow the selection (-Selection Cases or Area)."
+# Of Changed: the tests that changed (a test, its class or its model) and those that only use changed code.
+$directCount = @($selected | Where-Object { -not $_.shared }).Count
+$sharedCount = $selected.Count - $directCount
+$groups = if ($Selection -eq 'Changed') { ": $directCount changed, $sharedCount use changed code" } else { '' }
+Write-Host "$($selected.Count) test(s) to record$groups$(if ($groups) { '.' } else { ':' })"
+$selected | ForEach-Object { Write-Host "  $(Get-TestName $_) (case $($_.cases -join ', '))$(if ($_.phone) { ', phone' }): $($_.reason)" }
+Write-Unused
+if ($selected.Count -gt $MaxTests -and -not $Force) {
+    if ($Selection -ne 'Changed') {
+        throw "$($selected.Count) tests are more than -MaxTests $MaxTests; record them with -Force, or narrow the selection (-Selection Cases or Area)."
+    }
+
+    # -DirectOnly helps when both groups have tests and the changed ones fit.
+    $hint = if ($directCount -gt 0 -and $sharedCount -gt 0 -and $directCount -le $MaxTests) {
+        "Record the $directCount with -DirectOnly, all of them with -Force, or others with -Selection Cases or Area."
+    }
+    else {
+        'Record them with -Force, or narrow the selection (-Selection Cases or Area).'
+    }
+    throw "$($selected.Count) tests are more than -MaxTests ${MaxTests}: $directCount changed, $sharedCount use changed code. $hint"
 }
 
 # 4. and 5. Build for Linux, serve the mock UI, run the tests per layout
@@ -413,17 +465,22 @@ $casePrefix = if ($needs.caseSystem -eq 'Testiny') { 'TC-' } else { '' }
 $gapLines = @()
 $lines = @('| Test | Case | Outcome | Recording | Review |', '|---|---|---|---|---|')
 foreach ($test in $selected) {
-    $method = $test.test.Split('.')[-1]
-    $result = $results | Where-Object { $_.result.test.methodName -eq $method -and $_.result.outcome -ne 'Skipped' } | Select-Object -Last 1
+    # A result by its class (the last part of className), method and variant; a set and a review by test, variant and
+    # case. A missing variant reads as $null, like a test's without one.
+    $class, $method = $test.test.Substring(0, $test.test.LastIndexOf('.')), $test.test.Split('.')[-1]
+    $result = $results | Where-Object {
+        $_.result.test.className.Split('.')[-1] -eq $class -and $_.result.test.methodName -eq $method -and $_.result.test.variant -eq $test.variant -and $_.result.outcome -ne 'Skipped'
+    } | Select-Object -Last 1
     $outcome = if ($result) { $result.result.outcome } else { 'not run' }
     foreach ($case in $test.cases) {
         # Published means its video is there: the publisher leaves out a file larger than Testiny's limit.
-        $set = $published | Where-Object { $_.test -eq $test.test -and $_.case -eq $case -and (@($_.files) | Where-Object { $_ -like '*.webm' }) } | Select-Object -Last 1
-        $uploadFailure = $published | Where-Object { $_.test -eq $test.test -and $_.case -eq $case -and $_.error } | Select-Object -Last 1
+        $ofCase = @($published | Where-Object { $_.test -eq $test.test -and $_.variant -eq $test.variant -and $_.case -eq $case })
+        $set = $ofCase | Where-Object { @($_.files) | Where-Object { $_ -like '*.webm' } } | Select-Object -Last 1
+        $uploadFailure = $ofCase | Where-Object { $_.error } | Select-Object -Last 1
         $recording = if ($set) { "$($set.title)$(if ($set.alreadyPublished) { ' (there already)' })" } elseif ($uploadFailure) { "not published: $($uploadFailure.error -replace '\|', '\|')" } elseif ($publish) { 'not published' } else { 'preview' }
         if ($outcome -ne 'Passed' -or ($publish -and -not $set)) { $failed = $true }
-        $review = $reviews | Where-Object { $_.test -eq $test.test -and $_.case -eq $case } | Select-Object -Last 1
-        $lines += "| ``$($test.test)`` | $casePrefix$case | $outcome | $recording | $(Format-Review $review) |"
+        $review = $reviews | Where-Object { $_.test -eq $test.test -and $_.variant -eq $test.variant -and $_.case -eq $case } | Select-Object -Last 1
+        $lines += "| ``$(Get-TestName $test)`` | $casePrefix$case | $outcome | $recording | $(Format-Review $review) |"
         foreach ($gap in @($review.gaps)) {
             if (-not $gap) { continue }
             foreach ($text in @($gap.gaps)) {
@@ -431,6 +488,11 @@ foreach ($test in $selected) {
             }
         }
     }
+}
+
+# The tests -DirectOnly left out, which the pipeline records after the merge.
+if ($leftOut -gt 0) {
+    $lines += @('', "-DirectOnly left out $leftOut test(s) that only use changed code. Record them after the merge with the pipeline Platform.UI.Admin.Recordings: selection ``changed``, base the commit of ``main`` before the merge.")
 }
 
 if ($gapLines.Count -gt 0) {
