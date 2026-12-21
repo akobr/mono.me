@@ -152,6 +152,30 @@ So the pre-compilation path works in Visual Studio itself, in the editor and in 
 - **The older fallback stays** for a host without the phase that is not Rider, and still reports `CRUMB0009`.
 - **Tests:** 11 new ones, 85 in total. They cover reading the compilation with and without the phase, the same output as in a build, validation, incremental caching, and what the targets file passes for a build, Visual Studio and Rider. The last group runs `dotnet msbuild` on `test/Assets/Consumer.proj`.
 
+## Code review on 2026-12-21
+
+CodeRabbit left 12 comments on pull request 270. Each one about the generator was first turned into a test against the unchanged code. Eleven were right.
+
+| Finding | Change |
+|---|---|
+| Names escaped with `@` gave `I@classExecutor`, and keys that reflection does not compute | The models hold names as reflection sees them. A name gets its `@` back only where it is written alone and is a keyword |
+| `System.Collections.Generic.List<Input>` and `Alias::List<Input>` left the nested `Input` unqualified | `NestedTypeQualifier` visits the type arguments of every part of a name |
+| A task was recognised by its last name only: an own type named `Task` was awaited, and an alias of `Task<int>` was not | `FrameworkTypeReader` compares the whole written name and follows the aliases of the file |
+| A `string` alias with `[MessageAction]` got the whole `MessageModel`. So did `string?` | The same reader decides what is a string |
+| Two overloads shared an identity, so a problem of one could hide behind the other | The identity has the parameter types as written, instead of their number |
+| A crumb named `GrainFactory` or `ContextKey` clashed with members of the executor | The executor has two private fields that start with `__`, which C# reserves for generated code |
+| `CRUMB0007` warned about enums | Enums are left out. A new cluster test sends one to a crumb and back |
+| The cluster was not disposed when stopping it failed, and the counter of concurrent calls could lose its peak | Fixed in the cluster tests |
+| The documentation said that triggers start crumbs, and that a context key isolates chained calls | Corrected in `architecture.md` and `concept.md` |
+
+**`CRUMB0011` (error) is new.** Syntax alone cannot tell an alias from another file, or a type of the user named `Task` in the same namespace. The validator now asks the reader how it understood the return type and the input of a message trigger, compares that with the semantic model, and reports a difference with the full name to write.
+
+**Not changed:** a type nested in another part of a partial class. The reader sees one file at a time, so it cannot qualify such a name, but `CRUMB0010` already stops the build and gives the name to write. This had no test, and now has one, also for the case where the simple name would find a different type.
+
+**A limit of Orleans, found on the way.** The Orleans generator does not escape names in its own output, so no grain can be in a namespace that contains a keyword, such as `@event`, or use a model nested in a class with such a name. This is the same for a grain written by hand. The Crumble output for these is right, and is tested without the Orleans generator.
+
+**Tests:** 132 for the generator and 9 on the cluster.
+
 ## Still to verify
 
 - By hand in Visual Studio: the Playground itself, and the Balanced mode explanation.

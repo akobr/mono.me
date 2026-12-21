@@ -4,7 +4,7 @@ This document describes how Crumble is built today: the code in `src/Crumble/` a
 
 ## In one paragraph
 
-A Roslyn source generator reads methods marked `[Crumb]` and produces, for each one, an Orleans grain interface and grain class, plus a typed executor for each class and registration code for the assembly. It does this in a phase whose output the Orleans source generator can see, so Orleans produces the proxies and metadata for those grains in the same compilation. At runtime a call goes through the generated executor and proxy to a grain, which runs the crumb inside a shared execution pipeline. Trigger grains (time, message, volume) start crumbs through the same executors.
+A Roslyn source generator reads methods marked `[Crumb]` and produces, for each one, an Orleans grain interface and grain class, plus a typed executor for each class and registration code for the assembly. It does this in a phase whose output the Orleans source generator can see, so Orleans produces the proxies and metadata for those grains in the same compilation. At runtime a call goes through the generated executor and proxy to a grain, which runs the crumb inside a shared execution pipeline. Trigger grains (time, message, volume) are meant to start crumbs through the same executors, but none of them works yet: see [Triggers](#triggers).
 
 ## Layers and projects
 
@@ -134,7 +134,7 @@ flowchart TB
 
 This has some consequences:
 
-- **Crumbs are read from syntax.** The phase cannot use a semantic model, so types stay as written and the generated file gets the `using` directives of its source file. `CrumbValidator` runs afterwards with the semantic model, and explains anything the reader could not see or generate.
+- **Crumbs are read from syntax.** The phase cannot use a semantic model, so types stay as written and the generated file gets the `using` directives of its source file. The reader follows an alias only when it is in the same file. `CrumbValidator` runs afterwards with the semantic model, and explains anything the reader could not see, took for something else or cannot generate.
 - **The generator needs Roslyn 5.9.** An older SDK cannot load it and reports `CS9057`.
 - **Rider's code analysis takes another path.** Rider hides a source file from every generator when the file is also an additional file. When Rider loads a project for its editor, the `.targets` file therefore passes no sources, only itself as a marker. The generator then reads the crumbs from the compilation, with the same reader, and writes the same code in the standard phase. The Orleans generator does not see those grains, but only a build needs their proxies, and a build always takes the path above.
 - **Visual Studio updates generated code on save.** In its tests, a new crumb reached the executor after a save or a build, not while the file was unsaved. This is the same for any generator in its "Balanced" mode.
@@ -189,7 +189,9 @@ Some properties follow from this design:
 
 ## Triggers
 
-Each trigger is implemented by grains that use an Orleans reminder to survive restarts, then call the generated `Executor` delegate from the trigger registry. The delegate resolves the typed executor, so triggered crumbs travel through the same path as any other call.
+**No trigger has ever run a crumb.** The code of all three exists, but it is not wired up and has known defects, which [planning.md](planning.md) lists. This section describes the intended path.
+
+Each trigger is implemented by grains that use an Orleans reminder to survive restarts, and should then call the generated `Executor` delegate from the trigger registry. The delegate resolves the typed executor, so that a triggered crumb travels through the same path as any other call.
 
 ```mermaid
 flowchart LR
@@ -227,7 +229,7 @@ flowchart LR
     VP --> Exec
 ```
 
-None of the Playground projects reference these three implementations, and [planning.md](planning.md) lists what stops them from working today.
+None of the Playground projects reference these three implementations.
 
 ## Observability
 
@@ -280,7 +282,7 @@ flowchart LR
 
 The aim is for hosts to be interchangeable, but some generated and shared code is still tied to Orleans:
 
-- The executors take `IGrainFactory`, and every generated file imports `Orleans`.
+- The executors take `IGrainFactory`, and the generated files use Orleans types.
 - `MessageModel` lives in `Runtime.Orleans`, although crumbs on any host would use it.
 - `ICrumbExecutor.PrepareExecutionContext` takes an Orleans `Grain`.
 - All trigger implementations are written as grains.

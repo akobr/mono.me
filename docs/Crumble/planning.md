@@ -45,7 +45,7 @@ Much of what surrounds that core is written but has never run. Triggers cannot s
 |---|---|
 | `AddCrumble()` does not register `IFlowClient` or `IActionRegistry` | Run |
 | `IFlowClient` as a crumb parameter is treated as the crumb's input, not injected, and fails with `CodecNotFoundException`. This is how the Playground's `Orchestrator.Orchestrate` uses it, and the build now warns about it with `CRUMB0007` | Run |
-| The context key does not propagate. `OrleansCrumbExecutionContextProvider` is a singleton that captures one context at creation, and `PrepareExecutionContext` updates a different instance. Chained calls and volume clients always see `"default"` | Read |
+| The context key does not propagate. `OrleansCrumbExecutionContextProvider` is a singleton that captures one context at creation, and `PrepareExecutionContext` updates a different instance. Chained calls and volume clients always see `"default"` | Run for a chained call, read for volume clients |
 | `IFlowClient` uses the crumb key as the grain key, while executors use the context key, so the two reach different activations | Read |
 | `StartCrumb` returns a new GUID unrelated to the execution id, and does not observe the call | Read |
 | `FuncMiddleware` runs its function and then the next one, so it cannot wrap an execution. Only the blank provider exists | Read |
@@ -69,6 +69,7 @@ None of the three has ever run. The Playground references none of them.
 | Nothing records which blobs were handled, so each poll triggers every matching blob again | Volume | Read |
 | Occurrences run in a batch at each 10-minute tick, so a job can start up to 10 minutes late | Time | Read |
 | The scheduler waits for all crumbs to finish, noted as a P1 `TODO` | Time | Read |
+| A trigger attribute written through an alias, such as `using Msg = _42.Crumble.MessageActionAttribute`, registers no trigger, and nothing reports it. The `[Crumb]` attribute itself is checked, with `CRUMB0001` | All | Run |
 | Time zones use `BaseUtcOffset`, which ignores daylight saving. Cronos has an overload that takes a `TimeZoneInfo` | Time | Read |
 
 ### Volume and journal
