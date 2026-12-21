@@ -4,6 +4,7 @@ using _42.Testing.UI.Automation.Runtime.Access;
 using _42.Testing.UI.Automation.Runtime.Artifacts;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Data;
+using _42.Testing.UI.Automation.Runtime.Planning;
 using _42.Testing.UI.Automation.Runtime.Recording;
 using _42.Testing.UI.Automation.Runtime.Recording.Review;
 using _42.Testing.UI.Automation.Runtime.Reporting;
@@ -90,7 +91,7 @@ public sealed class AutomationSession : IAsyncDisposable
 
     public DateTimeOffset StartedAt { get; }
 
-    // <ArtifactsPath>/<RunId>: results.jsonl and the artifacts of every test.
+    // <ArtifactsPath>/<RunId>: plan.json (AutomationSessionOptions.Plan), results.jsonl and the artifacts of every test.
     public string RunDirectory { get; }
 
     public TestRunDescriptor Run { get; }
@@ -202,6 +203,12 @@ public sealed class AutomationSession : IAsyncDisposable
         var runId = options.RunId ?? NewRunId(timeProvider.GetLocalNow());
         var runDirectory = fileSystem.Path.Combine(settings.ResolvePath(settings.Execution.ArtifactsPath), runId);
         fileSystem.Directory.CreateDirectory(runDirectory);
+
+        // Before the browser and the target check, so a run whose start fails still says what it wanted to run.
+        if (options.Plan is { } plan)
+        {
+            RunPlanFile.WriteForRun(settings, plan with { Seed = new PlanSeed(seed, settings.Execution.Seed is not null) }, runDirectory, fileSystem, logger);
+        }
 
         var environment = options.Environment ?? RunEnvironment.Current;
         var values = RunNameValues.For(settings, runId, TimeZoneInfo.ConvertTime(startedAt, timeProvider.LocalTimeZone), environment);

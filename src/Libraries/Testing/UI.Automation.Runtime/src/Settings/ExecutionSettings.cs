@@ -29,4 +29,8 @@ public sealed class ExecutionSettings
 
     // Relative to the directory of the test assembly; the run writes to <ArtifactsPath>/<RunId>/.
     public string ArtifactsPath { get; set; } = "TestResults/artifacts";
+
+    // The plan.json of another run: the run logs how its own plan differs from it. Relative to the directory of the test
+    // assembly. Empty: no comparison.
+    public string? ComparePlan { get; set; }
 }

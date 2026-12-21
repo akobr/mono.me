@@ -1,0 +1,53 @@
+{
+  "schema": "42.ui-automation.plan.v1",
+  "suite": "42.Platform.Cli.AutomationTests",
+  "filter": "/**[(Category=Area-Schemas)|(Category=Area-SignIn)]",
+  "seed": {
+    "value": 1234,
+    "fixed": true
+  },
+  "tests": [
+    {
+      "id": "42.Platform.Cli.AutomationTests/_42.Platform.Cli.AutomationTests.Tests.Schemas.SchemaRestoreTests/Schema_Restore/Schema_Restore(type)",
+      "categories": [
+        "Area-Schemas",
+        "DisposableProject"
+      ],
+      "cases": {
+        "Repository": [
+          "SCH-TYP-06"
+        ],
+        "Testiny": [
+          "491"
+        ]
+      },
+      "reported": true,
+      "variant": "type"
+    },
+    {
+      "id": "42.Platform.Cli.AutomationTests/_42.Platform.Cli.AutomationTests.Tests.SignIn.LogoutTests/Register_NewUser_CreatesAccountAndProject",
+      "categories": [
+        "Area-SignIn",
+        "FreshSignIn",
+        "Requires-Registration",
+        "Terminal"
+      ],
+      "cases": {
+        "Testiny": [
+          "250"
+        ]
+      },
+      "reported": true,
+      "constraints": {
+        "notInParallel": [
+          {
+            "keys": [
+              "registration-user"
+            ],
+            "order": 2
+          }
+        ]
+      }
+    }
+  ]
+}

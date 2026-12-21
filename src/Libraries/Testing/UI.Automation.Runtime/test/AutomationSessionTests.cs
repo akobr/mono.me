@@ -1,6 +1,7 @@
 using System.IO.Abstractions.TestingHelpers;
 using _42.Testing.UI.Automation.Runtime.Access;
 using _42.Testing.UI.Automation.Runtime.Browsers;
+using _42.Testing.UI.Automation.Runtime.Planning;
 using _42.Testing.UI.Automation.Runtime.Reporting;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.Storage;
@@ -239,6 +240,44 @@ public sealed class AutomationSessionTests
         received.Run.BuildNumber.ShouldBe("1");
         received.Run.Machine.ShouldBe("runner");
         session.Run.Properties[TestRunProperties.Device].ShouldBe("Pixel 7");
+    }
+
+    // Right after the run directory, before the browser and the target check; the session adds the seed it uses.
+    [Fact]
+    public async Task StartAsync_WritesThePlan_WithTheFixedSeed()
+    {
+        var settings = Load("""{ "Target": { "BaseUrl": "https://admin.example.test", "SignIn": "None" }, "Execution": { "Seed": 1234 } }""");
+        var options = Options();
+        options.Plan = RunPlan.Create("Suite", "/**[Category=Elementary]", null, [new PlannedTest("Tests/A", ["Elementary"], new Dictionary<string, IReadOnlyList<string>>(), Reported: true)]);
+
+        await using var session = await AutomationSession.StartAsync(settings, options);
+
+        var plan = RunPlanFile.Read(files, files.Path.Combine(session.RunDirectory, RunPlanFile.FileName));
+        plan.Seed.ShouldBe(new PlanSeed(1234, Fixed: true));
+        plan.Filter.ShouldBe("/**[Category=Elementary]");
+        plan.Tests.ShouldHaveSingleItem().Id.ShouldBe("Tests/A");
+    }
+
+    [Fact]
+    public async Task StartAsync_WritesThePlan_WithTheSeedItDrew()
+    {
+        var settings = Load("""{ "Target": { "BaseUrl": "https://admin.example.test", "SignIn": "None" } }""");
+        var options = Options();
+        options.Plan = RunPlan.Create("Suite", null, null, []);
+
+        await using var session = await AutomationSession.StartAsync(settings, options);
+
+        RunPlanFile.Read(files, files.Path.Combine(session.RunDirectory, RunPlanFile.FileName)).Seed.ShouldBe(new PlanSeed(session.Seed, Fixed: false));
+    }
+
+    [Fact]
+    public async Task StartAsync_WritesNoPlan_WithoutOne()
+    {
+        var settings = Load("""{ "Target": { "BaseUrl": "https://admin.example.test", "SignIn": "None" } }""");
+
+        await using var session = await Start(settings);
+
+        files.FileExists(files.Path.Combine(session.RunDirectory, RunPlanFile.FileName)).ShouldBeFalse();
     }
 
     [Fact]
