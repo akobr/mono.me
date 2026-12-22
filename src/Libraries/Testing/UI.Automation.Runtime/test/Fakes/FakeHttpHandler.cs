@@ -4,8 +4,9 @@ using System.Text;
 
 namespace _42.Testing.UI.Automation.Runtime.UnitTests.Fakes;
 
-// The server of the HTTP tests: it records each request as it arrived (its body read here, so a request the observer
-// read is still whole) and answers by Answer, 200 with no content by default. It records its disposal.
+// The server of the HTTP tests: it records each request as it arrived (its body read here as UTF-8, whatever its
+// charset, so a request the observer read is still whole) and answers by Answer, 200 with no content by default. It
+// records its disposal.
 internal sealed class FakeHttpHandler : HttpMessageHandler
 {
     private readonly List<ReceivedRequest> requests = [];
@@ -43,7 +44,7 @@ internal sealed class FakeHttpHandler : HttpMessageHandler
             request.Method,
             request.RequestUri!,
             request.Headers.Select(header => (header.Key, string.Join(", ", header.Value))).ToList(),
-            request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken));
+            request.Content is null ? null : Encoding.UTF8.GetString(await request.Content.ReadAsByteArrayAsync(cancellationToken)));
         lock (requests)
         {
             requests.Add(received);

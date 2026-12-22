@@ -201,20 +201,100 @@ public sealed class ObservingHttpHandlerTests
         observation["error"]!.GetValue<string>().ShouldStartWith("InvalidOperationException: The character set provided in ContentType is invalid.");
     }
 
+    // A body that is buffered and then cannot be decoded: the request goes as the caller made it.
     [Fact]
-    public async Task ARequestBodyThatCannotBeRead_IsTheErrorOfACallOfKindHttp_AndTheRequestIsSent()
+    public async Task ARequestBodyThatCannotBeDecoded_IsTheErrorOfACallOfKindHttp_AndTheRequestIsSent()
     {
         const string call = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
         server.Answer = (_, _) => Task.FromResult(FakeHttpHandler.Text(HttpStatusCode.OK, """{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}""", "application/json"));
         await using var session = await StartAsync();
         var scope = await BeginAsync(session);
         var client = scope.CreateHttpClient(new Uri(Mcp), server);
+        var content = new ByteArrayContent(Encoding.UTF8.GetBytes(call));
+        content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json; charset=no-such-charset");
 
-        using var response = await client.PostAsync("mcp", new FailingOnceContent(call, "application/json"), Cancellation);
+        using var response = await client.PostAsync("mcp", content, Cancellation);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         server.Requests.ShouldHaveSingleItem().Body.ShouldBe(call);
-        Json(await EndAsync(scope)).ShouldBe($$$"""{"POST /mcp":{"kind":"http","status":200,"contentType":"application/json","error":"InvalidOperationException: {{{FailingOnceContent.Failure}}}"}}""");
+        var observation = (await EndAsync(scope)).ShouldHaveSingleItem().Observations["POST /mcp"]!.AsObject();
+        observation.Select(pair => pair.Key).ShouldBe(["kind", "status", "contentType", "error"]);
+        observation["kind"]!.GetValue<string>().ShouldBe("http");
+        observation["contentType"]!.GetValue<string>().ShouldBe("application/json");
+        observation["error"]!.GetValue<string>().ShouldStartWith("InvalidOperationException: The character set provided in ContentType is invalid.");
+    }
+
+    // The transport of the caller's own body: the exception of a send of it, with and without the observer, and nothing
+    // reaches the server.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARequestBodyThatBreaksMidway_FailsTheCall_WithItsException_AndIsNotSent(bool enabled)
+    {
+        await using var session = await StartAsync(enabled);
+        var scope = await BeginAsync(session);
+        var client = scope.CreateHttpClient(new Uri(Api), server);
+        var content = new StreamContent(new BreakingStream(Encoding.UTF8.GetBytes("""{"jsonrpc":""")));
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+
+        var exception = await Should.ThrowAsync<HttpRequestException>(() => client.PostAsync("v1/upload", content, Cancellation));
+
+        exception.InnerException.ShouldBeOfType<IOException>().Message.ShouldBe(BreakingStream.Failure);
+        server.Requests.ShouldBeEmpty();
+        if (enabled)
+        {
+            Json(await EndAsync(scope)).ShouldBe($$$"""{"POST /v1/upload":{"kind":"http","error":"HttpRequestException: {{{exception.Message}}}"}}""");
+        }
+        else
+        {
+            scope.Output.Build(scope.Redact, scope.Placeholders).ShouldBeEmpty();
+            await scope.EndAsync(TestOutcome.Passed);
+        }
+    }
+
+    // An answer whose body breaks while the observer buffers it: the caller gets the transport's exception, as from its
+    // own read without the observer, not an answer whose stream was read already.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnAnswerThatBreaksMidway_FailsTheCall_WithTheTransportsException_AndIsDisposed(bool enabled)
+    {
+        var stream = new BreakingStream(Encoding.UTF8.GetBytes("""{"timeout":"""));
+        server.Answer = (_, _) => Task.FromResult(FakeHttpHandler.Stream(HttpStatusCode.OK, stream, "application/json"));
+        await using var session = await StartAsync(enabled);
+        var scope = await BeginAsync(session);
+        var client = scope.CreateHttpClient(new Uri(Api), server);
+
+        var exception = await Should.ThrowAsync<HttpRequestException>(() => client.GetAsync("v1/broken", Cancellation));
+
+        exception.InnerException.ShouldBeOfType<IOException>().Message.ShouldBe(BreakingStream.Failure);
+        stream.Disposed.ShouldBeTrue();
+        if (enabled)
+        {
+            Json(await EndAsync(scope)).ShouldBe($$$"""{"GET /v1/broken":{"kind":"http","status":200,"contentType":"application/json","error":"HttpRequestException: {{{exception.Message}}}"}}""");
+        }
+        else
+        {
+            scope.Output.Build(scope.Redact, scope.Placeholders).ShouldBeEmpty();
+            await scope.EndAsync(TestOutcome.Passed);
+        }
+    }
+
+    // With ResponseHeadersRead the observer still reads a JSON body before the call returns, so the call itself fails.
+    [Fact]
+    public async Task AnAnswerThatBreaksMidway_FailsTheCall_AlsoWithResponseHeadersRead()
+    {
+        var stream = new BreakingStream(Encoding.UTF8.GetBytes("first line\n"));
+        server.Answer = (_, _) => Task.FromResult(FakeHttpHandler.Stream(HttpStatusCode.OK, stream, "text/plain"));
+        await using var session = await StartAsync();
+        var scope = await BeginAsync(session);
+        var client = scope.CreateHttpClient(new Uri(Api), server);
+
+        var exception = await Should.ThrowAsync<HttpRequestException>(() => client.GetAsync("v1/lines", HttpCompletionOption.ResponseHeadersRead, Cancellation));
+
+        exception.InnerException.ShouldBeOfType<IOException>();
+        stream.Disposed.ShouldBeTrue();
+        Json(await EndAsync(scope)).ShouldBe($$$"""{"GET /v1/lines":{"kind":"http","status":200,"contentType":"text/plain","error":"HttpRequestException: {{{exception.Message}}}"}}""");
     }
 
     [Fact]
