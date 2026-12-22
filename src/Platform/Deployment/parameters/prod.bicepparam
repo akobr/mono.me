@@ -93,9 +93,9 @@ param exhibitionOwner = 'user_01M75BRGA307NA3QWSH3JYZ8G3'
 // Off until the operator has assigned prod-2s-api-mi to "2S Platform Machine Federation" and created the machine; then
 // ownConfigurationMachineId is the id sform account machine create printed, and ownConfigurationEnabled = true. Before a
 // rollback of the API to a build from before 424-449: ownConfigurationEnabled = false, with all three exhibition values.
-param ownConfigurationEnabled = false
+param ownConfigurationEnabled = true
 param ownConfigurationAppId = '8e6538ee-d6cf-49f6-9663-efbcebd0b12f'
-param ownConfigurationMachineId = ''
+param ownConfigurationMachineId = '0aabf65f-39db-469a-b1a2-1a67a706c70c'
 param ownConfigurationRefreshInterval = '150s'
 
 // The agreements a user accepts with the account (Legal): the versions the onboarding of the admin UI already shows, and
