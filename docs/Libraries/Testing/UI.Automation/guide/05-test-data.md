@@ -223,12 +223,14 @@ The CLI suite's `recording` profile:
 
 **The problem.** Some cases change what the whole project shares: its default time zone, its date format, the names of its annotation types. In the target's project such a change breaks every later test that expects the defaults, and nothing resets the target's project.
 
-**The concept.** Such a test creates a project of its own in the target's organization and acts in it. It calls `CreateDisposableProjectAsync()` as an Owner of the organization (`[UserRole(Role.Owner)]`), and it carries `[DisposableProject]`, which adds the category `DisposableProject`. The project gets a generated name (`PlatformData.ProjectKey()`, `at-<runId>-prj-…`; `cli-<runId>-prj-…` in the CLI suite), and its key goes into the report's properties as `disposableProject`. The project stays in the organization: neither the API nor `sform` can delete a project yet. In the catalogues' Mode column this is P ([07, Catalogues](07-cases-and-test-management.md#catalogues)); `SettingsSharedTests.Settings_DefaultTimeZone_NewAnnotationStartsInIt` is one such test.
+**The concept.** Such a test creates a project of its own in the target's organization and acts in it. It calls `CreateDisposableProjectAsync()` as an Owner of the organization (`[UserRole(Role.Owner)]`), and it carries `[DisposableProject]`, which adds the category `DisposableProject`. The project gets a generated name (`PlatformData.ProjectKey()`, `at-<runId>-prj-…`; `cli-<runId>-prj-…` in the CLI suite). Both suites' helpers create it through the shared step `OrganizationSteps.CreateDisposableProjectAsync` ([12, Business actions as step classes](12-step-libraries-and-shared-fixtures.md#business-actions-as-step-classes)), which writes its key into the report's properties as `disposableProject`, in the one form `<organization>.<project>` that `sform -p` takes, and names the generated name `<disposable-project>` in the models and outputs. The project stays in the organization: neither the API nor `sform` can delete a project yet. In the catalogues' Mode column this is P ([07, Catalogues](07-cases-and-test-management.md#catalogues)); `SettingsSharedTests.Settings_DefaultTimeZone_NewAnnotationStartsInIt` is one such test.
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Attributes/DisposableProjectAttribute.cs#DisposableProjectAttribute -->
 ```csharp
 public sealed class DisposableProjectAttribute() : CategoryAttribute(PlatformCategories.DisposableProject);
 ```
+
+The admin suite's helper gives the step its surface, the organization overview, and returns the routes of the new project:
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/PlatformTest.Helpers.cs#PlatformTest.CreateDisposableProjectAsync -->
 ```csharp
@@ -248,6 +250,23 @@ protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description
 - In the CLI suite, `CreateDisposableProjectAsync` creates the project through `sform account points create` in a pseudo terminal, so a test of a disposable project there needs one.
 
 **Reference.** The admin suite's [Data rules](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#data-rules) and [The catalogue](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#the-catalogue) (the modes), the CLI suite's [Attributes](../../../../Platform/Cli.AutomationTests/automation-tests.md#attributes).
+
+## Own data, a shared fixture or a disposable project
+
+**The problem.** A test can get its data in three ways, and each costs something else. Its own data costs time and stays in the target. A shared fixture is built once, but every test that reads it fails when its set-up fails. A disposable project stays in the organization for good.
+
+**The concept.** Choose by what the test does with the data:
+
+- **The test creates or changes data in the target's project:** its own data, with generated names. This is the default, and most tests take it.
+- **The test only reads a setup that other tests read too:** a shared fixture ([12, Fixtures shared by key](12-step-libraries-and-shared-fixtures.md#fixtures-shared-by-key)). The cases 251 to 255 of the CLI suite read one view with 16 annotations, `annotation-queries`, which an Editor creates once per run. A test that writes to what it reads takes its own data instead.
+- **The test changes what the whole project shares,** such as its settings or the names of its annotation types: a disposable project ([A disposable project for destructive tests](#a-disposable-project-for-destructive-tests)).
+
+**What goes wrong.**
+
+- A test that writes to a shared fixture changes what the other tests of its key read, in an order that differs from run to run.
+- A test that reads a fixture and sits in a class with tests that do not: those tests wait for the set-up too and fail with it. A class that takes a fixture holds only tests that read it.
+
+**Reference.** [Shared fixtures](../readme.md#shared-fixtures) in the reference, the CLI suite's [Shared fixtures](../../../../Platform/Cli.AutomationTests/automation-tests.md#shared-fixtures).
 
 ## Try it
 

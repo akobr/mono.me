@@ -412,6 +412,8 @@ npm run player -- --store blob:<container URL> [--prefix <prefix>]    # an Azure
 
 **The routine of a pull request** that adds or changes a test, or a page object or shared code that tests use: narrate the test, commit and push after the last change, run the script, and put its table in the description.
 
+**Shared steps and fixtures.** The step that creates a disposable project is in `Automation.Shared`, `OrganizationSteps.CreateDisposableProjectAsync` ([12](12-step-libraries-and-shared-fixtures.md#business-actions-as-step-classes)). The graph follows each test's call of the helper `PlatformTest.CreateDisposableProjectAsync` into it. So a change of `OrganizationSteps.cs` selects the 49 tests that call the helper, each as `shared` with the reason `uses OrganizationSteps.CreateDisposableProjectAsync`, and no other test. That is more than `-MaxTests`, and `-DirectOnly` selects none of them: the pull request records a few with `-Selection Cases`, and the pipeline `Platform.UI.Admin.Recordings` with the selection `changed` records the rest after the merge. Until then the freshness check warns about them in its shared warning. A shared fixture needs no code of its own here: the graph leads from a type to the members that the framework calls, so a test that reads the property of a fixture reaches its `SetUpAsync`. The admin suite has no fixture yet, and the CLI suite has no selector.
+
 **Example.** The freshness check of one case:
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Narration/RecordingFreshness.cs#RecordingFreshness.CheckAsync -->

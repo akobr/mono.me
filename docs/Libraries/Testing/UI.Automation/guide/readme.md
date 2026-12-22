@@ -13,7 +13,7 @@ The guide teaches, and the other pages keep their jobs. The guide links them ins
 
 ## How to read it
 
-Read chapters 01 to 06 in order before a first test: they take a test from its setup to a run of the tests you choose. Chapters 07 to 10 come next, once your tests link cases, report runs, record videos or run variants from data. Chapter 11 describes the plan of a run, which Phase 4 of the [roadmap](../tholistic-plan.md#roadmap) built. Chapters 12 and 13 describe the phases that are not built yet. Read chapter 14 before you change code that the suites check, chapter 15 when you write a provider, and chapter 16 when a run fails and the message is all you have.
+Read chapters 01 to 06 in order before a first test: they take a test from its setup to a run of the tests you choose. Chapters 07 to 10 come next, once your tests link cases, report runs, record videos or run variants from data. Chapter 11 describes the plan of a run, which Phase 4 of the [roadmap](../tholistic-plan.md#roadmap) built, and chapter 12 the step classes and the shared fixtures of Phase 5. Chapter 13 describes Phase 6, which is not built yet. Read chapter 14 before you change code that the suites check, chapter 15 when you write a provider, and chapter 16 when a run fails and the message is all you have.
 
 Every chapter has the same parts:
 
@@ -34,7 +34,7 @@ Every concept has one home, the section listed in the [index](#index-of-concepts
 An example of C# or JSON is either an excerpt or a sketch.
 
 - **An excerpt** is code of the repository. A marker before its fence names the source and the member, such as `<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Tests/Access/SignInTests.cs#SignInTests.SignIn_ShowsOrganizations -->`. A member of C# is `Name` or `Type.Name`, and a constructor is `Type.Type`. A C# excerpt is the declaration from its first attribute to its closing brace, without the comments above it. A name that several declarations share, such as overloads, cannot be excerpted: choose another member. A value of JSON is a path such as `$.Target` or `$.cases[0]`. Without a `#`, the excerpt is the whole file.
-- **A sketch** is code that does not exist yet. Its marker names the phase that builds it, `<!-- sketch: Phase 5 -->`. Only the phases to come, 5 and 6, may have sketches. When a phase is done, its sketches become excerpts.
+- **A sketch** is code that does not exist yet. Its marker names the phase that builds it, `<!-- sketch: Phase 6 -->`. Only the phase to come, 6, may have sketches. When a phase is done, its sketches become excerpts.
 
 The plain test `GuideExcerptTests` (category `Checks`, no target) reads every chapter of this folder. It finds each member with Roslyn and compares the fence with the declaration, apart from the indentation. It compares a value of JSON as JSON. It fails on a fence of C# or JSON without a marker, and on a sketch of a phase that is done. Next to it, `GuideLinkTests` resolves every relative link of the chapters, and its `#anchor` by the headings of the page it links. CI runs both on a pull request that changes the guide, the suites, their case files or the packages. Run them after a change to the guide, or to code or a page that the guide quotes or links:
 
@@ -59,7 +59,7 @@ When an excerpt fails, copy the declaration from the source again: from its firs
 | [09 Recordings](09-recordings.md) | The recording mode, narration and its checks, terminal recordings, the input and output models, recording sets, publishing, recording stores, the player, the tools that pick what to record, the output diff, and the QA review |
 | [10 Scenario models](10-scenario-models.md) | One test method for a family of cases, with its variants as data in JSON: the model file, shared data, `JsonModels`, a variant's identity and case, and placeholders with `Fill` |
 | [11 The plan of a run](11-the-plan-of-a-run.md) | `plan.json`, written before the first test, why the same commit gives the same plan, and comparing two runs with `Execution:ComparePlan` |
-| [12 Step libraries and shared fixtures](12-step-libraries-and-shared-fixtures.md) | Business actions as step classes, fixtures shared by key, and the narration kept in the test; sketches until Phase 5 |
+| [12 Step libraries and shared fixtures](12-step-libraries-and-shared-fixtures.md) | Business actions as step classes, fixtures shared by key, and the narration kept in the test |
 | [13 Journeys](13-journeys.md) | Scenarios across the admin UI, `sform` and the API, the code they share, and their limits; sketches until Phase 6 |
 | [14 Validating changes with tHolistic](14-validating-changes.md) | Why the tests are holistic, how to read the output diff of a pull request, what a person or an agent runs before a push, and what to read when a check fails |
 | [15 Extending the platform](15-extending-the-platform.md) | Writing a provider: a test management system, a recording store, a reviewer, a browser provider, a sign-in flow, and testing it against fakes |
@@ -115,7 +115,7 @@ Each concept with its home in the guide and its section of the reference. A conc
 | The input and output models, `input.json` and `output.json` | [09, The input and output models](09-recordings.md#the-input-and-output-models) | [Input and output models](../readme.md#input-and-output-models), [`Output`](../readme.md#output) |
 | Journeys | [13, A scenario across the admin UI, sform and the API](13-journeys.md#a-scenario-across-the-admin-ui-sform-and-the-api) | [Roadmap](../tholistic-plan.md#roadmap) |
 | `JsonModels` | [10, `JsonModels`](10-scenario-models.md#jsonmodels) | [`JsonModels`](../readme.md#jsonmodels) |
-| Keyed fixtures | [12, Fixtures shared by key](12-step-libraries-and-shared-fixtures.md#fixtures-shared-by-key) | [Mapping](../tholistic-plan.md#mapping) |
+| Keyed fixtures, `SharedFixture` | [12, Fixtures shared by key](12-step-libraries-and-shared-fixtures.md#fixtures-shared-by-key) | [Shared fixtures](../readme.md#shared-fixtures), the CLI suite's [Shared fixtures](../../../../Platform/Cli.AutomationTests/automation-tests.md#shared-fixtures) |
 | Limits on the sessions of journeys | [13, Limits on sessions](13-journeys.md#limits-on-sessions) | [`BrowserStack`](../readme.md#browserstack), [Attributes and filters](../readme.md#attributes-and-filters) |
 | Machines in a test | [04, Machines](04-tests-without-a-browser.md#machines) | The CLI suite's [`Machines`](../../../../Platform/Cli.AutomationTests/automation-tests.md#machines) |
 | The messages of the input and output models | [16, The input and output models](16-troubleshooting.md#the-input-and-output-models) | [Input and output models](../readme.md#input-and-output-models) |
@@ -129,6 +129,7 @@ Each concept with its home in the guide and its section of the reference. A conc
 | `Observe` and `ObserveAsync` | [09, The input and output models](09-recordings.md#the-input-and-output-models) | [Observations](../readme.md#observations) |
 | The output diff, `OutputDiffUpdate` and the Output column | [09, The output diff](09-recordings.md#the-output-diff) | [The output diff](../readme.md#the-output-diff) |
 | `Output:AriaSnapshots`, the snapshots of the page | [09, The input and output models](09-recordings.md#the-input-and-output-models) | [Snapshots of the page](../readme.md#snapshots-of-the-page) |
+| Own data, a shared fixture or a disposable project | [05, Own data, a shared fixture or a disposable project](05-test-data.md#own-data-a-shared-fixture-or-a-disposable-project) | [Shared fixtures](../readme.md#shared-fixtures) |
 | Packages of the platform | [01, tHolistic and its packages](01-overview.md#tholistic-and-its-packages) | [Packages](../readme.md#packages) |
 | Page objects | [03, Page objects](03-browser-tests.md#page-objects) | The admin suite's [Write a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#write-a-test) |
 | Placeholders and `Fill` | [10, Placeholders and `Fill`](10-scenario-models.md#placeholders-and-fill) | [Placeholders and `Fill`](../readme.md#placeholders-and-fill) |
@@ -161,14 +162,16 @@ Each concept with its home in the guide and its section of the reference. A conc
 | The settings validator | [16, The settings validator](16-troubleshooting.md#the-settings-validator) | [Settings](../readme.md#settings) |
 | The setup of a suite, `IUiAutomationSetup` and `[UiAutomationSetup<T>]` | [02, The setup of a suite](02-first-test.md#the-setup-of-a-suite) | [The setup of a project](../readme.md#the-setup-of-a-project-iuiautomationsetup) |
 | Shared code in the recording selection, the source graph and `-DirectOnly` | [09, The recording selector, the freshness check and `Record-Tests.ps1`](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1) | The admin suite's [Record a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#record-a-test) |
+| A shared fixture that was not set up, `SharedFixtureException` | [16, Every test fails at once](16-troubleshooting.md#every-test-fails-at-once) | [Shared fixtures](../readme.md#shared-fixtures) |
 | Sign-in flows and the cached storage state | [03, Sign-in flows and the cached storage state](03-browser-tests.md#sign-in-flows-and-the-cached-storage-state) | [Sign-in](../readme.md#sign-in) |
 | A sign-in flow of your own | [15, A sign-in flow](15-extending-the-platform.md#a-sign-in-flow) | [Sign-in](../readme.md#sign-in) |
 | Skip reasons | [16, Skip reasons](16-troubleshooting.md#skip-reasons) | [Attributes and filters](../readme.md#attributes-and-filters) |
 | Skipping without a target | [02, Skipping without a target](02-first-test.md#skipping-without-a-target) | [Layers and profiles](../readme.md#layers-and-profiles), [Limits](../readme.md#limits) |
 | Stable ids and seeds, a test's id | [14, Stable ids and seeds](14-validating-changes.md#stable-ids-and-seeds) | [A variant's identity and cases](../readme.md#a-variants-identity-and-cases) |
 | The same commit gives the same plan | [11, The same commit gives the same plan](11-the-plan-of-a-run.md#the-same-commit-gives-the-same-plan) | [The plan of a run](../readme.md#the-plan-of-a-run) |
-| Step classes | [12, Business actions as step classes](12-step-libraries-and-shared-fixtures.md#business-actions-as-step-classes) | [Mapping](../tholistic-plan.md#mapping) |
+| Step classes, `OrganizationSteps` | [12, Business actions as step classes](12-step-libraries-and-shared-fixtures.md#business-actions-as-step-classes) | [The Platform's shared code](../readme.md#the-platforms-shared-code) |
 | `Step(n, "…")` | [03, Steps and `Because`](03-browser-tests.md#steps-and-because) | [Steps](../readme.md#steps) |
+| `StepClassTests`, the check that a step class never narrates | [12, Business actions as step classes](12-step-libraries-and-shared-fixtures.md#business-actions-as-step-classes) | The admin suite's [Write a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#write-a-test) |
 | Suites: what a suite owns | [01, What a suite owns](01-overview.md#what-a-suite-owns) | [Adopt the framework in another project](../readme.md#adopt-the-framework-in-another-project) |
 | The target check, `CheckTargetAsync` | [02, The target check](02-first-test.md#the-target-check) | [The target check](../readme.md#the-target-check) |
 | `TargetPlaceholders`, the names of the target | [10, Placeholders and `Fill`](10-scenario-models.md#placeholders-and-fill) | [The setup of a project](../readme.md#the-setup-of-a-project-iuiautomationsetup) |

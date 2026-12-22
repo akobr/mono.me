@@ -245,7 +245,7 @@ public static bool ShouldRetry(Exception exception)
 }
 ```
 
-A `DataConflictException` means that a test met data it did not expect, and a retry with fresh names would hide that bug ([05 Test data](05-test-data.md#names-are-unique)). Each attempt is a new instance with its own scope, user lease, data seed and artifact folder (`attempt-2/`, …). Only the last attempt is reported ([08 Reporting](08-reporting.md)).
+A `DataConflictException` means that a test met data it did not expect, and a retry with fresh names would hide that bug ([05 Test data](05-test-data.md#names-are-unique)). A `SharedFixtureException` means that the set-up of a fixture the test reads failed. The engine sets a fixture up once per run, so a retry would fail at once with the same exception ([12, Fixtures shared by key](12-step-libraries-and-shared-fixtures.md#fixtures-shared-by-key)). Each attempt is a new instance with its own scope, user lease, data seed and artifact folder (`attempt-2/`, …). Only the last attempt is reported ([08 Reporting](08-reporting.md)).
 
 **What goes wrong.**
 

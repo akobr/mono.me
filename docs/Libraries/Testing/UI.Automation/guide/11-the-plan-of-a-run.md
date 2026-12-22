@@ -12,7 +12,8 @@ What the plan of a run is: the tests a run is going to execute, with their cases
 
 - the suite, the filter of the run and the seed of its data, `fixed` when `Execution:Seed` set it;
 - the tests, sorted by id, each with its categories and its case ids by system;
-- for each test, whether it is reported, its variant, the reason of a skip that an attribute decided, and its parallel constraints, such as `[Serial]` or a `[NotInParallel]` key.
+- for each test, whether it is reported, its variant, the reason of a skip that an attribute decided, and its parallel constraints, such as `[Serial]` or a `[NotInParallel]` key;
+- for each test that reads shared fixtures, their keys in `fixtures`, such as `annotation-queries` ([12, Fixtures shared by key](12-step-libraries-and-shared-fixtures.md#fixtures-shared-by-key)). They come from the attributes of the test's class, so a test that an attribute skips has them too. A fixture does not limit what runs in parallel, so the keys are no constraint.
 
 A plan holds no results. The results stay in `results.jsonl` ([08 Reporting](08-reporting.md#the-dispatcher-and-resultsjsonl)). A skip that is decided later, such as a recording selection or `Skip.Test` in a test, is in the results only.
 
@@ -171,10 +172,10 @@ public static RunPlan Create(string suite, string? filter, PlanSeed? seed, IEnum
 **The concept.** `RunPlan.Compare` compares two plans test by test, by id. The changes of the run come first, then the tests by id, one line per change:
 
 - `+ <id>` is a test only in the newer plan, and `- <id>` a test only in the older one. A renamed test is one of each, because the id is the only link between two plans.
-- `~ <id>: <part> <before> -> <after>` is a part of a test that differs, such as `~ …Schema_Restore(type): cases Testiny 491 -> 492`. The parts come in this order: `variant`, `skip`, `model`, `categories`, `cases <System>`, `reported`, `notInParallel`, `parallelGroups`, `limiter` and `dependsOn`.
+- `~ <id>: <part> <before> -> <after>` is a part of a test that differs, such as `~ …Schema_Restore(type): cases Testiny 491 -> 492`. The parts come in this order: `variant`, `skip`, `model`, `categories`, `cases <System>`, `reported`, `notInParallel`, `parallelGroups`, `limiter`, `dependsOn` and `fixtures`, such as `~ …: fixtures none -> annotation-queries`.
 - `~ run: <part> <before> -> <after>` is the suite, the filter or a fixed seed, such as `~ run: filter /**[Category=Elementary] -> none`.
 
-An empty value is `none`, and a line break in a value is a space, so one change is always one line. The part `model` is the `ModelHash` of a variant's JSON model, `sha256:<hex>`, left out for a test without JSON models, so a change of a variant's data is a line `~ <id>: model sha256:… -> sha256:…` ([10, Shared data](10-scenario-models.md#shared-data)). The committed example above has none.
+An empty value is `none`, and a line break in a value is a space, so one change is always one line. A test that moves to another class is a `-` and a `+`, because the id has the class. When the five query cases of the CLI suite moved from `AnnotationListTests` to `AnnotationQueryTests`, the comparison with the plan before listed five of each, and the new tests have `fixtures` in their plan. The part `model` is the `ModelHash` of a variant's JSON model, `sha256:<hex>`, left out for a test without JSON models, so a change of a variant's data is a line `~ <id>: model sha256:… -> sha256:…` ([10, Shared data](10-scenario-models.md#shared-data)). The committed example above has none.
 
 `Execution:ComparePlan` names the `plan.json` of another run, relative to the directory of the test assembly. The run writes its own plan, reads the other one, and logs `The plan is the same as <path>.`, or `The plan differs from <path>, <n> change(s):` with one line per change. A difference changes nothing else, because a pull request often changes the plan on purpose. With the results of `results.jsonl` beside it, a test that changed is told apart from a test that only failed in one of the runs.
 
@@ -259,6 +260,6 @@ The second run says that its plan is the same, or lists the tests that the branc
 
 ## Where to go next
 
-- [12 Step libraries and shared fixtures](12-step-libraries-and-shared-fixtures.md): Phase 5, the next phase of the roadmap.
+- [12 Step libraries and shared fixtures](12-step-libraries-and-shared-fixtures.md): the step classes, and the shared fixtures whose keys a planned test lists.
 - [14 Validating changes with tHolistic](14-validating-changes.md#stable-ids-and-seeds): why stable ids and seeds matter when a change is checked, and when to compare two plans.
 - [The roadmap](../tholistic-plan.md#roadmap), with each phase's "Done when".

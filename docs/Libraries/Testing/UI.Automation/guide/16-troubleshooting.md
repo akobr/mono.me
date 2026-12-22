@@ -136,6 +136,8 @@ The messages:
 - `UI automation is not available: The target check failed: …`: the target lacks what the suite needs, such as its organization, project or view, or the pool user lacks access to it. The rest of the message says which, for example `Target:View '…' was not found in …: the project's views are …` ([02 A first test](02-first-test.md#the-target-check)).
 - The log line `The UI automation session did not start: … Every UI test fails.`: another part of the start failed, and the message after the colon says which.
 
+When only the tests of one class, or of a few classes, fail with the same message, the set-up of a shared fixture they read failed: `The shared fixture '<key>' (<class>) was not set up on <target>: <type>: <message>. Every test that reads it fails with this message, and a retry does not set it up again. Its <files> are in <folder>.` The reason names what failed, such as the run of `sform` that did not succeed. The files of the set-up, such as `sform-1.txt`, are in the fixture's folder, `<run>/<fixture class>/<key>/`, not in a test's ([12, Fixtures shared by key](12-step-libraries-and-shared-fixtures.md#fixtures-shared-by-key)). A set-up past its limit has the reason `TimeoutException: the set-up did not end within <n> s`.
+
 **What goes wrong.** A failed run retried as it is. The next run meets the same cause until the settings or the target are fixed. The first `ui-automation: error:` line of the run has the cause once, with every problem of the settings.
 
 **Reference.** [The target check](../readme.md#the-target-check) and [Retries](../readme.md#retries) in the reference.
@@ -144,7 +146,7 @@ The messages:
 
 **The problem.** A test that never reached the product is reported as failed, and someone looks for a bug that is not there.
 
-**The concept.** A test is Blocked when its start failed for a reason outside the product: no pool user was free, or no browser came. Its report says `Blocked`, and Testiny shows the case as blocked. A blocked test is fixed in the run, not in the product: the pool, the parallelism or the browser provider.
+**The concept.** A test is Blocked when its start failed for a reason outside the product: no pool user was free, or no browser came. A test whose shared fixture could not be set up for one of these reasons is Blocked too: the fixture's `SharedFixtureException` has `IsBlocking` set. Its report says `Blocked`, and Testiny shows the case as blocked. A blocked test is fixed in the run, not in the product: the pool, the parallelism or the browser provider.
 
 **Example.** What makes a failure a block:
 
@@ -170,6 +172,7 @@ The messages:
 | `No free user with … within … s; the pool has …, … leased.` | Every user with the role was leased for too long | Run fewer tests at once (`--maximum-parallel-tests`), or add users |
 | `No … browser was available before ….` | The provider gave no browser in time | Check the provider; on BrowserStack, the account's free sessions |
 | `The Playwright driver did not start: …` | Playwright did not start | Check the installed Playwright and its browsers |
+| `The shared fixture '…' (…) was not set up on …: UserLeaseException: No user of Users:Pool has …` | No pool user has the role the fixture's set-up asks for (its `RequiredUser`), so every test that reads the fixture is blocked | Give a pool user that role, as for a test |
 
 **What goes wrong.** A sign-in that fails is not a block. The pool user and the browser were there, and the product's sign-in did not work, so the test fails: `The sign-in flow AuthKit failed for …: …: …`, with `sign-in-failure.png` in the test's folder.
 
@@ -204,6 +207,8 @@ The messages:
 | `…: the fence differs from <path>#<selector>: line … has "…" where line … of the source has "…"` | Checks (`GuideExcerptTests`) | Copy the declaration from the source again, from its first attribute to its closing brace, without the comments above it |
 | `…: <name> names … declarations of <path> (lines …), such as overloads: excerpt another member, whose name is its own` | Checks (`GuideExcerptTests`) | Excerpt a member whose name no other declaration of the file has |
 | `…: a sketch of Phase …, which is done: show its code by an excerpt (…)` | Checks (`GuideExcerptTests`) | Replace the sketch with an excerpt of the phase's code |
+| `<file>:<line>: <class> calls <method>(…). A step class never narrates: …` | Checks (`StepClassTests`) | Move the call into the test: it calls `Step(n, "…")` with the number of the step in its own case, and then the step class ([12](12-step-libraries-and-shared-fixtures.md#keeping-the-narration-in-the-test)) |
+| `<class>: its constructor has parameters. …` or `<class>.<property>: a shared fixture needs [ClassDataSource<T>(Shared = SharedType.Keyed, Key = "…")]; …` | Checks (`SharedFixtureTests`); SelfTest (`SharedFixtureSelfTests`) in the CLI suite | Take the fixture through a `required` property with the keyed attribute ([12](12-step-libraries-and-shared-fixtures.md#fixtures-shared-by-key)) |
 | `…: <link>: <path> does not exist` or `…: <link>: <page> has no heading #<anchor> (…)` | Checks (`GuideLinkTests`) | Fix the link, or the heading it names, after a page or a heading was renamed |
 | `… of … cases of … have no test yet (… automated). …` | Coverage (`CatalogueTests`) | Write the tests the message lists ([07 Cases and test management](07-cases-and-test-management.md#the-catalogue-check)) |
 | `… of … items of sform's command tree are covered by no [Covers] of the tests (… [Covers] read): ….` | Coverage (`CommandCoverageTests`) | Cover the new items with `[Covers]` on a test |
