@@ -87,6 +87,21 @@ public sealed class RunPlanFileTests
         plan.Seed.ShouldBeNull();
     }
 
+    // The member of the shared fixtures is optional: a plan reads back with it and without it.
+    [Fact]
+    public void Read_GivesBackTheFixturesOfATest_AndNoneWithoutTheMember()
+    {
+        var plan = Plan(Test("a") with { Fixtures = ["views", "annotation-queries"] }, Test("b"));
+
+        RunPlanFile.Write(files, RunDirectory, plan);
+        var read = RunPlanFile.Read(files, PlanPath);
+
+        read.Tests[0].Fixtures.ShouldBe(["annotation-queries", "views"]);
+        read.Tests[1].Fixtures.ShouldBeNull();
+        RunPlan.Compare(plan, read).ShouldBeEmpty();
+        files.File.ReadAllText(PlanPath).Split("\"fixtures\"").Length.ShouldBe(2);
+    }
+
     [Fact]
     public void Read_NamesAMissingFile()
     {
@@ -148,6 +163,7 @@ public sealed class RunPlanFileTests
     [InlineData("""[ { "id": "a", "categories": [], "cases": {}, "reported": true }, { "id": "a", "categories": [], "cases": {}, "reported": true } ]""", "Two tests of the run have the id 'a', so a plan cannot tell them apart.")]
     [InlineData("""[ { "id": "a", "categories": [ null ], "cases": {}, "reported": true } ]""", "The list 'categories' of the test 'a' holds a null.")]
     [InlineData("""[ null ]""", "The list 'tests' of the plan holds a null.")]
+    [InlineData("""[ { "id": "a", "categories": [], "cases": {}, "reported": true, "fixtures": [ "annotation-queries", null ] } ]""", "The list 'fixtures' of the test 'a' holds a null.")]
     public void Read_RefusesWhatCreateRefuses_WithItsMessage(string tests, string message)
     {
         files.AddFile(PlanPath, new MockFileData($$"""{ "schema": "{{RunPlan.SchemaName}}", "suite": "Suite", "tests": {{tests}} }"""));

@@ -162,6 +162,15 @@ public sealed class RunPlanFactoryTests
         RunPlanFactory.DependsOnIds([], planIds).ShouldBeEmpty();
     }
 
+    // Read from the attributes, so also at a test that an attribute skips; null for a class without a fixture.
+    [Fact]
+    public void FixturesOf_IsTheKeysOfTheSharedFixturesOfTheClass_OrNull()
+    {
+        RunPlanFactory.FixturesOf(typeof(SharedFixtureRulesTests.InheritedTests)).ShouldBe(["Upper", "annotation-queries", "b-views"]);
+        RunPlanFactory.FixturesOf(typeof(SharedFixtureRulesTests.UnkeyedTests)).ShouldBeNull();
+        RunPlanFactory.FixturesOf(typeof(VariantTests)).ShouldBeNull();
+    }
+
     [Fact]
     public void ModelOf_IsTheModelHashOfTheVariant_TheHashOfItsCanonicalJson()
     {

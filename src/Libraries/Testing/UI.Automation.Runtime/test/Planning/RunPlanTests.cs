@@ -77,6 +77,25 @@ public sealed class RunPlanTests
         Text(plan).ShouldNotContain("constraints");
     }
 
+    // The keys of the shared fixtures a test reads: sorted, each once, and an empty list is none, so it is not in the file.
+    [Fact]
+    public void Create_SortsTheFixturesOfATest_AndLeavesOutAnEmptyList()
+    {
+        var plan = Plan(
+            Test("a") with { Fixtures = ["views", "annotation-queries", "views"] },
+            Test("b") with { Fixtures = [] });
+
+        plan.Tests[0].Fixtures.ShouldBe(["annotation-queries", "views"]);
+        plan.Tests[1].Fixtures.ShouldBeNull();
+        Text(plan).ShouldContain("""
+                  "fixtures": [
+                    "annotation-queries",
+                    "views"
+                  ]
+            """.ReplaceLineEndings("\n"));
+        Text(Plan(Test("b") with { Fixtures = [] })).ShouldNotContain("fixtures");
+    }
+
     [Fact]
     public void Create_RefusesTwoTestsWithOneId()
     {
@@ -103,6 +122,8 @@ public sealed class RunPlanTests
             .ShouldBe("The list 'parallelGroups' of the test 'a' holds a null.");
         Should.Throw<ArgumentException>(() => Plan(Test("a") with { Constraints = new PlanConstraints(DependsOn: [null!]) })).Message
             .ShouldBe("The list 'dependsOn' of the test 'a' holds a null.");
+        Should.Throw<ArgumentException>(() => Plan(Test("a") with { Fixtures = ["annotation-queries", null!] })).Message
+            .ShouldBe("The list 'fixtures' of the test 'a' holds a null.");
     }
 
     // The writer would leave the name out, and the reader would refuse the file it wrote.
@@ -124,6 +145,7 @@ public sealed class RunPlanTests
         text.IndexOf("\"seed\"", StringComparison.Ordinal).ShouldBeLessThan(text.IndexOf("\"tests\"", StringComparison.Ordinal));
         text.IndexOf(SchemaRestore, StringComparison.Ordinal).ShouldBeLessThan(text.IndexOf(Register, StringComparison.Ordinal));
         text.ShouldNotContain("\"model\"");
+        text.ShouldNotContain("\"fixtures\"");
         text.ShouldNotContain("null");
     }
 }

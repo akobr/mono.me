@@ -80,6 +80,8 @@ public sealed class RunPlanCompareTests
             (test, With(test, new PlanConstraints(ParallelGroups: [new PlanGroup("ui-automation-serial", 0)])), "~ t: parallelGroups none -> ui-automation-serial (order 0)"),
             (test, With(test, new PlanConstraints(Limiter: new PlanLimiter("Sessions", 5))), "~ t: limiter none -> Sessions (limit 5)"),
             (test, With(test, new PlanConstraints(DependsOn: ["s/b", "s/a"])), "~ t: dependsOn none -> s/a, s/b"),
+            (test, test with { Fixtures = ["annotation-queries"] }, "~ t: fixtures none -> annotation-queries"),
+            (test with { Fixtures = ["views", "annotation-queries"] }, test with { Fixtures = ["annotation-queries"] }, "~ t: fixtures annotation-queries, views -> annotation-queries"),
         ];
 
         var lines = parts.Select(part => string.Join(" | ", Lines(RunPlan.Compare(Plan(part.Before), Plan(part.After))))).ToArray();
@@ -97,7 +99,8 @@ public sealed class RunPlanCompareTests
             Cases = new Dictionary<string, IReadOnlyList<string>> { ["Testiny"] = ["492"], ["Repository"] = ["SCH-TYP-06"] },
             Variant = "annotation",
             Reported = false,
-            Constraints = new PlanConstraints(Limiter: new PlanLimiter("Sessions", 5)),
+            Constraints = new PlanConstraints(Limiter: new PlanLimiter("Sessions", 5), DependsOn: ["s/a"]),
+            Fixtures = ["annotation-queries"],
         };
 
         Lines(RunPlan.Compare(Plan(before), Plan(after))).ShouldBe([
@@ -106,6 +109,8 @@ public sealed class RunPlanCompareTests
             "~ t: cases Testiny 491 -> 492",
             "~ t: reported true -> false",
             "~ t: limiter none -> Sessions (limit 5)",
+            "~ t: dependsOn none -> s/a",
+            "~ t: fixtures none -> annotation-queries",
         ]);
     }
 

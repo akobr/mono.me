@@ -5,6 +5,8 @@ namespace _42.Testing.UI.Automation.Runtime.Planning;
 // [Unreported] class, which runs but is not in results.jsonl. Variant: the $name of its JSON models' variant. Skip: the
 // reason of a skip known before the first test. Constraints: its parallel constraints, null without any. Model: the
 // ModelHash of its variant ("sha256:…"), the hash its input.json declares; null for a test without JSON models.
+// Fixtures: the keys of the shared fixtures its class reads, null without any; a member of its own, because a fixture
+// does not limit what runs in parallel.
 public sealed record PlannedTest(
     string Id,
     IReadOnlyList<string> Categories,
@@ -13,4 +15,5 @@ public sealed record PlannedTest(
     string? Variant = null,
     string? Skip = null,
     PlanConstraints? Constraints = null,
-    string? Model = null);
+    string? Model = null,
+    IReadOnlyList<string>? Fixtures = null);
