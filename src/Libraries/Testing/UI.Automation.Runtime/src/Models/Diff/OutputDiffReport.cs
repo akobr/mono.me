@@ -27,8 +27,8 @@ namespace _42.Testing.UI.Automation.Runtime.Models.Diff;
 // output models of few sets are downloaded. With OUTPUT_DIFF_BASE, an artifacts folder of another run is the base: a
 // test pairs by its id and layout, its case is its first link, and no case system, commit or network is used.
 //
-// What cannot be read is a note of its test (Unread): the recordings of its case, a base's output model, or the head's
-// own file, which is then named by its folder.
+// What cannot be read is a note of its test (Unread): the recordings of its case, a base's output model (in a base
+// folder, a file of the test's own <Class>/<Test> folder), or the head's own file, which is then named by its folder.
 public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry> Tests)
 {
     public const string SchemaName = "42.ui-automation.output-diff.v1";
@@ -89,7 +89,7 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
         var baseFolder = Optional(variable, BaseVariable);
 
         var entries = new List<OutputDiffEntry>();
-        var heads = Latest(Read(fileSystem, artifacts, entries));
+        var heads = Latest(ReadHeads(fileSystem, artifacts, entries));
         if (baseFolder is not null)
         {
             CompareWithFolder(fileSystem, baseFolder, heads, entries);
@@ -156,8 +156,29 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
-    // The output models below the folder; a file that cannot be read is an Unread entry named by its folder.
-    private static List<Attempt> Read(IFileSystem fileSystem, string folder, List<OutputDiffEntry> entries)
+    // The head's output models; a file that cannot be read is an Unread entry named by its folder, and a folder that
+    // cannot be walked one named ".".
+    private static List<Attempt> ReadHeads(IFileSystem fileSystem, string folder, List<OutputDiffEntry> entries)
+    {
+        var unreadable = new List<Unreadable>();
+        List<Attempt> attempts;
+        try
+        {
+            attempts = Read(fileSystem, folder, unreadable);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            attempts = [];
+            unreadable.Add(new Unreadable(".", $"{folder} cannot be read: {exception.Message}"));
+        }
+
+        entries.AddRange(unreadable.Select(file => new OutputDiffEntry(file.Folder, null, null, null, OutputDiffStatus.Unread, null, file.Note, null)));
+        return attempts;
+    }
+
+    // The output models below the folder; each file that cannot be read is in unreadable, by its folder. A folder that
+    // cannot be walked throws its IOException or UnauthorizedAccessException.
+    private static List<Attempt> Read(IFileSystem fileSystem, string folder, List<Unreadable> unreadable)
     {
         var root = fileSystem.Path.GetFullPath(folder);
         var attempts = new List<Attempt>();
@@ -166,9 +187,11 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
             return attempts;
         }
 
+        // Walked at once, so an error of the walk is the folder's and not a file's.
         var files = fileSystem.Directory.EnumerateFiles(root, OutputModelFile.FileName, SearchOption.AllDirectories)
             .Where(path => string.Equals(fileSystem.Path.GetFileName(path), OutputModelFile.FileName, StringComparison.OrdinalIgnoreCase))
-            .Order(StringComparer.Ordinal);
+            .Order(StringComparer.Ordinal)
+            .ToList();
         foreach (var path in files)
         {
             var where = Relative(fileSystem, root, fileSystem.Path.GetDirectoryName(path) ?? root);
@@ -178,7 +201,7 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
             }
             catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
             {
-                entries.Add(new OutputDiffEntry(where, null, null, null, OutputDiffStatus.Unread, null, $"{where}/{OutputModelFile.FileName} cannot be read: {exception.Message}", null));
+                unreadable.Add(new Unreadable(where, $"{where}/{OutputModelFile.FileName} cannot be read: {exception.Message}"));
             }
         }
 
@@ -195,6 +218,8 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
             .ToList();
     }
 
+    // A head test without a readable base is Unread when a base file of its folder (TestFolderOf) cannot be read, else
+    // new; a base file that cannot be read and is of no head test is left out.
     private static void CompareWithFolder(IFileSystem fileSystem, string folder, List<Attempt> heads, List<OutputDiffEntry> entries)
     {
         var root = fileSystem.Path.GetFullPath(folder);
@@ -204,12 +229,31 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
             return;
         }
 
-        var bases = Latest(Read(fileSystem, root, entries)).ToDictionary(attempt => (attempt.Model.Test.Id, attempt.Model.Layout));
+        var unreadable = new List<Unreadable>();
+        List<Attempt> read;
+        try
+        {
+            read = Read(fileSystem, root, unreadable);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            entries.AddRange(heads.Select(head => Entry(head.Model, FirstCase(head.Model), OutputDiffStatus.Unread, null, $"the base folder {folder} cannot be read: {exception.Message}", null)));
+            return;
+        }
+
+        var bases = Latest(read).ToDictionary(attempt => (attempt.Model.Test.Id, attempt.Model.Layout));
         foreach (var head in heads)
         {
             var caseId = FirstCase(head.Model);
-            entries.Add(bases.TryGetValue((head.Model.Test.Id, head.Model.Layout), out var found)
-                ? Compared(head.Model, caseId, found.Model, found.Folder, null)
+            if (bases.TryGetValue((head.Model.Test.Id, head.Model.Layout), out var found))
+            {
+                entries.Add(Compared(head.Model, caseId, found.Model, found.Folder, null));
+                continue;
+            }
+
+            var test = TestFolderOf(head.Folder);
+            entries.Add(unreadable.FirstOrDefault(file => string.Equals(TestFolderOf(file.Folder), test, StringComparison.Ordinal)) is { } broken
+                ? Entry(head.Model, caseId, OutputDiffStatus.Unread, broken.Folder, broken.Note, null)
                 : Entry(head.Model, caseId, OutputDiffStatus.New, null, null, null));
         }
     }
@@ -316,7 +360,31 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
         return relative.Length == 0 ? "." : relative;
     }
 
+    // The test's part of a folder below an artifacts folder, <Class>/<Test> of ArtifactCollector: its last two segments
+    // without an attempt-n, so the same test pairs in two runs and in any attempt.
+    private static string TestFolderOf(string folder)
+    {
+        var segments = folder.Split('/', StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (segments.Count > 0 && IsAttempt(segments[^1]))
+        {
+            segments.RemoveAt(segments.Count - 1);
+        }
+
+        return string.Join('/', segments.TakeLast(2));
+    }
+
+    private static bool IsAttempt(string segment)
+    {
+        const string prefix = "attempt-";
+        return segment.Length > prefix.Length
+            && segment.StartsWith(prefix, StringComparison.Ordinal)
+            && segment[prefix.Length..].All(char.IsAsciiDigit);
+    }
+
     private sealed record Attempt(OutputModelFile Model, string Folder);
+
+    // A file that cannot be read: its folder below the artifacts folder, and the note.
+    private sealed record Unreadable(string Folder, string Note);
 
     // The recordings of the case system for one run: the sets of a case, the ancestry of a commit and the output model of
     // a set, each read once.

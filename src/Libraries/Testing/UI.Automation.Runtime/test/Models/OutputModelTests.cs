@@ -128,6 +128,21 @@ public sealed class OutputModelTests
     }
 
     [Fact]
+    public void Build_EndsALineOnlyAtCrLfLfAndCr_NotAtAFormFeedNelOrASeparator()
+    {
+        var model = Model();
+        model.ObserveCommand(new CommandOutput("run", 0, "page1\fpage2\u2028x\rlast\r\n", string.Empty));
+        model.Observe("value", "a\u0085b\u2029c");
+        model.Observe("two\r\nlines\fand\u2028one", 1);
+
+        var observations = model.Build(Redact(), placeholders).Single().Observations;
+
+        observations["run"]!["stdout"]!.AsArray().Select(line => line!.GetValue<string>()).ShouldBe(["page1\fpage2\u2028x", "last"]);
+        observations["value"]!["value"]!.GetValue<string>().ShouldBe("a\u0085b\u2029c");
+        observations.Select(pair => pair.Key).ShouldBe(["run", "value", "two lines\fand\u2028one"]);
+    }
+
+    [Fact]
     public void Build_CutsArraysAndStrings_AndCountsTheLinesLeftOut()
     {
         var model = Model(new OutputSettings { MaxLines = 2, MaxValueLength = 5 });

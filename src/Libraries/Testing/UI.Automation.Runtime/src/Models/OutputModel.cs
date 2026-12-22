@@ -398,19 +398,26 @@ public sealed partial class OutputModel
 
         private static string OneLine(string text)
         {
-            return text.ReplaceLineEndings(" ").Trim();
+            return WithNewLines(text).Replace('\n', ' ').Trim();
         }
 
         // Split at \r\n, \n and \r, without one empty line at the end.
         private static List<string> LinesOf(string text)
         {
-            var lines = text.ReplaceLineEndings("\n").Split('\n').ToList();
+            var lines = WithNewLines(text).Split('\n').ToList();
             if (lines.Count > 0 && lines[^1].Length == 0)
             {
                 lines.RemoveAt(lines.Count - 1);
             }
 
             return lines;
+        }
+
+        // \r\n and \r as \n. Not ReplaceLineEndings, which also ends a line at a form feed, NEL, LS and PS: a text with
+        // them would get lines its product never printed.
+        private static string WithNewLines(string text)
+        {
+            return text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         }
 
         private JsonObject DataOf(string kind, Raw data)

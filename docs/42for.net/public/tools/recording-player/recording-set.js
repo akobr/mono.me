@@ -308,7 +308,8 @@ const labelOf = name => name.charAt(0).toUpperCase() + name.slice(1)
 
 // What the Model tab shows of the input and output models of a set (either may be null): the model as declared, its
 // placeholders and the facts of the run, and per step its observations with their parts. Every value is text. An
-// observation's parts are its properties as the file has them, so a kind this page does not know is shown too.
+// observation's parts are its properties as the file has them, so a kind this page does not know is shown too, and a
+// null as "null", so an observed null is not taken for a missing part.
 export function modelOf(input, output) {
   const model = objectOf(input?.model)
   const run = objectOf(input?.run)
@@ -334,7 +335,7 @@ export function modelOf(input, output) {
           name,
           kind: text(kind) || 'value',
           truncated: count(truncated),
-          parts: Object.entries(parts).filter(([, part]) => part != null).map(([label, part]) => [label, linesOf(part)]),
+          parts: Object.entries(parts).filter(([, part]) => part !== undefined).map(([label, part]) => [label, linesOf(part)]),
         }
       }),
     })),

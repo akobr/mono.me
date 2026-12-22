@@ -45,6 +45,25 @@ public sealed class ModelFilesTests
         Should.Throw<InvalidDataException>(() => OutputModelFile.Read(json)).Message.ShouldStartWith(expected);
     }
 
+    [Theory]
+    [InlineData("""{ "steps": [] }""", "output.json holds no test.")]
+    [InlineData("""{ "test": null, "steps": [] }""", "output.json holds no test.")]
+    [InlineData("""{ "test": { "class": "Sample.Tests.SampleTests", "method": "Bulk", "displayName": "Bulk", "cases": [] }, "steps": [] }""", "output.json has a test without its id, class, method, display name or cases.")]
+    [InlineData("""{ "test": { "id": "a/b/Bulk", "class": "Sample.Tests.SampleTests", "method": "Bulk", "displayName": "Bulk" }, "steps": [] }""", "output.json has a test without its id, class, method, display name or cases.")]
+    [InlineData("""{ "test": { "id": "a/b/Bulk", "class": "Sample.Tests.SampleTests", "method": "Bulk", "displayName": "Bulk", "cases": [{ "system": "Testiny" }] }, "steps": [] }""", "output.json has a case of the test without its id.")]
+    [InlineData("""{ "test": { "id": "a/b/Bulk", "class": "Sample.Tests.SampleTests", "method": "Bulk", "displayName": "Bulk", "cases": [null] }, "steps": [] }""", "output.json has a case of the test without its id.")]
+    [InlineData("""{ "test": { "id": "a/b/Bulk", "class": "Sample.Tests.SampleTests", "method": "Bulk", "displayName": "Bulk", "cases": [] } }""", "output.json holds no steps.")]
+    [InlineData("""{ "test": { "id": "a/b/Bulk", "class": "Sample.Tests.SampleTests", "method": "Bulk", "displayName": "Bulk", "cases": [] }, "steps": [null] }""", "output.json has a step without its title or observations.")]
+    [InlineData("""{ "test": { "id": "a/b/Bulk", "class": "Sample.Tests.SampleTests", "method": "Bulk", "displayName": "Bulk", "cases": [] }, "steps": [{ "index": 1, "observations": {} }] }""", "output.json has a step without its title or observations.")]
+    [InlineData("""{ "test": { "id": "a/b/Bulk", "class": "Sample.Tests.SampleTests", "method": "Bulk", "displayName": "Bulk", "cases": [] }, "steps": [{ "index": 1, "title": "Run" }] }""", "output.json has a step without its title or observations.")]
+    public void OutputModel_RefusesAFileWithoutWhatAReaderNeeds(string members, string expected)
+    {
+        var json = JsonNode.Parse(members)!.AsObject();
+        json.Insert(0, "schema", OutputModelFile.SchemaName);
+
+        Should.Throw<InvalidDataException>(() => OutputModelFile.Read(json.ToJsonString())).Message.ShouldBe(expected);
+    }
+
     [Fact]
     public void InputModel_IsWrittenRedacted_WithTheNamesOfTheTargetAfterTheFieldsOfTheRun()
     {
