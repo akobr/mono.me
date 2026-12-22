@@ -6,17 +6,17 @@ A small framework for browser tests of a deployed web application on **Playwrigh
 
 These libraries are the core of **tHolistic**, the testing platform of the 2S Platform: [tholistic.md](tholistic.md) describes the platform, and [tholistic-plan.md](tholistic-plan.md) its roadmap and decisions. This page stays the reference of the libraries.
 
-What the framework owns: layered settings (`testsettings*.json`, user secrets, `UITESTS_*` variables, `--test-parameter`), browsers and their contexts, a pool of pre-provisioned users with cached sign-ins, seeded test data, artifacts (screenshots, traces, videos, console logs), a check of the target before the first test, retries, a reporting pipeline with a replayable results file, the test management providers (runs, the steps of cases, recordings published and read back) and the recording stores. What a consuming project owns: how its users sign in, the extra settings of its target, its page objects, data generators and tests.
+What the framework owns: layered settings (`testsettings*.json`, user secrets, `UITESTS_*` variables, `--test-parameter`), browsers and their contexts, a pool of pre-provisioned users with cached sign-ins, seeded test data, artifacts (screenshots, traces, videos, console logs), the input and output models of each attempt with their diff against a base, a check of the target before the first test, retries, a reporting pipeline with a replayable results file, the test management providers (runs, the steps of cases, recordings published and read back) and the recording stores. What a consuming project owns: how its users sign in, the extra settings of its target, its page objects, data generators and tests.
 
-Spec and reviews: [2026-10-31 UI Automation Testing Project](../../../Platform/UI.Admin.AutomationTests/specs/2026-10-31%20UI%20Automation%20Testing%20Project.md) (sections 1–4 and 6 are the libraries); the reviews of Phases 1 and 2 are next to it, in [its `reviews/`](../../../Platform/UI.Admin.AutomationTests/specs/reviews/), the reviews of the libraries' Phases 3 to 5 (Testiny, BrowserStack, the target check and the security fixes) in [`specs/reviews/`](specs/reviews/) here, and the Platform's Phase 5 (the CI workflow) again next to the spec. Tests without a browser and the shared Platform library come from Phase 2 of the [CLI Automation Testing Project](../../../Platform/Cli.AutomationTests/specs/2026-11-08%20CLI%20Automation%20Testing%20Project.md), reviewed in [`specs/reviews/`](specs/reviews/2026-11-08%20Phase%202%20of%20CLI%20Automation%20Testing%20Project.md) here. The test management providers, repository mode and the recording stores come from tHolistic's Phase 2, the spec [2026-12-19 Test Management Providers](specs/2026-12-19%20Test%20Management%20Providers.md).
+Spec and reviews: [2026-10-31 UI Automation Testing Project](../../../Platform/UI.Admin.AutomationTests/specs/2026-10-31%20UI%20Automation%20Testing%20Project.md) (sections 1–4 and 6 are the libraries); the reviews of Phases 1 and 2 are next to it, in [its `reviews/`](../../../Platform/UI.Admin.AutomationTests/specs/reviews/), the reviews of the libraries' Phases 3 to 5 (Testiny, BrowserStack, the target check and the security fixes) in [`specs/reviews/`](specs/reviews/) here, and the Platform's Phase 5 (the CI workflow) again next to the spec. Tests without a browser and the shared Platform library come from Phase 2 of the [CLI Automation Testing Project](../../../Platform/Cli.AutomationTests/specs/2026-11-08%20CLI%20Automation%20Testing%20Project.md), reviewed in [`specs/reviews/`](specs/reviews/2026-11-08%20Phase%202%20of%20CLI%20Automation%20Testing%20Project.md) here. The test management providers, repository mode and the recording stores come from tHolistic's Phase 2, the spec [2026-12-19 Test Management Providers](specs/2026-12-19%20Test%20Management%20Providers.md). The input and output models come from the specs [2026-12-20 Input and Output Models of a Test](specs/2026-12-20%20Input%20and%20Output%20Models%20of%20a%20Test.md) and [2026-12-21 Input and Output Models, Corrections](specs/2026-12-21%20Input%20and%20Output%20Models%2C%20Corrections.md).
 
 ## Packages
 
 | Package | Namespace | Depends on | Contains |
 |---|---|---|---|
-| `42.Testing.UI.Automation.Abstractions` | `_42.Testing.UI.Automation` | `Microsoft.Extensions.Configuration.Abstractions` | `[TestCase]`, the category names, the run, test, result and artifact records; the test management contracts: `ITestManagementProvider` (`System`, `NormalizeCaseId`) and its capabilities, the reporter (`ITestRunReporter`, `ITestRunReporterProvider`, `TransientReporterException`), the steps of cases (`ITestCaseStepSource`), publishing (`ITestRecordingPublisher`) and reading recordings (`ITestRecordingSource`) with their providers; the recording sets (`RecordingSet`, `RecordingSetFiles`, `RecordingSetName`); the recording store (`IRecordingStore`, `IRecordingStoreProvider`, `RecordingStoreSets`, `RecordingStoreConflictException`); the reviewer (`IRecordingReviewer` and its provider) |
-| `42.Testing.UI.Automation.Runtime` | `_42.Testing.UI.Automation.Runtime` | Abstractions, `Microsoft.Playwright` 1.63.0, `Microsoft.Extensions.Configuration` (Json, Binder, UserSecrets), `Microsoft.Extensions.Logging.Abstractions`, `Bogus`, `TestableIO.System.IO.Abstractions` | engine-neutral: settings loader and validation, `IUiAutomationSetup`, `AutomationSession`, `TestScope`, the target check, browser providers (Local, BrowserStack), user pool, `ISignInFlow` and the storage-state cache, `SeededData`, artifacts, the reporting dispatcher and `results.jsonl`, the plan of a run (`RunPlan`, `RunPlanFile`, `PlanCases`, namespace `…Runtime.Planning`), the case system (`CaseSystem`, `Reporting:CaseSystem`), the recording store of `Recording:Store` (the built-in `Folder` store), the reader of the tests' JSON models (`ScenarioModels`, namespace `…Runtime.Scenarios`) |
-| `42.Testing.UI.Automation.Runtime.TUnit` | `_42.Testing.UI.Automation.Runtime.TUnit` | Runtime, `TUnit.Core` 1.78.0 | the TUnit adapter: `AutomationTest` and `UiTest`, the session hooks (`UiAutomationSession`), which also write the plan of a run, `JsonModels` and the identity of a test (`TestIdentityFactory`), `[UiAutomationSetup<T>]`, `[Elementary]`, `[Area]`, `[Serial]`, `[RequiresProvider]`, `[RequiresEngine]`, `[ConfiguredRetry]`, `[ReportResults]`, `[Unreported]`, `[BrowserStackSessionLimit]` |
+| `42.Testing.UI.Automation.Abstractions` | `_42.Testing.UI.Automation` | `Microsoft.Extensions.Configuration.Abstractions` | `[TestCase]`, the category names, the run, test, result and artifact records (`ArtifactKind`, with `InputModel` and `OutputModel`); the test management contracts: `ITestManagementProvider` (`System`, `NormalizeCaseId`) and its capabilities, the reporter (`ITestRunReporter`, `ITestRunReporterProvider`, `TransientReporterException`), the steps of cases (`ITestCaseStepSource`), publishing (`ITestRecordingPublisher`) and reading recordings (`ITestRecordingSource`) with their providers; the recording sets (`RecordingSet`, `RecordingSetFiles`, `RecordingSetName`); the recording store (`IRecordingStore`, `IRecordingStoreProvider`, `RecordingStoreSets`, `RecordingStoreConflictException`); the reviewer (`IRecordingReviewer` and its provider) |
+| `42.Testing.UI.Automation.Runtime` | `_42.Testing.UI.Automation.Runtime` | Abstractions, `Microsoft.Playwright` 1.63.0, `Microsoft.Extensions.Configuration` (Json, Binder, UserSecrets), `Microsoft.Extensions.Logging.Abstractions`, `Bogus`, `TestableIO.System.IO.Abstractions` | engine-neutral: settings loader and validation, `IUiAutomationSetup`, `AutomationSession`, `TestScope`, the target check, browser providers (Local, BrowserStack), user pool, `ISignInFlow` and the storage-state cache, `SeededData`, artifacts, the reporting dispatcher and `results.jsonl`, the plan of a run (`RunPlan`, `RunPlanFile`, `PlanCases`, namespace `…Runtime.Planning`), the case system (`CaseSystem`, `Reporting:CaseSystem`), the recording store of `Recording:Store` (the built-in `Folder` store), the reader of the tests' JSON models (`ScenarioModels`, namespace `…Runtime.Scenarios`), the input and output models of an attempt (`PlaceholderMap`, `OutputModel`, `CommandOutput`, `InputModelFile`, `OutputModelFile`, namespace `…Runtime.Models`) and their diff (`OutputModelDiff`, `OutputDiffReport`, `OutputDiffMarkdown`, `GitCommitAncestry`, namespace `…Runtime.Models.Diff`) |
+| `42.Testing.UI.Automation.Runtime.TUnit` | `_42.Testing.UI.Automation.Runtime.TUnit` | Runtime, `TUnit.Core` 1.78.0 | the TUnit adapter: `AutomationTest` and `UiTest` (with `Placeholders`, `Fill`, `Observe` and `ObserveAsync`), the session hooks (`UiAutomationSession`), which also write the plan of a run, `JsonModels` and the identity of a test (`TestIdentityFactory`), `[UiAutomationSetup<T>]`, `[Elementary]`, `[Area]`, `[Serial]`, `[RequiresProvider]`, `[RequiresEngine]`, `[ConfiguredRetry]`, `[ReportResults]`, `[Unreported]`, `[BrowserStackSessionLimit]` |
 | `42.Testing.UI.Automation.Reporting.Testiny` | `_42.Testing.UI.Automation.Reporting.Testiny` | Abstractions, `Microsoft.Extensions.Configuration.Binder`, `Microsoft.Extensions.Http`, `Microsoft.Extensions.Logging.Abstractions`, `TestableIO.System.IO.Abstractions` | `TestinyReporterProvider` (every capability), `TestinyTestRunReporter`, `TestinyStepSource`, `TestinyRecordingPublisher`, `TestinyRecordingSource`, `TestinyOptions`, `TestinyClient` (API v1) |
 | `42.Testing.UI.Automation.Reporting.Repository` | `_42.Testing.UI.Automation.Reporting.Repository` | Abstractions, `Microsoft.Extensions.Configuration.Binder`, `Microsoft.Extensions.Logging.Abstractions`, `TestableIO.System.IO.Abstractions`, `YamlDotNet` | Repository mode, the system `Repository`: `RepositoryProvider` (every capability), the case files (`RepositoryCaseParser`, `RepositoryCase`), `RepositoryOptions`, the check of a suite's case files (`RepositoryCases.Validate`, `RepositoryTest`) (see [Repository mode](#repository-mode)) |
 | `42.Testing.UI.Automation.Storage.AzureBlob` | `_42.Testing.UI.Automation.Storage.AzureBlob` | Abstractions, `Azure.Storage.Blobs`, `Azure.Identity`, `Microsoft.Extensions.Configuration.Binder` | `AzureBlobRecordingStoreProvider`, the recording store of the kind `AzureBlob` (see [The recording store](#the-recording-store)) |
@@ -37,8 +37,8 @@ All seven are `net10.0`, packable, StyleCop-clean, and versioned with the reposi
 
 1. **Before discovery** (`[Before(TestDiscovery)]` of `UiAutomationSession`, in the library; TUnit runs the static hooks of a referenced library): the setup named by `[assembly: UiAutomationSetup<T>]` is created, the settings load (with the raw `--test-parameter` values and the setup's `Validate`), and `Execution:MaxParallelTests` goes to TUnit, whose `--maximum-parallel-tests` and `TUNIT_MAX_PARALLEL_TESTS` still win. Settings that do not load are logged once and kept: every UI test fails with the message instead of TUnit's discovery failing.
 2. **Registration**: `[RequiresProvider]`/`[RequiresEngine]` skip, `[ConfiguredRetry]` sets the retry limit, `[BrowserStackSessionLimit]` installs its limiter, all from the settings loaded in step 1.
-3. **Before the first test** (`[Before(TestSession)]`): in a replay (`Reporting:ReplayFile`) the results file goes to the reporters. Otherwise the adapter builds the [plan of the run](#the-plan-of-a-run) from TUnit's selected tests; without `Target:BaseUrl` it writes `plan.json` and nothing starts. With a target `AutomationSession.StartAsync` runs, with every selected test as planned: it resolves the sign-in flow, builds the user pool, picks the run id (`yyyyMMdd-HHmmss-xxxx`) and the data seed, creates `<ArtifactsPath>/<RunId>/` and writes `plan.json` into it, starts the browser provider when a selected test is a `UiTest` (the Local provider launches its browser now, so missing browsers fail at once; a run of `AutomationTest`s without a browser starts it only when a test or the check asks for one, see [Tests without a browser](#tests-without-a-browser-automationtest)), applies the device, sets Playwright's `Expect` timeout (process-wide in Playwright, so a process runs one session at a time), describes the run, creates the reporters (their settings are validated here), logs the effective settings with secrets as `***`, runs the setup's **target check**, and only then starts the reporters (a Testiny run is created) and writes the first line of `results.jsonl`. Any failure stops the start: the browsers close, reporters that started complete, and every UI test fails at once with the message.
-4. **Each UI test** (the `[Before(Test)]`/`[After(Test)]` hooks `BeginUiTest`/`EndUiTest` of `AutomationTest`, which `UiTest` derives from, delegating to `TestScope`): skip a test that does not run in the session (`GetSkipReason`), lease a pool user (`RequiredUser`); a `UiTest` then acquires a browser, create a context signed in from the cached storage state (the user signs in once per session, in a throw-away untraced context), start tracing, capture the console, page errors and failed requests, open the page; after the body: `CleanUpAsync`, the screenshot, trace and video per the `Execution` policies, the refreshed sign-in back to the cache, `console.log`, close the contexts, release the browser (BrowserStack marks the session), return the users, report the final attempt and attach the artifacts to TUnit's result (HTML and TRX reports).
+3. **Before the first test** (`[Before(TestSession)]`): in a replay (`Reporting:ReplayFile`) the results file goes to the reporters. Otherwise the adapter builds the [plan of the run](#the-plan-of-a-run) from TUnit's selected tests; without `Target:BaseUrl` it writes `plan.json` and nothing starts. With a target `AutomationSession.StartAsync` runs, with every selected test as planned: it resolves the sign-in flow, builds the user pool, picks the run id (`yyyyMMdd-HHmmss-xxxx`) and the data seed, creates `<ArtifactsPath>/<RunId>/` and writes `plan.json` into it, reads the setup's names of the target (`TargetPlaceholders`, see [Input and output models](#input-and-output-models)), starts the browser provider when a selected test is a `UiTest` (the Local provider launches its browser now, so missing browsers fail at once; a run of `AutomationTest`s without a browser starts it only when a test or the check asks for one, see [Tests without a browser](#tests-without-a-browser-automationtest)), applies the device, sets Playwright's `Expect` timeout (process-wide in Playwright, so a process runs one session at a time), describes the run, creates the reporters (their settings are validated here), logs the effective settings with secrets as `***`, runs the setup's **target check**, and only then starts the reporters (a Testiny run is created) and writes the first line of `results.jsonl`. Any failure stops the start: the browsers close, reporters that started complete, and every UI test fails at once with the message.
+4. **Each UI test** (the `[Before(Test)]`/`[After(Test)]` hooks `BeginUiTest`/`EndUiTest` of `AutomationTest`, which `UiTest` derives from, delegating to `TestScope`): skip a test that does not run in the session (`GetSkipReason`), lease a pool user (`RequiredUser`); a `UiTest` then acquires a browser, create a context signed in from the cached storage state (the user signs in once per session, in a throw-away untraced context), start tracing, capture the console, page errors and failed requests, open the page; after the body: the end of the last step for the output model (`CompleteStepsAsync`, so the model shows the page as the test left it), `CleanUpAsync`, the screenshot, trace and video per the `Execution` policies, the refreshed sign-in back to the cache, `input.json` and `output.json` per `Output`, `console.log`, close the contexts, release the browser (BrowserStack marks the session), return the users, report the final attempt and attach the artifacts to TUnit's result (HTML and TRX reports).
 5. **Tests that do not report themselves** (not derived from `AutomationTest` or `UiTest`, skipped by an attribute, which runs no hooks, or by `GetSkipReason`, before their scope existed) are reported by `[assembly: ReportResults]`. A class marked `[Unreported]` (a check of the project itself, e.g. of the tests' sources, that links no case) is neither in the planned tests of `results.jsonl` nor reported, so `Reporting:UnmappedTests` does not count its tests; `plan.json` lists its tests with `"reported": false`.
 6. **After the last test** (`[After(TestSession)]`): the dispatcher drains and completes every reporter, the browsers close, the totals and every reporter's run URL go to the terminal (`ui-automation: Testiny run: https://…`), and `results.jsonl` is attached to the session's result, as `plan.json` was before the first test. With `Reporting:UnmappedTests` `Fail` and a test without a case, the session fails. When TUnit ran no `[Before(TestSession)]`, because every selected test was skipped by an attribute or failed at discovery, this hook writes the plan.
 
@@ -106,6 +106,24 @@ HTTPS errors are ignored for a `localhost` target only.
 | `Trace` / `Screenshot` / `Video` | `OnFailure` / `OnFailure` / `Off` | `Off`, `OnFailure` (kept for a test that did not pass or skip) or `Always` |
 | `ArtifactsPath` | `TestResults/artifacts` | Relative to the test assembly's directory (or absolute); the run writes to `<ArtifactsPath>/<RunId>/` |
 | `ComparePlan` | `null` | The `plan.json` of another run, relative to the test assembly's directory (or absolute): the run logs how its own plan differs from it, and nothing else changes; see [The plan of a run](#the-plan-of-a-run). Empty: no comparison |
+
+### `Output`
+
+The input and output models of each attempt, `input.json` and `output.json`; see [Input and output models](#input-and-output-models).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Enabled` | `true` | Builds the output model and writes both files. Off: no observation, no snapshot and no file. `Placeholders` and `Fill` work either way, because tests depend on them |
+| `Keep` | `Always` | When an attempt that is not recorded keeps the two files: `Off`, `OnFailure` (an attempt that did not pass or skip) or `Always`, as the `Execution` policies. **A recorded attempt** (`Recording:Enabled`) keeps both whatever `Keep` says, because its set is published with them |
+| `AriaSnapshots` | `false` | The ARIA snapshot of the scope's page at the end of each step: the observations `page` and `url` (see "Snapshots of the page") |
+| `AriaRoot` | `main` | The locator of the snapshot; `body` when it matches nothing |
+| `MaxLines` | `200` | The lines each array of an observation keeps (a stream, a screen, a snapshot); the lines left out are counted in its `truncated` |
+| `MaxValueLength` | `2000` | The characters each line and string keeps; a longer one is cut and ends with `…` |
+| `Normalize` | `[]` | The suite's patterns, each a `Pattern` (a .NET regular expression, culture-invariant, with a timeout of 1 s) and its `Replacement`, applied after the placeholders, `<time>` and `<guid>` |
+
+- **Layers.** `Output:Normalize` resolves like `Users:Pool`: the highest layer that gives an entry gives the whole list, so the patterns of two layers never mix by index. An empty list in a higher layer does not clear a lower one.
+- **Checks.** `Output:MaxLines must be at least 1.`, `Output:MaxValueLength must be at least 1.`, `Output:AriaRoot must not be empty.`, `Output:Normalize:<n>:Pattern must not be empty.` and `Output:Normalize:<n>:Pattern is not a valid regular expression: <message>`. The logged settings show the section.
+- **The suites.** The CLI suite's `testsettings.json` has four patterns: sform's times without a `T` (`<time>`), dates alone (`<date>`), the id of the leased user's AuthKit account (`<account>`) and sform's version (`<version>`). The admin suite's `recording` profile turns `AriaSnapshots` on, with `AriaRoot` `body` (the admin UI has no `main` landmark, and its dialogs and toasts are children of `body`), `MaxLines` `1500`, and patterns for the RSA keys some tests generate (`<public-key>`, `<key>`), the timer of a toast and the dates the mock computes from today (`<date>`).
 
 ### `Recording`
 
@@ -227,6 +245,7 @@ One class in the test assembly, named by `[assembly: UiAutomationSetup<T>]` (or 
 | `RecordingReviewerProviders` | `[]` | The reviewers of recordings `Recording:Review` may use (see "QA review") |
 | `Services` | `null` | Handed to the providers (e.g. an `IHttpClientFactory`); the runtime adds the run's `IConfiguration`, the `IRecordingStore` of `Recording:Store` when it is set and, unless given, an `ILoggerFactory` |
 | `Validate(settings, errors)` | nothing | Checks the project's own settings once they load with a target; each message fails the load |
+| `TargetPlaceholders(settings)` | none | The names of the fixed things of the target that a test's models may name, such as organization, project and view: each becomes a placeholder `<name>` of every test and a field of `run` in `input.json`. The session reads it once at its start; an empty value is left out, and a wrong name fails the start (see [Input and output models](#input-and-output-models)) |
 | `CheckTargetAsync(context, ct)` | none | The target check (below) |
 | `TargetCheckUsesBrowser` | `true` | `false`: the check gets its user but no page, and opens a browser when it needs one (below) |
 
@@ -265,8 +284,11 @@ Derive the tests (or a project base class) from `UiTest`, an `AutomationTest` (s
 |---|---|
 | `Page`, `Context` | The test's page and its context (BaseURL `Target:BaseUrl`, the `Execution` timeouts) |
 | `User` | The leased pool user |
-| `Settings`, `Session`, `Scope` | The run's settings, the `AutomationSession`, the test's `TestScope` (`Properties` go into the report, `NewContextAsync`, `OpenBrowserAsync`, `AttachTextAsync`, `AddSecret`, `Redact`, `ExtraUsers`, `Artifacts`) |
+| `Settings`, `Session`, `Scope` | The run's settings, the `AutomationSession`, the test's `TestScope` (`Properties` go into the report, `NewContextAsync`, `OpenBrowserAsync`, `AttachTextAsync`, `AddSecret`, `Redact`, `ExtraUsers`, `Artifacts`, `Placeholders`, `Output`, `CompleteStepsAsync`) |
 | `Data` | `SeededData` of this attempt: `Slug(prefix, words)`, `Word()`, `Sentence(max)`, `Hex(n)`, Bogus' `Faker` and `Random`, seeded from the session seed, the test id and the attempt |
+| `Placeholders` | The attempt's `PlaceholderMap` (`Scope.Placeholders`): `Set(name, value, forms)` names a value the test generates, such as `Placeholders.Set("rst", key)` (see [Input and output models](#input-and-output-models)) |
+| `Fill(record)`, `Fill(text)` | A new instance of the record, or the text, with each `<name>` replaced by its value: call it once per declared model, after naming the test's keys |
+| `Observe(name, value)`, `ObserveAsync(name, locator)` | An observation of the product's answer in the current step of the output model: a value as JSON, or the ARIA snapshot of a locator. Shown in the diff, never asserted |
 | `RequiredUser` (virtual) | `UserRequirement.Any` by default; `UserRequirement.WithRole("Owner")`, `WithAnyRole(…)`; `.Except("<role>", …)` refuses a user who has any of those roles too (e.g. a pool user who stands for a feature, whom only that feature's tests lease: `UserRequirement.Any.Except("Registration")`) |
 | `SignedIn` (virtual) | `true`: the context starts signed in; `false` for a test that signs in itself on its page (that page is traced, and a trace keeps what was typed: turn `Execution:Trace` off when it types a real password) |
 | `LeasesUser` (virtual) | `false` for a test that needs no user at all (a public page; not signed in either) |
@@ -306,7 +328,7 @@ await Expect(App.Notifications.Locator("li")).ToHaveCountAsync(0);
 
 ### Artifacts
 
-`<ArtifactsPath>/<RunId>/<class below the assembly's namespace>/<method>[/attempt-n]/`: `failure.png` (or `final.png` with `Screenshot` `Always`), `trace.zip` (open with `playwright.ps1 show-trace`), `video.webm`, the files of a recording (`recording.webm`, `timeline.json`, `recording.vtt`, `chapters.vtt`, `recording.srt`; see "Recording mode"), `console.log` (console messages, page errors, failed requests; redacted like the reports, and every URL in it without its query and fragment, which may carry a sign-in's code, state or tokens); `sign-in-failure.png` when a sign-in fails (its inputs masked). A data-driven case or a repetition uses its display name and a hash of its id (a variant of JSON models: `Schema_Restore_type-<hash>`, the same while its `$name` stays). The run directory also holds `plan.json` ([The plan of a run](#the-plan-of-a-run)) and `results.jsonl`. The files are attached to TUnit's result, so they appear in its HTML and TRX reports.
+`<ArtifactsPath>/<RunId>/<class below the assembly's namespace>/<method>[/attempt-n]/`: `failure.png` (or `final.png` with `Screenshot` `Always`), `trace.zip` (open with `playwright.ps1 show-trace`), `video.webm`, the files of a recording (`recording.webm`, `timeline.json`, `recording.vtt`, `chapters.vtt`, `recording.srt`; see "Recording mode"), `console.log` (console messages, page errors, failed requests; redacted like the reports, and every URL in it without its query and fragment, which may carry a sign-in's code, state or tokens); `sign-in-failure.png` when a sign-in fails (its inputs masked); `input.json` and `output.json` per `Output` (kinds `InputModel` and `OutputModel`; see [Input and output models](#input-and-output-models)), so with the default settings every attempt that has a scope leaves a folder with these two files, also a blocked one. A data-driven case or a repetition uses its display name and a hash of its id (a variant of JSON models: `Schema_Restore_type-<hash>`, the same while its `$name` stays). The run directory also holds `plan.json` ([The plan of a run](#the-plan-of-a-run)) and `results.jsonl`. The files are attached to TUnit's result, so they appear in its HTML and TRX reports.
 
 ## Recording mode
 
@@ -334,6 +356,7 @@ The target check is not recorded.
 | `recording.cast` | `Other` | A terminal recording only: the asciicast v2 of the composed terminal, for `asciinema play` (see "Terminal recordings") |
 | `review.json` | `Review` | With `Review:Enabled`, of a test that passed: the QA review (see "QA review") |
 | `recording.log` | `Other` | A terminal recording only: the whole record as text, with the real times: each step; each command with its working directory and variable names; what the test sent (a key as `[Down]`); every line with its time and stream (`out`, `err`, `tty`, `in`); the exit code; each verification (`TerminalLog`) |
+| `input.json`, `output.json` | `InputModel`, `OutputModel` | The input and output models of the attempt (see [Input and output models](#input-and-output-models)). A recorded attempt keeps both, whatever `Output:Keep` says |
 
 **How the timeline is built** (`TimelineBuilder`):
 
@@ -344,13 +367,14 @@ The target check is not recorded.
 - **Targets.** `SelectorText` writes them as people read them, e.g. `dialog "Bulk create annotations" › button "Create 1 annotation"` or `row with text "rst.x" (first)`. A `Locator.Describe("…")` in a page object replaces everything before it, so describe a locator whose generated text reads badly.
 - **Values and errors** pass through the scope's `Redact`. What is typed into a field whose selector names a password is `***`.
 
-**Publishing.** With `Recording:Publish`, the scope hands the files of each recording of a test that passed to every test management provider that publishes recordings (`ITestRecordingPublisherProvider`) and whose `Reporting:<System>` section is configured: Testiny attaches them to its cases, repository mode puts them into the recording store (see [Test management](#test-management)). The files are `recording.webm`, the two `.vtt`, the `.srt`, `timeline.json`, `review.json` (with `Review:Enabled`) and, for a terminal recording, `recording.cast` and `recording.log`. The session does not start without such a provider. The upload runs after the scope released its browser and user, so it does not hold them for the next test. The sets each publisher published go to `recordings.jsonl` of the run, one line per case: test (`<Class>.<Method>`), `variant` (always written, `null` for a test without one), system, case, title, files, `alreadyPublished` and `error`. A case whose upload failed has its `error` (with the files uploaded before it) and leaves the other cases published.
+**Publishing.** With `Recording:Publish`, the scope hands the files of each recording of a test that passed to every test management provider that publishes recordings (`ITestRecordingPublisherProvider`) and whose `Reporting:<System>` section is configured: Testiny attaches them to its cases, repository mode puts them into the recording store (see [Test management](#test-management)). The files are `recording.webm`, the two `.vtt`, the `.srt`, `timeline.json`, `input.json` and `output.json`, `review.json` (with `Review:Enabled`) and, for a terminal recording, `recording.cast` and `recording.log`; no text that the test attached (`ArtifactKind.Output`). The session does not start without such a provider. The upload runs after the scope released its browser and user, so it does not hold them for the next test. The sets each publisher published go to `recordings.jsonl` of the run, one line per case: test (`<Class>.<Method>`), `variant` (always written, `null` for a test without one), system, case, title, files, `alreadyPublished` and `error`. A case whose upload failed has its `error` (with the files uploaded before it) and leaves the other cases published.
 
 **A published set.** Every publisher names a set the same way (`RecordingSetName`, `RecordingSetFiles`), so the recording player and the tools read a set from any system:
 
-- **Names.** The files are named `case-<id>-<yyyyMMdd>-<commit7>` with `.vtt`, `.chapters.vtt`, `.srt`, `.timeline.json`, `.cast`, `.log`, `.review.json` and, last, `.webm`. The video, the captions and the SRT share their base name, so a desktop player loads the captions next to the downloaded video. The id may contain `-` (`case-SCH-TYP-06-20261219-3a6b6db`): a name is read from its end.
+- **Names.** The files are named `case-<id>-<yyyyMMdd>-<commit7>` with `.vtt`, `.chapters.vtt`, `.srt`, `.timeline.json`, `.input.json`, `.output.json`, `.cast`, `.log`, `.review.json` and, last, `.webm`. The video, the captions and the SRT share their base name, so a desktop player loads the captions next to the downloaded video. The id may contain `-` (`case-SCH-TYP-06-20261219-3a6b6db`): a name is read from its end.
 - **Variants.** A test that runs a variant of JSON models adds it after the commit, `case-<id>-<yyyyMMdd>-<commit7>-<variant>`, with `_` for each `-` of the variant (`two-words` gives `…-3a6b6db-two_words`), as in `case-491-20261221-3a6b6db-type.webm`. Every variant has it, also the only variant of its case, so two variants that link one case have a set each. A set without a variant, and every set published before, keeps its name and reads as before, with `RecordingSet.Variant` `null`; a reader of an older version does not see the sets of variants. A variant that is not letters and digits in words joined by `-` cannot name a set: `'<variant>' cannot name a recording set: the name of a variant is letters and digits in words joined by '-'.`
 - **The video last.** A set whose video is there is complete; a set of the same case, day, commit and variant whose video is there already is not published again.
+- **The models.** A set published before the models has no `.input.json` and `.output.json`, and a published set is never extended, so its diff says `new`.
 - **The commit.** A commit whose first 7 characters cannot name a set (letters, digits or `_`) is an error of the publication.
 
 `TestinyRecordingPublisher` attaches the set to each Testiny case of the test:
@@ -416,6 +440,7 @@ The target check is not recorded.
   - Without a timeline it lists the steps from `.chapters.vtt`.
   - **The files stay in the browser.** The page plays them through `blob:` URLs, and its Content Security Policy lets it connect nowhere. It needs a browser that plays WebM with VP8: Chrome, Edge, Firefox, or Safari 15 and later.
   - **Review**, a tab next to the steps when the set has its `.review.json` (or a run's `review.json`): who reviewed (or why only the checks ran), each case's verdict, counts and summary, then each step with its verdict, its expected result, the evidence (`✔`), the gaps (`⚠`) and the checks. A step's head seeks the video to it. The model's words are shown as text only.
+  - **Model**, a tab next to the steps when the set has its `.input.json` or `.output.json` (or a test folder's `input.json` and `output.json`): the variant's model as declared with its resource and hash, the placeholders and their values, the facts of the run (`Run`, `Seed`, `Seed of the test`, `Profile`, `Target`, `User`, and every name of the target with its own name), then each step with its observations, each a fold with its parts. A step's title seeks the video to it. Every value is text, never HTML. A file of another schema is refused, and a kind the page does not know is shown too. A set without steps opens on this tab. The player leaves out a set of only the two models when another set of the test has more, because every test of a run has them.
   - **Open from a source**, on this computer only: the helper `tools/recording-player-server.mjs` in `docs/42for.net` serves the page on `http://localhost:4180/tools/recording-player/` with a panel that finds a case, lists its recordings newest first (each by its day, commit and variant: `2026-12-21 · 3a6b6db · type`) and opens one. The panel and its button name the source: "Open from Testiny", "Open from the folder …" or "Open from Azure Blob …". A run of the helper reads one source:
 
     ```bash
@@ -438,14 +463,15 @@ A test that drives something other than a page against the target, e.g. a comman
 |---|---|
 | `UsesBrowser` (protected virtual) | `false` in `AutomationTest`: the scope opens no browser context or page before the test (`TestScopeOptions.Browser` `false`); `true` (sealed) in `UiTest` |
 | `OpenBrowserAsync(asUser)` | A browser context when the test needs one now (`Scope.OpenBrowserAsync`): the scope acquires the session's browser on the first call (later calls add contexts to it), signed in as `asUser` through the cached sign-ins when given (and a sign-in flow is set), not traced, its console in `console.log`; the contexts close, their sign-ins go back to the cache and the browser is released at the end of the attempt |
-| `Scope.AttachTextAsync(fileName, content, kind)` | Writes a text artifact (default kind `Output`, e.g. the command line, exit code and output of a run) through `Scope.Redact` (the settings' secrets, the pool e-mails and the secrets of `AddSecret` as `***`); the report lists it and the adapter attaches it to TUnit's result |
+| `Scope.AttachTextAsync(fileName, content, kind)` | Writes a text artifact (default kind `Output`, e.g. the command line, exit code and output of a run) through `Scope.Redact` (the settings' secrets, the pool e-mails and the secrets of `AddSecret` as `***`); the report lists it and the adapter attaches it to TUnit's result. It refuses the names `input.json` and `output.json`, which the scope writes itself: `The scope writes input.json itself (the input and output models); attach the text under another name.` |
+| `Scope.Output.ObserveCommand(command)` | A finished run of a command-line tool in the current step of the output model, a `CommandOutput(CommandLine, ExitCode, StdOut, StdErr, Screen)`: its streams as plain text, or its screen alone when it ran in a terminal. The tool's runner calls it, as the CLI suite's `CliTest` does through its `RunObserver` |
 | `Scope.AddSecret(value)` | A secret the test came by at run time, which the settings do not know (the API key or client secret of a machine it created, a token a command printed): from then on `AttachTextAsync` and `Scope.Redact` mask it (as is, trimmed, URL-encoded and JSON-escaped), and so do the scope's `console.log` and the failure and output of its report, there also when it was registered after it appeared. Register it before attaching a text that holds it (a file written before is not rewritten); a value of fewer than 4 characters is ignored, as for the settings' secrets |
 | `Scope.Redact(text)` | The text as the scope's artifacts and report show it: the session's `Redact`, then the secrets of `AddSecret`; for a file the test writes itself |
 | `Scope.Artifacts` | `GetPath(fileName)` (a path in the test's artifacts folder) and `Add(path, kind)` for a file the test wrote; such a file is listed as it is, so mask its text with `Scope.Redact` first when it may hold a secret |
 
 What changes without a browser:
 
-- **The scope** (`TestScopeOptions.Browser` `false`): `BeginAsync` leases the user and creates the data and the artifacts collector, nothing else. `Scope.Page` and `Scope.Context` throw `The test scope has no page: it runs without a browser (TestScopeOptions.Browser is false); OpenBrowserAsync opens a context, whose NewPageAsync opens one.`, and `Scope.Browser` throws until `OpenBrowserAsync` acquired one. The screenshot, trace and video policies of `Execution` do not apply; the artifacts are what the test attaches (and the `console.log` of contexts it opened), and a passing test that attaches nothing leaves no folder. `IsStarted` is `true` once the user is leased, so `CleanUpAsync` runs as for a `UiTest`. `SignedIn` belongs to `UiTest`; a scope without a browser ignores `TestScopeOptions.SignedIn`, and one without a user needs no `SignedIn = false`.
+- **The scope** (`TestScopeOptions.Browser` `false`): `BeginAsync` leases the user and creates the data and the artifacts collector, nothing else. `Scope.Page` and `Scope.Context` throw `The test scope has no page: it runs without a browser (TestScopeOptions.Browser is false); OpenBrowserAsync opens a context, whose NewPageAsync opens one.`, and `Scope.Browser` throws until `OpenBrowserAsync` acquired one. The screenshot, trace and video policies of `Execution` do not apply; the artifacts are what the test attaches (and the `console.log` of contexts it opened), and `input.json` and `output.json` per `Output`; with `Output:Enabled` off or `Output:Keep` `OnFailure`, a passing test that attaches nothing leaves no folder. `IsStarted` is `true` once the user is leased, so `CleanUpAsync` runs as for a `UiTest`. `SignedIn` belongs to `UiTest`; a scope without a browser ignores `TestScopeOptions.SignedIn`, and one without a user needs no `SignedIn = false`.
 - **The report** of a test that used no browser names no provider, engine or device; one that called `OpenBrowserAsync` does, with the lease's properties (the browser version, a BrowserStack session). The end receiver's reports follow the same rule: an `AutomationTest` it reports (skipped by `GetSkipReason` or an attribute, so its scope never began) names none, a `UiTest` names them, and a test that derives from neither names them only in a run with a `UiTest`.
 - **The browser provider starts lazily**: the TUnit adapter starts the session with `BrowserProviderStart.WithSession` when a selected test is a `UiTest` (as before: missing browsers fail the start) and with `OnFirstLease` otherwise, so a run whose tests and check never ask for a browser never starts Playwright's driver and needs no installed browser; the first `OpenBrowserAsync` (or a check with a page) starts it, once, also when several tests ask at the same time, without the caller's token. A provider that does not start fails every test that asks for a browser with its message (`BrowserUnavailableException`, so Blocked), it is not tried again. With `Browser:Device` the provider starts with the session either way (the device descriptors come from the driver). Until it starts, the run descriptor has no browser version. Outside TUnit, set `AutomationSessionOptions.BrowserProviderStart` yourself.
 - **The target check** can go without a page too: `TargetCheckUsesBrowser` `false` in the setup (see [The target check](#the-target-check)).
@@ -475,7 +501,7 @@ public abstract class CommandTest : AutomationTest
 }
 ```
 
-In this repository the Platform's suites share `42.Platform.Automation.Shared` (`src/Platform/Automation.Shared/src`, not packable): `AuthKitHostedPage` (the steps on WorkOS' AuthKit hosted page: `EnterCredentialsAsync`, `ContinueButton`, `PasswordOf`, `TypeAsync`, `IsOnHost`), `AuthKitSignInFlow` (the base of a Platform project's `ISignInFlow` "AuthKit": `Name`, the `workos:*` sign-in storage items), `Role`, `[UserRole]` with `UserRoleAttribute.Of(type, method)`, `PlatformRoles` (the project role names and `RequirementOf(role)`), `PlatformNames` and `PlatformTargetSettings` (the shared `Target` keys `Organization`, `Project`, `View`, `RoleProjects` with `RoleProjectOf(role)` and `Validate(errors)`; `BaseUrl` is the admin UI's URL for the admin suite and the API's base with `/api` for the CLI's).
+In this repository the Platform's suites share `42.Platform.Automation.Shared` (`src/Platform/Automation.Shared/src`, not packable): `AuthKitHostedPage` (the steps on WorkOS' AuthKit hosted page: `EnterCredentialsAsync`, `ContinueButton`, `PasswordOf`, `TypeAsync`, `IsOnHost`), `AuthKitSignInFlow` (the base of a Platform project's `ISignInFlow` "AuthKit": `Name`, the `workos:*` sign-in storage items), `Role`, `[UserRole]` with `UserRoleAttribute.Of(type, method)`, `PlatformRoles` (the project role names and `RequirementOf(role)`), `PlatformNames` and `PlatformTargetSettings` (the shared `Target` keys `Organization`, `Project`, `View`, `RoleProjects` with `RoleProjectOf(role)` and `Validate(errors)`, and `Placeholders()`, the names `organization`, `project` and `view` that both setups return as their `TargetPlaceholders`; `BaseUrl` is the admin UI's URL for the admin suite and the API's base with `/api` for the CLI's).
 
 ## Variants from JSON models
 
@@ -485,7 +511,7 @@ A test method can run once per variant, with its variants kept as data in `<Clas
 - **`JsonModels`** (`Runtime.TUnit`) turns the variants of a method into TUnit's data rows (`TestDataRow<T>`).
 - **`TestIdentityFactory`** (`Runtime.TUnit`) gives each variant its id and its case.
 
-The spec is [2026-12-19 Scenario Models as Data](specs/2026-12-19%20Scenario%20Models%20as%20Data.md). The first user is the CLI suite's `SchemaRestoreTests` (`src/Platform/Cli.AutomationTests/src/Tests/Schemas/`), the restore of the three kinds of schema.
+The spec is [2026-12-19 Scenario Models as Data](specs/2026-12-19%20Scenario%20Models%20as%20Data.md); `$shared` and `$variants` come from section 2 of [2026-12-21 Input and Output Models, Corrections](specs/2026-12-21%20Input%20and%20Output%20Models%2C%20Corrections.md). The first user is the CLI suite's `SchemaRestoreTests` (`src/Platform/Cli.AutomationTests/src/Tests/Schemas/`), the restore of the three kinds of schema, whose file holds the data each variant creates.
 
 ### The file
 
@@ -496,19 +522,43 @@ The spec is [2026-12-19 Scenario Models as Data](specs/2026-12-19%20Scenario%20M
   ```
 
   With `DependentUpon`, MSBuild names the resource after the first type of the `.cs` file, without `.json`, and the reader does not find it.
-- **Shape.** The root is an object keyed by the names of `[Test]` methods of the class. Each value is a non-empty array of variants, and a variant is an object. The keys of a variant that start with `$` are its descriptors; the other keys are its model.
+- **Shape.** The root is an object keyed by the names of `[Test]` methods of the class. Each value has one of two forms:
+  - a non-empty array of variants, where a variant is an object;
+  - an object with `$variants`, that array, and the optional `$shared`, an object of the model keys that every variant of the method shares.
+
+  The keys of a variant that start with `$` are its descriptors; the other keys are its model.
 - **Syntax.** Comments and trailing commas are allowed. A key twice in one object is an error, at any depth.
 
 ```jsonc
 {
   // SCH-TYP-06, SCH-ANN-06 and SCH-DSC-06 of docs/Platform/Cli.AutomationTests/test-cases.md: a Testiny case each.
-  "Schema_Restore": [
-    { "$name": "type", "$case": 491, "kind": "type" },
-    { "$name": "annotation", "$case": 489, "kind": "annotation" },
-    { "$name": "descendant", "$case": 490, "kind": "descendant" }
-  ]
+  "Schema_Restore": {
+    "$shared": {
+      "schemas": {
+        "v1": { "type": "object", "properties": { "req": { "type": "string" } }, "required": ["req"] },
+        "v2": { "type": "object", "properties": { "req": { "type": "string" } } }
+      },
+      "configuration": { "a": 1 }
+    },
+    "$variants": [
+      { "$name": "type", "$case": 491, "kind": "type", "annotations": ["<rst>", "<unt>"], "address": ["unt"], "configured": "<unt>" },
+      { "$name": "annotation", "$case": 489, "kind": "annotation", "annotations": ["<rst>"], "address": ["<rst>"], "configured": "<rst>" },
+      { "$name": "descendant", "$case": 490, "kind": "descendant", "annotations": ["<rst>", "<unt>"], "address": ["<rst>", "unt"], "configured": "<unt>" }
+    ]
+  }
 }
 ```
+
+**Shared keys.** `$shared` keeps the data that every variant of a method has once:
+
+- The merge is shallow: a variant's key replaces the shared key of the same name whole, also when both are objects.
+- The merged model has the shared keys first, in their order. An override takes the place of its shared key, and the variant's own keys follow.
+- `$shared` holds model keys only: a descriptor in it is an error. A variant's key that equals a shared key only when the case is ignored is an error too.
+- A variant's location stays `Method[index]`, with its index in `$variants`.
+- `ScenarioVariant.Model` is the merged model, so the binding, `ModelHash`, the input model and the tools of the recordings see the variant's whole data. A variant with `$shared` has the hash of the same model written out.
+- A shared value that does not bind is reported once per variant, because the binding knows the merged model only.
+
+**Data, not expectations.** A model holds the test's parameters and the data it creates: the annotations, the schemas and the configurations, with placeholders such as `<rst>` for the keys the test generates. The expected results stay in the checks of the test's code, next to the case's steps; a model holds no logic, so it never becomes a second test language (decision 11 of [the plan](tholistic-plan.md#decisions)). A placeholder binds as text. The test names its generated values with `Placeholders.Set` and calls `Fill(declared)` once, which returns a new model with every `<name>` replaced (see [Input and output models](#input-and-output-models)).
 
 | Descriptor | Required | Value | Becomes |
 |---|---|---|---|
@@ -541,16 +591,24 @@ public sealed class SchemaRestoreTests : CliTest
 
     [Test]
     [MethodDataSource(nameof(Kinds))]
-    public async Task Schema_Restore(SchemaRestoreModel model)
+    public async Task Schema_Restore(SchemaRestoreModel declared)
     {
-        // The steps, on model.Kind.
+        await CreateDisposableProjectAsync();
+        var rst = Placeholders.Set("rst", CliData.ResponsibilityKey());
+        if (declared.Kind != SchemaKind.Annotation)
+        {
+            Placeholders.Set("unt", CliData.UnitKeyOf(rst));
+        }
+
+        var model = Fill(declared);   // <rst> and <unt> replaced, a new instance
+        // The steps, on model.Kind, model.Annotations, model.Schemas, …
     }
 }
 
-public sealed record SchemaRestoreModel(SchemaKind Kind);
+public sealed record SchemaRestoreModel(SchemaKind Kind, string[] Annotations, string[] Address, string Configured, SchemaVersions Schemas, JsonObject Configuration);
 ```
 
-`JsonModels.Read<TModel>(testClass, method)` returns one `TestDataRow<TModel>` per variant, in the order of the file. A row has the bound model, the `DisplayName` `<method>(<$name>)`, the `Categories` of `$labels` and the `Skip` of `$skip`. `--list-tests` shows `Schema_Restore(type)`, `Schema_Restore(annotation)` and `Schema_Restore(descendant)`. TUnit calls the source once per process and passes the instance it yielded to the test, so a test must not change its model.
+`JsonModels.Read<TModel>(testClass, method)` returns one `TestDataRow<TModel>` per variant, in the order of the file. A row has the bound model, the `DisplayName` `<method>(<$name>)`, the `Categories` of `$labels` and the `Skip` of `$skip`. `--list-tests` shows `Schema_Restore(type)`, `Schema_Restore(annotation)` and `Schema_Restore(descendant)`. TUnit calls the source once per process and passes the instance it yielded to the test, so a test must not change its model; `Fill` returns a new instance and leaves the declared one as it is.
 
 `Read` checks everything before it returns:
 
@@ -586,6 +644,20 @@ SchemaRestoreTests.json: Schema_Restore[2]: $name is missing.
 SchemaRestoreTests.json: Schema_Restore[1] (annotation): $.kind: The JSON value could not be converted to _42.Platform.Cli.AutomationTests.Tests.Schemas.SchemaRestoreModel.
 ```
 
+The two forms of a method add their own problems, each after `<file>: <method>: `:
+
+| Case | Problem |
+|---|---|
+| The value is neither an array nor an object | `the value must be an array of variants, or an object with $shared and $variants, not <value>.` |
+| `$variants` is missing | `$variants is missing.` |
+| `$variants` is no array | `$variants must be an array of variants, not <value>.` |
+| `$variants` is empty | `the array of variants is empty.` |
+| `$shared` is no object | `$shared must be an object, not <value>.` |
+| A `$` key in `$shared` | `$shared: <key> is a descriptor; $shared holds model keys only.` |
+| Another key beside the two | `<key> is not a key of a method; the keys are $shared and $variants.` |
+
+A key twice in `$shared` is reported once, with its path `$shared.<key>`. A variant's key that differs from a shared key only in case is reported at the variant, `<file>: <method>[<index>] (<name>): <key> and the shared key <shared> differ only in case.` A file without the method's key names both forms: `SchemaRestoreTests.json: the file has no key Schema_Restore; its variants go in "Schema_Restore": [ { "$name": "…", … } ], or with shared keys in "Schema_Restore": { "$shared": { … }, "$variants": [ … ] }.`
+
 - `ScenarioModels.Parse` checks the whole file except the models. It collects every problem, then throws one `ScenarioModelException`: `Problems` has one line per problem, and the message is the one problem, or `N problems in the JSON models:` with a line `- <problem>` each.
 - `ScenarioModels.Find` reads the resource once per class and keeps the result, an error included, so every caller gets the same exception. A class without the resource gets `null`.
 - `ScenarioVariant.Bind` gives the JSON path of the failure in the model (`$` for a missing required parameter) and the message of System.Text.Json without its line numbers, which count in the model and not in the file. The message names the type that System.Text.Json names: for a wrong enum value of a record's constructor parameter, the record and not the enum. Two more problems name the variant too, so that a reader collects them with the others. A type that System.Text.Json cannot bind gives `<Type> cannot be bound: …`, for example a constructor parameter that binds to no property, or two properties of one JSON name. An exception of the model's own code, such as a constructor that checks a value, gives `<Type> refused the model: <exception type>: …`, on one line.
@@ -597,8 +669,105 @@ SchemaRestoreTests.json: Schema_Restore[1] (annotation): $.kind: The JSON value 
 |---|---|
 | `ScenarioModels` | `ResourceNameOf(type)` (`<full name of the class>.json`), `Find(type)` (the class's `ScenarioModelFile`, `null` without the resource), `Parse(json, source)` (for tools and tests; `source` is the file name the problems give) |
 | `ScenarioModelFile` | `Source` (`SchemaRestoreTests.json`), `Methods` (the keys, in the order of the file), `VariantsOf(method)` (empty without the key) |
-| `ScenarioVariant` | `Source`, `Method`, `Index`, `Name`, `Case` (a `TestCaseLink` or `null`), `Labels`, `Skip`, `Model` (a `JsonElement`), `ModelHash` (`sha256:<hex>` of the model as canonical JSON: the order of keys, whitespace, comments and escapes do not count, a value and the order of an array do), `DisplayName`, `Bind(type)`, `Bind<T>()` |
+| `ScenarioVariant` | `Source`, `Method`, `Index`, `Name`, `Case` (a `TestCaseLink` or `null`), `Labels`, `Skip`, `Model` (a `JsonElement`: the merged model, `$shared` included), `ModelHash` (`sha256:<hex>` of the model as canonical JSON: the order of keys, whitespace, comments and escapes do not count, a value and the order of an array do), `DisplayName`, `Bind(type)`, `Bind<T>()` |
 | `ScenarioModelException` | `Problems` |
+
+## Input and output models
+
+Each attempt of a test writes two files next to its other artifacts: `input.json`, what the test was given, and `output.json`, what the product answered in each step. A recording's set carries both, so the player shows them, and the output diff compares the output models of a run with those of a base, so a reviewer sees what a change did to the product's answers. The models are evidence and never a verdict: an observation is never asserted, and a changed output never fails a test; the checks in the code decide that (decisions 11 and 12 of [the plan](tholistic-plan.md#decisions)). The specs are [2026-12-20 Input and Output Models of a Test](specs/2026-12-20%20Input%20and%20Output%20Models%20of%20a%20Test.md) and [2026-12-21 Input and Output Models, Corrections](specs/2026-12-21%20Input%20and%20Output%20Models%2C%20Corrections.md); the types are in the namespace `_42.Testing.UI.Automation.Runtime.Models` and, for the diff, `….Models.Diff`.
+
+### The files
+
+| File | Schema | What it holds |
+|---|---|---|
+| `input.json` | `42.ui-automation.input.v1` | `test` (its id, class, method, display name, variant and cases), `attempt`; `model`, the variant as its file declares it: `resource` (`<namespace>.<Class>.json`), `method`, `name`, `hash` (its `ModelHash`) and `value` (the model with `$shared` merged in and its placeholders as written), or `null` for a test without JSON models; `placeholders`, each `<name>` and the value it took, in the order of registration; `run`: `runId`, `seed` (the session's), `testSeed` (the attempt's `SeededData.Seed`), `profile`, `target` (the base URL without user info, query and fragment), `user` (the leased user's fingerprint, never the e-mail address), and a field per name of the target (see the setup's `TargetPlaceholders`) |
+| `output.json` | `42.ui-automation.output.v1` | `test` and `attempt` as in `input.json`, `layout` (`desktop` or `phone` for a test with a page, else `null`), `outcome`, and `steps`: each with its `index` (0 for the preparation before the first step, then the step's position), `caseStep` (its number in the case, `null` for a step that is not the case's), `title` and `observations` by name |
+
+- **When.** The scope writes both at its end, after the video and before `console.log`, for a scope that is recorded (not the target check) while `Output:Enabled` is on: always in recording mode, else as `Output:Keep` says. A blocked attempt that has a scope gets them too. Their kinds are `ArtifactKind.InputModel` and `ArtifactKind.OutputModel`, and TUnit's result gets them like the other artifacts.
+- **Redaction.** Every string and property name goes through `Redact` before a file is written: the settings' secrets, the pool users' e-mails and the secrets of `AddSecret` are `***`.
+- **Reserved names.** `AttachTextAsync` refuses both names: `The scope writes input.json itself (the input and output models); attach the text under another name.`
+- **Reading.** `InputModelFile` and `OutputModelFile` are the records. `OutputModelFile.Read(json)` ignores properties it does not know and throws an `InvalidDataException` for another schema (`output.json has the schema <found>, not 42.ui-automation.output.v1.`) and for a file without what a reader needs: `output.json holds no test.`, `… holds no steps.`, `… has a step without its title or observations.` and the like.
+
+### Placeholders and `Fill`
+
+`Placeholders` (`Scope.Placeholders`, a `PlaceholderMap`) names the values that differ in every run, such as a generated key. `Fill` puts the values into the test's declared model; the output model puts the names back into what the product printed, so the outputs of two runs compare equal.
+
+| Member | Meaning |
+|---|---|
+| `Set(name, value, forms)` | Names a value and returns it. `forms` are other texts of the same value, such as a path with the other separator, which normalize to the same name. A name set again fills with its later value, and its earlier values still normalize to it |
+| `Next(kind, value)` | Gives a generated value the automatic name `<kind-n>`, counted from 1 per kind, and returns the value. A value that has a name keeps it. A name from `Set` takes the value over from its automatic name |
+| `Fill(record)` | A new instance of the record with every string and property name filled: serialized by its own type and bound again as strictly as a JSON model. `Fill<T>` refuses what is not a record: `Fill<T> fills records; use FillJson for a <Type>.` |
+| `Fill(text)`, `FillJson(node)` | A filled text, and a filled copy of a JSON document |
+| `Normalize(text)` | Each registered value becomes its `<name>`: in one pass, the longest value first |
+| `Values` | Each `<name>` and its value, in the order of registration: the `placeholders` of `input.json` |
+
+- **Names.** A letter, then letters, digits and `-`, given without the angle brackets: `Name the placeholder <rst> without the angle brackets: "rst".`, `'…' is no placeholder name: a letter, then letters, digits and '-'.` An empty value is refused: `A placeholder's value must not be empty.`
+- **Short values.** A value under 4 characters fills but never normalizes, as the redaction leaves short texts alone, so `ab` in an output stays `ab`.
+- **Unknown names.** A `<name>` that the test did not register stays as it is, with one warning per name: `<location>: <name> is no placeholder of the test, so it stays as it is.`, where the location is the variant's (`SchemaRestoreTests.json: Schema_Restore[0] (type)`).
+- **Keys.** When two keys of one object become the same key once filled, `Fill` throws a `ScenarioModelException`: `<location>: <path>: the keys <first> and <second> are both <filled> when filled.`
+- **Once per record.** `Fill(declared)` once, after the test has named its keys, and the filled record from then on. The declared model is the instance TUnit passes to every attempt, so it stays as declared.
+
+**What the scope registers.** Before the test's body: `<run>`, the run id in three forms (as it is, with `_` for each `-`, and that in upper case, as keys and variable names have it); `<base-url>`, the target without user info, query, fragment and trailing `/`; the names of the target from the setup's `TargetPlaceholders`, replaced as whole tokens only (no letter, digit, `_` or `-` next to them), the value `default` never; and `<user>`, the leased user's display name when the pool gives one. `LeaseAnotherUserAsync` names the second user `<user-1>` (`Next("user")`). The suites register more: their data generators name every key and name they generate (`Next`), so `<rst-1>` and `<prj-1>` need no code in the test; see the guide's [05, Generated names in the output](guide/05-test-data.md#generated-names-in-the-output).
+
+### Observations
+
+The output model (`Scope.Output`, an `OutputModel`) keeps per step what the product answered, as observations by name. An observation goes to the step that is current at the call; step 0, `Preparation`, holds what comes before the first `Step`, and appears only when it has an observation.
+
+| Call | Kind | Data |
+|---|---|---|
+| `Observe(name, value)` | `value` | The value as JSON (the web defaults, enums as names), serialized at once; a `JsonNode` as a copy. A string of several lines becomes the array of its lines, at any depth. A value that cannot be serialized records its error |
+| `ObserveAsync(name, locator)` | `aria` | The ARIA snapshot of the locator's first match, as lines, with the values of its password fields as `***`; also without `Output:AriaSnapshots`. A locator that matches nothing records the error `InvalidOperationException: the locator matches no element.` |
+| `Scope.Output.ObserveCommand(command)` | `command` | A finished run of a command (`CommandOutput`), named by its command line: `exitCode`, and `stdout` and `stderr` as lines, or `screen` alone for a run in a terminal, whose screen holds both streams. An empty stream is left out |
+| The scope, with `Output:AriaSnapshots` | `aria`, `url` | `page`, the snapshot of the page at the end of each step, and `url`, its path (see "Snapshots of the page") |
+
+- **Errors.** An observation that fails has `error` in place of its data, with the kind it would have had; `http` and `mcp` are kinds reserved for later phases.
+- **Refused.** `Observe` throws for an empty name, for an `ILocator` (`An ILocator is observed by its ARIA snapshot: use ObserveAsync.`) and for a task (`A task is no value: await it, then observe its result.`), also while the model is off, so a test behaves the same in every profile.
+- **Names.** Trimmed and normalized as the data; over 120 characters, the first 111, `…` and 8 hex digits of a hash of the whole name. A name the step has already gets ` #2`, ` #3`.
+- **Off.** With `Output:Enabled` off, and in a scope that is not recorded (the target check), every call returns at once. `Placeholders` and `Fill` work either way.
+- **After the end.** `CompleteStepsAsync` ends the steps; an observation after it is ignored with one warning: `an observation after the end of the test's steps is ignored (does the test go on after its end?).` A command after it is ignored without one, because the clean-up of many tests runs commands.
+
+**How the data is built.** An observation stays raw until the scope writes `output.json`, which builds every step once, in this order: `Redact`; the placeholders (`Normalize`); `<time>` for an ISO 8601 time and `<guid>` for a GUID; the suite's patterns of `Output:Normalize`; the split into lines at `\r\n`, `\n` and `\r`; and the cuts. Each array keeps `Output:MaxLines` items and counts the others in the observation's `truncated`; each line and string keeps `Output:MaxValueLength` characters, the last of them `…`; an error keeps 200. So a secret or a name that a test registers late applies to every step. The step titles are normalized as the data.
+
+### Snapshots of the page
+
+With `Output:AriaSnapshots`, the start of each step (and `CompleteStepsAsync` at the end of the last one) observes the page of the step that ends: `page`, the ARIA snapshot of `Output:AriaRoot` (`body` when the root matches nothing, then its first match), and `url`, the page's path, percent-decoded, without the query and fragment. The values of the page's password fields are `***` in the snapshot. One reading has 2 s in all; a snapshot that takes longer records `TimeoutException: the snapshot took more than 2 s.` A failed snapshot never fails the test.
+
+`CompleteStepsAsync` (`TestScope`) runs once: the engine adapter calls it before `CleanUpAsync`, so the last snapshot shows the page as the test left it and not after its clean-up, and the end of the scope calls it for a scope without one. Later calls return the same task, and it never throws.
+
+The admin suite turns the snapshots on in its `recording` profile. Measured on its area Annotations (34 tests, 8 runs of `Record-Tests.ps1 -Preview`): 229 snapshots a run (195 steps and 34 preparations) with no error, the output models of one run 4.36 MB (0.05 MB without the snapshots), and the runs 3.5 % longer on the mean of their sums (680.4 s against 657.6 s). The pages have up to 642 lines and the bulk create of 1,001 keys 1,239, so the profile keeps 1,500.
+
+### The output diff
+
+`OutputModelDiff.Compare(before, after)` compares the output models of one test, a base and a head. Steps pair by their case step and its occurrence, a step without a number by its title, the preparation with the preparation. Observations pair by name; in one step, the commands left over pair when their leading words are equal, so `sform story set rst.common` and `sform story set <rst>` are one renamed command. Values compare property by property; an array is one change with its elements as lines. A step or an observation that is added or removed is one change, and so is an observation whose kind changed. The result is an `OutputDiff` of `OutputChange`s (`Kind` `Added`, `Removed` or `Changed`, the `Step` as a reader names it, `Step 2` or `Preparation`, the `Observation`, the `Path` inside it such as `$.stdout`, and the lines `Before` and `After`).
+
+`OutputDiffReport.RunAsync(fileSystem, caseSystem, ancestry, variable)` compares a run with its base, from variables:
+
+| Variable | Meaning |
+|---|---|
+| `OUTPUT_DIFF_ARTIFACTS` | The run's artifacts folder. Every `output.json` below it, by its name; of the attempts of one test and layout the last that passed. A test that did not pass is left out, because it has no published set |
+| `OUTPUT_DIFF_HEAD` | The commit of the run |
+| `OUTPUT_DIFF_OUTPUT` | The folder for `output-diff.json` and `output-diff.md` |
+| `OUTPUT_DIFF_SINCE` | Optional: the commit where the branch starts; the head without it |
+| `OUTPUT_DIFF_BASE` | Optional: an artifacts folder of another run as the base, in place of the published sets: a test pairs by its id and layout, and no case system, git or network is used |
+
+A missing required variable is an `InvalidOperationException` that names it (`OUTPUT_DIFF_HEAD is not set: it is the commit of the run.`); nothing else throws. **The base** of a test is the newest complete set of its case's recordings in the case system (`Reporting:CaseSystem`) that is of the same variant, has an output model of the head's layout, is not of the head's own commit nor `local`, and whose commit is in the history of `OUTPUT_DIFF_SINCE`, or of the head without it. `GitCommitAncestry` answers that with `git merge-base --is-ancestor`, then `git cherry` for a commit that a rebase gave another id (pull requests are merged by rebase); git's other answers, and a commit git does not know, are unknown. So a pull request's first recording is never the base of its second.
+
+| Status | When | Note |
+|---|---|---|
+| `same` | The base has the same output | |
+| `changed` | It differs; `changes` counts the changes | |
+| `new` | The case has no recording, or none is a base, or the test links no case of the system | `the case has recordings, but none is a base for this run`, `the test links no case of <System>` |
+| `unread` | The recordings, the base's or the head's output model cannot be read, or the case system cannot be resolved | `the recordings of case <id> cannot be read: …` and the like |
+
+A set of unknown ancestry is the base only when no set is known to be an ancestor, with the note `the base is not known to be on this branch's history`. `output-diff.json` (schema `42.ui-automation.output-diff.v1`) has the `head` and per test its `test` (`<Class>.<Method>`), `variant`, `case`, `layout`, `status`, `changes`, `base` (the set's name, or the folder) and `note`. `output-diff.md` (`OutputDiffMarkdown.Render`) shows each changed test as a `<details>` block with its base and each change as a `diff` block of its lines, with 3 lines of context; a change shows at most 40 lines, a test at most 20 changes, and the whole text keeps under 40,000 characters. Without a changed test it is one line: `No test's output changed.`
+
+**The suites.** Each has the explicit test `OutputDiffUpdate` (`[Explicit]`, `[Unreported]`; the admin suite's in `Narration/`, the CLI suite's in `Coverage/`), which runs the report with the case system of the `recording` profile and git of the repository, and prints `The output of <n> test(s) of <head>: <a> same, <b> changed, <c> new, <d> not compared.`, then a line per test that changed or was not compared. Without the case system's key every test is `unread`.
+
+```bash
+OUTPUT_DIFF_ARTIFACTS=<run>/artifacts OUTPUT_DIFF_HEAD=<commit> OUTPUT_DIFF_OUTPUT=<run> dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/*/*/OutputDiffUpdate/*"
+```
+
+The admin suite's `Record-Tests.ps1` runs it after the publishing, with `OUTPUT_DIFF_SINCE` the merge base of `-Base` and `HEAD`, and adds the column **Output** to its table (`same`, `1 change`, `<n> changes`, `new`, `not compared`) and, when a test changed, `**Changes of the output**` with `output-diff.md`. The CLI suite's workflow runs it after the recordings with `record` and adds `### Changes of the output` to the job summary. A failure of the diff is a warning in both; it never changes the exit code.
 
 ## Attributes and filters
 
@@ -760,7 +929,7 @@ The records: `TestRunDescriptor` (run id, name, description, start, properties: 
 | `tests[].variant` | The `$name` of the test's variant of JSON models |
 | `tests[].skip` | The reason of a skip that an attribute decided from the settings: `[RequiresEngine]`, `[RequiresProvider]`, a suite's own skip attribute such as the admin suite's `[MockOnly]`, or a `$skip`. Through the redactor of the settings, the pool users' e-mail addresses included, because CI uploads the artifacts. Never the reason of a run without a target, which says nothing about the test, and never a skip decided later (`GetSkipReason`, `Recording:Tests`, `Skip.Test`), which the results have |
 | `tests[].constraints` | The parallel constraints TUnit was told, all of them: `notInParallel` (`keys`, `order`), `parallelGroups` (`name`, `order`), `limiter` (`name`, `limit`, such as the BrowserStack session limit) and `dependsOn` (the ids of the tests it waits for; a test outside the run keeps TUnit's id). `[Serial]` gives a group and a key, both `ui-automation-serial`. Left out without any |
-| `tests[].model` | Kept for the hash of the test's input model; nothing writes it yet |
+| `tests[].model` | The `ModelHash` of the test's variant (`sha256:<hex>`), the hash its `input.json` declares; left out for a test without JSON models. A change of the model's data changes it, so a comparison of two plans shows a test whose data changed |
 
 **The case ids by system** (`PlanCases`). A test links a case by one id, and each system has its own form of it. For each link, in this order:
 
@@ -904,6 +1073,7 @@ dotnet run --project <test project> -- --test-parameter Browser:Headless=false -
 dotnet run --project <test project> -- --report-trx --results-directory <dir>         # TRX besides TUnit's HTML report
 dotnet run --project <test project> -- --list-tests
 UITESTS_Execution__ComparePlan="<plan.json of another run>" dotnet run --project <test project>   # how this run's plan differs
+UITESTS_Output__AriaSnapshots=true dotnet run --project <test project>                # the page's snapshot in output.json at the end of each step
 dotnet test --project <test project> --treenode-filter "/**[Category=Elementary]"     # dotnet test on Microsoft.Testing.Platform: no --
 ```
 
@@ -926,3 +1096,7 @@ dotnet test --project <test project> --treenode-filter "/**[Category=Elementary]
 - Testiny's automation API (`Mode` `Automation`) and real mobile devices on BrowserStack are not implemented.
 - A recording store has no deletes: every set it got stays until its own retention removes it.
 - With two systems that read cases, the steps of a case that both know come from the first in `TestManagementProviders`; the other's steps are not compared.
+- A published set is never extended, so a set from before the input and output models has neither file, and its test's output is `new` until a newer set is published.
+- The output models show what the product answers in an order of its own: two requests answered in either order, or a list without a sort, give a change between two runs of one commit. The admin suite's measurement saw it once in 8 runs, for a grid without a sort.
+- `<time>` and `<guid>` cover ISO 8601 times with a `T` and GUIDs; other times, dates and ids need a pattern of `Output:Normalize`.
+- The output model records no HTTP or MCP calls yet: the kinds `http` and `mcp` are reserved for the journeys (Phase 6).

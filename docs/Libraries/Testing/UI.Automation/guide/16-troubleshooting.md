@@ -102,6 +102,8 @@ Some of the problems, and what fixes them:
 | `Recording:Enabled needs Browser:Provider Local; it is BrowserStack.` | Record with the local browsers |
 | `Recording:Publish needs Recording:Commit, the commit the recordings are of (the recording script sets it).` | Publish through the recording script, which sets the commit |
 | `Recording:Store:Kind '…' names no recording store; use one of: ….` | Register the store's provider in the setup, or fix the kind ([15 Extending the platform](15-extending-the-platform.md#a-recording-store)) |
+| `Output:MaxLines must be at least 1.`, `Output:MaxValueLength must be at least 1.` | Give a positive number, or leave the key out for its default |
+| `Output:Normalize:<n>:Pattern must not be empty.` or `… is not a valid regular expression: …` | Fix the suite's pattern, a .NET regular expression ([The input and output models](#the-input-and-output-models)) |
 
 A warning does not stop the run: `Execution:MaxParallelTests … is more than the … users of Users:Pool; lowered to ….`
 
@@ -253,6 +255,53 @@ The messages:
 **What goes wrong.** The admin suite's tools run with the profiles of `UITESTS_PROFILE`. When it names profiles without `Reporting:Testiny`, they stop with `No system reads the cases of the tests: configure Reporting:<System> of one of: Testiny, or set Reporting:CaseSystem.` Unset, the tools load the `recording` profile (`ToolSettings.DefaultProfile`), which configures `Reporting:Testiny`. So leave `UITESTS_PROFILE` unset for them, or include `recording` in it.
 
 **Reference.** [The case system](../readme.md#the-case-system), [Reporting](../readme.md#reporting), [The dispatcher and `results.jsonl`](../readme.md#the-dispatcher-and-resultsjsonl) and [The plan of a run](../readme.md#the-plan-of-a-run) in the reference.
+
+## The input and output models
+
+**The problem.** The input and output models never fail a test by their content, so their problems show as warnings, as an `error` inside an observation, or as an exception of the test's own call. A warning in a long log is easy to miss, and a missed one makes every later diff noisy.
+
+**The concept.** Three kinds of message:
+
+- **The test's mistakes** throw at the call, in every profile, also with `Output:Enabled` off: a placeholder name with its brackets, a locator given to `Observe`, two keys that become one when filled.
+- **What the product did not give** is the observation's `error`, and the test goes on: a locator that matches nothing, a snapshot that took too long.
+- **What the test may not mean** is a warning of the test, once: a placeholder the test never named, an observation after its end.
+
+The output diff never fails a run either. What it cannot read is a note of its test, and the table's Output column says `not compared`.
+
+**Example.** The note of a base whose history git cannot tell:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime/src/Models/Diff/OutputDiffReport.cs#OutputDiffReport.UnknownAncestryNote -->
+```csharp
+public const string UnknownAncestryNote = "the base is not known to be on this branch's history";
+```
+
+The messages:
+
+| Message | Means | Fix |
+|---|---|---|
+| `Name the placeholder <rst> without the angle brackets: "rst".` | `Placeholders.Set` got the name with its brackets | Give the bare name |
+| `'…' is no placeholder name: a letter, then letters, digits and '-'.` | A name with another character, such as `_` or a space | Rename it |
+| `<location>: <name> is no placeholder of the test, so it stays as it is.` | A warning: `Fill` met a `<name>` that the test did not register, often because `Fill` came before `Set` | Name the value first, then call `Fill` ([10, Placeholders and `Fill`](10-scenario-models.md#placeholders-and-fill)) |
+| `<location>: <path>: the keys … and … are both … when filled.` | Two property names of the model become one name | Rename a key of the model |
+| `Fill<T> fills records; use FillJson for a <Type>.` | `Fill` got a JSON document | Call `Placeholders.FillJson` |
+| `An ILocator is observed by its ARIA snapshot: use ObserveAsync.` | `Observe` got a locator | Call `ObserveAsync` |
+| `A task is no value: await it, then observe its result.` | `Observe` got a task | Await it first |
+| `InvalidOperationException: the locator matches no element.` | The `error` of an `ObserveAsync` whose locator matched nothing | Observe after the element shows, or another locator |
+| `TimeoutException: the snapshot took more than 2 s.` | The `error` of a snapshot that did not finish in 2 s | A smaller root (`Output:AriaRoot`), or a page that is ready at the end of the step |
+| `an observation after the end of the test's steps is ignored (does the test go on after its end?).` | A warning: the test observed after `CompleteStepsAsync`, such as in its clean-up | Observe in the test's body |
+| `The scope writes output.json itself (the input and output models); attach the text under another name.` | `AttachTextAsync` got one of the two names | Name the file otherwise |
+| `IUiAutomationSetup.TargetPlaceholders: '…' is a field of the run in input.json already (runId, seed, testSeed, profile, target, user).` | A name of the setup's target clashes with a field of `run`; the start fails, so every test fails at once. Also for a name that is no placeholder name, and for `run`, `base-url` and `user`, which the scope registers itself | Give the target's name another name |
+| `Output:Normalize:<n>:Pattern is not a valid regular expression: …` | A pattern of the suite does not parse; the settings do not load | Fix the pattern, a .NET regular expression |
+| `output.json has the schema …, not 42.ui-automation.output.v1.` or `output.json holds no steps.` | A file that is not an output model of this version, or a cut one | The diff counts it `not compared` with the message; record the test again |
+| `OUTPUT_DIFF_HEAD is not set: it is the commit of the run.` | `OutputDiffUpdate` without its variables | Set `OUTPUT_DIFF_ARTIFACTS`, `OUTPUT_DIFF_HEAD` and `OUTPUT_DIFF_OUTPUT`, or let `Record-Tests.ps1` run it |
+| `the case has recordings, but none is a base for this run` | A note: no set of the case has an output model of the same variant and layout on the branch's history | Nothing: the test is `new` until a set with its output model is published |
+| `the base is not known to be on this branch's history` | A note: the base was taken, but git could not tell its commit, such as in a shallow clone | Fetch the whole history (`fetch-depth: 0` in a workflow) |
+| `the test links no case of <System>` | A note: a test without a case of the case system has no published sets | Link its case |
+| `Comparing the outputs failed (…): the table has no output.` | `Record-Tests.ps1` could not run the diff | Read the output above it; the recordings are published all the same |
+
+**What goes wrong.** A warning left in place. An unnamed placeholder fills nothing and leaves `<rst>` in the data, and a value that changes in every run makes each diff show it. Fix both where they start ([14, Reading the output diff of a pull request](14-validating-changes.md#reading-the-output-diff-of-a-pull-request)).
+
+**Reference.** [Input and output models](../readme.md#input-and-output-models) and [`Output`](../readme.md#output) in the reference.
 
 ## Exit codes
 

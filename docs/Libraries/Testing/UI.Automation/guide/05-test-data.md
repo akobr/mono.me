@@ -2,7 +2,7 @@
 
 ## What you will learn
 
-How a test gets data that is new in every run and that still repeats when you need to reproduce a failure. The rules that let many runs share one deployed target: the data is kept, every name is unique and names its run, and a test that changes what the whole project shares works in a project of its own.
+How a test gets data that is new in every run and that still repeats when you need to reproduce a failure. The rules that let many runs share one deployed target: the data is kept, every name is unique and names its run, and a test that changes what the whole project shares works in a project of its own. How the generated names become placeholders, so that the outputs of two runs compare equal.
 
 ## `SeededData` and the run's seed
 
@@ -165,6 +165,60 @@ public string KeyValueKey(string? name = null)
 
 **Reference.** The admin suite's [Data rules](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#data-rules), [Retries](../readme.md#retries).
 
+## Generated names in the output
+
+**The problem.** The run id is in every generated name, so the names differ in every run. The product prints them: in a grid, in a table of `sform`, in a message. The output models of two runs of one test would then differ in every line that names one, and the diff of a pull request would show only that noise ([09, The input and output models](09-recordings.md#the-input-and-output-models)).
+
+**The concept.** A generator names what it returns. `PlatformData` and `CliData` take the attempt's `PlaceholderMap`, and each key and name they generate gets an automatic placeholder of its kind, numbered from 1 per kind in the order of generation: `<rst-1>`, `<prj-1>`, `<kv-2>`. The output model writes the placeholder in place of the value, and a model of the test can name the value too ([10, Placeholders and `Fill`](10-scenario-models.md#placeholders-and-fill)). Registering draws nothing from the seed, so the data stays as it was.
+
+| Generator | Kind | Suite |
+|---|---|---|
+| `OrganizationKey` | `org` | Admin |
+| `ProjectName` (CLI), `ProjectKey` (admin) | `prj` | Both |
+| `ViewName` | `view` | Both |
+| `MachineName` | `mach` | Both |
+| `AnnotationKey` | Its type code: `rst`, `sbt`, `unt`, … | Both |
+| `AnnotationPart`, also when `AnnotationKey` calls it | `part` | Both |
+| `KeyValueKey` | `kv` | Both |
+| `LabelName` | `label` | Both |
+| `Value`, `EnvironmentPrefix` | `value`, `prefix` | CLI |
+| `RecipientId`, `Email` | `recipient`, `email` | Admin |
+
+- A key and its parts both get a name, because the product also prints a bare part, in a tree for example. The longest value is replaced first, so a whole key shows as `<rst-1>` and a part alone as `<part-1>`.
+- `SecretValue` is never registered. It is a secret, which goes to `AddSecret` and shows as `***`.
+- Titles, descriptions, texts and documents are not registered. The fixed seed of the recordings repeats them, and the run id in them becomes `<run>`.
+- More names come from the suites' base classes: `CreateDisposableProjectAsync` names its project `<disposable-project>` in both suites, and the CLI suite names the device code of a sign-in `<user-code>`, its working folder `<work>` and the home of `sform` `<home>` (a fresh home `<home-1>`).
+
+**The seed of the recordings.** The `recording` profiles of both suites fix `Execution:Seed` at 4711, so the words of generated names and texts are the same in every recording. The widths of the columns in `sform`'s tables depend on these names, so a placeholder alone would not make two outputs equal. The run id stays random, so the names stay unique on a target. A second attempt has another seed, so a recording of a passed second attempt may differ in its words.
+
+**Example.** The admin suite's generators register through one method:
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Data/PlatformData.cs#PlatformData.Named -->
+```csharp
+private string Named(string kind, string value)
+{
+    return placeholders?.Next(kind, value) ?? value;
+}
+```
+
+The CLI suite's `recording` profile:
+
+<!-- excerpt: src/Platform/Cli.AutomationTests/src/testsettings.recording.json#$.Execution -->
+```json
+{
+  "Seed": 4711
+}
+```
+
+**What goes wrong.**
+
+- A name that the test builds itself, without a generator, keeps its text in the output, except the run id in it, which becomes `<run>`. Name it with `Placeholders.Set` when the product prints it.
+- Keys that a test generates at the same time, under `Task.WhenAll`, get their numbers in another order in each run. Name them with `Set` ([10, Placeholders and `Fill`](10-scenario-models.md#placeholders-and-fill)).
+- A value under 4 characters never becomes its placeholder, as the redaction leaves short texts alone. The same holds for the target's view `default`, a word of many texts of the product.
+- Two runs without the fixed seed, such as two runs of the `dev` profile alone, differ in their words, so a diff of them with `OUTPUT_DIFF_BASE` shows those words. Compare runs of the `recording` profile.
+
+**Reference.** [Placeholders and `Fill`](../readme.md#placeholders-and-fill) in the reference, and its [`Output`](../readme.md#output) settings.
+
 ## A disposable project for destructive tests
 
 **The problem.** Some cases change what the whole project shares: its default time zone, its date format, the names of its annotation types. In the target's project such a change breaks every later test that expects the defaults, and nothing resets the target's project.
@@ -235,5 +289,6 @@ In both traces, step 3 fills "Keys" with a key `rst.at-<runId>-<hex4>-<word>-<wo
 ## Where to go next
 
 - [06 Selecting and shaping runs](06-selecting-and-shaping-runs.md): the categories such as `DisposableProject` and `Maintenance`, `[Serial]` and the retries.
-- [10 Scenario models](10-scenario-models.md): the id of a variant, which keys its data.
+- [10 Scenario models](10-scenario-models.md): the id of a variant, which keys its data, and the placeholders of a model.
+- [09 Recordings](09-recordings.md#the-input-and-output-models): the input and output models, where the placeholders show.
 - [16 Troubleshooting](16-troubleshooting.md): the messages of the checks and the settings.

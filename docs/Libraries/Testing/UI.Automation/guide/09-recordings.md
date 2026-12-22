@@ -2,7 +2,7 @@
 
 ## What you will learn
 
-How a test becomes a narrated recording: a video with captions, chapters and a timeline of its steps and checks, for a test with a browser and for a test of a command-line tool. How a recording set is named, published to its case, kept in a recording store and watched in the recording player. How the tools pick the tests to record, warn about old recordings, and review each recording against its case.
+How a test becomes a narrated recording: a video with captions, chapters and a timeline of its steps and checks, for a test with a browser and for a test of a command-line tool. What the input and output models of each attempt hold, and how the output diff shows what a change did to the product's answers. How a recording set is named, published to its case, kept in a recording store and watched in the recording player. How the tools pick the tests to record, warn about old recordings, and review each recording against its case.
 
 ## The recording mode
 
@@ -99,6 +99,8 @@ They are the category `Narration` and `[Unreported]`, so no test run reporter pl
 - `chapters.vtt`: one chapter per step, and "Preparation" for what the test does before its first step.
 - `recording.srt`: the captions for desktop players and video editors.
 
+Next to them are the attempt's `input.json` and `output.json`, which every attempt writes with the default settings, recorded or not ([The input and output models](#the-input-and-output-models)).
+
 A verification is one `Expect(…)` of the test. Its text comes from the locator, so `Locator.Describe("…")` in a page object names a locator whose generated text reads badly.
 
 **Example.** A step of the timeline. `Label` is how the captions and chapters name it:
@@ -181,6 +183,51 @@ public void Verification(string text, bool passed, string? error = null)
 
 **Reference.** [Recording mode](../readme.md#recording-mode), "Terminal recordings", and [Record a test](../../../../Platform/Cli.AutomationTests/automation-tests.md#record-a-test) in the CLI suite.
 
+## The input and output models
+
+**The problem.** A video shows what a test did, and its timeline what the test checked. Neither says what the product answered in a form a tool can compare: which rows a grid had, what `sform` printed. A reviewer of a pull request would have to watch two videos side by side to see what a change did.
+
+**The concept.** Each attempt of a test writes two files into its artifacts, in every run with the default settings and always in recording mode:
+
+- **`input.json`**, what the test was given: the test and its cases, the variant's model as its file declares it (its resource, method, name, hash and value, with the placeholders as written; `null` without JSON models), each placeholder with the value it took, and the facts of the run: its id, the session's seed and the test's, the profile, the target, the leased user's fingerprint and the names of the target.
+- **`output.json`**, what the product answered: the test, its layout (`desktop`, `phone`, or `null` without a page), its outcome, and its steps. Step 0 is the preparation before the first step, then each step with its number in the case, its title and its observations by name.
+
+What is observed:
+
+- **Each run of `sform`**, in the CLI suite by itself: the kind `command`, named by its command line, with its exit code and its two streams, or the screen of a run in a terminal. Of the runs that repeat one another, such as the reads of a poll or a run again after a renewed session, only the last.
+- **The page at the end of each step**, with `Output:AriaSnapshots` on: `page`, the ARIA snapshot of `Output:AriaRoot`, and `url`, the page's path. The admin suite's `recording` profile turns it on.
+- **What a test observes itself**: `Observe(name, value)`, a value as JSON, and `ObserveAsync(name, locator)`, the ARIA snapshot of a locator. The admin suite's case 18 ends its step 6 with `await ObserveAsync("annotations", items)`, the grid, or the list on a phone.
+
+An observation is evidence and never a check: nothing asserts it, and a changed output never fails a test. Each text is redacted, then normalized: the placeholders ([05, Generated names in the output](05-test-data.md#generated-names-in-the-output)), `<time>`, `<guid>`, and the suite's patterns of `Output:Normalize`, such as the timer of a toast. Long texts are cut to `Output:MaxLines` lines and `Output:MaxValueLength` characters. A published set carries both files as `.input.json` and `.output.json`, and the player shows them in its Model tab.
+
+**Example.** A step of the output model:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime/src/Models/OutputStep.cs#OutputStep -->
+```csharp
+public sealed record OutputStep(int Index, int? CaseStep, string Title, JsonObject Observations);
+```
+
+How a test observes a locator, a member of `AutomationTest`:
+
+<!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime.TUnit/src/AutomationTest.cs#AutomationTest.ObserveAsync -->
+```csharp
+protected Task ObserveAsync(string name, ILocator locator)
+{
+    return Scope.Output.ObserveAsync(name, locator);
+}
+```
+
+**What goes wrong.**
+
+- A locator given to `Observe`: `An ILocator is observed by its ARIA snapshot: use ObserveAsync.` A task: `A task is no value: await it, then observe its result.` Both throw also with `Output:Enabled` off, so the test behaves the same in every profile.
+- A locator that matches nothing, or a snapshot that takes more than 2 s. The observation has an `error`, `InvalidOperationException: the locator matches no element.` or `TimeoutException: the snapshot took more than 2 s.`, and the test goes on.
+- A value that changes in every run, such as the timer of a toast or a date the mock computes from today. Every diff shows it. Name it with `Placeholders.Set` when the test made it, else add a pattern to the suite's `Output:Normalize`.
+- A page longer than `Output:MaxLines`. Its end is cut and counted in `truncated`, so two pages that differ only after the cut differ only in `$.truncated`. At 500 lines the admin suite's measurement saw three such changes, and its profile keeps 1,500.
+- An observation after the end of the test's steps. It is ignored with a warning: `an observation after the end of the test's steps is ignored (does the test go on after its end?).`
+- A text attached as `output.json` or `input.json`. `AttachTextAsync` refuses the names: `The scope writes output.json itself (the input and output models); attach the text under another name.`
+
+**Reference.** [Input and output models](../readme.md#input-and-output-models) and the [`Output`](../readme.md#output) settings in the reference.
+
 ## Recording sets and their names
 
 **The problem.** A recording is several files. A test management system, a store, the recording player and the freshness check all have to know which files belong together, which case and commit they are of, and whether the set is complete.
@@ -188,7 +235,7 @@ public void Verification(string text, bool passed, string? error = null)
 **The concept.** A published recording is a set. Every publisher and every store names it the same way, with `RecordingSetName` and `RecordingSetFiles`:
 
 - The base name is `case-<id>-<yyyyMMdd>-<commit7>`: the case id, the day, and the first 7 characters of the commit.
-- Each file adds its suffix: `.vtt`, `.chapters.vtt`, `.srt`, `.timeline.json`, `.cast`, `.log`, `.review.json` and `.webm`. The video and the captions share the base name, so a desktop player loads the captions next to the video.
+- Each file adds its suffix: `.vtt`, `.chapters.vtt`, `.srt`, `.timeline.json`, `.input.json`, `.output.json`, `.cast`, `.log`, `.review.json` and `.webm`. The video and the captions share the base name, so a desktop player loads the captions next to the video.
 - A variant of JSON models adds its `$name` after the commit, with `_` for its `-`, as in `case-491-20261219-3a6b6db-type`. Every variant has it, also the only variant of its case, so the name depends on the test alone. Two variants that link one case have a set each. A set of a test without a variant, and every set published before the variants were in the name, keeps the name without it.
 - A case id may contain `-`, as in `case-SCH-TYP-06-20261219-3a6b6db`, so a name is read from its end.
 - The video is written last. A set whose video is there is complete.
@@ -325,6 +372,7 @@ public IReadOnlyList<IRecordingStoreProvider> RecordingStoreProviders { get; } =
 - It plays the video with its captions.
 - Next to the video it lists the steps from `timeline.json`, each with its time, the case's expected result and its verifications. A click seeks the video, and `N` and `P` move between steps.
 - A terminal recording's `.log` shows in a **Log** tab, and the QA review in a **Review** tab.
+- The input and output models show in a **Model** tab, when the set has them: the variant's model as declared with its resource and hash, the placeholders with their values, the facts of the run, then each step with its observations, each a fold. A step's title seeks the video. A set without steps opens on this tab, and every value is shown as text.
 - The files stay in the browser. The page connects nowhere.
 
 The helper `tools/recording-player-server.mjs` in `docs/42for.net` serves the same page on `http://localhost:4180/tools/recording-player/`, with a panel that finds a case and opens its recordings from one source: Testiny, a folder store or an Azure Blob store. The panel lists each set by its day, commit and variant, as in `2026-12-21 · 3a6b6db · type`, and an opened set names its test with the variant, `SchemaRestoreTests.Schema_Restore(type)`. The keys stay in the helper; the page never sees them. It listens on `127.0.0.1` only and needs Node 22 or later.
@@ -359,7 +407,7 @@ npm run player -- --store blob:<container URL> [--prefix <prefix>]    # an Azure
   - the tests that use changed code: a page object, a helper or a step of `Automation.Shared` that they reach. A graph of bound symbols finds them (Roslyn's semantic model over the same sources), so a call through a helper or a base class counts. Their reason names the code: `uses AuthKitHostedPage.EnterCredentialsAsync`.
 
   A comment, the layout, the line ends of a literal, an access modifier and a move to another folder or namespace change no declaration, so they select nothing. A changed declaration that no test with a case reaches is listed as `unused`. A skipped variant (`$skip`) is never selected. `All`, `Cases` and `Area` select by the source as it is. The explicit test `RecordingSelectionUpdate` (`[Explicit]`: it runs only when a `--treenode-filter` names it, [07, Case files](07-cases-and-test-management.md#case-files)) writes the selection, `recording-selection.json`, which `Recording:Tests` names, and `recording-needs.json`: the case system, the systems that publish, and the recording store. An entry of the selection has the test, its `variant` and `shared` (true for a test that only uses changed code). A test that is not in the selection is skipped as not selected.
-- **`Record-Tests.ps1`** runs the routine. It checks a clean, pushed commit before it publishes. It selects the tests and says how many of each group it found: `12 test(s) to record: 3 changed, 9 use changed code.` It builds the admin UI's mock and the tests in Playwright's Linux images with Docker, records them with `mock,recording`, reviews and publishes each recording, and prints a Markdown table of the cases for the pull request's description, one row per test, variant and case. `-Preview` records without publishing. `-DirectOnly` leaves out the tests that only use changed code; the pipeline `Platform.UI.Admin.Recordings` records them after the merge.
+- **`Record-Tests.ps1`** runs the routine. It checks a clean, pushed commit before it publishes. It selects the tests and says how many of each group it found: `12 test(s) to record: 3 changed, 9 use changed code.` It builds the admin UI's mock and the tests in Playwright's Linux images with Docker, records them with `mock,recording`, reviews and publishes each recording, and prints a Markdown table of the cases for the pull request's description, one row per test, variant and case, with the output of each against its base ([The output diff](#the-output-diff)). `-Preview` records without publishing. `-DirectOnly` leaves out the tests that only use changed code; the pipeline `Platform.UI.Admin.Recordings` records them after the merge.
 - **`RecordingFreshnessCheck`** runs on a pull request (`Platform.UI.Admin.Recordings-check`). For each selected test it reads the newest complete set of the test's case and variant through the case system's recording source, and compares the test's source hash with the `sourceHash` of that set's timeline. For a test that uses changed code it also asks git whether the code the test reaches differs between the set's commit and the working tree. It compares contents, not the order of commits, so a change that was taken back makes no recording old. A missing or older recording is a warning, never a failure. The tests that only use changed code share one warning.
 
 **The routine of a pull request** that adds or changes a test, or a page object or shared code that tests use: narrate the test, commit and push after the last change, run the script, and put its table in the description.
@@ -447,6 +495,43 @@ pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -DirectOnly 
 
 **Reference.** [Record a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#record-a-test) in the admin suite, and the script itself, [`Record-Tests.ps1`](../../../../../src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1).
 
+## The output diff
+
+**The problem.** The output of one run says little alone. A reviewer wants to know what a change did to the product's answers: which step now shows another row or prints another line.
+
+**The concept.** The output diff compares the `output.json` of each test that passed with its **base**: the newest published set of the same case and variant, with an output model of the same layout, whose commit is in the history of the commit where the branch starts. So a pull request's first recording is never the base of its second. `GitCommitAncestry` asks git, `git merge-base --is-ancestor` and then `git cherry`, because pull requests are merged by rebase and a published set's commit has another id on `main`. Each test gets a status:
+
+- `same`: the base has the same output;
+- `changed`: the steps and observations that differ, each with its path and the lines before and after;
+- `new`: no base, such as a test without a recording yet, or with recordings from before the models;
+- `unread` (shown as "not compared"): what could not be read, such as the recordings without the case system's key.
+
+Each suite has the explicit test `OutputDiffUpdate`, which writes `output-diff.json` and `output-diff.md` from the variables `OUTPUT_DIFF_ARTIFACTS`, `OUTPUT_DIFF_HEAD` and `OUTPUT_DIFF_OUTPUT`. `OUTPUT_DIFF_SINCE` is the commit where the branch starts, and `OUTPUT_DIFF_BASE` an artifacts folder of another run as the base, in place of the published sets. `Record-Tests.ps1` runs it after the publishing and adds a column **Output** to its table (`same`, `1 change`, `<n> changes`, `new`, `not compared`), and below the table the section **Changes of the output** when a test changed. The CLI suite's workflow adds `### Changes of the output` to the job summary of a run with `record`. The diff never fails a run.
+
+**Example.** The start of the one change between two runs of one commit in the admin suite's measurement: a grid without a sort listed two rows in another order.
+
+```diff
+@@ -127,17 +127,6 @@
+        - gridcell
+        - gridcell "Active"
+        - gridcell "–"
+-     - row "Select unt.<part-2>.<part-4> Unit <part-4> unt.<part-2>.<part-4> Active –":
+-       - gridcell "Select unt.<part-2>.<part-4>":
+-         - checkbox "Select unt.<part-2>.<part-4>"
+-       - gridcell "Unit"
+```
+
+`output-diff.md` heads it with the test, its case, its layout and its count, `AnnotationCatalogTests.AnnotationTree_Perspectives_ShowEveryPath · case 113 · desktop · 1 change`, then its base and `**Step 5** · page · $.aria`.
+
+**What goes wrong.**
+
+- No key of the case system. Every test is `not compared`, and the table's Output column says so. The script reads the key from the user secrets, or from `UITESTS_Reporting__Testiny__ApiKey`.
+- A test with recordings from before the models. Its sets have no output model, so it is `new` until a newer set is published.
+- A base of unknown history, such as a set of a commit that git does not know in a shallow clone. It is taken only when no set is known to be on the branch's history, with the note `the base is not known to be on this branch's history`.
+- A missing variable. The test fails with its name: `OUTPUT_DIFF_HEAD is not set: it is the commit of the run.`
+
+**Reference.** [The output diff](../readme.md#the-output-diff) in the reference.
+
 ## The QA review with Claude
 
 **The problem.** A recording shows what a test checked. Whether those checks back each promise of the case is still a question for a person, step by step. Across hundreds of cases nobody answers it.
@@ -505,10 +590,20 @@ Record one test of the admin suite as a preview. It needs Docker; the Testiny ke
 pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Preview -Selection Cases -Cases 1
 ```
 
-The run folder is `.recordings/<time>/`, with the selection, `recording-needs.json`, the artifacts with the video, and `report.md`.
+The run folder is `.recordings/<time>/`, with the selection, `recording-needs.json`, the artifacts with the video, `report.md` and the output diff.
+
+Compare the outputs of two previews without a case system. Record case 18 once, then again with the first run's artifacts as the base:
+
+```bash
+pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Preview -Selection Cases -Cases 18
+OUTPUT_DIFF_BASE=.recordings/<time of the first run>/artifacts pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Preview -Selection Cases -Cases 18
+```
+
+The second table says `same` in its Output column, or the count of changes, and `output-diff.md` of its run folder shows them.
 
 ## Where to go next
 
 - [10 Scenario models](10-scenario-models.md): one method for a family of cases, where each variant's recording goes to its own case.
 - [14 Validating changes with tHolistic](14-validating-changes.md#recordings-and-reviews-as-evidence): the recordings and their reviews as the evidence of a change.
+- [14 Validating changes with tHolistic](14-validating-changes.md#reading-the-output-diff-of-a-pull-request): how to read the output diff of a pull request.
 - [16 Troubleshooting](16-troubleshooting.md), and the reference's [Recording mode](../readme.md#recording-mode).

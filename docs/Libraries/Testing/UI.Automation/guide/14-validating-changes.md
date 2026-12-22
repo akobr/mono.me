@@ -2,7 +2,7 @@
 
 ## What you will learn
 
-Why the Platform's tests are holistic: each part of them proves something about a change that the unit tests cannot. What a person or an agent that changes code runs before a push, with what each run needs. What to read when a check fails, and in which order.
+Why the Platform's tests are holistic: each part of them proves something about a change that the unit tests cannot. How to read the output diff of a pull request. What a person or an agent that changes code runs before a push, with what each run needs. What to read when a check fails, and in which order.
 
 ## Cases as the contract
 
@@ -106,6 +106,36 @@ public sealed record CaseStepReview(
 
 **Reference.** [Recording mode](../readme.md#recording-mode) in the reference, and [Record a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#record-a-test) in the admin suite.
 
+## Reading the output diff of a pull request
+
+**The problem.** A recording shows that a test still passes. It does not show whether the product now answers otherwise: a grid with another row, a message with other words, a page with a new control. A test checks what its case expects, and a change elsewhere on the page or in the output goes through unseen.
+
+**The concept.** The table of `Record-Tests.ps1` in the description has a column **Output**, each test's output against its base, and below the table the section **Changes of the output**, one fold per changed test with each change as a `diff` block ([09, The output diff](09-recordings.md#the-output-diff)). Read each change against what the pull request means to do:
+
+- **Meant.** A change the pull request intends, such as a new column or a new message. Say so in the description, so the reviewer reads it as intended.
+- **Not meant.** A change nobody intended is a bug that the test's checks did not catch, or a check that is missing. Fix the code, or add the check to the test.
+- **Noise.** A value that changes in every run: a timer, a date computed from today, the order of a list without a sort. Remove it at its source: name a generated value with `Placeholders.Set`, add a pattern to the suite's `Output:Normalize`, or sort the list in the product. Noise left in place hides the next real change.
+- **`new`.** No base yet: a new test, a new variant, or a test whose recordings are from before the input and output models.
+- **`not compared`.** The base could not be read, mostly without the case system's key. Run the script again with the key.
+
+A changed output never fails a run. The reviewer decides, and the checks in the code decide whether a test passes (decision 12 of [the plan](../tholistic-plan.md#decisions)). For a failed test, there is no diff: a test that did not pass has no published set to compare.
+
+**Example.** The admin suite's measurement found noise of this kind: in two runs of one commit, 13 observations had the timer of a toast at another percentage. The `recording` profile now leaves the timer out of every snapshot:
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/testsettings.recording.json#$.Output.Normalize[2] -->
+```json
+{ "Pattern": "(?<=- button \"Close\")\\r?\\n *- progressbar \"\\d{1,3}%\"", "Replacement": "" }
+```
+
+**What goes wrong.**
+
+- The comparison fails. The table has no output, and the script warns `Comparing the outputs failed (<exit code>): the table has no output.` The recordings are published all the same.
+- Every test is `not compared`. The script found no key of the case system in the user secrets or in `UITESTS_Reporting__Testiny__ApiKey`.
+- A test is `new` with the note `the case has recordings, but none is a base for this run`. Its sets are from before the models, of another variant or layout, or of this branch only.
+- A long diff. `output-diff.md` keeps under 40,000 characters, 20 changes per test and 40 lines per change; the tests that do not fit are one line each with their count of changes.
+
+**Reference.** [The output diff](../readme.md#the-output-diff) in the reference, and [Record a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#record-a-test) in the admin suite.
+
 ## Stable ids and seeds
 
 **The problem.** To compare a failure on a branch with a pass on `main`, the two runs must name the same test the same way, and must be able to give it the same data.
@@ -193,7 +223,7 @@ A pull request that adds or changes a test of the admin suite, or a page object 
 **The concept.** Every check of the platform says what is wrong, where, and what fixes it. Read in this order:
 
 1. The check's message. A check of the sources names the file and the line (`Tests/<file>:<line>`) and the fix. A test of a case names the step it failed in.
-2. The test's folder in the run directory: `failure.png`, `trace.zip`, `console.log`, and the CLI suite's `sform-<n>.txt` with each run of `sform`.
+2. The test's folder in the run directory, for a failed attempt `input.json` first: what the attempt was given, the variant's model, the value of each placeholder, the seeds, the profile and the target, so the failure can be repeated with its data. Then `output.json`, what the product answered up to the failing step, and `failure.png`, `trace.zip`, `console.log` and the CLI suite's `sform-<n>.txt` with each run of `sform`. A retried test has a folder per attempt (`attempt-2/`), each with its own seed.
 3. `results.jsonl`, for the run as a whole: the run with its properties (profile, target, browser, seed, commit) and its planned tests, then every result.
 4. `plan.json`, next to it, for a test that is missing from the results: every test the run selected, with its cases, the skips of its attributes and its constraints. A run without a target, or one whose target check failed, has this file only.
 

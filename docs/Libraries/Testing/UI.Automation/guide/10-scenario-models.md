@@ -2,7 +2,7 @@
 
 ## What you will learn
 
-How one test method runs a family of cases, with its variants kept as data in a JSON file next to the class. What the file holds, how `JsonModels` turns it into TUnit's data rows, and how each variant gets an id and a case of its own. When a family of tests should become one method, and when it should not.
+How one test method runs a family of cases, with its variants kept as data in a JSON file next to the class. What the file holds, the data its variants share, how `JsonModels` turns it into TUnit's data rows, and how each variant gets an id and a case of its own. How a model names the keys a test generates, and how the test fills them in. When a family of tests should become one method, and when it should not.
 
 ## A test as data plus steps
 
@@ -15,7 +15,7 @@ How one test method runs a family of cases, with its variants kept as data in a 
 - **A variant** is one entry of the file: one run of the steps, with a name of its own.
 - **The model** is the record that a variant binds to, such as `SchemaRestoreModel`: immutable, and the method's only parameter.
 
-Each variant binds one model, and is one run of the steps and, in the CLI suite, one case. The method computes what differs from the model, in one place. The model binds strictly through System.Text.Json: camelCase names, no unknown property, every required parameter, no `null` for a property that is not nullable, enum values as their camelCase names, and numbers as numbers.
+Each variant binds one model, and is one run of the steps and, in the CLI suite, one case. The model holds the data that differs, such as the annotations a variant creates, and the method computes the rest from it, in one place. The model binds strictly through System.Text.Json: camelCase names, no unknown property, every required parameter, no `null` for a property that is not nullable, enum values as their camelCase names, and numbers as numbers.
 
 **Example.** The model of the restore test, and the kind it carries:
 
@@ -52,7 +52,7 @@ public enum SchemaKind
 <EmbeddedResource Include="Tests\**\*.json" />
 ```
 
-The root of the file is an object keyed by the names of `[Test]` methods. Each value is a non-empty array of variants. In a variant, the keys that start with `$` are its descriptors, and the other keys are its model:
+The root of the file is an object keyed by the names of `[Test]` methods. Each value is a non-empty array of variants, or an object with that array as `$variants` and the data every variant shares as `$shared` ([Shared data](#shared-data)). In a variant, the keys that start with `$` are its descriptors, and the other keys are its model:
 
 - `$name` is required: lowercase words joined by hyphens, at most 40 characters, unique in the method. It names the test `<Method>(<name>)`.
 - `$case` is optional: a positive integer or a non-empty string. It is the variant's case.
@@ -104,6 +104,50 @@ The other two descriptors, from a fixture of the TUnit adapter's tests:
 
 **Reference.** [The file](../readme.md#the-file) and [Errors](../readme.md#errors) in the reference.
 
+## Shared data
+
+**The problem.** The three variants of the restore test write the same two versions of a schema and the same configuration. In an array of variants each one would repeat them, and a fix in one copy would have to be made in all three: the problem that the variants were made to solve.
+
+**The concept.** A method's value can be an object with two keys. `$variants` is the array of variants. `$shared` is an object of the model keys that every variant of the method has:
+
+- The merge is shallow: a variant's key replaces the shared key of the same name whole, also when both are objects.
+- The merged model has the shared keys first, in their order. An override takes the place of its shared key, and the variant's own keys follow.
+- `$shared` holds model keys only, no descriptors.
+- A variant's location stays `Method[index]`, with its index in `$variants`.
+- The variant's model is the merged model, so its binding, its `ModelHash`, its input model and the tools of the recordings see its whole data. A variant with `$shared` has the hash of the same model written out.
+
+The array form stays valid. Use the object when the variants share data.
+
+**Example.** The shared data of the restore test: version 1 of the schema requires `req`, version 2 does not, and the configuration lacks it:
+
+<!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaRestoreTests.json#$.Schema_Restore.$shared -->
+```json
+{
+  "schemas": {
+    "v1": { "type": "object", "properties": { "req": { "type": "string" } }, "required": ["req"] },
+    "v2": { "type": "object", "properties": { "req": { "type": "string" } } }
+  },
+  "configuration": { "a": 1 }
+}
+```
+
+The two versions bind to a record of their own, a property of `SchemaRestoreModel`:
+
+<!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaVersions.cs#SchemaVersions -->
+```csharp
+public sealed record SchemaVersions(JsonObject V1, JsonObject V2);
+```
+
+**What goes wrong.**
+
+- A descriptor in `$shared`: `SchemaRestoreTests.json: Schema_Restore: $shared: $case is a descriptor; $shared holds model keys only.`
+- Another key beside the two: `SchemaRestoreTests.json: Schema_Restore: $variant is not a key of a method; the keys are $shared and $variants.`
+- An object without its variants: `SchemaRestoreTests.json: Schema_Restore: $variants is missing.`
+- A variant's key that differs from a shared key only in case. The model binds names in any case, so both would bind to one property: `SchemaRestoreTests.json: Schema_Restore[0] (type): Configuration and the shared key configuration differ only in case.`
+- A shared value that does not bind. The binding knows only the merged model, so the problem comes once per variant: three lines for one mistake.
+
+**Reference.** [The file](../readme.md#the-file) (its shared keys) and [Errors](../readme.md#errors) in the reference.
+
 ## `JsonModels`
 
 **The problem.** TUnit runs one method over the rows of a `[MethodDataSource]`. It names, skips and categorizes a row only through `TestDataRow<T>`. Reading, checking and binding the file in every test class would be the same code many times.
@@ -133,7 +177,7 @@ public static IEnumerable<TestDataRow<SchemaRestoreModel>> Kinds()
 **What goes wrong.**
 
 - Several problems. One failed test, `Schema_Restore`, with a `ScenarioModelException` whose message starts `2 problems in the JSON models:`, then a line `- SchemaRestoreTests.json: …` per problem. The run exits with code 2.
-- A file without the method's key: `SchemaRestoreTests.json: the file has no key Schema_Restore; its variants go in "Schema_Restore": [ { "$name": "…", … } ].`
+- A file without the method's key. The message names both forms: `SchemaRestoreTests.json: the file has no key Schema_Restore; its variants go in "Schema_Restore": [ { "$name": "…", … } ], or with shared keys in "Schema_Restore": { "$shared": { … }, "$variants": [ … ] }.`
 - A key that is not a test, such as a helper method: `SchemaRestoreTests.json: <key> is not a public [Test] method of <full name of the class>.`
 - A `[DisplayName]` on the class: `SchemaRestoreTests.json: Schema_Restore: [DisplayName] on the class SchemaRestoreTests replaces the names of its variants; a test with JSON models is named by their $name.`
 
@@ -188,6 +232,88 @@ public string DisplayName => $"{Method}({Name})";
 
 **Reference.** [A variant's identity and cases](../readme.md#a-variants-identity-and-cases), and [07 Cases and test management](07-cases-and-test-management.md) for the case links.
 
+## Placeholders and `Fill`
+
+**The problem.** A test creates its own data, and the keys of that data differ in every run: they hold the run's id, so that two runs on one target never meet ([05, Names are unique](05-test-data.md#names-are-unique)). A model that lists the annotations a variant creates cannot hold such a key as text. And `sform` prints the keys, so the outputs of two runs would differ in every line that names one.
+
+**The concept.** A model writes a generated value as a placeholder, such as `<rst>`. The test names the value it generates with `Placeholders.Set("rst", key)`, and then calls `Fill(declared)` once: a new instance of the record, with each `<name>` in its strings and property names replaced by its value. From then on the test uses the filled record. The declared one stays as it is, because TUnit passes the same instance to every attempt.
+
+- **Names.** A name is a letter, then letters, digits and `-`. `Set` takes it without the angle brackets, and the model writes it with them.
+- **Names the framework gives.** The scope names `<run>`, `<base-url>`, the target's `<organization>`, `<project>` and `<view>`, and the leased user's `<user>`. The suites' generators give every key they return an automatic name, such as `<rst-1>` ([05, Generated names in the output](05-test-data.md#generated-names-in-the-output)). A name from `Set` takes the value over from its automatic name, so the model can say `<rst>`.
+- **Keys generated concurrently.** An automatic number counts in the order of registration. Keys that a test generates at the same time, under `Task.WhenAll`, get their numbers in another order in each run, so the test names each of them with `Set`.
+- **Data, not expectations.** A model holds the test's parameters and the data it creates. What the product should answer stays in the checks of the code, next to the case's steps, and a model holds no logic, so it never becomes a second test language (decision 11 of [the plan](../tholistic-plan.md#decisions)).
+- **The record of the attempt.** `input.json` keeps the model as declared, with its placeholders, and the value each placeholder took ([09, The input and output models](09-recordings.md#the-input-and-output-models)).
+
+**Example.** The restore test names `<rst>`, and `<unt>` for the two kinds that need a unit, fills its model once, and writes what the model holds:
+
+<!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaRestoreTests.cs#SchemaRestoreTests.Schema_Restore -->
+```csharp
+[Test]
+[MethodDataSource(nameof(Kinds))]
+[UserRole(Role.Owner)]
+[DisposableProject]
+[Covers("story schema type restore", "arg0", "--version", "-f", "--force", Variant = "type")]
+[Covers("story schema annotation restore", "arg0", "--version", "-f", "--force", Variant = "annotation")]
+[Covers("story schema descendant restore", "arg0", "arg1", "--version", "-f", "--force", Variant = "descendant")]
+public async Task Schema_Restore(SchemaRestoreModel declared)
+{
+    ArgumentNullException.ThrowIfNull(declared);
+
+    await CreateDisposableProjectAsync();
+    var rst = Placeholders.Set("rst", CliData.ResponsibilityKey());
+    if (declared.Kind != SchemaKind.Annotation)
+    {
+        Placeholders.Set("unt", CliData.UnitKeyOf(rst));
+    }
+
+    var model = Fill(declared);
+    var target = SchemaTarget.Of(model.Kind, rst);
+    foreach (var key in model.Annotations)
+    {
+        (await Sform(InProject("story", "set", key))).ShouldSucceed();
+    }
+
+    await WriteFileAsync("requires-req.json", model.Schemas.V1.ToJsonString());
+    await WriteFileAsync("s.json", model.Schemas.V2.ToJsonString());
+    (await Sform(Schema("set", "-i", "requires-req.json"))).ShouldSucceed().ShouldHaveVersion(1);
+    (await Sform(Schema("set", "-i", "s.json"))).ShouldSucceed().ShouldHaveVersion(2);
+    (await Sform(InProject(["story", "config", "set", model.Configured, .. InlineProperties(model.Configuration)]))).ShouldSucceed();
+
+    await Step(1, $"Run sform story schema {target.Noun} restore --version 1");
+    (await Sform(Restore("1"))).ShouldRefuseForConfiguration(model.Configured, View);
+    (await Sform(Schema("get"))).ShouldSucceed().ShouldHaveVersion(2);
+
+    await Step(2, $"Run sform story schema {target.Noun} restore --version 1 -f");
+    (await Sform(Restore("1", "-f"))).ShouldSucceed().ShouldContain($"Restored v1 of {target.Subject} as v3.");
+
+    await Step(3, $"Run sform story schema {target.Noun} restore --version 3");
+    (await Sform(Restore("3"))).ShouldExitWith(CliExit.NoWorkNeeded).ShouldContain($"v3 is already the current version of {target.Subject}.");
+
+    await Step(4, $"Run sform story schema {target.Noun} restore --version 2, then --version 1 --force");
+    (await Sform(Restore("2"))).ShouldSucceed().ShouldContain($"Restored v2 of {target.Subject} as v4.");
+    (await Sform(Restore("1", "--force"))).ShouldSucceed().ShouldContain($"Restored v1 of {target.Subject} as v5.");
+
+    (await Sform(Schema("get"))).ShouldSucceed().ShouldPrintSchema(model.Schemas.V1.ToJsonString(), 5);
+
+    // sform story schema <noun> <command> <address> <options>, in the project of the test.
+    string[] Schema(string command, params string[] options) => InProject(["story", "schema", target.Noun, command, .. model.Address, .. options]);
+
+    string[] Restore(string version, params string[] options) => Schema("restore", ["--version", version, .. options]);
+}
+```
+
+Each run of `sform` goes into the output model of its step by itself, named by its command line with the placeholders, so a recording of the `type` variant has observations such as `sform story schema type restore unt --version 1 -p <organization>.<disposable-project> -v default`.
+
+**What goes wrong.**
+
+- `Fill` before `Set`. The `<rst>` stays as it is in the filled record, with one warning: `SchemaRestoreTests.json: Schema_Restore[0] (type): <rst> is no placeholder of the test, so it stays as it is.` The test then passes the text `<rst>` to `sform` as a key.
+- `Fill` again after another `Set`. Each call returns a new instance, so the test has two records with different data. Fill once, after the last name the model needs.
+- A name with its angle brackets: `Name the placeholder <rst> without the angle brackets: "rst".`
+- Two property names that become one when filled. `Fill` throws a `ScenarioModelException` that names the variant and the path: `<location>: <path>: the keys <first> and <second> are both <filled> when filled.`
+- A value under 4 characters. It fills, but it never becomes its placeholder in an output.
+
+**Reference.** [Placeholders and `Fill`](../readme.md#placeholders-and-fill) and [Observations](../readme.md#observations) in the reference.
+
 ## When a family of tests becomes one method
 
 **The problem.** Not every pair of similar tests is a family. A merge of tests that differ in a role, a mode of the catalogue or a step moves their differences into conditions inside one method. The method then reads as none of its cases, and its recording as none of them either.
@@ -205,7 +331,7 @@ Each suite has its own rules:
 - **The CLI suite.** Every variant has a `$case`, and the method has no `[TestCase]`: one row of the catalogue is one case. The rows stay under the headings of their kinds in `test-cases.md`, and their Test cells name the method's class: `SchemaRestoreTests.Schema_Restore(type)`. `CatalogueTests.EveryAutomatedCase_MatchesItsRow` checks each variant against its row, without a target.
 - **The admin suite.** A variant links its `$case`, or else the method's `[TestCase]`. Its four tools read the variants as tests: the narration checks hold the method's steps to each variant's case, the case snapshot names `<Class>.<Method>(<variant>)` (or `<Class>.<Method>` for a case that several variants share), and the recording selector and the freshness check take each variant with its model's hash ([09, The recording selector](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)). `ScenarioModelsCheck` (the test `ScenarioModelsTests.TheModelsOfTheAssembly_MatchTheirTests`, category `Checks`, no target) holds every embedded model file to its test: a key is a public `[Test]` method with `[MethodDataSource]` that takes its model as its only parameter, each variant binds to that model, no `$labels` is a category of the suite (`PlatformCategories`), and every data source that returns `TestDataRow<…>` reads without an error. No admin test has variants yet.
 
-**Example.** What differs per kind in the merged restore test, computed in one place from the model:
+**Example.** What `sform` names per kind and the model does not hold, computed in one place from its kind:
 
 <!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Schemas/SchemaRestoreTests.cs#SchemaTarget.Of -->
 ```csharp
@@ -263,4 +389,5 @@ UITESTS_PROFILE=dev dotnet run --project src/Platform/Cli.AutomationTests/src --
 
 - [11 The plan of a run](11-the-plan-of-a-run.md): the plan of a run lists the variants with their cases, and a comparison of two plans shows a variant that changed its case.
 - [14 Validating changes with tHolistic](14-validating-changes.md#stable-ids-and-seeds): why a variant's id has to stay the same from run to run.
+- [09 Recordings](09-recordings.md#the-input-and-output-models): the input and output models of each attempt, with the model as declared and the values of its placeholders.
 - [16 Troubleshooting](16-troubleshooting.md), and the reference's [Variants from JSON models](../readme.md#variants-from-json-models).

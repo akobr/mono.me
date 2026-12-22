@@ -52,18 +52,18 @@ When an excerpt fails, copy the declaration from the source again: from its firs
 | [02 A first test](02-first-test.md) | The setup of a suite, the layers and profiles of the settings, the skip without a target, and the target check |
 | [03 Browser tests](03-browser-tests.md) | `UiTest`, page objects, `Step` and `Because`, sign-in flows, the pool of users, the layouts, the mock target and the browser providers |
 | [04 Tests without a browser](04-tests-without-a-browser.md) | `AutomationTest` and the CLI suite's runner of `sform`: its results, homes, terminal, fake editor and machines |
-| [05 Test data](05-test-data.md) | The run's seed, generated values, and the rules that let runs share a target: data is kept, names are unique, a disposable project |
+| [05 Test data](05-test-data.md) | The run's seed, generated values, and the rules that let runs share a target: data is kept, names are unique, a disposable project; the generated names as placeholders, and the fixed seed of recordings |
 | [06 Selecting and shaping runs](06-selecting-and-shaping-runs.md) | Categories, the tree node filter, the requirements of a test, parallel limits, retries and the Elementary set |
 | [07 Cases and test management](07-cases-and-test-management.md) | Case links, the providers of test management systems and their capabilities, the case system, Testiny, repository mode, catalogues and their checks |
 | [08 Reporting](08-reporting.md) | The reporter contract, the dispatcher and `results.jsonl`, replays, run names, unmapped tests and transient failures |
-| [09 Recordings](09-recordings.md) | The recording mode, narration and its checks, terminal recordings, recording sets, publishing, recording stores, the player, the tools that pick what to record, and the QA review |
-| [10 Scenario models](10-scenario-models.md) | One test method for a family of cases, with its variants as data in JSON: the model file, `JsonModels`, and a variant's identity and case |
+| [09 Recordings](09-recordings.md) | The recording mode, narration and its checks, terminal recordings, the input and output models, recording sets, publishing, recording stores, the player, the tools that pick what to record, the output diff, and the QA review |
+| [10 Scenario models](10-scenario-models.md) | One test method for a family of cases, with its variants as data in JSON: the model file, shared data, `JsonModels`, a variant's identity and case, and placeholders with `Fill` |
 | [11 The plan of a run](11-the-plan-of-a-run.md) | `plan.json`, written before the first test, why the same commit gives the same plan, and comparing two runs with `Execution:ComparePlan` |
 | [12 Step libraries and shared fixtures](12-step-libraries-and-shared-fixtures.md) | Business actions as step classes, fixtures shared by key, and the narration kept in the test; sketches until Phase 5 |
 | [13 Journeys](13-journeys.md) | Scenarios across the admin UI, `sform` and the API, the code they share, and their limits; sketches until Phase 6 |
-| [14 Validating changes with tHolistic](14-validating-changes.md) | Why the tests are holistic, what a person or an agent runs before a push, and what to read when a check fails |
+| [14 Validating changes with tHolistic](14-validating-changes.md) | Why the tests are holistic, how to read the output diff of a pull request, what a person or an agent runs before a push, and what to read when a check fails |
 | [15 Extending the platform](15-extending-the-platform.md) | Writing a provider: a test management system, a recording store, a reviewer, a browser provider, a sign-in flow, and testing it against fakes |
-| [16 Troubleshooting](16-troubleshooting.md) | Skip reasons, the settings validator, failures of the whole run, blocked tests, the checks of the sources, reporting and exit codes |
+| [16 Troubleshooting](16-troubleshooting.md) | Skip reasons, the settings validator, failures of the whole run, blocked tests, the checks of the sources, reporting, the input and output models, and exit codes |
 
 ## Index of concepts
 
@@ -72,6 +72,7 @@ Each concept with its home in the guide and its section of the reference. A conc
 | Concept | Guide | Reference |
 |---|---|---|
 | `$case`, `$labels`, `$name`, `$skip` | [10, The model file and its descriptors](10-scenario-models.md#the-model-file-and-its-descriptors) | [The file](../readme.md#the-file) |
+| `$shared` and `$variants`, the data that variants share | [10, Shared data](10-scenario-models.md#shared-data) | [The file](../readme.md#the-file) |
 | `[Area]` and `Area-` categories | [06, Categories](06-selecting-and-shaping-runs.md#categories) | [Attributes and filters](../readme.md#attributes-and-filters) |
 | Artifacts | [01, The evidence of a run](01-overview.md#the-evidence-of-a-run) | [Artifacts](../readme.md#artifacts) |
 | `AutomationSession` | [01, A session and a test's scope](01-overview.md#a-session-and-a-tests-scope) | [How a run works](../readme.md#how-a-run-works) |
@@ -106,28 +107,37 @@ Each concept with its home in the guide and its section of the reference. A conc
 | The fake editor | [04, The terminal and the fake editor](04-tests-without-a-browser.md#the-terminal-and-the-fake-editor) | The CLI suite's [The fake editor](../../../../Platform/Cli.AutomationTests/automation-tests.md#the-fake-editor-mode-e) |
 | A family of tests as one method | [10, When a family of tests becomes one method](10-scenario-models.md#when-a-family-of-tests-becomes-one-method) | The CLI suite's [A test with variants](../../../../Platform/Cli.AutomationTests/automation-tests.md#a-test-with-variants) |
 | The freshness check of recordings | [09, The recording selector, the freshness check and `Record-Tests.ps1`](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1) | The admin suite's [Record a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#record-a-test) |
+| Generated names in the output, and the fixed seed of recordings | [05, Generated names in the output](05-test-data.md#generated-names-in-the-output) | [Placeholders and `Fill`](../readme.md#placeholders-and-fill) |
 | Generated values with Bogus | [05, Generated values with Bogus](05-test-data.md#generated-values-with-bogus) | [Tests: `UiTest`](../readme.md#tests-uitest) |
 | `GuideExcerptTests`, excerpts and sketches, `GuideLinkTests` | [Examples that stay true](#examples-that-stay-true) | The spec, [tHolistic Development Guide](../specs/2026-12-19%20tHolistic%20Development%20Guide.md) |
 | Homes and working directories of `sform` | [04, Homes and working directories](04-tests-without-a-browser.md#homes-and-working-directories) | The CLI suite's [Homes and working directories](../../../../Platform/Cli.AutomationTests/automation-tests.md#homes-and-working-directories) |
 | Ids and aliases of cases | [07, Ids and aliases](07-cases-and-test-management.md#ids-and-aliases) | [Repository mode](../readme.md#repository-mode) |
+| The input and output models, `input.json` and `output.json` | [09, The input and output models](09-recordings.md#the-input-and-output-models) | [Input and output models](../readme.md#input-and-output-models), [`Output`](../readme.md#output) |
 | Journeys | [13, A scenario across the admin UI, sform and the API](13-journeys.md#a-scenario-across-the-admin-ui-sform-and-the-api) | [Roadmap](../tholistic-plan.md#roadmap) |
 | `JsonModels` | [10, `JsonModels`](10-scenario-models.md#jsonmodels) | [`JsonModels`](../readme.md#jsonmodels) |
 | Keyed fixtures | [12, Fixtures shared by key](12-step-libraries-and-shared-fixtures.md#fixtures-shared-by-key) | [Mapping](../tholistic-plan.md#mapping) |
 | Limits on the sessions of journeys | [13, Limits on sessions](13-journeys.md#limits-on-sessions) | [`BrowserStack`](../readme.md#browserstack), [Attributes and filters](../readme.md#attributes-and-filters) |
 | Machines in a test | [04, Machines](04-tests-without-a-browser.md#machines) | The CLI suite's [`Machines`](../../../../Platform/Cli.AutomationTests/automation-tests.md#machines) |
+| The messages of the input and output models | [16, The input and output models](16-troubleshooting.md#the-input-and-output-models) | [Input and output models](../readme.md#input-and-output-models) |
 | The mock target, `[MockOnly]` | [03, The mock target](03-browser-tests.md#the-mock-target) | The admin suite's [The mock target](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#the-mock-target) |
 | The model file, `<Class>.json` | [10, The model file and its descriptors](10-scenario-models.md#the-model-file-and-its-descriptors) | [The file](../readme.md#the-file) |
+| The Model tab of the player | [09, The player and its helper](09-recordings.md#the-player-and-its-helper) | [Recording mode](../readme.md#recording-mode) |
 | Names are unique | [05, Names are unique](05-test-data.md#names-are-unique) | The admin suite's [Data rules](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#data-rules) |
 | Narration and its checks, `case-steps.json` | [09, Narration and its checks](09-recordings.md#narration-and-its-checks) | The admin suite's [Narrate a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#narrate-a-test) |
 | Narration as the link between a case and its test | [14, Narration links a case to its test](14-validating-changes.md#narration-links-a-case-to-its-test) | [Principles](../tholistic.md#principles) |
 | The narration stays in the test | [12, Keeping the narration in the test](12-step-libraries-and-shared-fixtures.md#keeping-the-narration-in-the-test) | [Steps](../readme.md#steps) |
+| `Observe` and `ObserveAsync` | [09, The input and output models](09-recordings.md#the-input-and-output-models) | [Observations](../readme.md#observations) |
+| The output diff, `OutputDiffUpdate` and the Output column | [09, The output diff](09-recordings.md#the-output-diff) | [The output diff](../readme.md#the-output-diff) |
+| `Output:AriaSnapshots`, the snapshots of the page | [09, The input and output models](09-recordings.md#the-input-and-output-models) | [Snapshots of the page](../readme.md#snapshots-of-the-page) |
 | Packages of the platform | [01, tHolistic and its packages](01-overview.md#tholistic-and-its-packages) | [Packages](../readme.md#packages) |
 | Page objects | [03, Page objects](03-browser-tests.md#page-objects) | The admin suite's [Write a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#write-a-test) |
+| Placeholders and `Fill` | [10, Placeholders and `Fill`](10-scenario-models.md#placeholders-and-fill) | [Placeholders and `Fill`](../readme.md#placeholders-and-fill) |
 | The plan of a run, `plan.json` | [11, The plan file](11-the-plan-of-a-run.md#the-plan-file) | [The plan of a run](../readme.md#the-plan-of-a-run) |
 | The player of recordings and its helper | [09, The player and its helper](09-recordings.md#the-player-and-its-helper) | [Recording mode](../readme.md#recording-mode) |
 | The pool of users and `[UserRole]` | [03, The pool of users and `[UserRole]`](03-browser-tests.md#the-pool-of-users-and-userrole) | [`Users`](../readme.md#users) |
 | Publishing a recording | [09, Publishing](09-recordings.md#publishing) | [Recording mode](../readme.md#recording-mode) |
 | The QA review with Claude, `review.json` | [09, The QA review with Claude](09-recordings.md#the-qa-review-with-claude) | [Recording mode](../readme.md#recording-mode) |
+| Reading the output diff of a pull request | [14, Reading the output diff of a pull request](14-validating-changes.md#reading-the-output-diff-of-a-pull-request) | [The output diff](../readme.md#the-output-diff) |
 | `Record-Tests.ps1` and the recording selector | [09, The recording selector, the freshness check and `Record-Tests.ps1`](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1) | The admin suite's [Record a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#record-a-test) |
 | The recording mode, `Recording:Enabled` | [09, The recording mode](09-recordings.md#the-recording-mode) | [Recording mode](../readme.md#recording-mode), [`Recording`](../readme.md#recording) |
 | Recording sets and their names | [09, Recording sets and their names](09-recordings.md#recording-sets-and-their-names) | [Recording mode](../readme.md#recording-mode) |
@@ -161,6 +171,7 @@ Each concept with its home in the guide and its section of the reference. A conc
 | `Step(n, "…")` | [03, Steps and `Because`](03-browser-tests.md#steps-and-because) | [Steps](../readme.md#steps) |
 | Suites: what a suite owns | [01, What a suite owns](01-overview.md#what-a-suite-owns) | [Adopt the framework in another project](../readme.md#adopt-the-framework-in-another-project) |
 | The target check, `CheckTargetAsync` | [02, The target check](02-first-test.md#the-target-check) | [The target check](../readme.md#the-target-check) |
+| `TargetPlaceholders`, the names of the target | [10, Placeholders and `Fill`](10-scenario-models.md#placeholders-and-fill) | [The setup of a project](../readme.md#the-setup-of-a-project-iuiautomationsetup) |
 | The terminal, `[Terminal]` | [04, The terminal and the fake editor](04-tests-without-a-browser.md#the-terminal-and-the-fake-editor) | The CLI suite's [`SformProcess` and the terminal](../../../../Platform/Cli.AutomationTests/automation-tests.md#sformprocess-and-the-terminal) |
 | Terminal recordings | [09, Terminal recordings](09-recordings.md#terminal-recordings) | [Recording mode](../readme.md#recording-mode) |
 | A test management system of your own | [15, A test management system](15-extending-the-platform.md#a-test-management-system) | [Add a test management provider](../readme.md#add-a-test-management-provider) |

@@ -229,13 +229,14 @@ protected CliTarget Target => Settings.Bind<CliTarget>(PlatformTargetSettings.Se
 
 ## The evidence of a run
 
-**The problem.** A test that passed or failed on another machine is only a claim. To trust it, or to fix it, a reader needs what the test saw: its result, its screenshot and trace, its output, and for a recorded test the video with its steps.
+**The problem.** A test that passed or failed on another machine is only a claim. To trust it, or to fix it, a reader needs what the test was given and what it saw: its data, its result, its screenshot and trace, what the product answered, and for a recorded test the video with its steps.
 
 **The concept.** Every run writes into its run directory, `<ArtifactsPath>/<RunId>/`, by default `TestResults/artifacts/<RunId>/` next to the test assembly:
 
 - `plan.json`: the tests the run is going to execute, with their cases, categories and constraints, written before the first test, also by a run without a target ([11 The plan of a run](11-the-plan-of-a-run.md)). It holds no results.
 - `results.jsonl`: the run with its planned tests on the first line, then one line per result. The run writes it whether or not a reporter runs, and it can go through the reporters again later ([08 Reporting](08-reporting.md)).
 - A folder per test, `<class below the assembly's namespace>/<method>[/attempt-n]/`, with the test's artifacts: `failure.png`, `trace.zip` and `video.webm` as the `Execution` policies keep them, `console.log`, and the text files a test attaches, such as the CLI suite's `sform-<n>.txt`.
+- In that folder, the attempt's `input.json` and `output.json`, as `Output` keeps them, by default for every attempt: what the test was given (its model, the values of its placeholders, the facts of the run) and what the product answered in each step ([09, The input and output models](09-recordings.md#the-input-and-output-models)).
 - In recording mode, a recording of each test: `recording.webm` with `timeline.json`, `recording.vtt`, `chapters.vtt` and `recording.srt`, and the run's `recordings.jsonl` of what it published ([09 Recordings](09-recordings.md)).
 - With the QA review, a `review.json` for each recorded test that passed, and the run's `reviews.jsonl`.
 
@@ -274,11 +275,11 @@ public enum ArtifactKind
 
 **What goes wrong.**
 
-- A trace shared outside the team. A `trace.zip` holds the cookies and tokens of the signed-in pool user. Keep traces where the test results are private. The CI workflows delete every `.zip` before they upload the results of a deployed target.
+- A trace shared outside the team. A `trace.zip` holds the cookies and tokens of the signed-in pool user. Keep traces where the test results are private. The CI workflows delete every `.zip` before they upload the results of a deployed target, and the admin suite's workflow deletes its `output.json` files too, because a snapshot of a page may show a value that no code registered as a secret.
 - No session lines on the terminal. `dotnet test` prints a test module's output only when the module fails, so the seed and the run URLs of a passing run are in `results.jsonl`, or on the terminal of `dotnet run`.
 - No `results.jsonl` at all. A run without a target starts no session, and neither does a run whose selected tests are all skipped by an attribute. Their run directory holds only `plan.json`.
 
-**Reference.** [Artifacts](../readme.md#artifacts), [The dispatcher and `results.jsonl`](../readme.md#the-dispatcher-and-resultsjsonl), [The plan of a run](../readme.md#the-plan-of-a-run) and [Recording mode](../readme.md#recording-mode); the principle "Evidence over trust" in [tHolistic](../tholistic.md#principles).
+**Reference.** [Artifacts](../readme.md#artifacts), [The dispatcher and `results.jsonl`](../readme.md#the-dispatcher-and-resultsjsonl), [The plan of a run](../readme.md#the-plan-of-a-run), [Input and output models](../readme.md#input-and-output-models) and [Recording mode](../readme.md#recording-mode); the principle "Evidence over trust" in [tHolistic](../tholistic.md#principles).
 
 ## Try it
 
@@ -306,7 +307,7 @@ pwsh src/Platform/UI.Admin.AutomationTests/src/bin/Debug/net10.0/playwright.ps1 
 UITESTS_PROFILE=mock dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter "/*/*/SignInTests/SignIn_ShowsOrganizations"
 ```
 
-The `ui-automation:` lines show the run id, the seed, the effective settings with the secrets as `***`, the target check, the totals, and the paths of `plan.json` and `results.jsonl`. The run directory is `src/Platform/UI.Admin.AutomationTests/src/bin/Debug/net10.0/TestResults/artifacts/<runId>/`.
+The `ui-automation:` lines show the run id, the seed, the effective settings with the secrets as `***`, the target check, the totals, and the paths of `plan.json` and `results.jsonl`. The run directory is `src/Platform/UI.Admin.AutomationTests/src/bin/Debug/net10.0/TestResults/artifacts/<runId>/`, and the test's folder in it has its `input.json` and `output.json`.
 
 ## Where to go next
 
