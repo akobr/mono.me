@@ -394,7 +394,7 @@ public sealed class GuideExcerptTests
     public async Task ASketch_OfAPhaseThatIsDone_Fails_AndEverySketchIsListed()
     {
         const string markdown = """
-            <!-- sketch: Phase 5 -->
+            <!-- sketch: Phase 6 -->
             ```csharp
             var steps = new SignInSteps(page);
             ```
@@ -415,11 +415,11 @@ public sealed class GuideExcerptTests
         await Assert.That(Problems(report)).IsEquivalentTo(
         [
             $"{Chapter}:6: a sketch of Phase 2, which is done: show its code by an excerpt (<!-- excerpt: <path>#<selector> -->)",
-            $"{Chapter}:11: a sketch of Phase 9: a sketch shows only the code of a phase to come, Phase 5, 6",
+            $"{Chapter}:11: a sketch of Phase 9: a sketch shows only the code of a phase to come, Phase 6",
         ]);
         await Assert.That(report.Sketches.Select(sketch => sketch.ToString())).IsEquivalentTo(
         [
-            $"{Chapter}:1: Phase 5",
+            $"{Chapter}:1: Phase 6",
             $"{Chapter}:6: Phase 2",
             $"{Chapter}:11: Phase 9",
         ]);
@@ -453,7 +453,7 @@ public sealed class GuideExcerptTests
 
             Text, where a fence should be.
 
-            <!-- sketch: Phase 5 -->
+            <!-- sketch: Phase 6 -->
 
 
             ```csharp
