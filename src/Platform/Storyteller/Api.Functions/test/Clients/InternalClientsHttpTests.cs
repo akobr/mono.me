@@ -5,6 +5,7 @@ using _42.Platform.Storyteller.Api.Clients;
 using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.V1;
 using _42.Platform.Storyteller.Clients;
+using _42.Platform.Storyteller.Sdk.Configuring;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -27,6 +28,9 @@ public sealed class InternalClientsHttpTests : IDisposable
 
     private readonly ClientsRateLimiter _rateLimiter = new();
     private readonly CapturingLogger<InternalClientsHttp> _logger = new();
+
+    // Without the own configuration: no source, so the app settings are the answer.
+    private readonly TestRefreshers _refreshers = new();
 
     [Fact]
     public void WithTheClientKey_AnswersTheSettingsOfBothClients()
@@ -66,7 +70,7 @@ public sealed class InternalClientsHttpTests : IDisposable
                 })
                 .Build())
             .BuildServiceProvider();
-        var http = new InternalClientsHttp(services.GetRequiredService<IOptionsMonitor<ClientsOptions>>(), services.GetRequiredService<ClientsRateLimiter>(), _logger);
+        var http = new InternalClientsHttp(services.GetRequiredService<IOptionsMonitor<ClientsOptions>>(), _refreshers, services.GetRequiredService<ClientsRateLimiter>(), _logger);
 
         Body(http.GetClientsConfiguration(Request())).ShouldBe($$$"""{"Sform":{"PostHogHost":"{{{Host}}}"}}""");
     }
@@ -127,7 +131,7 @@ public sealed class InternalClientsHttpTests : IDisposable
     public void AChangedValue_IsInTheNextAnswer()
     {
         var monitor = new TestOptionsMonitor<ClientsOptions>(new ClientsOptions());
-        var http = new InternalClientsHttp(monitor, _rateLimiter, _logger);
+        var http = new InternalClientsHttp(monitor, _refreshers, _rateLimiter, _logger);
         Body(http.GetClientsConfiguration(Request())).ShouldBe("{}");
 
         monitor.Value = new ClientsOptions { AdminUi = new ClientOptions { PostHogHost = Host } };
@@ -147,12 +151,50 @@ public sealed class InternalClientsHttpTests : IDisposable
 
         var request = Request();
 
-        var result = new InternalClientsHttp(monitor, _rateLimiter, _logger).GetClientsConfiguration(request).ShouldBeOfType<ObjectResult>();
+        var result = new InternalClientsHttp(monitor, _refreshers, _rateLimiter, _logger).GetClientsConfiguration(request).ShouldBeOfType<ObjectResult>();
 
         result.StatusCode.ShouldBe(StatusCodes.Status503ServiceUnavailable);
         result.Value.ShouldBeOfType<ErrorResponse>().ErrorCode.ShouldBe(ErrorCodes.ClientsConfigurationUnavailable);
         ResponseHeader(request, "Cache-Control").ShouldBe("no-store");
         _logger.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Warning);
+    }
+
+    // A new instance has not read its own configuration yet: an empty object would be kept by the clients as the
+    // platform's answer, so it answers 503 with Retry-After, never stored.
+    [Fact]
+    public void BeforeTheFirstReadOfTheOwnConfiguration_Answers503WithRetryAfter()
+    {
+        _refreshers.Add(StorytellerConfigurationOrigin.Empty);
+        var request = Request();
+
+        var result = Get(new ClientsOptions { Sform = new ClientOptions { SentryDsn = Dsn } }, request).ShouldBeOfType<ObjectResult>();
+
+        result.StatusCode.ShouldBe(StatusCodes.Status503ServiceUnavailable);
+        result.Value.ShouldBeOfType<ErrorResponse>().ErrorCode.ShouldBe(ErrorCodes.ClientsConfigurationUnavailable);
+        ResponseHeader(request, "Retry-After").ShouldBe("5");
+        ResponseHeader(request, "Cache-Control").ShouldBe("no-store");
+    }
+
+    // Once a document is applied, the answer is the settings again; a failed later read keeps the applied document.
+    [Fact]
+    public void AfterTheFirstReadOfTheOwnConfiguration_AnswersTheSettings()
+    {
+        _refreshers.Add(StorytellerConfigurationOrigin.Platform);
+
+        var result = Get(new ClientsOptions { Sform = new ClientOptions { SentryDsn = Dsn } }, Request());
+
+        Body(result).ShouldContain(Dsn);
+    }
+
+    // The key is checked first: a caller without it learns nothing about the state of the instance.
+    [Fact]
+    public void BeforeTheFirstRead_WithoutTheClientKey_Answers401()
+    {
+        _refreshers.Add(StorytellerConfigurationOrigin.Empty);
+
+        var result = Get(new ClientsOptions(), Request(key: null)).ShouldBeOfType<ObjectResult>();
+
+        result.StatusCode.ShouldBe(StatusCodes.Status401Unauthorized);
     }
 
     // Requests with a wrong key count too.
@@ -223,6 +265,29 @@ public sealed class InternalClientsHttpTests : IDisposable
 
     private IActionResult Get(ClientsOptions options, TestHttpRequestData request)
     {
-        return new InternalClientsHttp(new TestOptionsMonitor<ClientsOptions>(options), _rateLimiter, _logger).GetClientsConfiguration(request);
+        return new InternalClientsHttp(new TestOptionsMonitor<ClientsOptions>(options), _refreshers, _rateLimiter, _logger).GetClientsConfiguration(request);
+    }
+
+    private sealed class TestRefreshers : IStorytellerConfigurationRefresherProvider
+    {
+        private readonly List<IStorytellerConfigurationRefresher> _refreshers = [];
+
+        public IReadOnlyList<IStorytellerConfigurationRefresher> Refreshers => _refreshers;
+
+        public void Add(StorytellerConfigurationOrigin origin)
+        {
+            _refreshers.Add(new TestRefresher(new StorytellerConfigurationStatus { ActiveKey = "@42dotnet.main.default.exe.42.storyteller.system", Origin = origin }));
+        }
+    }
+
+    private sealed class TestRefresher(StorytellerConfigurationStatus status) : IStorytellerConfigurationRefresher
+    {
+        public string ActiveKey => Status.ActiveKey;
+
+        public StorytellerConfigurationStatus Status { get; } = status;
+
+        public Task<bool> TryRefreshAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task SwitchKeyAsync(string key, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

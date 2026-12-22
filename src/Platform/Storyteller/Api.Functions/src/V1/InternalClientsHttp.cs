@@ -8,6 +8,7 @@ using _42.Platform.Storyteller.Api.ConditionalReads;
 using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Clients;
+using _42.Platform.Storyteller.Sdk.Configuring;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -28,15 +29,24 @@ public class InternalClientsHttp
     // How long a client may use an answer without asking again.
     private const string CacheControl = "private, max-age=300";
 
+    // When a client may ask again while the own configuration has not been read: its first read takes a few seconds.
+    private const string RetryAfterFirstRead = "5";
+
     private static readonly byte[] ClientKey = Encoding.UTF8.GetBytes(ClientsContract.Key);
 
     private readonly IOptionsMonitor<ClientsOptions> _options;
+    private readonly IStorytellerConfigurationRefresherProvider _refreshers;
     private readonly ClientsRateLimiter _rateLimiter;
     private readonly ILogger<InternalClientsHttp> _logger;
 
-    public InternalClientsHttp(IOptionsMonitor<ClientsOptions> options, ClientsRateLimiter rateLimiter, ILogger<InternalClientsHttp> logger)
+    public InternalClientsHttp(
+        IOptionsMonitor<ClientsOptions> options,
+        IStorytellerConfigurationRefresherProvider refreshers,
+        ClientsRateLimiter rateLimiter,
+        ILogger<InternalClientsHttp> logger)
     {
         _options = options;
+        _refreshers = refreshers;
         _rateLimiter = rateLimiter;
         _logger = logger;
     }
@@ -58,6 +68,15 @@ public class InternalClientsHttp
         if (!HasClientKey(request))
         {
             return Refuse(request, StatusCodes.Status401Unauthorized, ErrorCodes.ClientKeyInvalid, $"The header {ClientsContract.KeyHeader} is missing or not the key of the platform's clients.");
+        }
+
+        // A new instance starts its own configuration empty and reads it a few seconds later (a deferred startup). An
+        // answer before that read would be an empty object, which the clients keep (the admin UI for 5 minutes, sform for
+        // an hour) as if the platform had no settings; a 503 is a failure they do not keep.
+        if (IsAwaitingFirstRead())
+        {
+            request.SetResponseHeader(HeaderNames.RetryAfter, RetryAfterFirstRead);
+            return Refuse(request, StatusCodes.Status503ServiceUnavailable, ErrorCodes.ClientsConfigurationUnavailable, "The settings of the clients have not been read yet.");
         }
 
         if (Read() is not { } configuration)
@@ -99,6 +118,13 @@ public class InternalClientsHttp
     {
         request.MarkNoStore();
         return new ObjectResult(new ErrorResponse(message) { ErrorCode = errorCode }) { StatusCode = status };
+    }
+
+    // The own configuration is on and its source holds no document yet: nothing read from the platform (Empty; the API
+    // keeps no disk cache). Without the own configuration there is no source, and the app settings are the answer.
+    private bool IsAwaitingFirstRead()
+    {
+        return _refreshers.Refreshers.Any(refresher => refresher.Status.Origin == StorytellerConfigurationOrigin.Empty);
     }
 
     // The current value, so a change of the own configuration applies to the next request. A document that failed the
