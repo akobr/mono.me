@@ -22,4 +22,8 @@
     <ProjectReference Include="..\..\Runtime.Core\src\Runtime.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="42.Crumble.Runtime.Orleans.UnitTests" />
+  </ItemGroup>
+
 </Project>

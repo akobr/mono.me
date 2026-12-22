@@ -100,11 +100,13 @@ public class ContextPropagationTests(CrumbClusterFixture fixture) : IClassFixtur
     [Fact]
     public async Task Changes_a_crumb_makes_in_an_awaited_method_reach_the_next_crumb()
     {
-        var chain = await Executor("tenant-g").Enter(new ContextRequest(Flag: "before", LaterFlag: "after"));
+        var chain = await Executor("tenant-g").Enter(
+            new ContextRequest(Flag: "before", Property: "before", LaterFlag: "after", LaterProperty: "after"));
 
         chain[0].Flags.ShouldBe(["after"]);
         chain[1].Flags.ShouldBe(["after", ContextCrumbs.RelayFlag]);
         chain[2].Flags.ShouldBe(["after", ContextCrumbs.RelayFlag]);
+        chain.ShouldAllBe(hop => hop.Properties.SequenceEqual(new[] { Property + "after" }));
     }
 
     [Fact]

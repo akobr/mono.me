@@ -33,9 +33,9 @@ public class ContextCrumbs(
             context.Properties[ContextRequest.PropertyName] = request.Property;
         }
 
-        if (request.LaterFlag is not null)
+        if (request.LaterFlag is not null || request.LaterProperty is not null)
         {
-            await ReplaceFlagAsync(context, request.Flag, request.LaterFlag);
+            await ChangeLaterAsync(context, request);
         }
 
         var own = ContextReport.Of(contextProvider, volume, silo);
@@ -74,15 +74,23 @@ public class ContextCrumbs(
     }
 
     /// <summary>Changes the context in an awaited method, after an await: the change is not made in the crumb's flow.</summary>
-    private static async Task ReplaceFlagAsync(ICrumbExecutionContext context, string? flag, string laterFlag)
+    private static async Task ChangeLaterAsync(ICrumbExecutionContext context, ContextRequest request)
     {
         await Task.Yield();
 
-        if (flag is not null)
+        if (request.LaterFlag is not null)
         {
-            context.Flags.Remove(flag);
+            if (request.Flag is not null)
+            {
+                context.Flags.Remove(request.Flag);
+            }
+
+            context.Flags.Add(request.LaterFlag);
         }
 
-        context.Flags.Add(laterFlag);
+        if (request.LaterProperty is not null)
+        {
+            context.Properties[ContextRequest.PropertyName] = request.LaterProperty;
+        }
     }
 }
