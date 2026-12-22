@@ -85,6 +85,7 @@
     <Project Path="src/Libraries/Testing/UI.Automation.Runtime/test/UI.Automation.Runtime.UnitTests.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Runtime.TUnit/src/UI.Automation.Runtime.TUnit.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Runtime.TUnit/test/UI.Automation.Runtime.TUnit.UnitTests.csproj" />
+    <Project Path="src/Libraries/Testing/UI.Automation.Runtime.TUnit/testint/UI.Automation.Runtime.TUnit.IntegrationTests.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Storage.AzureBlob/src/UI.Automation.Storage.AzureBlob.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Storage.AzureBlob/test/UI.Automation.Storage.AzureBlob.UnitTests.csproj" />
     <Project Path="src/Libraries/Testing/UI.Automation.Storage.AzureBlob/testint/UI.Automation.Storage.AzureBlob.IntegrationTests.csproj" />

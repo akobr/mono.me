@@ -1,0 +1,17 @@
+{
+  "Target": {
+    "SignIn": "None"
+  },
+  "Execution": {
+    "Trace": "Off",
+    "Retries": 1,
+    "MaxParallelTests": 2
+  },
+  "Users": {
+    "LeaseTimeoutSeconds": 30,
+    "Pool": [
+      { "Email": "ada@example.test", "Roles": [ "Owner" ] },
+      { "Email": "grace@example.test", "Roles": [ "Owner" ] }
+    ]
+  }
+}
