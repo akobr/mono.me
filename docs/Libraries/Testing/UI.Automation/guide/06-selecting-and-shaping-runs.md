@@ -241,7 +241,7 @@ public static bool ShouldRetry(Exception exception)
     ArgumentNullException.ThrowIfNull(exception);
 
     var cause = TestOutcomeMapper.Unwrap(exception);
-    return exception is not SkipTestException && cause is not (SkipTestException or DataConflictException or UiAutomationUnavailableException);
+    return exception is not SkipTestException && cause is not (SkipTestException or DataConflictException or SharedFixtureException or UiAutomationUnavailableException);
 }
 ```
 
