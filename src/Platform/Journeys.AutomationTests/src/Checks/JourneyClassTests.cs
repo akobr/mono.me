@@ -3,9 +3,10 @@ using _42.Testing.UI.Automation.Runtime.TUnit;
 namespace _42.Platform.Journeys.AutomationTests.Checks;
 
 // Every test class below Tests/ derives from JourneyTest, which carries the category Journey and the limiter of the
-// journeys: a class that derives from UiTest alone would run in a run of the checks, and beside other journeys without
-// the limit. The same holds for every AutomationTest anywhere in the assembly: it drives a browser or leases a pool user,
-// so it is a journey. Plain TUnit tests, no target.
+// journeys: a class that derives from UiTest alone would be left out of a run of Category=Journey (the default filter of
+// the workflow), and in a run without a filter it would run beside other journeys without the limit. The same holds for
+// every AutomationTest anywhere in the assembly: it drives a browser or leases a pool user, so it is a journey. Plain
+// TUnit tests, no target.
 [Category(JourneyCategories.Checks)]
 [Unreported]
 public sealed class JourneyClassTests

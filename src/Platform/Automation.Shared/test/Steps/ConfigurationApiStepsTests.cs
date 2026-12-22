@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json.Nodes;
 using _42.Platform.Automation.Shared.Steps;
 
 namespace _42.Platform.Automation.Shared.UnitTests.Steps;
@@ -31,6 +32,18 @@ public sealed class ConfigurationApiStepsTests
 
         // The key is on the request alone, so another machine's read of the same client sends its own.
         client.DefaultRequestHeaders.Authorization.ShouldBeNull();
+    }
+
+    // Detached from the answer, so a test can put it into a document of its own, e.g. an expected one.
+    [Fact]
+    public async Task ReadResolvedAsync_ReturnsTheContent_WithoutAParent()
+    {
+        using var client = new HttpClient(new FakeHandler(HttpStatusCode.OK, """{ "AnnotationKey": "rst.a", "Content": { "timeout": 30 } }""")) { BaseAddress = Api };
+
+        var content = await new ConfigurationApiSteps(client).ReadResolvedAsync("acme", "billing", "default", "rst.a", "2s.key.secret", TestContext.Current.CancellationToken);
+
+        content.Parent.ShouldBeNull();
+        new JsonObject { ["resolved"] = content }.ToJsonString().ShouldBe("""{"resolved":{"timeout":30}}""");
     }
 
     [Fact]

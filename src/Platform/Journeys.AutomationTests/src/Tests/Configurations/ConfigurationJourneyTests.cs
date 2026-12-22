@@ -77,7 +77,14 @@ public sealed class ConfigurationJourneyTests : JourneyTest
             await machines.OpenAsync();
             foreach (var id in machineIds)
             {
-                await machines.DeleteMachineIfListedAsync(id);
+                // The id comes only once the API created the machine, so a page without its row (no access, an error)
+                // means that it was not deleted and that its key stays valid.
+                if (await machines.DeleteButton(id).CountAsync() == 0)
+                {
+                    throw new InvalidOperationException($"The machine {id} is not listed on the machines page of the project, so it was not deleted and its API key stays valid; delete it in the admin UI.");
+                }
+
+                await machines.DeleteMachineAsync(id);
             }
         }
     }

@@ -7,9 +7,10 @@ namespace _42.Platform.Journeys.AutomationTests.Checks;
 
 // The case files of the journeys (docs/Platform/Journeys.AutomationTests/cases) against the journeys, by the repository's
 // rules (RepositoryCases.Validate): every file parses and is named by its id, the ids are unique, each file names its
-// journey, which exists in the file's folder and links the case, and every journey has its file. Then the copies next to
-// the assembly and the index test-cases.md. Plain TUnit tests, no target; outside the repository the first checks the copy
-// next to the assembly, and the other two are skipped.
+// journey, which exists in the file's folder and links the case, and every journey that links a case has its file; and
+// every journey links a case ([TestCase] on the method or its class), which Validate does not check. Then the copies
+// next to the assembly and the index test-cases.md. Plain TUnit tests, no target; outside the repository the first checks
+// the copy next to the assembly, and the other two are skipped.
 [Category(JourneyCategories.Checks)]
 [Unreported]
 public sealed partial class CaseFilesTests
@@ -20,7 +21,12 @@ public sealed partial class CaseFilesTests
         var fileSystem = new FileSystem();
         var folder = CaseFiles.Folder(fileSystem, CaseFiles.RepositoryRoot(fileSystem));
         var catalog = RepositoryCases.Load(folder, fileSystem);
-        var problems = RepositoryCases.Validate(catalog, CaseFiles.Tests(typeof(CaseFilesTests).Assembly), new JourneyAutomationSetup().TestManagementProviders);
+        var journeys = CaseFiles.Tests(typeof(CaseFilesTests).Assembly);
+        var problems = RepositoryCases.Validate(catalog, journeys, new JourneyAutomationSetup().TestManagementProviders)
+            .Concat(journeys
+                .Where(journey => !journey.Cases.Any(link => link.AppliesTo(RepositoryProvider.SystemName)))
+                .Select(journey => $"{journey.Name} (Tests/{journey.Folder}) links no case; give it [TestCase(\"<id>\")] and the case file {CaseFiles.RelativePath}/{journey.CaseFolder}/<id>.md."))
+            .ToList();
 
         if (problems.Count > 0)
         {

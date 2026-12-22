@@ -54,12 +54,12 @@ public sealed class JourneyAutomationSetup : IUiAutomationSetup
             errors.Add("Users:Pool is empty; add the pre-provisioned users to testsettings.local.json and their passwords to the user secrets (docs/Platform/Journeys.AutomationTests/automation-tests.md, \"Configure\").");
         }
 
-        // sform takes http for a machine on a loopback address only.
+        // The address sform takes as a machine's STORYTELLER_ENDPOINT, so a journey does not fail at its first run of
+        // sform, after it has made a project and a machine.
         var api = settings.Bind<JourneyTarget>(PlatformTarget.Section).ApiBaseUrl;
-        if (!Uri.TryCreate(api, UriKind.Absolute, out var uri)
-            || !(uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
+        if (!IsTakenBySform(api))
         {
-            errors.Add($"Target:ApiBaseUrl '{api}' is not the address of the Storyteller API: an absolute https URL, or http on localhost or 127.0.0.1, with /api, e.g. http://127.0.0.1:7071/api.");
+            errors.Add($"Target:ApiBaseUrl '{WithoutUserInfo(api)}' is not the address of the Storyteller API: an absolute https URL, or http on localhost or a loopback address such as 127.0.0.1, with /api and without user info, a query or a fragment, e.g. http://127.0.0.1:7071/api.");
         }
 
         if (target.IsMock)
@@ -140,6 +140,46 @@ public sealed class JourneyAutomationSetup : IUiAutomationSetup
         {
             return $"the error {exception.Message}";
         }
+    }
+
+    // sform's rule for the API base of a machine (StorytellerUrlRule.RequireEndpoint of the SDK, its cases in the CLI's
+    // MachineSignInSettingsTests): an absolute https URL, or http to localhost as written or to a loopback address
+    // literal, never to a name that DNS resolves (such as "loopback", which Uri reports as localhost); no user info, and
+    // no query or fragment, as paths are appended to it.
+    private static bool IsTakenBySform(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            || uri.UserInfo.Length > 0
+            || uri.Query.Length > 0
+            || uri.Fragment.Length > 0)
+        {
+            return false;
+        }
+
+        return uri.Scheme == Uri.UriSchemeHttps
+            || (uri.Scheme == Uri.UriSchemeHttp
+                && uri.IsLoopback
+                && (uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6 || string.Equals(WrittenHost(uri), "localhost", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    // The host as written in the address, without its port.
+    private static string WrittenHost(Uri uri)
+    {
+        var text = uri.OriginalString;
+        var start = text.IndexOf("://", StringComparison.Ordinal) + 3;
+        var end = text.IndexOfAny(['/', '?', '#', '\\'], start);
+        var authority = end < 0 ? text[start..] : text[start..end];
+        authority = authority[(authority.LastIndexOf('@') + 1)..];
+        var port = authority.LastIndexOf(':');
+        return port < 0 ? authority : authority[..port];
+    }
+
+    // The address for a message: its user info, which can hold a password, as ***.
+    private static string WithoutUserInfo(string value)
+    {
+        return Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.UserInfo.Length > 0
+            ? $"{uri.Scheme}://***@{uri.GetComponents(UriComponents.Host | UriComponents.Port | UriComponents.PathAndQuery | UriComponents.Fragment, UriFormat.UriEscaped)}"
+            : value;
     }
 
     // The API's answer names its identity provider, e.g. {"Provider":"AuthKit","ClientId":"client_…",…}.

@@ -66,29 +66,51 @@ public abstract class JourneyTest : UiTest
     }
 
     // Runs CleanUpJourneyAsync, then ends Sform: its homes go, and its working directory too when the attempt passed and
-    // the journey's clean-up did (as CliTest decides). The clean-up's exception is thrown again at the end. Sealed, so no
-    // journey can end Sform before its own clean-up has run.
+    // the journey's clean-up did (as CliTest decides). Each part runs also when one before it failed; at the end the
+    // failure is thrown again, or all of them as an AggregateException with the journey's own first, so the cause of a
+    // machine that was not deleted is always in the report. Sealed, so no journey can end Sform before its own clean-up
+    // has run.
     protected sealed override async Task CleanUpAsync()
     {
-        Exception? failure = null;
+        var failures = new List<Exception>();
         try
         {
             await CleanUpJourneyAsync();
         }
         catch (Exception exception)
         {
-            failure = exception;
+            failures.Add(exception);
         }
 
         if (sform is not null)
         {
-            await sform.CleanUpAsync(failure is null && TestContext.Current?.Execution.Result?.State is TestState.Passed);
+            try
+            {
+                await sform.CleanUpAsync(failures.Count == 0 && TestContext.Current?.Execution.Result?.State is TestState.Passed);
+            }
+            catch (Exception exception)
+            {
+                failures.Add(exception);
+            }
         }
 
-        await base.CleanUpAsync();
-        if (failure is not null)
+        try
         {
-            ExceptionDispatchInfo.Throw(failure);
+            await base.CleanUpAsync();
+        }
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
+
+        if (failures.Count == 1)
+        {
+            ExceptionDispatchInfo.Throw(failures[0]);
+        }
+
+        if (failures.Count > 1)
+        {
+            throw new AggregateException("The clean-up of the journey failed more than once.", failures);
         }
     }
 }
