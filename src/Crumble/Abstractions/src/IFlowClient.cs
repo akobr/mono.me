@@ -11,25 +11,17 @@ namespace _42.Crumble;
 /// </remarks>
 public interface IFlowClient
 {
-    Task ExecuteCrumbAsync(Delegate crumb);
-
     /// <summary>Runs a crumb without an input. The task ends with the crumb and fails with it. An output is dropped.</summary>
     Task ExecuteCrumbAsync(string crumbKey);
 
     /// <summary>Runs a crumb with an input. The task ends with the crumb and fails with it. An output is dropped.</summary>
     Task ExecuteCrumbAsync<TInput>(string crumbKey, TInput input);
 
-    Task<TOutput> ExecuteCrumbAsync<TOutput>(Delegate crumb);
-
     /// <summary>Runs a crumb without an input and gives its output.</summary>
     Task<TOutput> ExecuteCrumbAsync<TOutput>(string crumbKey);
 
-    Task<TOutput> ExecuteCrumbAsync<TInput, TOutput>(Delegate crumb, TInput input);
-
     /// <summary>Runs a crumb with an input and gives its output.</summary>
     Task<TOutput> ExecuteCrumbAsync<TInput, TOutput>(string crumbKey, TInput input);
-
-    Task<string> StartCrumbAsync(Delegate crumb);
 
     /// <summary>
     /// Starts a crumb without an input and does not wait for it: the task ends once the runtime has taken the crumb over.
@@ -40,8 +32,6 @@ public interface IFlowClient
     /// </remarks>
     /// <returns>The id of the execution, as the log and the journal write it.</returns>
     Task<string> StartCrumbAsync(string crumbKey);
-
-    Task<string> StartCrumbAsync<TInput>(Delegate crumb, TInput input);
 
     /// <summary>
     /// Starts a crumb with an input and does not wait for it: the task ends once the runtime has taken the crumb over.

@@ -4,7 +4,7 @@ namespace _42.Crumble.SourceGenerator;
 
 /// <summary>
 /// <para>
-/// MurmurHash3 x86 32-bit variant; the same as <c>_42.Crumble.MurmurHash3</c> of Runtime.Core, so the generator and the runtime agree.
+/// MurmurHash3 x86 32-bit variant, for the keys of crumbs.
 /// </para>
 /// <para>
 /// From MurmurHash.Net (https://github.com/odinmillion/MurmurHash.Net), Copyright (c) 2019 Evgeny Yuryev,

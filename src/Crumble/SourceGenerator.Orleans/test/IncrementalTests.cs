@@ -1,3 +1,4 @@
+using _42.Crumble.SourceGenerator.Flow;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Shouldly;
@@ -79,6 +80,26 @@ public class IncrementalTests
     }
 
     [Fact]
+    public void Changing_a_file_without_calls_of_crumbs_reuses_the_calls()
+    {
+        const string Caller =
+            """
+            using System.Threading.Tasks;
+            using _42.Crumble;
+
+            namespace Shop;
+
+            public class Caller { public Task Call(IFlowClient flow) => flow.ExecuteCrumbAsync(new Crumbs().Work); }
+            """;
+
+        var run = RunWithChange(("C:/plain.cs", PlainFile, "namespace Shop;\n\npublic class Changed { }\n"), more: [("C:/caller.cs", Caller)]);
+
+        run.Outputs(GrainSourceGenerator.FlowCallsTrackingName).ShouldHaveSingleItem().ShouldBeOneOf(IncrementalStepRunReason.Cached, IncrementalStepRunReason.Unchanged);
+        run.Result.GeneratedTrees.ShouldContain(static tree => tree.FilePath.EndsWith(FlowInterceptorEmitter.HintName, StringComparison.Ordinal));
+        run.Outputs("SourceOutput").ShouldAllBe(static reason => reason == IncrementalStepRunReason.Cached || reason == IncrementalStepRunReason.Unchanged);
+    }
+
+    [Fact]
     public void The_output_does_not_depend_on_the_order_of_the_files_and_is_repeatable()
     {
         const string Other =
@@ -108,15 +129,15 @@ public class IncrementalTests
             .ToArray();
     }
 
-    private static TrackedRun RunWithChange((string Path, string Before, string After) change, bool readsCompilation = false)
+    private static TrackedRun RunWithChange((string Path, string Before, string After) change, bool readsCompilation = false, params (string Path, string Text)[] more)
     {
-        var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);
+        var parseOptions = GeneratorRunner.ParseOptions;
         var unchanged = change.Path == "C:/plain.cs" ? ("C:/crumbs.cs", CrumbFile) : ("C:/plain.cs", PlainFile);
         var before = new InMemoryText(change.Path, change.Before);
         var other = new InMemoryText(unchanged.Item1, unchanged.Item2);
 
-        var compilation = GeneratorRunner.CreateCompilation(parseOptions, (change.Path, change.Before), unchanged);
-        AdditionalText[] additionalTexts = readsCompilation ? [GeneratorRunner.ReadsCompilationMarker] : [before, other];
+        var compilation = GeneratorRunner.CreateCompilation(parseOptions, [(change.Path, change.Before), unchanged, .. more]);
+        AdditionalText[] additionalTexts = readsCompilation ? [GeneratorRunner.ReadsCompilationMarker] : [before, other, .. more.Select(static file => new InMemoryText(file.Path, file.Text))];
         var driver = GeneratorRunner.CreateDriver(usePreCompilationPhase: true, additionalTexts, parseOptions);
         driver = driver.RunGenerators(compilation);
 

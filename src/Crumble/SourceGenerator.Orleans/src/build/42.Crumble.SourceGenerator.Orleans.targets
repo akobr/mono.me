@@ -1,5 +1,11 @@
 <Project>
 
+  <!-- The compiler takes interceptors only from the listed namespaces. The generator writes the ones that replace the calls
+       of IFlowClient by a delegate into this one. -->
+  <PropertyGroup>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);_42.Crumble.Generated</InterceptorsNamespaces>
+  </PropertyGroup>
+
   <!-- The generator finds crumbs in the pre-compilation phase of Roslyn, the only phase whose output the Orleans generator
        can see. That phase has no compilation, so it reads the source files as additional files. A target and not a static
        item, to include also the Compile items that other targets add. -->

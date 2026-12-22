@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Text;
+using _42.Crumble.SourceGenerator.Flow;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Orleans.CodeGenerator;
@@ -17,20 +19,22 @@ internal static class GeneratorRunner
         .Select(static path => (MetadataReference)MetadataReference.CreateFromFile(path))
         .ToImmutableArray();
 
+    /// <summary>As the targets file sets it for a consumer.</summary>
+    public static CSharpParseOptions ParseOptions { get; } = new CSharpParseOptions(LanguageVersion.Latest)
+        .WithFeatures([new("InterceptorsNamespaces", FlowInterceptorEmitter.Namespace)]);
+
     public static AdditionalText ReadsCompilationMarker { get; } = new InMemoryText($"C:/package/build/{GrainSourceGenerator.ReadsCompilationFileName}", "<Project />");
 
     public static GeneratorOutcome Run(params string[] sources) => Run(new GeneratorRunOptions(), sources);
 
     public static GeneratorOutcome Run(GeneratorRunOptions options, params string[] sources)
     {
-        var parseOptions = new CSharpParseOptions(LanguageVersion.Latest, preprocessorSymbols: options.PreprocessorSymbols);
+        var parseOptions = ParseOptions.WithPreprocessorSymbols(options.PreprocessorSymbols);
         var files = sources.Select(static (text, index) => (Path: $"C:/crumbs/File{index}.cs", Text: text)).ToArray();
 
-        var compilation = CSharpCompilation.Create(
-            "Crumbs",
-            files.Select(file => CSharpSyntaxTree.ParseText(file.Text, parseOptions, file.Path)),
-            References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        var compilation = CreateCompilation(parseOptions, files)
+            .WithAssemblyName(options.AssemblyName)
+            .AddReferences(options.Libraries);
 
         IEnumerable<AdditionalText> additionalTexts = options switch
         {
@@ -40,6 +44,11 @@ internal static class GeneratorRunner
         };
 
         var driver = CreateDriver(options.UsePreCompilationPhase, additionalTexts, parseOptions, options.IncludeOrleans);
+
+        if (options.OtherGeneratorSource is { } otherSource)
+        {
+            driver = driver.AddGenerators([new OtherGenerator(otherSource).AsSourceGenerator()]);
+        }
 
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         return new GeneratorOutcome(driver.GetRunResult(), output, diagnostics);
@@ -60,8 +69,16 @@ internal static class GeneratorRunner
     {
         return CSharpCompilation.Create(
             "Crumbs",
-            files.Select(file => CSharpSyntaxTree.ParseText(file.Text, parseOptions, file.Path)),
+            files.Select(file => CSharpSyntaxTree.ParseText(file.Text, parseOptions, file.Path, Encoding.UTF8)),
             References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    }
+
+    private sealed class OtherGenerator(string source) : IIncrementalGenerator
+    {
+        public void Initialize(IncrementalGeneratorInitializationContext context)
+        {
+            context.RegisterSourceOutput(context.CompilationProvider, (output, _) => output.AddSource("Other.g.cs", source));
+        }
     }
 }

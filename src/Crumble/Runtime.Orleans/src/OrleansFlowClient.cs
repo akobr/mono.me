@@ -14,12 +14,6 @@ public class OrleansFlowClient(
     ICrumbToGrainProvider register,
     ICrumbExecutionContextProvider? contextProvider = null) : IFlowClient
 {
-    public Task ExecuteCrumbAsync(Delegate crumb)
-    {
-        ArgumentNullException.ThrowIfNull(crumb);
-        return ExecuteCrumbAsync(crumb.Method.GetCrumbKey());
-    }
-
     public Task ExecuteCrumbAsync(string crumbKey)
     {
         return GetGrain<ICrumbGrain>(crumbKey).ExecuteCrumb();
@@ -30,32 +24,14 @@ public class OrleansFlowClient(
         return GetGrain<ICrumbGrain<TInput>>(crumbKey).ExecuteCrumb(input);
     }
 
-    public Task<TOutput> ExecuteCrumbAsync<TOutput>(Delegate crumb)
-    {
-        ArgumentNullException.ThrowIfNull(crumb);
-        return ExecuteCrumbAsync<TOutput>(crumb.Method.GetCrumbKey());
-    }
-
     public Task<TOutput> ExecuteCrumbAsync<TOutput>(string crumbKey)
     {
         return GetGrain<ICrumbGrainWithOutput<TOutput>>(crumbKey).ExecuteCrumb();
     }
 
-    public Task<TOutput> ExecuteCrumbAsync<TInput, TOutput>(Delegate crumb, TInput input)
-    {
-        ArgumentNullException.ThrowIfNull(crumb);
-        return ExecuteCrumbAsync<TInput, TOutput>(crumb.Method.GetCrumbKey(), input);
-    }
-
     public Task<TOutput> ExecuteCrumbAsync<TInput, TOutput>(string crumbKey, TInput input)
     {
         return GetGrain<ICrumbGrainWithOutput<TOutput, TInput>>(crumbKey).ExecuteCrumb(input);
-    }
-
-    public Task<string> StartCrumbAsync(Delegate crumb)
-    {
-        ArgumentNullException.ThrowIfNull(crumb);
-        return StartCrumbAsync(crumb.Method.GetCrumbKey());
     }
 
     public async Task<string> StartCrumbAsync(string crumbKey)
@@ -64,12 +40,6 @@ public class OrleansFlowClient(
         var executionId = Guid.CreateVersion7();
         await GetLauncher().Launch(grain, executionId);
         return executionId.ToString("D");
-    }
-
-    public Task<string> StartCrumbAsync<TInput>(Delegate crumb, TInput input)
-    {
-        ArgumentNullException.ThrowIfNull(crumb);
-        return StartCrumbAsync(crumb.Method.GetCrumbKey(), input);
     }
 
     public async Task<string> StartCrumbAsync<TInput>(string crumbKey, TInput input)
