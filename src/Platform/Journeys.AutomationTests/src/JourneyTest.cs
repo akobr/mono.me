@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using _42.Platform.Automation.Shared.Steps;
 using _42.Platform.Cli.Automation.Running;
 using _42.Platform.UI.Admin.Automation.Data;
@@ -40,7 +41,8 @@ public abstract class JourneyTest : UiTest
     // The generated data, as PlatformTest makes it: names with the prefix at-<run id>, each named in the placeholders.
     protected PlatformData PlatformData => platformData ??= new PlatformData(Data, Session.RunId, Target.EmailDomain, Placeholders);
 
-    // The runs of sform as machines against ApiBaseUrl, in a working directory named <Class>.<Method>; ended in CleanUpAsync.
+    // The runs of sform as machines against ApiBaseUrl, in a working directory named <Class>.<Method>; ended in CleanUpAsync,
+    // after the journey's own clean-up (CleanUpJourneyAsync).
     protected SformSession Sform => sform ??= new SformSession(
         Scope,
         ApiBaseUrl,
@@ -56,15 +58,37 @@ public abstract class JourneyTest : UiTest
     // The user of [UserRole(Role.X)]: PlatformRoles.RequirementOf(role).
     protected override UserRequirement RequiredUser => PlatformRoles.RequirementOf(UserRoleAttribute.Of(GetType(), TestContext.Current?.Metadata.TestDetails.MethodName));
 
-    // Ends Sform, with whether the attempt passed: its homes go, and its working directory too unless the attempt did not
-    // pass. A journey that overrides it calls the base last.
-    protected override async Task CleanUpAsync()
+    // The journey's own clean-up, such as the deletion of a machine it created; it runs also after a failure, before Sform
+    // ends. Its exception fails an attempt that passed, as an exception of CleanUpAsync does.
+    protected virtual Task CleanUpJourneyAsync()
     {
+        return Task.CompletedTask;
+    }
+
+    // Runs CleanUpJourneyAsync, then ends Sform: its homes go, and its working directory too when the attempt passed and
+    // the journey's clean-up did (as CliTest decides). The clean-up's exception is thrown again at the end. Sealed, so no
+    // journey can end Sform before its own clean-up has run.
+    protected sealed override async Task CleanUpAsync()
+    {
+        Exception? failure = null;
+        try
+        {
+            await CleanUpJourneyAsync();
+        }
+        catch (Exception exception)
+        {
+            failure = exception;
+        }
+
         if (sform is not null)
         {
-            await sform.CleanUpAsync(TestContext.Current?.Execution.Result?.State is TestState.Passed);
+            await sform.CleanUpAsync(failure is null && TestContext.Current?.Execution.Result?.State is TestState.Passed);
         }
 
         await base.CleanUpAsync();
+        if (failure is not null)
+        {
+            ExceptionDispatchInfo.Throw(failure);
+        }
     }
 }

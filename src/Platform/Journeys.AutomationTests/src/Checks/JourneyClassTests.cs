@@ -4,7 +4,8 @@ namespace _42.Platform.Journeys.AutomationTests.Checks;
 
 // Every test class below Tests/ derives from JourneyTest, which carries the category Journey and the limiter of the
 // journeys: a class that derives from UiTest alone would run in a run of the checks, and beside other journeys without
-// the limit. Plain TUnit test, no target.
+// the limit. The same holds for every AutomationTest anywhere in the assembly: it drives a browser or leases a pool user,
+// so it is a journey. Plain TUnit tests, no target.
 [Category(JourneyCategories.Checks)]
 [Unreported]
 public sealed class JourneyClassTests
@@ -20,5 +21,33 @@ public sealed class JourneyClassTests
         {
             Assert.Fail($"{others.Count} test class(es) of Tests/ do not derive from JourneyTest:\n  {string.Join("\n  ", others)}");
         }
+    }
+
+    // Also outside Tests/, where CaseFiles.TestClasses does not look: a UiTest, or an AutomationTest without a browser.
+    [Test]
+    public void EveryAutomationTest_DerivesFromJourneyTest()
+    {
+        var others = typeof(JourneyClassTests).Assembly.GetTypes()
+            .Where(type => type is { IsClass: true, IsAbstract: false } && type.IsSubclassOf(typeof(AutomationTest)) && !type.IsSubclassOf(typeof(JourneyTest)))
+            .Select(type => type.FullName)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        if (others.Count > 0)
+        {
+            Assert.Fail($"{others.Count} class(es) derive from AutomationTest but not from JourneyTest:\n  {string.Join("\n  ", others)}");
+        }
+    }
+
+    // A file directly in Tests/ is below Tests/ too; a namespace that only starts with the same letters is not.
+    [Test]
+    [Arguments(CaseFiles.TestsNamespace, true)]
+    [Arguments(CaseFiles.TestsNamespace + ".Configurations", true)]
+    [Arguments(CaseFiles.TestsNamespace + "Extra", false)]
+    [Arguments("_42.Platform.Journeys.AutomationTests.Checks", false)]
+    [Arguments(null, false)]
+    public async Task TheNamespaceOfTests_AndOfItsFolders_IsBelowTests(string? ns, bool below)
+    {
+        await Assert.That(CaseFiles.IsBelowTests(ns)).IsEqualTo(below);
     }
 }

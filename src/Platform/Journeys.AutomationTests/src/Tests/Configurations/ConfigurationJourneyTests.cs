@@ -67,24 +67,18 @@ public sealed class ConfigurationJourneyTests : JourneyTest
         await ExpectDocumentAsync("sform's second export", await export.ExportAsync(machine, key, "second.json"), second);
     }
 
-    protected override async Task CleanUpAsync()
+    // Before JourneyTest ends sform: a failure here fails a journey that passed, and keeps the working directory.
+    protected override async Task CleanUpJourneyAsync()
     {
-        try
+        foreach (var machines in machinesPages)
         {
-            foreach (var machines in machinesPages)
+            // The dialog with the key is gone after this line, also when the admin UI does not answer any more.
+            await Page.GotoAsync("about:blank");
+            await machines.OpenAsync();
+            foreach (var id in machineIds)
             {
-                // The dialog with the key is gone after this line, also when the admin UI does not answer any more.
-                await Page.GotoAsync("about:blank");
-                await machines.OpenAsync();
-                foreach (var id in machineIds)
-                {
-                    await machines.DeleteMachineIfListedAsync(id);
-                }
+                await machines.DeleteMachineIfListedAsync(id);
             }
-        }
-        finally
-        {
-            await base.CleanUpAsync();
         }
     }
 
