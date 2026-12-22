@@ -34,21 +34,28 @@ public class OrleansCrumbExecutionContext : ICrumbExecutionContext
 
     public IDictionary<string, object> Properties => _properties;
 
+    /// <summary>
+    /// Creates a context with the flags and properties of Orleans' request context in the current flow, under the key
+    /// <c>"default"</c>.
+    /// </summary>
     public static OrleansCrumbExecutionContext FromRequestContext()
     {
-        var interestingValues = RequestContext.Keys
-            .Where(k => k.Length > 14
-                        && k[13] is '.'
-                        && k.StartsWith("#Crumble.", StringComparison.Ordinal))
-            .GroupBy(k => k[9..13])
-            .ToList();
+        var flags = new List<string>();
+        var properties = new List<KeyValuePair<string, object>>();
 
-        var flagKeys = (IEnumerable<string>)interestingValues.FirstOrDefault(g => g.Key == "Flag") ?? [];
-        var propKeys = (IEnumerable<string>)interestingValues.FirstOrDefault(g => g.Key == "Prop") ?? [];
+        foreach (var (key, value) in RequestContext.Entries)
+        {
+            if (key.StartsWith(FlagPrefix, StringComparison.Ordinal))
+            {
+                flags.Add(key[FlagPrefix.Length..]);
+            }
+            else if (key.StartsWith(PropertyPrefix, StringComparison.Ordinal))
+            {
+                properties.Add(new(key[PropertyPrefix.Length..], value));
+            }
+        }
 
-        return new OrleansCrumbExecutionContext(
-            flagKeys.Select(k => k[14..]),
-            propKeys.ToDictionary(k => k[14..], RequestContext.Get));
+        return new OrleansCrumbExecutionContext(flags, properties);
     }
 
     /// <summary>
