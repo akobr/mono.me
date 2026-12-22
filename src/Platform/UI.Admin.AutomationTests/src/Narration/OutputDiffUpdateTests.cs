@@ -21,7 +21,8 @@ namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 // The output diff of the suite's recordings, without a target: the report over recordings in memory, read through the
 // case system of the recording profile (OutputDiffUpdate), and what the output models hide: the patterns of the
 // recording profile (Output:Normalize of testsettings.recording.json, over the committed files) on the RSA keys that
-// tests generate, and the names PlatformData gives what it generates.
+// tests generate, the timers of toasts and the dates the mock computes, and the names PlatformData gives what it
+// generates.
 [Category(PlatformCategories.Narration)]
 [Unreported]
 public sealed class OutputDiffUpdateTests
@@ -101,6 +102,32 @@ public sealed class OutputDiffUpdateTests
         await Assert.That(jwk).IsEqualTo("""{"kty":"RSA","n":"<key>","e":"AQAB"}""");
         await Assert.That(jwks).Contains("\"n\":\"<key>\",\"e\":\"AQAB\"");
         await Assert.That(Regex.IsMatch(jwks, "[A-Za-z0-9_-]{300,}")).IsFalse();
+    }
+
+    // A toast's timer counts down from the moment it shows and is gone while the toast closes, so a step that ends a
+    // moment later shows another value or none: the toast shows the same without it.
+    [Test]
+    public async Task ThePatternsOfTheRecordingProfile_HideTheTimerOfAToast()
+    {
+        const string Toast = "- region \"Notifications (F8)\":\n  - list:\n    - listitem:\n      - text: Annotation saved\n      - button \"Close\"";
+
+        var open = Normalize($"{Toast}\n      - progressbar \"93%\"\n    - listitem:\n      - text: Label added\n      - button \"Undo\"\n      - button \"Close\"\n      - progressbar \"9%\"");
+        var closing = Normalize($"{Toast}\n    - listitem:\n      - text: Label added\n      - button \"Undo\"\n      - button \"Close\"");
+        var progress = Normalize("- progressbar \"40%\"");
+
+        await Assert.That(open).IsEqualTo(closing);
+        await Assert.That(open).DoesNotContain("progressbar");
+        await Assert.That(progress).IsEqualTo("- progressbar \"40%\"");
+    }
+
+    // The mock computes some dates from today, such as the end of a deleted annotation's 90 days; a run's id and longer
+    // numbers keep their digits.
+    [Test]
+    public async Task ThePatternsOfTheRecordingProfile_HideADate()
+    {
+        var normalized = Normalize("- text: <sbt-1> deleted Restorable from Deleted until 2027-03-22.\n- text: at-20261222-014105-k3x9 12026-12-22 2026-12-220");
+
+        await Assert.That(normalized).IsEqualTo("- text: <sbt-1> deleted Restorable from Deleted until <date>.\n- text: at-20261222-014105-k3x9 12026-12-22 2026-12-220");
     }
 
     [Test]
