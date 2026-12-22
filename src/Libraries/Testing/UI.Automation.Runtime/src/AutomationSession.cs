@@ -26,8 +26,9 @@ namespace _42.Testing.UI.Automation.Runtime;
 // target the setup's check refuses (AutomationSessionOptions.TargetCheck) stop the run before any test, and before a
 // reporter creates a run; a failure after the reporters started completes their runs and disposes them. No static
 // state of its own (the adapter keeps the current session), but Playwright's Expect timeout is process-wide: run one
-// session per process at a time. Every report it creates, and the message of a failed target check, shows the
-// settings' secrets and the pool users' e-mails as *** (Redact).
+// session per process at a time. Every report it creates, and the message of a failed target check or shared fixture,
+// shows the settings' secrets and the pool users' e-mails as *** (Redact). The target check and the set-up of a fixture
+// that tests share (SetUpSharedAsync) run in scopes of their own, which are neither recorded nor reported.
 public sealed class AutomationSession : IAsyncDisposable
 {
     // recordings.jsonl: the recordings a run published (Recording:Publish), one line per case of each test, with the
@@ -452,6 +453,47 @@ public sealed class AutomationSession : IAsyncDisposable
             values);
     }
 
+    // Sets up what several tests share, in a scope of its own (fixture: its artifacts folder and the seed of its data) with
+    // a leased user and without a page. The scope is neither recorded nor reported, and it ends before this returns, so no
+    // lease is held while the tests run. limit bounds setUp, not the wait for the user (Users:LeaseTimeoutSeconds does):
+    // setUp's token ends with cancellationToken or after limit on TimeProvider, and a set-up passes it on (one that ignores
+    // it runs on). A cancellation of the run itself is thrown again as it is. Any other failure becomes a
+    // SharedFixtureException with one message: the fixture (its key is fixture.MethodName), the target, the reason through
+    // the scope's Redact (also what the set-up registered with AddSecret) and the names of the scope's files, which no test
+    // owns, so they are not attached. The failure is its inner exception only when its text holds no secret.
+    public async Task SetUpSharedAsync(
+        TestIdentity fixture,
+        UserRequirement user,
+        TimeSpan limit,
+        Func<TestScope, CancellationToken, Task> setUp,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(fixture);
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(setUp);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(limit, TimeSpan.Zero);
+
+        var options = new TestScopeOptions { User = user, Browser = false, SignedIn = false, Record = false };
+        var end = await RunUnreportedAsync(fixture, options, setUp, limit, cancellationToken);
+        if (end.Failure is not { } failure)
+        {
+            Logger.LogInformation("The shared fixture '{Key}' was set up in {Seconds:0.0} s with {User}.", fixture.MethodName, end.Report.Duration.TotalSeconds, end.User);
+            return;
+        }
+
+        // SformRunner, for one, reports a cancelled run as a timeout of its own: the limit names the reason.
+        var reason = end.TimedOut
+            ? $"TimeoutException: the set-up did not end within {limit.TotalSeconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} s"
+            : end.Reason;
+        var target = end.Redact(WithoutUserInfo(Settings.Target.BaseUrl ?? string.Empty));
+        var files = end.Report.Artifacts.Count > 0 ? $" Its {string.Join(", ", end.Report.Artifacts.Select(artifact => artifact.Name))} are in {end.Directory}." : string.Empty;
+        var stop = reason is [.., '.' or '!' or '?'] ? string.Empty : ".";
+        throw new SharedFixtureException(
+            $"The shared fixture '{fixture.MethodName}' ({LastPartOf(fixture.ClassName)}) was not set up on {target}: {reason}{stop} Every test that reads it fails with this message, and a retry does not set it up again.{files}",
+            AutomationOutcomes.IsBlocking(failure),
+            end.Inner);
+    }
+
     // The final report of a test (one per test and attempt that is not run again). Never throws for a reporter (see
     // ReportingDispatcher.Report) or the browser provider, which learns that the test is done.
     public void Report(TestResultReport report)
@@ -657,17 +699,63 @@ public sealed class AutomationSession : IAsyncDisposable
 
     // The setup's check of the target, once, before any reporter creates a run: in a scope of its own
     // (TargetCheckContext.Test) with a leased user and, unless usesBrowser is false, a signed-in page, whose artifacts
-    // follow the Execution policies and which is not reported. Any exception of the check becomes a TargetCheckException
-    // that names its artifacts; its message goes through Redact, and an exception whose text holds a secret is not kept
-    // as its inner exception.
+    // follow the Execution policies and which is not reported (RunUnreportedAsync). Any exception of the check becomes a
+    // TargetCheckException that names its artifacts; its message goes through the scope's Redact, and an exception whose
+    // text holds a secret is not kept as its inner exception.
     private async Task CheckTargetAsync(Func<TargetCheckContext, CancellationToken, Task> check, bool usesBrowser, CancellationToken cancellationToken)
     {
-        await using var scope = TestScope.Create(this, TargetCheckContext.Test, new TestScopeOptions { Browser = usesBrowser, Record = false });
+        var end = await RunUnreportedAsync(
+            TargetCheckContext.Test,
+            new TestScopeOptions { Browser = usesBrowser, Record = false },
+            (scope, token) => check(new TargetCheckContext(scope), token),
+            limit: null,
+            cancellationToken);
+
+        if (end.Failure is not null)
+        {
+            var artifacts = end.Report.Artifacts.Count > 0 ? $" The check's {string.Join(", ", end.Report.Artifacts.Select(artifact => artifact.Name))} are in {end.Directory}." : string.Empty;
+            throw new TargetCheckException($"The target check failed: {end.Reason}{artifacts}", end.Inner);
+        }
+
+        Logger.LogInformation("The target check passed in {Seconds:0.0} s with {User}.", end.Report.Duration.TotalSeconds, end.User);
+    }
+
+    // The steps of a scope that is no test (the target check, the set-up of a shared fixture): it begins, which leases its
+    // user, runs work, ends without a report, which returns the user, and tells the browser provider that it is done. With
+    // a limit, work's token also ends after it on TimeProvider. A cancellation of the run itself (cancellationToken) is
+    // thrown again as it is. Any other failure is in the end: its reason ("<type>: <message>", the message alone for a
+    // TargetCheckException) through the scope's Redact, which also knows what the work registered with AddSecret and still
+    // redacts after the end, and the failure as the inner exception to keep only when that Redact leaves its text as it is.
+    private async Task<UnreportedEnd> RunUnreportedAsync(
+        TestIdentity test,
+        TestScopeOptions options,
+        Func<TestScope, CancellationToken, Task> work,
+        TimeSpan? limit,
+        CancellationToken cancellationToken)
+    {
+        await using var scope = TestScope.Create(this, test, options);
         Exception? failure = null;
+        var limitEnded = false;
         try
         {
             await scope.BeginAsync(cancellationToken);
-            await check(new TargetCheckContext(scope), cancellationToken);
+            if (limit is { } bound)
+            {
+                using var limited = new CancellationTokenSource(bound, TimeProvider);
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limited.Token);
+                try
+                {
+                    await work(scope, linked.Token);
+                }
+                finally
+                {
+                    limitEnded = limited.IsCancellationRequested && !cancellationToken.IsCancellationRequested;
+                }
+            }
+            else
+            {
+                await work(scope, cancellationToken);
+            }
         }
         catch (Exception exception)
         {
@@ -675,16 +763,17 @@ public sealed class AutomationSession : IAsyncDisposable
         }
 
         var cancelled = failure is OperationCanceledException && cancellationToken.IsCancellationRequested;
-        var outcome = failure is null ? TestOutcome.Passed : cancelled ? TestOutcome.Cancelled : TestOutcome.Failed;
+        var timedOut = failure is not null && limitEnded;
+        var outcome = failure is null ? TestOutcome.Passed : cancelled ? TestOutcome.Cancelled : timedOut ? TestOutcome.Timeout : TestOutcome.Failed;
         var user = scope.HasUser ? scope.User.ToString() : "no user";
         var report = await scope.EndAsync(outcome, failure, report: false);
         try
         {
-            BrowserProvider.TestCompleted(TargetCheckContext.Test);
+            BrowserProvider.TestCompleted(test);
         }
         catch (Exception exception)
         {
-            Logger.LogWarning(exception, "The browser provider did not take the end of the target check.");
+            Logger.LogWarning(exception, "The browser provider did not take the end of {Test}.", test.DisplayName);
         }
 
         if (cancelled)
@@ -692,15 +781,20 @@ public sealed class AutomationSession : IAsyncDisposable
             ExceptionDispatchInfo.Throw(failure!);
         }
 
-        if (failure is not null)
+        if (failure is null)
         {
-            var reason = Redact(failure is TargetCheckException ? failure.Message : $"{failure.GetType().Name}: {failure.Message}");
-            var artifacts = report.Artifacts.Count > 0 ? $" The check's {string.Join(", ", report.Artifacts.Select(artifact => artifact.Name))} are in {scope.Artifacts.Directory}." : string.Empty;
-            var text = failure.ToString();
-            throw new TargetCheckException($"The target check failed: {reason}{artifacts}", Redact(text) == text ? failure : null);
+            return new UnreportedEnd(report, scope.Artifacts.Directory, user, scope.Redact, null, null, null, false);
         }
 
-        Logger.LogInformation("The target check passed in {Seconds:0.0} s with {User}.", report.Duration.TotalSeconds, user);
+        var reason = scope.Redact(failure is TargetCheckException ? failure.Message : $"{failure.GetType().Name}: {failure.Message}");
+        var text = failure.ToString();
+        return new UnreportedEnd(report, scope.Artifacts.Directory, user, scope.Redact, failure, reason, scope.Redact(text) == text ? failure : null, timedOut);
+    }
+
+    // "AnnotationQueriesFixture" of "_42.Platform.Cli.AutomationTests.Fixtures.AnnotationQueriesFixture".
+    private static string LastPartOf(string className)
+    {
+        return className[(className.LastIndexOfAny(['.', '+']) + 1)..];
     }
 
     private void LogStart()
@@ -774,4 +868,17 @@ public sealed class AutomationSession : IAsyncDisposable
         };
         return System.Text.Json.JsonSerializer.Serialize(line, LogJsonOptions);
     }
+
+    // How a scope of RunUnreportedAsync ended: its unsent report, its artifacts folder, its user, its Redact, and for a
+    // failure the failure, its redacted reason, the inner exception to keep (null when its text holds a secret) and whether
+    // the limit ended the work.
+    private sealed record UnreportedEnd(
+        TestResultReport Report,
+        string Directory,
+        string User,
+        Func<string?, string> Redact,
+        Exception? Failure,
+        string? Reason,
+        Exception? Inner,
+        bool TimedOut);
 }

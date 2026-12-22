@@ -157,7 +157,7 @@ public static bool IsBlocking(Exception? exception)
         exception = aggregate.InnerExceptions[0];
     }
 
-    return exception is UserLeaseException or BrowserUnavailableException;
+    return exception is UserLeaseException or BrowserUnavailableException or SharedFixtureException { IsBlocking: true };
 }
 ```
 
