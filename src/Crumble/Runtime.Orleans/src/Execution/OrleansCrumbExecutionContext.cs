@@ -26,7 +26,7 @@ public class OrleansCrumbExecutionContext : ICrumbExecutionContext
         InitializeRequestContextHandlers();
     }
 
-    public Guid Id { get; } = Guid.CreateVersion7();
+    public Guid Id { get; init; } = Guid.CreateVersion7();
 
     public string ContextKey { get; set; } = "default";
 
@@ -38,7 +38,8 @@ public class OrleansCrumbExecutionContext : ICrumbExecutionContext
     /// Creates a context with the flags and properties of Orleans' request context in the current flow, under the key
     /// <c>"default"</c>.
     /// </summary>
-    public static OrleansCrumbExecutionContext FromRequestContext()
+    /// <param name="executionId">The id of the execution, or <see langword="null"/> for a new one.</param>
+    public static OrleansCrumbExecutionContext FromRequestContext(Guid? executionId = null)
     {
         var flags = new List<string>();
         var properties = new List<KeyValuePair<string, object>>();
@@ -55,7 +56,10 @@ public class OrleansCrumbExecutionContext : ICrumbExecutionContext
             }
         }
 
-        return new OrleansCrumbExecutionContext(flags, properties);
+        return new OrleansCrumbExecutionContext(flags, properties)
+        {
+            Id = executionId ?? Guid.CreateVersion7(),
+        };
     }
 
     /// <summary>

@@ -102,10 +102,11 @@ internal static class CrumbFileEmitter
 
         source.AppendLine($"public class {crumb.GrainClassName}(global::_42.Crumble.ICrumbExecutorFactory executorFactory) : global::Orleans.Grain, {crumb.GrainInterfaceName}");
         source.AppendLine("{");
-        source.AppendLine($"    public async {result} ExecuteCrumb({parameter})");
+        WriteEntries(source, crumb, parameter, argument);
+        source.AppendLine($"    private async {result} RunCrumb({Join(parameter, "global::System.Guid? executionId")})");
         source.AppendLine("    {");
         source.AppendLine("        await using var executor = executorFactory.CreateExecutor();");
-        source.AppendLine("        var executionContext = executor.PrepareExecutionContext(this);");
+        source.AppendLine("        var executionContext = executor.PrepareExecutionContext(this, executionId);");
         source.AppendLine($"        var instance = executor.CreateCrumbInstance<{@class.GlobalPrefix}{GeneratedCode.Identifier(@class.Name)}>();");
 
         if (crumb.OutputType is not null)
@@ -131,17 +132,36 @@ internal static class CrumbFileEmitter
         {
             source.AppendLine();
             source.AppendLine("        return output;");
-            source.AppendLine("    }");
-            source.AppendLine();
-            source.AppendLine($"    {GeneratedCode.Task} {BaseGrainContract(crumb)}.ExecuteCrumb({parameter})");
-            source.AppendLine("    {");
-            source.AppendLine($"        return ExecuteCrumb({argument});");
         }
 
         source.AppendLine("    }");
         source.AppendLine("}");
         source.AppendLine();
     }
+
+    /// <summary>The methods of the grain contract, which all run the crumb by <c>RunCrumb</c>.</summary>
+    private static void WriteEntries(StringBuilder source, CrumbModel crumb, string parameter, string argument)
+    {
+        WriteEntry($"public {ResultType(crumb)} ExecuteCrumb({parameter})", "null");
+
+        if (crumb.OutputType is not null)
+        {
+            WriteEntry($"{GeneratedCode.Task} {BaseGrainContract(crumb)}.ExecuteCrumb({parameter})", "null");
+        }
+
+        WriteEntry($"public {GeneratedCode.Task} StartCrumb({Join(parameter, "global::System.Guid executionId")})", "executionId");
+
+        void WriteEntry(string signature, string executionId)
+        {
+            source.AppendLine($"    {signature}");
+            source.AppendLine("    {");
+            source.AppendLine($"        return RunCrumb({Join(argument, executionId)});");
+            source.AppendLine("    }");
+            source.AppendLine();
+        }
+    }
+
+    private static string Join(string first, string second) => first.Length > 0 ? $"{first}, {second}" : second;
 
     private static void WriteCall(StringBuilder source, CrumbModel crumb, string argument)
     {

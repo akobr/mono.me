@@ -25,6 +25,11 @@ public class OrleansFlowClient(
         return GetGrain<ICrumbGrain>(crumbKey).ExecuteCrumb();
     }
 
+    public Task ExecuteCrumbAsync<TInput>(string crumbKey, TInput input)
+    {
+        return GetGrain<ICrumbGrain<TInput>>(crumbKey).ExecuteCrumb(input);
+    }
+
     public Task<TOutput> ExecuteCrumbAsync<TOutput>(Delegate crumb)
     {
         ArgumentNullException.ThrowIfNull(crumb);
@@ -47,29 +52,36 @@ public class OrleansFlowClient(
         return GetGrain<ICrumbGrainWithOutput<TOutput, TInput>>(crumbKey).ExecuteCrumb(input);
     }
 
-    public string StartCrumb(Delegate crumb)
+    public Task<string> StartCrumbAsync(Delegate crumb)
     {
         ArgumentNullException.ThrowIfNull(crumb);
-        return StartCrumb(crumb.Method.GetCrumbKey());
+        return StartCrumbAsync(crumb.Method.GetCrumbKey());
     }
 
-    public string StartCrumb(string crumbKey)
+    public async Task<string> StartCrumbAsync(string crumbKey)
     {
-        GetGrain<ICrumbGrain>(crumbKey).ExecuteCrumb();
-        return Guid.CreateVersion7().ToString("N");
+        var grain = GetGrain<ICrumbGrain>(crumbKey);
+        var executionId = Guid.CreateVersion7();
+        await GetLauncher().Launch(grain, executionId);
+        return executionId.ToString("D");
     }
 
-    public string StartCrumb<TInput>(Delegate crumb, TInput input)
+    public Task<string> StartCrumbAsync<TInput>(Delegate crumb, TInput input)
     {
         ArgumentNullException.ThrowIfNull(crumb);
-        return StartCrumb(crumb.Method.GetCrumbKey(), input);
+        return StartCrumbAsync(crumb.Method.GetCrumbKey(), input);
     }
 
-    public string StartCrumb<TInput>(string crumbKey, TInput input)
+    public async Task<string> StartCrumbAsync<TInput>(string crumbKey, TInput input)
     {
-        GetGrain<ICrumbGrain<TInput>>(crumbKey).ExecuteCrumb(input);
-        return Guid.CreateVersion7().ToString("N");
+        var grain = GetGrain<ICrumbGrain<TInput>>(crumbKey);
+        var executionId = Guid.CreateVersion7();
+        await GetLauncher().Launch(grain, input, executionId);
+        return executionId.ToString("D");
     }
+
+    // any silo can start the crumb, so all callers share the workers of one launcher
+    private ICrumbLauncherGrain GetLauncher() => factory.GetGrain<ICrumbLauncherGrain>(0);
 
     private TContract GetGrain<TContract>(string crumbKey)
         where TContract : class
