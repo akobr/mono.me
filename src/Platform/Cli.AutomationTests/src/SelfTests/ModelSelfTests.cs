@@ -111,6 +111,24 @@ public sealed class ModelSelfTests
         await Assert.That(StdOut(command)).IsEqualTo("Value:\n***");
     }
 
+    // A pseudo terminal has one screen with both streams: the command is that screen alone, with no stdout beside it.
+    [Test]
+    public async Task ATerminalRun_IsItsScreenAlone()
+    {
+        var terminal = new SformResult(["project", "settings"], "sform project settings", 0, "Time zone: Europe/Prague\nSaved.\n", string.Empty, [], TimeSpan.Zero, true, ".", ".");
+
+        var command = CliTest.CommandOf(terminal);
+        await using var run = await ModelRun.StartAsync();
+        run.Scope.Output.ObserveCommand(command);
+        var observation = OutputModelFile.Read(await run.EndAsync()).Steps.Single().Observations["sform project settings"]!.AsObject();
+
+        await Assert.That(command.Screen).IsEqualTo(terminal.PlainStdOut);
+        await Assert.That(command.StdOut).IsEmpty();
+        await Assert.That(command.StdErr).IsEmpty();
+        await Assert.That(string.Join(' ', observation.Select(property => property.Key))).IsEqualTo("kind exitCode screen");
+        await Assert.That(string.Join('\n', observation["screen"]!.AsArray().Select(line => line!.GetValue<string>()))).IsEqualTo("Time zone: Europe/Prague\nSaved.");
+    }
+
     // The lines of a command's standard output in the model, one text.
     private static string StdOut(JsonNode? command)
     {
