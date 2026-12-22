@@ -861,7 +861,7 @@ Tracked in [424-449](https://linear.app/424fun/issue/424-449) (spec: [The API Re
      curl.exe -s https://api.2s.42for.net/api/internal/v1/clients/configuration -H 'X-2S-Client-Key: 2s-client-e424f6210d0ab1435c3a1d64116a8af8'
      ```
 
-     **Expect** `Sform` and `AdminUi` with the values of the document, not `{}`.
+     **Expect** `Sform` and `AdminUi` with the values of the document, not `{}`. A `503` `ClientsConfigurationUnavailable` with `Retry-After: 5` comes from an instance that has just started and not read its own configuration yet (a few seconds after a cold start); ask again.
    - The access audit of `42dotnet.main` in the admin UI names the machine's token exchange, about once a day per instance.
    - `GET v1/access/exhibition` still offers `fourth-wall` / `toons-and-tyrants`.
 
