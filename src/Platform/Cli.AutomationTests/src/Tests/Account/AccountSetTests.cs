@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
-using _42.Platform.Cli.AutomationTests.Running;
-using _42.Platform.Cli.AutomationTests.Running.Terminal;
+using _42.Platform.Cli.Automation.Access;
+using _42.Platform.Cli.Automation.Running;
+using _42.Platform.Cli.Automation.Running.Terminal;
 using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime.TUnit;
 
@@ -115,13 +116,13 @@ public sealed class AccountSetTests : CliTest
     public async Task AccountSet_ProjectKey_ChecksFormatOnly()
     {
         (await Sform("account", "set", "-p", ProjectKey)).ShouldSucceed();
-        var before = Home.ReadText(Access.SformHome.SettingsFileName);
+        var before = Home.ReadText(SformHome.SettingsFileName);
 
         await Step(1, "Run sform account set -p with a key without a dot");
         (await Sform("account", "set", "-p", "only-org"))
             .ShouldExitWith(CliExit.WrongInput)
             .ShouldContain("'only-org' is no project key; it takes <organization>.<project>.");
-        await Assert.That(Home.ReadText(Access.SformHome.SettingsFileName)).IsEqualTo(before);
+        await Assert.That(Home.ReadText(SformHome.SettingsFileName)).IsEqualTo(before);
 
         await Step(2, "Run sform account set -p with an unknown project");
         var generated = CliData.ProjectName();

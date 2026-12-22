@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using _42.Platform.Cli.Automation.Running;
 using _42.Platform.Cli.AutomationTests.Editing;
-using _42.Platform.Cli.AutomationTests.Running;
 
 namespace _42.Platform.Cli.AutomationTests.SelfTests;
 

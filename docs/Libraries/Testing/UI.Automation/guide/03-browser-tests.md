@@ -70,7 +70,7 @@ public async Task SignIn_ShowsOrganizations()
 
 **Example.** `LoginPage` is a small one:
 
-<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Pages/LoginPage.cs#LoginPage -->
+<!-- excerpt: src/Platform/UI.Admin.Automation/src/Pages/LoginPage.cs#LoginPage -->
 ```csharp
 public sealed partial class LoginPage(App app)
 {
@@ -378,7 +378,7 @@ public sealed class DesktopOnlyAttribute() : CategoryAttribute(PlatformCategorie
 
 **Example.** How the suite tells the mock from a deployed target:
 
-<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/PlatformTarget.cs#PlatformTarget.IsMock -->
+<!-- excerpt: src/Platform/UI.Admin.Automation/src/PlatformTarget.cs#PlatformTarget.IsMock -->
 ```csharp
 public bool IsMock => !string.IsNullOrWhiteSpace(MockScenario) || string.Equals(SignIn, NoSignIn, StringComparison.OrdinalIgnoreCase);
 ```

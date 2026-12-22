@@ -1,7 +1,7 @@
 using _42.Platform.Automation.Shared.Steps;
-using _42.Platform.Cli.AutomationTests.Access;
-using _42.Platform.Cli.AutomationTests.Running;
-using _42.Platform.Cli.AutomationTests.Running.Terminal;
+using _42.Platform.Cli.Automation.Access;
+using _42.Platform.Cli.Automation.Running;
+using _42.Platform.Cli.Automation.Running.Terminal;
 using _42.Testing.UI.Automation.Runtime.Users;
 
 namespace _42.Platform.Cli.AutomationTests;

@@ -1,5 +1,5 @@
-using _42.Platform.UI.Admin.AutomationTests.Data;
-using _42.Platform.UI.Admin.AutomationTests.Pages;
+using _42.Platform.UI.Admin.Automation.Data;
+using _42.Platform.UI.Admin.Automation.Pages;
 using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.AutomationTests;

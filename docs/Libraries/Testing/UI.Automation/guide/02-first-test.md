@@ -172,7 +172,7 @@ public Task CheckTargetAsync(TargetCheckContext context, CancellationToken cance
 
 It opens the annotations of the target's organization, project and view, and refuses what does not load:
 
-<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/PlatformTargetCheck.cs#PlatformTargetCheck.RunAsync -->
+<!-- excerpt: src/Platform/UI.Admin.Automation/src/PlatformTargetCheck.cs#PlatformTargetCheck.RunAsync -->
 ```csharp
 public async Task RunAsync()
 {

@@ -76,7 +76,7 @@ protected string[] InProject(params string[] arguments)
 
 Each assertion names what it checked and how it fails:
 
-<!-- excerpt: src/Platform/Cli.AutomationTests/src/Running/SformResult.cs#SformResult.ShouldSucceed -->
+<!-- excerpt: src/Platform/Cli.Automation/src/Running/SformResult.cs#SformResult.ShouldSucceed -->
 ```csharp
 public SformResult ShouldSucceed()
 {
@@ -120,7 +120,7 @@ The sentence, "sform succeeded (exit 0)", is what a recording shows for the chec
 
 **Example.** `SformHomeKind` names the three kinds of home:
 
-<!-- excerpt: src/Platform/Cli.AutomationTests/src/Access/SformHomeKind.cs#SformHomeKind -->
+<!-- excerpt: src/Platform/Cli.Automation/src/Access/SformHomeKind.cs#SformHomeKind -->
 ```csharp
 public enum SformHomeKind
 {

@@ -1,4 +1,4 @@
-using _42.Platform.UI.Admin.AutomationTests.Pages;
+using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation.Runtime;
 using _42.Testing.UI.Automation.Runtime.Users;
 

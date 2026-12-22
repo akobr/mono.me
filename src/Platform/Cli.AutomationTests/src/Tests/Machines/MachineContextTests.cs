@@ -1,4 +1,4 @@
-using _42.Platform.Cli.AutomationTests.Running;
+using _42.Platform.Cli.Automation.Running;
 using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime.TUnit;
 

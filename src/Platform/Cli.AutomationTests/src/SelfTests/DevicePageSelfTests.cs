@@ -1,4 +1,4 @@
-using _42.Platform.Cli.AutomationTests.Access;
+using _42.Platform.Cli.Automation.Access;
 using _42.Testing.UI.Automation.Runtime.Users;
 using Microsoft.Playwright;
 

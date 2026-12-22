@@ -1,13 +1,13 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using _42.Platform.UI.Admin.AutomationTests.Data;
-using _42.Platform.UI.Admin.AutomationTests.Pages;
-using _42.Platform.UI.Admin.AutomationTests.Support;
+using _42.Platform.UI.Admin.Automation.Data;
+using _42.Platform.UI.Admin.Automation.Pages;
+using _42.Platform.UI.Admin.Automation.Support;
 using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime.TUnit;
 using Microsoft.Playwright;
-using static _42.Platform.UI.Admin.AutomationTests.Support.KeyValueExportFiles;
+using static _42.Platform.UI.Admin.Automation.Support.KeyValueExportFiles;
 using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Tests.KeyValues;

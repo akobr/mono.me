@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using _42.Platform.Automation.Shared.Access;
-using _42.Platform.UI.Admin.AutomationTests.Pages;
+using _42.Platform.UI.Admin.Automation.Pages;
 using _42.Testing.UI.Automation.Runtime.Access;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using Microsoft.Playwright;

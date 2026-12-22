@@ -1,6 +1,6 @@
 using System.IO.Abstractions;
 using System.Text.Json;
-using _42.Platform.Cli.AutomationTests.Running;
+using _42.Platform.Cli.Automation.Running;
 using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime.Recording;
 using _42.Testing.UI.Automation.Runtime.Recording.Terminal;

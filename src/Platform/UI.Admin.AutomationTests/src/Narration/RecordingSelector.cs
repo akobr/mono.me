@@ -24,7 +24,7 @@ public sealed class RecordingSelector
     public const string ProjectFolder = "src/Platform/UI.Admin.AutomationTests/src";
 
     // The folders whose code runs in the admin UI tests, relative to the repository.
-    public static readonly IReadOnlyList<string> SourceFolders = [ProjectFolder, "src/Platform/Automation.Shared/src"];
+    public static readonly IReadOnlyList<string> SourceFolders = [ProjectFolder, "src/Platform/UI.Admin.Automation/src", "src/Platform/Automation.Shared/src"];
 
     private const string TestsFolder = "Tests/";
 

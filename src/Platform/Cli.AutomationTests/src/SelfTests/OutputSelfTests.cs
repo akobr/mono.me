@@ -1,6 +1,6 @@
-using _42.Platform.Cli.AutomationTests.Access;
-using _42.Platform.Cli.AutomationTests.Running;
-using _42.Platform.Cli.AutomationTests.Running.Processes;
+using _42.Platform.Cli.Automation.Access;
+using _42.Platform.Cli.Automation.Running;
+using _42.Platform.Cli.Automation.Running.Processes;
 
 namespace _42.Platform.Cli.AutomationTests.SelfTests;
 

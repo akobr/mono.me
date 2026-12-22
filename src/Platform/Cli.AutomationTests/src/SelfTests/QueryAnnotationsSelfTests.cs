@@ -1,4 +1,4 @@
-using _42.Platform.Cli.AutomationTests.Data;
+using _42.Platform.Cli.Automation.Data;
 using _42.Platform.Cli.AutomationTests.Fixtures;
 using _42.Testing.UI.Automation.Runtime.Data;
 using _42.Testing.UI.Automation.Runtime.Models;

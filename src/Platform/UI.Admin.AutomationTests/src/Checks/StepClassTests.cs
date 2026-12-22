@@ -5,17 +5,19 @@ using _42.Testing.UI.Automation.Runtime.TUnit;
 
 namespace _42.Platform.UI.Admin.AutomationTests.Checks;
 
-// A step class never calls Step or StepAsync (StepClassCheck): the step classes of the shared Platform library and of
+// A step class never calls Step or StepAsync (StepClassCheck): the step classes of the shared Platform projects and of
 // both suites. Plain TUnit tests, no target; skipped when the test assembly runs outside the repository (the sources are
 // not at hand).
 [Category(PlatformCategories.Checks)]
 [Unreported]
 public sealed class StepClassTests
 {
-    // The folders with step classes, relative to the repository: the shared Platform library and the two suites.
+    // The folders with step classes, relative to the repository: the shared Platform projects and the two suites.
     public static readonly IReadOnlyList<string> Folders =
     [
         "src/Platform/Automation.Shared/src",
+        "src/Platform/UI.Admin.Automation/src",
+        "src/Platform/Cli.Automation/src",
         "src/Platform/UI.Admin.AutomationTests/src",
         "src/Platform/Cli.AutomationTests/src",
     ];

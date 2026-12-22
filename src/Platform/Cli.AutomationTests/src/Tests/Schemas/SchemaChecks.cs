@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using _42.Platform.Cli.AutomationTests.Running;
+using _42.Platform.Cli.Automation.Running;
 
 namespace _42.Platform.Cli.AutomationTests.Tests.Schemas;
 

@@ -1,6 +1,7 @@
 using System.Diagnostics;
-using _42.Platform.Cli.AutomationTests.Access;
-using _42.Platform.Cli.AutomationTests.Running;
+using _42.Platform.Cli.Automation.Access;
+using _42.Platform.Cli.Automation.Running;
+using _42.Platform.Cli.Automation.Running.Processes;
 
 namespace _42.Platform.Cli.AutomationTests.SelfTests;
 
@@ -242,7 +243,7 @@ public sealed class SformRunnerSelfTests
             Skip.Test("The console code page matters only on Windows; Linux and macOS read and write UTF-8.");
         }
 
-        var oem = Running.Processes.ConsoleEncodings.ChildConsole;
+        var oem = ConsoleEncodings.ChildConsole;
         var sample = new string("│äé╗".Where(character => oem.GetString(oem.GetBytes(character.ToString())) == character.ToString()).ToArray());
         var locator = SformLocator.Custom("powershell.exe", "-NoProfile", "-NonInteractive", "-Command");
         using var sandbox = new SelfTestSandbox(timeout: TimeSpan.FromSeconds(60), locator: locator);

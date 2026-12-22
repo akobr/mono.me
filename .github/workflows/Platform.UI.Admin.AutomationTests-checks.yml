@@ -20,6 +20,8 @@ on:
     paths:
       - 'src/Platform/UI.Admin.AutomationTests/**'
       - 'src/Platform/Cli.AutomationTests/**'
+      - 'src/Platform/UI.Admin.Automation/**'
+      - 'src/Platform/Cli.Automation/**'
       - 'src/Platform/Automation.Shared/**'
       - 'src/Libraries/Testing/UI.Automation.*/**'
       - 'docs/Libraries/Testing/UI.Automation/**'
@@ -35,6 +37,8 @@ on:
     paths:
       - 'src/Platform/UI.Admin.AutomationTests/**'
       - 'src/Platform/Cli.AutomationTests/**'
+      - 'src/Platform/UI.Admin.Automation/**'
+      - 'src/Platform/Cli.Automation/**'
       - 'src/Platform/Automation.Shared/**'
       - 'src/Libraries/Testing/UI.Automation.*/**'
       - 'docs/Libraries/Testing/UI.Automation/**'

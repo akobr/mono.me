@@ -93,7 +93,7 @@ public static async Task EnterCredentialsAsync(IPage page, string email, string 
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Narration/RecordingSelector.cs#RecordingSelector.SourceFolders -->
 ```csharp
-public static readonly IReadOnlyList<string> SourceFolders = [ProjectFolder, "src/Platform/Automation.Shared/src"];
+public static readonly IReadOnlyList<string> SourceFolders = [ProjectFolder, "src/Platform/UI.Admin.Automation/src", "src/Platform/Automation.Shared/src"];
 ```
 
 **Reference.** The rows "`[Steps]` and `[Step]`" in [Mapping](../tholistic-plan.md#mapping) and [Where the code goes](../tholistic-plan.md#where-the-code-goes) of the plan; [Steps](../readme.md#steps) and [The Platform's shared code](../readme.md#the-platforms-shared-code) in the reference.
