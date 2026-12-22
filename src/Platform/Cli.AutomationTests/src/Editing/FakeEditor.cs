@@ -32,6 +32,8 @@ public sealed class FakeEditor
     public const string LogVariable = "CLI_EDITOR_LOG";
     public const string RunVariable = "CLI_EDITOR_RUN";
 
+    private const int MoveAttempts = 5;
+
     private static readonly Lock CopyLock = new();
     private static readonly Dictionary<string, string> Copies = new(StringComparer.Ordinal);
 
@@ -202,19 +204,45 @@ public sealed class FakeEditor
             {
                 var staging = $"{target}.{Guid.NewGuid().ToString("N")[..8]}";
                 CopyDirectory(fileSystem, source, staging);
-                try
-                {
-                    fileSystem.Directory.Move(staging, target);
-                }
-                catch (IOException) when (fileSystem.File.Exists(copied))
-                {
-                    // another test process copied the same build first
-                    fileSystem.Directory.Delete(staging, recursive: true);
-                }
+                MoveIntoPlace(
+                    () => fileSystem.Directory.Move(staging, target),
+                    () => fileSystem.File.Exists(copied),
+                    () => fileSystem.Directory.Delete(staging, recursive: true),
+                    Thread.Sleep);
             }
 
             Copies[appHost] = copied;
             return copied;
+        }
+    }
+
+    // Moves the staged copy to its place. Another test process that copied the same build first wins, and the staged copy
+    // goes. A virus scanner that still reads the files just copied makes the move fail for a moment (on Windows with
+    // "access denied", an UnauthorizedAccessException), so it is tried up to five times, a little longer after each try.
+    internal static void MoveIntoPlace(Action move, Func<bool> copiedExists, Action deleteStaging, Action<TimeSpan> wait)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                move();
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                if (copiedExists())
+                {
+                    deleteStaging();
+                    return;
+                }
+
+                if (attempt == MoveAttempts)
+                {
+                    throw;
+                }
+
+                wait(TimeSpan.FromMilliseconds(200 * attempt));
+            }
         }
     }
 
