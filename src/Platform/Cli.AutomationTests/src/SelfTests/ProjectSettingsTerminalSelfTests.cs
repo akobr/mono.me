@@ -1,3 +1,4 @@
+using System.IO.Abstractions;
 using System.Text;
 using System.Text.RegularExpressions;
 using _42.Platform.Cli.AutomationTests.Access;
@@ -100,7 +101,7 @@ public sealed class ProjectSettingsTerminalSelfTests
     {
         await using var terminal = await sandbox.Runner.StartAsync(arguments, options);
         var result = await terminal.WaitForExitAsync();
-        var written = sandbox.FileSystem.File.Exists(file) ? sandbox.FileSystem.File.ReadAllText(file) : "(no file)";
+        var written = sandbox.FileSystem.File.Exists(file) ? ReadShared(sandbox.FileSystem, file) : "(no file)";
 
         if (result.ExitCode != (int)CliExit.Success)
         {
@@ -113,6 +114,17 @@ public sealed class ProjectSettingsTerminalSelfTests
 
         await Assert.That(result.IsTerminal).IsTrue();
         return written;
+    }
+
+    // The text of the file, also while another process holds a handle of it. The pseudo terminal makes the handle of the
+    // file inheritable until sform has it; a run of sform with pipes that the test host starts in that moment, for another
+    // self test, inherits a copy too and keeps it to its end. That copy may write, so File.ReadAllText, which shares only
+    // reading, fails with "used by another process". Nobody writes through the copy, so the text is sform's.
+    private static string ReadShared(IFileSystem fileSystem, string file)
+    {
+        using var stream = fileSystem.FileStream.New(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return reader.ReadToEnd();
     }
 
     // A run in the pseudo terminal as the machine of the stub, with its standard output in the file when one is given, and
