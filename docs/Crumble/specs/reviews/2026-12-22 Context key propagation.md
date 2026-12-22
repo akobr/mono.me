@@ -83,11 +83,21 @@ The first round, by runtime semantics, tests and documentation:
 
 The second round, after the fixes, by the other consumers in the repository (Playground, actions, journal, triggers, the client side: none reads the provider's key and expects a value), the filter against Orleans internals, and the hardened tests and docs (with the tests also run as if on one and two cores), found nothing.
 
+## Review of the pull request
+
+CodeRabbit reviewed PR #272 without comments. A review by Grok approved it, with four nits, each checked against the code and against Orleans 10.4.2 decompiled:
+
+1. **Each call of a running crumb rewrote all its entries of the request context.** Valid: `RequestContext.Set` and `Remove` each copy the whole dictionary of entries, and `WriteToRequestContext` removed and set every flag and property on every call. It now removes only the entries the context no longer has and sets only those that are missing or hold another object (`ReferenceEquals`, so a value that is equal but another object is still written), so an unchanged context costs no write. The filter still runs for calls to grains that are not crumbs, as the review noticed: such a grain passes flags and properties on, which the documentation promises.
+2. **`FromRequestContext` matched the prefixes by fixed lengths.** Valid: it uses the constants now, and a flag or a property with an empty name, which was written but skipped on reading, travels like any other. The old LINQ chain's nullability warnings are gone with it.
+3. **The tests did not cover a property changed in an awaited method, nor the executor's guard.** Valid: the cluster test changes the property too (without the filter, the next crumb saw `tenant=before`), and the new unit test project `src/Crumble/Runtime.Orleans/test` (`42.Crumble.Runtime.Orleans.UnitTests`, in the solution, `InternalsVisibleTo` from the runtime) covers the guard, the writing and reading of the request context, the call filter (with a strict `Moq` mock of `IOutgoingGrainCallContext`: the call gets the running context, the crumb's flow keeps what it had), and the scopes of `RunningCrumbContext`. Against the code before these changes, the test of an unchanged context and the test of empty names fail, and the other ten pass.
+4. **Disposing a `Scope` twice, or a `default` one, overwrites the running context.** True, and not changed: the two uses are `using var` in `CrumbExecutor`, and a check of what is running would leave a stale context behind a scope that was never disposed. The summary of `Scope` now says it is disposed once, in the flow that entered it.
+
 ## Verification
 
 | Check | Result |
 |---|---|
-| `dotnet test --project src/Crumble/Runtime.Orleans/testint/Runtime.Orleans.IntegrationTests.csproj` | 19 passed, three runs in a row after the last change |
+| `dotnet test --project src/Crumble/Runtime.Orleans/testint/Runtime.Orleans.IntegrationTests.csproj` | 19 passed, three runs in a row after the last change, and again after the review of the pull request |
+| `dotnet test --project src/Crumble/Runtime.Orleans/test/Runtime.Orleans.UnitTests.csproj` | 12 passed |
 | The ten new tests on the code before the fix | 9 failed in each of 6 runs; test 8 passed in 5 of them |
 | Test 8 without the call filter | failed (`["before", "relayed"]`) |
 | `dotnet test --project src/Crumble/SourceGenerator.Orleans/test/SourceGenerator.Orleans.UnitTests.csproj` | 136 passed |
