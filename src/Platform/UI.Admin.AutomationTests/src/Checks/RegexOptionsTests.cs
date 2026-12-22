@@ -7,15 +7,16 @@ namespace _42.Platform.UI.Admin.AutomationTests.Checks;
 
 // The regex options of the test code, as RegexOptions and as a pattern's leading inline group, are the ones Playwright
 // takes (RegexOptionsCheck): the sources of this project and of the shared Platform library, whose steps run in these
-// tests too. Plain TUnit tests, no target; skipped when the test assembly runs outside the repository (the sources are
-// not at hand).
+// tests too, and the journeys', which hand patterns to Playwright as well. Plain TUnit tests, no target; skipped when the
+// test assembly runs outside the repository (the sources are not at hand).
 [Category(PlatformCategories.Checks)]
 [Unreported]
 public sealed class RegexOptionsTests
 {
-    // The folders whose code reaches Playwright in the admin UI tests, relative to the repository: those whose code runs in
-    // them (RecordingSelector.SourceFolders), Narration/ and Checks/ of the suite included.
-    public static readonly IReadOnlyList<string> Folders = RecordingSelector.SourceFolders;
+    // The folders whose code reaches Playwright, relative to the repository: those whose code runs in the admin UI tests
+    // (RecordingSelector.SourceFolders), Narration/ and Checks/ of the suite included, and the journey suite, whose code no
+    // admin UI test runs.
+    public static readonly IReadOnlyList<string> Folders = [.. RecordingSelector.SourceFolders, "src/Platform/Journeys.AutomationTests/src"];
 
     private const string Sample = """
         using System.Text.RegularExpressions;

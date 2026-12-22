@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace _42.Platform.UI.Admin.Automation;
 
 // The admin UI's keys of the Target section, next to the library's BaseUrl (the admin UI's URL) and SignIn, and the
@@ -5,7 +7,7 @@ namespace _42.Platform.UI.Admin.Automation;
 // project and view the tests work in and the projects of the exact roles): the dataset of a mock target, the domain of
 // generated e-mail addresses and how long a wait for the API may take. Read with Settings.Bind<PlatformTarget>("Target");
 // the defaults are in testsettings.json.
-public sealed class PlatformTarget : PlatformTargetSettings
+public sealed partial class PlatformTarget : PlatformTargetSettings
 {
     // ApiTimeoutMs of testsettings.json, also App's default: two reads at the admin UI's 30 s read timeout, plus a
     // margin.
@@ -38,4 +40,37 @@ public sealed class PlatformTarget : PlatformTargetSettings
     // The admin UI's mock build (MSW serves the API in the browser and Ada Lovelace is signed in): a mock scenario is
     // set, or the target needs no sign-in. [MockOnly] tests run only here, and PlatformTest.MockApi works only here.
     public bool IsMock => !string.IsNullOrWhiteSpace(MockScenario) || string.Equals(SignIn, NoSignIn, StringComparison.OrdinalIgnoreCase);
+
+    // Adds a message to errors for each key of the admin UI that is wrong, after the shared ones
+    // (PlatformTargetSettings.Validate): the mock scenario, the domain of the e-mail addresses and the two timeouts. Both
+    // setups that drive the admin UI call it, the admin suite's and the journeys'.
+    public void ValidateAdminUi(ICollection<string> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+
+        Validate(errors);
+
+        if (MockScenario is { } scenario && !ScenarioPattern().IsMatch(scenario))
+        {
+            errors.Add($"Target:MockScenario '{scenario}' is not a scenario name of the mock build (e.g. default).");
+        }
+
+        if (string.IsNullOrWhiteSpace(EmailDomain) || EmailDomain.Contains('@', StringComparison.Ordinal))
+        {
+            errors.Add("Target:EmailDomain must be a domain such as example.com.");
+        }
+
+        if (ApiTimeoutMs < 1)
+        {
+            errors.Add($"Target:ApiTimeoutMs {ApiTimeoutMs} is not positive; it is how long a wait for the API may take, e.g. 65000 (two reads at the admin UI's 30 s read timeout).");
+        }
+
+        if (ApiWriteTimeoutMs < 1)
+        {
+            errors.Add($"Target:ApiWriteTimeoutMs {ApiWriteTimeoutMs} is not positive; it is how long a wait for a write of the API may take, e.g. 185000 (a write at the admin UI's 120 s write timeout and two reads at its 30 s read timeout).");
+        }
+    }
+
+    [GeneratedRegex(@"^[a-z][a-z0-9-]*\z")]
+    private static partial Regex ScenarioPattern();
 }

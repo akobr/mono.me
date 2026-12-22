@@ -1,0 +1,12 @@
+{
+  // The local platform: the admin UI of npm run dev (src/Platform/ui.admin/src) or of the Aspire host on port 5173 (the
+  // redirect URI of AuthKit staging), and its API, the Azure Functions host on port 7071, with the committed pool users
+  // of AuthKit staging (passwords in the user secrets). Both must be running: otherwise the target check fails every
+  // journey.
+  "Target": {
+    "BaseUrl": "http://localhost:5173",
+    // 127.0.0.1, not localhost: the API's local host listens on IPv4 only, and with localhost each new connection of a
+    // .NET client waits about 2 seconds.
+    "ApiBaseUrl": "http://127.0.0.1:7071/api"
+  }
+}
