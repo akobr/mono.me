@@ -174,7 +174,7 @@ public static RunPlan Create(string suite, string? filter, PlanSeed? seed, IEnum
 - `~ <id>: <part> <before> -> <after>` is a part of a test that differs, such as `~ …Schema_Restore(type): cases Testiny 491 -> 492`. The parts come in this order: `variant`, `skip`, `model`, `categories`, `cases <System>`, `reported`, `notInParallel`, `parallelGroups`, `limiter` and `dependsOn`.
 - `~ run: <part> <before> -> <after>` is the suite, the filter or a fixed seed, such as `~ run: filter /**[Category=Elementary] -> none`.
 
-An empty value is `none`, and a line break in a value is a space, so one change is always one line. The part `model` is kept for the hash of a test's input model, and no test has one yet.
+An empty value is `none`, and a line break in a value is a space, so one change is always one line. The part `model` is the `ModelHash` of a variant's JSON model, `sha256:<hex>`, left out for a test without JSON models, so a change of a variant's data is a line `~ <id>: model sha256:… -> sha256:…` ([10, Shared data](10-scenario-models.md#shared-data)). The committed example above has none.
 
 `Execution:ComparePlan` names the `plan.json` of another run, relative to the directory of the test assembly. The run writes its own plan, reads the other one, and logs `The plan is the same as <path>.`, or `The plan differs from <path>, <n> change(s):` with one line per change. A difference changes nothing else, because a pull request often changes the plan on purpose. With the results of `results.jsonl` beside it, a test that changed is told apart from a test that only failed in one of the runs.
 

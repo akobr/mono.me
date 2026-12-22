@@ -31,7 +31,7 @@ dotnet test --solution 42.mono.slnx                                             
 - **`dotnet test`** runs on Microsoft.Testing.Platform (`global.json`): `--project src/Platform/Cli.AutomationTests/src <options>` takes the options of `dotnet run` without the `--`; TUnit's options (`--treenode-filter`, `--test-parameter`, `--maximum-parallel-tests`) go only with `--project`. `dotnet test` prints the suite's output only when it fails; `dotnet run` shows the `ui-automation:` lines (the run id, the seed, the effective settings with secrets as `***`, the target check, the totals and the Testiny run).
 - **Without a target** (`Target:BaseUrl` empty, the committed default) every `CliTest` is skipped with `UITESTS_Target__BaseUrl is not configured; see docs/Platform/Cli.AutomationTests/automation-tests.md.`, the **self tests** (`SelfTests/`, category `SelfTest`) still run against the built `sform` (no network: their API is a closed port or a stub on the loopback), and so do the **coverage checks** (`Coverage/`, category `Coverage`: [the command coverage](#command-coverage), [the catalogue check](#the-catalogue-check) and [the case files](#the-case-files)), also in `dotnet test --solution 42.mono.slnx`. The self tests of the device page skip without Playwright's Chromium, those of the terminal where no pseudo terminal is supported. Every case has its test and every item of sform is covered, so such a run passes the self tests and the coverage checks and skips the 271 case tests (exit 0); `EveryCommandOptionArgumentAndValue_IsCovered` and `EveryCase_IsAutomated` fail only when sform gains a command, option or value, or the catalogue a row, without its test ([Automating a case](#automating-a-case)).
 - **The `dev` profile** targets `http://localhost:7071/api`: start the API first (`dotnet run --project src/Platform/Aspire.Host/src`, or `func start` in `src/Platform/Storyteller/Api.Functions/src`). A Debug build of the API skips the role checks of users (`DEV_AUTH`, [access.md](../Storyteller/access.md#roles)), so the Reader and Contributor refusals show only against a Release API. sform signs in against AuthKit staging (its `app.config.json`), so the committed pool users and their passwords are needed locally too.
-- Results go to `src/Platform/Cli.AutomationTests/src/bin/<configuration>/net10.0/TestResults/` (git-ignored) under `dotnet run`, or `TestResults/` of the current directory under `dotnet test`: TUnit's HTML report, and `artifacts/<runId>/` with `plan.json` (the tests the run selected, with their cases and constraints, written before the first test, also by a run without a target: [the plan of a run](../../Libraries/Testing/UI.Automation/readme.md#the-plan-of-a-run)), `results.jsonl` and a folder per test (`Tests.Annotations.AnnotationEditTests/Story_SetGet_RoundTrip/`) with its `sform-<n>.txt` runs (and `work-files.txt` when its working directory was kept). The homes of sform and the working directories of the tests are **not** there but under `<temp>/sform-automation/<runId>/` ([below](#homes-and-working-directories)), as they hold plain sessions, private keys and resolved secrets.
+- Results go to `src/Platform/Cli.AutomationTests/src/bin/<configuration>/net10.0/TestResults/` (git-ignored) under `dotnet run`, or `TestResults/` of the current directory under `dotnet test`: TUnit's HTML report, and `artifacts/<runId>/` with `plan.json` (the tests the run selected, with their cases and constraints, written before the first test, also by a run without a target: [the plan of a run](../../Libraries/Testing/UI.Automation/readme.md#the-plan-of-a-run)), `results.jsonl` and a folder per test (`Tests.Annotations.AnnotationEditTests/Story_SetGet_RoundTrip/`) with its `sform-<n>.txt` runs (and `work-files.txt` when its working directory was kept) and the input and output models of each attempt, `input.json` and `output.json` ([The input and output models](#the-input-and-output-models)). The homes of sform and the working directories of the tests are **not** there but under `<temp>/sform-automation/<runId>/` ([below](#homes-and-working-directories)), as they hold plain sessions, private keys and resolved secrets.
 
 ## Configure
 
@@ -224,18 +224,28 @@ When cases differ only in their data (the same steps, with another noun, address
 | File | Content |
 |---|---|
 | `SchemaKind.cs` | `public enum SchemaKind { Type, Annotation, Descendant }` |
-| `SchemaRestoreModel.cs` | `public sealed record SchemaRestoreModel(SchemaKind Kind);`, the model of a variant |
-| `SchemaRestoreTests.json` | The variants of `Schema_Restore`, each with its `$name` and `$case` |
-| `SchemaRestoreTests.cs` | The class, its source `Kinds()` and the test |
+| `SchemaRestoreModel.cs` | `public sealed record SchemaRestoreModel(SchemaKind Kind, string[] Annotations, string[] Address, string Configured, SchemaVersions Schemas, JsonObject Configuration);`, the model of a variant: the kind, the annotations it creates, the schema's address, the annotation whose configuration breaks version 1, the two versions and that configuration |
+| `SchemaVersions.cs` | `public sealed record SchemaVersions(JsonObject V1, JsonObject V2);` |
+| `SchemaRestoreTests.json` | `$shared`, the data of all three variants (the two versions of the schema and the configuration), and `$variants`, each with its `$name`, `$case` and own data, the keys written as `<rst>` and `<unt>` |
+| `SchemaRestoreTests.cs` | The class, its source `Kinds()`, the test and `SchemaTarget` (what sform names per kind) |
 
 ```jsonc
 {
   // SCH-TYP-06, SCH-ANN-06 and SCH-DSC-06 of docs/Platform/Cli.AutomationTests/test-cases.md: a Testiny case each.
-  "Schema_Restore": [
-    { "$name": "type", "$case": 491, "kind": "type" },
-    { "$name": "annotation", "$case": 489, "kind": "annotation" },
-    { "$name": "descendant", "$case": 490, "kind": "descendant" }
-  ]
+  "Schema_Restore": {
+    "$shared": {
+      "schemas": {
+        "v1": { "type": "object", "properties": { "req": { "type": "string" } }, "required": ["req"] },
+        "v2": { "type": "object", "properties": { "req": { "type": "string" } } }
+      },
+      "configuration": { "a": 1 }
+    },
+    "$variants": [
+      { "$name": "type", "$case": 491, "kind": "type", "annotations": ["<rst>", "<unt>"], "address": ["unt"], "configured": "<unt>" },
+      { "$name": "annotation", "$case": 489, "kind": "annotation", "annotations": ["<rst>"], "address": ["<rst>"], "configured": "<rst>" },
+      { "$name": "descendant", "$case": 490, "kind": "descendant", "annotations": ["<rst>", "<unt>"], "address": ["<rst>", "unt"], "configured": "<unt>" }
+    ]
+  }
 }
 ```
 
@@ -256,12 +266,20 @@ public sealed class SchemaRestoreTests : CliTest
     [Covers("story schema type restore", "arg0", "--version", "-f", "--force", Variant = "type")]
     [Covers("story schema annotation restore", "arg0", "--version", "-f", "--force", Variant = "annotation")]
     [Covers("story schema descendant restore", "arg0", "arg1", "--version", "-f", "--force", Variant = "descendant")]
-    public async Task Schema_Restore(SchemaRestoreModel model)
+    public async Task Schema_Restore(SchemaRestoreModel declared)
     {
         await CreateDisposableProjectAsync();
-        var target = SchemaTarget.Of(model.Kind, CliData);   // what differs per kind: the noun, the address, the annotations
-        // …
+        var rst = Placeholders.Set("rst", CliData.ResponsibilityKey());   // the keys the model names
+        if (declared.Kind != SchemaKind.Annotation)
+        {
+            Placeholders.Set("unt", CliData.UnitKeyOf(rst));
+        }
+
+        var model = Fill(declared);                                         // once, after the keys have their names
+        var target = SchemaTarget.Of(model.Kind, rst);                      // the noun and sform's name of the schema
+        // … creates model.Annotations, writes model.Schemas.V1 and V2 and the configuration of model.Configured
         await Step(1, $"Run sform story schema {target.Noun} restore --version 1");
+        (await Sform(Restore("1"))).ShouldRefuseForConfiguration(model.Configured, View);
         // …
     }
 }
@@ -274,6 +292,8 @@ public sealed class SchemaRestoreTests : CliTest
 - **The attributes are the method's.** The role, the modes and `[Elementary]` apply to all the variants, and so does a `[Covers]`, unless its `Variant` names the one variant that runs its command. Name it when the variants run different commands: a command whose only variant has `$skip` is then covered by a skipped test, although the others run ([coverage-exceptions.json](#coverage-exceptionsjson)). `$labels` cannot add a category of the suite, so a mode cannot differ per variant.
 - **The comments.** The comment above the method starts with each row's reference, one line each.
 - **The steps** name the kind, as each case's steps do, so each variant's recording reads as its case.
+- **Data, not expectations.** The model holds what a variant creates; what sform answers stays in the test's checks, as the cases word it (`Restored v1 of {target.Subject} as v3.`).
+- **The keys.** `Placeholders.Set` gives a generated key its name in the model, `<rst>` and `<unt>`, and `Fill(declared)` returns the model with the keys in place of the names. The test fills it once and uses the filled model from then on; the declared one stays as written, because TUnit passes the same instance to every attempt. `input.json` keeps both: the model as declared and the value each name took.
 - **A model error** (a misspelled `kind`) fails `Schema_Restore` at once with the message of the library, and also `EveryAutomatedCase_MatchesItsRow` of [the catalogue check](#the-catalogue-check), which needs no target.
 
 The rows of the variants stay under the headings of their kinds in [test-cases.md](test-cases.md), and their Test cells name the class: `SchemaRestoreTests.Schema_Restore(type)`.
@@ -366,6 +386,18 @@ Categories (`CliCategories`): `MachineOnly`, `FreshSignIn`, `Terminal`, `Disposa
 In the guide: [05 Test data](../../Libraries/Testing/UI.Automation/guide/05-test-data.md).
 
 Generated data follows the catalogue's rules: keys and names under the target project, `cli-<runId>` in every name, nothing deleted that a case does not delete. A secret value a test sets (`CliData.SecretValue()`) is registered with `AddSecret` (or `SformRunOptions.Secrets`) **before** the run that carries it, so the attachment and every message mask it; the raw `StdOut`/`StdErr` stay unmasked for the checks (`ShouldNotContain(secret)`, whose own failure message masks it too). A secret the test learns from a run's output is returned by that run's `SformRunOptions.SecretsOf`.
+
+### The input and output models
+
+In the guide: [05, Generated names in the output](../../Libraries/Testing/UI.Automation/guide/05-test-data.md#generated-names-in-the-output), [09, The input and output models](../../Libraries/Testing/UI.Automation/guide/09-recordings.md#the-input-and-output-models).
+
+Each attempt writes `input.json` and `output.json` next to its `sform-<n>.txt` runs ([the library's reference](../../Libraries/Testing/UI.Automation/readme.md#input-and-output-models)). The suite observes by itself:
+
+- **Every finished run of sform**, as a command of the current step: its command line, its exit code and both streams as lines, or the screen alone for a run in a terminal, which holds both streams (`CliTest.CommandOf`). A test needs no `Observe` for what sform printed.
+- **Only the last read of a poll.** `EventuallyAsync`, of a run of sform or of any read, reads until a check passes, and how often depends on time, so of the runs of one call only those of the last read are observed (`RunObserver`). The same holds for a run that the renewal of an expired session repeats: the refused run is forgotten.
+- **The names.** `CliData` registers each name it generates with its kind: `<prj-1>`, `<view-1>`, `<mach-1>`, `<rst-1>` and the other type codes, `<part-1>`, `<kv-1>`, `<label-1>`, `<value-1>` and `<prefix-1>`. The test's working directory is `<work>` (also with `/` for each `\`), a home it creates `<home>`, a fresh home or another user's `<home-n>`, the code of a device sign-in `<user-code>`, the disposable project `<disposable-project>`, and the target's organization, project and view `<organization>`, `<project>` and `<view>` (`PlatformTargetSettings.Placeholders()`); the run's id, the API's URL and the leased user's display name are `<run>`, `<base-url>` and `<user>`, as in every suite.
+- **The patterns** of `Output:Normalize` in `testsettings.json`: sform's times without a `T` (`<time>`), dates alone (`<date>`), the id of the leased user's AuthKit account (`<account>`) and sform's version (`<version>`).
+- **The seed.** The `recording` profile sets `Execution:Seed` to 4711, so the words of generated texts repeat from run to run; the run's id keeps the names unique.
 
 ### Section helpers
 
@@ -548,6 +580,7 @@ A recording shows what a test ran and what it checked. It is a terminal recordin
 - **`recording.log`:** the whole record as text: each step and command, its working directory and its `SFORM_*`, `STORYTELLER_*`, `GITHUB_*` and editor variables (names only), what the test sent (`SformResult.Inputs`: the input of a run, the lines and keys of a terminal), every line with its real time and stream, the exit code and each check. The recording player shows it in its Log tab.
 - **`recording.webm`:** the same, rendered in the local Chromium, so it plays like a recording of the admin UI.
 - **`timeline.json`, `recording.vtt`, `chapters.vtt` and `recording.srt`.**
+- **`input.json` and `output.json`:** the input and output models of the attempt ([above](#the-input-and-output-models)), published as `.input.json` and `.output.json`. The recording player shows them in its Model tab.
 - **`review.json`:** the QA review: for every step of the case, whether the test's checks back what the step promises, with the checks that need no model (a step the test does not narrate, a step without a check) and Claude's verdict, the checks that back the step and the gaps (`claude-sonnet-5-5`, with `Recording:Review:Anthropic:ApiKey`; without the key the checks only). Claude is told the test drives a command-line tool: a promise about the output needs a check of the output, not only of the exit code. The recording player shows it in its Review tab. See "QA review" in `docs/Libraries/Testing/UI.Automation/readme.md`.
 
 **What a test gives.**
@@ -569,7 +602,7 @@ The recording is in the test's artifacts folder. With `Reporting:Testiny:ApiKey`
 RECORDING_DEMO_OUTPUT=.recordings/cli-demo dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/*/*/TerminalRecordingDemo/*"
 ```
 
-**Publishing** runs in CI, where the target and the pool's passwords are. The pipeline `Platform.Cli.Recordings` runs by hand: an empty filter records every test, or a filter picks some. It calls `Platform.Cli.AutomationTests` with `record`, which adds the `recording` profile and publishes each recording of a passing test, with its review, to its case, named by its commit. Claude reviews with the secret `UITESTS_ANTHROPIC_API_KEY` of the environment `prod.42.Platform.Cli.AutomationTests` (given to the `Run` step only; about $0.02–0.05 per test with Claude Sonnet 5.5); without it the reviews have the checks only. The job summary counts the Testiny cases published, the publications to Testiny that failed, the sets kept in the folder store of [repository mode](#repository-mode) and the reviews with gaps. A failed run's artifact has no recordings and no reviews.
+**Publishing** runs in CI, where the target and the pool's passwords are. The pipeline `Platform.Cli.Recordings` runs by hand: an empty filter records every test, or a filter picks some. It calls `Platform.Cli.AutomationTests` with `record`, which adds the `recording` profile and publishes each recording of a passing test, with its review, to its case, named by its commit. Claude reviews with the secret `UITESTS_ANTHROPIC_API_KEY` of the environment `prod.42.Platform.Cli.AutomationTests` (given to the `Run` step only; about $0.02–0.05 per test with Claude Sonnet 5.5); without it the reviews have the checks only. The job summary counts the Testiny cases published, the publications to Testiny that failed, the sets kept in the folder store of [repository mode](#repository-mode) and the reviews with gaps. Then, under **Changes of the output**, the output diff: the explicit test `OutputDiffUpdate` compares the `output.json` of each test that passed with the newest set of its case and variant on Testiny whose commit is in the history of the merge base with `main`, and writes `output-diff.json` and `output-diff.md` ([14, Reading the output diff of a pull request](../../Libraries/Testing/UI.Automation/guide/14-validating-changes.md#reading-the-output-diff-of-a-pull-request)). It runs after the masking of the secrets and never changes the run's exit code. A failed run's artifact has no recordings and no reviews.
 
 ### Repository mode
 
@@ -806,7 +839,7 @@ The target and its secrets come from the **`prod.42.Platform.Cli.AutomationTests
 | `UITESTS_MACHINE_APIKEY_PROJECT`, `UITESTS_MACHINE_APIKEY_VIEW`, secret `UITESTS_MACHINE_APIKEY_API_KEY` | `Machines:apikey` (without the key the machine sign-in cases skip) |
 | `UITESTS_TESTINY_PROJECT_ID`, `UITESTS_TESTINY_TEST_PLAN_ID`, secret `UITESTS_TESTINY_API_KEY` | `Reporting:Testiny:*`, with `report_testiny` only |
 
-Only the `Run` step gets the secrets (the Testiny key only with `report_testiny`); a caller of `workflow_call` may pass secrets of the same names, which the environment's win over. On a failure or a cancellation the artifact `cli-automation-<profile or base>-<attempt>` (7 days) holds `TestResults/cli-automation`: the TRX report, `run.log`, and `artifacts/<runId>/` with `plan.json`, `results.jsonl` and each test's redacted `sform-<n>.txt` (and the device page's screenshot and text of a failed sign-in); any `.zip` (a trace, off in every committed profile) is deleted first. GitHub masks the secrets in its console log only, so the `Run` step replaces every secret it was given (the pool passwords, the machine key, the Testiny key) with `***` in every text file of the results, `run.log` included, before the upload. The homes and the working directories are in the runner's temporary folder and never uploaded.
+Only the `Run` step gets the secrets (the Testiny key only with `report_testiny`); a caller of `workflow_call` may pass secrets of the same names, which the environment's win over. On a failure or a cancellation the artifact `cli-automation-<profile or base>-<attempt>` (7 days) holds `TestResults/cli-automation`: the TRX report, `run.log`, and `artifacts/<runId>/` with `plan.json`, `results.jsonl` and each test's redacted `sform-<n>.txt`, `input.json` and `output.json` (and the device page's screenshot and text of a failed sign-in), and with `record` the output diff, `output-diff.json` and `output-diff.md`; the step "Keep the traces private" deletes any `.zip` first (a trace, off in every committed profile). GitHub masks the secrets in its console log only, so the `Run` step replaces every secret it was given (the pool passwords, the machine key, the Testiny key) with `***` in every text file of the results, `run.log` included, before the upload. The homes and the working directories are in the runner's temporary folder and never uploaded.
 
 ## Troubleshooting
 
