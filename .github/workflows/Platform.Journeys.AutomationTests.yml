@@ -25,12 +25,12 @@ on:
         type: string
         default: '/**[Category=Journey]'
       target_url:
-        description: The admin UI to test; empty for the environment's UITESTS_TARGET_BASE_URL (ignored with local_platform)
+        description: The admin UI to test, set with api_url; both empty for the environment's UITESTS_TARGET_BASE_URL and UITESTS_TARGET_API_URL (ignored with local_platform)
         required: false
         type: string
         default: ''
       api_url:
-        description: The Storyteller API of that admin UI, /api included; empty for the environment's UITESTS_TARGET_API_URL (ignored with local_platform)
+        description: The Storyteller API of that admin UI, /api included, set with target_url (ignored with local_platform)
         required: false
         type: string
         default: ''
@@ -133,8 +133,8 @@ jobs:
       CI_TARGET_BASE_URL: ${{ vars.UITESTS_TARGET_BASE_URL }}
       CI_TARGET_API_URL: ${{ vars.UITESTS_TARGET_API_URL }}
     steps:
-      # A journey drives the admin UI and calls its API, so both addresses belong to one deployment: target_url with the
-      # environment's API would mix two.
+      # A journey drives the admin UI and calls its API, so both addresses belong to one deployment: one input with the
+      # environment's other address would mix two. So target_url and api_url come together or not at all.
       - name: Check the inputs
         run: |
           if [ "$LOCAL_PLATFORM" = true ]; then
@@ -145,6 +145,10 @@ jobs:
           fi
           if [ -n "$TARGET_URL" ] && [ -z "$API_URL" ]; then
             echo "::error::target_url without api_url: set api_url to the Storyteller API of that admin UI, /api included."
+            exit 1
+          fi
+          if [ -z "$TARGET_URL" ] && [ -n "$API_URL" ]; then
+            echo "::error::api_url without target_url: set target_url to the admin UI of that API, or leave both empty for the environment's target."
             exit 1
           fi
           if [ -z "${TARGET_URL:-$CI_TARGET_BASE_URL}" ] || [ -z "${API_URL:-$CI_TARGET_API_URL}" ]; then
@@ -186,8 +190,9 @@ jobs:
       - name: Local platform – emulators
         if: inputs.local_platform
         run: |
-          cosmos_image=$(grep -oE 'mcr\.microsoft\.com/cosmosdb/linux/azure-cosmos-emulator:vnext-[^"@]+@sha256:[0-9a-f]{64}' "$COSMOS_EMULATOR_SOURCE" | head -n 1)
-          lowkey_image=$(grep -oE 'nagyesta/lowkey-vault:[0-9][^"]*' "$LOWKEY_VAULT_SOURCE" | head -n 1)
+          # A grep without a match fails the pipeline (pipefail), and set -e would end the step without the error below.
+          cosmos_image=$(grep -oE 'mcr\.microsoft\.com/cosmosdb/linux/azure-cosmos-emulator:vnext-[^"@]+@sha256:[0-9a-f]{64}' "$COSMOS_EMULATOR_SOURCE" | head -n 1 || true)
+          lowkey_image=$(grep -oE 'nagyesta/lowkey-vault:[0-9][^"]*' "$LOWKEY_VAULT_SOURCE" | head -n 1 || true)
           if [ -z "$cosmos_image" ] || [ -z "$lowkey_image" ]; then
             echo "::error::The pinned images were not found: the vNext image with its digest in $COSMOS_EMULATOR_SOURCE ('$cosmos_image'), Lowkey Vault in $LOWKEY_VAULT_SOURCE ('$lowkey_image')."
             exit 1
@@ -279,10 +284,10 @@ jobs:
           wait_for "The API" http://127.0.0.1:7071/api/v1/auth/configuration 600 "$api_pid" "$api_log"
           wait_for "The admin UI" http://localhost:5173/ 180 "$ui_pid" "$ui_log"
 
-      # The settings: the profiles (dev first for the platform of the job: its admin UI and its API on 127.0.0.1), the
-      # target of a deployed run (only the variables that are set, so the committed values stay) and the passwords of the
-      # pool; then the run, its log in the results. The only step with the secrets; the CI_* copies are unset before the
-      # tests start.
+      # The settings: the profiles (dev first for the platform of the job: its admin UI on localhost:5173 and its API on
+      # 127.0.0.1:7071), the target of a deployed run (only the variables that are set, so the committed values stay),
+      # Output:AriaSnapshots off and the passwords of the pool; then the run, its log in the results. The only step with
+      # the secrets; the CI_* copies are unset before the tests start.
       - name: Run
         id: run
         env:
@@ -302,6 +307,9 @@ jobs:
           results="$GITHUB_WORKSPACE/$RESULTS_DIR"
           mkdir -p "$results"
           export UITESTS_Execution__ArtifactsPath="$results/artifacts"
+          # The public artifact keeps output.json, so it holds no snapshot of a page, whatever a profile sets (the
+          # variables are over the profiles).
+          export UITESTS_Output__AriaSnapshots=false
 
           set_if() {
             if [ -n "$2" ]; then
@@ -457,10 +465,10 @@ jobs:
 
       # The artifact keeps the run's plan.json and results.jsonl, run.log, the TRX report, and each test's input.json,
       # output.json, sform-<n>.txt and screenshots. Its texts went through the redaction of the suite and the masking of
-      # the step Run. A journey's output.json has no snapshot of a page (Output:AriaSnapshots is off), only the runs of
-      # sform and the calls of the API, with the data of the journey's new project; a screenshot is taken after the
-      # clean-up, which closes the dialog with the key. The homes and the exported files of sform are in the runner's
-      # temporary folder, and the logs of the local platform in RUNNER_TEMP, so neither is uploaded.
+      # the step Run. A journey's output.json has no snapshot of a page (the step Run turns Output:AriaSnapshots off),
+      # only the runs of sform and the calls of the API, with the data of the journey's new project; a screenshot is taken
+      # after the clean-up, which closes the dialog with the key. The homes and the exported files of sform are in the
+      # runner's temporary folder, and the logs of the local platform in RUNNER_TEMP, so neither is uploaded.
       - name: Upload the test results
         if: failure() || cancelled()
         uses: actions/upload-artifact@v4
