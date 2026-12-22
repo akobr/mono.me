@@ -162,6 +162,25 @@ public sealed class OutputModelTests
     }
 
     [Fact]
+    public void ObserveCall_KeepsItsKind_AndBuildAppliesTheRulesToEveryOtherMember()
+    {
+        var model = Model(new OutputSettings { MaxLines = 2, MaxValueLength = 8, Normalize = [new OutputNormalizer { Pattern = @"build-\d+", Replacement = "<build>" }] });
+        model.ObserveCall("GET /v1/acme-2/resolved", new JsonObject { ["kind"] = "http", ["status"] = 200, ["contentType"] = "text/plain", ["body"] = "tok-123456 build-42\nsecond\nthird" });
+        model.ObserveCall("tools/call export", new JsonObject { ["kind"] = "mcp", ["error"] = "the stream ended\nwithout an answer" });
+        model.Close();
+        model.ObserveCall("GET /v1/clean-up", new JsonObject { ["kind"] = "http", ["status"] = 204 });
+
+        placeholders.Set("org", "acme-2");
+        var observations = model.Build(Redact("tok-123456"), placeholders).Single().Observations;
+
+        Json(observations["GET /v1/<org>/resolved"]).ShouldBe("""{"kind":"http","status":200,"contentType":"text/pl…","body":["*** <bu…","second"],"truncated":1}""");
+        Json(observations["tools/call export"]).ShouldBe("""{"kind":"mcp","error":"the stream ended without an answer"}""");
+        observations.Count.ShouldBe(2);
+        warnings.ShouldBeEmpty();
+        Should.Throw<ArgumentException>(() => model.ObserveCall("GET /", new JsonObject { ["status"] = 200 }));
+    }
+
+    [Fact]
     public void Build_KeepsTheScreenOfACommand_AloneAndLeavesOutAnEmptyStream()
     {
         var model = Model();

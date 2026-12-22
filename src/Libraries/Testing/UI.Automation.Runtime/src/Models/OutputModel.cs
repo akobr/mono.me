@@ -13,7 +13,8 @@ namespace _42.Testing.UI.Automation.Runtime.Models;
 
 // The output model of an attempt (TestScope.Output): per step what the product answered, as observations by name. Its
 // kinds: command (a run's exit code and its stdout and stderr, or its screen), aria (a snapshot's lines), url (a page's
-// path) and value (any value as JSON); each with error in place of its data when it failed. http and mcp are reserved.
+// path), value (any value as JSON), and http and mcp (a call of a client of TestScope.CreateHttpClient); each with error
+// in place of its data when it failed.
 // An observation goes to the step that is current at the call and stays raw until Build, which applies everything once
 // at the end, in this order: Redact, the placeholders, <time> and <guid>, the suite's patterns (Output:Normalize), the
 // split into lines, the cuts (Output:MaxLines, Output:MaxValueLength). So a secret or a name registered late applies
@@ -129,6 +130,27 @@ public sealed partial class OutputModel
         }
 
         Add(CurrentStep(warns: false), string.IsNullOrWhiteSpace(command.CommandLine) ? "command" : command.CommandLine, new RawCommand(command));
+    }
+
+    // Adds an observation of a call to the current step: value is the observation itself, with its kind. It stays raw, as
+    // every observation, and Build applies the rules at the end: Redact, the placeholders, the patterns, the lines, the
+    // limits. The model keeps value as it is given. After Close it is ignored without a warning, as a command: a call
+    // whose answer comes after the last step is no fault of the test.
+    internal void ObserveCall(string name, JsonObject value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(value);
+        if (!JsonStrings.TryGetString(value["kind"], out var kind) || string.IsNullOrWhiteSpace(kind))
+        {
+            throw new ArgumentException("An observation of a call has its kind as a string.", nameof(value));
+        }
+
+        if (!enabled)
+        {
+            return;
+        }
+
+        Add(CurrentStep(warns: false), name, new RawCall(kind, value));
     }
 
     // The next step of the test opens; its observations follow.
@@ -304,6 +326,8 @@ public sealed partial class OutputModel
 
     private sealed record RawUrl(string Path) : Raw;
 
+    private sealed record RawCall(string Kind, JsonObject Value) : Raw;
+
     private sealed record Observation(string Name, Raw Data);
 
     private sealed record StepEntry(int Index, int? CaseStep, string Title)
@@ -382,6 +406,7 @@ public sealed partial class OutputModel
                 RawCommand => "command",
                 RawAria => "aria",
                 RawUrl => "url",
+                RawCall call => call.Kind,
                 RawError error => error.Kind,
                 _ => "value",
             };
@@ -450,6 +475,21 @@ public sealed partial class OutputModel
                     break;
                 case RawValue value:
                     observation["value"] = Shape(JsonStrings.Map(value.Value, Text, JsonStrings.Numbered), ref truncated);
+                    break;
+                case RawCall call:
+                    // Each member but the kind as a value: a text of several lines becomes its lines; error as any error.
+                    foreach (var (key, member) in call.Value)
+                    {
+                        if (key == "kind")
+                        {
+                            continue;
+                        }
+
+                        observation[key] = key == "error" && JsonStrings.TryGetString(member, out var error)
+                            ? Error(error)
+                            : Shape(JsonStrings.Map(member, Text, JsonStrings.Numbered), ref truncated);
+                    }
+
                     break;
             }
 

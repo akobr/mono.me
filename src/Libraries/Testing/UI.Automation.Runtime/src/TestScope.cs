@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using _42.Testing.UI.Automation.Runtime.Artifacts;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Data;
+using _42.Testing.UI.Automation.Runtime.Http;
 using _42.Testing.UI.Automation.Runtime.Models;
 using _42.Testing.UI.Automation.Runtime.Recording;
 using _42.Testing.UI.Automation.Runtime.Recording.Review;
@@ -51,9 +52,9 @@ namespace _42.Testing.UI.Automation.Runtime;
 //
 // The input and output models (Output): Placeholders names the values of the attempt (the scope registers <run>,
 // <base-url>, the names of the target and <user>), Output keeps what the product answered per step, with the snapshot of
-// the page at the end of each step (Output:AriaSnapshots). CompleteStepsAsync ends the last step before the test's
-// clean-up; EndAsync writes input.json and output.json of a scope that is recorded (TestScopeOptions.Record), always in
-// recording mode and else as Output:Keep says.
+// the page at the end of each step (Output:AriaSnapshots) and the calls of the clients of CreateHttpClient.
+// CompleteStepsAsync ends the last step before the test's clean-up; EndAsync writes input.json and output.json of a scope
+// that is recorded (TestScopeOptions.Record), always in recording mode and else as Output:Keep says.
 public sealed partial class TestScope : IAsyncDisposable
 {
     public const string RecordingFileName = "recording.webm";
@@ -75,6 +76,7 @@ public sealed partial class TestScope : IAsyncDisposable
     private readonly List<(IBrowserContext Context, TestUser User)> signedInContexts = [];
     private readonly List<string> secrets = [];
     private readonly List<RecordedStep> steps = [];
+    private readonly List<HttpClient> clients = [];
     private readonly object gate = new();
 
     // Held while OpenBrowserAsync acquires the browser on demand and while ReleaseAsync releases it.
@@ -86,6 +88,7 @@ public sealed partial class TestScope : IAsyncDisposable
     private string? videoDirectory;
     private bool tracing;
     private bool stepOpen;
+    private bool clientsDisposed;
     private ScopeRecorder? recorder;
     private TerminalRecorder? terminal;
     private RecordingTimeline? writtenTimeline;
@@ -442,6 +445,19 @@ public sealed partial class TestScope : IAsyncDisposable
         return await NewContextAsync(asUser, cancellationToken);
     }
 
+    // An HTTP client of the attempt for calls the test makes itself, such as a read of the API. Each call becomes an
+    // observation of the output model (kind http, or mcp for a call of an MCP server). It follows no redirect and keeps no
+    // cookies, so the test sees the server's own answer. The scope disposes it at its end.
+    //
+    // baseAddress: an absolute http or https URL; a missing / at its end is added, so that v1/auth/configuration
+    // resolves below …/api. Call it after BeginAsync and before EndAsync. Nothing is observed with Output:Enabled off, in
+    // a scope that is not recorded and after the last step (CompleteStepsAsync), so not in the test's clean-up; the
+    // client works in all three cases. See ObservingHttpHandler for what an observation keeps.
+    public HttpClient CreateHttpClient(Uri baseAddress)
+    {
+        return AddClient(ClientAddress(baseAddress), () => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+    }
+
     // Writes a text file of the test (e.g. the output of a command it ran) to its artifacts, through Redact: the
     // settings' secrets, the pool users' e-mails and the secrets of AddSecret become ***. The report lists it, and the
     // engine adapter attaches it to the test's result. A file the test wrote itself is listed with Artifacts.Add as it
@@ -568,6 +584,13 @@ public sealed partial class TestScope : IAsyncDisposable
         return UrlQueryPattern().Replace(text, match => $"{match.Groups["url"].Value}{match.Groups["rest"].Value[0]}{SettingsRedaction.Mask}");
     }
 
+    // For the unit tests: the same over another inner handler.
+    internal HttpClient CreateHttpClient(Uri baseAddress, HttpMessageHandler inner)
+    {
+        ArgumentNullException.ThrowIfNull(inner);
+        return AddClient(ClientAddress(baseAddress), () => inner);
+    }
+
     private static bool Keeps(ArtifactPolicy policy, bool failed)
     {
         return policy == ArtifactPolicy.Always || (policy == ArtifactPolicy.OnFailure && failed);
@@ -583,9 +606,9 @@ public sealed partial class TestScope : IAsyncDisposable
         return new InvalidOperationException($"The test scope has no {what}: it runs without a browser (TestScopeOptions.Browser is false); {hint}.");
     }
 
-    private static InvalidOperationException Ended()
+    private static InvalidOperationException Ended(string what = "opens no more browser contexts")
     {
-        return new InvalidOperationException("The test scope has ended (EndAsync); it opens no more browser contexts.");
+        return new InvalidOperationException($"The test scope has ended (EndAsync); it {what}.");
     }
 
     [GeneratedRegex(@"(?<url>\bhttps?://[^\s?#""'<>]+)(?<rest>[?#][^\s""'<>]*?)(?=[:,.;)]?(?:[\s""'<>]|$))", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
@@ -620,6 +643,42 @@ public sealed partial class TestScope : IAsyncDisposable
         {
             browserGate.Release();
         }
+    }
+
+    // The base address of a client, with a / at its end; checked before the scope's state, so a wrong address is named
+    // in every state.
+    private Uri ClientAddress(Uri baseAddress)
+    {
+        ArgumentNullException.ThrowIfNull(baseAddress);
+        if (!baseAddress.IsAbsoluteUri || (baseAddress.Scheme != Uri.UriSchemeHttp && baseAddress.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new ArgumentException($"The base address '{Redact(baseAddress.OriginalString)}' of an HTTP client is not an absolute http or https URL, e.g. http://127.0.0.1:7071/api.", nameof(baseAddress));
+        }
+
+        return baseAddress.AbsolutePath.EndsWith('/') ? baseAddress : new Uri(baseAddress, baseAddress.AbsolutePath + "/");
+    }
+
+    // A client of the attempt over the inner handler, kept for ReleaseAsync. The list and the flag under one lock: a client
+    // made while the scope ends is either on the list or disposed here.
+    private HttpClient AddClient(Uri address, Func<HttpMessageHandler> inner)
+    {
+        if (!IsStarted)
+        {
+            throw NotStarted();
+        }
+
+        var client = new HttpClient(new ObservingHttpHandler(Output, address, inner())) { BaseAddress = address };
+        lock (gate)
+        {
+            if (!clientsDisposed && ending is null)
+            {
+                clients.Add(client);
+                return client;
+            }
+        }
+
+        client.Dispose();
+        throw Ended("makes no more HTTP clients");
     }
 
     private async Task<IBrowserContext> NewContextCoreAsync(string? storageState, string? recordVideoDirectory, string? label)
@@ -1139,6 +1198,24 @@ public sealed partial class TestScope : IAsyncDisposable
         if (Interlocked.Exchange(ref released, 1) != 0)
         {
             return;
+        }
+
+        // After the test's clean-up, which may still call the API with them.
+        HttpClient[] open;
+        lock (gate)
+        {
+            clientsDisposed = true;
+            open = [.. clients];
+            clients.Clear();
+        }
+
+        foreach (var client in open)
+        {
+            await TryAsync("disposing an HTTP client", () =>
+            {
+                client.Dispose();
+                return Task.CompletedTask;
+            });
         }
 
         // After an acquisition of OpenBrowserAsync that is still running, which then finds the scope released.
