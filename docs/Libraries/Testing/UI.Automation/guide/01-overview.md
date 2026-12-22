@@ -6,7 +6,7 @@ What tHolistic is, which packages it is made of, and which of them a suite refer
 
 ## tHolistic and its packages
 
-**The problem.** The Platform's suites test a deployed product from the outside: the admin UI in a browser, and `sform` on a command line. Both need the same machinery: settings, users, data, browsers, artifacts, reporting and recordings. Written into each suite, that machinery would drift apart, and a fix in one suite would not reach the other.
+**The problem.** The Platform's suites test a deployed product from the outside: the admin UI in a browser, `sform` on a command line, and journeys across both and the API. All need the same machinery: settings, users, data, browsers, artifacts, reporting and recordings. Written into each suite, that machinery would drift apart, and a fix in one suite would not reach the others.
 
 **The concept.** tHolistic is the name of the testing platform, not a package. Its code is the seven `42.Testing.UI.Automation.*` packages in `src/Libraries/Testing/`:
 
@@ -17,18 +17,20 @@ What tHolistic is, which packages it is made of, and which of them a suite refer
 
 A suite references the TUnit adapter and the providers it registers, and no other package of the platform.
 
-**Example.** The project references of the admin suite, from `src/Platform/UI.Admin.AutomationTests/src/UI.Admin.AutomationTests.csproj`. It registers Testiny and Claude, so it references their packages. `Automation.Shared` is the Platform's code that both suites share (`42.Platform.Automation.Shared`):
+**Example.** The project references of the admin suite, from `src/Platform/UI.Admin.AutomationTests/src/UI.Admin.AutomationTests.csproj`. It registers Testiny and Claude, so it references their packages, and it reads the journeys' case files in its narration checks, so it references the repository provider too. `Automation.Shared` is the Platform's code that the suites share (`42.Platform.Automation.Shared`), and `UI.Admin.Automation` has the page objects that the admin suite and the journeys share (`42.Platform.UI.Admin.Automation`):
 
 ```xml
 <ItemGroup>
+  <ProjectReference Include="..\..\..\Libraries\Testing\UI.Automation.Reporting.Repository\src\UI.Automation.Reporting.Repository.csproj" />
   <ProjectReference Include="..\..\..\Libraries\Testing\UI.Automation.Reporting.Testiny\src\UI.Automation.Reporting.Testiny.csproj" />
   <ProjectReference Include="..\..\..\Libraries\Testing\UI.Automation.Review.Anthropic\src\UI.Automation.Review.Anthropic.csproj" />
   <ProjectReference Include="..\..\..\Libraries\Testing\UI.Automation.Runtime.TUnit\src\UI.Automation.Runtime.TUnit.csproj" />
   <ProjectReference Include="..\..\Automation.Shared\src\Automation.Shared.csproj" />
+  <ProjectReference Include="..\..\UI.Admin.Automation\src\UI.Admin.Automation.csproj" />
 </ItemGroup>
 ```
 
-The CLI suite also references the repository provider and the Azure Blob store, because it registers them.
+The CLI suite references the repository provider and the Azure Blob store, because it registers them, and `Cli.Automation`, the runner of `sform` that it shares with the journeys. The journey suite references the repository provider, its only case system, and all three shared projects.
 
 **What goes wrong.**
 
@@ -171,7 +173,7 @@ public async Task AttachTextAsync_ListsARedactedFile_InTheReport()
 - its data generators on top of `Data` ([05 Test data](05-test-data.md));
 - its tests and its own checks, such as the admin suite's narration checks and the CLI suite's catalogue check.
 
-In this repository the Platform's two suites also share `42.Platform.Automation.Shared`: the steps on the AuthKit hosted page, `Role` and `[UserRole]`, and the shared `Target` keys of `PlatformTargetSettings`.
+In this repository the Platform's three suites (the admin UI's, the CLI's and the journeys) share `42.Platform.Automation.Shared`: the steps on the AuthKit hosted page, `Role` and `[UserRole]`, the shared `Target` keys of `PlatformTargetSettings`, and the step classes. What drives one surface is in a shared project of its own, so that the journeys use it without referencing another suite: `42.Platform.UI.Admin.Automation` (the page objects, the data, the sign-in and the target of the admin UI) and `42.Platform.Cli.Automation` (the runner of `sform`) ([13, The shared page objects and runner](13-journeys.md#the-shared-page-objects-and-runner)).
 
 **Example.** The admin suite's `PlatformTarget` derives from the shared `PlatformTargetSettings` and adds its own keys, such as the domain of the e-mail addresses it generates and the timeouts of a wait for the API. Its rule for a mock target, `IsMock`, is the suite's too ([03, The mock target](03-browser-tests.md#the-mock-target)). `ValidateAdminUi` checks its keys, and the setups of the admin suite and of the journeys call it:
 
@@ -258,7 +260,7 @@ protected CliTarget Target => Settings.Bind<CliTarget>(PlatformTargetSettings.Se
 - A rule of the suite that nothing checks. A suite checks its own keys in its setup's `Validate`, and each problem fails the load together with the others. The CLI suite refuses a sign-in flow of the runtime there: `Target:SignIn 'AuthKit' is not None: the CLI's pool users sign in through sform's device code, …`.
 - A secret in a committed file. The committed `testsettings.json` has no secrets: passwords and keys go to the user secrets on a machine and to `UITESTS_*` variables in CI ([Settings layers and profiles](02-first-test.md#settings-layers-and-profiles)).
 
-**Reference.** [Adopt the framework in another project](../readme.md#adopt-the-framework-in-another-project), and the suites' pages: [the admin UI's tests](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md) and [the CLI's tests](../../../../Platform/Cli.AutomationTests/automation-tests.md).
+**Reference.** [Adopt the framework in another project](../readme.md#adopt-the-framework-in-another-project), and the suites' pages: [the admin UI's tests](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md), [the CLI's tests](../../../../Platform/Cli.AutomationTests/automation-tests.md) and [the journeys](../../../../Platform/Journeys.AutomationTests/automation-tests.md).
 
 ## The evidence of a run
 

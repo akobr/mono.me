@@ -130,6 +130,9 @@ public sealed class GuideExcerptTests
         ```
         """;
 
+    // The phases a sketch of the self tests may show: no phase of the roadmap is to come, so they pass a phase of their own.
+    private static readonly IReadOnlySet<int> PhaseSevenToCome = new HashSet<int> { 7 };
+
     [Test]
     public async Task TheGuidesExamples_ShowTheCode_AsTheRepositoryHasIt()
     {
@@ -394,7 +397,7 @@ public sealed class GuideExcerptTests
     public async Task ASketch_OfAPhaseThatIsDone_Fails_AndEverySketchIsListed()
     {
         const string markdown = """
-            <!-- sketch: Phase 6 -->
+            <!-- sketch: Phase 7 -->
             ```csharp
             var steps = new SignInSteps(page);
             ```
@@ -410,19 +413,46 @@ public sealed class GuideExcerptTests
             ```
             """;
 
-        var report = GuideExcerpts.CheckChapter(Sources(), Repository, Chapter, markdown);
+        var report = GuideExcerpts.CheckChapter(Sources(), Repository, Chapter, markdown, PhaseSevenToCome);
 
         await Assert.That(Problems(report)).IsEquivalentTo(
         [
             $"{Chapter}:6: a sketch of Phase 2, which is done: show its code by an excerpt (<!-- excerpt: <path>#<selector> -->)",
-            $"{Chapter}:11: a sketch of Phase 9: a sketch shows only the code of a phase to come, Phase 6",
+            $"{Chapter}:11: a sketch of Phase 9: a sketch shows only the code of a phase to come, Phase 7",
         ]);
         await Assert.That(report.Sketches.Select(sketch => sketch.ToString())).IsEquivalentTo(
         [
-            $"{Chapter}:1: Phase 6",
+            $"{Chapter}:1: Phase 7",
             $"{Chapter}:6: Phase 2",
             $"{Chapter}:11: Phase 9",
         ]);
+    }
+
+    [Test]
+    public async Task ASketch_WithNoPhaseToCome_Fails_AndTheJourneysAreDone()
+    {
+        // The default sets: Phase 6, the journeys, is done, and no phase is to come, so every sketch is a problem.
+        const string markdown = """
+            <!-- sketch: Phase 6 -->
+            ```csharp
+            public abstract class JourneyTest : UiTest;
+            ```
+
+            <!-- sketch: Phase 7 -->
+            ```csharp
+            var next = true;
+            ```
+            """;
+
+        var report = GuideExcerpts.CheckChapter(Sources(), Repository, Chapter, markdown);
+
+        await Assert.That(GuideExcerpts.PhasesToCome).IsEmpty();
+        await Assert.That(Problems(report)).IsEquivalentTo(
+        [
+            $"{Chapter}:1: a sketch of Phase 6, which is done: show its code by an excerpt (<!-- excerpt: <path>#<selector> -->)",
+            $"{Chapter}:6: a sketch of Phase 7: a sketch shows only the code of a phase to come, and no phase is to come",
+        ]);
+        await Assert.That(report.Sketches.Count).IsEqualTo(2);
     }
 
     [Test]
@@ -453,7 +483,7 @@ public sealed class GuideExcerptTests
 
             Text, where a fence should be.
 
-            <!-- sketch: Phase 6 -->
+            <!-- sketch: Phase 7 -->
 
 
             ```csharp
@@ -468,7 +498,7 @@ public sealed class GuideExcerptTests
             <!-- excerpt: src/Sample/Sample.cs#Count -->
             """;
 
-        var report = GuideExcerpts.CheckChapter(Sources(), Repository, Chapter, markdown);
+        var report = GuideExcerpts.CheckChapter(Sources(), Repository, Chapter, markdown, PhaseSevenToCome);
 
         await Assert.That(Problems(report)).IsEquivalentTo(
         [

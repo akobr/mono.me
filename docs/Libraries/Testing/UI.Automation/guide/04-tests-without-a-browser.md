@@ -45,7 +45,7 @@ Without a page, the evidence of a test is what it attaches. `Scope.AttachTextAsy
 
 **The problem.** A test of a command line must run the real program the way a person does, and get the same result on every machine. A prompt must not wait forever, a secret must not reach a log, and a failure must show what the program printed.
 
-**The concept.** In the CLI suite, `CliTest` derives from `AutomationTest`. `Sform(...)` runs the source build of sform to its end as the leased pool user and returns an `SformResult`. The runner builds the environment from scratch, closes the standard input, and kills the process tree after `Cli:TimeoutMs`. It attaches every run to the test as `sform-<n>.txt`, with the secrets that sform printed masked. The assertions of `SformResult` check the exit code and the output, and return the result, so they chain:
+**The concept.** In the CLI suite, `CliTest` derives from `AutomationTest`. `Sform(...)` runs the source build of sform to its end as the leased pool user and returns an `SformResult`. The runner builds the environment from scratch, closes the standard input, and kills the process tree after `Cli:TimeoutMs`. It attaches every run to the test as `sform-<n>.txt`, with the secrets that sform printed masked. The assertions of `SformResult` check the exit code and the output, and return the result, so they chain. The runner and `SformResult` are in the shared project `Cli.Automation` (`src/Platform/Cli.Automation/src/Running/`), which the journeys use too, through `SformSession` ([13, The shared page objects and runner](13-journeys.md#the-shared-page-objects-and-runner)):
 
 <!-- excerpt: src/Platform/Cli.AutomationTests/src/Tests/Account/AccessPointTests.cs#AccessPointTests.Points_GetAsContributor_Refused -->
 ```csharp

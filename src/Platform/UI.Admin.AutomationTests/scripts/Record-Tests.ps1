@@ -13,10 +13,10 @@
        one configured system that reads cases, Testiny), the systems that publish the recordings, and the recording store
        (Recording:Store) when one is configured. The selections:
        - Changed (the default): the tests the work since the merge base with -Base changed (a test, a variant of the
-         JSON models or its model), and the tests that use changed code: a page object, a helper or a step of
-         Automation.Shared that they reach (their recordings may show the code as it was). The list says how many of
-         each, and the changed code that no recorded test uses; -DirectOnly leaves out the tests that only use changed
-         code, which the pipeline Platform.UI.Admin.Recordings records after the merge;
+         JSON models or its model), and the tests that use changed code: a page object or a helper of
+         UI.Admin.Automation, or a step of Automation.Shared, that they reach (their recordings may show the code as it
+         was). The list says how many of each, and the changed code that no recorded test uses; -DirectOnly leaves out
+         the tests that only use changed code, which the pipeline Platform.UI.Admin.Recordings records after the merge;
        - All, Cases (-Cases, ids of the case system, e.g. Testiny's 2 or TC-2) or Area (-Area, a folder of Tests/).
     3. Checks what the case system and the systems that publish need:
        - Testiny: the API key, from UITESTS_Reporting__Testiny__ApiKey or Reporting:Testiny:ApiKey of the project's user

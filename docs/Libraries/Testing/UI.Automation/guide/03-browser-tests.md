@@ -66,7 +66,7 @@ public async Task SignIn_ShowsOrganizations()
 
 **The problem.** A test that writes its locators inline breaks in many places when a label changes, and it reads as a list of selectors instead of as its case. The admin UI also changes its layout with the viewport: the same action is a toolbar button on a desktop and an entry of the command palette on a phone.
 
-**The concept.** A page object is a class for a page, or for a part that several pages share, in the suite's `Pages/`. It holds the page's locators, by role, label and text, and its actions. An action returns once its effect shows: the page it opens, its dialog closed, its toast. The test then asserts only the text it cares about. `App` is the shell around every page: its ready state, the navigation, the toasts and the user menu. Every page load goes through `App.GotoAsync`, relative to `Target:BaseUrl`. Page objects are `partial`, so a section of the catalogue adds its members in `<Type>.<Section>.cs`, such as `LoginPage.ACC.cs`. A page object branches on the viewport as the app does (`App.IsPhone`, `App.HasDockedSidebar`), so the test does not.
+**The concept.** A page object is a class for a page, or for a part that several pages share, in `Pages/` of the project that drives the surface: for the admin UI `src/Platform/UI.Admin.Automation/src/Pages/`, which the admin suite and the journeys share. It holds the page's locators, by role, label and text, and its actions. An action returns once its effect shows: the page it opens, its dialog closed, its toast. The test then asserts only the text it cares about. `App` is the shell around every page: its ready state, the navigation, the toasts and the user menu. Every page load goes through `App.GotoAsync`, relative to `Target:BaseUrl`. Page objects are `partial`, so a section of the catalogue adds its members in `<Type>.<Section>.cs`, such as `LoginPage.ACC.cs`. A page object branches on the viewport as the app does (`App.IsPhone`, `App.HasDockedSidebar`), so the test does not.
 
 **Example.** `LoginPage` is a small one:
 
@@ -242,7 +242,7 @@ public interface ISignInFlow
 }
 ```
 
-The admin suite registers its flow, `AuthKitSignIn` in `Access/AuthKitSignIn.cs`, on the shared `AuthKitSignInFlow` of `42.Platform.Automation.Shared`:
+The admin suite registers its flow, `AuthKitSignIn` in `src/Platform/UI.Admin.Automation/src/Access/AuthKitSignIn.cs` (the journeys register the same flow), on the shared `AuthKitSignInFlow` of `42.Platform.Automation.Shared`:
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/PlatformAutomationSetup.cs#PlatformAutomationSetup.SignInFlows -->
 ```csharp

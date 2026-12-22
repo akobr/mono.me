@@ -211,7 +211,7 @@ public Func<BrowserProviderContext, CancellationToken, Task<IBrowserProvider>>? 
 
 **The concept.** A sign-in flow is an `ISignInFlow` that the suite writes and lists in its setup's `SignInFlows`. Its `Name` is what `Target:SignIn` names. Its `SignInAsync` leads a blank page through the product's sign-in until the product shows the user signed in. The runtime runs it once per pool user and session, in a throw-away context, and gives the user's later tests the captured storage state ([03 Browser tests](03-browser-tests.md#sign-in-flows-and-the-cached-storage-state)). `IsSignedOutAsync` tells a page that shows the user signed out, and `IsSignInStorageItem` names the local storage items of the sign-in that the next test of the user takes over.
 
-**Example.** The Platform's base of the AuthKit flow, in `Automation.Shared`. The admin suite derives its `AuthKitSignIn` from it, which leads the page from the admin UI's `/login` to the hosted page and back. The CLI suite has no flow of the runtime: its pool users sign in through `sform`'s device code ([Sign-in](../../../../Platform/Cli.AutomationTests/automation-tests.md#sign-in) of the CLI suite):
+**Example.** The Platform's base of the AuthKit flow, in `Automation.Shared`. `AuthKitSignIn` of `UI.Admin.Automation` derives from it, and leads the page from the admin UI's `/login` to the hosted page and back; the admin suite and the journeys register it. The CLI suite has no flow of the runtime: its pool users sign in through `sform`'s device code ([Sign-in](../../../../Platform/Cli.AutomationTests/automation-tests.md#sign-in) of the CLI suite):
 
 <!-- excerpt: src/Platform/Automation.Shared/src/Access/AuthKitSignInFlow.cs#AuthKitSignInFlow -->
 ```csharp
