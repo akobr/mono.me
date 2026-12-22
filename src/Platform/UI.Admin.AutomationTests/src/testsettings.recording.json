@@ -21,7 +21,7 @@
   "Output": {
     // The ARIA snapshot of the page at the end of each step (page and url). Measured on the area Annotations: runs of
     // one commit had the same output models, but once the order of two rows in a grid without a sort, and the
-    // snapshots added 3.5 % to the time of its 34 tests.
+    // snapshots added 2.8 % to the time of its 34 tests (three runs with them and three without, in turn).
     "AriaSnapshots": true,
     // The admin UI has no main landmark, and its dialogs and toasts are children of body.
     "AriaRoot": "body",
@@ -34,7 +34,8 @@
       { "Pattern": "[A-Za-z0-9_-]{300,}", "Replacement": "<key>" },
       // The timer of a toast, the time it has left of its 5 seconds; a toast that closes has none.
       { "Pattern": "(?<=- button \"Close\")\\r?\\n *- progressbar \"\\d{1,3}%\"", "Replacement": "" },
-      // A date that the mock computes from today, such as the end of a deleted annotation's 90 days.
+      // Every date of the page: the mock computes some from today, such as the end of a deleted annotation's 90 days.
+      // A date that a test types is hidden too: its check compares it.
       { "Pattern": "(?<![\\d-])\\d{4}-\\d{2}-\\d{2}(?![\\d-])", "Replacement": "<date>" }
     ]
   },

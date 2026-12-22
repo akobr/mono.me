@@ -21,8 +21,7 @@ namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 // The output diff of the suite's recordings, without a target: the report over recordings in memory, read through the
 // case system of the recording profile (OutputDiffUpdate), and what the output models hide: the patterns of the
 // recording profile (Output:Normalize of testsettings.recording.json, over the committed files) on the RSA keys that
-// tests generate, the timers of toasts and the dates the mock computes, and the names PlatformData gives what it
-// generates.
+// tests generate, the timers of toasts and the dates of a page, and the names PlatformData gives what it generates.
 [Category(PlatformCategories.Narration)]
 [Unreported]
 public sealed class OutputDiffUpdateTests
@@ -148,7 +147,8 @@ public sealed class OutputDiffUpdateTests
     }
 
     // The text as an output model normalizes it after the placeholders: each pattern of the recording profile in its
-    // order (no option of the model's changes these patterns).
+    // order (no option of the model's changes these patterns). The patterns alone: OutputModel builds its steps
+    // internally, and the order of the redaction, the placeholders, <time> and <guid> before them is the library's test.
     private static string Normalize(string text)
     {
         foreach (var normalizer in RecordingSettings().Output.Normalize)
