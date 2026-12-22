@@ -7,8 +7,9 @@ name: Platform.UI.Admin.AutomationTests-checks
 # StepClassTests; every test class takes its shared fixtures through keyed properties, SharedFixtureTests; and the
 # development guide's examples match the code they quote and its links resolve, GuideExcerptTests and GuideLinkTests)
 # and the narration checks (category Narration: each test narrates its case's steps, case-steps.json has every linked
-# case, the recording selector, and its source graph over the real sources).
-# The guide quotes the code of both suites, of their shared projects (Automation.Shared, UI.Admin.Automation,
+# case, the recording selector, and its source graph over the real sources; each journey of
+# src/Platform/Journeys.AutomationTests narrates the steps of its case file, JourneyNarrationTests).
+# The guide quotes the code of the three suites, of their shared projects (Automation.Shared, UI.Admin.Automation,
 # Cli.Automation) and of the UI.Automation libraries and a case file of the CLI suite, and it links the libraries'
 # pages, the suites' pages and the recording player's page, so those paths run the checks too. A test compares the paths
 # of Platform.UI.Admin.Recordings-check.yml with the selector's source folders, so a change of that workflow runs the
@@ -21,6 +22,7 @@ on:
     paths:
       - 'src/Platform/UI.Admin.AutomationTests/**'
       - 'src/Platform/Cli.AutomationTests/**'
+      - 'src/Platform/Journeys.AutomationTests/**'
       - 'src/Platform/UI.Admin.Automation/**'
       - 'src/Platform/Cli.Automation/**'
       - 'src/Platform/Automation.Shared/**'
@@ -28,6 +30,7 @@ on:
       - 'docs/Libraries/Testing/UI.Automation/**'
       - 'docs/Platform/UI.Admin.AutomationTests/**'
       - 'docs/Platform/Cli.AutomationTests/**'
+      - 'docs/Platform/Journeys.AutomationTests/**'
       - 'docs/github/workflows.md'
       - 'docs/42for.net/public/tools/recording-player/index.html'
       - 'Directory.Packages.props'
@@ -38,6 +41,7 @@ on:
     paths:
       - 'src/Platform/UI.Admin.AutomationTests/**'
       - 'src/Platform/Cli.AutomationTests/**'
+      - 'src/Platform/Journeys.AutomationTests/**'
       - 'src/Platform/UI.Admin.Automation/**'
       - 'src/Platform/Cli.Automation/**'
       - 'src/Platform/Automation.Shared/**'
@@ -45,6 +49,7 @@ on:
       - 'docs/Libraries/Testing/UI.Automation/**'
       - 'docs/Platform/UI.Admin.AutomationTests/**'
       - 'docs/Platform/Cli.AutomationTests/**'
+      - 'docs/Platform/Journeys.AutomationTests/**'
       - 'docs/github/workflows.md'
       - 'docs/42for.net/public/tools/recording-player/index.html'
       - 'Directory.Packages.props'

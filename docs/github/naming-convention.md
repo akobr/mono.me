@@ -50,6 +50,8 @@ project uses the project's path, a workflow that spans a whole area uses the are
 | `Platform.UI.Admin.AutomationTests.yml` | the admin UI automation tests |
 | `Platform.Cli.UnitTests.yml` | the CLI unit tests and the automation self checks |
 | `Platform.Cli.AutomationTests.yml` | the CLI automation tests |
+| `Platform.Journeys.AutomationTests.yml` | the journeys across the admin UI, `sform` and the API |
+| `Platform.Journeys.AutomationTests-checks.yml` | the checks of the journeys that need no target |
 | `Platform.Deployment.yml` | the Azure deployment templates |
 | `Platform.Exhibition.yml` | the exhibition playground: its checks, its container images and its deployment |
 | `Platform.Storyteller-conformance.yml` | the Storyteller conformance suite |
@@ -86,6 +88,8 @@ project uses the project's path, a workflow that spans a whole area uses the are
 | `mock.42.Platform.UI.Admin.AutomationTests` | `Platform.UI.Admin.Recordings`; `Platform.UI.Admin.AutomationTests` with `use_mock_ui` and `report_testiny` | a Testiny key that may write, its project and test plan ids, the Claude key of the QA reviews |
 | `test.42.Platform.UI.Admin.Recordings` | `Platform.UI.Admin.Recordings-check` (open to every branch) | a Testiny key that may only read |
 | `prod.42.Platform.Cli.AutomationTests` | `Platform.Cli.AutomationTests`, and `Platform.Cli.Recordings` through it | the API target's variables, the CLI pool's passwords, the `apikey` machine, the Testiny and Claude keys |
+| `prod.42.Platform.Journeys.AutomationTests` | `Platform.Journeys.AutomationTests` against a deployed target | the variables `UITESTS_TARGET_BASE_URL` and `UITESTS_TARGET_API_URL` (optionally `UITESTS_TARGET_ORGANIZATION`, `UITESTS_TARGET_PROJECT`, `UITESTS_TARGET_VIEW` and `UITESTS_TARGET_EMAIL_DOMAIN`), and the passwords of the admin UI suite's pool, `UITESTS_USER_0_PASSWORD` to `UITESTS_USER_7_PASSWORD` in the order of the pool; created by the owner once a deployed target exists ([automation-tests.md](../Platform/Journeys.AutomationTests/automation-tests.md)) |
+| `test.42.Platform.Journeys.AutomationTests` | `Platform.Journeys.AutomationTests` with `local_platform` (the platform started in the job) | the same eight passwords, and nothing else |
 
 Every environment but `test.42.Platform.UI.Admin.Recordings` and `stage.42.Docs.2s.42for.net` is restricted to `main`.
 

@@ -1,0 +1,74 @@
+name: Platform.Journeys.AutomationTests-checks
+
+# The checks of the journey suite that need no target, on every pull request and push to main that touches it or what it
+# builds on: it builds, with sform, which its runner builds as a project reference, and its category Checks passes (each
+# journey has its case file and each case file its journey, the copies of the case files in the output, the index
+# test-cases.md, every journey derives from JourneyTest, and the settings' errors and the limit of journeys at once). The
+# narration of the journeys is checked by the admin UI suite (Platform.UI.Admin.AutomationTests-checks.yml), and the
+# journeys themselves need a target and run in Platform.Journeys.AutomationTests.yml. No secret is used.
+# Spec: docs/Libraries/Testing/UI.Automation/specs/2026-12-21 Journeys.md, sections 9 and 11; usage:
+# docs/Platform/Journeys.AutomationTests/automation-tests.md.
+on:
+  pull_request:
+    paths:
+      - 'src/Platform/Journeys.AutomationTests/**'
+      - 'src/Platform/Automation.Shared/**'
+      - 'src/Platform/UI.Admin.Automation/**'
+      - 'src/Platform/Cli.Automation/**'
+      - 'src/Platform/Cli/src/**'
+      - 'src/Libraries/Testing/UI.Automation.*/**'
+      - 'docs/Platform/Journeys.AutomationTests/**'
+      - 'Directory.Packages.props'
+      - '.github/workflows/Platform.Journeys.AutomationTests-checks.yml'
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/Platform/Journeys.AutomationTests/**'
+      - 'src/Platform/Automation.Shared/**'
+      - 'src/Platform/UI.Admin.Automation/**'
+      - 'src/Platform/Cli.Automation/**'
+      - 'src/Platform/Cli/src/**'
+      - 'src/Libraries/Testing/UI.Automation.*/**'
+      - 'docs/Platform/Journeys.AutomationTests/**'
+      - 'Directory.Packages.props'
+      - '.github/workflows/Platform.Journeys.AutomationTests-checks.yml'
+
+concurrency:
+  group: journeys-automation-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  PROJECT: src/Platform/Journeys.AutomationTests/src
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    name: Checks of the journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The whole history: the versioning of the build fails on a shallow clone.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # Builds sform too (a project reference of the runner of sform, Cli.Automation).
+      - name: Build
+        run: dotnet build "$PROJECT"
+
+      # Plain TUnit tests that read the sources, the case files and the settings files; the filter selects no journey.
+      - name: Checks
+        run: dotnet test --project "$PROJECT" --no-build --treenode-filter "/**[Category=Checks]"
