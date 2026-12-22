@@ -6,35 +6,56 @@ using _42.Testing.UI.Automation.Runtime.TUnit;
 namespace _42.Platform.Journeys.AutomationTests.Checks;
 
 // The checks of the journeys' settings (JourneyAutomationSetup.Validate) and their limit (JourneyLimit.Of), over the
-// suite's own testsettings.json and the variables of each test: the file alone in a file system in memory, the variables
-// a dictionary of UITESTS_* entries, and no user secrets, so a test reads no variable and no secret of the machine. Plain
-// TUnit tests, no target.
+// suite's own testsettings.json (and testsettings.dev.json for the dev profile) and the variables of each test: the files
+// alone in a file system in memory, the variables a dictionary of UITESTS_* entries, and no user secrets, so a test reads
+// no variable and no secret of the machine. Plain TUnit tests, no target.
 [Category(JourneyCategories.Checks)]
 [Unreported]
 public sealed class JourneySettingsTests
 {
-    private const string ApiMessage = "is not the address of the Storyteller API: an absolute https URL, or http on localhost or 127.0.0.1, with /api, e.g. http://127.0.0.1:7071/api.";
+    private const string ApiMessage = "is not the address of the Storyteller API: an absolute https URL, or http on localhost or a loopback address such as 127.0.0.1, with /api and without user info, a query or a fragment, e.g. http://127.0.0.1:7071/api.";
 
+    // The dev profile as committed: its two addresses come from testsettings.dev.json, not from the test.
     [Test]
-    public async Task TheCommittedSettings_WithTheAddressesOfTheDevProfile_HaveNoError()
+    public async Task TheCommittedSettings_WithTheDevProfile_HaveNoError()
     {
-        await Assert.That(ErrorsOf()).IsEmpty();
+        var settings = Load(new Dictionary<string, string?>(), "dev");
+
+        await Assert.That(settings.IsConfigured).IsTrue();
+        await Assert.That(ErrorsOf(settings)).IsEmpty();
     }
 
+    // The cases of sform's rule (MachineSignInSettingsTests of the CLI): the address of a machine's STORYTELLER_ENDPOINT.
     [Test]
     [Arguments("")]
     [Arguments("api")]
     [Arguments("http://api.example.com/api")]
     [Arguments("ftp://127.0.0.1/api")]
+    [Arguments("http://loopback:7071/api")]
+    [Arguments("https://api.example.com/api?code=1")]
+    [Arguments("https://api.example.com/api#top")]
+    [Arguments("http://127.0.0.1:7071/api?x=1")]
     public async Task AnApiBaseUrl_ThatSformRefuses_IsAnError(string api)
     {
         await Assert.That(ErrorsOf(("Target__ApiBaseUrl", api))).IsEquivalentTo(new[] { $"Target:ApiBaseUrl '{api}' {ApiMessage}" });
     }
 
+    // User info is refused, and its message shows it as ***: it can hold a password.
+    [Test]
+    public async Task AnApiBaseUrl_WithUserInfo_IsAnError_ThatHidesIt()
+    {
+        await Assert.That(ErrorsOf(("Target__ApiBaseUrl", "https://user:p4ssw0rd@api.example.com/api"))).IsEquivalentTo(new[]
+        {
+            $"Target:ApiBaseUrl 'https://***@api.example.com/api' {ApiMessage}",
+        });
+    }
+
     [Test]
     [Arguments("https://api.example.com/api")]
     [Arguments("http://localhost:7071/api")]
+    [Arguments("http://LOCALHOST:7071/api")]
     [Arguments("http://127.0.0.1:7071/api")]
+    [Arguments("http://[::1]:7071/api")]
     public async Task AnApiBaseUrl_ThatSformTakes_IsNoError(string api)
     {
         await Assert.That(ErrorsOf(("Target__ApiBaseUrl", api))).IsEmpty();
@@ -135,7 +156,7 @@ public sealed class JourneySettingsTests
         await Assert.That(JourneyLimit.Of(settings)).IsEqualTo(limit);
     }
 
-    // The errors of the setup for the committed settings with the addresses of the dev profile and the given variables.
+    // The errors of the setup for the committed settings with a target and the given variables.
     private static List<string> ErrorsOf(params (string Key, string Value)[] variables)
     {
         return ErrorsOf(Load(Variables(variables)));
@@ -148,7 +169,8 @@ public sealed class JourneySettingsTests
         return errors;
     }
 
-    // The addresses of the dev profile, then the given variables (UITESTS_ is added to each key).
+    // A target that the rules take (the addresses of a local platform), then the given variables (UITESTS_ is added to
+    // each key).
     private static Dictionary<string, string?> Variables(params (string Key, string Value)[] variables)
     {
         var all = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
@@ -164,21 +186,25 @@ public sealed class JourneySettingsTests
         return all;
     }
 
-    // The suite's testsettings.json alone, in memory; no setup, so the loader runs only the library's checks, and the
-    // tests call the setup's Validate themselves.
-    private static UiAutomationSettings Load(IReadOnlyDictionary<string, string?> variables)
+    // The suite's testsettings.json and testsettings.dev.json alone, in memory (no testsettings.local.json of the
+    // machine); no setup, so the loader runs only the library's checks, and the tests call the setup's Validate
+    // themselves.
+    private static UiAutomationSettings Load(IReadOnlyDictionary<string, string?> variables, string? profile = null)
     {
         var disk = new FileSystem();
-        var committed = disk.File.ReadAllText(disk.Path.Combine(AppContext.BaseDirectory, "testsettings.json"));
-
         var fileSystem = new MockFileSystem();
         var folder = fileSystem.Path.Combine(fileSystem.Directory.GetCurrentDirectory(), "journeys");
-        fileSystem.AddFile(fileSystem.Path.Combine(folder, "testsettings.json"), new MockFileData(committed));
+        foreach (var name in new[] { "testsettings.json", "testsettings.dev.json" })
+        {
+            var committed = disk.File.ReadAllText(disk.Path.Combine(AppContext.BaseDirectory, name));
+            fileSystem.AddFile(fileSystem.Path.Combine(folder, name), new MockFileData(committed));
+        }
 
         return UiAutomationSettingsLoader.Load(new UiAutomationSettingsOptions
         {
             BaseDirectory = folder,
             FileSystem = fileSystem,
+            Profile = profile,
             EnvironmentVariables = variables,
         });
     }

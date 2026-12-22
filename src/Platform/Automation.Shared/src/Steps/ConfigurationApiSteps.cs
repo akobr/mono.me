@@ -13,8 +13,9 @@ public sealed class ConfigurationApiSteps(HttpClient api)
     private const int ShownBody = 500;
 
     // GET v1/{organization}/{project}/{view}/configuration/{key}/resolved as a machine (Authorization: ApiKey <key>), and
-    // returns "Content" of the answer. Throws an HttpRequestException with the path, the status and the first 500
-    // characters of the body when the status is not 200 or the answer has no object in "Content".
+    // returns "Content" of the answer, detached from it, so the caller can put it into another document. Throws an
+    // HttpRequestException with the path, the status and the first 500 characters of the body when the status is not 200
+    // or the answer has no object in "Content".
     public async Task<JsonObject> ReadResolvedAsync(string organization, string project, string view, string key, string apiKey, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(organization);
@@ -46,7 +47,14 @@ public sealed class ConfigurationApiSteps(HttpClient api)
             throw Failure(path, response.StatusCode, body, "the answer is not a JSON object");
         }
 
-        return content as JsonObject ?? throw Failure(path, response.StatusCode, body, "the answer has no object in \"Content\"");
+        if (content is not JsonObject document)
+        {
+            throw Failure(path, response.StatusCode, body, "the answer has no object in \"Content\"");
+        }
+
+        // Its parent is the answer: a node can have one parent only.
+        document.Parent!.AsObject().Remove("Content");
+        return document;
     }
 
     private static string Escape(string segment)
