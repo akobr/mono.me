@@ -73,7 +73,7 @@ protected PlatformData PlatformData => platformData ??= new PlatformData(Data, S
 
 **Example.** A generator mixes a name of the run with values from Bogus:
 
-<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Data/PlatformData.cs#PlatformData.ConfigurationDocument -->
+<!-- excerpt: src/Platform/UI.Admin.Automation/src/Data/PlatformData.cs#PlatformData.ConfigurationDocument -->
 ```csharp
 public string ConfigurationDocument()
 {
@@ -140,7 +140,7 @@ private bool IsOfEarlierRun(Root root)
 
 **The concept.** Every generated name starts with its run: `at-<runId>` in the admin suite and `cli-<runId>` in the CLI suite. The run id is `yyyyMMdd-HHmmss-xxxx`, the time of the start and four random characters. Four random hex digits come next, then words: `at-20261031-142233-k3x9-prj-1f2e-dolor-amet` is a project of the admin suite. The hex digits keep the names of a run unique after the cuts to the application's limits, 40 characters for a part of an annotation key and 63 for a name. A format that allows other characters keeps the same parts in its own form: a key of the values store has no `-`, so it is `at_20261031_142233_k3x9.dolor_1f2e`. To find a run's data on the target, search for `at-<runId>` and for `at_<runId>` with `_` for `-`.
 
-<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Data/PlatformData.cs#PlatformData.Slug -->
+<!-- excerpt: src/Platform/UI.Admin.Automation/src/Data/PlatformData.cs#PlatformData.Slug -->
 ```csharp
 public string Slug(string? kind = null)
 {
@@ -149,7 +149,7 @@ public string Slug(string? kind = null)
 }
 ```
 
-<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Data/PlatformData.cs#PlatformData.KeyValueKey -->
+<!-- excerpt: src/Platform/UI.Admin.Automation/src/Data/PlatformData.cs#PlatformData.KeyValueKey -->
 ```csharp
 public string KeyValueKey(string? name = null)
 {
@@ -193,7 +193,7 @@ public string KeyValueKey(string? name = null)
 
 **Example.** The admin suite's generators register through one method:
 
-<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Data/PlatformData.cs#PlatformData.Named -->
+<!-- excerpt: src/Platform/UI.Admin.Automation/src/Data/PlatformData.cs#PlatformData.Named -->
 ```csharp
 private string Named(string kind, string value)
 {

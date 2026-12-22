@@ -175,7 +175,7 @@ In this repository the Platform's two suites also share `42.Platform.Automation.
 
 **Example.** The admin suite's `PlatformTarget` derives from the shared `PlatformTargetSettings` and adds its own keys, such as the domain of the e-mail addresses it generates and the timeouts of a wait for the API. Its rule for a mock target, `IsMock`, is the suite's too ([03, The mock target](03-browser-tests.md#the-mock-target)):
 
-<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/PlatformTarget.cs#PlatformTarget -->
+<!-- excerpt: src/Platform/UI.Admin.Automation/src/PlatformTarget.cs#PlatformTarget -->
 ```csharp
 public sealed class PlatformTarget : PlatformTargetSettings
 {

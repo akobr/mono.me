@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using _42.Platform.UI.Admin.AutomationTests.Support;
+using _42.Platform.UI.Admin.Automation.Support;
 
 namespace _42.Platform.UI.Admin.AutomationTests;
 

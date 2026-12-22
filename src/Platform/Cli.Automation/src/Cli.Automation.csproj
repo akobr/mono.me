@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Platform.Cli.Automation</AssemblyName>
+    <RootNamespace>_42.Platform.Cli.Automation</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
+    <!-- The runner of sform (the processes, the pseudo terminal, the results), the homes and the sign-ins of users and
+         machines, and the CLI's generated data, referenced by the automation suites; no test engine, and no test project
+         of its own: the CLI suite's self tests check it. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The self tests of the runner see its internals (ConsoleOutputDecoder, ConsoleEncodings, SformResult.Describe(int),
+         the constructor of SformActor). -->
+    <InternalsVisibleTo Include="42.Platform.Cli.AutomationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Libraries\Testing\UI.Automation.Runtime\src\UI.Automation.Runtime.csproj" />
+    <ProjectReference Include="..\..\Automation.Shared\src\Automation.Shared.csproj" />
+
+    <!-- The system under test: building this project builds sform, and so does building any project that references it.
+         Its assembly is not referenced (the runner starts it out of process); OutputItemType hands its build output (the
+         42.Platform.Cli.dll of the same configuration) to the RecordSformPath target below. -->
+    <ProjectReference Include="..\..\Cli\src\Cli.csproj" ReferenceOutputAssembly="false" Private="false" OutputItemType="SformBuildOutput" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Role, [UserRole], PlatformRoles and PlatformTargetSettings of the shared Platform library, as in the suites. -->
+    <Using Include="_42.Platform.Automation.Shared" />
+  </ItemGroup>
+
+  <!-- The path of the built sform, recorded by MSBuild instead of guessed from bin/<Configuration>: the referenced project's
+       target output becomes [assembly: AssemblyMetadata("SformPath", "<full path of 42.Platform.Cli.dll>")] of this
+       assembly, which SformLocator reads when Cli:Path is not set (and the CLI suite's CommandCoverageTests always). -->
+  <Target Name="RecordSformPath" AfterTargets="ResolveProjectReferences" BeforeTargets="GetAssemblyAttributes;CoreGenerateAssemblyInfo">
+    <ItemGroup>
+      <_SformBuildPath Include="@(SformBuildOutput->'%(FullPath)')" Condition="'%(Extension)' == '.dll'" />
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'@(_SformBuildPath)' != ''">
+        <_Parameter1>SformPath</_Parameter1>
+        <_Parameter2>@(_SformBuildPath)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+</Project>

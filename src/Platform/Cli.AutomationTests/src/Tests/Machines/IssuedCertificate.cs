@@ -1,4 +1,4 @@
-using _42.Platform.Cli.AutomationTests.Running;
+using _42.Platform.Cli.Automation.Running;
 
 namespace _42.Platform.Cli.AutomationTests.Tests.Machines;
 

@@ -1,4 +1,4 @@
-using _42.Platform.Cli.AutomationTests.Data;
+using _42.Platform.Cli.Automation.Data;
 
 namespace _42.Platform.Cli.AutomationTests.Fixtures;
 

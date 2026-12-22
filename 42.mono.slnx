@@ -113,8 +113,10 @@
   <Folder Name="/Platform/AutomationTests/">
     <Project Path="src/Platform/Automation.Shared/src/Automation.Shared.csproj" />
     <Project Path="src/Platform/Automation.Shared/test/Automation.Shared.UnitTests.csproj" />
+    <Project Path="src/Platform/Cli.Automation/src/Cli.Automation.csproj" />
     <Project Path="src/Platform/Cli.AutomationTests/editor/Cli.AutomationTests.Editor.csproj" />
     <Project Path="src/Platform/Cli.AutomationTests/src/Cli.AutomationTests.csproj" />
+    <Project Path="src/Platform/UI.Admin.Automation/src/UI.Admin.Automation.csproj" />
     <Project Path="src/Platform/UI.Admin.AutomationTests/src/UI.Admin.AutomationTests.csproj" />
   </Folder>
   <Folder Name="/Platform/Examples/">

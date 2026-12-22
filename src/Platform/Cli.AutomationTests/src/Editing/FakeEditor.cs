@@ -3,8 +3,8 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using _42.Platform.Cli.AutomationTests.Access;
-using _42.Platform.Cli.AutomationTests.Running;
+using _42.Platform.Cli.Automation.Access;
+using _42.Platform.Cli.Automation.Running;
 
 namespace _42.Platform.Cli.AutomationTests.Editing;
 

@@ -1,8 +1,8 @@
 using System.IO.Abstractions;
 using System.Net;
 using System.Net.Sockets;
-using _42.Platform.Cli.AutomationTests.Access;
-using _42.Platform.Cli.AutomationTests.Running;
+using _42.Platform.Cli.Automation.Access;
+using _42.Platform.Cli.Automation.Running;
 
 namespace _42.Platform.Cli.AutomationTests.SelfTests;
 

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using _42.Platform.Automation.Shared.Steps;
-using _42.Platform.UI.Admin.AutomationTests.Pages;
-using _42.Platform.UI.Admin.AutomationTests.Support;
+using _42.Platform.UI.Admin.Automation.Pages;
+using _42.Platform.UI.Admin.Automation.Support;
 using Microsoft.Playwright;
 
 namespace _42.Platform.UI.Admin.AutomationTests;

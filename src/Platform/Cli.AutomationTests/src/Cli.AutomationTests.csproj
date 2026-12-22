@@ -32,12 +32,10 @@
     <ProjectReference Include="..\..\..\Libraries\Testing\UI.Automation.Storage.AzureBlob\src\UI.Automation.Storage.AzureBlob.csproj" />
     <ProjectReference Include="..\..\Automation.Shared\src\Automation.Shared.csproj" />
 
-    <!-- The system under test: building the tests builds sform. Its assembly is not referenced (the tests start it out of
-         process); OutputItemType hands its build output (the 42.Platform.Cli.dll of the same configuration) to the
-         RecordSformPath target below. -->
-    <ProjectReference Include="..\..\Cli\src\Cli.csproj" ReferenceOutputAssembly="false" Private="false" OutputItemType="SformBuildOutput" />
+    <!-- The runner of sform, which builds sform and records its path (the target RecordSformPath of its project file). -->
+    <ProjectReference Include="..\..\Cli.Automation\src\Cli.Automation.csproj" />
 
-    <!-- The fake editor of mode E (spec §4.3), built with the tests the same way: sform starts its apphost as the custom
+    <!-- The fake editor of mode E (spec §4.3), built with the tests as a build output only: sform starts its apphost as the custom
          command of the editor section of sform.settings.json. RecordEditorPath records the path of its 42.Platform.Cli.AutomationTests.Editor.dll
          as EditorPath (FakeEditor turns it into the apphost next to it). -->
     <ProjectReference Include="..\editor\Cli.AutomationTests.Editor.csproj" ReferenceOutputAssembly="false" Private="false" OutputItemType="EditorBuildOutput" />
@@ -53,6 +51,8 @@
     <!-- Role, [UserRole], PlatformRoles and PlatformTargetSettings of the shared Platform library, so a test writes
          [UserRole(Role.Reader)] without a using. -->
     <Using Include="_42.Platform.Automation.Shared" />
+    <!-- CliSettings of the shared project of the CLI. -->
+    <Using Include="_42.Platform.Cli.Automation" />
   </ItemGroup>
 
   <ItemGroup>
@@ -69,20 +69,8 @@
     <None Include="..\..\..\..\docs\Platform\Cli.AutomationTests\cases\**\*.md" LinkBase="cases" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <!-- The path of the built sform, recorded by MSBuild instead of guessed from bin/<Configuration>: the referenced project's
-       target output becomes [assembly: AssemblyMetadata("SformPath", "<full path of 42.Platform.Cli.dll>")], which
-       SformLocator reads when Cli:Path is not set (and CommandCoverageTests always). -->
-  <Target Name="RecordSformPath" AfterTargets="ResolveProjectReferences" BeforeTargets="GetAssemblyAttributes;CoreGenerateAssemblyInfo">
-    <ItemGroup>
-      <_SformBuildPath Include="@(SformBuildOutput->'%(FullPath)')" Condition="'%(Extension)' == '.dll'" />
-      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'@(_SformBuildPath)' != ''">
-        <_Parameter1>SformPath</_Parameter1>
-        <_Parameter2>@(_SformBuildPath)</_Parameter2>
-      </AssemblyAttribute>
-    </ItemGroup>
-  </Target>
-
-  <!-- The path of the built fake editor the same way: [assembly: AssemblyMetadata("EditorPath", "<full path of
+  <!-- The path of the built fake editor, recorded by MSBuild instead of guessed from bin/<Configuration>: the referenced
+       project's target output becomes [assembly: AssemblyMetadata("EditorPath", "<full path of
        42.Platform.Cli.AutomationTests.Editor.dll>")], which FakeEditor reads. -->
   <Target Name="RecordEditorPath" AfterTargets="ResolveProjectReferences" BeforeTargets="GetAssemblyAttributes;CoreGenerateAssemblyInfo">
     <ItemGroup>

@@ -41,6 +41,7 @@ public sealed class SourceGraph
         global using TUnit.Assertions.Extensions;
         global using TUnit.Core;
         global using _42.Platform.Automation.Shared;
+        global using _42.Platform.UI.Admin.Automation;
         global using static TUnit.Core.HookType;
         """;
 

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Platform.UI.Admin.Automation</AssemblyName>
+    <RootNamespace>_42.Platform.UI.Admin.Automation</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- TUnit's global usings are not wanted here: the three pages that skip a test say 'using TUnit.Core;'. -->
+    <TUnitImplicitUsings>false</TUnitImplicitUsings>
+
+    <!-- What drives the admin UI (the page objects, the data, the sign-in, the target and its check, the step classes),
+         referenced by the automation suites; no test project of its own: the admin suite checks it. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- TUnit.Core through the adapter (a page skips a test with Skip); not the TUnit package, whose engine and entry point
+         belong to a suite. -->
+    <ProjectReference Include="..\..\..\Libraries\Testing\UI.Automation.Runtime.TUnit\src\UI.Automation.Runtime.TUnit.csproj" />
+    <ProjectReference Include="..\..\Automation.Shared\src\Automation.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Role, [UserRole], PlatformRoles and PlatformTargetSettings of the shared Platform library, as in the suites. -->
+    <Using Include="_42.Platform.Automation.Shared" />
+  </ItemGroup>
+
+</Project>

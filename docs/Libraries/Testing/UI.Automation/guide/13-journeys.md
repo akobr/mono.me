@@ -67,7 +67,7 @@ flowchart LR
 
 What moves has to work outside the assembly it came from. The runner finds `sform` by a path that MSBuild records in the test assembly when it builds the CLI suite (the target `RecordSformPath` of its project file), and it reads that path from its own assembly:
 
-<!-- excerpt: src/Platform/Cli.AutomationTests/src/Running/SformLocator.cs#SformLocator.RecordedPath -->
+<!-- excerpt: src/Platform/Cli.Automation/src/Running/SformLocator.cs#SformLocator.RecordedPath -->
 ```csharp
 public static string? RecordedPath { get; } = typeof(SformLocator).Assembly
     .GetCustomAttributes<AssemblyMetadataAttribute>()
