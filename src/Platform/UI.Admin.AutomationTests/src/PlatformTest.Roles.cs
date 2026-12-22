@@ -12,9 +12,6 @@ namespace _42.Platform.UI.Admin.AutomationTests;
 // [PhoneOnly], and a role the mock cannot act as, skip the test before its lease (GetSkipReason).
 public abstract partial class PlatformTest
 {
-    // The project roles of the Platform, as Users:Pool lists them (PlatformRoles of 42.Platform.Automation.Shared).
-    private const string OwnerRole = PlatformRoles.Owner;
-
     private Role? actingRole;
 
     // Administrator or Owner.

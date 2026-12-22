@@ -1,8 +1,8 @@
 using System.Text.Json;
+using _42.Platform.Automation.Shared.Steps;
 using _42.Platform.UI.Admin.AutomationTests.Pages;
 using _42.Platform.UI.Admin.AutomationTests.Support;
 using Microsoft.Playwright;
-using static Microsoft.Playwright.Assertions;
 
 namespace _42.Platform.UI.Admin.AutomationTests;
 
@@ -22,31 +22,17 @@ public abstract partial class PlatformTest
             "MockApi works on the admin UI's mock build only (Target:MockScenario set or Target:SignIn None); mark the test [MockOnly(…)], or write through a second page (OpenSecondPageAsync) on a deployed target.");
 
     // A new project in Target:Organization for a test that changes project-wide state (mode P, [DisposableProject]):
-    // New project on the organization overview with a generated key (PlatformData.ProjectKey()), as an Owner of the
-    // organization ([UserRole(Role.Owner)]). Returns once the toast "Project <key> created" showed and the project's
-    // annotations opened (the app's own landing), with the project's routes in its default view. The project stays in
-    // the organization; the report's properties name it, and the models and outputs call it <disposable-project>.
+    // OrganizationSteps with New project on the organization overview (OverviewProjectCreator) and a generated key
+    // (PlatformData.ProjectKey()), as an Owner of the organization ([UserRole(Role.Owner)]). Returns once the toast
+    // "Project <key> created" showed and the project's annotations opened (the app's own landing), with the project's
+    // routes in its default view. The project stays in the organization; the report's property disposableProject names
+    // it as <organization>.<project>, and the models and outputs call it <disposable-project>.
     protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description = null)
     {
-        if (!User.HasRole(OwnerRole))
-        {
-            throw new InvalidOperationException(
-                $"A disposable project needs an Owner of Target:Organization '{Target.Organization}', and {User} is none; mark the test [UserRole(Role.Owner)].");
-        }
-
-        var organization = AppRoutes.For(Target);
-        var project = Placeholders.Set("disposable-project", PlatformData.ProjectKey());
-        var created = organization with { Project = project, View = AppRoutes.DefaultView };
-
-        var overview = new OrganizationOverview(App, organization);
-        await overview.OpenAsync();
-        await overview.CreateProjectAsync(project, description);
-        await Expect(App.Toast($"Project {project} created")).ToBeVisibleAsync();
-        await App.ExpectAtAsync(created.Annotations);
-        await new AnnotationsPage(App, created).WaitForCatalogAsync();
-
-        Scope.Properties["disposableProject"] = $"{created.Organization}/{project}";
-        return created;
+        var routes = AppRoutes.For(Target);
+        var organization = new OrganizationSteps(Scope, Target, new OverviewProjectCreator(App, routes, description));
+        var project = await organization.CreateDisposableProjectAsync(PlatformData.ProjectKey());
+        return routes with { Organization = project.Organization, Project = project.Project, View = AppRoutes.DefaultView };
     }
 
     // Records what the page copies (navigator.clipboard.writeText and write, document.execCommand('copy')) instead of

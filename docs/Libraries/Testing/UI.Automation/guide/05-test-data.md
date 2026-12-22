@@ -234,25 +234,10 @@ public sealed class DisposableProjectAttribute() : CategoryAttribute(PlatformCat
 ```csharp
 protected async Task<AppRoutes> CreateDisposableProjectAsync(string? description = null)
 {
-    if (!User.HasRole(OwnerRole))
-    {
-        throw new InvalidOperationException(
-            $"A disposable project needs an Owner of Target:Organization '{Target.Organization}', and {User} is none; mark the test [UserRole(Role.Owner)].");
-    }
-
-    var organization = AppRoutes.For(Target);
-    var project = Placeholders.Set("disposable-project", PlatformData.ProjectKey());
-    var created = organization with { Project = project, View = AppRoutes.DefaultView };
-
-    var overview = new OrganizationOverview(App, organization);
-    await overview.OpenAsync();
-    await overview.CreateProjectAsync(project, description);
-    await Expect(App.Toast($"Project {project} created")).ToBeVisibleAsync();
-    await App.ExpectAtAsync(created.Annotations);
-    await new AnnotationsPage(App, created).WaitForCatalogAsync();
-
-    Scope.Properties["disposableProject"] = $"{created.Organization}/{project}";
-    return created;
+    var routes = AppRoutes.For(Target);
+    var organization = new OrganizationSteps(Scope, Target, new OverviewProjectCreator(App, routes, description));
+    var project = await organization.CreateDisposableProjectAsync(PlatformData.ProjectKey());
+    return routes with { Organization = project.Organization, Project = project.Project, View = AppRoutes.DefaultView };
 }
 ```
 
