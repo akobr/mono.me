@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using _42.Platform.Automation.Shared.Steps;
 using _42.Platform.Cli.AutomationTests.Access;
 using _42.Platform.Cli.AutomationTests.Running;
 using _42.Platform.Cli.AutomationTests.Running.Terminal;
@@ -110,7 +111,7 @@ public sealed class AccessPointTests : CliTest
     {
         var name = CliData.ProjectName();
         var key = $"{Target.Organization}.{name}";
-        Scope.Properties["disposableProject"] = key;
+        Scope.Properties[OrganizationSteps.DisposableProjectProperty] = key;
 
         await Step(1, "Create a project with sform account points create in a terminal");
         await using (var terminal = await StartSformInTerminal("account", "points", "create"))

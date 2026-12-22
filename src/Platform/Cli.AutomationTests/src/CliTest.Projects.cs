@@ -1,3 +1,4 @@
+using _42.Platform.Automation.Shared.Steps;
 using _42.Platform.Cli.AutomationTests.Access;
 using _42.Platform.Cli.AutomationTests.Running;
 using _42.Platform.Cli.AutomationTests.Running.Terminal;
@@ -17,40 +18,24 @@ namespace _42.Platform.Cli.AutomationTests;
 public abstract partial class CliTest
 {
     // Creates "<Target:Organization>.<generated name>" as the leased user, who must be an Owner of the organization
-    // ([UserRole(Role.Owner)]), and returns its key ("<org>.<project>"); its default view is "default". With actInIt
-    // (the default) the test acts in it from then on (UseProject: ProjectKey, View, InProject and CreateMachineAsync name
-    // it); Target.ProjectKey stays the target project (the <A> of a context case). points create sets the new project as
-    // the home's default, which is removed again (SformHome.ResetDefaultProject), as every test starts without one; the
-    // editor of the home stays, so a test of modes E and P may call UseEditorAsync before or after. The models and
-    // outputs call the generated name <disposable-project>.
+    // ([UserRole(Role.Owner)]), through OrganizationSteps with sform account points create (SformProjectCreator), and
+    // returns its key ("<org>.<project>"); its default view is "default". With actInIt (the default) the test acts in it
+    // from then on (UseProject: ProjectKey, View, InProject and CreateMachineAsync name it); Target.ProjectKey stays the
+    // target project (the <A> of a context case). points create sets the new project as the home's default, which is
+    // removed again (SformHome.ResetDefaultProject), as every test starts without one; the editor of the home stays, so
+    // a test of modes E and P may call UseEditorAsync before or after. The report's property disposableProject names the
+    // key, and the models and outputs call the generated name <disposable-project>.
     protected async Task<string> CreateDisposableProjectAsync(bool actInIt = true)
     {
-        if (!User.HasRole(PlatformRoles.Owner))
-        {
-            throw new InvalidOperationException(
-                $"A disposable project needs an Owner of Target:Organization '{Target.Organization}', and {User} is none; mark the test [UserRole(Role.Owner)] (every P case of the catalogue is an Owner case).");
-        }
-
-        var name = Placeholders.Set("disposable-project", CliData.ProjectName());
-        await using var terminal = await StartSformInTerminal(new SformRunOptions { Label = $"create the disposable project {name}" }, "account", "points", "create");
-        await terminal.ExpectAsync("Select existing organization or create new");
-        await terminal.SendAsync(Target.Organization);
-        await terminal.ExpectAsync(Target.Organization);
-        await terminal.SendKeyAsync(TerminalKey.Enter);
-        await terminal.ExpectAsync("Name of your new project");
-        await terminal.SendLineAsync(name);
-        (await terminal.WaitForExitAsync()).ShouldSucceed();
-
-        Home.ResetDefaultProject();
-        var key = $"{Target.Organization}.{name}";
-        ownProjects.Add(key);
-        Scope.Properties["disposableProject"] = key;
+        var organization = new OrganizationSteps(Scope, Target, new SformProjectCreator(this));
+        var project = await organization.CreateDisposableProjectAsync(CliData.ProjectName());
+        ownProjects.Add(project.Key);
         if (actInIt)
         {
-            UseProject(key);
+            UseProject(project.Key);
         }
 
-        return key;
+        return project.Key;
     }
 
     // The account id of the leased user ("Account ID: #<id>" of sform account), as account points grant takes it.
@@ -91,5 +76,29 @@ public abstract partial class CliTest
         var accountId = await other.AccountIdAsync();
         await GrantAsync(accountId, role, projectKey);
         return other;
+    }
+
+    // sform account points create in the test's pseudo terminal, as the leased user in the test's home: the organization
+    // is picked by typing its name into the selection, the name typed. The run is the test's, so it is attached and
+    // recorded with the test's other runs. Then the home's default project is removed again.
+    private sealed class SformProjectCreator(CliTest test) : IProjectCreator
+    {
+        public async Task CreateProjectAsync(string organization, string project, CancellationToken cancellationToken)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(organization);
+            ArgumentException.ThrowIfNullOrWhiteSpace(project);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            await using var terminal = await test.StartSformInTerminal(new SformRunOptions { Label = $"create the disposable project {project}" }, "account", "points", "create");
+            await terminal.ExpectAsync("Select existing organization or create new");
+            await terminal.SendAsync(organization);
+            await terminal.ExpectAsync(organization);
+            await terminal.SendKeyAsync(TerminalKey.Enter);
+            await terminal.ExpectAsync("Name of your new project");
+            await terminal.SendLineAsync(project);
+            (await terminal.WaitForExitAsync()).ShouldSucceed();
+
+            test.Home.ResetDefaultProject();
+        }
     }
 }
