@@ -19,6 +19,10 @@
   },
   // The output model of each recorded test (output.json next to input.json).
   "Output": {
+    // The ARIA snapshot of the page at the end of each step (page and url). Measured on the area Annotations: runs of
+    // one commit had the same output models, but once the order of two rows in a grid without a sort, and the
+    // snapshots added 3.5 % to the time of its 34 tests.
+    "AriaSnapshots": true,
     // The admin UI has no main landmark, and its dialogs and toasts are children of body.
     "AriaRoot": "body",
     // The grid renders 39 rows of eleven lines, and the detail and the toasts come after it in body: a page of
