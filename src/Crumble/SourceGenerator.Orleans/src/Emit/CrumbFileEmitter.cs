@@ -71,7 +71,7 @@ internal static class CrumbFileEmitter
             var argument = crumb.InputType is null ? string.Empty : "input";
             source.AppendLine($"    public {Signature(crumb)}");
             source.AppendLine("    {");
-            source.AppendLine($"        var grain = {CrumbAssemblyEmitter.GrainFactoryField}.GetGrain<{crumb.GrainInterfaceName}>({CrumbAssemblyEmitter.ContextProviderField}?.ContextKey ?? \"default\");");
+            source.AppendLine($"        var grain = global::_42.Crumble.CrumbGrainFactoryExtensions.GetCrumbGrain<{crumb.GrainInterfaceName}>({CrumbAssemblyEmitter.GrainFactoryField}, {CrumbAssemblyEmitter.ContextProviderField});");
             source.AppendLine($"        return grain.ExecuteCrumb({argument});");
             source.AppendLine("    }");
             source.AppendLine();

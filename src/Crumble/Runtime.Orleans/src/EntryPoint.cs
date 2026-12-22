@@ -25,6 +25,13 @@ public static class EntryPoint
         @this.TryAddSingleton<ICrumbExecutionContextProvider, OrleansCrumbExecutionContextProvider>();
         @this.TryAddEnumerable(ServiceDescriptor.Singleton<IOutgoingGrainCallFilter, RunningCrumbContextCallFilter>());
 
+        // calls of crumbs by their key: transient as the generated executors, so that both use the same context provider
+        // also when an application registers a scoped one, and by a factory, so that a host without Orleans still builds
+        @this.TryAddTransient<IFlowClient>(services => new OrleansFlowClient(
+            services.GetRequiredService<IGrainFactory>(),
+            services.GetRequiredService<ICrumbToGrainProvider>(),
+            services.GetRequiredService<ICrumbExecutionContextProvider>()));
+
         // inner logging (tracing of crumb execution)
         @this.TryAddSingleton<ICrumbTracerFactory, DefaultCrumbTracerFactory>();
         @this.TryAddScoped<ICrumbTracer>(
