@@ -173,11 +173,11 @@ public async Task AttachTextAsync_ListsARedactedFile_InTheReport()
 
 In this repository the Platform's two suites also share `42.Platform.Automation.Shared`: the steps on the AuthKit hosted page, `Role` and `[UserRole]`, and the shared `Target` keys of `PlatformTargetSettings`.
 
-**Example.** The admin suite's `PlatformTarget` derives from the shared `PlatformTargetSettings` and adds its own keys, such as the domain of the e-mail addresses it generates and the timeouts of a wait for the API. Its rule for a mock target, `IsMock`, is the suite's too ([03, The mock target](03-browser-tests.md#the-mock-target)):
+**Example.** The admin suite's `PlatformTarget` derives from the shared `PlatformTargetSettings` and adds its own keys, such as the domain of the e-mail addresses it generates and the timeouts of a wait for the API. Its rule for a mock target, `IsMock`, is the suite's too ([03, The mock target](03-browser-tests.md#the-mock-target)). `ValidateAdminUi` checks its keys, and the setups of the admin suite and of the journeys call it:
 
 <!-- excerpt: src/Platform/UI.Admin.Automation/src/PlatformTarget.cs#PlatformTarget -->
 ```csharp
-public sealed class PlatformTarget : PlatformTargetSettings
+public sealed partial class PlatformTarget : PlatformTargetSettings
 {
     // ApiTimeoutMs of testsettings.json, also App's default: two reads at the admin UI's 30 s read timeout, plus a
     // margin.
@@ -210,6 +210,39 @@ public sealed class PlatformTarget : PlatformTargetSettings
     // The admin UI's mock build (MSW serves the API in the browser and Ada Lovelace is signed in): a mock scenario is
     // set, or the target needs no sign-in. [MockOnly] tests run only here, and PlatformTest.MockApi works only here.
     public bool IsMock => !string.IsNullOrWhiteSpace(MockScenario) || string.Equals(SignIn, NoSignIn, StringComparison.OrdinalIgnoreCase);
+
+    // Adds a message to errors for each key of the admin UI that is wrong, after the shared ones
+    // (PlatformTargetSettings.Validate): the mock scenario, the domain of the e-mail addresses and the two timeouts. Both
+    // setups that drive the admin UI call it, the admin suite's and the journeys'.
+    public void ValidateAdminUi(ICollection<string> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+
+        Validate(errors);
+
+        if (MockScenario is { } scenario && !ScenarioPattern().IsMatch(scenario))
+        {
+            errors.Add($"Target:MockScenario '{scenario}' is not a scenario name of the mock build (e.g. default).");
+        }
+
+        if (string.IsNullOrWhiteSpace(EmailDomain) || EmailDomain.Contains('@', StringComparison.Ordinal))
+        {
+            errors.Add("Target:EmailDomain must be a domain such as example.com.");
+        }
+
+        if (ApiTimeoutMs < 1)
+        {
+            errors.Add($"Target:ApiTimeoutMs {ApiTimeoutMs} is not positive; it is how long a wait for the API may take, e.g. 65000 (two reads at the admin UI's 30 s read timeout).");
+        }
+
+        if (ApiWriteTimeoutMs < 1)
+        {
+            errors.Add($"Target:ApiWriteTimeoutMs {ApiWriteTimeoutMs} is not positive; it is how long a wait for a write of the API may take, e.g. 185000 (a write at the admin UI's 120 s write timeout and two reads at its 30 s read timeout).");
+        }
+    }
+
+    [GeneratedRegex(@"^[a-z][a-z0-9-]*\z")]
+    private static partial Regex ScenarioPattern();
 }
 ```
 

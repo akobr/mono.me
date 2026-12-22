@@ -165,10 +165,13 @@ builder.AddProject<Projects.Mcp>("mcp")
     .WithEnvironment("Storyteller__BaseUrl", ReferenceExpression.Create($"{apiFunctions.GetEndpoint("http")}/api"))
     .WithExplicitStart();
 
-// UI automation tests of the admin UI (src/Platform/UI.Admin.AutomationTests), run by hand from the dashboard against
-// ui-admin with the dev profile (the pool passwords in the test project's user secrets), grouped under ui-automation.
+// UI automation tests of the admin UI (src/Platform/UI.Admin.AutomationTests) and the journeys
+// (src/Platform/Journeys.AutomationTests), run by hand from the dashboard against ui-admin with the dev profile (the pool
+// passwords in the admin suite's user secrets, which the journeys share), grouped under ui-automation.
 // ui-tests-elementary: the Elementary set, one test at a time, in a visible Chromium slowed down by 200 ms per action;
-// ui-tests-all: every test, headless and in parallel. Each run exits when the tests end; start it again to rerun.
+// ui-tests-all: every test, headless and in parallel; ui-tests-journeys: every journey and check of the suite, headless,
+// with the API of the dev profile (Target:ApiBaseUrl, the fixed port 7071 of api-functions). The admin suite and the
+// journeys lease the same users, so run one of them at a time. Each run exits when the tests end; start it again to rerun.
 // Target:BaseUrl is passed as a parameter, so a run targets this ui-admin whatever the user secrets or UITESTS_* say.
 var uiTestsTarget = ReferenceExpression.Create($"Target:BaseUrl={uiAdmin.GetEndpoint("http")}");
 var uiAutomation = builder.AddResource(new UiAutomationGroupResource("ui-automation"))
@@ -191,6 +194,16 @@ builder.AddProject<Projects.UI_Admin_AutomationTests>("ui-tests-elementary")
     .ExcludeFromManifest();
 
 builder.AddProject<Projects.UI_Admin_AutomationTests>("ui-tests-all")
+    .WithEnvironment("UITESTS_PROFILE", "dev")
+    .WithArgs("--test-parameter", uiTestsTarget)
+    .WithArgs("--test-parameter", "Browser:Headless=true")
+    .WithParentRelationship(uiAutomation)
+    .WaitFor(apiFunctions)
+    .WaitFor(uiAdmin)
+    .WithExplicitStart()
+    .ExcludeFromManifest();
+
+builder.AddProject<Projects.Journeys_AutomationTests>("ui-tests-journeys")
     .WithEnvironment("UITESTS_PROFILE", "dev")
     .WithArgs("--test-parameter", uiTestsTarget)
     .WithArgs("--test-parameter", "Browser:Headless=true")

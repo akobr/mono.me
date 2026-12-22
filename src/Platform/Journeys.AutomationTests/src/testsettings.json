@@ -1,0 +1,63 @@
+{
+  // The committed defaults; docs/Platform/Journeys.AutomationTests/automation-tests.md ("Configure") lists every layer
+  // above them. No secrets here: the passwords of the pool are in the admin suite's user secrets, which the journeys
+  // share (or UITESTS_* variables in CI). Without Target:BaseUrl every journey is skipped (the checks still run), so the
+  // solution's dotnet test passes without a platform; the dev profile (UITESTS_PROFILE=dev) targets the local admin UI and
+  // its API. Every key that is not here keeps the library's default.
+  "Target": {
+    // The admin UI.
+    "BaseUrl": "",
+    // The Storyteller API of that admin UI, with /api: sform's STORYTELLER_ENDPOINT and the base address of the HTTP
+    // client. An absolute https URL, or http on localhost or a loopback address.
+    "ApiBaseUrl": "",
+    "Organization": "ui-tests",
+    "Project": "automation",
+    "View": "default",
+    "SignIn": "AuthKit"
+  },
+  "Journeys": {
+    // How many journeys run at once; on BrowserStack never more than BrowserStack:MaxParallelSessions.
+    "MaxParallel": 1
+  },
+  "Cli": {
+    // 42.Platform.Cli.dll or an sform executable; null runs the build of src/Platform/Cli/src that building the journeys
+    // makes (its path is recorded in the assembly of Cli.Automation).
+    "Path": null,
+    // How long one run of sform may take before its process tree is killed.
+    "TimeoutMs": 120000,
+    // A journey's working directory (<temp>/sform-automation/<run id>/work/…, outside the artifacts) is removed when the
+    // journey passes and kept when it does not; true keeps every one.
+    "KeepWorkingDirectories": false
+  },
+  "Browser": {
+    "Viewport": { "Width": 1440, "Height": 900 },
+    "TimeZone": "Europe/Prague"
+  },
+  "BrowserStack": {
+    "Project": "2S Platform - journeys"
+  },
+  "Users": {
+    // The admin suite's pool, in its order: the passwords of its user secrets (Users:Pool:<n>:Password) pair with the
+    // users by position. The admin suite and the journeys lease the same users, so they never run at the same time
+    // against one target.
+    "Pool": [
+      { "Email": "ui-test-owner-1@42for.software", "DisplayName": "Auto Owner1", "Roles": [ "Owner" ] },
+      { "Email": "ui-test-owner-2@42for.software", "DisplayName": "Auto Owner2", "Roles": [ "Owner" ] },
+      { "Email": "ui-test-admin-1@42for.software", "DisplayName": "Auto Admin1", "Roles": [ "Administrator" ] },
+      { "Email": "ui-test-admin-2@42for.software", "DisplayName": "Auto Admin2", "Roles": [ "Administrator" ] },
+      { "Email": "ui-test-contributor-1@42for.software", "DisplayName": "Auto Contributor1", "Roles": [ "Contributor" ] },
+      { "Email": "ui-test-contributor-2@42for.software", "DisplayName": "Auto Contributor2", "Roles": [ "Contributor" ] },
+      { "Email": "ui-test-reader-1@42for.software", "DisplayName": "Auto Reader1", "Roles": [ "Reader" ] },
+      { "Email": "ui-test-reader-2@42for.software", "DisplayName": "Auto Reader2", "Roles": [ "Reader" ] }
+    ]
+  },
+  "Reporting": {
+    // The case files are the only case system of the suite: repository mode, the files of
+    // docs/Platform/Journeys.AutomationTests/cases copied to cases/ next to the test assembly. No key here is a secret.
+    "CaseSystem": "Repository",
+    "Repository": {
+      "CasesPath": "cases",
+      "CaseUrlTemplate": "https://github.com/akobr/mono.me/blob/main/docs/Platform/Journeys.AutomationTests/cases/{Path}"
+    }
+  }
+}

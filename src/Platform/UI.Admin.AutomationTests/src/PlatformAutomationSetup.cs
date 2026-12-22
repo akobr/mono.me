@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Access;
 using _42.Platform.UI.Admin.AutomationTests;
 using _42.Testing.UI.Automation;
@@ -22,7 +21,7 @@ namespace _42.Platform.UI.Admin.AutomationTests;
 // for the mock target), the test management system of its cases (Testiny: the runs, the steps and the recordings), the
 // checks of its own settings (Target and Maintenance), the names of the target as placeholders of every test, and the
 // check of the target before the first test (the organization, project and view exist and a pool user may open them).
-public sealed partial class PlatformAutomationSetup : IUiAutomationSetup
+public sealed class PlatformAutomationSetup : IUiAutomationSetup
 {
     public string ReadmeHint => "docs/Platform/UI.Admin.AutomationTests/automation-tests.md";
 
@@ -45,29 +44,10 @@ public sealed partial class PlatformAutomationSetup : IUiAutomationSetup
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(errors);
 
-        // The Platform's shared keys first: the organization, project and view, and Target:RoleProjects.
+        // The Platform's shared keys first (the organization, project and view, and Target:RoleProjects), then the admin
+        // UI's: the mock scenario, the domain of generated e-mail addresses and the timeouts of the API.
         var target = settings.Bind<PlatformTarget>(PlatformTarget.Section);
-        target.Validate(errors);
-
-        if (target.MockScenario is { } scenario && !ScenarioPattern().IsMatch(scenario))
-        {
-            errors.Add($"Target:MockScenario '{scenario}' is not a scenario name of the mock build (e.g. default).");
-        }
-
-        if (string.IsNullOrWhiteSpace(target.EmailDomain) || target.EmailDomain.Contains('@', StringComparison.Ordinal))
-        {
-            errors.Add("Target:EmailDomain must be a domain such as example.com.");
-        }
-
-        if (target.ApiTimeoutMs < 1)
-        {
-            errors.Add($"Target:ApiTimeoutMs {target.ApiTimeoutMs} is not positive; it is how long a wait for the API may take, e.g. 65000 (two reads at the admin UI's 30 s read timeout).");
-        }
-
-        if (target.ApiWriteTimeoutMs < 1)
-        {
-            errors.Add($"Target:ApiWriteTimeoutMs {target.ApiWriteTimeoutMs} is not positive; it is how long a wait for a write of the API may take, e.g. 185000 (a write at the admin UI's 120 s write timeout and two reads at its 30 s read timeout).");
-        }
+        target.ValidateAdminUi(errors);
 
         // At least an hour: with 0 the purge would delete the roots of another run working in the same view right now.
         var maintenance = settings.Bind<MaintenanceSettings>(MaintenanceSettings.Section);
@@ -93,7 +73,4 @@ public sealed partial class PlatformAutomationSetup : IUiAutomationSetup
         ArgumentNullException.ThrowIfNull(context);
         return new PlatformTargetCheck(context.Page, context.Settings.Bind<PlatformTarget>(PlatformTarget.Section), context.User).RunAsync();
     }
-
-    [GeneratedRegex(@"^[a-z][a-z0-9-]*\z")]
-    private static partial Regex ScenarioPattern();
 }

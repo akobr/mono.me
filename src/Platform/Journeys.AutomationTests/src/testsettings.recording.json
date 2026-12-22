@@ -1,0 +1,18 @@
+{
+  // Recording mode: a narrated video of each journey's page, with its steps (Step(n, "…") in the journey) in the captions
+  // and chapters, and the timeline of its steps with the case step's expected result from the case file: recording.webm,
+  // recording.vtt, chapters.vtt, recording.srt and timeline.json in the journey's artifacts. The runs of sform and the
+  // calls of the API are not in the video; they are in output.json and sform-<n>.txt. Combine it with a target profile,
+  // e.g. UITESTS_PROFILE=dev,recording. No review, no store and no publishing.
+  "Browser": {
+    // Paces the clicks, fills and navigations for people; the verifications are not slowed.
+    "SlowMoMs": 300
+  },
+  "Recording": {
+    "Enabled": true,
+    // No title card per step, as in the admin suite's profile.
+    "ChapterCards": false,
+    "Width": 1280,
+    "Height": 800
+  }
+}
