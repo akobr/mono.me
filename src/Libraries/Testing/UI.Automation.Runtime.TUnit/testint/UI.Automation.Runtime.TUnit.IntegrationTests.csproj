@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Testing.UI.Automation.Runtime.TUnit.IntegrationTests</AssemblyName>
+    <RootNamespace>_42.Testing.UI.Automation.Runtime.TUnit.IntegrationTests</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- TUnit's global 'using static TUnit.Core.HookType' makes Assembly and Test ambiguous; the usings are explicit here. -->
+    <TUnitImplicitUsings>false</TUnitImplicitUsings>
+
+    <!-- A TUnit executable on Microsoft.Testing.Platform, not xUnit: the order of the engine's events is what it tests. Its
+         tests start it again as a child process with a filter for its [Explicit] samples. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="TUnit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\UI.Automation.Runtime.TUnit.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="testsettings.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
