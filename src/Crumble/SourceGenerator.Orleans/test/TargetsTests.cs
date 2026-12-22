@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using System.Text.Json;
+using _42.Crumble.SourceGenerator.Flow;
 using Shouldly;
 using Xunit;
 
 namespace _42.Crumble.SourceGenerator.UnitTests;
 
-/// <summary>What the targets file passes to the generator as additional files, asked from MSBuild itself.</summary>
+/// <summary>What the targets file gives to the generator and to the compiler, asked from MSBuild itself.</summary>
 public class TargetsTests
 {
     [Theory]
@@ -26,7 +27,28 @@ public class TargetsTests
         files.ShouldBe([GrainSourceGenerator.ReadsCompilationFileName]);
     }
 
+    [Fact]
+    public async Task The_compiler_takes_the_replaced_calls_and_the_interceptors_of_the_project()
+    {
+        var namespaces = await RunMsBuildAsync("-getProperty:InterceptorsNamespaces");
+
+        namespaces.Trim().Split(';').ShouldBe(["Own.Namespace", FlowInterceptorEmitter.Namespace]);
+    }
+
     private static async Task<string[]> GetAdditionalFilesAsync(params string[] properties)
+    {
+        var output = await RunMsBuildAsync(["-t:CrumbleCollectSources", "-getItem:AdditionalFiles", .. properties.Select(static property => $"-p:{property}")]);
+        using var document = JsonDocument.Parse(output);
+
+        return document.RootElement
+            .GetProperty("Items")
+            .GetProperty("AdditionalFiles")
+            .EnumerateArray()
+            .Select(static item => item.GetProperty("Filename").GetString() + item.GetProperty("Extension").GetString())
+            .ToArray();
+    }
+
+    private static async Task<string> RunMsBuildAsync(params string[] arguments)
     {
         var token = TestContext.Current.CancellationToken;
         var start = new ProcessStartInfo("dotnet")
@@ -36,9 +58,7 @@ public class TargetsTests
             UseShellExecute = false,
         };
 
-        string[] arguments = ["msbuild", "Consumer.proj", "-t:CrumbleCollectSources", "-getItem:AdditionalFiles", .. properties.Select(static property => $"-p:{property}")];
-
-        foreach (var argument in arguments)
+        foreach (var argument in (string[])["msbuild", "Consumer.proj", .. arguments])
         {
             start.ArgumentList.Add(argument);
         }
@@ -47,14 +67,6 @@ public class TargetsTests
         var output = await process.StandardOutput.ReadToEndAsync(token);
         await process.WaitForExitAsync(token);
         process.ExitCode.ShouldBe(0, output);
-
-        using var document = JsonDocument.Parse(output);
-
-        return document.RootElement
-            .GetProperty("Items")
-            .GetProperty("AdditionalFiles")
-            .EnumerateArray()
-            .Select(static item => item.GetProperty("Filename").GetString() + item.GetProperty("Extension").GetString())
-            .ToArray();
+        return output;
     }
 }

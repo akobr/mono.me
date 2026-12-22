@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis;
+
 namespace _42.Crumble.SourceGenerator.UnitTests;
 
 internal sealed record GeneratorRunOptions
@@ -13,4 +15,11 @@ internal sealed record GeneratorRunOptions
     public bool IncludeOrleans { get; init; } = true;
 
     public IEnumerable<string> PreprocessorSymbols { get; init; } = [];
+
+    public string AssemblyName { get; init; } = "Crumbs";
+
+    public IEnumerable<MetadataReference> Libraries { get; init; } = [];
+
+    /// <summary>A source file that another generator writes, as the one of Razor does.</summary>
+    public string? OtherGeneratorSource { get; init; }
 }

@@ -22,6 +22,39 @@ public class FlowClientTests(CrumbClusterFixture fixture) : IClassFixture<CrumbC
     }
 
     [Fact]
+    public async Task An_application_calls_a_crumb_by_the_name_of_its_method()
+    {
+        var crumbs = new DelegateCrumbs(null!, null!);
+        var started = new StartedCrumbs(null!, null!);
+
+        await Flow.ExecuteCrumbAsync(crumbs.Note);
+        await Flow.ExecuteCrumbAsync(crumbs.NoteInput, "a");
+        (await Flow.ExecuteCrumbAsync<string>(crumbs.Read)).ShouldBe("default: read");
+        (await Flow.ExecuteCrumbAsync<string, string>(crumbs.ReadInput, "b")).ShouldBe("default: read b");
+        var first = await Flow.StartCrumbAsync(started.Report);
+        var second = await Flow.StartCrumbAsync(started.ReportWithOutput, "c");
+
+        DelegateCrumbs.NotesOf("default").ShouldBe(["default: ran", "default: ran with a"]);
+        (await StartedCrumbs.RunOf(first)).Input.ShouldBeNull();
+        (await StartedCrumbs.RunOf(second)).Input.ShouldBe("c");
+    }
+
+    [Fact]
+    public async Task A_crumb_calls_the_crumbs_of_its_class_by_the_names_of_their_methods()
+    {
+        var executor = new DelegateCrumbsExecutor(fixture.Cluster.GrainFactory, CrumbExecutionContextProvider.FromContextKey("tenant-e"));
+
+        var results = await executor.CallEachForm();
+
+        DelegateCrumbs.NotesOf("tenant-e").ShouldBe(["tenant-e: ran", "tenant-e: ran with a"]);
+        results[..2].ShouldBe(["tenant-e: read", "tenant-e: read b"]);
+        (await StartedCrumbs.RunOf(results[2])).ContextKey.ShouldBe("tenant-e");
+        (await StartedCrumbs.RunOf(results[3])).ShouldSatisfyAllConditions(
+            static run => run.ContextKey.ShouldBe("tenant-e"),
+            static run => run.Input.ShouldBe("c"));
+    }
+
+    [Fact]
     public async Task Outside_a_crumb_both_ways_call_under_the_default_key()
     {
         (await Flow.ExecuteCrumbAsync<string>(CrumbKeys.FlowCrumbs.OwnKey)).ShouldBe("default");

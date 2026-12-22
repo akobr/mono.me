@@ -1,6 +1,6 @@
 ﻿namespace _42.Crumble.Playground.Examples;
 
-public class Orchestrator
+public class Orchestrator(IFlowClient flow)
 {
     [Crumb]
     public List<InputData> GetInputData()
@@ -21,7 +21,7 @@ public class Orchestrator
     }
 
     [Crumb]
-    public async Task Orchestrate(IFlowClient flow)
+    public async Task Orchestrate()
     {
         var data = await flow.ExecuteCrumbAsync<List<InputData>>(GetInputData);
         await flow.ExecuteCrumbAsync<List<InputData>, string>(GenerateGreeting, data);

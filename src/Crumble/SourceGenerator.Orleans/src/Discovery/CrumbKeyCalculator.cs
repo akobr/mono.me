@@ -3,8 +3,8 @@ using System.Text;
 namespace _42.Crumble.SourceGenerator.Discovery;
 
 /// <summary>
-/// The default key of a crumb. It must stay the same as <c>MethodInfoExtensions.GetCrumbKey</c> in Runtime.Core,
-/// so it uses only what both syntax and reflection see in the same form: no type names of parameters.
+/// The default key of a crumb. It is computed from the syntax of the crumb, and from its symbol where a delegate names it,
+/// so it uses only what both have in the same form: no type names of parameters.
 /// </summary>
 internal static class CrumbKeyCalculator
 {

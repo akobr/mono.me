@@ -4,67 +4,53 @@ using Xunit;
 
 namespace _42.Crumble.SourceGenerator.UnitTests;
 
-/// <summary>The generator sees syntax and the runtime sees reflection, and they must compute the same key.</summary>
+/// <summary>
+/// The key of a crumb is its public name: callers of another assembly are compiled with it, so it must never change for
+/// the same declaration. The expected keys are written out for that reason.
+/// </summary>
 public class CrumbKeyTests
 {
     [Theory]
-    [InlineData(nameof(KeyedCrumbs.NoParameter), 0)]
-    [InlineData(nameof(KeyedCrumbs.OneParameter), 1)]
-    public void The_generator_and_reflection_compute_the_same_default_key(string method, int parameterCount)
+    [InlineData("Ping", 0, "OrderCrumbs.Ping.f77b80d9")]
+    [InlineData("Save", 1, "OrderCrumbs.Save.9b621355")]
+    public void The_default_key_of_a_crumb_stays_the_same(string method, int parameterCount, string expected)
     {
-        var type = typeof(KeyedCrumbs);
-
-        var generated = CrumbKeyCalculator.Calculate(type.FullName!, type.Name, method, genericArity: 0, parameterCount);
-
-        generated.ShouldBe(type.GetMethod(method)!.GetCrumbKey());
+        CrumbKeyCalculator.Calculate("Shop.OrderCrumbs", "OrderCrumbs", method, genericArity: 0, parameterCount).ShouldBe(expected);
     }
 
     [Fact]
-    public void The_generator_writes_the_key_reflection_computes()
+    public void The_generator_writes_the_default_keys_and_the_explicit_ones()
     {
-        var type = typeof(KeyedCrumbs);
-
-        var outcome = GeneratorRunner.Run(
+        var keys = KeysOf(
             """
             using _42.Crumble;
 
-            namespace _42.Crumble.SourceGenerator.UnitTests;
+            namespace Shop;
 
-            public class KeyedCrumbs
+            public class OrderCrumbs
             {
-                [Crumb] public void NoParameter() { }
-                [Crumb] public string OneParameter(string input) => input;
+                [Crumb] public void Ping() { }
+                [Crumb] public string Save(string input) => input;
                 [Crumb(Key = "explicit")] public void Explicit() { }
             }
             """);
 
-        var keys = outcome.CrumbleText("GrainKeys");
-        keys.ShouldContain(type.GetMethod(nameof(KeyedCrumbs.NoParameter))!.GetCrumbKey());
-        keys.ShouldContain(type.GetMethod(nameof(KeyedCrumbs.OneParameter))!.GetCrumbKey());
+        keys.ShouldContain("\"OrderCrumbs.Ping.f77b80d9\"");
+        keys.ShouldContain("\"OrderCrumbs.Save.9b621355\"");
         keys.ShouldContain("\"explicit\"");
     }
 
     [Fact]
-    public void An_explicit_key_wins_on_both_sides()
+    public void Escaped_names_have_the_key_of_the_names_without_the_escape()
     {
-        typeof(KeyedCrumbs).GetMethod(nameof(KeyedCrumbs.Explicit))!.GetCrumbKey().ShouldBe("explicit");
-    }
-
-    [Fact]
-    public void Escaped_names_have_the_key_reflection_computes()
-    {
-        var outcome = GeneratorRunner.Run(
-            new GeneratorRunOptions { IncludeOrleans = false },
+        KeysOf(
             """
             using _42.Crumble;
 
-            namespace _42.Crumble.SourceGenerator.UnitTests.@event;
+            namespace Shop.@event;
 
-            public class @EscapedCrumbs { [Crumb] public void @new() { } }
-            """);
-
-        outcome.Errors.ShouldBeEmpty();
-        outcome.CrumbleText("GrainKeys").ShouldContain($"\"{typeof(@event.EscapedCrumbs).GetMethod("new")!.GetCrumbKey()}\"");
+            public class @OrderCrumbs { [Crumb] public void @new() { } }
+            """).ShouldContain("\"OrderCrumbs.new.5112b801\"");
     }
 
     [Fact]
@@ -72,16 +58,22 @@ public class CrumbKeyTests
     {
         static string KeyOf(string type)
         {
-            var outcome = GeneratorRunner.Run($$"""
-                                                using _42.Crumble;
+            return KeysOf($$"""
+                            using _42.Crumble;
 
-                                                namespace D;
-                                                public class C { [Crumb] public void A({{type}} input) { } }
-                                                """);
-
-            return outcome.CrumbleText("GrainKeys");
+                            namespace D;
+                            public class C { [Crumb] public void A({{type}} input) { } }
+                            """);
         }
 
         KeyOf("string").ShouldBe(KeyOf("System.String"));
+    }
+
+    private static string KeysOf(string source)
+    {
+        var outcome = GeneratorRunner.Run(new GeneratorRunOptions { IncludeOrleans = false }, source);
+
+        outcome.Errors.ShouldBeEmpty();
+        return outcome.CrumbleText("GrainKeys");
     }
 }

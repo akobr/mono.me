@@ -1,11 +1,16 @@
 using System.Collections.Immutable;
+using _42.Crumble.SourceGenerator.Flow;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace _42.Crumble.SourceGenerator.UnitTests;
 
 internal sealed class GeneratorOutcome(GeneratorDriverRunResult result, Compilation output, ImmutableArray<Diagnostic> generatorDiagnostics)
 {
-    public IReadOnlyList<GeneratedSourceResult> CrumbleSources => result.Results[0].GeneratedSources;
+    /// <summary>What the generator wrote for the sources, without the files that every project gets.</summary>
+    public IReadOnlyList<GeneratedSourceResult> CrumbleSources => result.Results[0].GeneratedSources
+        .Where(static source => source.HintName is not (FlowClientExtensions.HintName or "Microsoft.CodeAnalysis.EmbeddedAttribute.cs"))
+        .ToArray();
 
     public IReadOnlyList<GeneratedSourceResult> OrleansSources => result.Results[1].GeneratedSources;
 
@@ -30,6 +35,22 @@ internal sealed class GeneratorOutcome(GeneratorDriverRunResult result, Compilat
         .Where(static name => name.Contains(".orleans.proxy.", StringComparison.Ordinal));
 
     public IEnumerable<string> GeneratorDiagnosticIds => generatorDiagnostics.Select(static diagnostic => diagnostic.Id);
+
+    /// <summary>What the analyzer of the package reports in the finished compilation.</summary>
+    public async Task<IReadOnlyList<Diagnostic>> AnalyzeAsync(CancellationToken token)
+    {
+        return await output.WithAnalyzers([new FlowCallAnalyzer()]).GetAnalyzerDiagnosticsAsync(token);
+    }
+
+    public byte[] Emit()
+    {
+        using var stream = new MemoryStream();
+        var emitted = output.Emit(stream);
+
+        return emitted.Success
+            ? stream.ToArray()
+            : throw new InvalidOperationException(string.Join("\n", emitted.Diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)));
+    }
 
     public string CrumbleText(string hintNamePart)
     {

@@ -3,8 +3,8 @@ using Microsoft.CodeAnalysis;
 namespace _42.Crumble.SourceGenerator.Validation;
 
 /// <summary>
-/// Everything the generator reports. The pre-compilation phase cannot report diagnostics, so they all come from the
-/// validator in the standard phase, which has the semantic model.
+/// Everything the generator and its analyzer report. The pre-compilation phase cannot report diagnostics, so those about
+/// crumbs come from the validator in the standard phase, which has the semantic model.
 /// </summary>
 internal static class CrumbDiagnostics
 {
@@ -104,6 +104,31 @@ internal static class CrumbDiagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor NotACrumb = new(
+        "CRUMB0013",
+        "Call does not name a crumb",
+        "The call cannot be replaced with a call of the crumb '{0}': {1}. Pass the name of a method with [Crumb], or call the crumb by its key from CrumbKeys.",
+        "Crumble",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor CallMismatch = new(
+        "CRUMB0014",
+        "Call does not fit the crumb",
+        "The crumb '{0}' {1}, but the call {2}",
+        "Crumble",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    /// <summary>Reported by the analyzer, see <see cref="Flow.FlowCallAnalyzer"/>.</summary>
+    public static readonly DiagnosticDescriptor CallNotReplaced = new(
+        "CRUMB0015",
+        "Call of a crumb was not replaced",
+        "The source generator did not replace '{0}' with a call of the crumb, so it would fail at run time. The generator sees only calls by name, and not the code of other generators, such as a Razor file. Call the crumb by its key from CrumbKeys, or move the call to a source file.",
+        "Crumble",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public static DiagnosticDescriptor? Find(string id)
     {
         return id switch
@@ -120,6 +145,9 @@ internal static class CrumbDiagnostics
             "CRUMB0010" => TypeNeedsQualifying,
             "CRUMB0011" => TypeMisread,
             "CRUMB0012" => DuplicateGrain,
+            "CRUMB0013" => NotACrumb,
+            "CRUMB0014" => CallMismatch,
+            "CRUMB0015" => CallNotReplaced,
             _ => null,
         };
     }

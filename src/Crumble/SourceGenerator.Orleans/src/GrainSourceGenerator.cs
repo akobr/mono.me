@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using _42.Crumble.SourceGenerator.Discovery;
 using _42.Crumble.SourceGenerator.Emit;
+using _42.Crumble.SourceGenerator.Flow;
 using _42.Crumble.SourceGenerator.Model;
 using _42.Crumble.SourceGenerator.Validation;
 using Microsoft.CodeAnalysis;
@@ -10,7 +11,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace _42.Crumble.SourceGenerator;
 
 /// <summary>
-/// Generates a grain for each crumb, an executor for each class with crumbs, and the registrations of the assembly.
+/// Generates a grain for each crumb, an executor for each class with crumbs, and the registrations of the assembly, and
+/// replaces the calls that name a crumb by a delegate with calls by its key.
 /// </summary>
 /// <remarks>
 /// Roslyn shows a generator's output to other generators only from the pre-compilation phase, and the Orleans generator
@@ -25,6 +27,8 @@ internal sealed class GrainSourceGenerator : IIncrementalGenerator
     public const string FilesTrackingName = "Crumble.Files";
 
     public const string CompilationFilesTrackingName = "Crumble.CompilationFiles";
+
+    public const string FlowCallsTrackingName = "Crumble.FlowCalls";
 
     /// <summary>The additional file that stands for "read the crumbs from the compilation".</summary>
     public const string ReadsCompilationFileName = "42.Crumble.SourceGenerator.Orleans.targets";
@@ -98,6 +102,44 @@ internal sealed class GrainSourceGenerator : IIncrementalGenerator
                     isCompilationRead ? fromCompilation : fromAdditionalFiles,
                     isExpectedPhase: isCompilationRead || hasPreCompilationPhase);
             });
+
+        RegisterFlowCalls(context);
+    }
+
+    /// <summary>
+    /// The calls need only the crumbs they name, so this works in every host. The interceptors are an ordinary output,
+    /// and not one that an editor may skip, because <see cref="FlowCallAnalyzer"/> looks for them.
+    /// </summary>
+    private static void RegisterFlowCalls(IncrementalGeneratorInitializationContext context)
+    {
+        context.RegisterPostInitializationOutput(static output =>
+        {
+            output.AddEmbeddedAttributeDefinition();
+            output.AddSource(FlowClientExtensions.HintName, FlowClientExtensions.Emit());
+        });
+
+        var calls = context.SyntaxProvider
+            .CreateSyntaxProvider(static (node, _) => FlowCallReader.IsCandidate(node), FlowCallReader.Read)
+            .Where(static call => call is not null)
+            .Select(static (call, _) => call!)
+            .WithTrackingName(FlowCallsTrackingName)
+            .Collect();
+
+        context.RegisterSourceOutput(calls, static (output, all) =>
+        {
+            foreach (var problem in all.Select(static call => call.Problem))
+            {
+                if (problem is not null)
+                {
+                    output.ReportDiagnostic(problem.ToDiagnostic());
+                }
+            }
+
+            if (FlowInterceptorEmitter.Emit(all) is { } source)
+            {
+                output.AddSource(FlowInterceptorEmitter.HintName, source);
+            }
+        });
     }
 
     private static void RegisterStandardOutput(

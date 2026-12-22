@@ -1,6 +1,10 @@
 <Project>
 
   <!-- A project with only what the targets file of the generator needs, so that its tests need no restore and no SDK. -->
+  <PropertyGroup>
+    <InterceptorsNamespaces>Own.Namespace</InterceptorsNamespaces>
+  </PropertyGroup>
+
   <ItemGroup>
     <Compile Include="Crumbs.cs" />
     <Compile Include="Other.txt" />

@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 
@@ -60,21 +59,5 @@ public class CrumbExecutionTests(CrumbClusterFixture fixture) : IClassFixture<Cr
         await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => grain.ExecuteCrumb()));
 
         SynchronizedCrumbs.MostRunning.ShouldBe(1);
-    }
-
-    [Fact]
-    public async Task The_flow_client_reaches_a_crumb_by_a_delegate()
-    {
-        var crumbs = new ChainedCrumbs(null!);
-
-        (await fixture.Cluster.ServiceProvider.GetRequiredService<IFlowClient>().ExecuteCrumbAsync<string>(crumbs.Second)).ShouldBe("from second");
-    }
-
-    [Fact]
-    public void The_generated_key_is_the_one_reflection_computes()
-    {
-        var method = typeof(ChainedCrumbs).GetMethod(nameof(ChainedCrumbs.Second))!;
-
-        method.GetCrumbKey().ShouldBe(CrumbKeys.ChainedCrumbs.Second);
     }
 }

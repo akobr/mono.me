@@ -15,7 +15,7 @@ internal static class CrumbValidator
 {
     public const string CrumbAttributeName = "_42.Crumble.CrumbAttribute";
 
-    private static readonly SymbolDisplayFormat FullNameFormat = new(
+    internal static readonly SymbolDisplayFormat FullNameFormat = new(
         globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
 
@@ -31,13 +31,7 @@ internal static class CrumbValidator
 
         CrumbProblem Problem(DiagnosticDescriptor descriptor, params string[] arguments)
         {
-            var span = location.GetLineSpan();
-            return new CrumbProblem(
-                descriptor.Id,
-                span.Path,
-                location.SourceSpan,
-                span.Span,
-                new EquatableArray<string>(arguments.ToImmutableArray()));
+            return CrumbProblem.Create(descriptor, location, arguments);
         }
 
         var classProblem = FindClassProblem(type);
@@ -157,6 +151,19 @@ internal static class CrumbValidator
         }
     }
 
+    /// <summary>The type of the output of a crumb, without the task around it, or <see langword="null"/>.</summary>
+    internal static ITypeSymbol? FindOutput(IMethodSymbol method)
+    {
+        if (method.ReturnsVoid)
+        {
+            return null;
+        }
+
+        return IsTask(method.ReturnType)
+            ? ((INamedTypeSymbol)method.ReturnType).TypeArguments.FirstOrDefault()
+            : method.ReturnType;
+    }
+
     private static string? FindClassProblem(INamedTypeSymbol type)
     {
         return type switch
@@ -265,22 +272,10 @@ internal static class CrumbValidator
             yield return parameter.Type;
         }
 
-        if (method.ReturnsVoid)
+        if (FindOutput(method) is { } output)
         {
-            yield break;
+            yield return output;
         }
-
-        if (IsTask(method.ReturnType))
-        {
-            foreach (var argument in ((INamedTypeSymbol)method.ReturnType).TypeArguments)
-            {
-                yield return argument;
-            }
-
-            yield break;
-        }
-
-        yield return method.ReturnType;
     }
 
     private static bool IsTask(ITypeSymbol type)
