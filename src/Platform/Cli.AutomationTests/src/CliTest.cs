@@ -106,16 +106,13 @@ public abstract partial class CliTest : AutomationTest
     protected SformHome Home => home ??= CreateHome();
 
     // A run as a command of the output model: its command line, its exit code and its texts whole, so a secret over
-    // several lines is found, or in a terminal its screen.
+    // several lines is found; in a terminal its screen alone, which holds both streams.
     internal static CommandOutput CommandOf(SformResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        return new CommandOutput(
-            result.CommandLine,
-            result.ExitCode,
-            result.PlainStdOut,
-            result.PlainStdErr,
-            result.IsTerminal ? result.PlainStdOut : null);
+        return result.IsTerminal
+            ? new CommandOutput(result.CommandLine, result.ExitCode, string.Empty, string.Empty, result.PlainStdOut)
+            : new CommandOutput(result.CommandLine, result.ExitCode, result.PlainStdOut, result.PlainStdErr);
     }
 
     // Runs sform as the leased user (signed in first when the home is not yet) in Home and WorkingDirectory.
@@ -398,6 +395,59 @@ public abstract partial class CliTest : AutomationTest
         }
     }
 
+    // A finished run that the test asked for: into the output model (of repeated runs only the last, RunObserver) and to
+    // the recording's terminal at once.
+    private protected void OnFinished(SformResult result)
+    {
+        if (Volatile.Read(ref unrecorded) != 0)
+        {
+            return;
+        }
+
+        runs.Finished(result);
+        Record(result);
+    }
+
+    // A run that RunObserver lets through, into the current step of the output model. ObserveRun and Record are the
+    // seams of the self test of this wiring (CliTestRunsSelfTests), which has no scope.
+    private protected virtual void ObserveRun(SformResult result)
+    {
+        Scope.Output.ObserveCommand(CommandOf(result));
+    }
+
+    // A finished run to the recording's terminal: its command line and its lines (both streams, or the terminal's screen)
+    // as they arrived.
+    private protected virtual void Record(SformResult result)
+    {
+        if (Scope.Terminal is not { } terminal || Volatile.Read(ref unrecorded) != 0)
+        {
+            return;
+        }
+
+        terminal.Run(new TerminalRun(
+            result.CommandLine,
+            [.. result.Timeline.Select(line => new TerminalLine(line.At, line.Text, StreamName(line.Stream)))],
+            result.ExitCode,
+            result.Duration,
+            [.. result.Inputs.Select(input => new TerminalLine(input.At, input.Text, "in"))],
+            result.WorkingDirectory,
+            result.SformVariableNames));
+    }
+
+    // Runs what the test did not ask for (a sign-in a run needs) without recording or observing it.
+    private protected async Task<T> UnrecordedAsync<T>(Func<Task<T>> action)
+    {
+        Interlocked.Increment(ref unrecorded);
+        try
+        {
+            return await action();
+        }
+        finally
+        {
+            Interlocked.Decrement(ref unrecorded);
+        }
+    }
+
     // Removes the working directory of a test that passed; keeps the one of a test that did not (or every one with
     // Cli:KeepWorkingDirectories) and attaches the list of its files, not their contents.
     private async Task EndWorkingDirectoryAsync(bool cleanupsPassed)
@@ -447,44 +497,6 @@ public abstract partial class CliTest : AutomationTest
         });
     }
 
-    // A finished run that the test asked for: into the output model (of repeated runs only the last, RunObserver) and to
-    // the recording's terminal at once.
-    private void OnFinished(SformResult result)
-    {
-        if (Volatile.Read(ref unrecorded) != 0)
-        {
-            return;
-        }
-
-        runs.Finished(result);
-        Record(result);
-    }
-
-    // A run that RunObserver lets through, into the current step of the output model.
-    private void ObserveRun(SformResult result)
-    {
-        Scope.Output.ObserveCommand(CommandOf(result));
-    }
-
-    // A finished run to the recording's terminal: its command line and its lines (both streams, or the terminal's screen)
-    // as they arrived.
-    private void Record(SformResult result)
-    {
-        if (Scope.Terminal is not { } terminal || Volatile.Read(ref unrecorded) != 0)
-        {
-            return;
-        }
-
-        terminal.Run(new TerminalRun(
-            result.CommandLine,
-            [.. result.Timeline.Select(line => new TerminalLine(line.At, line.Text, StreamName(line.Stream)))],
-            result.ExitCode,
-            result.Duration,
-            [.. result.Inputs.Select(input => new TerminalLine(input.At, input.Text, "in"))],
-            result.WorkingDirectory,
-            result.SformVariableNames));
-    }
-
     // The stream of a line in the recording's log.
     private static string StreamName(SformStream stream)
     {
@@ -494,20 +506,6 @@ public abstract partial class CliTest : AutomationTest
             SformStream.Terminal => "tty",
             _ => "out",
         };
-    }
-
-    // Runs what the test did not ask for (a sign-in a run needs) without recording it.
-    private async Task<T> UnrecordedAsync<T>(Func<Task<T>> action)
-    {
-        Interlocked.Increment(ref unrecorded);
-        try
-        {
-            return await action();
-        }
-        finally
-        {
-            Interlocked.Decrement(ref unrecorded);
-        }
     }
 
     // The test's home, <home> in the models and outputs, also with '/' for '\'.
