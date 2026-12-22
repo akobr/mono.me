@@ -22,8 +22,8 @@ public sealed record RunPlan(
     private const char KeySeparator = '\u001f';
 
     // The canonical plan: the schema set, an empty filter null, and the tests, categories, systems, case ids, keys,
-    // constraints and dependencies sorted ordinally (an id once in its list); a system without ids and constraints
-    // without any are left out. Throws ArgumentException for two tests with one id, because the reports, the seeds of
+    // constraints, dependencies and fixtures sorted ordinally (an id once in its list); a system without ids, constraints
+    // without any and an empty list of fixtures are left out. Throws ArgumentException for two tests with one id, because the reports, the seeds of
     // the data and the artifact folders are keyed by it too, and for a null in a list or a group or limiter without a
     // name, which the reader of a file would refuse.
     public static RunPlan Create(string suite, string? filter, PlanSeed? seed, IEnumerable<PlannedTest> tests)
@@ -115,6 +115,7 @@ public sealed record RunPlan(
         yield return ("parallelGroups", GroupsText(before.Constraints), GroupsText(after.Constraints));
         yield return ("limiter", LimiterText(before.Constraints), LimiterText(after.Constraints));
         yield return ("dependsOn", string.Join(", ", before.Constraints?.DependsOn ?? []), string.Join(", ", after.Constraints?.DependsOn ?? []));
+        yield return ("fixtures", string.Join(", ", before.Fixtures ?? []), string.Join(", ", after.Fixtures ?? []));
     }
 
     private static string? SeedText(PlanSeed? seed)
@@ -162,11 +163,14 @@ public sealed record RunPlan(
             }
         }
 
+        // An empty list of fixtures is none, so it is not in the file.
+        var fixtures = test.Fixtures is null ? [] : Sorted(test.Fixtures, "fixtures", test.Id);
         return test with
         {
             Categories = Sorted(test.Categories, "categories", test.Id),
             Cases = cases,
             Constraints = Canonical(test.Constraints, test.Id),
+            Fixtures = fixtures.Length == 0 ? null : fixtures,
         };
     }
 
