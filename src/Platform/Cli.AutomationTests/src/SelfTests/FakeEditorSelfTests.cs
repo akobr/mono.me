@@ -189,6 +189,44 @@ public sealed class FakeEditorSelfTests
         await Assert.That(second.ReadLog().Count).IsEqualTo(0);
     }
 
+    // The move of a fresh copy into its place: tried again while a virus scanner holds the files, given up after five
+    // tries, and left to another process that copied the same build first.
+    [Test]
+    public async Task MoveIntoPlace_TriesAgain_WhileTheCopyIsHeld_AndLetsAnEarlierCopyWin()
+    {
+        var log = new List<string>();
+        var failures = 2;
+        FakeEditor.MoveIntoPlace(
+            () =>
+            {
+                log.Add("move");
+                if (failures-- > 0)
+                {
+                    throw new UnauthorizedAccessException("Access to the path is denied.");
+                }
+            },
+            () => false,
+            () => log.Add("delete"),
+            wait => log.Add($"wait {wait.TotalMilliseconds}"));
+        await Assert.That(string.Join(", ", log)).IsEqualTo("move, wait 200, move, wait 400, move");
+
+        log.Clear();
+        await Assert.That(() => FakeEditor.MoveIntoPlace(
+            () => throw new IOException("used by another process"),
+            () => false,
+            () => log.Add("delete"),
+            wait => log.Add("wait"))).Throws<IOException>();
+        await Assert.That(string.Join(", ", log)).IsEqualTo("wait, wait, wait, wait");
+
+        log.Clear();
+        FakeEditor.MoveIntoPlace(
+            () => throw new IOException("the folder exists"),
+            () => true,
+            () => log.Add("delete"),
+            wait => log.Add("wait"));
+        await Assert.That(string.Join(", ", log)).IsEqualTo("delete");
+    }
+
     // A build whose path has a space (a checkout under "D:\My Projects", where a data volume usually has no 8.3 names, or
     // anywhere on Linux): its output is copied to a folder without a space, and that apphost edits like the build's.
     [Test]
