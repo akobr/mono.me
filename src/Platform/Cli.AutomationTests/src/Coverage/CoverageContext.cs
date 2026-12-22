@@ -33,7 +33,7 @@ public sealed class CoverageContext
         var path = SformLocator.RecordedPath;
         if (string.IsNullOrWhiteSpace(path))
         {
-            return "The test assembly records no path of 42.Platform.Cli.dll (SformPath); build the tests with dotnet build, which builds src/Platform/Cli/src too.";
+            return "42.Platform.Cli.Automation records no path of 42.Platform.Cli.dll (SformPath); build the tests with dotnet build, which builds src/Platform/Cli/src too.";
         }
 
         return new System.IO.Abstractions.FileSystem().File.Exists(path)

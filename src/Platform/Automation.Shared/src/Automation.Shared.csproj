@@ -9,7 +9,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
 
-    <!-- The Platform's pieces of its automation test projects (the admin UI's and the CLI's), referenced by them only. -->
+    <!-- The Platform's pieces of its automation test projects (the admin UI's and the CLI's), referenced by them and by
+         their shared projects (UI.Admin.Automation, Cli.Automation) only. -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
