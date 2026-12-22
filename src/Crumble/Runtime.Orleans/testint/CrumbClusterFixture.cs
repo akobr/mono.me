@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Orleans.Hosting;
 using Orleans.TestingHost;
 using Xunit;
@@ -8,17 +9,16 @@ namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 
 /// <summary>
 /// A cluster of two silos in this process, with the crumbs of this project registered on the silos and on the client,
-/// and on the silos a volume client that keeps its context and a middleware that records the context it gets.
+/// and on the silos a volume client that keeps its context, a middleware that records the context it gets, and a log.
 /// </summary>
-public sealed class CrumbClusterFixture : IAsyncLifetime
+public class CrumbClusterFixture : IAsyncLifetime
 {
     public TestCluster Cluster { get; private set; } = null!;
 
     public async ValueTask InitializeAsync()
     {
         var builder = new TestClusterBuilder(2);
-        builder.AddSiloBuilderConfigurator<SiloConfigurator>();
-        builder.AddClientBuilderConfigurator<ClientConfigurator>();
+        Configure(builder);
         Cluster = builder.Build();
         await Cluster.DeployAsync();
     }
@@ -33,6 +33,14 @@ public sealed class CrumbClusterFixture : IAsyncLifetime
         {
             await Cluster.DisposeAsync();
         }
+
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Configure(TestClusterBuilder builder)
+    {
+        builder.AddSiloBuilderConfigurator<SiloConfigurator>();
+        builder.AddClientBuilderConfigurator<ClientConfigurator>();
     }
 
     private sealed class SiloConfigurator : ISiloConfigurator
@@ -40,6 +48,7 @@ public sealed class CrumbClusterFixture : IAsyncLifetime
         public void Configure(ISiloBuilder siloBuilder)
         {
             // before AddCrumble(), which adds its defaults only for what is not registered yet
+            siloBuilder.ConfigureLogging(static logging => logging.AddProvider(new SiloLog()));
             siloBuilder.ConfigureServices(static services => services
                 .AddSingleton<IVolumeClientFactory, ContextVolumeClientFactory>()
                 .AddSingleton<IMiddlewaresProvider, RecordingMiddlewaresProvider>()

@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Orleans;
 
 namespace _42.Crumble;
@@ -24,13 +25,13 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
     /// Creates the context of the crumb: the key is the grain key, and the flags and properties come from the Orleans
     /// request context, which carries them from the calling crumb.
     /// </summary>
-    public ICrumbExecutionContext PrepareExecutionContext(Grain crumbGrain)
+    public ICrumbExecutionContext PrepareExecutionContext(Grain crumbGrain, Guid? executionId = null)
     {
         using var activity = Telemetry.ActivitySource.StartActivity("crumble.crumb.context-creation");
         var contextKey = crumbGrain.GetPrimaryKeyString();
 
         // TODO: [P2] work with flags and properties in a better way if possible
-        var context = OrleansCrumbExecutionContext.FromRequestContext();
+        var context = OrleansCrumbExecutionContext.FromRequestContext(executionId);
         context.ContextKey = contextKey;
         _context = context;
         return context;
@@ -38,7 +39,8 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
 
     /// <summary>
     /// Creates the crumb while its context is the running one, so what its constructor gets, such as a volume client,
-    /// is made for that context.
+    /// is made for that context. A failure is logged here, because the crumb's tracer starts only once there is a crumb,
+    /// and the caller of a crumb that was only started never sees it.
     /// </summary>
     public TCrumbInstance CreateCrumbInstance<TCrumbInstance>()
     {
@@ -47,7 +49,22 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
 
         using var activity = Telemetry.ActivitySource.StartActivity("crumble.crumb.instantiation");
         using var running = RunningCrumbContext.Enter(context);
-        return ActivatorUtilities.GetServiceOrCreateInstance<TCrumbInstance>(_services);
+
+        try
+        {
+            return ActivatorUtilities.GetServiceOrCreateInstance<TCrumbInstance>(_services);
+        }
+        catch (Exception exception)
+        {
+            _services.GetService<ILogger<CrumbExecutor>>()?.LogError(
+                exception,
+                "The crumb class {CrumbClass} could not be created for the execution {Id} and context {ContextKey}",
+                typeof(TCrumbInstance),
+                context.Id,
+                context.ContextKey);
+
+            throw;
+        }
     }
 
     /// <summary>
