@@ -78,8 +78,8 @@ Moved into a shared library, `typeof(SformLocator).Assembly` is that library, wh
 
 **What goes wrong.**
 
-- The runner moved without the path. The CLI suite's setup checks the path with the settings, so every test fails at once ([16 Troubleshooting](16-troubleshooting.md#every-test-fails-at-once)) with `The path of sform is unknown: the test assembly records none (build the tests with dotnet build, which builds src/Platform/Cli/src too), and Cli:Path is not set.`
-- A recorded path with no build behind it, for example after the CLI's output was cleaned: `sform is not built at '…'; build the tests (dotnet build src/Platform/Cli.AutomationTests/src), which builds src/Platform/Cli/src too, or set Cli:Path.`
+- The runner moved without the path. The CLI suite's setup checks the path with the settings, so every test fails at once ([16 Troubleshooting](16-troubleshooting.md#every-test-fails-at-once)) with `The path of sform is unknown: the build recorded none (build the tests with dotnet build, which builds src/Platform/Cli/src too), and Cli:Path is not set.`
+- A recorded path with no build behind it, for example after the CLI's output was cleaned: `sform is not built at '…'; build the tests with dotnet build, which builds src/Platform/Cli/src too, or set Cli:Path.`
 - The recordings of the moved code. The recording selector diffs only the admin suite's folder, as [12](12-step-libraries-and-shared-fixtures.md#business-actions-as-step-classes) shows; after the move it diffs the shared project too.
 
 **Reference.** [Running sform](../../../../Platform/Cli.AutomationTests/automation-tests.md#running-sform) in the CLI suite, [Write a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#write-a-test) in the admin suite, and [Running a command line](04-tests-without-a-browser.md#running-a-command-line) in 04 Tests without a browser.

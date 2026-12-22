@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using _42.Testing.UI.Automation.Runtime.Models;
 
 namespace _42.Platform.Cli.AutomationTests.Running;
 
@@ -362,6 +363,15 @@ public sealed partial class SformResult
     public override string ToString()
     {
         return $"{redact(CommandLine)}: exit {Describe(ExitCode)}";
+    }
+
+    // The run as a command of the output model (TestScope.Output.ObserveCommand): its command line, its exit code and its
+    // texts whole, so a secret over several lines is found; in a terminal its screen alone, which holds both streams.
+    public CommandOutput ToCommandOutput()
+    {
+        return IsTerminal
+            ? new CommandOutput(CommandLine, ExitCode, string.Empty, string.Empty, PlainStdOut)
+            : new CommandOutput(CommandLine, ExitCode, PlainStdOut, PlainStdErr);
     }
 
     internal static string Describe(int exitCode)

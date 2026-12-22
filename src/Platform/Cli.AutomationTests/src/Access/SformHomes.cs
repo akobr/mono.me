@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.IO.Abstractions;
+using _42.Testing.UI.Automation;
 using _42.Testing.UI.Automation.Runtime;
 using _42.Testing.UI.Automation.Runtime.Users;
 
@@ -109,6 +110,34 @@ public static class SformHomes
         {
             // a file a process still holds; the session files go at the exit, the rest with the temporary folder
         }
+    }
+
+    // Ends a test's working directory: removes it, or keeps it (a test that did not pass, Cli:KeepWorkingDirectories) and
+    // attaches the list of its files to the scope as work-files.txt, never their contents. A directory that is gone is
+    // left alone.
+    public static async Task EndWorkingDirectoryAsync(TestScope scope, string directory, bool keep)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+
+        var fileSystem = scope.Session.FileSystem;
+        if (!fileSystem.Directory.Exists(directory))
+        {
+            return;
+        }
+
+        if (!keep)
+        {
+            RemoveDirectory(directory, fileSystem);
+            return;
+        }
+
+        var files = fileSystem.Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+            .Select(file => $"{fileSystem.Path.GetRelativePath(directory, file)} ({fileSystem.FileInfo.New(file).Length} bytes)")
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        var listing = $"The working directory of the test (kept, outside the artifacts): {directory}\n\n{(files.Length == 0 ? "(no files)" : string.Join('\n', files))}\n";
+        await scope.AttachTextAsync("work-files.txt", listing, ArtifactKind.Other);
     }
 
     // Deletes the session files under every root of this process; registered for the process's exit.

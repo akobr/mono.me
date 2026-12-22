@@ -21,18 +21,19 @@ public sealed class DeviceCodeSignIn
 {
     private readonly SformRunner runner;
     private readonly TestScope scope;
-    private readonly CliTarget target;
+    private readonly string? authKitOrganizationId;
     private int attempts;
 
-    public DeviceCodeSignIn(SformRunner runner, TestScope scope, CliTarget target)
+    // authKitOrganizationId: the organization of sform account -o when the options name none (Target:AuthKitOrganizationId);
+    // null or empty passes no -o.
+    public DeviceCodeSignIn(SformRunner runner, TestScope scope, string? authKitOrganizationId)
     {
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(scope);
-        ArgumentNullException.ThrowIfNull(target);
 
         this.runner = runner;
         this.scope = scope;
-        this.target = target;
+        this.authKitOrganizationId = authKitOrganizationId;
     }
 
     // Signs the user in to the home; throws an SformAssertionException when sform did not end signed in, unless the
@@ -44,7 +45,7 @@ public sealed class DeviceCodeSignIn
         options ??= new DeviceCodeOptions();
 
         var arguments = new List<string>(options.Command);
-        var organization = options.Organization ?? target.AuthKitOrganizationId;
+        var organization = options.Organization ?? authKitOrganizationId;
         if (!string.IsNullOrEmpty(organization))
         {
             arguments.Add(options.OrganizationOption);

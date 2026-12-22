@@ -83,8 +83,8 @@ public sealed class ModelSelfTests
             "Not after: 2027-12-22");
 
         await using var run = await ModelRun.StartAsync();
-        run.Scope.Output.ObserveCommand(CliTest.CommandOf(version));
-        run.Scope.Output.ObserveCommand(CliTest.CommandOf(printed));
+        run.Scope.Output.ObserveCommand(version.ToCommandOutput());
+        run.Scope.Output.ObserveCommand(printed.ToCommandOutput());
         var observations = OutputModelFile.Read(await run.EndAsync()).Steps.Single().Observations;
 
         await Assert.That(StdOut(observations["sform --version"])).IsEqualTo("<version>");
@@ -98,7 +98,7 @@ public sealed class ModelSelfTests
         // Over two lines, as a key that sform prints: only the whole text of the run finds it.
         const string secret = "a-secret-of-the-run\nand-its-second-line";
         await using var run = await ModelRun.StartAsync();
-        run.Scope.Output.ObserveCommand(CliTest.CommandOf(Printed("sform story key-value get cli_a.b --reveal -p cli-tests.automation -v default", "Value:", secret)));
+        run.Scope.Output.ObserveCommand(Printed("sform story key-value get cli_a.b --reveal -p cli-tests.automation -v default", "Value:", secret).ToCommandOutput());
 
         run.Scope.AddSecret(secret);
         var json = await run.EndAsync();
@@ -117,7 +117,7 @@ public sealed class ModelSelfTests
     {
         var terminal = new SformResult(["project", "settings"], "sform project settings", 0, "Time zone: Europe/Prague\nSaved.\n", string.Empty, [], TimeSpan.Zero, true, ".", ".");
 
-        var command = CliTest.CommandOf(terminal);
+        var command = terminal.ToCommandOutput();
         await using var run = await ModelRun.StartAsync();
         run.Scope.Output.ObserveCommand(command);
         var observation = OutputModelFile.Read(await run.EndAsync()).Steps.Single().Observations["sform project settings"]!.AsObject();

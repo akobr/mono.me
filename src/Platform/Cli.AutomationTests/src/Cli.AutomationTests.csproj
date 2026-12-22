@@ -38,7 +38,7 @@
     <ProjectReference Include="..\..\Cli\src\Cli.csproj" ReferenceOutputAssembly="false" Private="false" OutputItemType="SformBuildOutput" />
 
     <!-- The fake editor of mode E (spec §4.3), built with the tests the same way: sform starts its apphost as the custom
-         command of the editor section of sform.settings.json. RecordSformPath records the path of its 42.Platform.Cli.AutomationTests.Editor.dll
+         command of the editor section of sform.settings.json. RecordEditorPath records the path of its 42.Platform.Cli.AutomationTests.Editor.dll
          as EditorPath (FakeEditor turns it into the apphost next to it). -->
     <ProjectReference Include="..\editor\Cli.AutomationTests.Editor.csproj" ReferenceOutputAssembly="false" Private="false" OutputItemType="EditorBuildOutput" />
   </ItemGroup>
@@ -71,8 +71,7 @@
 
   <!-- The path of the built sform, recorded by MSBuild instead of guessed from bin/<Configuration>: the referenced project's
        target output becomes [assembly: AssemblyMetadata("SformPath", "<full path of 42.Platform.Cli.dll>")], which
-       SformLocator reads when Cli:Path is not set (and CommandCoverageTests always). The fake editor's dll the same way,
-       as EditorPath. -->
+       SformLocator reads when Cli:Path is not set (and CommandCoverageTests always). -->
   <Target Name="RecordSformPath" AfterTargets="ResolveProjectReferences" BeforeTargets="GetAssemblyAttributes;CoreGenerateAssemblyInfo">
     <ItemGroup>
       <_SformBuildPath Include="@(SformBuildOutput->'%(FullPath)')" Condition="'%(Extension)' == '.dll'" />
@@ -80,6 +79,13 @@
         <_Parameter1>SformPath</_Parameter1>
         <_Parameter2>@(_SformBuildPath)</_Parameter2>
       </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+  <!-- The path of the built fake editor the same way: [assembly: AssemblyMetadata("EditorPath", "<full path of
+       42.Platform.Cli.AutomationTests.Editor.dll>")], which FakeEditor reads. -->
+  <Target Name="RecordEditorPath" AfterTargets="ResolveProjectReferences" BeforeTargets="GetAssemblyAttributes;CoreGenerateAssemblyInfo">
+    <ItemGroup>
       <_EditorBuildPath Include="@(EditorBuildOutput->'%(FullPath)')" Condition="'%(Extension)' == '.dll'" />
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'@(_EditorBuildPath)' != ''">
         <_Parameter1>EditorPath</_Parameter1>

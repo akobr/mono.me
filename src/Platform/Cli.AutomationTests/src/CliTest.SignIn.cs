@@ -14,7 +14,7 @@ public abstract partial class CliTest
     private DeviceCodeSignIn? deviceCode;
 
     // The device code sign-in of this attempt.
-    protected DeviceCodeSignIn DeviceCode => deviceCode ??= new DeviceCodeSignIn(Runner, Scope, Target);
+    protected DeviceCodeSignIn DeviceCode => deviceCode ??= new DeviceCodeSignIn(Runner, Scope, Target.AuthKitOrganizationId);
 
     // Signs the leased user in through the device code, into the home (Home by default); with options a test of the
     // sign-in changes the command, -o, the variables, or declines. Throws when sform does not end signed in (unless it
