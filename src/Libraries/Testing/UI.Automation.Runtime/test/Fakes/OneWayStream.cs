@@ -1,10 +1,12 @@
 namespace _42.Testing.UI.Automation.Runtime.UnitTests.Fakes;
 
 // A stream that cannot seek, as a body of a server comes: its bytes in reads of at most 4 KiB. With holdAtEnd, a read
-// at the end waits until End is called, as an event stream that does not end.
+// at the end waits until End is called (or its token is cancelled), as an event stream that does not end. It records its
+// disposal.
 internal sealed class OneWayStream(byte[] bytes, bool holdAtEnd = false) : Stream
 {
     private readonly TaskCompletionSource ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource held = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int position;
 
     public override bool CanRead => true;
@@ -24,6 +26,11 @@ internal sealed class OneWayStream(byte[] bytes, bool holdAtEnd = false) : Strea
     // The bytes the stream handed out so far.
     public int BytesRead => Volatile.Read(ref position);
 
+    // Completes when a read waits at the end (holdAtEnd).
+    public Task Held => held.Task;
+
+    public bool Disposed { get; private set; }
+
     public void End()
     {
         ended.TrySetResult();
@@ -40,6 +47,7 @@ internal sealed class OneWayStream(byte[] bytes, bool holdAtEnd = false) : Strea
         {
             if (holdAtEnd)
             {
+                held.TrySetResult();
                 await ended.Task.WaitAsync(cancellationToken);
             }
 
@@ -74,5 +82,11 @@ internal sealed class OneWayStream(byte[] bytes, bool holdAtEnd = false) : Strea
     public override void Write(byte[] buffer, int offset, int count)
     {
         throw new NotSupportedException();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        Disposed = true;
+        base.Dispose(disposing);
     }
 }

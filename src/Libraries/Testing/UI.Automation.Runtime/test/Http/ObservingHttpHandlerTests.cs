@@ -105,6 +105,8 @@ public sealed class ObservingHttpHandlerTests
         await client.GetAsync("v1/acme-2/my%20project/default/configuration/rst.a/resolved?version=4#top", Cancellation);
         await client.DeleteAsync("v1/acme-2/machines/m-1", Cancellation);
         await client.GetAsync("https://status.example.test/health?probe=1", Cancellation);
+        await client.GetAsync("https://user-value-10:password-value-11@status.example.test:8443/health?probe=2", Cancellation);
+        await client.GetAsync("https://user-value-12:password-value-13@api.example.test/api/v1/ready", Cancellation);
 
         client.BaseAddress.ShouldBe(new Uri($"{Api}/"));
         server.Requests[0].Uri.AbsoluteUri.ShouldBe($"{Api}/v1/acme-2/my%20project/default/configuration/rst.a/resolved?version=3");
@@ -114,7 +116,14 @@ public sealed class ObservingHttpHandlerTests
             "GET /v1/<organization>/my project/default/configuration/rst.a/resolved #2",
             "DELETE /v1/<organization>/machines/m-1",
             "GET https://status.example.test/health",
+            "GET https://status.example.test:8443/health",
+            "GET /v1/ready",
         ]);
+        var output = await ReadAsync(scope, OutputModelFile.FileName);
+        foreach (var value in new[] { "user-value-10", "password-value-11", "user-value-12", "password-value-13" })
+        {
+            output.ShouldNotContain(value);
+        }
     }
 
     [Fact]
@@ -172,7 +181,7 @@ public sealed class ObservingHttpHandlerTests
     }
 
     [Fact]
-    public async Task AFailureOfTheObserver_IsTheErrorOfItsObservation_AndTheCallGoesOn()
+    public async Task AFailureOfTheObserver_IsTheErrorOfItsObservation_WithTheContentType_AndTheCallGoesOn()
     {
         var bytes = Encoding.UTF8.GetBytes("plain text");
         server.Answer = (_, _) => Task.FromResult(FakeHttpHandler.Stream(HttpStatusCode.OK, new OneWayStream(bytes), "text/plain; charset=no-such-charset"));
@@ -184,10 +193,65 @@ public sealed class ObservingHttpHandlerTests
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await response.Content.ReadAsByteArrayAsync(Cancellation)).ShouldBe(bytes);
-        var observation = (await EndAsync(scope)).ShouldHaveSingleItem().Observations["GET /v1/notes"]!;
+        var observation = (await EndAsync(scope)).ShouldHaveSingleItem().Observations["GET /v1/notes"]!.AsObject();
+        observation.Select(pair => pair.Key).ShouldBe(["kind", "status", "contentType", "error"]);
         observation["kind"]!.GetValue<string>().ShouldBe("http");
         observation["status"]!.GetValue<int>().ShouldBe(200);
+        observation["contentType"]!.GetValue<string>().ShouldBe("text/plain");
         observation["error"]!.GetValue<string>().ShouldStartWith("InvalidOperationException: The character set provided in ContentType is invalid.");
+    }
+
+    [Fact]
+    public async Task ARequestBodyThatCannotBeRead_IsTheErrorOfACallOfKindHttp_AndTheRequestIsSent()
+    {
+        const string call = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
+        server.Answer = (_, _) => Task.FromResult(FakeHttpHandler.Text(HttpStatusCode.OK, """{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}""", "application/json"));
+        await using var session = await StartAsync();
+        var scope = await BeginAsync(session);
+        var client = scope.CreateHttpClient(new Uri(Mcp), server);
+
+        using var response = await client.PostAsync("mcp", new FailingOnceContent(call, "application/json"), Cancellation);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        server.Requests.ShouldHaveSingleItem().Body.ShouldBe(call);
+        Json(await EndAsync(scope)).ShouldBe($$$"""{"POST /mcp":{"kind":"http","status":200,"contentType":"application/json","error":"InvalidOperationException: {{{FailingOnceContent.Failure}}}"}}""");
+    }
+
+    [Fact]
+    public async Task ACancellation_WhileTheAnswerIsRead_IsObserved_AndThrownAgain_AndTheAnswerIsDisposed()
+    {
+        var stream = new OneWayStream(Encoding.UTF8.GetBytes("the first part"), holdAtEnd: true);
+        server.Answer = (_, _) => Task.FromResult(FakeHttpHandler.Stream(HttpStatusCode.OK, stream, "text/plain"));
+        await using var session = await StartAsync();
+        var scope = await BeginAsync(session);
+        var client = scope.CreateHttpClient(new Uri(Api), server);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+
+        var call = client.GetAsync("v1/slow", cancellation.Token);
+        await stream.Held.WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
+        await cancellation.CancelAsync();
+
+        await Should.ThrowAsync<TaskCanceledException>(() => call.WaitAsync(TimeSpan.FromSeconds(10), Cancellation));
+        stream.Disposed.ShouldBeTrue();
+        Json(await EndAsync(scope)).ShouldBe("""{"GET /v1/slow":{"kind":"http","status":200,"contentType":"text/plain","error":"TaskCanceledException: A task was canceled."}}""");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ASynchronousSend_IsRefused_AlsoWithOutputOff_AndReachesNoServer(bool enabled)
+    {
+        await using var session = await StartAsync(enabled);
+        var scope = await BeginAsync(session);
+        var client = scope.CreateHttpClient(new Uri(Api), server);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "v1/sync");
+
+        Should.Throw<NotSupportedException>(() => client.Send(request, Cancellation)).Message
+            .ShouldBe("The HTTP client of a test scope observes only asynchronous calls: use SendAsync, GetAsync or another asynchronous method in place of Send.");
+
+        server.Requests.ShouldBeEmpty();
+        scope.Output.Build(scope.Redact, scope.Placeholders).ShouldBeEmpty();
+        await scope.EndAsync(TestOutcome.Passed);
     }
 
     [Fact]
@@ -281,9 +345,10 @@ public sealed class ObservingHttpHandlerTests
     }
 
     [Fact]
-    public async Task ANotification_AndAnAnswerOfTheClient_AreNotObserved()
+    public async Task ANotification_ARequestWithANullId_AndAnAnswerOfTheClient_AreNotObserved()
     {
         const string notification = """{"jsonrpc":"2.0","method":"notifications/initialized"}""";
+        const string nullId = """{"jsonrpc":"2.0","id":null,"method":"tools/list"}""";
         const string answer = """{"jsonrpc":"2.0","id":"server-1","result":{}}""";
         server.Answer = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Accepted));
         await using var session = await StartAsync();
@@ -292,9 +357,10 @@ public sealed class ObservingHttpHandlerTests
         await scope.StepAsync("Start the session", 1, Cancellation);
 
         (await client.PostAsync("mcp", Rpc(notification), Cancellation)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await client.PostAsync("mcp", Rpc(nullId), Cancellation)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
         (await client.PostAsync("mcp", Rpc(answer), Cancellation)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
 
-        server.Requests.Select(request => request.Body).ShouldBe([notification, answer]);
+        server.Requests.Select(request => request.Body).ShouldBe([notification, nullId, answer]);
         (await EndAsync(scope)).ShouldHaveSingleItem().Observations.Count.ShouldBe(0);
     }
 

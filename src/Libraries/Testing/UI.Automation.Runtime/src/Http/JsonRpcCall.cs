@@ -9,7 +9,7 @@ namespace _42.Testing.UI.Automation.Runtime.Http;
 // arguments are not kept: they are the test's input, and they can be long or secret.
 internal sealed record JsonRpcCall(string Method, string? Tool, JsonNode Id)
 {
-    // The answer that ends a stream without the answer to the request.
+    // The error of an observation whose event stream ended without the answer to the request.
     public const string NoAnswer = "the stream ended without an answer to the request";
 
     // A key that is twice in one object fails the parse, so a document that parses is read the same everywhere.
@@ -19,8 +19,8 @@ internal sealed record JsonRpcCall(string Method, string? Tool, JsonNode Id)
     public string Name => Tool is null ? Method : $"{Method} {Tool}";
 
     // Whether body is a message of JSON-RPC: a JSON object with "jsonrpc": "2.0". Call is the request, or null for a
-    // message that is no call: a notification (a method and no id), or the client's answer to a request of the server
-    // (no method). A body that is no such message is an ordinary POST.
+    // message that is no call: a notification (a method and no id), a request whose id is null (MCP does not allow it),
+    // or the client's answer to a request of the server (no method). A body that is no such message is an ordinary POST.
     public static bool TryRead(string body, out JsonRpcCall? call)
     {
         call = null;
