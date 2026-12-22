@@ -21,8 +21,8 @@ namespace _42.Platform.UI.Admin.AutomationTests.Checks;
 //   - A .json file and a JSON path, "$.a.b" with "[n]" for an array item (and "['a.b']" for a name with a dot): the
 //     fence is the JSON of that value, compared as JSON (comments and trailing commas are allowed on both sides).
 //   - No selector: the fence is the whole file, compared as text (trailing whitespace and final blank lines ignored).
-// - A sketch is the line "<!-- sketch: Phase N -->", then a fence, for the code of a phase still to come (PhasesToCome);
-//   a sketch of a phase that is done (DonePhases) is a problem.
+// - A sketch is the line "<!-- sketch: Phase N -->", then a fence, for the code of a phase still to come (PhasesToCome,
+//   or the set a caller passes); a sketch of a phase that is done (DonePhases) is a problem.
 // - Every fence of C# or JSON (MarkedLanguages) is an excerpt or a sketch; a fence of another language (shell commands,
 //   YAML, Markdown, Mermaid) needs no marker. A marker inside a fence is the fence's text, not a marker.
 // Lines end with LF for the comparison (a source with CRLF matches). Reads with Roslyn's syntax, no compilation.
@@ -34,10 +34,11 @@ public static partial class GuideExcerpts
     // The phases of the roadmap (docs/Libraries/Testing/UI.Automation/tholistic-plan.md) that are done: their code exists,
     // so the guide shows it by excerpts. A phase that is done moves here from PhasesToCome, and its sketches become
     // excerpts.
-    public static readonly IReadOnlySet<int> DonePhases = new HashSet<int> { 1, 2, 3, 4, 5 };
+    public static readonly IReadOnlySet<int> DonePhases = new HashSet<int> { 1, 2, 3, 4, 5, 6 };
 
-    // The phases whose code the guide may sketch: journeys (6).
-    public static readonly IReadOnlySet<int> PhasesToCome = new HashSet<int> { 6 };
+    // The phases whose code the guide may sketch: none, since the journeys (6) are done. A later phase of the roadmap
+    // comes here while it is planned. The self tests pass a set of their own to Check and CheckChapter.
+    public static readonly IReadOnlySet<int> PhasesToCome = new HashSet<int>();
 
     // The languages of the fences that must be an excerpt or a sketch.
     public static readonly IReadOnlySet<string> MarkedLanguages = new HashSet<string>(StringComparer.Ordinal) { "csharp", "cs", "json", "jsonc" };
@@ -63,8 +64,9 @@ public static partial class GuideExcerpts
         return Narration.NarrationTests.FindRepository(fileSystem) is { } repository ? Check(fileSystem, repository) : null;
     }
 
-    // Every markdown file below the folder (relative to the repository), in the order of their paths.
-    public static GuideExcerptReport Check(IFileSystem fileSystem, string repository, string folder = GuideFolder)
+    // Every markdown file below the folder (relative to the repository), in the order of their paths; phasesToCome are the
+    // phases a sketch may show, PhasesToCome by default.
+    public static GuideExcerptReport Check(IFileSystem fileSystem, string repository, string folder = GuideFolder, IReadOnlySet<int>? phasesToCome = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentException.ThrowIfNullOrWhiteSpace(repository);
@@ -85,17 +87,19 @@ public static partial class GuideExcerpts
             return new GuideExcerptReport(0, 0, [new GuideProblem(folder, 0, "the guide's folder has no chapter (no .md file)")], []);
         }
 
-        return GuideExcerptReport.Combine(chapters.Select(chapter => CheckChapter(fileSystem, repository, chapter.Chapter, fileSystem.File.ReadAllText(chapter.File))));
+        return GuideExcerptReport.Combine(chapters.Select(chapter => CheckChapter(fileSystem, repository, chapter.Chapter, fileSystem.File.ReadAllText(chapter.File), phasesToCome)));
     }
 
-    // One chapter: chapter names it in the problems, and the excerpts' paths are relative to the repository.
-    public static GuideExcerptReport CheckChapter(IFileSystem fileSystem, string repository, string chapter, string markdown)
+    // One chapter: chapter names it in the problems, and the excerpts' paths are relative to the repository; phasesToCome
+    // are the phases a sketch may show, PhasesToCome by default.
+    public static GuideExcerptReport CheckChapter(IFileSystem fileSystem, string repository, string chapter, string markdown, IReadOnlySet<int>? phasesToCome = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentException.ThrowIfNullOrWhiteSpace(repository);
         ArgumentException.ThrowIfNullOrWhiteSpace(chapter);
         ArgumentNullException.ThrowIfNull(markdown);
 
+        var toCome = phasesToCome ?? PhasesToCome;
         var lines = SplitLines(markdown);
         var problems = new List<GuideProblem>();
         var sketches = new List<GuideSketch>();
@@ -162,9 +166,10 @@ public static partial class GuideExcerpts
                     {
                         problems.Add(new GuideProblem(chapter, sketch.Line, $"a sketch of Phase {sketch.Phase}, which is done: show its code by an excerpt (<!-- excerpt: <path>#<selector> -->)"));
                     }
-                    else if (!PhasesToCome.Contains(sketch.Phase))
+                    else if (!toCome.Contains(sketch.Phase))
                     {
-                        problems.Add(new GuideProblem(chapter, sketch.Line, $"a sketch of Phase {sketch.Phase}: a sketch shows only the code of a phase to come, Phase {string.Join(", ", PhasesToCome.Order())}"));
+                        var phases = toCome.Count == 0 ? "and no phase is to come" : $"Phase {string.Join(", ", toCome.Order())}";
+                        problems.Add(new GuideProblem(chapter, sketch.Line, $"a sketch of Phase {sketch.Phase}: a sketch shows only the code of a phase to come, {phases}"));
                     }
 
                     break;

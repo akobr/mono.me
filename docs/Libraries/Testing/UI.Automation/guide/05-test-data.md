@@ -187,7 +187,7 @@ public string KeyValueKey(string? name = null)
 - A key and its parts both get a name, because the product also prints a bare part, in a tree for example. The longest value is replaced first, so a whole key shows as `<rst-1>` and a part alone as `<part-1>`.
 - `SecretValue` is never registered. It is a secret, which goes to `AddSecret` and shows as `***`.
 - Titles, descriptions, texts and documents are not registered. The fixed seed of the recordings repeats them, and the run id in them becomes `<run>`.
-- More names come from the suites' base classes: `CreateDisposableProjectAsync` names its project `<disposable-project>` in both suites, and the CLI suite names the device code of a sign-in `<user-code>`, its working folder `<work>` and the home of `sform` `<home>` (a fresh home `<home-1>`).
+- More names come from the suites' base classes: `CreateDisposableProjectAsync` names its project `<disposable-project>` in every suite (the journeys call it through `Organization`), and the CLI suite names the device code of a sign-in `<user-code>`, its working folder `<work>` and the home of `sform` `<home>` (a fresh home `<home-1>`).
 
 **The seed of the recordings.** The `recording` profiles of both suites fix `Execution:Seed` at 4711, so the words of generated names and texts are the same in every recording. The widths of the columns in `sform`'s tables depend on these names, so a placeholder alone would not make two outputs equal. The run id stays random, so the names stay unique on a target. A second attempt has another seed, so a recording of a passed second attempt may differ in its words.
 

@@ -81,7 +81,7 @@ public ValueTask OnTestDiscovered(DiscoveredTestContext context)
 }
 ```
 
-Each suite adds categories of its own. The CLI suite's `CliCategories` has `MachineOnly`, `FreshSignIn`, `Terminal`, `DisposableProject`, `CertificateKinds`, `SelfTest` and `Coverage`. The admin suite's `PlatformCategories` has `DesktopOnly`, `PhoneOnly`, `DisposableProject`, `CertificateKinds`, `Narration` and `Checks`.
+Each suite adds categories of its own. The CLI suite's `CliCategories` has `MachineOnly`, `FreshSignIn`, `Terminal`, `DisposableProject`, `CertificateKinds`, `SelfTest` and `Coverage`. The admin suite's `PlatformCategories` has `DesktopOnly`, `PhoneOnly`, `DisposableProject`, `CertificateKinds`, `Narration` and `Checks`. The journey suite's `JourneyCategories` has `Journey`, which every journey gets from its base class `JourneyTest`, and `Checks`.
 
 **What goes wrong.**
 
@@ -173,9 +173,9 @@ Without a target, the session's own skip reason wins over all of these ([02 A fi
 
 **The concept.** Three limits work together:
 
-- `Execution:MaxParallelTests` is the number of tests at once, 4 in both suites. The session hands it to TUnit before discovery. TUnit's `--maximum-parallel-tests` and `TUNIT_MAX_PARALLEL_TESTS` still win.
+- `Execution:MaxParallelTests` is the number of tests at once, 4 in every suite (the journey suite keeps the library's default, 4). The session hands it to TUnit before discovery. TUnit's `--maximum-parallel-tests` and `TUNIT_MAX_PARALLEL_TESTS` still win.
 - The pool: a test waits for a free user that meets its requirement, up to `Users:LeaseTimeoutSeconds`.
-- `[assembly: BrowserStackSessionLimit]` limits the tests at once to `BrowserStack:MaxParallelSessions`, with the BrowserStack provider only. The admin suite declares it and allows 5 sessions. The CLI suite uses no BrowserStack and does not declare it.
+- `[assembly: BrowserStackSessionLimit]` limits the tests at once to `BrowserStack:MaxParallelSessions`, with the BrowserStack provider only. The admin suite declares it and allows 5 sessions. The CLI suite uses no BrowserStack and does not declare it. The journey suite does not declare it either: its own limit, `JourneyLimit` (`Journeys:MaxParallel`, 1 by default), takes the smaller of the two on BrowserStack, because a class has one parallel limiter ([13, Limits on sessions](13-journeys.md#limits-on-sessions)).
 
 <!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime.TUnit/src/BrowserStackSessionLimitAttribute.cs#BrowserStackSessionLimitAttribute.OnTestRegistered -->
 ```csharp
@@ -275,7 +275,7 @@ These workflows run by hand or when another workflow calls them, not on a pull r
   run: dotnet test --project src/Platform/Cli.AutomationTests/src --treenode-filter "/**[(Category=SelfTest)|(Category=Coverage)]"
 ```
 
-For the admin suite it is the categories `Checks` and `Narration`, in `Platform.UI.Admin.AutomationTests-checks.yml`.
+For the admin suite it is the categories `Checks` and `Narration`, in `Platform.UI.Admin.AutomationTests-checks.yml`. For the journeys it is their category `Checks`, in `Platform.Journeys.AutomationTests-checks.yml`. The journeys have no Elementary set: their workflow, `Platform.Journeys.AutomationTests.yml`, runs `/**[Category=Journey]` by default.
 
 **What goes wrong.**
 
@@ -291,6 +291,7 @@ The checks that run on every pull request need no target and no secret:
 ```bash
 dotnet test --project src/Platform/Cli.AutomationTests/src --treenode-filter "/**[(Category=SelfTest)|(Category=Coverage)]"
 dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)|(Category=Narration)]"
+dotnet test --project src/Platform/Journeys.AutomationTests/src --treenode-filter "/**[Category=Checks]"
 ```
 
 List the Elementary set without running it. This needs no target either:

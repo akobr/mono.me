@@ -81,8 +81,10 @@ As [decided](#decisions), the layer extends the existing libraries and follows t
 | `42.Testing.UI.Automation.Reporting.Testiny` | Phase 2: `TestinyRecordingSource`, the canonical ids, and the naming of sets from `Abstractions` |
 | `42.Testing.UI.Automation.Reporting.Repository`, new | Phase 2: the cases as markdown files, publishing to the recording store, and a run summary |
 | `42.Testing.UI.Automation.Storage.AzureBlob`, new | Phase 2: a recording store in an Azure Blob container |
-| `src/Platform/Automation.Shared`, or a new project beside it | Phase 5: the step classes in `Steps/` (`OrganizationSteps`, `IProjectCreator`, `DisposableProject`), with unit tests in `test/`. For the journeys, also the admin suite's page objects (`Pages/`) and the CLI suite's `sform` runner (`Running/`), which live in the suites today |
-| A new suite under `src/Platform/` | The journeys (Phase 6) |
+| `src/Platform/Automation.Shared` | Phase 5: the step classes in `Steps/` (`OrganizationSteps`, `IProjectCreator`, `DisposableProject`), with unit tests in `test/`. Phase 6: `ConfigurationApiSteps`, the reads of a configuration through the API, and `PlatformNames` |
+| `src/Platform/UI.Admin.Automation`, new | Phase 6: what drives the admin UI, moved out of the admin suite: the page objects (`Pages/`), the data (`Data/`), the sign-in (`Access/AuthKitSignIn`), the helpers (`Support/`), the target check (`PlatformTarget`, `PlatformTargetCheck`) and the step class `ConfigurationSteps`. It references `Runtime.TUnit` and `Automation.Shared`, and holds no test |
+| `src/Platform/Cli.Automation`, new | Phase 6: what runs `sform`, moved out of the CLI suite: the runner (`Running/`, with `SformLocator`, which reads the path of `sform` that this project's build records), the homes and the sign-ins (`Access/`), `CliData`, `CliSettings` and the step class `ConfigurationExportSteps`. It references `Runtime`, `Automation.Shared` and the build output of the CLI, and holds no test |
+| `src/Platform/Journeys.AutomationTests`, new | Phase 6: the journey suite: `JourneyTest`, `JourneyLimit`, the check of the target's API, its case files of repository mode (`docs/Platform/Journeys.AutomationTests/cases/`), its checks, and the first journey, JRN-CFG-01 |
 | `UI.Admin.AutomationTests` | Phase 1: a check that refused JSON models, gone again with [Shared Code and JSON Models in the Recording Tools](specs/2026-12-21%20Shared%20Code%20and%20JSON%20Models%20in%20the%20Recording%20Tools.md): its narration checks and case snapshot read `$case`, its recording selector and freshness check count a test's JSON models and the shared code of `Automation.Shared`, and `ScenarioModelsCheck` holds every model file to its test. Phase 2: its tools read through the contracts instead of Testiny's client. Phase 3: the check of the guide's excerpts. Phase 5: its disposable projects through `OrganizationSteps` and the surface `OverviewProjectCreator`, and the checks `StepClassTests` and `SharedFixtureTests` |
 | `Cli.AutomationTests` | `CatalogueTests`, which reads one test per method and its `[TestCase]` by reflection, also reads the variants and their `$case`: one catalogue row per variant. Phase 2: the pilot of repository mode, in the Schemas area. Phase 5: its disposable projects through `OrganizationSteps`, and the first shared fixture, `annotation-queries`, which cases 251 to 255 read in `AnnotationQueryTests` |
 
@@ -99,25 +101,37 @@ flowchart LR
     end
     subgraph Platform["src/Platform"]
         Shared["Automation.Shared<br/>plus the step libraries"]
+        AdminShared["UI.Admin.Automation, new<br/>the page objects and the target check"]
+        CliShared["Cli.Automation, new<br/>the sform runner"]
         UI["UI.Admin.AutomationTests"]
         CLI["Cli.AutomationTests"]
-        Journeys["Journey suite, new"]
+        Journeys["Journeys.AutomationTests, new"]
     end
     Rt --> Abs
     RtT --> Rt
     Repo --> Abs
     Blob --> Abs
     Shared --> Rt
+    AdminShared --> RtT
+    AdminShared --> Shared
+    CliShared --> Rt
+    CliShared --> Shared
     UI --> RtT
     UI --> Shared
+    UI --> AdminShared
+    UI --> Repo
     CLI --> RtT
     CLI --> Shared
+    CLI --> CliShared
     CLI --> Repo
     Journeys --> RtT
     Journeys --> Shared
+    Journeys --> AdminShared
+    Journeys --> CliShared
+    Journeys --> Repo
 ```
 
-An arrow points from a project to a project it references. The suites also reference the Testiny provider and the review library, which the diagram leaves out. The CLI suite takes the repository provider for its pilot, and a suite that keeps recordings in Azure takes the blob store.
+An arrow points from a project to a project it references. The suites also reference the Testiny provider and the review library, which the diagram leaves out. The CLI suite takes the repository provider for its pilot, the journey suite for its case files, and the admin suite for the journeys' case files that its narration checks read; a suite that keeps recordings in Azure takes the blob store. No suite references another suite.
 
 ### A sketch
 
@@ -181,7 +195,7 @@ Each phase starts with a spec under the documentation workflow of `main`, in the
 | 4. Plan artifact | [The spec](specs/2026-12-21%20The%20Plan%20of%20a%20Run.md), written and implemented on 2026-12-21 ([review](specs/reviews/2026-12-21%20Phase%204%20of%20tHolistic%2C%20The%20Plan%20of%20a%20Run.md)). A hook in `Runtime.TUnit`, before the first test, writes `plan.json` through `Runtime` (tests, case ids by system, categories, parallel constraints, the filter, the data seed) into the run's artifacts, next to `results.jsonl`, also in a run without a target. `Execution:ComparePlan` logs how a run's plan differs from another one, and a variant's recording set has the variant in its name | Two runs of the same commit give the same plan, and the guide's chapter 11 shows it |
 | Input and output models | [The spec](specs/2026-12-20%20Input%20and%20Output%20Models%20of%20a%20Test.md), written on 2026-12-20, and [its corrections](specs/2026-12-21%20Input%20and%20Output%20Models%2C%20Corrections.md), written on 2026-12-21, implemented on 2026-12-22 ([review](specs/reviews/2026-12-22%20Input%20and%20Output%20Models.md)). A row without a number, so the phases keep theirs, and tracked on 424-433 with Phases 4 to 6. Each attempt keeps `input.json` (the declared model with `$shared` merged, its placeholders and the facts of the run) and `output.json` (what each step observed: the runs of `sform`, the snapshots of the page, values), in the run's artifacts and in its recording set. `Record-Tests.ps1` and the CLI workflow show how the output differs from the newest published set on the branch's history, and the player has a tab Model | The unit tests of the libraries, the checks and self tests of both suites and the player's tests pass; a preview of the area Annotations has both files for each test and the column Output; a second preview of the same commit has no change, or the review names each one left; the admin suite's `recording` profile turns the snapshots on, or the review says why not |
 | 5. Step libraries and keyed fixtures | [The spec](specs/2026-12-21%20Step%20Libraries%20and%20Keyed%20Fixtures.md), written on 2026-12-21 and implemented on 2026-12-22 ([review](specs/reviews/2026-12-22%20Phase%205%20of%20tHolistic%2C%20Step%20Libraries%20and%20Keyed%20Fixtures.md)). Business actions that both suites use move into step classes in `Automation.Shared`: the first, `OrganizationSteps`, creates the disposable projects of both suites, and `StepClassTests` checks that a step class never narrates. Read-only setups are shared by key: `SharedFixture` sets one up once per run in a scope of its own, and the CLI suite's `annotation-queries` serves cases 251 to 255 | Both suites use the shared steps, and the guide's chapter 12 shows them |
-| 6. Journeys | A new suite under `src/Platform/` whose tests cross the admin UI, `sform` and the API in one scenario, on the step libraries of Phase 5 and the users and data rules of the suites. First the admin suite's page objects and the CLI suite's `sform` runner move into a shared project, so that the journey suite does not reference the other suites | The first journey runs in CI, and the guide's chapter 13 shows it |
+| 6. Journeys | [The spec](specs/2026-12-21%20Journeys.md), written on 2026-12-21 and implemented on 2026-12-22 ([review](specs/reviews/2026-12-22%20Phase%206%20of%20tHolistic%2C%20Journeys.md)). The HTTP client of a test scope, `TestScope.CreateHttpClient`, keeps each call as an observation of the output model (the kinds `http` and `mcp`). The admin suite's page objects, data, sign-in and target check move to `UI.Admin.Automation`, and the CLI suite's `sform` runner to `Cli.Automation`, so no suite references another. The journey suite `Journeys.AutomationTests` crosses the admin UI, `sform` and the API in one scenario, on the step classes of Phase 5 and the admin suite's users; its first journey, JRN-CFG-01, passed against the local platform. Its workflows: `Platform.Journeys.AutomationTests` by hand, against a deployed target or the platform started in the job, and `Platform.Journeys.AutomationTests-checks` on pull requests. Left after the merge: the owner creates the environment `test.42.Platform.Journeys.AutomationTests` with its secrets, and runs the workflow with `local_platform` once | The first journey runs in CI, and the guide's chapter 13 shows it. The guide's part is done; the first run in CI waits for the owner's steps |
 | 7. Retire the prototype | The docs moved to `docs/Libraries/Testing/UI.Automation/` on 2026-12-19, on branch `feat/424-432-tHolistic`. Done on 2026-12-19: the tag `archive/tholistic-prototype` on `aa5196f3f`, pushed; the prototype pages' paths point to the tag; the `tHolistic/` entry of `CLAUDE.md` reworded; `feature/nHolistic` deleted locally and on `origin` | Only the tag refers to the prototype |
 
 Phase 7 does not depend on Phases 1–6, so it can run at any time once the docs are on `main`. Each phase from 4 on finishes its chapter of the guide.
@@ -193,11 +207,12 @@ Phase 7 does not depend on Phases 1–6, so it can run at any time once the docs
 | A variant's results map to the wrong Testiny case | A variant reports to its `$case`, or else to the method's `[TestCase]`, never to both. The CLI's catalogue check gives each variant a row and compares its `$case` with the row's Testiny id |
 | A variant's own case does not match the narration | The CLI suite has no narration check: the pilot's step titles name the kind, as each case's steps do. The admin suite's narration checks compare the method's narration with every case that its variants report to |
 | A change of a test's models does not select the test for a new recording | The recording selector and the freshness check of the admin suite take each variant with the hash of its model (`ScenarioVariant.ModelHash`), and `ScenarioModelsCheck` refuses a model file that does not match its test. The CLI suite records on demand only |
-| A change in a shared project does not select the tests that use it for a new recording | The recording selector compares the declarations of every folder of `RecordingSelector.SourceFolders`, `Automation.Shared` among them, and takes the tests that reach a changed one through a graph of bound symbols. `SourceGraphTests` keeps the folders and the paths of the freshness check's workflow in step. A project that step libraries or page objects move to joins the list |
+| A change in a shared project does not select the tests that use it for a new recording | The recording selector compares the declarations of every folder of `RecordingSelector.SourceFolders`, `Automation.Shared` among them, and takes the tests that reach a changed one through a graph of bound symbols. `SourceGraphTests` keeps the folders and the paths of the freshness check's workflow in step. A project that step libraries or page objects move to joins the list: since Phase 6 the list is the admin suite, `UI.Admin.Automation` and `Automation.Shared`. The CLI suite and the journeys record on demand only, so `Cli.Automation` is not on it |
 | The docs point to code that is gone | The docs link to the tag, not to the branch |
 | Models drift away from the code | Validate the models against the record at discovery, and fail on unknown properties |
-| Step libraries hide what a test does | Keep them thin; the test keeps its `Step(n, "…")` narration. `StepClassTests` (the admin suite's `Checks`) fails on a call of `Step` or `StepAsync` in a step class of `Automation.Shared` or of either suite |
-| Journeys are slow and use more BrowserStack sessions | Run them as a suite of their own with `[ParallelLimiter<T>]`, and pick them by category |
+| Step libraries hide what a test does | Keep them thin; the test keeps its `Step(n, "…")` narration. `StepClassTests` (the admin suite's `Checks`) fails on a call of `Step` or `StepAsync` in a step class of `Automation.Shared`, `UI.Admin.Automation`, `Cli.Automation` or one of the three suites |
+| Journeys are slow and use more BrowserStack sessions | They are a suite of their own, `Journeys.AutomationTests`: every journey has the category `Journey` and `[ParallelLimiter<JourneyLimit>]`, which runs `Journeys:MaxParallel` journeys at a time (1 by default), and on BrowserStack never more than `BrowserStack:MaxParallelSessions` |
+| The journeys and the admin suite take the same users at the same time | The journeys lease the admin suite's pool of eight users, so the two suites never run against one target at the same time. The journeys' workflow and the admin suite's workflow against a deployed target share the concurrency group `ui-admin-automation-target`, and the journey page says so in its first section |
 | A link meant for one system is taken by another | A repository reference such as `SCH-TYP-06` is not a Testiny id, so Testiny leaves it out, and `NormalizeCaseId` returns null for it. The check of the case files refuses a duplicate id or alias |
 | The recordings of a case end up in two places and differ | The tools read only the case system (`Reporting:CaseSystem`). The pilot publishes to both from one run, so both get the same set |
 | The store's secrets leak | A connection string comes only from user secrets or a `UITESTS_` variable, and the settings' redaction learns the word ConnectionString and masks the query of a container URL. In CI the blob store signs in with a role instead |

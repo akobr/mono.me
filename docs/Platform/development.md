@@ -280,6 +280,16 @@ The [exhibition playground](Exhibition/exhibition.md), a SPA with four demo appl
 
 The admin UI's browser tests (`src/Platform/UI.Admin.AutomationTests`) run against this local stack with the `dev` profile (`UITESTS_PROFILE=dev`: `Target:BaseUrl` `http://localhost:5173`), like against a deployed one: `Target:SignIn` `AuthKit` with pool users of AuthKit staging that have accounts and the configured organization, project and view in the local database. Without the stack, the admin UI's mock build (`npm run dev:mock`, the `mock` profile) needs no backend. Everything else, including the CI workflow, is in [Admin UI Automation Tests](UI.Admin.AutomationTests/automation-tests.md).
 
+The CLI's tests (`src/Platform/Cli.AutomationTests`) run the source build of `sform` against the local API with the same profile (`Target:BaseUrl` `http://localhost:7071/api`), signed in with their own pool through the device code ([CLI Automation Tests](Cli.AutomationTests/automation-tests.md)). The journeys (`src/Platform/Journeys.AutomationTests`) cross the admin UI, `sform` and the API in one test, so they need both the admin UI on port 5173 and the API on port 7071 ([Journey Automation Tests](Journeys.AutomationTests/automation-tests.md)). They lease the admin UI tests' users: run them after the admin UI tests, never at the same time.
+
+```bash
+UITESTS_PROFILE=dev dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter "/**[Category=Elementary]"   # the admin UI on :5173
+UITESTS_PROFILE=dev dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/**[Category=Elementary]"        # sform against the API on :7071
+UITESTS_PROFILE=dev dotnet run --project src/Platform/Journeys.AutomationTests/src -- --treenode-filter "/**[Category=Journey]"      # the journeys: the admin UI and the API
+```
+
+The Aspire host has the admin UI tests (`ui-tests-elementary`, `ui-tests-all`) and the journeys (`ui-tests-journeys`) as resources under `ui-automation`, started by hand, with the pool passwords of the admin UI tests' user secrets, which the journeys share.
+
 ## Against a deployed API
 
 The staging API does not run in `Development`, so a client secret is refused there. The MCP server then proves itself with a client assertion key (`Mcp:Actor:ClientAssertionKey`), and the API must download its public key from `https://<server>/.well-known/jwks.json` over public HTTPS on port 443. Locally that needs a tunnel, for example Microsoft Dev Tunnels:

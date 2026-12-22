@@ -187,27 +187,29 @@ public void Combine_IsPinned_SoASeedReproducesInEveryProcess()
 
 | The change touches | Run | Needs |
 |---|---|---|
-| A test, a page object or a check of the admin suite | `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)\|(Category=Narration)]"` | Nothing |
-| `Automation.Shared`: a step class, the AuthKit steps, the roles or the target settings | `dotnet test --project src/Platform/Automation.Shared/test`, then the admin suite's checks, `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)\|(Category=Narration)]"`, then the CLI suite's self tests, `dotnet test --project src/Platform/Cli.AutomationTests/src --treenode-filter "/**[(Category=SelfTest)\|(Category=Coverage)]"`: both suites use it | Nothing; Playwright's Chromium for the self tests of the device page, which are skipped without it |
-| `sform`, or a test of the CLI suite, or a case file | `dotnet test --project src/Platform/Cli/test`, then `dotnet test --project src/Platform/Cli.AutomationTests/src --treenode-filter "/**[(Category=SelfTest)\|(Category=Coverage)]"`, then the guide's checks, `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[Category=Checks]"` | Nothing; Playwright's Chromium for the self tests of the device page, which are skipped without it |
+| A test or a check of the admin suite, or `UI.Admin.Automation`: a page object, the data, the sign-in or the target check | `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)\|(Category=Narration)]"`, then for `UI.Admin.Automation` the journeys' checks, `dotnet test --project src/Platform/Journeys.AutomationTests/src --treenode-filter "/**[Category=Checks]"`: the journeys use it too | Nothing |
+| `Automation.Shared`: a step class, the AuthKit steps, the roles or the target settings | `dotnet test --project src/Platform/Automation.Shared/test`, then the admin suite's checks, `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)\|(Category=Narration)]"`, then the CLI suite's self tests, `dotnet test --project src/Platform/Cli.AutomationTests/src --treenode-filter "/**[(Category=SelfTest)\|(Category=Coverage)]"`, then the journeys' checks, `dotnet test --project src/Platform/Journeys.AutomationTests/src --treenode-filter "/**[Category=Checks]"`: the three suites use it | Nothing; Playwright's Chromium for the self tests of the device page, which are skipped without it |
+| `sform`, `Cli.Automation` (the runner of `sform`, the homes, the sign-ins), a test of the CLI suite, or a case file | `dotnet test --project src/Platform/Cli/test`, then `dotnet test --project src/Platform/Cli.AutomationTests/src --treenode-filter "/**[(Category=SelfTest)\|(Category=Coverage)]"`, then for `sform` and `Cli.Automation` the journeys' checks, `dotnet test --project src/Platform/Journeys.AutomationTests/src --treenode-filter "/**[Category=Checks]"`, then the guide's checks, `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[Category=Checks]"` | Nothing; Playwright's Chromium for the self tests of the device page, which are skipped without it |
+| A journey, a case file of the journeys, or the journey suite's code | `dotnet test --project src/Platform/Journeys.AutomationTests/src --treenode-filter "/**[Category=Checks]"`, then the admin suite's narration checks, `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)\|(Category=Narration)]"`: `JourneyNarrationTests` holds each journey to its case file, and `StepClassTests` and `RegexOptionsTests` read the journeys' code | Nothing |
 | A package of the platform | `dotnet test --project src/Libraries/Testing/UI.Automation.<Package>/test`, for `Runtime.TUnit` also `dotnet test --project src/Libraries/Testing/UI.Automation.Runtime.TUnit/testint` (the base class of the shared fixtures in TUnit's own engine), then the guide's checks, `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[Category=Checks]"` | Nothing |
 | This guide, or a page that it links | The guide's checks, `dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[Category=Checks]"`: `GuideExcerptTests` and `GuideLinkTests` | Nothing |
 | A move or a rename of tests, or of their classes, categories, cases or variants | A run of the suite in a worktree of `main`, then a run on the branch with `UITESTS_Execution__ComparePlan=<the plan of main>`, both with `dotnet run` ([11, Comparing two runs](11-the-plan-of-a-run.md#comparing-two-runs)); the log lists every test that the branch adds, removes or changes | Nothing; a worktree of `main` |
 | The admin UI, or what its tests check | `UITESTS_PROFILE=mock dotnet run --project src/Platform/UI.Admin.AutomationTests/src -- --treenode-filter "/**[Category=Elementary]"` | The mock build on `http://localhost:5174` (`npm run dev:mock`) and Playwright's browsers; no secret |
 | The API or `sform` end to end | `UITESTS_PROFILE=dev dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/**[Category=Elementary]"` | The local platform from the Aspire host and the CLI pool's passwords |
+| A seam between the admin UI, `sform` and the API | `UITESTS_PROFILE=dev dotnet run --project src/Platform/Journeys.AutomationTests/src -- --treenode-filter "/**[Category=Journey]"` | The local platform from the Aspire host and the admin pool's passwords; no run of the admin suite at the same time ([13, Limits on sessions](13-journeys.md#limits-on-sessions)) |
 
-The guide quotes the code of both suites and of the packages, so a rename there can break one of its examples: the guide's checks belong to every row but the last two.
+The guide quotes the code of the three suites, of their shared projects and of the packages, so a rename there can break one of its examples: the guide's checks belong to every row but the last three.
 
 A pull request that adds or changes a test of the admin suite, or a page object or shared code that its tests use, also follows the routine of the root `CLAUDE.md`: narrate the test, push, run `Record-Tests.ps1` after the last change to the tests, and put its table in the description. The script records the admin suite only. The recordings of the CLI suite need its target, so the workflow `Platform.Cli.Recordings.yml` makes them, run by hand ([Record a test](../../../../Platform/Cli.AutomationTests/automation-tests.md#record-a-test)).
 
-**Example.** CI runs the same target-free checks of the admin suite, the guide's among them, on every pull request that touches the admin suite, the CLI suite, `Automation.Shared`, the platform's packages, the guide or the pages it links, in `Platform.UI.Admin.AutomationTests-checks.yml`:
+**Example.** CI runs the same target-free checks of the admin suite, the guide's among them, on every pull request that touches one of the three suites, their shared projects (`Automation.Shared`, `UI.Admin.Automation`, `Cli.Automation`), the platform's packages, the guide or the pages it links, in `Platform.UI.Admin.AutomationTests-checks.yml`:
 
 ```yaml
 - name: Checks and narration checks
   run: dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)|(Category=Narration)]"
 ```
 
-`Platform.Cli.UnitTests.yml` does the same for the CLI: its unit tests, then the categories `SelfTest` and `Coverage` of the CLI suite.
+`Platform.Cli.UnitTests.yml` does the same for the CLI: its unit tests, then the categories `SelfTest` and `Coverage` of the CLI suite. `Platform.Journeys.AutomationTests-checks.yml` builds the journeys, and so `sform`, and runs their category `Checks`.
 
 **What goes wrong.**
 
@@ -254,15 +256,16 @@ public static IReadOnlyList<string> NarratedAreas(IReadOnlyList<NarratedTest> te
 - A test is Blocked. The product was not reached: no user or no browser was free ([16 Troubleshooting](16-troubleshooting.md#blocked-tests)).
 - An example of this guide no longer matches its source. The guide's check, `GuideExcerptTests` in the category `Checks`, names the chapter, the line and the first line that differs: `…: the fence differs from <path>#<selector>: line … has "…" where line … of the source has "…"`. Copy the declaration from the source again, from its first attribute to its closing brace. A link that no longer resolves fails `GuideLinkTests` with the chapter, the line and the link: `…: <link>: <page> has no heading #<anchor> (…)`.
 
-**Reference.** [16 Troubleshooting](16-troubleshooting.md), and the suites' own tables: [the admin UI's](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#troubleshooting) and [the CLI's](../../../../Platform/Cli.AutomationTests/automation-tests.md#troubleshooting).
+**Reference.** [16 Troubleshooting](16-troubleshooting.md), and the suites' own tables: [the admin UI's](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#troubleshooting), [the CLI's](../../../../Platform/Cli.AutomationTests/automation-tests.md#troubleshooting) and [the journeys'](../../../../Platform/Journeys.AutomationTests/automation-tests.md#troubleshooting).
 
 ## Try it
 
-Run the target-free checks of both suites, as CI does. They need no target and no secret:
+Run the target-free checks of the three suites, as CI does. They need no target and no secret:
 
 ```bash
 dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)|(Category=Narration)]"
 dotnet test --project src/Platform/Cli.AutomationTests/src --treenode-filter "/**[(Category=SelfTest)|(Category=Coverage)]"
+dotnet test --project src/Platform/Journeys.AutomationTests/src --treenode-filter "/**[Category=Checks]"
 ```
 
 ## Where to go next

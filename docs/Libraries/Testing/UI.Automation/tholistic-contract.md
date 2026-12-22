@@ -243,6 +243,8 @@ One file per attempt of a test, appended by the capture package while the test r
 - `http` and `mcp` become timeline events with a caption each, for example "GET /v1/configurations/rst.crm → 200".
 - With the trace's calls, everything lands on one timeline, and a journey becomes one story across its surfaces.
 
+**Today in .NET.** The kinds `http` and `mcp` exist since Phase 6, as observations of the output model (`output.json`), not as events of a log. The client of `TestScope.CreateHttpClient` writes one per call into the step that is open when its answer is read: `http` with its name `<METHOD> <path>`, `status`, `contentType` (the media type alone) and `body` (JSON as JSON, other text as text, over 1 MiB only its length, `bytes`), and `mcp` for a JSON-RPC request in a POST, named by its method and tool (`tools/call list_projects`), with `status` and `result` or `rpcError`. It never keeps the value of a header, the query, the user info of an address, or the body and the arguments of a request, and it has no duration and no preview: the body is the whole answer up to the limit, redacted, normalized and cut as every other observation. A timeline event of a call waits for this contract ([the reference](readme.md#observations)).
+
 ### Clocks
 
 `at` is the test process's wall clock. The trace carries its own clock (its `wallTime` and `monotonicTime`, which `TraceReader` reads). The two agree when the browser runs on the test's machine. A remote browser, such as one on BrowserStack, may have a clock of its own. So the package writes a `mark` right after a call that the trace records too: `screencast-start`, after `page.screencast.start` returns. The core then shifts the log by the difference between the mark and that call's end in the trace.
@@ -279,5 +281,5 @@ One file per attempt of a test, appended by the capture package while the test r
 - **Renames.** How a renamed test keeps its history: a hint in the code (an earlier `id`), or a match of the source hash within a pull request.
 - **Variants of one case recorded on one day**: closed by [The Plan of a Run](specs/2026-12-21%20The%20Plan%20of%20a%20Run.md#8-the-variant-in-the-name-of-a-recording-set-abstractions) (Phase 4): a variant's set has the variant after the commit, `case-<id>-<yyyyMMdd>-<commit7>-<variant>`, and older names read as before. The rows of `[Arguments]`, a `[Repeat]`, two tests that link one case and one test on two layouts still share a set; the test's `key` would separate them.
 - **Plain videos.** Aligning a `recordVideo` video with its trace.
-- **Previews of HTTP and MCP calls.** Their size limit, and which content types are shown at all.
+- **Previews of HTTP and MCP calls.** Their size limit, and which content types are shown at all. The output model of .NET keeps a body of JSON or text up to 1 MiB and nothing of another type; a timeline caption needs a shorter preview.
 - **The schema names.** Whether `timeline.json` keeps its name `42.ui-automation.timeline.v1` or becomes `tholistic.timeline.v2` with the others.

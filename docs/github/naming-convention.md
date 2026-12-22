@@ -48,8 +48,12 @@ project uses the project's path, a workflow that spans a whole area uses the are
 | `Crumble.AllTests.yml` | the tests of Crumble |
 | `Platform.UI.Admin.yml` | the admin UI |
 | `Platform.UI.Admin.AutomationTests.yml` | the admin UI automation tests |
+| `Platform.UI.Admin.AutomationTests-checks.yml` | the checks of the admin UI automation tests that need no target |
+| `Platform.UI.Admin.Recordings.yml` | the recordings of the admin UI automation tests, published to their cases |
+| `Platform.UI.Admin.Recordings-check.yml` | the warning about the recordings that a pull request makes old |
 | `Platform.Cli.UnitTests.yml` | the CLI unit tests and the automation self checks |
 | `Platform.Cli.AutomationTests.yml` | the CLI automation tests |
+| `Platform.Cli.Recordings.yml` | the terminal recordings of the CLI automation tests, published to their cases |
 | `Platform.Journeys.AutomationTests.yml` | the journeys across the admin UI, `sform` and the API |
 | `Platform.Journeys.AutomationTests-checks.yml` | the checks of the journeys that need no target |
 | `Platform.Deployment.yml` | the Azure deployment templates |
