@@ -1,5 +1,5 @@
 name: Platform.Journeys.AutomationTests
-run-name: Journeys (${{ inputs.local_platform && 'platform of the job' || inputs.target_url || 'environment target' }}${{ inputs.profile && format(', {0}', inputs.profile) || '' }})
+run-name: Journeys (${{ inputs.local_platform && 'platform of the job' || inputs.target_url && format('{0} and {1}', inputs.target_url, inputs.api_url) || 'environment target' }}${{ inputs.profile && format(', {0}', inputs.profile) || '' }})
 
 # The TUnit suite of src/Platform/Journeys.AutomationTests: journeys that cross the admin UI, the source build of sform and
 # the Storyteller API of one deployment. The target is a deployed admin UI and its API (target_url and api_url, or the
@@ -10,7 +10,9 @@ run-name: Journeys (${{ inputs.local_platform && 'platform of the job' || inputs
 # Spec: docs/Libraries/Testing/UI.Automation/specs/2026-12-21 Journeys.md, section 11; usage:
 # docs/Platform/Journeys.AutomationTests/automation-tests.md. Restrict both environments (Settings > Environments >
 # Deployment branches and tags) to main: they hold the pool users' passwords, and a workflow run of another branch could
-# otherwise read them.
+# otherwise read them. Give prod.42.Platform.Journeys.AutomationTests required reviewers as well: whoever starts a run
+# chooses with target_url and api_url where the pool's passwords are typed and where the key of the journey's machine
+# goes, also on main, so the reviewer reads both addresses in the run's name before approving it.
 on:
   workflow_dispatch:
     inputs:
@@ -119,8 +121,10 @@ jobs:
     timeout-minutes: 60
     # The platform of the job needs only the pool's passwords; a deployed target also needs its addresses.
     environment: ${{ inputs.local_platform && 'test.42.Platform.Journeys.AutomationTests' || 'prod.42.Platform.Journeys.AutomationTests' }}
-    # Inputs and variables reach the scripts only through env:, never as ${{ }} in a script; only the Run step gets the
-    # secrets (its env:), so no install script, action, build step or service of the local platform sees them.
+    # Inputs and variables reach the scripts only through env:, never as ${{ }} in a script. The secrets are only in the
+    # env: of the step Run and of the masking step after it (a script of its own, no action), so no step before Run sees
+    # them: no install script, action or build step. The services of the local platform, started before Run, run beside it
+    # under the same user and could read the environment of the test process.
     env:
       PROFILE: ${{ inputs.profile }}
       FILTER: ${{ inputs.filter }}
@@ -224,6 +228,21 @@ jobs:
           wait_for journeys-cosmos http://127.0.0.1:8080/ready 300
           wait_for journeys-keyvault https://127.0.0.1:8443/ping 120
 
+      # The committed local settings of the API (local.settings.json, Sentry:Dsn) and of DbCreator (app.config.json,
+      # logging:sentryDsn) report errors to the owner's Sentry. The job removes both DSNs from its checkout before either
+      # runs, so neither reports anything: without a DSN both leave Sentry off.
+      - name: Local platform – no error reporting
+        if: inputs.local_platform
+        run: |
+          jq 'del(.Values["Sentry:Dsn"])' "$API_DIR/local.settings.json" > "$RUNNER_TEMP/local.settings.json"
+          mv "$RUNNER_TEMP/local.settings.json" "$API_DIR/local.settings.json"
+          jq 'del(.logging.sentryDsn)' "$SEED_PROJECT/app.config.json" > "$RUNNER_TEMP/app.config.json"
+          mv "$RUNNER_TEMP/app.config.json" "$SEED_PROJECT/app.config.json"
+          if grep -qi 'sentry\.io' "$API_DIR/local.settings.json" "$SEED_PROJECT/app.config.json"; then
+            echo "::error::A Sentry DSN is still in $API_DIR/local.settings.json or $SEED_PROJECT/app.config.json."
+            exit 1
+          fi
+
       # The database, its containers, the base access and the data set core, and with stagingSeed the organization
       # ui-tests with its project automation and the eight AuthKit staging accounts of the pool, each with its role.
       - name: Local platform – seed
@@ -233,9 +252,10 @@ jobs:
         run: dotnet run --project "$SEED_PROJECT"
 
       # The API as func start runs it locally: a Debug build (DEV_AUTH), which skips the role checks of users, so a
-      # journey about a refusal needs a deployed target. The admin UI is the Vite dev server of npm run dev, on the
-      # address registered in AuthKit staging (http://localhost:5173), without Sentry and PostHog, which a CI run would
-      # only fill with noise. The logs stay in RUNNER_TEMP, out of the results; a failed start prints their end.
+      # journey about a refusal needs a deployed target; without Sentry since the step before. The admin UI is the Vite
+      # dev server of npm run dev, on the address registered in AuthKit staging (http://localhost:5173), without Sentry
+      # and PostHog, which a CI run would only fill with noise. The logs stay in RUNNER_TEMP, out of the results; a failed
+      # start prints their end.
       - name: Local platform – API and admin UI
         if: inputs.local_platform
         env:
@@ -286,8 +306,8 @@ jobs:
 
       # The settings: the profiles (dev first for the platform of the job: its admin UI on localhost:5173 and its API on
       # 127.0.0.1:7071), the target of a deployed run (only the variables that are set, so the committed values stay),
-      # Output:AriaSnapshots off and the passwords of the pool; then the run, its log in the results. The only step with
-      # the secrets; the CI_* copies are unset before the tests start.
+      # Output:AriaSnapshots off and the passwords of the pool; then the run, its log in the results. With the masking
+      # step, the only step with the secrets; the CI_* copies are unset before the tests start.
       - name: Run
         id: run
         env:
@@ -350,36 +370,6 @@ jobs:
           dotnet run --project "$PROJECT" -c Release --no-build -- "${arguments[@]}" 2>&1 | tee "$results/run.log"
           code=${PIPESTATUS[0]}
           set -e
-
-          # GitHub masks the secrets in its console log only, not in files: every text file of the results (run.log above
-          # all, which holds whatever TUnit and the reporters printed, and each test's input.json and output.json) gets
-          # them replaced by *** before anything is uploaded. It knows only the secrets of the environment; the API key
-          # of a machine that a journey creates is masked by the suite itself (Scope.AddSecret).
-          python3 - "$results" <<'PY'
-          import os
-          import sys
-
-          suffixes = ('__PASSWORD', '__APIKEY', '__CLIENTSECRET', '__CERTIFICATEPASSWORD')
-          secrets = sorted(
-              {value for name, value in os.environ.items() if name.upper().startswith('UITESTS_') and name.upper().endswith(suffixes) and len(value) >= 4},
-              key=len,
-              reverse=True)
-          for root, _, files in os.walk(sys.argv[1]):
-              for file in files:
-                  path = os.path.join(root, file)
-                  try:
-                      with open(path, encoding='utf-8') as reader:
-                          text = reader.read()
-                  except (UnicodeDecodeError, OSError):
-                      continue
-                  masked = text
-                  for secret in secrets:
-                      masked = masked.replace(secret, '***')
-                  if masked != text:
-                      with open(path, 'w', encoding='utf-8') as writer:
-                          writer.write(masked)
-                      print(f'Masked a secret in {path}')
-          PY
 
           # The run URL every reporter printed (e.g. "ui-automation: Repository run: https://…"), under TUnit's summary.
           if grep -qE '^ui-automation: [A-Za-z]+ run: https?://' "$results/run.log"; then
@@ -450,6 +440,87 @@ jobs:
           print(f"{counts['Passed']} of {len(last)} journeys passed.")
           PY
 
+      # GitHub masks the secrets in its console log only, not in files: every text file of the results (run.log above
+      # all, which holds whatever TUnit and the reporters printed, the TRX report, and each test's input.json and
+      # output.json) gets them replaced by *** before anything is uploaded, in each form a file can hold: as written,
+      # JSON-escaped (\" and \\, or \uXXXX for what System.Text.Json escapes by default: " & ' + < > ` and every character
+      # outside ASCII) and XML-escaped (&amp; &lt; &gt; &quot; &apos;). A step of its own after every step that writes the
+      # results, with always(), so it runs also after a cancelled run, whose step Run stops before its end. It knows only
+      # the secrets of the environment; the API key of a machine that a journey creates is masked by the suite itself
+      # (Scope.AddSecret).
+      - name: Mask the secrets in the results
+        if: always()
+        env:
+          MASK_USER_0_PASSWORD: ${{ secrets.UITESTS_USER_0_PASSWORD }}
+          MASK_USER_1_PASSWORD: ${{ secrets.UITESTS_USER_1_PASSWORD }}
+          MASK_USER_2_PASSWORD: ${{ secrets.UITESTS_USER_2_PASSWORD }}
+          MASK_USER_3_PASSWORD: ${{ secrets.UITESTS_USER_3_PASSWORD }}
+          MASK_USER_4_PASSWORD: ${{ secrets.UITESTS_USER_4_PASSWORD }}
+          MASK_USER_5_PASSWORD: ${{ secrets.UITESTS_USER_5_PASSWORD }}
+          MASK_USER_6_PASSWORD: ${{ secrets.UITESTS_USER_6_PASSWORD }}
+          MASK_USER_7_PASSWORD: ${{ secrets.UITESTS_USER_7_PASSWORD }}
+        run: |
+          if [ ! -d "$RESULTS_DIR" ]; then
+            exit 0
+          fi
+          python3 - "$RESULTS_DIR" <<'PY'
+          import json
+          import os
+          import sys
+
+          # What the default encoder of System.Text.Json writes as \uXXXX, besides the controls and all outside ASCII.
+          ESCAPED = set('"&\'+<>`')
+
+          def json_escaped(secret, upper):
+              data = secret.encode('utf-16-le', 'surrogatepass')
+              out = []
+              for unit in (int.from_bytes(data[i:i + 2], 'little') for i in range(0, len(data), 2)):
+                  char = chr(unit)
+                  if char == '\\':
+                      out.append('\\\\')
+                  elif unit < 0x20 or unit > 0x7E or char in ESCAPED:
+                      out.append(('\\u%04X' if upper else '\\u%04x') % unit)
+                  else:
+                      out.append(char)
+              return ''.join(out)
+
+          def xml_escaped(secret, entities):
+              text = secret.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+              for char, entity in entities:
+                  text = text.replace(char, entity)
+              return text
+
+          def forms(secret):
+              return {
+                  secret,
+                  json.dumps(secret, ensure_ascii=False)[1:-1],
+                  json.dumps(secret)[1:-1],
+                  json_escaped(secret, True),
+                  json_escaped(secret, False),
+                  xml_escaped(secret, []),
+                  xml_escaped(secret, [('"', '&quot;')]),
+                  xml_escaped(secret, [('"', '&quot;'), ("'", '&apos;')]),
+              }
+
+          secrets = {value for name, value in os.environ.items() if name.startswith('MASK_') and len(value) >= 4}
+          texts = sorted({form for secret in secrets for form in forms(secret)}, key=len, reverse=True)
+          for root, _, files in os.walk(sys.argv[1]):
+              for file in files:
+                  path = os.path.join(root, file)
+                  try:
+                      with open(path, encoding='utf-8') as reader:
+                          text = reader.read()
+                  except (UnicodeDecodeError, OSError):
+                      continue
+                  masked = text
+                  for secret in texts:
+                      masked = masked.replace(secret, '***')
+                  if masked != text:
+                      with open(path, 'w', encoding='utf-8') as writer:
+                          writer.write(masked)
+                      print(f'Masked a secret in {path}')
+          PY
+
       # The repository is public, and so are its artifacts. A trace (.zip) holds the session of a pool user, and a trace
       # or a video (.webm) can show the dialog with a machine's API key; the files of a recording (the recording profile)
       # go too. The TRX report copies the files of a retried test with a number (recording_1.webm, timeline_1.json), so
@@ -464,8 +535,8 @@ jobs:
           fi
 
       # The artifact keeps the run's plan.json and results.jsonl, run.log, the TRX report, and each test's input.json,
-      # output.json, sform-<n>.txt and screenshots. Its texts went through the redaction of the suite and the masking of
-      # the step Run. A journey's output.json has no snapshot of a page (the step Run turns Output:AriaSnapshots off),
+      # output.json, sform-<n>.txt and screenshots. Its texts went through the redaction of the suite and the masking
+      # step. A journey's output.json has no snapshot of a page (the step Run turns Output:AriaSnapshots off),
       # only the runs of sform and the calls of the API, with the data of the journey's new project; a screenshot is taken
       # after the clean-up, which closes the dialog with the key. The homes and the exported files of sform are in the
       # runner's temporary folder, and the logs of the local platform in RUNNER_TEMP, so neither is uploaded.
