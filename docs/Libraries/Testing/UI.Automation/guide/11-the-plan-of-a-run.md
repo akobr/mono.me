@@ -238,7 +238,7 @@ public void Compare_ListsTheRunFirst_ThenTheTestsById()
 **What goes wrong.**
 
 - The file to compare with is missing, or is not a plan. The run goes on, and the log has the warning `The plan was not compared with …: The plan … does not exist.`, or `The plan was not compared with …: … is not a plan of a run: …` with the serializer's message for a file that is not JSON, such as a `results.jsonl`, or `The plan was not compared with …: … has the schema '…', and this version reads '42.ui-automation.plan.v1'.` for a JSON file with another schema or none.
-- Every test differs, and the first line is `~ run: suite … -> …`. Under `dotnet test --solution` the variable reaches both suites, and one of them is compared with the plan of the other. Compare one suite at a time.
+- Every test differs, and the first line is `~ run: suite … -> …`. Under `dotnet test --solution` the variable reaches every suite, and the others are compared with the plan of one. Compare one suite at a time.
 - Two runs with different filters or profiles. Their plans differ, and that is right: a filter leaves tests out, and a profile changes skips, limiters and the ids of `Repository`. Use the same filter and the same profile on both sides.
 - No line about the comparison. `dotnet test` does not show the `ui-automation:` lines of a run that passes, so compare under `dotnet run`.
 
