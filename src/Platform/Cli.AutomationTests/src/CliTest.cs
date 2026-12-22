@@ -474,16 +474,9 @@ public abstract partial class CliTest : AutomationTest
 
     private SformRunner CreateRunner()
     {
-        var cli = Cli;
-        return new SformRunner(new SformRunnerOptions
+        var options = SformRunnerOptions.For(Scope, Target.BaseUrl, WorkingDirectory, TestContext.Current?.Execution.CancellationToken ?? CancellationToken.None);
+        return new SformRunner(options with
         {
-            CliPath = cli.Path,
-            Timeout = TimeSpan.FromMilliseconds(cli.TimeoutMs),
-            BaseUrl = Target.BaseUrl,
-            WorkingDirectory = WorkingDirectory,
-            Redact = Scope.Redact,
-            AddSecret = Scope.AddSecret,
-            Attach = (name, text) => Scope.AttachTextAsync(name, text),
             Finished = OnFinished,
             Verified = (sentence, held, failure) =>
             {
@@ -492,8 +485,6 @@ public abstract partial class CliTest : AutomationTest
                     Scope.Terminal?.Verification(sentence, held, failure);
                 }
             },
-            CancellationToken = TestContext.Current?.Execution.CancellationToken ?? CancellationToken.None,
-            FileSystem = FileSystem,
         });
     }
 
