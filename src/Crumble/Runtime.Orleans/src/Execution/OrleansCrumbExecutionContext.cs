@@ -60,28 +60,56 @@ public class OrleansCrumbExecutionContext : ICrumbExecutionContext
 
     /// <summary>
     /// Makes the flags and properties of Orleans' request context in the current flow those of <paramref name="context"/>:
-    /// removes the ones it does not have and writes the ones it has.
+    /// removes the ones it does not have and writes the ones that are missing or have another value.
     /// </summary>
+    /// <remarks>
+    /// Each write of the request context copies all its entries, so an entry that already matches is left as it is: a
+    /// context that has not changed since it was last written costs no write.
+    /// </remarks>
     internal static void WriteToRequestContext(ICrumbExecutionContext context)
     {
-        var stale = RequestContext.Keys
-            .Where(k => k.StartsWith(FlagPrefix, StringComparison.Ordinal)
-                        || k.StartsWith(PropertyPrefix, StringComparison.Ordinal))
-            .ToList();
+        List<string>? stale = null;
 
-        foreach (var key in stale)
+        foreach (var key in RequestContext.Keys)
         {
-            RequestContext.Remove(key);
+            var isStale = key.StartsWith(FlagPrefix, StringComparison.Ordinal)
+                ? !context.Flags.Contains(key[FlagPrefix.Length..])
+                : key.StartsWith(PropertyPrefix, StringComparison.Ordinal)
+                  && !context.Properties.ContainsKey(key[PropertyPrefix.Length..]);
+
+            if (isStale)
+            {
+                (stale ??= []).Add(key);
+            }
+        }
+
+        if (stale is not null)
+        {
+            foreach (var key in stale)
+            {
+                RequestContext.Remove(key);
+            }
         }
 
         foreach (var flag in context.Flags)
         {
-            RequestContext.Set(FlagPrefix + flag, true);
+            var key = FlagPrefix + flag;
+
+            if (RequestContext.Get(key) is not true)
+            {
+                RequestContext.Set(key, true);
+            }
         }
 
         foreach (var property in context.Properties)
         {
-            RequestContext.Set(PropertyPrefix + property.Key, property.Value);
+            var key = PropertyPrefix + property.Key;
+            var current = RequestContext.Get(key);
+
+            if (current is null || !ReferenceEquals(current, property.Value))
+            {
+                RequestContext.Set(key, property.Value);
+            }
         }
     }
 
