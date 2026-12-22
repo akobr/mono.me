@@ -1,0 +1,471 @@
+name: Platform.Journeys.AutomationTests
+run-name: Journeys (${{ inputs.local_platform && 'platform of the job' || inputs.target_url || 'environment target' }}${{ inputs.profile && format(', {0}', inputs.profile) || '' }})
+
+# The TUnit suite of src/Platform/Journeys.AutomationTests: journeys that cross the admin UI, the source build of sform and
+# the Storyteller API of one deployment. The target is a deployed admin UI and its API (target_url and api_url, or the
+# environment prod.42.Platform.Journeys.AutomationTests), or the platform that the job starts itself (local_platform: the
+# Cosmos DB, Key Vault and storage emulators, the API and the admin UI on their local ports, signed in through AuthKit
+# staging; environment test.42.Platform.Journeys.AutomationTests). Run by hand or called by another workflow; it has no
+# push or pull request trigger (the checks that need no target run in Platform.Journeys.AutomationTests-checks.yml).
+# Spec: docs/Libraries/Testing/UI.Automation/specs/2026-12-21 Journeys.md, section 11; usage:
+# docs/Platform/Journeys.AutomationTests/automation-tests.md. Restrict both environments (Settings > Environments >
+# Deployment branches and tags) to main: they hold the pool users' passwords, and a workflow run of another branch could
+# otherwise read them.
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Settings profiles, comma-separated (e.g. recording); empty for the base settings
+        required: false
+        type: string
+        default: ''
+      filter:
+        description: TUnit tree node filter; empty runs every test
+        required: false
+        type: string
+        default: '/**[Category=Journey]'
+      target_url:
+        description: The admin UI to test; empty for the environment's UITESTS_TARGET_BASE_URL (ignored with local_platform)
+        required: false
+        type: string
+        default: ''
+      api_url:
+        description: The Storyteller API of that admin UI, /api included; empty for the environment's UITESTS_TARGET_API_URL (ignored with local_platform)
+        required: false
+        type: string
+        default: ''
+      local_platform:
+        description: Start the platform in the job (emulators, API, admin UI) and test it, with the dev profile
+        required: false
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      profile:
+        required: false
+        type: string
+        default: ''
+      filter:
+        required: false
+        type: string
+        default: '/**[Category=Journey]'
+      target_url:
+        required: false
+        type: string
+        default: ''
+      api_url:
+        required: false
+        type: string
+        default: ''
+      local_platform:
+        required: false
+        type: boolean
+        default: false
+    # A secret of the job's environment wins over the one a caller passes.
+    secrets:
+      UITESTS_USER_0_PASSWORD:
+        required: false
+      UITESTS_USER_1_PASSWORD:
+        required: false
+      UITESTS_USER_2_PASSWORD:
+        required: false
+      UITESTS_USER_3_PASSWORD:
+        required: false
+      UITESTS_USER_4_PASSWORD:
+        required: false
+      UITESTS_USER_5_PASSWORD:
+        required: false
+      UITESTS_USER_6_PASSWORD:
+        required: false
+      UITESTS_USER_7_PASSWORD:
+        required: false
+
+# The journeys act as the pool users of the admin UI suite (a user's sign-in is not shared between two runs), so they
+# share the group of its runs against a deployed target (Platform.UI.Admin.AutomationTests.yml). One run at a time; up
+# to 100 wait, first in, first out. A running run is never cancelled.
+concurrency:
+  group: ui-admin-automation-target
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  PROJECT: src/Platform/Journeys.AutomationTests/src
+  API_DIR: src/Platform/Storyteller/Api.Functions/src
+  SEED_PROJECT: src/Platform/Storyteller/DbCreator/src
+  SDK_DIR: src/Platform/Storyteller/sdk.typescript/src
+  UI_DIR: src/Platform/ui.admin/src
+  # The pinned images of the emulators are read from the tests that pin them, so the job runs what the suites run.
+  COSMOS_EMULATOR_SOURCE: src/Platform/Storyteller/Backend.CosmosDb/test/CosmosTestEmulator.cs
+  LOWKEY_VAULT_SOURCE: src/Platform/Storyteller/Backend.CosmosDb/test/LowkeyVaultTestContainer.cs
+  # The Azurite of the Aspire host: the tag of Aspire.Hosting.Azure.Storage 13.6.4, with the same arguments.
+  AZURITE_IMAGE: mcr.microsoft.com/azure-storage/azurite:3.35.0
+  # Azure Functions Core Tools 4, the version the API is started with locally.
+  FUNCTIONS_CORE_TOOLS_VERSION: 4.15.2
+  RESULTS_DIR: TestResults/journeys-automation
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tests:
+    name: Journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # The platform of the job needs only the pool's passwords; a deployed target also needs its addresses.
+    environment: ${{ inputs.local_platform && 'test.42.Platform.Journeys.AutomationTests' || 'prod.42.Platform.Journeys.AutomationTests' }}
+    # Inputs and variables reach the scripts only through env:, never as ${{ }} in a script; only the Run step gets the
+    # secrets (its env:), so no install script, action, build step or service of the local platform sees them.
+    env:
+      PROFILE: ${{ inputs.profile }}
+      FILTER: ${{ inputs.filter }}
+      TARGET_URL: ${{ inputs.target_url }}
+      API_URL: ${{ inputs.api_url }}
+      LOCAL_PLATFORM: ${{ inputs.local_platform }}
+      TUNIT_GITHUB_REPORTER_STYLE: collapsible
+      TUNIT_AGGREGATE_REPORTS: 'off'
+      TUNIT_DISABLE_ARTIFACT_UPLOAD: 'true'
+      CI_TARGET_BASE_URL: ${{ vars.UITESTS_TARGET_BASE_URL }}
+      CI_TARGET_API_URL: ${{ vars.UITESTS_TARGET_API_URL }}
+    steps:
+      # A journey drives the admin UI and calls its API, so both addresses belong to one deployment: target_url with the
+      # environment's API would mix two.
+      - name: Check the inputs
+        run: |
+          if [ "$LOCAL_PLATFORM" = true ]; then
+            if [ -n "$TARGET_URL" ] || [ -n "$API_URL" ]; then
+              echo "::warning::local_platform tests the platform of the job with the dev profile; target_url and api_url are ignored."
+            fi
+            exit 0
+          fi
+          if [ -n "$TARGET_URL" ] && [ -z "$API_URL" ]; then
+            echo "::error::target_url without api_url: set api_url to the Storyteller API of that admin UI, /api included."
+            exit 1
+          fi
+          if [ -z "${TARGET_URL:-$CI_TARGET_BASE_URL}" ] || [ -z "${API_URL:-$CI_TARGET_API_URL}" ]; then
+            echo "::error::No target: set target_url and api_url, or the variables UITESTS_TARGET_BASE_URL and UITESTS_TARGET_API_URL of the environment prod.42.Platform.Journeys.AutomationTests, or run with local_platform."
+            exit 1
+          fi
+
+      # The whole history: the versioning of the build fails on a shallow clone.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # Builds sform too (a project reference of the runner of sform, Cli.Automation).
+      - name: Build
+        run: dotnet build "$PROJECT" -c Release
+
+      # Only Chromium, the browser of the base settings; the runner's image has PowerShell for Playwright's script.
+      - name: Install Chromium
+        run: pwsh "$PROJECT/bin/Release/net10.0/playwright.ps1" install --with-deps chromium
+
+      - uses: actions/setup-node@v4
+        if: inputs.local_platform
+        with:
+          node-version-file: src/Platform/ui.admin/src/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            src/Platform/Storyteller/sdk.typescript/src/package-lock.json
+            src/Platform/ui.admin/src/package-lock.json
+
+      # The emulators on their local ports, as the API's local.settings.json and DbCreator's app.config.json expect them:
+      # Cosmos DB vNext with its start-up package update blocked (it replaces the running PostgreSQL, and requests then
+      # fail with 500 E58P01; see CosmosTestEmulator), Lowkey Vault for the Standard level of key/value secrets, and
+      # Azurite for AzureWebJobsStorage. Published on 127.0.0.1 only.
+      - name: Local platform – emulators
+        if: inputs.local_platform
+        run: |
+          cosmos_image=$(grep -oE 'mcr\.microsoft\.com/cosmosdb/linux/azure-cosmos-emulator:vnext-[^"@]+@sha256:[0-9a-f]{64}' "$COSMOS_EMULATOR_SOURCE" | head -n 1)
+          lowkey_image=$(grep -oE 'nagyesta/lowkey-vault:[0-9][^"]*' "$LOWKEY_VAULT_SOURCE" | head -n 1)
+          if [ -z "$cosmos_image" ] || [ -z "$lowkey_image" ]; then
+            echo "::error::The pinned images were not found: the vNext image with its digest in $COSMOS_EMULATOR_SOURCE ('$cosmos_image'), Lowkey Vault in $LOWKEY_VAULT_SOURCE ('$lowkey_image')."
+            exit 1
+          fi
+          echo "Cosmos DB $cosmos_image, Lowkey Vault $lowkey_image, Azurite $AZURITE_IMAGE"
+
+          docker run --detach --name journeys-cosmos -p 127.0.0.1:8081:8081 -p 127.0.0.1:8080:8080 \
+            --add-host packages.microsoft.com:127.0.0.1 --env ENABLE_PACKAGE_UPDATE=false \
+            "$cosmos_image" --protocol https
+          docker run --detach --name journeys-keyvault -p 127.0.0.1:8443:8443 \
+            --env LOWKEY_ARGS=--LOWKEY_VAULT_RELAXED_PORTS=true "$lowkey_image"
+          docker run --detach --name journeys-storage -p 127.0.0.1:10000:10000 -p 127.0.0.1:10001:10001 -p 127.0.0.1:10002:10002 \
+            "$AZURITE_IMAGE" azurite -l /data --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 --disableProductStyleUrl --skipApiVersionCheck
+
+          # The readiness checks of the tests: /ready of the emulator, /ping of the vault on its HTTPS port.
+          wait_for() {
+            local container="$1" url="$2" seconds="$3"
+            for _ in $(seq 1 "$seconds"); do
+              if curl --silent --fail --insecure --max-time 5 --output /dev/null "$url"; then
+                echo "$container answers at $url."
+                return 0
+              fi
+              sleep 1
+            done
+            echo "::error::$container did not answer at $url within $seconds seconds; the last 100 lines of its log:"
+            docker logs --tail 100 "$container" 2>&1
+            return 1
+          }
+          wait_for journeys-cosmos http://127.0.0.1:8080/ready 300
+          wait_for journeys-keyvault https://127.0.0.1:8443/ping 120
+
+      # The database, its containers, the base access and the data set core, and with stagingSeed the organization
+      # ui-tests with its project automation and the eight AuthKit staging accounts of the pool, each with its role.
+      - name: Local platform – seed
+        if: inputs.local_platform
+        env:
+          stagingSeed__enabled: 'true'
+        run: dotnet run --project "$SEED_PROJECT"
+
+      # The API as func start runs it locally: a Debug build (DEV_AUTH), which skips the role checks of users, so a
+      # journey about a refusal needs a deployed target. The admin UI is the Vite dev server of npm run dev, on the
+      # address registered in AuthKit staging (http://localhost:5173), without Sentry and PostHog, which a CI run would
+      # only fill with noise. The logs stay in RUNNER_TEMP, out of the results; a failed start prints their end.
+      - name: Local platform – API and admin UI
+        if: inputs.local_platform
+        env:
+          AzureKeyVaults__default: https://localhost:8443
+          KeyValues__Protection__Emulator: 'true'
+        run: |
+          api_log="$RUNNER_TEMP/api.log"
+          ui_log="$RUNNER_TEMP/admin-ui.log"
+
+          npm install --global npm@11
+          npm install --global "azure-functions-core-tools@$FUNCTIONS_CORE_TOOLS_VERSION"
+          echo "Azure Functions Core Tools $(func --version)"
+
+          # func start builds the API first; the packages of the admin UI install meanwhile. dist/ of the SDK is not
+          # committed and the UI installs it as a packed copy, so the SDK is built before the UI's npm ci.
+          pushd "$API_DIR" > /dev/null
+          nohup func start > "$api_log" 2>&1 &
+          api_pid=$!
+          popd > /dev/null
+          (cd "$SDK_DIR" && npm ci && npm run build)
+          (cd "$UI_DIR" && npm ci)
+          pushd "$UI_DIR" > /dev/null
+          VITE_SENTRY_DSN='' VITE_POSTHOG_PROJECT_TOKEN='' nohup npm run dev > "$ui_log" 2>&1 &
+          ui_pid=$!
+          popd > /dev/null
+
+          wait_for() {
+            local name="$1" url="$2" seconds="$3" pid="$4" log="$5"
+            for _ in $(seq 1 "$seconds"); do
+              if curl --silent --fail --max-time 5 --output /dev/null "$url"; then
+                echo "$name answers at $url."
+                return 0
+              fi
+              if ! kill -0 "$pid" 2> /dev/null; then
+                echo "::error::$name stopped before it answered at $url; the last 100 lines of its log:"
+                tail -n 100 "$log"
+                return 1
+              fi
+              sleep 1
+            done
+            echo "::error::$name did not answer at $url within $seconds seconds; the last 100 lines of its log:"
+            tail -n 100 "$log"
+            return 1
+          }
+          # The anonymous configuration of the sign-in, which the target check reads too.
+          wait_for "The API" http://127.0.0.1:7071/api/v1/auth/configuration 600 "$api_pid" "$api_log"
+          wait_for "The admin UI" http://localhost:5173/ 180 "$ui_pid" "$ui_log"
+
+      # The settings: the profiles (dev first for the platform of the job: its admin UI and its API on 127.0.0.1), the
+      # target of a deployed run (only the variables that are set, so the committed values stay) and the passwords of the
+      # pool; then the run, its log in the results. The only step with the secrets; the CI_* copies are unset before the
+      # tests start.
+      - name: Run
+        id: run
+        env:
+          CI_TARGET_ORGANIZATION: ${{ !inputs.local_platform && vars.UITESTS_TARGET_ORGANIZATION || '' }}
+          CI_TARGET_PROJECT: ${{ !inputs.local_platform && vars.UITESTS_TARGET_PROJECT || '' }}
+          CI_TARGET_VIEW: ${{ !inputs.local_platform && vars.UITESTS_TARGET_VIEW || '' }}
+          CI_TARGET_EMAIL_DOMAIN: ${{ !inputs.local_platform && vars.UITESTS_TARGET_EMAIL_DOMAIN || '' }}
+          CI_USER_0_PASSWORD: ${{ secrets.UITESTS_USER_0_PASSWORD }}
+          CI_USER_1_PASSWORD: ${{ secrets.UITESTS_USER_1_PASSWORD }}
+          CI_USER_2_PASSWORD: ${{ secrets.UITESTS_USER_2_PASSWORD }}
+          CI_USER_3_PASSWORD: ${{ secrets.UITESTS_USER_3_PASSWORD }}
+          CI_USER_4_PASSWORD: ${{ secrets.UITESTS_USER_4_PASSWORD }}
+          CI_USER_5_PASSWORD: ${{ secrets.UITESTS_USER_5_PASSWORD }}
+          CI_USER_6_PASSWORD: ${{ secrets.UITESTS_USER_6_PASSWORD }}
+          CI_USER_7_PASSWORD: ${{ secrets.UITESTS_USER_7_PASSWORD }}
+        run: |
+          results="$GITHUB_WORKSPACE/$RESULTS_DIR"
+          mkdir -p "$results"
+          export UITESTS_Execution__ArtifactsPath="$results/artifacts"
+
+          set_if() {
+            if [ -n "$2" ]; then
+              export "$1=$2"
+            fi
+          }
+
+          profiles="${PROFILE// /}"
+          if [ "$LOCAL_PLATFORM" = true ]; then
+            profiles="dev${profiles:+,$profiles}"
+          else
+            export UITESTS_Target__BaseUrl="${TARGET_URL:-$CI_TARGET_BASE_URL}"
+            export UITESTS_Target__ApiBaseUrl="${API_URL:-$CI_TARGET_API_URL}"
+            set_if UITESTS_Target__Organization "$CI_TARGET_ORGANIZATION"
+            set_if UITESTS_Target__Project "$CI_TARGET_PROJECT"
+            set_if UITESTS_Target__View "$CI_TARGET_VIEW"
+            set_if UITESTS_Target__EmailDomain "$CI_TARGET_EMAIL_DOMAIN"
+          fi
+          # A password pairs by position with a user of the committed pool of testsettings.json (owner-1, owner-2,
+          # admin-1, admin-2, contributor-1, contributor-2, reader-1, reader-2).
+          for index in 0 1 2 3 4 5 6 7; do
+            password_name="CI_USER_${index}_PASSWORD"
+            set_if "UITESTS_Users__Pool__${index}__Password" "${!password_name}"
+          done
+          set_if UITESTS_PROFILE "$profiles"
+
+          # The test process gets the secrets only as the UITESTS_* settings set above.
+          unset CI_USER_0_PASSWORD CI_USER_1_PASSWORD CI_USER_2_PASSWORD CI_USER_3_PASSWORD CI_USER_4_PASSWORD CI_USER_5_PASSWORD \
+            CI_USER_6_PASSWORD CI_USER_7_PASSWORD
+
+          arguments=(--report-trx --results-directory "$results")
+          if [ -n "$FILTER" ]; then
+            arguments=(--treenode-filter "$FILTER" "${arguments[@]}")
+          fi
+
+          # --no-build: the Build step built it, so no package's build targets run in this step, which has the secrets.
+          set +e
+          dotnet run --project "$PROJECT" -c Release --no-build -- "${arguments[@]}" 2>&1 | tee "$results/run.log"
+          code=${PIPESTATUS[0]}
+          set -e
+
+          # GitHub masks the secrets in its console log only, not in files: every text file of the results (run.log above
+          # all, which holds whatever TUnit and the reporters printed, and each test's input.json and output.json) gets
+          # them replaced by *** before anything is uploaded. It knows only the secrets of the environment; the API key
+          # of a machine that a journey creates is masked by the suite itself (Scope.AddSecret).
+          python3 - "$results" <<'PY'
+          import os
+          import sys
+
+          suffixes = ('__PASSWORD', '__APIKEY', '__CLIENTSECRET', '__CERTIFICATEPASSWORD')
+          secrets = sorted(
+              {value for name, value in os.environ.items() if name.upper().startswith('UITESTS_') and name.upper().endswith(suffixes) and len(value) >= 4},
+              key=len,
+              reverse=True)
+          for root, _, files in os.walk(sys.argv[1]):
+              for file in files:
+                  path = os.path.join(root, file)
+                  try:
+                      with open(path, encoding='utf-8') as reader:
+                          text = reader.read()
+                  except (UnicodeDecodeError, OSError):
+                      continue
+                  masked = text
+                  for secret in secrets:
+                      masked = masked.replace(secret, '***')
+                  if masked != text:
+                      with open(path, 'w', encoding='utf-8') as writer:
+                          writer.write(masked)
+                      print(f'Masked a secret in {path}')
+          PY
+
+          # The run URL every reporter printed (e.g. "ui-automation: Repository run: https://…"), under TUnit's summary.
+          if grep -qE '^ui-automation: [A-Za-z]+ run: https?://' "$results/run.log"; then
+            {
+              echo
+              echo '### Test case management'
+              grep -E '^ui-automation: [A-Za-z]+ run: https?://' "$results/run.log" | sed -E 's|^ui-automation: ([A-Za-z]+) run: (https?://[^ ]+).*$|- \1: [\2](\2)|'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$code"
+
+      # TUnit ends with 0 when every test was skipped, e.g. without a password, so a run passes only when a journey
+      # passed. Each line of kind "result" of a results.jsonl is one report of a test, and the last one of a test counts
+      # (a checks class is [Unreported] and has none). The counts by outcome and the journeys go to the job summary.
+      # A target check that failed can leave no results.jsonl at all.
+      - name: Fail without a passed journey
+        if: ${{ !cancelled() && (steps.run.outcome == 'success' || steps.run.outcome == 'failure') }}
+        run: |
+          python3 - "$GITHUB_WORKSPACE/$RESULTS_DIR/artifacts" <<'PY'
+          import glob
+          import json
+          import os
+          import sys
+
+          outcomes = ['Passed', 'Failed', 'Timeout', 'Cancelled', 'Skipped', 'Blocked']
+          last = {}
+          for path in sorted(glob.glob(os.path.join(sys.argv[1], '**', 'results.jsonl'), recursive=True)):
+              with open(path, encoding='utf-8') as reader:
+                  for number, text in enumerate(reader, 1):
+                      if not text.strip():
+                          continue
+                      try:
+                          line = json.loads(text)
+                      except json.JSONDecodeError:
+                          print(f'::warning::{path}, line {number}, was skipped: it is not JSON.')
+                          continue
+                      result = line.get('result') if isinstance(line, dict) and line.get('kind') == 'result' else None
+                      if not isinstance(result, dict) or not isinstance(result.get('test'), dict):
+                          continue
+                      last[result['test'].get('id') or result['test'].get('displayName')] = result
+
+          def name(test):
+              journey = test.get('className', '').rsplit('.', 1)[-1] + '.' + (test.get('displayName') or test.get('methodName') or '')
+              return journey.replace('|', '\\|')
+
+          counts = {outcome: 0 for outcome in outcomes}
+          for result in last.values():
+              counts[result.get('outcome', 'Unknown')] = counts.get(result.get('outcome', 'Unknown'), 0) + 1
+          failed = counts['Failed'] + counts['Timeout'] + counts['Cancelled']
+          lines = ['', '### Journeys']
+          if last:
+              lines += ['', '| Outcome | Journeys |', '|---|---|']
+              lines += [f'| {outcome} | {count} |' for outcome, count in counts.items() if count]
+              lines += ['', '| Journey | Cases | Outcome |', '|---|---|---|']
+              for result in sorted(last.values(), key=lambda result: name(result['test'])):
+                  cases = ', '.join(case.get('id', '') for case in result['test'].get('cases') or [] if isinstance(case, dict))
+                  lines.append(f"| `{name(result['test'])}` | {cases} | {result.get('outcome', 'Unknown')} |")
+              error = None if counts['Passed'] else f"No journey passed: {failed} failed, {counts['Skipped']} skipped, {counts['Blocked']} blocked."
+          else:
+              error = 'No journey ran; read run.log.'
+          if error:
+              lines += ['', f'**{error}**']
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+              summary.write('\n'.join(lines) + '\n')
+          if error:
+              print(f'::error::{error}')
+              sys.exit(1)
+          print(f"{counts['Passed']} of {len(last)} journeys passed.")
+          PY
+
+      # The repository is public, and so are its artifacts. A trace (.zip) holds the session of a pool user, and a trace
+      # or a video (.webm) can show the dialog with a machine's API key; the files of a recording (the recording profile)
+      # go too. The TRX report copies the files of a retried test with a number (recording_1.webm, timeline_1.json), so
+      # those go as well. Also after a cancelled run (timeout-minutes included), on the same condition as the upload.
+      - name: Keep the traces, videos and recordings out of the artifact
+        if: failure() || cancelled()
+        run: |
+          if [ -d "$RESULTS_DIR" ]; then
+            find "$RESULTS_DIR" -type f \( -name '*.zip' -o -name '*.webm' -o -name 'recording.*' -o -name 'recording_*' \
+              -o -name 'chapters.vtt' -o -name 'chapters_*.vtt' -o -name 'timeline.json' -o -name 'timeline_*.json' \
+              -o -name 'review.json' -o -name 'review_*.json' -o -name 'reviews.jsonl' -o -name 'reviews_*.jsonl' \) -print -delete
+          fi
+
+      # The artifact keeps the run's plan.json and results.jsonl, run.log, the TRX report, and each test's input.json,
+      # output.json, sform-<n>.txt and screenshots. Its texts went through the redaction of the suite and the masking of
+      # the step Run. A journey's output.json has no snapshot of a page (Output:AriaSnapshots is off), only the runs of
+      # sform and the calls of the API, with the data of the journey's new project; a screenshot is taken after the
+      # clean-up, which closes the dialog with the key. The homes and the exported files of sform are in the runner's
+      # temporary folder, and the logs of the local platform in RUNNER_TEMP, so neither is uploaded.
+      - name: Upload the test results
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: journeys-automation-${{ inputs.local_platform && 'local' || 'target' }}-${{ inputs.profile || 'base' }}-${{ github.run_attempt }}
+          path: ${{ env.RESULTS_DIR }}
+          if-no-files-found: ignore
+          retention-days: 7
