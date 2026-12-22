@@ -474,7 +474,7 @@ public sealed class AutomationSession : IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(limit, TimeSpan.Zero);
 
         var options = new TestScopeOptions { User = user, Browser = false, SignedIn = false, Record = false };
-        var end = await RunUnreportedAsync(fixture, options, setUp, limit, cancellationToken);
+        var end = await RunUnreportedAsync(fixture, $"the shared fixture '{fixture.MethodName}'", options, setUp, limit, cancellationToken);
         if (end.Failure is not { } failure)
         {
             Logger.LogInformation("The shared fixture '{Key}' was set up in {Seconds:0.0} s with {User}.", fixture.MethodName, end.Report.Duration.TotalSeconds, end.User);
@@ -706,6 +706,7 @@ public sealed class AutomationSession : IAsyncDisposable
     {
         var end = await RunUnreportedAsync(
             TargetCheckContext.Test,
+            "the target check",
             new TestScopeOptions { Browser = usesBrowser, Record = false },
             (scope, token) => check(new TargetCheckContext(scope), token),
             limit: null,
@@ -721,13 +722,15 @@ public sealed class AutomationSession : IAsyncDisposable
     }
 
     // The steps of a scope that is no test (the target check, the set-up of a shared fixture): it begins, which leases its
-    // user, runs work, ends without a report, which returns the user, and tells the browser provider that it is done. With
-    // a limit, work's token also ends after it on TimeProvider. A cancellation of the run itself (cancellationToken) is
-    // thrown again as it is. Any other failure is in the end: its reason ("<type>: <message>", the message alone for a
-    // TargetCheckException) through the scope's Redact, which also knows what the work registered with AddSecret and still
-    // redacts after the end, and the failure as the inner exception to keep only when that Redact leaves its text as it is.
+    // user, runs work, ends without a report, which returns the user, and tells the browser provider that it is done (what
+    // names the scope in the warning when the provider throws: "the target check"). With a limit, work's token also ends
+    // after it on TimeProvider. A cancellation of the run itself (cancellationToken) is thrown again as it is. Any other
+    // failure is in the end: its reason ("<type>: <message>", the message alone for a TargetCheckException) through the
+    // scope's Redact, which also knows what the work registered with AddSecret and still redacts after the end, and the
+    // failure as the inner exception to keep only when that Redact leaves its text as it is.
     private async Task<UnreportedEnd> RunUnreportedAsync(
         TestIdentity test,
+        string what,
         TestScopeOptions options,
         Func<TestScope, CancellationToken, Task> work,
         TimeSpan? limit,
@@ -773,7 +776,7 @@ public sealed class AutomationSession : IAsyncDisposable
         }
         catch (Exception exception)
         {
-            Logger.LogWarning(exception, "The browser provider did not take the end of {Test}.", test.DisplayName);
+            Logger.LogWarning(exception, "The browser provider did not take the end of {What}.", what);
         }
 
         if (cancelled)

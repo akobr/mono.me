@@ -127,7 +127,7 @@ No step class calls `Step` today. That includes the admin suite's `Tests/Configu
   - it keeps the inner exception only when `Redact` leaves its text as it is;
   - when the limit ended the set-up, the reason is `TimeoutException: the set-up did not end within <n> s`.
 - **A success** logs `The shared fixture '<key>' was set up in <s> s with <user>.`
-- **The target check** shares the private `RunUnreportedAsync` with the set-up. Its texts did not change, and `TargetCheckTests` passes unchanged. It now also redacts what its own runs registered with `AddSecret`.
+- **The target check** shares the private `RunUnreportedAsync` with the set-up. Its texts did not change, and `TargetCheckTests` passes unchanged. Each caller names its scope for the warning of a browser provider that throws at the end: `the target check`, as before, or `the shared fixture '<key>'`. It now also redacts what its own runs registered with `AddSecret`.
 
 | Deviation | Reason |
 |---|---|
@@ -251,7 +251,8 @@ The docs commit `b1090a548` does every row of the spec's section:
 | Some text outside the spec's list changed: step 4 of the reference's "How a run works", the canonical order in its plan section, decision 9 of the plan, and the row of a package in chapter 14 | Each describes something this phase changed |
 | In the docs commit, `tholistic.md` and the roadmap row of `tholistic-plan.md` linked only the spec. The link to this review came in the commit that adds it | No commit links a file it does not have |
 | The spec names the review `reviews/2026-12-21 Phase 5 of tHolistic, …`, "with the day it is finished". It is dated 2026-12-22 | That is the day it was finished |
-| Chapter 11 still says that no test has a part `model` yet, and the CLI suite's README still says 269 cases | Both are older than this phase, and neither is text of its section 9 |
+| Chapter 11 still says that no test has a part `model` yet | It is older than this phase, and it is not text of its section 9 |
+| The CLI suite's README said 269 cases on two lines. Both now say 271, the total of the catalogue | The phase changed one of the two lines, and the number was wrong there |
 
 ### 10. Tests
 
