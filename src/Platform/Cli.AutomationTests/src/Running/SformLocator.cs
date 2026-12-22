@@ -47,14 +47,14 @@ public sealed class SformLocator
         if (string.IsNullOrWhiteSpace(path))
         {
             throw new InvalidOperationException(
-                "The path of sform is unknown: the test assembly records none (build the tests with dotnet build, which builds src/Platform/Cli/src too), and Cli:Path is not set.");
+                "The path of sform is unknown: the build recorded none (build the tests with dotnet build, which builds src/Platform/Cli/src too), and Cli:Path is not set.");
         }
 
         if (!fileSystem.File.Exists(path))
         {
             throw new InvalidOperationException(source == "Cli:Path"
                 ? $"Cli:Path '{path}' does not exist; set it to 42.Platform.Cli.dll or an sform executable, or remove it to run the build of src/Platform/Cli/src."
-                : $"sform is not built at '{path}'; build the tests (dotnet build src/Platform/Cli.AutomationTests/src), which builds src/Platform/Cli/src too, or set Cli:Path.");
+                : $"sform is not built at '{path}'; build the tests with dotnet build, which builds src/Platform/Cli/src too, or set Cli:Path.");
         }
 
         return path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)

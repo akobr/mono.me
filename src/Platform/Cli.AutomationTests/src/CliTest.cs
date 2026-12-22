@@ -4,7 +4,6 @@ using _42.Platform.Cli.AutomationTests.Data;
 using _42.Platform.Cli.AutomationTests.Editing;
 using _42.Platform.Cli.AutomationTests.Running;
 using _42.Testing.UI.Automation;
-using _42.Testing.UI.Automation.Runtime.Models;
 using _42.Testing.UI.Automation.Runtime.Recording.Terminal;
 using _42.Testing.UI.Automation.Runtime.TUnit;
 
@@ -104,16 +103,6 @@ public abstract partial class CliTest : AutomationTest
     // test), an empty one of the test with [FreshSignIn], an empty machine home with [MachineOnly]. The models and
     // outputs call it <home>.
     protected SformHome Home => home ??= CreateHome();
-
-    // A run as a command of the output model: its command line, its exit code and its texts whole, so a secret over
-    // several lines is found; in a terminal its screen alone, which holds both streams.
-    internal static CommandOutput CommandOf(SformResult result)
-    {
-        ArgumentNullException.ThrowIfNull(result);
-        return result.IsTerminal
-            ? new CommandOutput(result.CommandLine, result.ExitCode, string.Empty, string.Empty, result.PlainStdOut)
-            : new CommandOutput(result.CommandLine, result.ExitCode, result.PlainStdOut, result.PlainStdErr);
-    }
 
     // Runs sform as the leased user (signed in first when the home is not yet) in Home and WorkingDirectory.
     protected Task<SformResult> Sform(params string[] arguments)
@@ -412,7 +401,7 @@ public abstract partial class CliTest : AutomationTest
     // seams of the self test of this wiring (CliTestRunsSelfTests), which has no scope.
     private protected virtual void ObserveRun(SformResult result)
     {
-        Scope.Output.ObserveCommand(CommandOf(result));
+        Scope.Output.ObserveCommand(result.ToCommandOutput());
     }
 
     // A finished run to the recording's terminal: its command line and its lines (both streams, or the terminal's screen)
@@ -449,27 +438,16 @@ public abstract partial class CliTest : AutomationTest
     }
 
     // Removes the working directory of a test that passed; keeps the one of a test that did not (or every one with
-    // Cli:KeepWorkingDirectories) and attaches the list of its files, not their contents.
-    private async Task EndWorkingDirectoryAsync(bool cleanupsPassed)
+    // Cli:KeepWorkingDirectories) and attaches the list of its files, not their contents (SformHomes).
+    private Task EndWorkingDirectoryAsync(bool cleanupsPassed)
     {
-        if (workingDirectory is not { } directory || !FileSystem.Directory.Exists(directory))
+        if (workingDirectory is not { } directory)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         var passed = cleanupsPassed && TestContext.Current?.Execution.Result?.State is TestState.Passed;
-        if (passed && !Cli.KeepWorkingDirectories)
-        {
-            SformHomes.RemoveDirectory(directory, FileSystem);
-            return;
-        }
-
-        var files = FileSystem.Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
-            .Select(file => $"{FileSystem.Path.GetRelativePath(directory, file)} ({FileSystem.FileInfo.New(file).Length} bytes)")
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-        var listing = $"The working directory of the test (kept, outside the artifacts): {directory}\n\n{(files.Length == 0 ? "(no files)" : string.Join('\n', files))}\n";
-        await Scope.AttachTextAsync("work-files.txt", listing, ArtifactKind.Other);
+        return SformHomes.EndWorkingDirectoryAsync(Scope, directory, keep: !passed || Cli.KeepWorkingDirectories);
     }
 
     private SformRunner CreateRunner()

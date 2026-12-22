@@ -3,7 +3,7 @@ namespace _42.Platform.UI.Admin.AutomationTests.Support;
 // The scripts the helpers of PlatformTest add to the browser context (Context.AddInitScriptAsync runs them in every
 // page before the app's own scripts) or evaluate in the page. Each init script is idempotent, so it may also run in a
 // page that loaded before it was added.
-internal static class PageScripts
+public static class PageScripts
 {
     // Records what the page copies into window.__copied (texts, oldest first) instead of the system clipboard, which a
     // test cannot read on every engine and provider: navigator.clipboard.writeText and write (the text/plain item of a

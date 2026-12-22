@@ -14,7 +14,7 @@ namespace _42.Platform.UI.Admin.AutomationTests;
 // exists or not, so the check reads the user's memberships on /orgs to tell them apart; "not found" there also means
 // that the user is not a member. With Target:RoleProjects, /orgs must list each of its projects with the entry's role
 // (one more page load).
-internal sealed class PlatformTargetCheck
+public sealed class PlatformTargetCheck
 {
     private readonly PlatformTarget target;
     private readonly TestUser user;

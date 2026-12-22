@@ -88,7 +88,7 @@ public sealed class CliTargetCheck
             DeviceCodeSignInResult signIn;
             try
             {
-                signIn = await new DeviceCodeSignIn(runner, scope, target).SignInAsync(user, home, cancellationToken: cancellationToken);
+                signIn = await new DeviceCodeSignIn(runner, scope, target.AuthKitOrganizationId).SignInAsync(user, home, cancellationToken: cancellationToken);
             }
             catch (SformAssertionException exception)
             {

@@ -153,7 +153,7 @@ public sealed class AnnotationQueriesFixture : SharedFixture
             var home = SformHomes.ForUser(session, scope.User);
             home.ResetDefaults();
 
-            var signIn = await new DeviceCodeSignIn(runner, scope, target).SignInAsync(scope.User, home, cancellationToken: cancellationToken);
+            var signIn = await new DeviceCodeSignIn(runner, scope, target.AuthKitOrganizationId).SignInAsync(scope.User, home, cancellationToken: cancellationToken);
             if (!signIn.IsSignedIn)
             {
                 throw signIn.Result.Fail("did not sign the pool user in");

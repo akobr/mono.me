@@ -5,7 +5,7 @@ using static Microsoft.Playwright.Assertions;
 namespace _42.Platform.UI.Admin.AutomationTests.Tests.Configurations;
 
 // The setup steps the Configurations tests share: the annotations they act on and the versions of a configuration.
-internal static class ConfigurationSteps
+public static class ConfigurationSteps
 {
     // Bulk creates a new responsibility (no ancestors, usually no type schema or template) and returns its key.
     public static async Task<string> CreateResponsibilityAsync(App app, AppRoutes routes, PlatformData data)
