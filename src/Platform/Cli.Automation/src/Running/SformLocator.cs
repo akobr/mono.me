@@ -6,7 +6,8 @@ namespace _42.Platform.Cli.Automation.Running;
 // Which sform the tests run and how it starts. Cli:Path wins: a 42.Platform.Cli.dll (run as "dotnet <dll>") or an
 // executable (an installed sform, a published apphost). Without it, the build output of the referenced
 // src/Platform/Cli/src of the same configuration, which MSBuild records in [assembly: AssemblyMetadata("SformPath", …)]
-// when it builds the tests (RecordSformPath in the project file), so nothing guesses bin/<Configuration>.
+// of this assembly when it builds Cli.Automation (the target RecordSformPath of its project file), so nothing guesses
+// bin/<Configuration>. A suite that references Cli.Automation builds it, and so sform.
 public sealed class SformLocator
 {
     public const string MetadataKey = "SformPath";
@@ -31,7 +32,7 @@ public sealed class SformLocator
     // Where the path came from, for messages: "Cli:Path" or "the build of src/Platform/Cli/src".
     public string Source { get; }
 
-    // The path MSBuild recorded, null when the assembly has none (e.g. a build that did not reference the CLI).
+    // The path MSBuild recorded in this assembly, null when it recorded none (RecordSformPath found no dll of the CLI).
     public static string? RecordedPath { get; } = typeof(SformLocator).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>()
         .FirstOrDefault(attribute => attribute.Key == MetadataKey)?.Value;

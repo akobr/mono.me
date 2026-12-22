@@ -3,15 +3,16 @@ name: Platform.UI.Admin.AutomationTests-checks
 # The checks of the admin UI's automation tests that need no target, on every pull request and push to main that touches
 # them or what they build on: the checks of the test code (category Checks: every regex option is one Playwright takes,
 # which it refuses only when the call runs; every JSON model file matches the tests that read it, ScenarioModelsCheck;
-# no step class of Automation.Shared or of either suite calls Step or StepAsync, StepClassTests; every test class takes
-# its shared fixtures through keyed properties, SharedFixtureTests; and the development guide's examples match the code
-# they quote and its links resolve, GuideExcerptTests and GuideLinkTests) and the narration checks (category Narration:
-# each test narrates its case's steps, case-steps.json has every linked case, the recording selector, and its source
-# graph over the real sources).
-# The guide quotes the code of both suites and of the UI.Automation libraries and a case file of the CLI suite, and it
-# links the libraries' pages, the suites' pages and the recording player's page, so those paths run the checks too. A
-# test compares the paths of Platform.UI.Admin.Recordings-check.yml with the selector's source folders, so a change of
-# that workflow runs the checks as well.
+# no step class of Automation.Shared, UI.Admin.Automation, Cli.Automation or either suite calls Step or StepAsync,
+# StepClassTests; every test class takes its shared fixtures through keyed properties, SharedFixtureTests; and the
+# development guide's examples match the code they quote and its links resolve, GuideExcerptTests and GuideLinkTests)
+# and the narration checks (category Narration: each test narrates its case's steps, case-steps.json has every linked
+# case, the recording selector, and its source graph over the real sources).
+# The guide quotes the code of both suites, of their shared projects (Automation.Shared, UI.Admin.Automation,
+# Cli.Automation) and of the UI.Automation libraries and a case file of the CLI suite, and it links the libraries'
+# pages, the suites' pages and the recording player's page, so those paths run the checks too. A test compares the paths
+# of Platform.UI.Admin.Recordings-check.yml with the selector's source folders, so a change of that workflow runs the
+# checks as well.
 # The tests of the cases need a target and run in Platform.UI.Admin.AutomationTests.yml; without one they are not
 # selected here. No secret is used.
 # Usage: docs/Platform/UI.Admin.AutomationTests/automation-tests.md and docs/Libraries/Testing/UI.Automation/guide/readme.md.

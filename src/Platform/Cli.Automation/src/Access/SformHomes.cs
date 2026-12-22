@@ -14,7 +14,7 @@ namespace _42.Platform.Cli.Automation.Access;
 //     check signs its user in there too, so the user's first test signs in no more);
 //   - homes/tests/<id>/: an empty home of one test (a fresh sign-in, a machine), removed when the test ends;
 //   - work/<test>-<id>/: the working directory of one test, removed when the test ends (kept when it did not pass, or
-//     with Cli:KeepWorkingDirectories; the test then attaches the list of its files).
+//     with Cli:KeepWorkingDirectories; EndWorkingDirectoryAsync then attaches the list of its files).
 // Keyed by the session's run id, so an IDE that runs several sessions in one process starts each from scratch. When the
 // process exits, the session files (*.plaintext) of every home are deleted; the logs stay for a look after the run.
 public static class SformHomes
