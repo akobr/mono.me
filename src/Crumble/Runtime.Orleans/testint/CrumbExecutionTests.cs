@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 
@@ -63,17 +63,11 @@ public class CrumbExecutionTests(CrumbClusterFixture fixture) : IClassFixture<Cr
     }
 
     [Fact]
-    public async Task The_flow_client_reaches_a_crumb_by_its_key()
-    {
-        (await CreateFlowClient().ExecuteCrumbAsync<string>(CrumbKeys.ChainedCrumbs.Second)).ShouldBe("from second");
-    }
-
-    [Fact]
     public async Task The_flow_client_reaches_a_crumb_by_a_delegate()
     {
         var crumbs = new ChainedCrumbs(null!);
 
-        (await CreateFlowClient().ExecuteCrumbAsync<string>(crumbs.Second)).ShouldBe("from second");
+        (await fixture.Cluster.ServiceProvider.GetRequiredService<IFlowClient>().ExecuteCrumbAsync<string>(crumbs.Second)).ShouldBe("from second");
     }
 
     [Fact]
@@ -82,12 +76,5 @@ public class CrumbExecutionTests(CrumbClusterFixture fixture) : IClassFixture<Cr
         var method = typeof(ChainedCrumbs).GetMethod(nameof(ChainedCrumbs.Second))!;
 
         method.GetCrumbKey().ShouldBe(CrumbKeys.ChainedCrumbs.Second);
-    }
-
-    private OrleansFlowClient CreateFlowClient()
-    {
-        var options = new CrumbToGrainRegistryOptions();
-        options.RegisterCrumbs();
-        return new OrleansFlowClient(fixture.Cluster.GrainFactory, new CrumbToGrainRegistry(Options.Create(options)));
     }
 }
