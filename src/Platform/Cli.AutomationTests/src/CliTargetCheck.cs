@@ -40,21 +40,8 @@ public sealed class CliTargetCheck
         this.cancellationToken = cancellationToken;
         user = context.User;
         target = context.Settings.Bind<CliTarget>(PlatformTargetSettings.Section);
-        var cli = context.Settings.Bind<CliSettings>(CliSettings.Section);
-        var scope = context.Scope;
         workingDirectory = SformHomes.NewWorkingDirectory(context.Session, "TargetCheck");
-        runner = new SformRunner(new SformRunnerOptions
-        {
-            CliPath = cli.Path,
-            Timeout = TimeSpan.FromMilliseconds(cli.TimeoutMs),
-            BaseUrl = target.BaseUrl,
-            WorkingDirectory = workingDirectory,
-            Redact = scope.Redact,
-            AddSecret = scope.AddSecret,
-            Attach = (name, text) => scope.AttachTextAsync(name, text, cancellationToken: cancellationToken),
-            CancellationToken = cancellationToken,
-            FileSystem = context.Session.FileSystem,
-        });
+        runner = new SformRunner(SformRunnerOptions.For(context.Scope, target.BaseUrl, workingDirectory, cancellationToken));
     }
 
     public async Task RunAsync()

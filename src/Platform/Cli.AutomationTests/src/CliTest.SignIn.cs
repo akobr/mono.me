@@ -62,11 +62,7 @@ public abstract partial class CliTest
     {
         ArgumentNullException.ThrowIfNull(requirement);
 
-        if (RoleProject is { } project)
-        {
-            throw new InvalidOperationException(
-                $"The test arranges data as a user with {requirement} in the project of its role, and Target:RoleProjects:{ActingRole} maps it to '{project}', where every pool user holds {ActingRole}; leave the role unmapped (a {ActingRole} of Target:Project acts) or provision the data there.");
-        }
+        RequireTargetProject($"arranges data as a user with {requirement}");
 
         if (LeasesUser && requirement.IsSatisfiedBy(User))
         {

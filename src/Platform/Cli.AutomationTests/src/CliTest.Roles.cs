@@ -101,11 +101,24 @@ public abstract partial class CliTest
     }
 
     // The requirement, and the user stands for no feature (CliFeatures.OfUsers) but one the requirement asks for itself
-    // (FeatureUser): what every lease of the suite goes through.
+    // (FeatureUser): what every lease of the suite goes through (CliFeatures.WithoutFeatureUsers).
     protected static UserRequirement WithoutFeatureUsers(UserRequirement requirement)
     {
-        ArgumentNullException.ThrowIfNull(requirement);
-        return requirement.Except([.. CliFeatures.OfUsers.Where(feature => !requirement.Roles.Contains(feature, StringComparer.OrdinalIgnoreCase))]);
+        return CliFeatures.WithoutFeatureUsers(requirement);
+    }
+
+    // The guard of a test that acts in Target:Project, with data an Editor created there (ArrangeAsAsync) or a shared
+    // fixture's: a role that Target:RoleProjects maps acts in another project, where every pool user holds the role.
+    // what: what the test does there, e.g. "arranges data as a user with …".
+    protected void RequireTargetProject(string what)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(what);
+
+        if (RoleProject is { } project)
+        {
+            throw new InvalidOperationException(
+                $"The test {what} in the project of its role, and Target:RoleProjects:{ActingRole} maps it to '{project}', where every pool user holds {ActingRole}; leave the role unmapped (a {ActingRole} of Target:Project acts) or provision the data there.");
+        }
     }
 
     // The project Target:RoleProjects maps the role to, as -p and -v take it: "<organization>.<project>" and its view
