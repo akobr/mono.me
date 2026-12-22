@@ -17,9 +17,9 @@ namespace _42.Testing.UI.Automation.Runtime.Http;
 // nothing of another type or of the event stream of anything else (the GET stream of an MCP client does not end; send it
 // with HttpCompletionOption.ResponseHeadersRead). A body over 1 MiB is observed as its length (bytes). An observation
 // keeps the answer's content type (contentType), also when its body cannot be read, except one of an MCP call with its
-// answer of JSON-RPC (result or rpcError) or with an event stream that ended without it. Never read or kept: the value
-// of any header (one can hold a machine's key), the query, the user info of an address, and the body and the arguments
-// of a request.
+// answer of JSON-RPC (result or rpcError) or with an event stream that ended without it. Never kept: the value of any
+// other header (one can hold a machine's key), the query, the user info of an address, and the body and the arguments
+// of a request; of a JSON-RPC request only its method and tool, in the observation's name.
 //
 // A failure of the transport fails the call with its own exception, as it would without the observer, and is observed
 // as error: a failed send; a request body that breaks while it is buffered (the request is not sent); an answer's body
