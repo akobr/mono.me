@@ -5,16 +5,21 @@ using _42.Testing.UI.Automation.Runtime.Models;
 namespace _42.Testing.UI.Automation.Runtime.Http;
 
 // The handler of TestScope.CreateHttpClient: each call becomes an observation of the scope's output model, of the kind
-// http, or mcp for a call of an MCP server (a POST of application/json whose body is a JSON-RPC request; a notification
-// and the client's answer to a request of the server are not observed). The order of one call: read the request (only
-// such a POST is buffered and read), send it (a transport failure is observed as error and thrown again), read the
-// answer and observe it, return the answer. What was read is buffered, so the caller reads the same content.
+// http, or mcp for a call of an MCP server (a POST of application/json whose body is a JSON-RPC request; a notification,
+// a request whose id is null, which MCP does not allow, and the client's answer to a request of the server are not
+// observed). The order of one call: read the request (only such a POST is buffered and read), send it (a transport
+// failure is observed as error and thrown again), read the answer and observe it, return the answer. What was read is
+// buffered, so the caller reads the same content. Only asynchronous calls: a synchronous Send throws, as it would not be
+// observed.
 //
 // What is read of an answer: a JSON body as JSON (as text when it does not parse), any other text as text, the event
 // stream of an MCP call to its end (the message with the request's id: result, or rpcError for an error of JSON-RPC), and
 // nothing of another type or of the event stream of anything else (the GET stream of an MCP client does not end; send it
-// with HttpCompletionOption.ResponseHeadersRead). A body over 1 MiB is observed as its length (bytes). Never read or
-// kept: the value of any header (one can hold a machine's key), the query, and the body and the arguments of a request.
+// with HttpCompletionOption.ResponseHeadersRead). A body over 1 MiB is observed as its length (bytes). An observation
+// keeps the answer's content type (contentType), also when its body cannot be read, except one of an MCP call with its
+// answer of JSON-RPC (result or rpcError) or with an event stream that ended without it. Never read or kept: the value
+// of any header (one can hold a machine's key), the query, the user info of an address, and the body and the arguments
+// of a request.
 //
 // A failure of the observer never fails the call: its observation has error. Nothing is observed, and the call passes
 // through, while the model is off (Output:Enabled, a scope that is not recorded) or closed (after the last step). Each
@@ -25,7 +30,8 @@ internal sealed class ObservingHttpHandler(OutputModel output, Uri baseAddress, 
     internal const int MaxBodyLength = 1024 * 1024;
 
     // The name of a call: the method and the path below the base address (/ and the rest), unescaped and without the
-    // query; an address that is not below it keeps its scheme, host and path. Build normalizes it as every name.
+    // query; an address that is not below it keeps its scheme, host, port and path, never its user info (a password can
+    // be in it). Build normalizes it as every name.
     internal static string NameOf(HttpRequestMessage request, Uri baseAddress)
     {
         if (request.RequestUri is not { IsAbsoluteUri: true } address)
@@ -49,10 +55,18 @@ internal sealed class ObservingHttpHandler(OutputModel output, Uri baseAddress, 
         }
         else
         {
-            relative = address.GetLeftPart(UriPartial.Path);
+            // Not GetLeftPart: it keeps user:password@.
+            relative = address.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
         }
 
         return $"{request.Method.Method} {Uri.UnescapeDataString(relative)}";
+    }
+
+    // A synchronous call would pass by the observer (DelegatingHandler hands it to the inner handler), so it is refused,
+    // also while nothing is observed: a test behaves the same in every run.
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException("The HTTP client of a test scope observes only asynchronous calls: use SendAsync, GetAsync or another asynchronous method in place of Send.");
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -103,6 +117,7 @@ internal sealed class ObservingHttpHandler(OutputModel output, Uri baseAddress, 
             }
             else
             {
+                AddContentType(observation, response.Content.Headers.ContentType?.MediaType);
                 observation["error"] = failure;
             }
         }
@@ -169,17 +184,18 @@ internal sealed class ObservingHttpHandler(OutputModel output, Uri baseAddress, 
         var mediaType = content.Headers.ContentType?.MediaType;
         var json = IsJson(mediaType);
         var stream = IsEventStream(mediaType);
+
+        // Before the body is read, so an observation whose body fails to buffer or to decode keeps it.
+        AddContentType(observation, mediaType);
         if (!json && !IsText(mediaType) && !(stream && call is not null))
         {
             // Another type, or an event stream that does not end: it passes through unread.
-            AddContentType(observation, mediaType);
             return;
         }
 
         var body = await BufferAsync(content, cancellationToken);
         if (body.Length > MaxBodyLength)
         {
-            AddContentType(observation, mediaType);
             observation["bytes"] = body.Length;
             return;
         }
@@ -190,6 +206,7 @@ internal sealed class ObservingHttpHandler(OutputModel output, Uri baseAddress, 
             var answer = stream ? await call.AnswerInStreamAsync(body, cancellationToken) : call.AnswerIn(text!);
             if (answer is not null)
             {
+                observation.Remove("contentType");
                 if (answer["error"] is { } error)
                 {
                     observation["rpcError"] = error.DeepClone();
@@ -204,13 +221,13 @@ internal sealed class ObservingHttpHandler(OutputModel output, Uri baseAddress, 
 
             if (stream)
             {
+                observation.Remove("contentType");
                 observation["error"] = JsonRpcCall.NoAnswer;
                 return;
             }
         }
 
         // As in an observation of kind http: also an answer to an MCP call without a message of JSON-RPC, such as a 401.
-        AddContentType(observation, mediaType);
         observation["body"] = json && TryParseJson(text!, out var document) ? document : text;
     }
 

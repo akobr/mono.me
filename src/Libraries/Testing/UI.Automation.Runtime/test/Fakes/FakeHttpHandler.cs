@@ -25,7 +25,7 @@ internal sealed class FakeHttpHandler : HttpMessageHandler
         }
     }
 
-    // An answer with the bytes of text in a content that can seek, of the content type given as a header has it.
+    // An answer with the bytes of text in a content that can seek, with contentType as its Content-Type header.
     public static HttpResponseMessage Text(HttpStatusCode status, string text, string? contentType)
     {
         return With(status, new ByteArrayContent(Encoding.UTF8.GetBytes(text)), contentType);

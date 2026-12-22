@@ -452,7 +452,8 @@ public sealed partial class TestScope : IAsyncDisposable
     // baseAddress: an absolute http or https URL; a missing / at its end is added, so that v1/auth/configuration
     // resolves below …/api. Call it after BeginAsync and before EndAsync. Nothing is observed with Output:Enabled off, in
     // a scope that is not recorded and after the last step (CompleteStepsAsync), so not in the test's clean-up; the
-    // client works in all three cases. See ObservingHttpHandler for what an observation keeps.
+    // client works in all three cases. It takes only asynchronous calls: Send throws NotSupportedException, because a
+    // synchronous call would not be observed. See ObservingHttpHandler for what an observation keeps.
     public HttpClient CreateHttpClient(Uri baseAddress)
     {
         return AddClient(ClientAddress(baseAddress), () => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
