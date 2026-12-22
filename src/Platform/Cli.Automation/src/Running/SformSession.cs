@@ -9,8 +9,9 @@ namespace _42.Platform.Cli.Automation.Running;
 //   - scope: the attempt's; its session gives the Cli section (SformRunnerOptions.For), the file system and the run id.
 //   - apiBaseUrl: the Storyteller API with /api, the runner's BaseUrl; a machine's run takes its STORYTELLER_ENDPOINT.
 //   - name: the test, <Class>.<Method>, which names its working directory.
-// A journey makes one at its first run of sform (JourneyTest.Sform) and ends it in its clean-up (CleanUpAsync). CliTest
-// keeps its own care of the homes, the sign-ins and the recordings.
+// A journey makes one at the first use of JourneyTest.Sform, and ends it in its clean-up (JourneyTest.CleanUpAsync); the
+// working directory and the homes come with the first run. CliTest keeps its own care of the homes, the sign-ins and the
+// recordings.
 public sealed class SformSession(TestScope scope, string apiBaseUrl, string name, CancellationToken cancellation)
 {
     private readonly List<SformHome> homes = [];

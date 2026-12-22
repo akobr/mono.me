@@ -36,6 +36,15 @@
   "BrowserStack": {
     "Project": "2S Platform - journeys"
   },
+  // The output model of each journey (output.json next to input.json: the runs of sform and the calls of the API). What
+  // differs between runs and has no placeholder becomes the replacement of its pattern.
+  "Output": {
+    "Normalize": [
+      // The id of the leased user's account in AuthKit, e.g. Modified.By.Id of a configuration the user saved; the same
+      // pattern as in the CLI suite.
+      { "Pattern": "\\buser_[0-9A-Z]{26}\\b", "Replacement": "<account>" }
+    ]
+  },
   "Users": {
     // The admin suite's pool, in its order: the passwords of its user secrets (Users:Pool:<n>:Password) pair with the
     // users by position. The admin suite and the journeys lease the same users, so they never run at the same time

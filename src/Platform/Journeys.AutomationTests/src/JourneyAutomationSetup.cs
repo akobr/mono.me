@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using _42.Platform.Cli.Automation.Running;
 using _42.Platform.Journeys.AutomationTests;
 using _42.Platform.UI.Admin.Automation.Access;
@@ -85,7 +87,8 @@ public sealed class JourneyAutomationSetup : IUiAutomationSetup
 
     // Once per run, before the first journey, as a pool user; a failure fails every journey at once:
     //   1. the admin UI opens the organization, the project and the view (PlatformTargetCheck, as in the admin suite);
-    //   2. GET v1/auth/configuration below Target:ApiBaseUrl, which is anonymous, answers 200 within Target:ApiTimeoutMs.
+    //   2. GET v1/auth/configuration below Target:ApiBaseUrl, which is anonymous, answers the API's auth configuration
+    //      within Target:ApiTimeoutMs (AnswerOfApiAsync).
     public async Task CheckTargetAsync(TargetCheckContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -94,25 +97,40 @@ public sealed class JourneyAutomationSetup : IUiAutomationSetup
         await new PlatformTargetCheck(context.Page, target, context.User).RunAsync();
 
         var api = context.Settings.Bind<JourneyTarget>(PlatformTarget.Section).ApiBaseUrl;
-        if (await AnswerOfApiAsync(context.Scope, api, target.ApiTimeoutMs, cancellationToken) is { } gave)
+        if (await AnswerOfApiAsync(context.Scope.CreateHttpClient(new Uri(api)), target.ApiTimeoutMs, cancellationToken) is { } gave)
         {
             throw new TargetCheckException(
-                $"Target:ApiBaseUrl '{api}' does not answer as the Storyteller API: GET v1/auth/configuration gave {gave}. Set it to the API of the admin UI at Target:BaseUrl, with /api.");
+                $"Target:ApiBaseUrl '{api}' does not answer as the Storyteller API: GET v1/auth/configuration gave {gave}. Set it to the Storyteller API that the admin UI at Target:BaseUrl calls, with /api, e.g. http://127.0.0.1:7071/api.");
         }
     }
 
-    // Null when GET v1/auth/configuration answered 200 within timeoutMs; else the status or the error, for the message.
-    private static async Task<string?> AnswerOfApiAsync(TestScope scope, string api, int timeoutMs, CancellationToken cancellationToken)
+    // Null when GET v1/auth/configuration answered within timeoutMs as the API does: 200 with a JSON object that has a
+    // string Provider. Else the status, the content type or the error, for the message. A 200 alone is not enough: the
+    // dev server of the admin UI answers every path with its index.html and 200, also the admin UI's address with /api.
+    // client: one whose base address is Target:ApiBaseUrl with a '/' at its end (TestScope.CreateHttpClient adds it).
+    internal static async Task<string?> AnswerOfApiAsync(HttpClient client, int timeoutMs, CancellationToken cancellationToken)
     {
-        var client = scope.CreateHttpClient(new Uri(api));
+        ArgumentNullException.ThrowIfNull(client);
+
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(timeoutMs);
         try
         {
             using var response = await client.GetAsync("v1/auth/configuration", timeout.Token);
-            return response.StatusCode == HttpStatusCode.OK
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                return $"{(int)response.StatusCode} ({response.ReasonPhrase ?? response.StatusCode.ToString()})";
+            }
+
+            var mediaType = response.Content.Headers.ContentType?.MediaType;
+            if (!string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"200 with {mediaType ?? "no content type"}, not the API's auth configuration";
+            }
+
+            return IsAuthConfiguration(await response.Content.ReadAsStringAsync(timeout.Token))
                 ? null
-                : $"{(int)response.StatusCode} ({response.ReasonPhrase ?? response.StatusCode.ToString()})";
+                : "200 with JSON that is not the API's auth configuration (an object with a string Provider)";
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -121,6 +139,21 @@ public sealed class JourneyAutomationSetup : IUiAutomationSetup
         catch (HttpRequestException exception)
         {
             return $"the error {exception.Message}";
+        }
+    }
+
+    // The API's answer names its identity provider, e.g. {"Provider":"AuthKit","ClientId":"client_…",…}.
+    private static bool IsAuthConfiguration(string body)
+    {
+        try
+        {
+            return JsonNode.Parse(body) is JsonObject answer
+                && answer["Provider"] is JsonValue provider
+                && provider.GetValueKind() == JsonValueKind.String;
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 }

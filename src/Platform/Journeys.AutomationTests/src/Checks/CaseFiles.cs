@@ -48,7 +48,7 @@ public static class CaseFiles
             : fileSystem.Path.Combine(root, RelativePath.Replace('/', fileSystem.Path.DirectorySeparatorChar));
     }
 
-    // The journeys of the assembly's Tests/: every [Test] method of a class there.
+    // The journeys of the assembly's Tests/: every [Test] method of a class of TestClasses.
     public static IReadOnlyList<RepositoryTest> Tests(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
@@ -60,14 +60,21 @@ public static class CaseFiles
             .ToList();
     }
 
-    // The classes of Tests/ with a [Test] method, declared or inherited.
+    // The classes of Tests/ with a [Test] method, declared or inherited: in a folder of Tests/, or in Tests/ itself.
     public static IReadOnlyList<Type> TestClasses(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         return assembly.GetTypes()
-            .Where(type => type.IsClass && !type.IsNested && type.Namespace is { } ns && ns.StartsWith(TestsNamespace + ".", StringComparison.Ordinal))
+            .Where(type => type.IsClass && !type.IsNested && IsBelowTests(type.Namespace))
             .Where(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Public).Any(method => method.GetCustomAttribute<TestAttribute>() is not null))
             .OrderBy(type => type.FullName, StringComparer.Ordinal)
             .ToList();
+    }
+
+    // Whether a namespace is the one of Tests/ or of a folder below it.
+    public static bool IsBelowTests(string? ns)
+    {
+        return ns is not null
+            && (string.Equals(ns, TestsNamespace, StringComparison.Ordinal) || ns.StartsWith(TestsNamespace + ".", StringComparison.Ordinal));
     }
 }
