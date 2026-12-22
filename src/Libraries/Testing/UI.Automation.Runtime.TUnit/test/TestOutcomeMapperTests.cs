@@ -35,6 +35,16 @@ public sealed class TestOutcomeMapperTests
         TestOutcomeMapper.Map(TestState.Failed, new InvalidOperationException("assertion")).ShouldBe(TestOutcome.Failed);
     }
 
+    // Each test that reads a fixture whose set-up failed: Blocked when no user or browser came, else Failed.
+    [Fact]
+    public void Map_FollowsTheFlagOfASharedFixture_EvenWrapped()
+    {
+        TestOutcomeMapper.Map(TestState.Failed, new SharedFixtureException("no user", isBlocking: true, null)).ShouldBe(TestOutcome.Blocked);
+        TestOutcomeMapper.Map(TestState.Failed, new BeforeTestException("BeforeTest hook failed", new SharedFixtureException("no browser", isBlocking: true, null))).ShouldBe(TestOutcome.Blocked);
+        TestOutcomeMapper.Map(TestState.Failed, new SharedFixtureException("refused", isBlocking: false, new InvalidOperationException("refused"))).ShouldBe(TestOutcome.Failed);
+        TestOutcomeMapper.Map(TestState.Failed, new TestExecutionException(new SharedFixtureException("refused", isBlocking: false, null), [], [])).ShouldBe(TestOutcome.Failed);
+    }
+
     [Fact]
     public void Unwrap_RemovesTheWrappersOfHookFailures()
     {

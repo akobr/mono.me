@@ -24,6 +24,19 @@ public sealed class RetryPolicyTests
         RetryPolicy.ShouldRetry(new TestExecutionException(new DataConflictException("The key exists already."), [], [])).ShouldBeFalse();
     }
 
+    // TUnit sets a shared fixture up once per run: a retry would fail at once with the same exception.
+    [Fact]
+    public void ShouldRetry_NeverForASharedFixtureWhoseSetUpFailed_EvenWrapped()
+    {
+        var failed = new SharedFixtureException("The shared fixture 'annotation-queries' (AnnotationQueriesFixture) was not set up on http://localhost:7071/api: InvalidOperationException: refused.", isBlocking: false, null);
+        var blocked = new SharedFixtureException("The shared fixture 'annotation-queries' (AnnotationQueriesFixture) was not set up on http://localhost:7071/api: UserLeaseException: No user of Users:Pool has the role Editor.", isBlocking: true, null);
+
+        RetryPolicy.ShouldRetry(failed).ShouldBeFalse();
+        RetryPolicy.ShouldRetry(blocked).ShouldBeFalse();
+        RetryPolicy.ShouldRetry(new BeforeTestException("BeforeTest hook failed", failed)).ShouldBeFalse();
+        RetryPolicy.ShouldRetry(new TestExecutionException(blocked, [], [])).ShouldBeFalse();
+    }
+
     [Fact]
     public void ShouldRetry_NeverWhenTheSessionIsUnavailable_EvenWrapped()
     {
