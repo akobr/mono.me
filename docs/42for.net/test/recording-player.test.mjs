@@ -371,6 +371,14 @@ describe('the input and output models', () => {
     assert.deepEqual(odd, { name: 'odd', kind: 'value', truncated: 0, parts: [] })
   })
 
+  it('shows an observed null as null', () => {
+    const steps = [{ index: 1, caseStep: 1, title: 'Read', observations: { nothing: { kind: 'value', value: null } } }]
+
+    const [nothing] = modelOf(null, { ...output, steps }).steps[0].observations
+
+    assert.deepEqual(nothing, { name: 'nothing', kind: 'value', truncated: 0, parts: [['value', 'null']] })
+  })
+
   it('labels the facts of the run, without the empty ones', () => {
     assert.deepEqual(modelOf(input, null).run, [
       ['Run', '20261220-101500-k3x9'],

@@ -550,7 +550,6 @@ public sealed class AutomationSession : IAsyncDisposable
         }
     }
 
-    // The URL without user:password@, which never belongs in a report.
     // The setup's names of the target, checked: a placeholder name that is no fixed field of the run in input.json and no
     // name the scope registers itself; an empty value is left out.
     private static Dictionary<string, string> ReadTargetPlaceholders(UiAutomationSettings settings, Func<UiAutomationSettings, IReadOnlyDictionary<string, string>>? read)
@@ -585,6 +584,7 @@ public sealed class AutomationSession : IAsyncDisposable
         return errors.Count > 0 ? throw new UiAutomationSettingsException(errors, []) : names;
     }
 
+    // The URL without user:password@, which never belongs in a report.
     private static string WithoutUserInfo(string url)
     {
         return Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.UserInfo.Length > 0

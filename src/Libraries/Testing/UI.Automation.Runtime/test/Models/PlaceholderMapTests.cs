@@ -134,11 +134,12 @@ public sealed class PlaceholderMapTests
     [Fact]
     public void Normalize_IsOnePass_SoAPlaceholderItWroteIsNotReplacedAgain()
     {
+        // "project" is no name of the target, so it would match inside "<disposable-project>" in a second pass.
         var map = new PlaceholderMap();
-        map.SetTarget("project", "project");
         map.Set("disposable-project", "cli-20261220-p-ipsum");
+        map.Set("word", "project");
 
-        map.Normalize("-p cli-20261220-p-ipsum and project").ShouldBe("-p <disposable-project> and <project>");
+        map.Normalize("-p cli-20261220-p-ipsum and project").ShouldBe("-p <disposable-project> and <word>");
     }
 
     [Fact]

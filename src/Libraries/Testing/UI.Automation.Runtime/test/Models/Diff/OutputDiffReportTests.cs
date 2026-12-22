@@ -1,3 +1,4 @@
+using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -7,6 +8,7 @@ using _42.Testing.UI.Automation.Runtime.Reporting;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.UnitTests.Fakes;
 using Microsoft.Extensions.Configuration;
+using Moq;
 
 namespace _42.Testing.UI.Automation.Runtime.UnitTests.Models.Diff;
 
@@ -122,6 +124,75 @@ public sealed class OutputDiffReportTests
 
         (entry.Test, entry.Status).ShouldBe(("Tests.A/Broken", OutputDiffStatus.Unread));
         entry.Note.ShouldBe("Tests.A/Broken/output.json cannot be read: output.json has the schema 42.ui-automation.timeline.v1, not 42.ui-automation.output.v1.");
+    }
+
+    [Theory]
+    [InlineData("""{ "schema": "42.ui-automation.output.v1" }""", "output.json holds no test.")]
+    [InlineData("""{ "schema": "42.ui-automation.output.v1", "test": { "id": "a/b/Run", "class": "Sample.Tests.SampleTests", "method": "Run", "displayName": "Run", "cases": [] } }""", "output.json holds no steps.")]
+    public async Task RunAsync_MakesAHeadFileWithoutATestOrSteps_ANoteOfItsFolder(string json, string reason)
+    {
+        variables[OutputDiffReport.BaseVariable] = Previous;
+        files.AddFile(files.Path.Combine(Artifacts, "Tests.A", "Partial", OutputModelFile.FileName), new MockFileData(json));
+        Write(Previous, "Tests.A/Partial", Model("Partial", "1", "out"));
+
+        var entry = (await RunAsync()).Tests.ShouldHaveSingleItem();
+
+        (entry.Test, entry.Status, entry.Note).ShouldBe(("Tests.A/Partial", OutputDiffStatus.Unread, (string?)$"Tests.A/Partial/output.json cannot be read: {reason}"));
+    }
+
+    [Fact]
+    public async Task RunAsync_MakesABaseFileThatCannotBeRead_ANoteOfTheTestOfItsFolder()
+    {
+        variables[OutputDiffReport.BaseVariable] = Previous;
+        WriteHead("run-2/Tests.A/Broken/attempt-2", Model("Broken", "1", "out", attempt: 2));
+        WriteHead("run-2/Tests.A/New", Model("New", "2", "out"));
+        AddFile(Previous, "run-1/Tests.A/Broken", """{ "schema": "42.ui-automation.output.v1", "test": { "id": "x" } }""");
+        AddFile(Previous, "run-1/Tests.A/Gone", "not JSON");
+
+        var report = await RunAsync();
+
+        report.Tests.Select(entry => (entry.Test, entry.Status, entry.Base)).ShouldBe(
+        [
+            ("SampleTests.Broken", OutputDiffStatus.Unread, "run-1/Tests.A/Broken"),
+            ("SampleTests.New", OutputDiffStatus.New, null),
+        ]);
+        report.Tests[0].Note.ShouldBe("run-1/Tests.A/Broken/output.json cannot be read: output.json has a test without its id, class, method, display name or cases.");
+        report.Tests[1].Note.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task RunAsync_MakesABaseFileWithoutSteps_ANoteOfItsTest_InAFolderAndInTheRecordings()
+    {
+        const string withoutSteps = """{ "schema": "42.ui-automation.output.v1", "test": { "id": "a/b/Restore", "class": "Sample.Tests.SampleTests", "method": "Restore", "displayName": "Restore", "cases": [] } }""";
+        WriteHead("Tests.A/Restore", Model("Restore", "489", "out"));
+        AddFile(Previous, "Tests.A/Restore", withoutSteps);
+        var set = Set("489", "aaaaaaa", new DateOnly(2026, 12, 14), Model("Restore", "489", "out"));
+        source.Contents[set.Find(RecordingSetFiles.Output)!.Locator] = withoutSteps;
+        source.Sets["489"] = [set];
+        ancestry.Answers["aaaaaaa"] = CommitAncestry.Ancestor;
+
+        var recordings = (await RunAsync()).Tests.ShouldHaveSingleItem();
+        variables[OutputDiffReport.BaseVariable] = Previous;
+        var folder = (await RunAsync()).Tests.ShouldHaveSingleItem();
+
+        (recordings.Status, recordings.Base, recordings.Note).ShouldBe((OutputDiffStatus.Unread, set.BaseName, (string?)$"{set.BaseName}.output.json cannot be read: output.json holds no steps."));
+        (folder.Status, folder.Base, folder.Note).ShouldBe((OutputDiffStatus.Unread, "Tests.A/Restore", (string?)"Tests.A/Restore/output.json cannot be read: output.json holds no steps."));
+    }
+
+    [Fact]
+    public async Task RunAsync_MakesAFolderThatCannotBeWalked_ANote()
+    {
+        WriteHead("Tests.A/Restore", Model("Restore", "489", "out"));
+        variables[OutputDiffReport.BaseVariable] = Previous;
+        files.AddDirectory(Previous);
+        var walked = new WalkFailing(files, Previous);
+
+        var baseEntry = (await OutputDiffReport.RunAsync(walked.FileSystem, () => throw new InvalidOperationException("no case system"), new ThrowingAncestry(), Variable)).Tests.ShouldHaveSingleItem();
+        variables.Remove(OutputDiffReport.BaseVariable);
+        var headEntry = (await OutputDiffReport.RunAsync(new WalkFailing(files, Artifacts).FileSystem, () => CaseSystemOf(source), ancestry, Variable)).Tests.ShouldHaveSingleItem();
+
+        (baseEntry.Test, baseEntry.Status, baseEntry.Note).ShouldBe(("SampleTests.Restore", OutputDiffStatus.Unread, (string?)$"the base folder {Previous} cannot be read: Access to a folder is denied."));
+        (headEntry.Test, headEntry.Status, headEntry.Note).ShouldBe((".", OutputDiffStatus.Unread, (string?)$"{Artifacts} cannot be read: Access to a folder is denied."));
     }
 
     [Fact]
@@ -314,7 +385,12 @@ public sealed class OutputDiffReportTests
 
     private void Write(string root, string folder, OutputModelFile model)
     {
-        files.AddFile(files.Path.Combine([root, .. folder.Split('/'), OutputModelFile.FileName]), new MockFileData(model.Write()));
+        AddFile(root, folder, model.Write());
+    }
+
+    private void AddFile(string root, string folder, string content)
+    {
+        files.AddFile(files.Path.Combine([root, .. folder.Split('/'), OutputModelFile.FileName]), new MockFileData(content));
     }
 
     // A published set of the case with a video, and its output model when there is one.
@@ -347,6 +423,36 @@ public sealed class OutputDiffReportTests
         {
             Asked.Add((commit, head));
             return Answers.GetValueOrDefault(commit, CommitAncestry.Unknown);
+        }
+    }
+
+    // The mock file system, whose walk of one folder fails on its first step, as the walk of a folder with a subfolder
+    // without access does.
+    private sealed class WalkFailing
+    {
+        public WalkFailing(MockFileSystem files, string failing)
+        {
+            var directory = new Mock<IDirectory>();
+            directory.Setup(d => d.Exists(It.IsAny<string?>())).Returns((string? path) => files.Directory.Exists(path));
+            directory.Setup(d => d.CreateDirectory(It.IsAny<string>())).Returns((string path) => files.Directory.CreateDirectory(path));
+            directory.Setup(d => d.EnumerateFiles(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<SearchOption>()))
+                .Returns((string path, string pattern, SearchOption option) => string.Equals(path, files.Path.GetFullPath(failing), StringComparison.Ordinal)
+                    ? Denied()
+                    : files.Directory.EnumerateFiles(path, pattern, option));
+
+            var fileSystem = new Mock<IFileSystem>();
+            fileSystem.Setup(f => f.Directory).Returns(directory.Object);
+            fileSystem.Setup(f => f.File).Returns(files.File);
+            fileSystem.Setup(f => f.Path).Returns(files.Path);
+            FileSystem = fileSystem.Object;
+        }
+
+        public IFileSystem FileSystem { get; }
+
+        private static IEnumerable<string> Denied()
+        {
+            yield return "never seen";
+            throw new UnauthorizedAccessException("Access to a folder is denied.");
         }
     }
 
