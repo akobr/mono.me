@@ -1,11 +1,12 @@
 name: Platform.UI.Admin.AutomationTests-checks
 
 # The checks of the admin UI's automation tests that need no target, on every pull request and push to main that touches
-# them or what they build on: the checks of the test code (category Checks: every regex option is one Playwright takes,
-# which it refuses only when the call runs; every JSON model file matches the tests that read it, ScenarioModelsCheck;
-# no step class of Automation.Shared, UI.Admin.Automation, Cli.Automation or either suite calls Step or StepAsync,
-# StepClassTests; every test class takes its shared fixtures through keyed properties, SharedFixtureTests; and the
-# development guide's examples match the code they quote and its links resolve, GuideExcerptTests and GuideLinkTests)
+# them or what they build on: the checks of the test code (category Checks: every regex option of the admin suite, of
+# the code it runs and of the journey suite is one Playwright takes, which it refuses only when the call runs; every
+# JSON model file matches the tests that read it, ScenarioModelsCheck; no step class of Automation.Shared,
+# UI.Admin.Automation, Cli.Automation or any of the three suites calls Step or StepAsync, StepClassTests; every test
+# class takes its shared fixtures through keyed properties, SharedFixtureTests; and the development guide's examples
+# match the code they quote and its links resolve, GuideExcerptTests and GuideLinkTests)
 # and the narration checks (category Narration: each test narrates its case's steps, case-steps.json has every linked
 # case, the recording selector, and its source graph over the real sources; each journey of
 # src/Platform/Journeys.AutomationTests narrates the steps of its case file, JourneyNarrationTests).
