@@ -135,8 +135,8 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
             catch (Exception exception)
             {
                 Telemetry.Crumbs.Add(1, new KeyValuePair<string, object?>("outcome", "failure"));
+                context.Exception = exception; // first, so the journal knows of it also when the tracer fails
                 Report(exception, logger, ctx);
-                context.Exception = exception;
                 throw;
             }
             finally
