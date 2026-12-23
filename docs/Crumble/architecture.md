@@ -64,13 +64,13 @@ flowchart TB
 | `Abstractions` | `CrumbAttribute`, `IFlowClient`, `ActionAttribute` and the three trigger attributes. Also targets `netstandard2.0`. |
 | `Volume.Abstractions` | `IVolumeClient`, `IVolumeClient<TContext>`, `IVolumeContext`. Also targets `netstandard2.0`. |
 | `Runtime.Core` | Host-neutral runtime: execution context, middleware contracts, tracer, journal contract, telemetry, trigger registry, volume client factory. |
-| `Runtime.Orleans` | Orleans runtime: `ICrumbGrain` contracts, `CrumbExecutor`, `OrleansFlowClient`, the rule that finds the grain of a crumb, the launcher of started crumbs, the crumb-to-grain registry, `AddCrumble()`, the Orleans-based context, telemetry call filters. |
+| `Runtime.Orleans` | Orleans runtime: `ICrumbGrain` contracts, `CrumbExecutor`, `OrleansFlowClient`, the rule that finds the grain of a crumb, the launcher of started crumbs, the crumb-to-grain registry, `AddCrumble()`, the Orleans-based context. |
 | `SourceGenerator.Orleans` | `GrainSourceGenerator`, an incremental generator on `netstandard2.0` and Roslyn 5.9, the analyzer `FlowCallAnalyzer`, and the MSBuild targets that pass the sources to the generator and let the compiler take its interceptors. |
 | `Actions.Time.Orleans` | Scheduler grain on Orleans reminders, with CRON parsing by Cronos. |
 | `Actions.Message.AzureStorageQueue.Orleans` | Polling grains on Azure Storage Queues, with a poison queue. |
 | `Actions.Volume.AzureStorageBlobs.Orleans` | Polling grains that list blobs and match them with a glob filter. |
 | `Journal.AzureStorageTables` | `IJournalClient` that writes execution records to Azure Table Storage. |
-| `OpenTelemetry` | `AddCrumbleMetrics()` and `AddCrumbleTracing()`. |
+| `OpenTelemetry` | `AddCrumbleMetrics()` and `AddCrumbleTracing()`, which also listens to the Orleans calls between crumbs. |
 | `Volume.AzureStorageBlobs` | `BlobVolumeClient<TContext>`. |
 | `Actions.*.Abstractions` | Unused. They redefine trigger attributes that already live in `Abstractions`. |
 | `Playground/*` | Aspire-hosted demo: three silo replicas, Redis for clustering, grain state and reminders, a small web client, and the sample crumbs. |
@@ -201,10 +201,10 @@ sequenceDiagram
     Grain->>CE: PrepareExecutionContext(grain)
     Grain->>CE: CreateCrumbInstance<ChainedCrumbs>(), with the running context
     Grain->>CE: ExecuteCrumbWithMiddlewares(context, action)
-    CE->>CE: enter the running context, start activity, log before middleware, journal begin
+    CE->>CE: enter the running context, start activity, wait for the journal to record the beginning
     CE->>Crumb: First(), through the middleware chain
     Crumb-->>CE: result or exception
-    CE->>CE: record metrics, log after, journal end
+    CE->>CE: record metrics, wait for the journal to record the end
     CE-->>Grain: done
     Grain-->>Caller: output, through the proxy
 ```
@@ -252,7 +252,7 @@ sequenceDiagram
 
 - **The returned id is the one of the execution**, as the log and the journal write it.
 - **The task ends once a silo has the start.** It fails when the key is unknown, the input does not fit or cannot be serialized, or no silo answers. After a `TimeoutException` the crumb may still run, so starting it again can run it twice.
-- **A failure of the crumb stays in the silo.** The tracer logs it with the crumb key, the execution id and the context key, and the journal records it. What the tracer does not get or fails to log, such as a crumb class that cannot be created because a service is missing, is logged by `CrumbExecutor` with the execution id and the context key.
+- **A failure of the crumb stays in the silo.** The tracer logs it with the crumb key, the execution id and the context key, and the journal records it, when it has the beginning of the crumb. What the tracer does not get or fails to log, such as a crumb class that cannot be created because a service is missing, is logged by `CrumbExecutor` with the execution id and the context key.
 - **A start waits as long as it must.** Orleans drops an ordinary call that waits in a queue longer than the response timeout. A one-way call has no such limit.
 - **A start is not durable.** It lives in the memory of a silo. When a silo stops in an orderly way while others stay, the starts that have not run move to them. A crash loses them, and so does an orderly stop of the last silo, which does not wait for them. Work that must not be lost belongs on a queue.
 - **Starts are not spread.** A crumb that is a `[StatelessWorker]` runs on the silo that took the start: the silo of the caller, or the gateway of a client. Many starts from one place share that silo.
@@ -336,11 +336,24 @@ A polling grain refuses a key without its prefix. The Playground's silos have th
 | Signal | Source | Details |
 |---|---|---|
 | Traces | `ActivitySource` named `42.Crumble` | Spans for context creation, instantiation, execution and triggers |
-| Metrics | `Meter` named `42.Crumble` | `crumble.crumbs`, `crumble.actions`, and `crumble.crumb.duration` with a phase tag |
-| Logs | `ICrumbTracer` (`DefaultCrumbTracer`) | Exceptions with crumb key, execution id and context key |
+| Metrics | `Meter` named `42.Crumble` | `crumble.crumbs` and `crumble.actions` count each run of a crumb and of a trigger once, with the tag `outcome`. `crumble.crumb.duration` has a phase tag |
+| Logs | `ICrumbTracer` (`DefaultCrumbTracer`) | Exceptions, also the ones of the journal, with crumb key, execution id and context key |
 | Journal | `IJournalClient` | Optional, per execution; Azure Tables provider records state and duration |
 
-Grain call filters (`TelemetryIncomingGrainCallFilter`, `TelemetryOutgoingGrainCallFilter`) exist but are switched off in the Playground, which uses the Orleans `AddActivityPropagation()` instead.
+**The outcome of a run** is `failure` when `context.Exception` is set at its end, and `success` otherwise. The journal uses the same rule.
+
+- `CrumbExecutor` sets the exception when the crumb fails, or when only its middleware does, and clears it each time the crumb starts. So a crumb that a middleware runs again is one run with its last result.
+- A middleware that handles a failure sets the exception to `null`. If it only hides the failure from the caller, the run is still a failure.
+- A run whose crumb class, tracer or middleware cannot be created is a failure in the metric and the log. It is not in the journal, because it never got that far.
+- A message is a success when it is also deleted from its queue.
+
+**The crumb waits for the journal.** It starts when its beginning is recorded, and its caller gets the answer when its end is, so the end never comes before the beginning. The wait is part of the phase `total`, not of `execution`.
+
+- A failure of the journal is an error in the log, with the id of the execution. It changes neither the result of the crumb nor the metric.
+- A record that takes longer than `DefaultCrumbTracer.JournalTimeout`, 5 seconds by default, counts as failed. To change it, register an `ICrumbTracer` of your own as a scoped service before `AddCrumble()`: a `DefaultCrumbTracer` with another `JournalTimeout`.
+- Without a recorded beginning the end is not sent. When the storage saved the beginning but its answer was lost, the record stays in the state `Executing`, and the log has the error.
+
+**Crumbs that call each other are one trace** when the silos and the client use the Orleans `AddActivityPropagation()` and the application `AddCrumbleTracing()`. Orleans passes a trace on only while something listens to its source `Microsoft.Orleans.Application`, which `AddCrumbleTracing()` adds. With the source `42.Crumble` alone, each crumb starts a trace of its own.
 
 ## Local development
 
@@ -373,7 +386,7 @@ flowchart LR
 |---|---|
 | Cross-cutting behaviour around crumbs | `IMiddlewaresProvider` |
 | Where execution records go | `IJournalClient` |
-| How executions are logged | `ICrumbTracerFactory`, `ICrumbTracer` |
+| How executions are logged, and how long they wait for the journal | `ICrumbTracerFactory`, `ICrumbTracer` |
 | Which storage a volume uses | `IVolumeClientFactory`, `IVolumeClient` |
 | A new host | A new `Runtime.*` and `SourceGenerator.*` pair, sharing `Runtime.Core` |
 | A new trigger source | A grain that reads the trigger registry and calls the generated delegate |

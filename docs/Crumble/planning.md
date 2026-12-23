@@ -4,9 +4,9 @@ State as of 2026-12-24. The public road map in [`docs/42for.net/crumble/road-map
 
 ## Summary
 
-The core works: a crumb runs on Orleans through its generated executor, including crumb-to-crumb chains, inside the execution pipeline. Crumbs, their grains and your own Orleans types now live in one project, because the source generator problem is solved ([source-generator-issue.md](source-generator-issue.md), with its [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md)). The generator, the runtime path and the packages have tests.
+The core works: a crumb runs on Orleans through its generated executor, including crumb-to-crumb chains, inside the execution pipeline. Crumbs, their grains and your own Orleans types now live in one project, because the source generator problem is solved ([source-generator-issue.md](source-generator-issue.md), with its [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md)). The generator, the runtime path, the journal's records and the packages have tests.
 
-Much of what surrounds that core is written but has never run. Nothing starts the triggers, the journal is not wired up, and the published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
+Much of what surrounds that core is written but has never run. Nothing starts the triggers, the journal needs a table that nothing creates, and the published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
 
 **The next thing to do is make the core correct** (milestone 2 below), because triggers and the journal depend on it.
 
@@ -28,6 +28,9 @@ Much of what surrounds that core is written but has never run. Nothing starts th
 | `IFlowClient` injected into an application or a crumb after `AddCrumble()`, by crumb key and by method name, under the context key of its caller | Run: tests |
 | A call by method name that is not a crumb, does not fit it or cannot be replaced fails a build with analyzers, also in a `.razor` file and its code-behind | Run: tests, and consumers of the packages |
 | `StartCrumbAsync` returns the id of the execution, a failure is logged under it, and starts that wait longer than the response timeout still run | Run: tests |
+| The journal gets the beginning of each run before its end, and its failure is logged and does not fail the crumb. The Azure Tables provider saves both records, once its table exists | Run: tests, the provider on Azurite |
+| Each run of a crumb and of a trigger is counted once, with its outcome | Run: tests, the triggers with their dependencies mocked |
+| Crumbs that call each other are one trace, with `AddActivityPropagation()` and `AddCrumbleTracing()` | Run: tests |
 | Every crumb shape and the inputs that used to break the generator: each now works or gets a `CRUMB` diagnostic | Run: tests |
 | The registry of the time, message and volume triggers that crumbs declare, and each trigger running its crumb with an input | Run: tests |
 | The grains of the three triggers activate on a silo, register their reminder and keep their state when they activate again | Run: tests |
@@ -53,9 +56,6 @@ Much of what surrounds that core is written but has never run. Nothing starts th
 | A service as a crumb parameter, such as `IFlowClient`, is treated as the crumb's input, not injected, and fails with `CodecNotFoundException`. The build warns about it with `CRUMB0007`. The constructor is the place for it | Run |
 | A started crumb lives in the memory of a silo until it runs. A crash loses it, and so does an orderly stop of the last silo. The journal state `Enqueued` is never written | Run (stop), Read (crash, journal) |
 | `FuncMiddleware` runs its function and then the next one, so it cannot wrap an execution. Only the blank provider exists | Read |
-| `DefaultCrumbTracer` does not await the journal calls, so `try/catch` cannot see failures, and "end" can overtake "begin" | Read |
-| `crumble.crumbs` is incremented twice per execution, the second time with a `component` tag | Read |
-| The `Telemetry*GrainCallFilter` classes extract a parent context and do not use it | Read |
 
 ### Triggers
 
@@ -75,6 +75,7 @@ The registry has the declared triggers, and the grains activate, register their 
 | Nothing records which blobs were handled, so each poll triggers every matching blob again | Volume | Read |
 | Occurrences run in a batch at each 10-minute tick, so a job can start up to 10 minutes late | Time | Read |
 | The scheduler waits for all crumbs to finish, noted as a P1 `TODO` | Time | Read |
+| `crumble.actions` has the message id or the blob path as a tag, so each message and each blob is a time series of its own | Message, Volume | Read |
 | A trigger attribute written through an alias, such as `using Msg = _42.Crumble.MessageActionAttribute`, registers no trigger, and nothing reports it. The `[Crumb]` attribute itself is checked, with `CRUMB0001` | All | Run |
 | Time zones use `BaseUtcOffset`, which ignores daylight saving. Cronos has an overload that takes a `TimeZoneInfo` | Time | Read |
 
@@ -85,12 +86,12 @@ The registry has the declared triggers, and the grains activate, register their 
 | No real `IVolumeClientFactory` exists, only the null one | Read |
 | `BlobVolumeClient.GetModel` and `WriteModel` throw `NotImplementedException` | Read |
 | The journal stores state and duration, but not the inputs and outputs that the documentation promises | Read |
-| The journal does not create its table | Read |
+| The journal does not create its table. Without the table, each crumb logs an error and nothing is recorded | Run |
 
 ### Project and release
 
 - The five packages of the Orleans path can be packed, but nothing has been published, and no release has been made. `Journal`, `OpenTelemetry`, `Volume.AzureStorageBlobs` and the triggers are not packable yet.
-- The generator, the runtime path, the trigger registry and the activation of the trigger grains have tests. What a trigger does with a message or a blob, the volume clients and the journal have none.
+- The triggers are tested for their registry, for the activation, reminder and state of their grains, and for what they count, with their dependencies mocked. Nothing tests when a trigger fires, the retries of a message and its poison queue, or the volume clients.
 - `Actions.Time.Abstractions`, `Actions.Message.Abstractions` and `Actions.Volume.Abstractions` are unused duplicates.
 - The docs use `[TimeEvent]`, `[MessageEvent]` and `[VolumeEvent]`, while the code has `[TimeAction]`, `[MessageAction]` and `[VolumeAction]`. The docs' time example takes `DateTimeOffset`, but the generator passes `DateTime`.
 - The docs say Crumble "natively integrates" with the 2S platform. There is no such code yet.
@@ -111,8 +112,8 @@ See the [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md). W
 2. Give `IFlowClient` one rule for grain keys, and register it in `AddCrumble()`: done, see the [review](specs/reviews/2026-12-23%20IFlowClient%20and%20the%20rule%20for%20grain%20keys.md).
 3. Let crumb methods take injected services as parameters (the existing P2 `TODO`), or decide that they do not. The examples no longer do it.
 4. Make the middleware chain a real wrapping pipeline, with a way to register middleware.
-5. Await the journal and report its failures.
-6. Fix the telemetry counts and decide what to do with the unused call filters.
+5. Await the journal and report its failures: done, see the [review](specs/reviews/2026-12-24%20One%20report%20for%20each%20crumb%20run.md).
+6. Fix the telemetry counts and decide what to do with the unused call filters: done, in the same change. The filters are removed.
 
 **Done when:** `Orchestrator` works end to end in the Playground, and the behaviour is covered by the cluster tests.
 
