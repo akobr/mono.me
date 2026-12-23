@@ -122,6 +122,7 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
         finally
         {
             Telemetry.CrumbDurationMs.Record(stopwatch.ElapsedMs(), new KeyValuePair<string, object?>("phase", "total"));
+            CountRun(isSuccess: context.Exception is null); // before the journal, whose failure is not one of the crumb
             await logger.LogAfterMiddlewaresAsync(context);
         }
 
@@ -134,24 +135,31 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
                 context.Exception = null; // a middleware can run the crumb again after a failure
                 logger.LogBeforeCrumbExecution(ctx);
                 await crumbAction();
-                Telemetry.Crumbs.Add(1, new KeyValuePair<string, object?>("outcome", "success"));
             }
             catch (Exception exception)
             {
-                Telemetry.Crumbs.Add(1, new KeyValuePair<string, object?>("outcome", "failure"));
                 context.Exception = exception; // first, so the journal knows of it also when the tracer fails
                 Report(exception, logger, ctx);
                 throw;
             }
             finally
             {
-                Telemetry.Crumbs.Add(1, new KeyValuePair<string, object?>("component", "engine"));
                 Telemetry.CrumbDurationMs.Record(stopwatch.ElapsedMilliseconds, new KeyValuePair<string, object?>("phase", "execution"));
                 logger.LogAfterCrumbExecution(ctx);
             }
         }
     }
 
+    /// <summary>Called exactly once for each run of a crumb, also when the crumb itself never starts.</summary>
+    private static void CountRun(bool isSuccess)
+    {
+        Telemetry.Crumbs.Add(1, new KeyValuePair<string, object?>("outcome", isSuccess ? "success" : "failure"));
+    }
+
+    /// <summary>
+    /// Does one step of the preparation of a run. A failure ends the run before its pipeline starts, so it is counted
+    /// here.
+    /// </summary>
     private T Prepare<T>(string step, Func<T> run)
     {
         try
@@ -160,6 +168,7 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
         }
         catch (Exception exception)
         {
+            CountRun(isSuccess: false);
             LogUntracedFailure(exception, step);
             throw;
         }

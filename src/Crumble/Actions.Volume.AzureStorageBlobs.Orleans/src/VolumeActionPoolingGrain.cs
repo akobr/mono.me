@@ -196,15 +196,6 @@ public class VolumeActionPoolingGrain : IGrainBase, IVolumeActionPoolingGrain, I
                 new KeyValuePair<string, object?>("blobPath", blobPath));
             throw;
         }
-        finally
-        {
-            Telemetry.Actions.Add(
-                1,
-                new KeyValuePair<string, object?>("outcome", "engine"),
-                new KeyValuePair<string, object?>("actionType", "volume"),
-                new KeyValuePair<string, object?>("volumeKey", receiverModel.Action.VolumeKey),
-                new KeyValuePair<string, object?>("blobPath", blobPath));
-        }
     }
 
     private static string NormalizeFilter(string pattern)

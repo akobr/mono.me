@@ -99,13 +99,6 @@ public class TimeActionsSchedulerGrain(
                     new KeyValuePair<string, object?>("actionType", "time"));
                 throw;
             }
-            finally
-            {
-                Telemetry.Actions.Add(
-                    1,
-                    new KeyValuePair<string, object?>("outcome", "engine"),
-                    new KeyValuePair<string, object?>("actionType", "time"));
-            }
         }
     }
 }

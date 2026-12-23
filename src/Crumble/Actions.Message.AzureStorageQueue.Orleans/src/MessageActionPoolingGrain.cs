@@ -217,14 +217,15 @@ public class MessageActionPoolingGrain : IGrainBase, IMessageActionPoolingGrain,
         try
         {
             await receiverModel.Executor(_serviceProvider, message);
+            await _mainQueue.DeleteMessageAsync(message.MessageId, message.PopReceipt);
+
+            // last, because a message that stays in the queue is delivered again
             Telemetry.Actions.Add(
                 1,
                 new KeyValuePair<string, object?>("outcome", "success"),
                 new KeyValuePair<string, object?>("actionType", "message"),
                 new KeyValuePair<string, object?>("queueKey", receiverModel.Action.QueueKey),
                 new KeyValuePair<string, object?>("messageId", message.MessageId));
-
-            await _mainQueue.DeleteMessageAsync(message.MessageId, message.PopReceipt);
         }
         catch (Exception)
         {
@@ -235,15 +236,6 @@ public class MessageActionPoolingGrain : IGrainBase, IMessageActionPoolingGrain,
                 new KeyValuePair<string, object?>("queueKey", receiverModel.Action.QueueKey),
                 new KeyValuePair<string, object?>("messageId", message.MessageId));
             throw;
-        }
-        finally
-        {
-            Telemetry.Actions.Add(
-                1,
-                new KeyValuePair<string, object?>("outcome", "engine"),
-                new KeyValuePair<string, object?>("actionType", "message"),
-                new KeyValuePair<string, object?>("queueKey", receiverModel.Action.QueueKey),
-                new KeyValuePair<string, object?>("messageId", message.MessageId));
         }
     }
 }
