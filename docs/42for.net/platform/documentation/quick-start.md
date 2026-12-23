@@ -18,6 +18,8 @@ sform account                 # prints an address, a code and a QR code: confirm
 sform account set -p house.main
 ```
 
+If you built `sform` from the source, leave out the first line: you installed it already.
+
 The last line makes `house.main` the default project of every later command, so you don't have to type it again.
 
 This page needs a newer `sform` than the one on NuGet. Until a release has it, install a `sform` packed from the repository, as [Until sform is published](/cli/github-action#until-sform-is-published) shows. If you installed the one from NuGet, remove it first: `dotnet tool uninstall 42.Platform.Cli --global`.
