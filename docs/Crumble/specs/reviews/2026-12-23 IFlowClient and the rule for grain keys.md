@@ -2,7 +2,7 @@
 
 ## Overview
 
-This review covers [the plan](../2026-12-23%20Register%20IFlowClient%20with%20one%20rule%20for%20grain%20keys.md) for issue 424-193, delivered in three phases on one branch: the rule for grain keys with the registration, the start of a crumb, and the calls by a method name at compile time. `AddCrumble()` now registers `IFlowClient`. The flow client and the generated executors find a grain by the same method, so a crumb runs under the context key of its caller in both ways. `StartCrumbAsync` returns the id of the execution once a silo has the start, and a failure of the crumb is logged under that id. The calls that name a crumb by its method are replaced with calls by key at compile time, and a call that cannot be replaced fails the build. The plan holds except for one promise about an orderly stop, and the analyzer reports all wrong calls by a method name instead of the generator (sections 3 and 4). The generator project has 217 tests, the unit tests of the runtime 21 and the cluster tests 36, and all pass.
+This review covers [the plan](../2026-12-23%20Register%20IFlowClient%20with%20one%20rule%20for%20grain%20keys.md) for issue 424-193, delivered in three phases on one branch: the rule for grain keys with the registration, the start of a crumb, and the calls by a method name at compile time. `AddCrumble()` now registers `IFlowClient`. The flow client and the generated executors find a grain by the same method, so a crumb runs under the context key of its caller in both ways. `StartCrumbAsync` returns the id of the execution once a silo has the start, and a failure of the crumb is logged under that id. The calls that name a crumb by its method are replaced with calls by key at compile time, and a call that cannot be replaced fails the build. The plan holds except for one promise about an orderly stop, and the analyzer reports all wrong calls by a method name instead of the generator (sections 3 and 4). The generator project has 217 tests, the unit tests of the runtime 23 and the cluster tests 42, and all pass, on Windows and on Linux.
 
 **To confirm by the owner:** the issue left two decisions open, and the plan made them. `StartCrumbAsync` returns the real execution id and does not report a failure to the caller, and the calls by a method name stay, without reflection.
 
@@ -100,6 +100,16 @@ Agents reviewed the change in three rounds, and in each round others tried to re
 | 3 | The move to the analyzer: right calls it refuses and wrong calls it misses | 3 of 4, all of them gaps in `architecture.md`, filled |
 
 The finding that did not hold is older than this change: a `[Crumb]` method that another generator writes gets no grain, and nothing reports it. When it is an overload with the same number of parameters as a crumb of the source files, both have the same calculated key, and a call of it runs the other one.
+
+## After the pull request
+
+CodeRabbit reviewed the pull request and left three minor findings. All three held:
+
+- **A failure of the tracer had no id in the log** when it happened at the end of a crumb or while the tracer was disposed. A test showed a third case: when the tracer fails while it logs a failure of the crumb, that failure was lost as well. `CrumbExecutor` now logs what the tracer does not get or fails to log. The context of the crumb also gets the exception before the tracer does, so the journal no longer records such a crumb as completed. A failure of the tracer itself can still be missing from the log when a middleware catches it.
+- **`QueuedStartTests` could pass without a queue**, when both starts reached the crumb after the gate was open. The second start is now sent only when the first crumb runs.
+- **`crumbs.md` and `concept.md` promised that a wrong call by a method name fails the build**, without saying that this needs analyzers.
+
+The new workflow `.github/workflows/Crumble-tests.yml` runs the three test projects on every pull request, and on a push to `main` that touches Crumble or what it builds on. Until then no workflow ran them. They needed no change to pass on Linux.
 
 ## Not checked
 
