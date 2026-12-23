@@ -84,7 +84,7 @@ As planned: `.vitepress/config.mjs`, `introduction.md`, `road-map.md`, `document
 | First review: six readers, three verifiers | 113 findings. 92 factual ones confirmed, one open (whether a restore was ever rehearsed), 20 about clarity |
 | Second round: three readers of the corrections | 21 findings, all applied |
 | Last round: two readers, one of them as a newcomer | 8 findings, all applied. Their corrections were checked by the build, the links and the commands above, not by a further reader |
-| CodeRabbit on the pull request | 5 comments in two rounds, all right and applied. The important one: without the mTLS rule, machines can also change secrets, not only read them (`GetSecretRightsAsync` withholds both rights). `auth-machine.md` now says so before it shows how to turn the rule off, and that a machine that changes secrets can't be restricted to an annotation |
+| CodeRabbit on the pull request | 6 comments in three rounds, all right and applied. The important one: without the mTLS rule, machines can also change secrets, not only read them (`GetSecretRightsAsync` withholds both rights). `auth-machine.md` now says so before it shows how to turn the rule off, that a machine that changes secrets can't be restricted to an annotation, and that `Secrets.Read` with `Configuration.Write` reaches every secret of the view through a binding (`authentication.md` says the same) |
 
 **Not checked:** the example workflow in a real GitHub job, the Kubernetes snippet in a cluster, a self-hosted deployment, and the start of a fresh clone (read from the start validation and its unit test). The WorkOS dashboard settings are taken from their records. The deployment of the pages comes with the pull request and the merge.
 

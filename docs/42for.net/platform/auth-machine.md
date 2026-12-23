@@ -208,6 +208,7 @@ Before you turn it off, know what it opens. The rule holds for the whole project
 - use federated machines for everything that reads secrets, and stop accepting API keys in that project if you can;
 - give `Secrets.Read` only to machines that need it, each restricted to its own part of the catalog;
 - give `Secrets.Write` to as few machines as you can. A machine that changes secrets can't be restricted to a part of the catalog, so it reaches the secrets of the whole project;
+- don't give one machine both `Secrets.Read` and `Configuration.Write`. It could put a reference to any secret of the view into its own configuration and read the value there, even when it is restricted;
 - keep the secrets of different products in different projects.
 
 To turn it off, open the project's **Settings**, go to **Secrets**, switch off **Require mTLS for secret delivery**, choose **Save secrets policy** and confirm. Or run:
@@ -238,7 +239,7 @@ The admin UI offers ready-made sets for the common jobs:
 | **Backup** | A nightly export, without the values of secrets. For those, add `Secrets.Read`. Don't restrict this machine to a part of the catalog, or it can't export |
 | **Schema deployer** | A pipeline that deploys schemas and templates |
 
-- **Restrict it to its place.** With `-a exe.northwind.invoicing.production` the machine reaches that annotation and everything under it, and nothing beside it. It still receives the values that this annotation inherits, and it gets secrets only as part of its configuration.
+- **Restrict it to its place.** With `-a exe.northwind.invoicing.production` the machine reaches that annotation and everything under it, and nothing beside it. It still receives the values that this annotation inherits, and it gets secrets only as part of its configuration. If it may also write configuration, [the restriction doesn't protect the other secrets](#secrets-for-machines).
 - **Nobody gives more than they have.** A Contributor creates machines, a machine for secrets takes the role Contributor with secrets, and one with a management scope takes an Administrator. Creating one also needs a [recent sign-in](security#a-recent-sign-in-for-what-matters-most).
 - **A machine never manages access.** It can't create machines, invite people or change a policy.
 - **It works in all views of the project.** You can't restrict it to one view yet.
