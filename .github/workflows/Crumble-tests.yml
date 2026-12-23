@@ -1,0 +1,77 @@
+name: Crumble-tests
+
+# The tests of Crumble (src/Crumble): the unit tests of the source generator, the unit tests of the Orleans runtime, and
+# its integration tests on an Orleans cluster that runs inside the test process. No Docker, network service or secret is
+# needed.
+#
+# On every pull request, without a path filter, unlike the other workflows: a pull request always shows whether Crumble
+# still works, also after a change of a file that no filter would list. On main, only after a push that touches Crumble
+# or what it builds on.
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/Crumble/**'
+      - 'src/.stylecop/**'
+      - '.editorconfig'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - 'nuget.config'
+      - 'stylecop.json'
+      - 'version.json'
+      - '.github/workflows/Crumble-tests.yml'
+
+# A newer run of the same pull request or of main replaces an older one.
+concurrency:
+  group: crumble-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tests:
+    name: Generator, runtime and cluster tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The whole history: the versioning of the build fails on a shallow clone.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # Each suite runs also after a failure of another, so a red run names every suite that failed.
+      - name: Source generator unit tests
+        run: dotnet test --project src/Crumble/SourceGenerator.Orleans/test --report-trx --results-directory TestResults/generator
+
+      - name: Runtime unit tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Runtime.Orleans/test --report-trx --results-directory TestResults/runtime
+
+      - name: Runtime integration tests on a cluster
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Runtime.Orleans/testint --report-trx --results-directory TestResults/cluster
+
+      - name: Test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crumble-test-results
+          path: TestResults
+          if-no-files-found: ignore
+          retention-days: 7
