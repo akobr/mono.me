@@ -142,9 +142,10 @@ public sealed partial class MachinesPage(App app, AppRoutes routes)
     }
 
     // Creates an API key machine with the preset scopes (Runtime reader), stores its credentials and returns its id and
-    // its API key, once the dialog closed and the row is listed: the setup of a test that acts on a machine. The project
-    // must enable ApiKey. created gets the id as soon as the machine exists, before the steps that may still fail, so
-    // that the test's cleanup deletes it.
+    // its API key, once the dialog closed and the row is listed: the setup of a test that acts on a machine. The key is a
+    // secret of the test since the dialog showed it (OneTimeSecretDialog.WaitForAsync). The project must enable ApiKey.
+    // created gets the id as soon as the machine exists, before the steps that may still fail, so that the test's cleanup
+    // deletes it.
     public async Task<(string Id, string ApiKey)> CreateApiKeyMachineAsync(Action<string>? created = null)
     {
         var create = await OpenCreateDialogAsync();

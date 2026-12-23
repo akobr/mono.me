@@ -43,7 +43,6 @@ public async Task Configuration_SetInTheAdminUi_IsExportedBySform(CancellationTo
     machinesPages.Add(machines);
     await machines.OpenAsync();
     var (id, apiKey) = await machines.CreateApiKeyMachineAsync(machineIds.Add);
-    Scope.AddSecret(apiKey);
     var machine = MachineCredentials.ForApiKey(apiKey, ApiBaseUrl, project.Key, AppRoutes.DefaultView, id);
 
     await Step(3, "As the machine, export the configuration with sform");
@@ -76,7 +75,7 @@ private static async Task ExpectDocumentAsync(string where, JsonObject actual, J
 }
 ```
 
-The API key of the machine is a secret that the journey makes, so it goes to `Scope.AddSecret` at once: from then on it is `***` in every report, artifact and output model. The machine is deleted in the journey's clean-up, an override of `CleanUpJourneyAsync`, which `JourneyTest` runs also after a failure and before it ends `Sform`:
+The API key of the machine is a secret that the journey makes. The page object of the dialog that shows it registers it with `Scope.AddSecret` before its first check, so the journey does not: from then on the key is `***` in every report, TUnit's own included, in every text artifact and in the output model. A secret that a journey gets in another way, such as from an answer of the API, goes to `Scope.AddSecret` at once. The machine is deleted in the journey's clean-up, an override of `CleanUpJourneyAsync`, which `JourneyTest` runs also after a failure and before it ends `Sform`:
 
 <!-- excerpt: src/Platform/Journeys.AutomationTests/src/Tests/Configurations/ConfigurationJourneyTests.cs#ConfigurationJourneyTests.CleanUpJourneyAsync -->
 ```csharp

@@ -135,11 +135,12 @@ public sealed partial class MachineCreateDialog(App app, AppRoutes routes)
         await Expect(CredentialKind).ToHaveTextAsync(kind);
     }
 
-    // Clicks Create and returns the credentials' dialog "Machine access created" once it showed (not for Federated).
+    // Clicks Create and returns the credentials' dialog "Machine access created" once it showed (not for Federated); its
+    // credentials are secrets of the test by then.
     public async Task<OneTimeSecretDialog> CreateAsync()
     {
         await CreateButton.ClickAsync();
-        var secret = new OneTimeSecretDialog(app, OneTimeSecretDialog.CreatedTitle);
+        var secret = await OneTimeSecretDialog.WaitForAsync(app, OneTimeSecretDialog.CreatedTitle);
         await Expect(secret.Root).ToBeVisibleAsync();
         await Expect(Root).ToBeHiddenAsync();
         return secret;

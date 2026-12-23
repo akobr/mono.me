@@ -24,4 +24,8 @@ public static class PlatformCategories
     // The checks of the test code itself (Checks/), such as the regex options Playwright takes: plain tests that need no
     // target.
     public const string Checks = "Checks";
+
+    // The checks of the page objects against a stand-in page in Playwright's Chromium (Checks/OneTimeSecretDialogTests):
+    // no target, but a browser, so they are no Checks.
+    public const string ChromiumChecks = "ChromiumChecks";
 }

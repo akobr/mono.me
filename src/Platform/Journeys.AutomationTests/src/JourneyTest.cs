@@ -36,7 +36,7 @@ public abstract class JourneyTest : UiTest
     protected string ApiBaseUrl => apiBaseUrl ??= Settings.Bind<JourneyTarget>(PlatformTarget.Section).ApiBaseUrl;
 
     // The app shell of the admin UI, as PlatformTest makes it.
-    protected App App => app ??= new App(Page, Target.MockScenario, Target.ApiTimeoutMs, Target.ApiWriteTimeoutMs);
+    protected App App => app ??= new App(Page, Target.MockScenario, Target.ApiTimeoutMs, Target.ApiWriteTimeoutMs, Scope.AddSecret);
 
     // The generated data, as PlatformTest makes it: names with the prefix at-<run id>, each named in the placeholders.
     protected PlatformData PlatformData => platformData ??= new PlatformData(Data, Session.RunId, Target.EmailDomain, Placeholders);

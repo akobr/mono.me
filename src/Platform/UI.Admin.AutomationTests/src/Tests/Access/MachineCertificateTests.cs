@@ -120,7 +120,7 @@ public sealed partial class MachineCertificateTests : PlatformTest
         await Step(6, "Click \"Reset\", then \"Reset credentials\"");
         await machines.ResetButton(id).ClickAsync();
         await machines.ResetDialog(id).ConfirmAsync("Reset credentials");
-        var renewed = new OneTimeSecretDialog(App, OneTimeSecretDialog.ResetTitle);
+        var renewed = await OneTimeSecretDialog.WaitForAsync(App, OneTimeSecretDialog.ResetTitle);
         await Expect(renewed.Root).ToBeVisibleAsync();
         await Assert.That(await renewed.ApiKeyAsync()).IsNotEqualTo(key);
         await Expect(renewed.DiscardHint).ToHaveTextAsync("Closing this dialog discards them; a reset issues a new API key, and the certificate stays valid.");

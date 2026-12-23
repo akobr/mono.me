@@ -55,7 +55,8 @@ public abstract partial class PlatformTest
     }
 
     // Waits until the text the page copied last is the expected one (up to Execution:ActionTimeoutMs), e.g. after a
-    // click on a Copy button.
+    // click on a Copy button. The error shows both texts, a copied secret only as *** once it is one of the test's
+    // (Scope.AddSecret), as the credentials of a machine are.
     protected async Task WaitForCopiedTextAsync(string expected)
     {
         ArgumentNullException.ThrowIfNull(expected);
@@ -158,7 +159,7 @@ public abstract partial class PlatformTest
     protected async Task<App> OpenSecondPageAsync()
     {
         var page = await Context.NewPageAsync();
-        return new App(page, Target.MockScenario, Target.ApiTimeoutMs, Target.ApiWriteTimeoutMs);
+        return new App(page, Target.MockScenario, Target.ApiTimeoutMs, Target.ApiWriteTimeoutMs, Scope.AddSecret);
     }
 
     private static bool HasLoaded(IPage page)
