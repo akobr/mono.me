@@ -84,6 +84,50 @@ public sealed class GitCommitAncestryRepositoryTests : IDisposable
         ancestry.Of(recorded, before).ShouldBe(CommitAncestry.NotAncestor);
     }
 
+    // A renamed file: its other lines may change before the merge, and git cherry compares the lines around a change.
+    [Fact]
+    public void Of_KnowsTheCommitOfAMergedPullRequest_ThatRenamedAFile()
+    {
+        const string Rest = "four\nfive\nsix\nseven\neight\nnine\n";
+        Git(root, "init", "--quiet", "--initial-branch=main");
+        Write($"one\ntwo\nthree\n{Rest}", "start");
+        Git(root, "checkout", "--quiet", "-b", "feature");
+        Git(root, "mv", "text.txt", "renamed.txt");
+        Write($"one\ntwo\nTHREE\n{Rest}", "rename and change three", "renamed.txt");
+        var recorded = Git(root, "rev-parse", "HEAD");
+        Git(root, "checkout", "--quiet", "main");
+        Write($"ONE\ntwo\nthree\n{Rest}", "change one");
+        Git(root, "cherry-pick", recorded);
+        var main = Git(root, "rev-parse", "HEAD");
+
+        Git(root, "cherry", main, recorded, $"{recorded}^").ShouldStartWith("+");
+        new GitCommitAncestry(root).Of(recorded, main).ShouldBe(CommitAncestry.Ancestor);
+    }
+
+    // A pull request on top of another one: its merge of the other's branch is not in main when only that one is.
+    [Fact]
+    public void Of_IsNoAncestor_ForTheMergeOfABranchThatIsMergedAlone()
+    {
+        Git(root, "init", "--quiet", "--initial-branch=main");
+        Commit(root, "start");
+        Git(root, "checkout", "--quiet", "-b", "below");
+        Commit(root, "below");
+        var below = Git(root, "rev-parse", "HEAD");
+        Git(root, "checkout", "--quiet", "-b", "above", "main");
+        Commit(root, "above");
+        Git(root, "merge", "--quiet", "--no-edit", "below");
+        var recorded = Git(root, "rev-parse", "HEAD");
+        Git(root, "checkout", "--quiet", "main");
+        Commit(root, "other");
+        Git(root, "cherry-pick", below);
+        var main = Git(root, "rev-parse", "HEAD");
+        var ancestry = new GitCommitAncestry(root);
+
+        Git(root, "cherry", main, recorded, $"{recorded}^").ShouldStartWith("-");
+        ancestry.Of(below, main).ShouldBe(CommitAncestry.Ancestor);
+        ancestry.Of(recorded, main).ShouldBe(CommitAncestry.NotAncestor);
+    }
+
     // The author, the date and the subject alone are no proof: an amended commit keeps them, with another change.
     [Fact]
     public void Of_IsNoAncestor_WhenTheMergedCommitChangesOtherLines()
@@ -101,10 +145,10 @@ public sealed class GitCommitAncestryRepositoryTests : IDisposable
         new GitCommitAncestry(root).Of(recorded, amended).ShouldBe(CommitAncestry.NotAncestor);
     }
 
-    // A commit that writes text.txt.
-    private void Write(string text, string subject)
+    // A commit that writes the file.
+    private void Write(string text, string subject, string name = "text.txt")
     {
-        files.File.WriteAllText(files.Path.Combine(root, "text.txt"), text);
+        files.File.WriteAllText(files.Path.Combine(root, name), text);
         Git(root, "add", ".");
         Git(root, "commit", "--quiet", "-m", subject);
     }
