@@ -132,7 +132,7 @@ Its other patterns are for the dates, the times and the random ids of what a tes
 
 **What goes wrong.**
 
-- The comparison fails. The table has no output, and the script warns `Comparing the outputs failed (<exit code>): the table has no output.` The recordings are published all the same.
+- The comparison fails. The table has no output, and the script warns `The outputs were not compared: <reason>`, which its report has too. The recordings are published all the same.
 - Many tests change at once, each only where the head has a name such as `<time>`. The suite got a new pattern after the bases were recorded, and a published output keeps the text of the patterns it was written with. It happens once per case: the next recording has a base with the same patterns.
 - Every test is `not compared`. The script found no key of the case system in the user secrets or in `UITESTS_Reporting__Testiny__ApiKey`.
 - A test is `new` with the note `the case has recordings, but none is a base for this run`. Its sets are from before the models, of another variant or layout, or of this branch only.

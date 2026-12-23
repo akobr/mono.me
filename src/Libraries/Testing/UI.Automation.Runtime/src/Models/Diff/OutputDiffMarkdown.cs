@@ -9,8 +9,8 @@ namespace _42.Testing.UI.Automation.Runtime.Models.Diff;
 // out because their test did not pass; "No test's output changed." ends it only when each one was compared and is the
 // same, so a run without a base, without a key or with a failed test never reads as a run without a change. Then, when
 // there are any, the outputs that were not compared with the reason, the new ones with a note (the case has recordings,
-// but none is a base), and the bases with a note, also of an output that is the same, because a doubt about the base is a
-// doubt about that answer. A new output without a note is a count only.
+// but none is a base; or the test links no case), and the bases with a note, also of an output that is the same, because a
+// doubt about the base is a doubt about that answer. A new output without a note is a count only.
 //
 // Then the changed tests: one <details> per test, headed by the test, its variant, its case, its layout and its count of
 // changes, then its base and each change with its step, its observation and its path, and a diff block of its lines

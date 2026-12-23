@@ -308,7 +308,7 @@ The messages:
 | `the case has recordings, but none is a base for this run` | A note: no set of the case has an output model of the same variant and layout on the branch's history | Nothing: the test is `new` until a set with its output model is published |
 | `the base is not known to be on this branch's history` | A note: the base was taken, but git does not know its commit: the heads of the pull requests were not fetched, or a force push replaced the commit | `git fetch --no-tags origin '+refs/pull/*/head:refs/output-diff/pull/*'`, with the whole history (`fetch-depth: 0` in a workflow); after a force push record the case again |
 | `the test links no case of <System>` | A note: a test without a case of the case system has no published sets | Link its case |
-| `Comparing the outputs failed (…): the table has no output.` | `Record-Tests.ps1` could not run the diff | Read the output above it; the recordings are published all the same |
+| `The outputs were not compared: …` | `Record-Tests.ps1` could not run the diff | Read the output above it; the recordings are published all the same |
 
 **What goes wrong.** A warning left in place. An unnamed placeholder fills nothing and leaves `<rst>` in the data, and a value that changes in every run makes each diff show it. Fix both where they start ([14, Reading the output diff of a pull request](14-validating-changes.md#reading-the-output-diff-of-a-pull-request)).
 
