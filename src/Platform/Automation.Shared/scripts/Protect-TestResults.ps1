@@ -26,8 +26,8 @@
     3. Replaces each of them in every other file and in the names of the files, as written and in every form a file can
        hold it: JSON-escaped, XML- or HTML-escaped, URL-encoded, and two of them on top of each other (the JSON that
        sform printed, inside a TRX report or a line of results.jsonl). Then each part of one that has at least 12
-       characters, in one form: an assertion of TUnit shows 50 characters around the first difference of two texts, and a
-       line can break inside a secret.
+       characters (a letter outside ASCII counts as two or more), in one form: an assertion of TUnit shows 50 characters
+       around the first difference of two texts, and a line can break inside a secret.
     4. With -Summary, appends the masked file of that name to the job summary ($env:GITHUB_STEP_SUMMARY): the steps
        before write there instead of into the summary, which nobody can change once their step has ended. GitHub drops a
        summary over 1 MiB, so a longer one is cut.
