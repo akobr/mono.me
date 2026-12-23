@@ -26,13 +26,15 @@ public sealed partial class App
     private const string UserMenuPrefix = "User menu for ";
 
     private readonly string? mockScenario;
+    private readonly Action<string>? addSecret;
     private bool navigated;
 
     public App(
         IPage page,
         string? mockScenario = null,
         int apiTimeoutMs = PlatformTarget.DefaultApiTimeoutMs,
-        int apiWriteTimeoutMs = PlatformTarget.DefaultApiWriteTimeoutMs)
+        int apiWriteTimeoutMs = PlatformTarget.DefaultApiWriteTimeoutMs,
+        Action<string>? addSecret = null)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentOutOfRangeException.ThrowIfLessThan(apiTimeoutMs, 1);
@@ -42,6 +44,7 @@ public sealed partial class App
         this.mockScenario = string.IsNullOrWhiteSpace(mockScenario) ? null : mockScenario;
         ApiTimeoutMs = apiTimeoutMs;
         ApiWriteTimeoutMs = apiWriteTimeoutMs;
+        this.addSecret = addSecret;
     }
 
     public IPage Page { get; }
@@ -374,6 +377,15 @@ public sealed partial class App
         await Expect(first).ToHaveAccessibleNameAsync(name);
         await first.ClickAsync();
         await Expect(CommandPalette).ToBeHiddenAsync();
+    }
+
+    // Registers a secret that the page shows, a credential of this test, so that every message, report and artifact shows
+    // it as *** from now on. A page object that opens such a dialog needs addSecret, the scope's AddSecret: without it the
+    // call fails, because a failed check would print the secret.
+    internal void AddSecret(string value)
+    {
+        var add = addSecret ?? throw new InvalidOperationException("This App cannot register the secrets that its pages show: create it with addSecret (Scope.AddSecret).");
+        add(value);
     }
 
     // The href of every link of the page outside the navigation (the sidebar and its slideover are nav elements), for a

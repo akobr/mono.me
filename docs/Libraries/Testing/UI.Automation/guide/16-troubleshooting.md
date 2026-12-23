@@ -41,6 +41,7 @@ The reasons, and what each one means:
 | `Requires the machine apikey: Machines:apikey is not configured with a credential (…).` | A CLI test that needs a machine | Set the machine's key in the user secrets ([Machines](../../../../Platform/Cli.AutomationTests/automation-tests.md#machines)) |
 | `The test assembly runs outside the repository …` | A check of the sources, run from a copy of the build | Run it from the repository's build |
 | `Playwright's Chromium is not installed (…); pwsh bin/<configuration>/net10.0/playwright.ps1 install chromium.` | The CLI suite's self tests of the device page | Install Chromium with the command |
+| `Playwright's Chromium is not installed (…); pwsh bin/<configuration>/net10.0/playwright.ps1 install --only-shell chromium.` | The admin suite's checks of the page objects in a browser (category `ChromiumChecks`); with `CI` set to `true` they fail instead | Install the headless Chromium with the command |
 
 **What goes wrong.** A run whose selected tests are all skipped by an attribute starts no session, so it writes no `results.jsonl`, and no reporter sees its skips. Its `plan.json` lists the tests with the reasons of their attributes ([11 The plan of a run](11-the-plan-of-a-run.md#the-plan-file)); the reason of a run without a target is left out, because it says nothing about a test.
 

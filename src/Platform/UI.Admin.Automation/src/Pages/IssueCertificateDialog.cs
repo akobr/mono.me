@@ -20,11 +20,12 @@ public sealed partial class IssueCertificateDialog(App app)
     // Exact: not the section's "Issue certificate" behind the dialog.
     public ILocator IssueButton => Root.GetByRole(AriaRole.Button, new() { Name = "Issue", Exact = true });
 
-    // Clicks Issue and returns the dialog "Shared certificate issued" once it showed.
+    // Clicks Issue and returns the dialog "Shared certificate issued" once it showed; the certificate's password is a
+    // secret of the test by then.
     public async Task<OneTimeSecretDialog> IssueAsync()
     {
         await IssueButton.ClickAsync();
-        var secret = new OneTimeSecretDialog(app, OneTimeSecretDialog.IssuedTitle);
+        var secret = await OneTimeSecretDialog.WaitForAsync(app, OneTimeSecretDialog.IssuedTitle);
         await Expect(secret.Root).ToBeVisibleAsync();
         await Expect(Root).ToBeHiddenAsync();
         return secret;

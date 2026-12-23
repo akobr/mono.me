@@ -107,7 +107,7 @@ public sealed class MachineTests : PlatformTest
         await Step(2, "Click \"Reset credentials\"");
         await reset.ConfirmAsync("Reset credentials");
 
-        var renewed = new OneTimeSecretDialog(App, OneTimeSecretDialog.ResetTitle);
+        var renewed = await OneTimeSecretDialog.WaitForAsync(App, OneTimeSecretDialog.ResetTitle);
         await Expect(renewed.Root).ToBeVisibleAsync();
         await Assert.That(await renewed.ApiKeyAsync()).IsNotEqualTo(key);
         await Expect(renewed.DownloadPfxButton).ToHaveCountAsync(0);

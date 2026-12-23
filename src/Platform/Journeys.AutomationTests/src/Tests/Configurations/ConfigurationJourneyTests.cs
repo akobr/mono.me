@@ -47,7 +47,6 @@ public sealed class ConfigurationJourneyTests : JourneyTest
         machinesPages.Add(machines);
         await machines.OpenAsync();
         var (id, apiKey) = await machines.CreateApiKeyMachineAsync(machineIds.Add);
-        Scope.AddSecret(apiKey);
         var machine = MachineCredentials.ForApiKey(apiKey, ApiBaseUrl, project.Key, AppRoutes.DefaultView, id);
 
         await Step(3, "As the machine, export the configuration with sform");
