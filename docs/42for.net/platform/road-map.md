@@ -45,14 +45,15 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 
 **Hosting**
 
-- The hosted platform at [app.2s.42for.net](https://app.2s.42for.net), in the EU (Sweden).
+- The hosted platform at [app.2s.42for.net](https://app.2s.42for.net), in the EU (Sweden), with pages on its [hosting](cloud), its [security](security) and the [authentication of machines](auth-machine).
 - The [live demo](live-demo): the exhibition, a read-only project that anyone with an account can join.
-- The source [on GitHub](https://github.com/akobr/mono.me), including the templates of the Azure deployment.
+- The source [on GitHub](https://github.com/akobr/mono.me), including the templates of the Azure deployment, for [hosting it yourself](self-hosting).
 
 ## What is next
 
 - **Current packages on nuget.org and npm.** The first prerelease of the .NET libraries, and new prereleases of `sform` and the TypeScript SDK, whose versions there date from 2024.
-- **The documents of the hosted platform.** The license agreement, the data processing agreement and the list of sub-processors online, and pages here on cloud hosting, security, the authentication of machines and self-hosting.
+- **The final agreements of the hosted platform.** The license agreement, the data processing agreement and the list of sub-processors [are online](https://42for.software/legal/) as drafts, until a lawyer has checked them.
+- **More security testing.** Automated scanning in the build pipeline, and planned rounds of manual testing. [Security](security#security-testing) says what runs today.
 - **Plans and limits per organization.** Measured first, applied later, and announced well in advance. Pricing will be based on usage, not on seats, with a generous free tier.
 - **A fair share for every organization.** A load test of the hosted platform, and limits that keep one busy organization from slowing down the others.
 - **AI apps that may write.** A person will be able to allow an AI app to change a project through the MCP server.
