@@ -11,7 +11,8 @@ namespace _42.Testing.UI.Automation.Runtime.Models.Diff;
 // 1. `git merge-base --is-ancestor <commit> <head>` answers 0 for an ancestor, and 1 leads to the next step.
 // 2. `git cherry <head> <commit> <commit>^`, whose line "-" means that the same change is in the history of head under
 //    another id (pull requests are merged by rebase, so a published set's commit has a new id on main). Not for a merge
-//    commit: its lines are those of the commits that it merged. A rebase leaves a merge out, so it has no copy.
+//    commit, whose lines are those of the commits that it merged, or an empty one, which is like every other empty one. A
+//    rebase leaves a merge out, so it has no copy.
 // 3. git cherry compares the lines around a change too, so it misses a copy next to a line that another merge changed. A
 //    rebase keeps the author, the author's date and the subject: a commit of the history of head with the same three is
 //    the copy when it also changes the same lines. Without one the commit is no ancestor.
@@ -41,14 +42,15 @@ public sealed class GitCommitAncestry(string repository, Func<IReadOnlyList<stri
 
     private static (int ExitCode, string Output) Run(string repository, IReadOnlyList<string> arguments)
     {
-        // UTF-8, not the console's code page.
+        // One character for each byte of the output, whatever the files' encoding: two changes with the same text have the
+        // same bytes.
         var start = new ProcessStartInfo("git")
         {
             WorkingDirectory = repository,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
-            StandardOutputEncoding = Encoding.UTF8,
+            StandardOutputEncoding = Encoding.Latin1,
             StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (var argument in arguments)
@@ -98,7 +100,7 @@ public sealed class GitCommitAncestry(string repository, Func<IReadOnlyList<stri
 
             if (lines.Split('\n').Any(line => line.TrimStart().StartsWith('-')))
             {
-                return IsMerge(commit) ? CommitAncestry.NotAncestor : CommitAncestry.Ancestor;
+                return ChangedLines(commit).Length > 0 ? CommitAncestry.Ancestor : CommitAncestry.NotAncestor;
             }
 
             return HasCopy(commit, head) ? CommitAncestry.Ancestor : CommitAncestry.NotAncestor;
@@ -107,12 +109,6 @@ public sealed class GitCommitAncestry(string repository, Func<IReadOnlyList<stri
         {
             return CommitAncestry.Unknown;
         }
-    }
-
-    // Whether the commit has more than one parent.
-    private bool IsMerge(string commit)
-    {
-        return Answer(["rev-list", "--parents", "-1", commit, "--"]).Split(' ').Length > 2;
     }
 
     // Whether a commit that head has and the commit has not has its author, the author's date and the subject, and changes

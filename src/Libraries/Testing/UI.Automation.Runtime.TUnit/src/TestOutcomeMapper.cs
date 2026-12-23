@@ -73,8 +73,8 @@ public static class TestOutcomeMapper
             BeforeTestException or AfterTestException => exception.InnerException,
             TestExecutionException { TestException: { } test } => test,
 
-            // The hook that ends the test runs after those of the derived classes, so the last one is the failed
-            // CleanUpAsync, which decided the result.
+            // The hook that ends the test runs after the After(Test) hooks of the derived classes, so the last exception is
+            // that of the failed CleanUpAsync, which decided the result. Only an AfterEvery(Test) hook runs later.
             TestExecutionException { HookExceptions: [.., var last] } => last,
             _ => FailureMasking.OriginalOf(exception),
         };

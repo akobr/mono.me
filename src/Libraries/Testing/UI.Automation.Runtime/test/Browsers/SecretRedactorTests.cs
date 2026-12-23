@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 
 namespace _42.Testing.UI.Automation.Runtime.UnitTests.Browsers;
@@ -43,18 +42,13 @@ public class SecretRedactorTests
         new SecretRedactor("made\n\t up\\pool's 0123456789").Redact(text).ShouldBe(expected);
     }
 
-    // What the screenshot at the end covers. The same expression runs in the browser: nothing in it means something else in
-    // JavaScript, or ends the selector that holds it.
+    // A PEM key: long, and of several lines.
     [Fact]
-    public void TextPattern_FindsEachSecretInEachForm_AndHasNothingThatASelectorReads()
+    public void Redact_HidesASecretOfManyLines()
     {
-        const string secret = "a/b.c*\"d' >>\n\\é+0123456789";
-        var pattern = new SecretRedactor(secret, "second.secret", "ab").TextPattern.ShouldNotBeNull();
+        var secret = $"-----BEGIN PRIVATE KEY-----\n{string.Join('\n', Enumerable.Range(0, 800).Select(line => $"{line:0000}{new string('k', 60)}"))}\n-----END PRIVATE KEY-----\n";
 
-        pattern.Options.ShouldBe(RegexOptions.IgnoreCase);
-        pattern.ToString().ShouldMatch(@"\A(?:[A-Za-z0-9|]|\\u[0-9A-F]{4}|\\s\+)+\z");
-        pattern.Replace($"[{secret}] [{secret.Replace("\n", "\r\n   ", StringComparison.Ordinal)}] [{JsonEncodedText.Encode(secret)}] [{Uri.EscapeDataString(secret).ToLowerInvariant()}] second.secret secondxsecret ab", "***").ShouldBe("[***] [***] [***] [***] *** secondxsecret ab");
-        new SecretRedactor("ab", null).TextPattern.ShouldBeNull();
+        new SecretRedactor(secret).Redact($"[{secret}] [{secret.Trim().ReplaceLineEndings(" ")}]").ShouldBe("[***] [***]");
     }
 
     // The raw form of the secret ends at the quote where the escaped one goes on: the longer match counts.
