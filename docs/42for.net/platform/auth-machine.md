@@ -16,8 +16,8 @@ Machines belong to a **project**. A machine has no role; it has a list of single
 
 **Our advice:** use a **federated** machine wherever your code runs on a system that can vouch for it: GitHub Actions, Kubernetes, Azure, AWS, Google Cloud, Vercel, or another one that issues OpenID Connect tokens. There is no key to store, to leak or to replace. Take an **API key** where that isn't possible, or to try things out.
 
-::: info What the onboarding says
-"A machine proves who it is with its own mTLS certificate or a federated token from the system it runs on." On the hosted platform, federated tokens work today and certificates don't yet. A new project starts with API keys, so please enable **Federated** first and turn API keys off when you don't need them.
+::: info What you read when you sign up
+"No stored passwords, no long-lived keys waiting to leak. A machine proves who it is with its own mTLS certificate or a federated token from the system it runs on, and gets exactly the access its scopes allow." On the hosted platform that is true once you use federated machines. Certificates don't work there yet, and a new project starts with API keys, which are long-lived. So please enable **Federated** first and turn API keys off when you don't need them.
 :::
 
 ### The rules of your project
@@ -25,9 +25,14 @@ Machines belong to a **project**. A machine has no role; it has a list of single
 Each project has a **machine authentication policy**: which kinds it accepts, which one is the default, and how long a new certificate lives. An Administrator sets it in the admin UI, in the project's **Settings** under **Machine authentication**, or with `sform`:
 
 ```powershell
-sform account machine machine-auth                                   # show it
-sform account machine machine-auth -k api-key -k federated -d api-key   # accept both, API key stays the default
-sform account machine machine-auth -k federated                      # accept federated machines only
+# show the policy
+sform account machine machine-auth
+
+# accept both kinds, API key stays the default
+sform account machine machine-auth -k api-key -k federated -d api-key
+
+# accept federated machines only
+sform account machine machine-auth -k federated
 ```
 
 The command sets the whole policy, so name every kind you want to keep. Turning a kind off stops all its machines within a minute, and turning it on again brings them back.
@@ -53,7 +58,7 @@ sequenceDiagram
 Two things have to be in place:
 
 - **A trusted issuer**, per project: "we believe tokens from GitHub Actions, if they come from our organization". An Administrator adds it. Nobody is trusted by default, and a project can have up to 20.
-- **A rule**, per machine: "this machine is the job of the repository *billing* that deploys to *production*". Everything in it has to match exactly. A machine can have up to 10.
+- **A rule**, per machine: "this machine is the job of the repository *billing* that deploys to *production*". Everything in it has to match exactly. Only the end of the subject can be left open, with `:*` or `/*`. A machine can have up to 10.
 
 The exchange follows a public standard ([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693), OAuth 2.0 Token Exchange), at an address of your project:
 
@@ -67,22 +72,28 @@ https://api.2s.42for.net/api/v1/<organization>/<project>/access/token
 
 Say your project is `acme/billing` in 2S, and the repository is `acme/billing` on GitHub.
 
-**1. Enable the kind and trust GitHub** (Administrator, once per project). `65` stands for the id of your GitHub organization. Names can be taken over by somebody else, ids can't, so 2S insists on an id:
+**1. Enable the kind and trust GitHub** (Administrator, once per project). `65` stands for the id of your GitHub organization. Names can be taken over by somebody else, ids can't, so 2S insists on an id. (A backtick continues a line in PowerShell; in Bash, write `\` instead.)
 
 ```powershell
 sform account machine machine-auth -k api-key -k federated -d api-key
-sform account machine issuer set github --issuer https://token.actions.githubusercontent.com --require-claim repository_owner_id=65 --description "GitHub Actions of acme"
+sform account machine issuer set github `
+  --issuer https://token.actions.githubusercontent.com `
+  --require-claim repository_owner_id=65 `
+  --description "GitHub Actions of acme"
 ```
 
-**2. Create the machine** with its rule. `74` stands for the id of the repository:
+**2. Create the machine** with its rule. `74` stands for the id of the repository. **Check the subject first:** GitHub puts the ids into it, as below, for repositories created, renamed or transferred after 15 July 2026. For an older one, write `repo:acme/billing:environment:production`.
 
 ```powershell
-sform account machine create --issuer github --audience https://api.2s.42for.net/api/v1/acme/billing/access/token --subject repo:acme@65/billing@74:environment:production --claim repository_id=74
+sform account machine create --issuer github `
+  --audience https://api.2s.42for.net/api/v1/acme/billing/access/token `
+  --subject repo:acme@65/billing@74:environment:production `
+  --claim repository_id=74
 ```
 
-It prints the machine's id and the variables that your job needs. In the admin UI, **Machines** and the trusted issuers in **Settings** have templates that fill in most of this.
+It prints the machine's id and the variables that your job needs. In the admin UI, both are on the **Machines** page: **Add trusted issuer** starts from a template for GitHub Actions, and a new machine has the audience filled in.
 
-**3. Use it in the workflow.** There is no secret in it:
+**3. Use it in the workflow.** There is no password in it:
 
 ```yaml
 jobs:
@@ -95,18 +106,30 @@ jobs:
     env:
       STORYTELLER_ENDPOINT: https://api.2s.42for.net/api
       STORYTELLER_PROJECT: acme.billing
-      STORYTELLER_CLIENT_ID: 3f1c2a9e-5b7d-4c11-9e0a-2d4f6b8c1a07   # the machine's id, not a secret
+      # the machine's id, not a secret
+      STORYTELLER_CLIENT_ID: 3f1c2a9e-5b7d-4c11-9e0a-2d4f6b8c1a07
     steps:
       # install sform here, see below
       - run: sform story config sbt.northwind
 ```
 
+The job reads the configuration now, but every secret in it still shows as a reference. If it needs the values, too, do two things: allow the machine to get them, see [Secrets for machines](#secrets-for-machines), and use [`sform story config export`](/cli/sform#export-to-github-actions) in the job. It fills in the secrets and masks them in the log.
+
 ::: warning The sform on nuget.org is too old for this
-It is from 2024 and knows no machines of this kind. Until we publish a new one, the workflow builds `sform` from our repository first: copy the steps from [Until sform is published](/cli/github-action#until-sform-is-published). The same goes for the commands on this page. If you'd rather not build it, set everything up in the admin UI.
+It is from 2024 and knows no machines of this kind. Until we publish a new one, the workflow builds `sform` from our repository first. Copy the first three steps (checkout, .NET and pack) from [Until sform is published](/cli/github-action#until-sform-is-published), and add this one:
+
+```yaml
+- run: >
+    dotnet tool install 42.Platform.Cli --global
+    --version ${{ steps.sform.outputs.version }}
+    --add-source "$RUNNER_TEMP/sform"
+```
+
+The commands on this page need the same new `sform` on your computer; [Getting the bits](documentation/#getting-the-bits) shows how to build it. You can do their part in the admin UI instead, but the job itself still needs `sform`.
 :::
 
-::: tip How to find the ids and the subject
-`gh api repos/acme/billing --jq '.owner.id, .id'` prints both ids. The subject has the ids in it, as above, for repositories created, renamed or transferred after 15 July 2026. Older ones say `repo:acme/billing:environment:production`. If you aren't sure, copy the `sub` of a real token of your job.
+::: tip When the job is refused
+Every mistake in the rule gets the same answer, "The subject token is not accepted for this machine", because we don't tell a stranger which part was wrong. Check the subject and the ids first: `gh api repos/acme/billing --jq '.owner.id, .id'` prints both ids.
 :::
 
 ### Kubernetes
@@ -114,11 +137,13 @@ It is from 2024 and knows no machines of this kind. Until we publish a new one, 
 Kubernetes gives a pod a token for its service account. Ask for one that is made for 2S:
 
 ```yaml
+serviceAccountName: invoicing   # the account that the machine's rule names
 containers:
   - name: invoicing
     env:
       - { name: STORYTELLER_ENDPOINT, value: https://api.2s.42for.net/api }
-      - { name: STORYTELLER_PROJECT, value: acme.billing }
+      # the configuration that this service reads
+      - { name: STORYTELLER_KEY, value: "@acme.billing.default.exe.northwind.invoicing.production" }
       - { name: STORYTELLER_CLIENT_ID, value: 3f1c2a9e-5b7d-4c11-9e0a-2d4f6b8c1a07 }
       - { name: STORYTELLER_TOKEN_FILE, value: /var/run/secrets/storyteller/token }
     volumeMounts:
@@ -132,7 +157,7 @@ volumes:
             audience: https://api.2s.42for.net/api/v1/acme/billing/access/token
 ```
 
-The trusted issuer is your cluster. On AKS and EKS it has a public address that 2S reads the keys from. A cluster without one works too: paste its public keys into the issuer. The machine's rule names the service account, `system:serviceaccount:<namespace>:<name>`.
+The trusted issuer is your cluster. On EKS it has a public address that 2S reads the keys from. On AKS it has one, too, but on older clusters you have to turn it on first (`az aks update --enable-oidc-issuer`). A cluster without such an address works as well: paste its public keys into the issuer. The machine's rule names the service account, `system:serviceaccount:<namespace>:<name>`.
 
 ### Other systems
 
@@ -160,7 +185,7 @@ The hosted platform doesn't accept certificates today, and its projects can't en
 With **mTLS** both sides of a connection show a certificate: the server to the client, as on every website, and the client to the server. The machine proves that it holds the private key without ever sending it, so nobody can copy it from a request or a log. That is stronger than any key or token that travels with each request.
 
 - **Creation.** The platform makes the certificate together with its private key and gives you both once, as a file with a password.
-- **Lifetime.** 365 days by default. The project can set another default, and each machine its own, from 1 to 3650 days. Plan to replace it in time: create a new machine, switch over, and delete the old one. A machine can also ask for a new certificate with its old one, from 30 days before the end, but we haven't proven that on a running deployment yet.
+- **Lifetime.** 365 days by default. The project can set another default, and each machine its own, from 1 to 3650 days. Plan to replace it in time: create a new machine, switch over, and delete the old one. There is also a command that renews a certificate with the old one, but don't use it yet: the API doesn't accept the new certificate today.
 - **Shared certificates.** Several machines can use one certificate, for example all services of one server. Then each of them also needs an API key of its own, because the certificate alone doesn't say which machine it is. That is the kind **Certificate and API key**.
 
 ## Secrets for machines
@@ -170,9 +195,9 @@ A machine that should receive secrets needs two things:
 1. **the scope `Secrets.Read`**, which only somebody who may read secrets can give it;
 2. **a sign-in that the project accepts for secrets.** By default, that is only a certificate.
 
-The second rule exists because a copied key or token is enough to act as the machine, and a certificate can't be copied from a request. But as the hosted platform takes no certificates yet, **no machine of a new hosted project receives a secret until an Administrator turns the rule off**. The machine still gets its configuration, with the references in place of the secrets, and the answer says why in the header `X-2S-Secrets-Withheld: mtls-required`.
+The second rule exists because a copied key or token is enough to act as the machine, and a certificate can't be copied from a request. But as the hosted platform takes no certificates yet, **no machine of a new hosted project receives a secret until an Administrator turns the rule off**. The API still answers with the configuration, with the references in place of the secrets, and says why in the header `X-2S-Secrets-Withheld: mtls-required`. But a service with our .NET configuration provider doesn't start with such an answer, and a configuration with a secret inside a longer text, such as a connection string, gives an error.
 
-To turn it off, open the project's **Settings**, go to **Secrets**, and switch off **Require mTLS for secret delivery**, or run:
+To turn it off, open the project's **Settings**, go to **Secrets**, switch off **Require mTLS for secret delivery**, choose **Save secrets policy** and confirm. Or run:
 
 ```powershell
 sform story kv policy set --require-mtls false
@@ -216,7 +241,9 @@ The admin UI offers ready-made sets for the common jobs:
 
 - [`sform` in a pipeline](/cli/sform#sign-in-from-a-pipeline): all variables, for every kind of machine and every system.
 - [The GitHub Action](/cli/github-action): exports a configuration to a job, with its secrets masked in the log.
-- [The configuration provider for .NET](documentation/configuration) and the other [libraries](documentation/): the same variables, in your service.
+- [The configuration provider for .NET](documentation/configuration): the same variables for the address and the sign-in. Instead of `STORYTELLER_PROJECT` it needs `STORYTELLER_KEY`, the full key of the configuration your service reads. The other .NET [libraries](documentation/) read the same variables for the sign-in; the [TypeScript SDK](documentation/typescript-sdk) takes the values in code.
+
+The .NET libraries aren't on nuget.org yet, and the TypeScript SDK on npm is from 2024. Until we publish new ones, you build them from our [repository](https://github.com/akobr/mono.me).
 
 ## Stop a machine
 
@@ -224,11 +251,12 @@ Lost a key, or not sure where it went? **Delete the machine.** That is the faste
 
 | What you do | When it takes effect |
 | --- | --- |
-| Delete a machine | At its next request. With a certificate, up to 5 minutes |
+| Delete a machine | At its next request |
 | Reset an API key | The old key is refused at the next request |
 | Turn a kind off in the project's policy | Within a minute, for all machines of that kind |
 | Change a rule of a federated machine | For new tokens at once. A token it already has works to its end, up to 15 minutes |
-| Change or remove a trusted issuer | For new tokens within a minute. The same goes for tokens it already has |
+| Change or remove a trusted issuer | For new tokens within a minute: a removed issuer gives none, a changed one follows its new rules. A token that a machine already has works to its end, up to 15 minutes. To stop the machine now, delete it |
+| Revoke a shared certificate (only in your own deployment) | Within 5 minutes |
 
 Creating, resetting and deleting a machine, and every change of its rules, of a trusted issuer or of the policies, is recorded in the [access audit log](security#audit-logs) with the person who did it.
 

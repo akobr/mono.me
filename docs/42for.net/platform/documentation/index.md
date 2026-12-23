@@ -116,7 +116,24 @@ Hosting the platform yourself? The `2sInitDb` tool (`42.Platform.Storyteller.DbC
 
 ## Getting the bits
 
-Every package is on [nuget.org](https://www.nuget.org/) (and the TypeScript SDK on npm). We ship fast, so new versions arrive as prereleases first: add `--prerelease` to get the newest. Our prereleases are tested and safe to use.
+::: warning The current packages aren't published yet
+The .NET libraries aren't on [nuget.org](https://www.nuget.org/) yet, and the `sform` there and the TypeScript SDK on npm are from 2024. Until we publish new ones, build them from the [source](https://github.com/akobr/mono.me). It is the first point of the [road map](../road-map#what-is-next).
+:::
+
+For `sform` on your own computer:
+
+1. Clone the repository. You need the .NET 10 SDK, 10.0.401 or newer.
+2. In `src/Platform/Cli/src/app.config.json`, set `general.baseUrl` to the address of your platform, `https://api.2s.42for.net/api` for the hosted one, and delete the section `authentication`. Both point to a local test platform.
+3. In the root of the repository, build the tool and install it:
+
+```bash
+dotnet pack src/Platform/Cli/src
+dotnet tool install 42.Platform.Cli --global --prerelease
+```
+
+In a pipeline, follow [Until sform is published](/cli/github-action#until-sform-is-published).
+
+Once they are out, new versions arrive as prereleases first: `--prerelease`, as in the commands of this guide, gets the newest.
 
 Every .NET package targets .NET 10. The packages are released together, so keep their versions together too: let `Hosting` bring `Configuration`, rather than updating one of them on its own.
 

@@ -30,7 +30,7 @@ The two "understanding" tools are the fun ones: they replay the merge, so the as
 
 ## Connect a client
 
-Point your MCP client at the server of your deployment, `https://<the MCP host>/mcp` (Streamable HTTP). The client finds everything else on its own: the server answers an anonymous call with the address of its metadata, the client learns the identity provider from it, and you sign in in your browser.
+Point your MCP client at the server of your deployment, `https://<the MCP host>/mcp` (Streamable HTTP). On the hosted platform that is `https://mcp.2s.42for.net/mcp`. The client finds everything else on its own: the server answers an anonymous call with the address of its metadata, the client learns the identity provider from it, and you sign in in your browser.
 
 - **AuthKit and Keycloak** deployments let clients register themselves: nothing to set up.
 - **Entra ID** deployments need a client id registered in the tenant; ask your administrator for it.

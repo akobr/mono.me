@@ -16,7 +16,7 @@ sform account                   # sign in through your browser, or scan the QR c
 sform account set -p house.main # the default project (and -v for a view)
 ```
 
-`--prerelease` gets the newest version; our prereleases are safe to use. Every command has `--help`, and the help says which role a command needs.
+`--prerelease` gets the newest version. Today the newest one on nuget.org is from 2024 and older than this guide, so build `sform` from the source until we publish a new one: [Getting the bits](./#getting-the-bits) shows how. Every command has `--help`, and the help says which role a command needs.
 
 ## Ten commands to start with
 

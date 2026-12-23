@@ -74,7 +74,7 @@ flowchart LR
 ```
 
 - **The API is stateless.** Every instance can answer every request, so Azure adds instances as concurrent requests grow and removes them when traffic falls. A Flex Consumption app can run up to 1,000 instances.
-- **The database is partitioned by organization.** Every organization's data lives under its own key, and within it under the subtree of each responsibility and subject. Cosmos DB spreads those partitions over as many physical partitions as the throughput needs, so organizations don't compete for one disk.
+- **The database is partitioned by organization.** Every organization's data lives under its own key, and within it under the subtree of each responsibility and subject. Cosmos DB spreads those partitions over as many physical partitions as the throughput needs. The throughput itself is shared by all organizations, until limits per organization exist.
 - **The cost of a request is known.** A request of the test mix costs **10–11 request units** of Cosmos DB. That single number turns the database's throughput into the platform's capacity:
 
 | Cosmos DB throughput | Requests a second of the test mix |

@@ -101,7 +101,7 @@ flowchart LR
 The model is kept simple but generic to make it possible to describe a lot of variations of complex software systems. It can describe the relationship between your SaaS product and your customers, complex business workflows, or differences between major software versions released yearly. There are no limits to the imagination and what you want to describe by the annotation model. It should always be something that will help you to manage your product.
 
 ::: tip
-This platform can be very useful for the microservices approach because it can help you picture the system's whole architecture and simplify management. The model sets no limit on the number of annotations. How far the hosted platform goes has not been measured yet; a load test is on the [road map](road-map).
+This platform can be very useful for the microservices approach because it can help you picture the system's whole architecture and simplify management. The model sets no limit on the number of annotations. How many requests a second the hosted platform takes, we [measured in December 2026](scalability), with a catalog of about 500 annotations.
 :::
 
 The guide that follows this overview takes each annotation in turn, then the configuration merge, then several products modeled with the same records: [Annotations](annotations), [Configuration](configuration), [How to model](modeling), [Using the platform](using-the-platform), and the [examples](examples/).

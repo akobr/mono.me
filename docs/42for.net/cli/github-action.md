@@ -58,7 +58,7 @@ Credentials are not inputs: `sform` reads them from the environment of the job o
 
 The job signs in as a machine, so the platform's recent sign-in never stops it. The person who creates the machine, resets its key or replaces its federation rules needs one where the platform turns it on (by default under AuthKit): a sign-in of the last 10 minutes by default, see [Sign in](/cli/sform#sign-in).
 
-For a configuration with secrets, a **certificate machine over mTLS** is the recommendation, see [Secrets need more than a credential](#secrets-need-more-than-a-credential). The job writes its `.pfx` file from a secret under `$RUNNER_TEMP`:
+For a configuration with secrets, a **certificate machine over mTLS** is the recommendation on your own deployment, see [Secrets need more than a credential](#secrets-need-more-than-a-credential). The hosted platform takes no certificates yet, so use a [federated machine](/platform/auth-machine#secrets-for-machines) there. For a certificate, the job writes its `.pfx` file from a secret under `$RUNNER_TEMP`:
 
 ``` yaml
 - run: printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/storyteller.pfx"

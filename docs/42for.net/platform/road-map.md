@@ -21,8 +21,8 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 
 **Key/value pairs and secrets**
 
-- Pairs on five protection levels: public, and secrets wrapped by a software key in a vault, by a key in a hardware module or by your own key, or encrypted on your side with a key you hold yourself.
-- A policy per project, rotation, an audit trail of every secret operation, and usage meters.
+- Pairs on five protection levels: public, and secrets wrapped by a software key in a vault, by a key in a hardware module or by your own key, or encrypted on your side with a key you hold yourself. On the hosted platform, [don't count on the hardware key yet](security#what-isn-t-there-yet).
+- A policy per project, rotation, an [audit trail of secrets](security#audit-logs), and usage meters.
 
 **Access**
 
