@@ -40,25 +40,24 @@ public sealed class GitCommitAncestryTests
         new GitCommitAncestry("repo", git.Run).Of(Commit, Head).ShouldBe(CommitAncestry.NotAncestor);
     }
 
-    // The walk of the history ends a day before the commit was written, by the earlier one of its two dates; the numbers of
-    // the lines and the ids of the files differ in the copy.
+    // The numbers of the lines and the ids of the files differ in the copy.
     [Theory]
-    [InlineData("+ 3a6b6db0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6\n", 1766500500, 1766413600)]
-    [InlineData("", 1766300000, 1766213600)]
-    public void Of_LooksForACopyWithTheSameLines_WhenCherryHasNone(string cherry, long committed, long walkEnds)
+    [InlineData("+ 3a6b6db0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6\n")]
+    [InlineData("")]
+    public void Of_LooksForACopyWithTheSameLines_WhenCherryHasNone(string cherry)
     {
         var git = new FakeGit(
             (1, string.Empty),
             (0, cherry),
-            (0, $"commit 3a6b6db0\n{committed}\t{Identity}\n"),
-            (0, $"commit aaa\n1766600000\tada@example.test\t1766500001\tfix: the title\ncommit bbb\n1766600000\t{Identity}\n"),
+            (0, $"commit 3a6b6db0\n{Identity}\n"),
+            (0, $"commit aaa\nada@example.test\t1766500001\tfix: the title\ncommit bbb\n{Identity}\n"),
             (0, Lines),
             (0, Lines.Replace("index 1..2", "index 3..4", StringComparison.Ordinal).Replace("@@ -3 +3 @@ one", "@@ -9 +9 @@ ONE", StringComparison.Ordinal)));
 
         new GitCommitAncestry("repo", git.Run).Of(Commit, Head).ShouldBe(CommitAncestry.Ancestor);
 
-        git.Calls[2].ShouldBe($"rev-list --format=%ct%x09%ae%x09%at%x09%s -1 {Commit} --");
-        git.Calls[3].ShouldBe($"rev-list --format=%ct%x09%ae%x09%at%x09%s --max-age={walkEnds} {Head} --");
+        git.Calls[2].ShouldBe($"rev-list --format=%ae%x09%at%x09%s -1 {Commit} --");
+        git.Calls[3].ShouldBe($"rev-list --format=%ae%x09%at%x09%s {Head} ^{Commit} --");
         git.Calls[4].ShouldEndWith($"--unified=0 {Commit} --");
         git.Calls[5].ShouldEndWith("--unified=0 bbb --");
         git.Calls.Count.ShouldBe(6);
@@ -67,10 +66,10 @@ public sealed class GitCommitAncestryTests
     [Fact]
     public void Of_IsNoAncestor_WithoutACopy_OrWhenItChangesOtherLines_OrNone()
     {
-        (int, string)[] start = [(1, string.Empty), (0, "+ 3a6b6db0\n"), (0, $"commit 3a6b6db0\n1766500000\t{Identity}\n")];
-        var other = new FakeGit([.. start, (0, "commit aaa\n1766500000\tbob@example.test\t1766500000\tfix: the title\n")]);
-        var changed = new FakeGit([.. start, (0, $"commit bbb\n1766500000\t{Identity}\n"), (0, Lines), (0, Lines.Replace("+THREE", "+third", StringComparison.Ordinal))]);
-        var merge = new FakeGit([.. start, (0, $"commit bbb\n1766500000\t{Identity}\n"), (0, string.Empty)]);
+        (int, string)[] start = [(1, string.Empty), (0, "+ 3a6b6db0\n"), (0, $"commit 3a6b6db0\n{Identity}\n")];
+        var other = new FakeGit([.. start, (0, "commit aaa\nbob@example.test\t1766500000\tfix: the title\n")]);
+        var changed = new FakeGit([.. start, (0, $"commit bbb\n{Identity}\n"), (0, Lines), (0, Lines.Replace("+THREE", "+third", StringComparison.Ordinal))]);
+        var merge = new FakeGit([.. start, (0, $"commit bbb\n{Identity}\n"), (0, string.Empty)]);
 
         new GitCommitAncestry("repo", other.Run).Of(Commit, Head).ShouldBe(CommitAncestry.NotAncestor);
         new GitCommitAncestry("repo", changed.Run).Of(Commit, Head).ShouldBe(CommitAncestry.NotAncestor);
