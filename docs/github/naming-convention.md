@@ -11,6 +11,7 @@ its assembly name:
 
 | Source folder | Dotted path |
 |---|---|
+| `src/Crumble` | `Crumble` |
 | `src/Platform` | `Platform` |
 | `src/Platform/Storyteller` | `Platform.Storyteller` |
 | `src/Platform/Storyteller/Api.Functions` | `Platform.Storyteller.Api.Functions` |
@@ -43,6 +44,7 @@ project uses the project's path, a workflow that spans a whole area uses the are
 |---|---|
 | `Docs.42for.net.yml` | the docs site `docs/42for.net` |
 | `Docs.2s.42for.net.yml` | the home page of the 2S Platform, `docs/2s.42for.net` |
+| `Crumble-tests.yml` | the tests of Crumble |
 | `Platform.UI.Admin.yml` | the admin UI |
 | `Platform.UI.Admin.AutomationTests.yml` | the admin UI automation tests |
 | `Platform.Cli.UnitTests.yml` | the CLI unit tests and the automation self checks |
