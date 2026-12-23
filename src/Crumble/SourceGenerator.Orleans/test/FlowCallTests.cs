@@ -258,6 +258,8 @@ public class FlowCallTests
     [InlineData("flow.ExecuteCrumbAsync(new ModelCrumbs().Draw, new Model())", "Execute<Model>(draw, Shop.Model)")]
     [InlineData("flow.ExecuteCrumbAsync(new ModelCrumbs().SaveRows, new List<Row>())", "Execute<List`1>(rows, System.Collections.Generic.List`1[Shop.Row])")]
     [InlineData("flow.ExecuteCrumbAsync<Row[]>(new ModelCrumbs().LoadRows)", "Execute<Row[]>(load)")]
+    [InlineData("flow.ExecuteCrumbAsync<Row>(new ModelCrumbs().SaveRow, new Row())", "Execute<Row>(row, Shop.Row)")]
+    [InlineData("flow.ExecuteCrumbAsync(crumbs.Save, (string)new Model().Name)", "Execute<String>(save, n)")]
     public async Task A_type_that_another_generator_completes_fits(string call, string expected)
     {
         var outcome = RunWithModels(call);
@@ -273,6 +275,15 @@ public class FlowCallTests
         var outcome = RunWithModels("flow.ExecuteCrumbAsync(new ModelCrumbs().SaveRows, new List<int>())");
 
         await ShouldBeReportedByAnalyzerAsync(outcome, "CRUMB0014", "passes one of the type 'System.Collections.Generic.List<int>'");
+    }
+
+    // the generator cannot tell the type of the input, so for it the call does not bind
+    [Theory]
+    [InlineData("flow.ExecuteCrumbAsync(crumbs.Save, new Model().Name)")]
+    [InlineData("flow.ExecuteCrumbAsync(new ModelCrumbs().SaveRow, new Row())")]
+    public Task An_input_of_another_generator_needs_its_type(string call)
+    {
+        return ShouldBeReportedByAnalyzerAsync(RunWithModels(call), "CRUMB0015", "does not see what other generators write");
     }
 
     // the generator sees no interface on the model, so it finds the overload with the object
@@ -388,7 +399,7 @@ public class FlowCallTests
         return GeneratorRunner.Run(new GeneratorRunOptions { IncludeOrleans = false }, CallerOf(call));
     }
 
-    /// <summary>Another generator writes <c>Row</c> and gives <c>Model</c> its interface.</summary>
+    /// <summary>Another generator writes <c>Row</c> and gives <c>Model</c> its interface and its name.</summary>
     private static GeneratorOutcome RunWithModels(string call)
     {
         const string Models =
@@ -401,6 +412,7 @@ public class FlowCallTests
             {
                 [Crumb(Key = "draw")] public void Draw(IModel input) { }
                 [Crumb(Key = "rows")] public void SaveRows(List<Shop.Row> input) { }
+                [Crumb(Key = "row")] public void SaveRow(Shop.Row input) { }
                 [Crumb(Key = "load")] public Shop.Row[] LoadRows() => [];
                 [Crumb(Key = "object")] public void Take(object input) { }
                 [Crumb(Key = "model")] public void Take(IModel input) { }
@@ -413,7 +425,7 @@ public class FlowCallTests
             new GeneratorRunOptions
             {
                 IncludeOrleans = false,
-                OtherGeneratorSource = "namespace Shop; public partial class Model : IModel { } public class Row { }",
+                OtherGeneratorSource = "namespace Shop; public partial class Model : IModel { public string Name => \"n\"; } public class Row { }",
             },
             CallerOf(call, Crumbs + Models));
     }
