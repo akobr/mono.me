@@ -128,9 +128,12 @@ A changed output never fails a run. The reviewer decides, and the checks in the 
 { "Pattern": "(?<=- button \"Close\")\\r?\\n *- progressbar \"\\d{1,3}%\"", "Replacement": "" }
 ```
 
+Its other patterns are for the dates, the times and the random ids of what a test makes, each as narrow as it can be, so that a real change beside the value still shows ([What the outputs leave out](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#record-a-test)).
+
 **What goes wrong.**
 
 - The comparison fails. The table has no output, and the script warns `Comparing the outputs failed (<exit code>): the table has no output.` The recordings are published all the same.
+- Many tests change at once, each only where the head has a name such as `<time>`. The suite got a new pattern after the bases were recorded, and a published output keeps the text of the patterns it was written with. It happens once per case: the next recording has a base with the same patterns.
 - Every test is `not compared`. The script found no key of the case system in the user secrets or in `UITESTS_Reporting__Testiny__ApiKey`.
 - A test is `new` with the note `the case has recordings, but none is a base for this run`. Its sets are from before the models, of another variant or layout, or of this branch only.
 - A long diff. `output-diff.md` keeps under 40,000 characters, 20 changes per test and 40 lines per change; the tests that do not fit are one line each with their count of changes.
