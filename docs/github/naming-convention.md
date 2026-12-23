@@ -32,7 +32,8 @@ project uses the project's path, a workflow that spans a whole area uses the are
 - Workflows and their files do not carry the `42` prefix: it is used only in environment names.
 - The file name is the workflow name with `.yml`, so a run in the Actions list maps to its file at a glance.
 - The dotted path names the project the workflow serves, in Pascal case as in the assembly names; it may point to a
-  test project (`Platform.Cli.UnitTests`, `Platform.UI.Admin.AutomationTests`) or a folder outside `src/`
+  test project (`Platform.Cli.UnitTests`, `Platform.UI.Admin.AutomationTests`), to all the tests of an area
+  (`Crumble.AllTests`) or to a folder outside `src/`
   (`Docs.42for.net` for `docs/42for.net`).
 - The optional `-<suffix>` after a dash is a custom description or purpose of the workflow, in lower case
   (`-release`, `-conformance`, `-deploy`). Use it when the path alone does not say what the workflow does, or when a
@@ -44,7 +45,7 @@ project uses the project's path, a workflow that spans a whole area uses the are
 |---|---|
 | `Docs.42for.net.yml` | the docs site `docs/42for.net` |
 | `Docs.2s.42for.net.yml` | the home page of the 2S Platform, `docs/2s.42for.net` |
-| `Crumble-tests.yml` | the tests of Crumble |
+| `Crumble.AllTests.yml` | the tests of Crumble |
 | `Platform.UI.Admin.yml` | the admin UI |
 | `Platform.UI.Admin.AutomationTests.yml` | the admin UI automation tests |
 | `Platform.Cli.UnitTests.yml` | the CLI unit tests and the automation self checks |

@@ -109,7 +109,7 @@ CodeRabbit reviewed the pull request and left three minor findings. All three he
 - **`QueuedStartTests` could pass without a queue**, when both starts reached the crumb after the gate was open. The second start is now sent only when the first crumb runs.
 - **`crumbs.md` and `concept.md` promised that a wrong call by a method name fails the build**, without saying that this needs analyzers.
 
-The new workflow `.github/workflows/Crumble-tests.yml` runs the three test projects on every pull request, and on a push to `main` that touches Crumble or what it builds on. Until then no workflow ran them. They needed no change to pass on Linux.
+The new workflow `.github/workflows/Crumble.AllTests.yml` runs the three test projects on every pull request, and on a push to `main` that touches Crumble or what it builds on. Until then no workflow ran them. They needed no change to pass on Linux.
 
 ## Not checked
 
