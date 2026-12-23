@@ -179,6 +179,38 @@ public sealed class GitCommitAncestryRepositoryTests : IDisposable
         ancestry.Of(recorded, main).ShouldBe(CommitAncestry.NotAncestor);
     }
 
+    // Two commits without a change are one to git cherry.
+    [Fact]
+    public void Of_IsNoAncestor_ForAnEmptyCommit()
+    {
+        Git(root, "init", "--quiet", "--initial-branch=main");
+        Commit(root, "start");
+        Git(root, "checkout", "--quiet", "-b", "feature");
+        Git(root, "commit", "--quiet", "--allow-empty", "-m", "trigger the pipeline");
+        var recorded = Git(root, "rev-parse", "HEAD");
+        Git(root, "checkout", "--quiet", "main");
+        Git(root, "commit", "--quiet", "--allow-empty", "-m", "another one");
+
+        Git(root, "cherry", "main", recorded, $"{recorded}^").ShouldStartWith("-");
+        new GitCommitAncestry(root).Of(recorded, "main").ShouldBe(CommitAncestry.NotAncestor);
+    }
+
+    // A file in another encoding than UTF-8: its two bytes are no character of UTF-8, and still differ.
+    [Fact]
+    public void Of_IsNoAncestor_WhenTheMergedCommitChangesAByteThatIsNoText()
+    {
+        Git(root, "init", "--quiet", "--initial-branch=main");
+        Write("one\n", "start");
+        Git(root, "checkout", "--quiet", "-b", "feature");
+        files.File.WriteAllBytes(files.Path.Combine(root, "text.txt"), [.. "caf"u8, 0xE9, (byte)'\n']);
+        Git(root, "commit", "--quiet", "--all", "-m", "change one");
+        var recorded = Git(root, "rev-parse", "HEAD");
+        files.File.WriteAllBytes(files.Path.Combine(root, "text.txt"), [.. "caf"u8, 0xE8, (byte)'\n']);
+        Git(root, "commit", "--quiet", "--all", "--amend", "--no-edit");
+
+        new GitCommitAncestry(root).Of(recorded, "feature").ShouldBe(CommitAncestry.NotAncestor);
+    }
+
     // The author, the date and the subject alone are no proof: an amended commit keeps them, with another change.
     [Fact]
     public void Of_IsNoAncestor_WhenTheMergedCommitChangesOtherLines()

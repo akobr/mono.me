@@ -1,5 +1,4 @@
 using System.IO.Abstractions.TestingHelpers;
-using System.Text.RegularExpressions;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Reporting;
 using _42.Testing.UI.Automation.Runtime.Settings;
@@ -174,11 +173,12 @@ public sealed class TestScopeWithoutBrowserTests
         var scope = TestScope.Create(session, TestData.Identity("MachineCreate"));
         await scope.BeginAsync();
         var page = Mock.Get(scope.Page);
-        var elements = Mock.Of<ILocator>();
+        var element = Mock.Of<ILocator>();
+        var quoted = Mock.Of<ILocator>();
         var frames = Mock.Of<ILocator>();
-        Regex? text = null;
-        page.Setup(current => current.GetByText(It.IsAny<Regex>(), null)).Callback((Regex pattern, PageGetByTextOptions? _) => text = pattern).Returns(elements);
-        page.Setup(current => current.Locator("iframe, frame", null)).Returns(frames);
+        page.Setup(current => current.GetByText("machine-\"secret-42", null)).Returns(element);
+        page.Setup(current => current.GetByText("machine-\\\"secret-42", null)).Returns(quoted);
+        page.Setup(current => current.Locator("iframe, frame, object, embed", null)).Returns(frames);
         PageScreenshotOptions? screenshot = null;
         page.Setup(current => current.ScreenshotAsync(It.IsAny<PageScreenshotOptions?>())).ReturnsAsync((PageScreenshotOptions? options) =>
         {
@@ -192,8 +192,14 @@ public sealed class TestScopeWithoutBrowserTests
         scope.AddSecret("ab");
         var report = await scope.EndAsync(TestOutcome.Failed, new InvalidOperationException("The dialog stayed open."));
 
-        screenshot.ShouldNotBeNull().Mask.ShouldNotBeNull().ToArray().ShouldBe([elements, frames]);
-        text.ShouldNotBeNull().Replace("machine-\"secret-42, machine-\\\"secret-42, ab", "***").ShouldBe("***, ***, ab");
+        var mask = screenshot.ShouldNotBeNull().Mask.ShouldNotBeNull().ToArray();
+        mask.Count(locator => ReferenceEquals(locator, element)).ShouldBe(1);
+        mask.Count(locator => ReferenceEquals(locator, quoted)).ShouldBe(1);
+        mask.Count(locator => ReferenceEquals(locator, frames)).ShouldBe(1);
+        page.Verify(current => current.GetByText("ab", null), Times.Never);
+
+        // A search inside a frame that does not answer would cost the picture.
+        page.Verify(current => current.Frames, Times.Never);
         report.Artifacts.ShouldContain(artifact => artifact.Name == "failure.png");
     }
 

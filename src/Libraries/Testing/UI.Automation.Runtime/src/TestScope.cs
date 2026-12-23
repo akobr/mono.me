@@ -716,13 +716,15 @@ public sealed partial class TestScope : IAsyncDisposable
     }
 
     // What the screenshot at the end covers: each element of the page whose text has a secret of AddSecret in one of its
-    // forms, e.g. the API key in a dialog that a failed test left open, and each embedded frame whole. A search inside the
-    // frames would lose the picture to one that does not answer or that navigates meanwhile. What is no text of an element
-    // stays visible (a value in a field, a placeholder), and so do a part of a secret and one nobody registered.
+    // forms, e.g. the API key in a dialog that a failed test left open, and each embedded document whole. A search inside
+    // the frames would lose the picture to one that does not answer or that navigates meanwhile. Texts, not one regular
+    // expression of all the forms: Playwright compares a text without regard to its white space, and an expression of a
+    // long secret, such as a PEM key, overflows the stack of .NET. What is no text of an element stays visible (a value in
+    // a field, a placeholder), and so do a part of a secret and one nobody registered.
     private ILocator[] SecretElements(IPage current)
     {
-        return secretRedactor?.TextPattern is { } secret
-            ? [current.GetByText(secret), current.Locator("iframe, frame")]
+        return secretRedactor is { Shapes.Count: > 0 } scoped
+            ? [.. scoped.Shapes.Select(shape => current.GetByText(shape)), current.Locator("iframe, frame, object, embed")]
             : [];
     }
 

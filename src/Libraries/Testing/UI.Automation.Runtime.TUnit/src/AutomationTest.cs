@@ -20,9 +20,10 @@ namespace _42.Testing.UI.Automation.Runtime.TUnit;
 // TUnit creates an instance per attempt, so the scope belongs to one attempt; the hooks run before a derived class's own
 // Before(Test) hooks.
 //
-// Clean up in CleanUpAsync, not in an After(Test) hook of a derived class (or an AfterEvery(Test) hook): TUnit runs
-// those before EndUiTest, with the result still Passed, and fails the test for their exception only after every hook
-// ran, so the report would say Passed and a retry would be reported a second time.
+// Clean up in CleanUpAsync, not in an After(Test) hook of a derived class: TUnit runs that one before EndUiTest, with the
+// result still Passed, and fails the test for its exception only after every hook ran, so the report would say Passed and
+// a retry would be reported a second time. An AfterEvery(Test) hook runs after EndUiTest, so the report does not know its
+// failure either.
 //
 // The exception of the start, the body or the cleanup never leaves the test with a secret of its scope in the text
 // (TestScope.RedactFailure: the settings' secrets, the pool users' e-mails and what the test registered with AddSecret): TUnit

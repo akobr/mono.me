@@ -24,18 +24,20 @@ public sealed class GitCommitAncestryTests
     [Fact]
     public void Of_AsksCherry_WhenMergeBaseAnswersOne()
     {
-        var git = new FakeGit((1, string.Empty), (0, "- 3a6b6db0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6\n"), (0, "3a6b6db0 1111\n"));
+        var git = new FakeGit((1, string.Empty), (0, "- 3a6b6db0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6\n"), (0, Lines));
 
         new GitCommitAncestry("repo", git.Run).Of(Commit, Head).ShouldBe(CommitAncestry.Ancestor);
 
-        git.Calls.ShouldBe([$"merge-base --is-ancestor {Commit} {Head}", $"cherry {Head} {Commit} {Commit}^", $"rev-list --parents -1 {Commit} --"]);
+        git.Calls[..2].ShouldBe([$"merge-base --is-ancestor {Commit} {Head}", $"cherry {Head} {Commit} {Commit}^"]);
+        git.Calls[2].ShouldStartWith("diff-tree -p ");
+        git.Calls.Count.ShouldBe(3);
     }
 
-    // The lines of git cherry are those of the commits it merged.
+    // The lines of git cherry are those of the commits it merged; git shows no lines of the merge itself.
     [Fact]
     public void Of_IsNoAncestor_ForAMergeOfCommitsThatHaveCopies()
     {
-        var git = new FakeGit((1, string.Empty), (0, "- c5f0f92e\n"), (0, "3a6b6db0 1111 2222\n"));
+        var git = new FakeGit((1, string.Empty), (0, "- c5f0f92e\n"), (0, string.Empty));
 
         new GitCommitAncestry("repo", git.Run).Of(Commit, Head).ShouldBe(CommitAncestry.NotAncestor);
     }
@@ -105,7 +107,7 @@ public sealed class GitCommitAncestryTests
     [Fact]
     public void Of_KeepsItsAnswer_ForTheSamePair()
     {
-        var git = new FakeGit((0, string.Empty), (1, string.Empty), (0, "- 3a6b6db0\n"), (0, "3a6b6db0 1111\n"));
+        var git = new FakeGit((0, string.Empty), (1, string.Empty), (0, "- 3a6b6db0\n"), (0, Lines));
         var ancestry = new GitCommitAncestry("repo", git.Run);
 
         ancestry.Of(Commit, Head).ShouldBe(CommitAncestry.Ancestor);
