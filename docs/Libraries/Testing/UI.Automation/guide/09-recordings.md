@@ -502,14 +502,14 @@ pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -DirectOnly 
 
 **The problem.** The output of one run says little alone. A reviewer wants to know what a change did to the product's answers: which step now shows another row or prints another line.
 
-**The concept.** The output diff compares the `output.json` of each test that passed with its **base**: the newest published set of the same case and variant, with an output model of the same layout, whose commit is in the history of the commit where the branch starts. So a pull request's first recording is never the base of its second. `GitCommitAncestry` asks git, `git merge-base --is-ancestor` and then `git cherry`, because pull requests are merged by rebase and a published set's commit has another id on `main`. Each test gets a status:
+**The concept.** The output diff compares the `output.json` of each test that passed with its **base**: the newest published set of the same case and variant, with an output model of the same layout, whose commit is in the history of the commit where the branch starts. So a pull request's first recording is never the base of its second. `GitCommitAncestry` asks git, `git merge-base --is-ancestor` and then `git cherry`, because pull requests are merged by rebase and a published set's commit has another id on `main`. Git must know that commit, so `Record-Tests.ps1` and the CLI suite's workflow first fetch the heads of the pull requests, which the remote keeps after a merge. Each test gets a status:
 
 - `same`: the base has the same output;
 - `changed`: the steps and observations that differ, each with its path and the lines before and after;
 - `new`: no base, such as a test without a recording yet, or with recordings from before the models;
 - `unread` (shown as "not compared"): what could not be read, such as the recordings without the case system's key.
 
-Each suite has the explicit test `OutputDiffUpdate`, which writes `output-diff.json` and `output-diff.md` from the variables `OUTPUT_DIFF_ARTIFACTS`, `OUTPUT_DIFF_HEAD` and `OUTPUT_DIFF_OUTPUT`. `OUTPUT_DIFF_SINCE` is the commit where the branch starts, and `OUTPUT_DIFF_BASE` an artifacts folder of another run as the base, in place of the published sets. `Record-Tests.ps1` runs it after the publishing and adds a column **Output** to its table (`same`, `1 change`, `<n> changes`, `new`, `not compared`), and below the table the section **Changes of the output** when a test changed. The CLI suite's workflow adds `### Changes of the output` to the job summary of a run with `record`. The diff never fails a run.
+Each suite has the explicit test `OutputDiffUpdate`, which writes `output-diff.json` and `output-diff.md` from the variables `OUTPUT_DIFF_ARTIFACTS`, `OUTPUT_DIFF_HEAD` and `OUTPUT_DIFF_OUTPUT`. `OUTPUT_DIFF_SINCE` is the commit where the branch starts, and `OUTPUT_DIFF_BASE` an artifacts folder of another run as the base, in place of the published sets. `Record-Tests.ps1` runs it after the publishing and adds a column **Output** to its table (`same`, `1 change`, `<n> changes`, `new`, `not compared`, each with `(see note)` when there is one), and below the table the notes and, when a test changed, the section **Changes of the output**. The CLI suite's workflow adds `### Changes of the output` to the job summary of a run with `record`. The diff never fails a run.
 
 **Example.** The start of the one change between two runs of one commit in the admin suite's measurement: a grid without a sort listed two rows in another order.
 
@@ -524,13 +524,14 @@ Each suite has the explicit test `OutputDiffUpdate`, which writes `output-diff.j
 -       - gridcell "Unit"
 ```
 
-`output-diff.md` heads it with the test, its case, its layout and its count, `AnnotationCatalogTests.AnnotationTree_Perspectives_ShowEveryPath · case 113 · desktop · 1 change`, then its base and `**Step 5** · page · $.aria`.
+`output-diff.md` begins with the counts, such as `12 outputs compared: 10 same, 2 changed. 3 new (no base), 1 not compared.` It says `No test's output changed.` only when every output was compared and is the same. Then it lists the outputs that were not compared, with the reason, and the bases with a note. It heads a change with the test, its case, its layout and its count, `AnnotationCatalogTests.AnnotationTree_Perspectives_ShowEveryPath · case 113 · desktop · 1 change`, then its base and `**Step 5** · page · $.aria`.
 
 **What goes wrong.**
 
 - No key of the case system. Every test is `not compared`, and the table's Output column says so. The script reads the key from the user secrets, or from `UITESTS_Reporting__Testiny__ApiKey`.
 - A test with recordings from before the models. Its sets have no output model, so it is `new` until a newer set is published.
-- A base of unknown history, such as a set of a commit that git does not know in a shallow clone. It is taken only when no set is known to be on the branch's history, with the note `the base is not known to be on this branch's history`.
+- A set of unknown history: git does not know its commit. A merge rebases a pull request's commits and deletes the branch, so a clone knows them only after `git fetch --no-tags origin '+refs/pull/*/head:refs/output-diff/pull/*'`, which the script and the workflow run; a shallow clone, or a commit that a force push replaced, stays unknown. Such a set is the base only when no set is known to be on the branch's history, with the note `the base is not known to be on this branch's history`. When an older set is, that one is the base, and its note names the newer one: `the newer set … was passed over: its commit is not known to be on this branch's history`. The diff may then list changes of pull requests that are already merged.
+- `WARNING: The heads of the pull requests were not fetched, …`. The clone has no remote `origin`, or no network. The diff runs all the same, with more sets of unknown history.
 - A missing variable. The test fails with its name: `OUTPUT_DIFF_HEAD is not set: it is the commit of the run.`
 
 **Reference.** [The output diff](../readme.md#the-output-diff) in the reference.

@@ -807,6 +807,14 @@ The admin suite turns the snapshots on in its `recording` profile. Measured on i
 
 A missing required variable is an `InvalidOperationException` that names it (`OUTPUT_DIFF_HEAD is not set: it is the commit of the run.`); nothing else throws. **The base** of a test is the newest complete set of its case's recordings in the case system (`Reporting:CaseSystem`) that is of the same variant, has an output model of the head's layout, is not of the head's own commit nor `local`, and whose commit is in the history of `OUTPUT_DIFF_SINCE`, or of the head without it. `GitCommitAncestry` answers that with `git merge-base --is-ancestor`, then `git cherry` for a commit that a rebase gave another id (pull requests are merged by rebase); git's other answers, and a commit git does not know, are unknown. So a pull request's first recording is never the base of its second.
 
+A fresh clone, such as a job's checkout with its whole history, does not know the commits of merged pull requests: the merge gives them other ids, the branch is deleted, and only `refs/pull/<n>/head` of the remote still has them. So `Record-Tests.ps1` and the CLI suite's workflow fetch these refs before the diff, and so does a run by hand:
+
+```bash
+git fetch --no-tags --quiet origin '+refs/pull/*/head:refs/output-diff/pull/*'
+```
+
+The refs stay in the clone, in a namespace of their own: below `refs/remotes` they would show in `git branch -r`, by which the script checks that a commit is pushed. A commit that a force push replaced is on no ref and stays unknown.
+
 | Status | When | Note |
 |---|---|---|
 | `same` | The base has the same output | |
@@ -814,7 +822,11 @@ A missing required variable is an `InvalidOperationException` that names it (`OU
 | `new` | The case has no recording, or none is a base, or the test links no case of the system | `the case has recordings, but none is a base for this run`, `the test links no case of <System>` |
 | `unread` | The recordings, the base's or the head's output model cannot be read, or the case system cannot be resolved | `the recordings of case <id> cannot be read: …` and the like |
 
-A set of unknown ancestry is the base only when no set is known to be an ancestor, with the note `the base is not known to be on this branch's history`. `output-diff.json` (schema `42.ui-automation.output-diff.v1`) has the `head` and per test its `test` (`<Class>.<Method>`), `variant`, `case`, `layout`, `status`, `changes`, `base` (the set's name, or the folder) and `note`. `output-diff.md` (`OutputDiffMarkdown.Render`) shows each changed test as a `<details>` block with its base and each change as a `diff` block of its lines, with 3 lines of context; a change shows at most 40 lines, a test at most 20 changes, and the whole text keeps under 40,000 characters. Without a changed test it is one line: `No test's output changed.`
+A set of unknown ancestry is the base only when no set is known to be an ancestor, with the note `the base is not known to be on this branch's history`. When a known ancestor is the base and a newer set of unknown ancestry was passed over, the base may be older than it should be, and the note names that set: `the newer set case-489-20261220-1a2b3c4 was passed over: its commit is not known to be on this branch's history` (of several, their number and the newest). The note does not change the base or the status. A passed-over set may be of the other layout, which only its output model says; it is not downloaded for the note, so such a set is left out only when the run read it already.
+
+`output-diff.json` (schema `42.ui-automation.output-diff.v1`) has the `head` and per test its `test` (`<Class>.<Method>`), `variant`, `case`, `layout`, `status`, `changes`, `base` (the set's name, or the folder) and `note`.
+
+`output-diff.md` (`OutputDiffMarkdown.Render`) begins with one line of counts, where an output is one test, variant, case and layout: `12 outputs compared: 10 same, 2 changed. 3 new (no base), 1 not compared.` The sentence `No test's output changed.` follows only when every output was compared and is the same; a run without any output says `There was no output to compare.` Then come, when there are any, the outputs that were not compared with the reason, and the bases with a note (`1 base has a note:`), also of an output that is the same; each list shows at most 20 outputs and 300 characters of a note. Then each changed test is a `<details>` block with its base and each change as a `diff` block of its lines, with 3 lines of context; a change shows at most 40 lines, a test at most 20 changes, and the whole text keeps under 40,000 characters.
 
 **The suites.** Each has the explicit test `OutputDiffUpdate` (`[Explicit]`, `[Unreported]`; the admin suite's in `Narration/`, the CLI suite's in `Coverage/`), which runs the report with the case system of the `recording` profile and git of the repository, and prints `The output of <n> test(s) of <head>: <a> same, <b> changed, <c> new, <d> not compared.`, then a line per test that changed or was not compared. Without the case system's key every test is `unread`.
 
@@ -822,7 +834,7 @@ A set of unknown ancestry is the base only when no set is known to be an ancesto
 OUTPUT_DIFF_ARTIFACTS=<run>/artifacts OUTPUT_DIFF_HEAD=<commit> OUTPUT_DIFF_OUTPUT=<run> dotnet run --project src/Platform/Cli.AutomationTests/src -- --treenode-filter "/*/*/OutputDiffUpdate/*"
 ```
 
-The admin suite's `Record-Tests.ps1` runs it after the publishing, with `OUTPUT_DIFF_SINCE` the merge base of `-Base` and `HEAD`, and adds the column **Output** to its table (`same`, `1 change`, `<n> changes`, `new`, `not compared`) and, when a test changed, `**Changes of the output**` with `output-diff.md`. The CLI suite's workflow runs it after the recordings with `record` and adds `### Changes of the output` to the job summary. A failure of the diff is a warning in both; it never changes the exit code.
+The admin suite's `Record-Tests.ps1` runs it after the publishing, with `OUTPUT_DIFF_SINCE` the merge base of `-Base` and `HEAD`, and adds the column **Output** to its table (`same`, `1 change`, `<n> changes`, `new`, `not compared`; `same (see note)` and the like for an output with a note), the notes below the table (`**Notes of the output**`, one line per note with its cases) and, when a test changed, `**Changes of the output**` with `output-diff.md`. The CLI suite's workflow runs it after the recordings with `record` and adds `### Changes of the output` with `output-diff.md` to the job summary, also when no test changed. A failure of the diff, or of the fetch before it, is a warning in both; it never changes the exit code.
 
 ## Attributes and filters
 

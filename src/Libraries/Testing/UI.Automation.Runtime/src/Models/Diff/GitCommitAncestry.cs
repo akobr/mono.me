@@ -11,7 +11,9 @@ namespace _42.Testing.UI.Automation.Runtime.Models.Diff;
 // <commit> <commit>^`, whose line "-" means that the same change is in the history of head under another id (pull
 // requests are merged by rebase, so a published set's commit has a new id on main); a line "+", or none, is no ancestor.
 // Any other exit code is Unknown (128 for a commit git does not know, or a shallow clone), and so is an exception, e.g.
-// when git is not installed. An answer is kept for the next ask of the same pair.
+// when git is not installed. A clone knows the commits of a merged pull request only by the remote's refs/pull/<n>/head,
+// which nothing here fetches: the tools that run the diff do it before. An answer is kept for the next ask of the same
+// pair.
 public sealed class GitCommitAncestry(string repository, Func<IReadOnlyList<string>, (int ExitCode, string Output)>? git = null) : ICommitAncestry
 {
     // How long one call of git may take.
