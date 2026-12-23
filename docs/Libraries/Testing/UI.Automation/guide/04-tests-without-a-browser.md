@@ -31,7 +31,7 @@ internal static BrowserProviderStart ChooseBrowserProviderStart(IEnumerable<Type
 }
 ```
 
-Without a page, the evidence of a test is what it attaches. `Scope.AttachTextAsync` writes a text artifact through the scope's redaction. `Scope.AddSecret` masks a secret the test learned at run time, such as the key of a machine it created.
+Without a page, the evidence of a test is what it attaches. `Scope.AttachTextAsync` writes a text artifact through the scope's redaction. `Scope.AddSecret` masks a secret the test learned at run time, such as the key of a machine it created: in the artifacts and the report, and in the failure that TUnit prints and writes into its own reports ([Secrets in a failure](../readme.md#secrets-in-a-failure)). Register it before the first check whose message may hold it.
 
 **What goes wrong.**
 
