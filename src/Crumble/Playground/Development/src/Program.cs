@@ -3,14 +3,12 @@ using _42.Crumble.Playground.Examples;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.AddServiceDefaults();
+builder.AddOrleansServiceDefaults();
 builder.AddKeyedRedisClient("redis");
 builder.UseOrleansClient(builder =>
 {
     builder.AddActivityPropagation();
 });
-
-/*builder.Services.AddSingleton<IOutgoingGrainCallFilter, TelemetryOutgoingGrainCallFilter>();*/
 
 var app = builder.Build();
 
