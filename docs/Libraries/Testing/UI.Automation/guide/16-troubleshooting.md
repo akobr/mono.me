@@ -272,7 +272,7 @@ The messages:
 - **What the product did not give** is the observation's `error`, and the test goes on: a locator that matches nothing, a snapshot that took too long.
 - **What the test may not mean** is a warning of the test, once: a placeholder the test never named, an observation after its end.
 
-The output diff never fails a run either. What it cannot read is a note of its test, and the table's Output column says `not compared`.
+The output diff never fails a run either. What it cannot read is a note of its test: the table's Output column says `not compared (see note)`, and the note is below the table and in `output-diff.md`.
 
 **Example.** The note of a base whose history git cannot tell:
 

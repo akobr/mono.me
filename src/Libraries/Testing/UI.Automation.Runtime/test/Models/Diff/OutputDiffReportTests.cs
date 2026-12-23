@@ -94,7 +94,7 @@ public sealed class OutputDiffReportTests
         root["tests"]![1]!["changes"].ShouldBeNull();
 
         var markdown = files.File.ReadAllText(files.Path.Combine(Root, OutputDiffReport.MarkdownFileName));
-        markdown.ShouldStartWith("<details><summary><code>SampleTests.Changed</code> · case 2 · 1 change</summary>");
+        markdown.ShouldStartWith("1 output compared: 1 changed. 1 new (no base).\n\n<details><summary><code>SampleTests.Changed</code> · case 2 · 1 change</summary>");
         markdown.ShouldContain("Compared with `Tests.A/Changed`.");
     }
 
@@ -242,6 +242,55 @@ public sealed class OutputDiffReportTests
         var entry = (await RunAsync()).Tests.ShouldHaveSingleItem();
 
         (entry.Status, entry.Base, entry.Note).ShouldBe((OutputDiffStatus.Same, unknown.BaseName, (string?)OutputDiffReport.UnknownAncestryNote));
+    }
+
+    [Fact]
+    public async Task RunAsync_NotesANewerSetOfUnknownAncestry_ThatAKnownAncestorPassedOver()
+    {
+        WriteHead("Tests.A/Restore", Model("Restore", "489", "out"));
+        var newest = Set("489", "ddddddd", new DateOnly(2026, 12, 20), Model("Restore", "489", "merged"));
+        var other = Set("489", "bbbbbbb", new DateOnly(2026, 12, 19), Model("Restore", "489", "other"));
+        var newer = Set("489", "eeeeeee", new DateOnly(2026, 12, 18), Model("Restore", "489", "merged"));
+        var main = Set("489", "aaaaaaa", new DateOnly(2026, 12, 14), Model("Restore", "489", "out"));
+        var older = Set("489", "fffffff", new DateOnly(2026, 12, 1), Model("Restore", "489", "merged"));
+        ancestry.Answers["aaaaaaa"] = CommitAncestry.Ancestor;
+        ancestry.Answers["bbbbbbb"] = CommitAncestry.NotAncestor;
+
+        source.Sets["489"] = [newest, other, main, older];
+        var one = (await RunAsync()).Tests.ShouldHaveSingleItem();
+        source.Sets["489"] = [newest, newer, main, older];
+        var two = (await RunAsync()).Tests.ShouldHaveSingleItem();
+        source.Sets["489"] = [other, main, older];
+        var none = (await RunAsync()).Tests.ShouldHaveSingleItem();
+
+        (one.Status, one.Base).ShouldBe((OutputDiffStatus.Same, (string?)main.BaseName));
+        one.Note.ShouldBe("the newer set case-489-20261220-ddddddd was passed over: its commit is not known to be on this branch's history");
+        (two.Status, two.Base).ShouldBe((OutputDiffStatus.Same, (string?)main.BaseName));
+        two.Note.ShouldBe("2 newer sets were passed over, the newest case-489-20261220-ddddddd: their commits are not known to be on this branch's history");
+        (none.Base, none.Note).ShouldBe((main.BaseName, null));
+        source.Opened.ShouldAllBe(locator => locator == main.Find(RecordingSetFiles.Output)!.Locator);
+    }
+
+    // The phone test is compared first and reads both models; the desktop test then knows that the newer set is of the
+    // other layout, without a download of its own.
+    [Fact]
+    public async Task RunAsync_NotesNoSet_ThatIsKnownToBeOfAnotherLayout()
+    {
+        WriteHead("Tests.A/Restore-phone", Model("Restore", "489", "out", OutputModelFile.PhoneLayout));
+        WriteHead("Tests.A/Restore-second", Model("Restore", "489", "out", OutputModelFile.DesktopLayout));
+        var phone = Set("489", "ddddddd", new DateOnly(2026, 12, 20), Model("Restore", "489", "out", OutputModelFile.PhoneLayout));
+        var desktop = Set("489", "aaaaaaa", new DateOnly(2026, 12, 14), Model("Restore", "489", "out", OutputModelFile.DesktopLayout));
+        source.Sets["489"] = [phone, desktop];
+        ancestry.Answers["aaaaaaa"] = CommitAncestry.Ancestor;
+
+        var report = await RunAsync();
+
+        report.Tests.Select(entry => (entry.Layout, entry.Base, entry.Note)).ShouldBe(
+        [
+            (OutputModelFile.DesktopLayout, desktop.BaseName, null),
+            (OutputModelFile.PhoneLayout, phone.BaseName, OutputDiffReport.UnknownAncestryNote),
+        ]);
+        source.Opened.Count.ShouldBe(2);
     }
 
     [Fact]

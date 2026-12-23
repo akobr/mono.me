@@ -1,0 +1,108 @@
+using System.Diagnostics;
+using System.IO.Abstractions;
+using _42.Testing.UI.Automation.Runtime.Models.Diff;
+
+namespace _42.Testing.UI.Automation.Runtime.UnitTests.Models.Diff;
+
+// The ancestry of a merged pull request's commit in real repositories, below a temporary folder: a pull request is merged
+// by rebase, which gives its commit another id on main, and its branch is deleted, so only refs/pull/<n>/head of the
+// remote still has the commit that a recording names. A clone does not fetch that ref: git does not know the commit until
+// the tools of the recordings fetch it (Record-Tests.ps1 and Platform.Cli.AutomationTests.yml), with the refspec below.
+public sealed class GitCommitAncestryRepositoryTests : IDisposable
+{
+    // A namespace outside refs/remotes, so `git branch -r`, which tells whether a commit was pushed, does not list it.
+    private const string PullRequests = "+refs/pull/*/head:refs/output-diff/pull/*";
+
+    private readonly IFileSystem files = new FileSystem();
+    private readonly string root;
+
+    public GitCommitAncestryRepositoryTests()
+    {
+        root = files.Directory.CreateTempSubdirectory("commit-ancestry-").FullName;
+    }
+
+    public void Dispose()
+    {
+        // git writes its objects read-only, which Windows does not delete.
+        foreach (var file in files.Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        {
+            files.File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        files.Directory.Delete(root, recursive: true);
+    }
+
+    [Fact]
+    public void Of_KnowsTheCommitOfAMergedPullRequest_OnceItsRefIsFetched()
+    {
+        var origin = files.Path.Combine(root, "origin");
+        var clone = files.Path.Combine(root, "clone");
+        files.Directory.CreateDirectory(origin);
+        Git(origin, "init", "--quiet", "--initial-branch=main");
+        Commit(origin, "start");
+        var merged = PullRequest(origin, 1, "merged");
+        var open = PullRequest(origin, 2, "open");
+        Commit(origin, "other");
+        Git(origin, "cherry-pick", merged);
+        var main = Git(origin, "rev-parse", "HEAD");
+
+        // As a job's checkout: the branches and their history, without the objects only refs/pull has.
+        Git(root, "clone", "--quiet", "--no-local", origin, clone);
+        var before = new GitCommitAncestry(clone).Of(merged, main);
+        Git(clone, "fetch", "--no-tags", "--quiet", "origin", PullRequests);
+        var ancestry = new GitCommitAncestry(clone);
+
+        main.ShouldNotBe(merged);
+        before.ShouldBe(CommitAncestry.Unknown);
+        ancestry.Of(merged, main).ShouldBe(CommitAncestry.Ancestor);
+        ancestry.Of(merged[..7], main).ShouldBe(CommitAncestry.Ancestor);
+        ancestry.Of(open, main).ShouldBe(CommitAncestry.NotAncestor);
+        Git(clone, "branch", "-r", "--contains", merged).ShouldBeEmpty();
+    }
+
+    // The head of a new pull request: a commit on a branch of main, whose branch is deleted again.
+    private string PullRequest(string repository, int number, string name)
+    {
+        Git(repository, "checkout", "--quiet", "-b", name);
+        Commit(repository, name);
+        var commit = Git(repository, "rev-parse", "HEAD");
+        Git(repository, "update-ref", $"refs/pull/{number}/head", commit);
+        Git(repository, "checkout", "--quiet", "main");
+        Git(repository, "branch", "--quiet", "-D", name);
+        return commit;
+    }
+
+    // A commit that adds a file of its own.
+    private void Commit(string repository, string name)
+    {
+        files.File.WriteAllText(files.Path.Combine(repository, $"{name}.txt"), $"{name}\n");
+        Git(repository, "add", ".");
+        Git(repository, "commit", "--quiet", "-m", name);
+    }
+
+    // The output of git in the folder, with an identity of its own and without the settings of the machine and the user
+    // (a signature, a hook).
+    private string Git(string folder, params string[] arguments)
+    {
+        var start = new ProcessStartInfo("git") { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+        start.Environment["GIT_CONFIG_GLOBAL"] = files.Path.Combine(root, "no.gitconfig");
+        foreach (var role in new[] { "AUTHOR", "COMMITTER" })
+        {
+            start.Environment[$"GIT_{role}_NAME"] = "Test";
+            start.Environment[$"GIT_{role}_EMAIL"] = "test@example.test";
+        }
+
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("git did not start.");
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        process.ExitCode.ShouldBe(0, $"git {string.Join(' ', arguments)}: {error.GetAwaiter().GetResult()}");
+        return output.Trim();
+    }
+}

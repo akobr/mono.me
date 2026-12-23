@@ -22,9 +22,10 @@ namespace _42.Testing.UI.Automation.Runtime.Models.Diff;
 // - that has an output model, whose layout is the head's;
 // - whose commit is in the history of OUTPUT_DIFF_SINCE (the commit where the branch starts), or of the head without it
 //   (ICommitAncestry), so a pull request's own first recording is not the base of its second.
-// Without a known ancestor it is the newest set of unknown ancestry, with a note; without any set the test is new, and
-// when the case has sets but none qualifies, new with a note. The conditions that need no file come first, so the
-// output models of few sets are downloaded. With OUTPUT_DIFF_BASE, an artifacts folder of another run is the base: a
+// Without a known ancestor it is the newest set of unknown ancestry, with a note; a known ancestor has a note when newer
+// sets of unknown ancestry were passed over, because one of them may be the right base (PassedOverNote). Without any set
+// the test is new, and when the case has sets but none qualifies, new with a note. The conditions that need no file come
+// first, so the output models of few sets are downloaded. With OUTPUT_DIFF_BASE, an artifacts folder of another run is the base: a
 // test pairs by its id and layout, its case is its first link, and no case system, commit or network is used.
 //
 // What cannot be read is a note of its test (Unread): the recordings of its case, a base's output model (in a base
@@ -143,6 +144,15 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
     internal static string NameOf(ModelTest test)
     {
         return $"{test.Class[(test.Class.LastIndexOf('.') + 1)..]}.{test.Method}";
+    }
+
+    // The note of a base that is a known ancestor, when count newer sets of unknown ancestry were passed over, the newest
+    // of them the set newest (its base name): the base may be older than it should be.
+    internal static string PassedOverNote(string newest, int count)
+    {
+        return count == 1
+            ? $"the newer set {newest} was passed over: its commit is not known to be on this branch's history"
+            : $"{count} newer sets were passed over, the newest {newest}: their commits are not known to be on this branch's history";
     }
 
     private static string Required(Func<string, string?> variable, string name, string meaning)
@@ -430,7 +440,7 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
                     continue;
                 }
 
-                if (known == CommitAncestry.Ancestor && await BaseAsync(head, caseId, set, null, cancellationToken) is { } entry)
+                if (known == CommitAncestry.Ancestor && await BaseAsync(head, caseId, set, PassedOver(head, unknown), cancellationToken) is { } entry)
                 {
                     return entry;
                 }
@@ -445,6 +455,18 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
             }
 
             return Entry(head, caseId, OutputDiffStatus.New, null, NoBaseNote, null);
+        }
+
+        // The note of a base for the newer sets of unknown ancestry, newest first; null without one. A set of another
+        // layout is no base for the head and does not count, but only its output model names its layout: it is left out
+        // when the model was read before (for another test of the case), and not downloaded for a note.
+        private string? PassedOver(OutputModelFile head, List<RecordingSet> unknown)
+        {
+            var passed = unknown
+                .Where(set => !models.TryGetValue(set.Find(RecordingSetFiles.Output)!.Locator, out var model)
+                    || string.Equals(model.Layout, head.Layout, StringComparison.Ordinal))
+                .ToList();
+            return passed.Count == 0 ? null : PassedOverNote(passed[0].BaseName, passed.Count);
         }
 
         private async Task<IReadOnlyList<RecordingSet>> SetsAsync(string caseId, CancellationToken cancellationToken)

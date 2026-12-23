@@ -117,6 +117,7 @@ public sealed record CaseStepReview(
 - **Noise.** A value that changes in every run: a timer, a date computed from today, the order of a list without a sort. Remove it at its source: name a generated value with `Placeholders.Set`, add a pattern to the suite's `Output:Normalize`, or sort the list in the product. Noise left in place hides the next real change.
 - **`new`.** No base yet: a new test, a new variant, or a test whose recordings are from before the input and output models.
 - **`not compared`.** The base could not be read, mostly without the case system's key. Run the script again with the key.
+- **`(see note)`.** A doubt about the answer, also about `same`; the notes are below the table. With `the newer set … was passed over`, the base may be older than it should be, so a change may be of another pull request that is already merged ([09, The output diff](09-recordings.md#the-output-diff)).
 
 A changed output never fails a run. The reviewer decides, and the checks in the code decide whether a test passes (decision 12 of [the plan](../tholistic-plan.md#decisions)). For a failed test, there is no diff: a test that did not pass has no published set to compare.
 
