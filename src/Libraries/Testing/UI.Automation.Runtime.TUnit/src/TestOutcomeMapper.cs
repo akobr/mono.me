@@ -35,8 +35,8 @@ public static class TestOutcomeMapper
     }
 
     // The exception that failed the test, without the wrappers TUnit puts around hook failures: BeforeTestException and
-    // AfterTestException carry it as the inner exception, TestExecutionException as TestException (or its only hook
-    // exception). For one that an AutomationTest shows without its secrets it is the exception that was thrown
+    // AfterTestException carry it as the inner exception, TestExecutionException as TestException (or the last of its hook
+    // exceptions). For one that an AutomationTest shows without its secrets it is the exception that was thrown
     // (FailureMasking), with them: read its type, and redact its text before it is shown.
     public static Exception? Unwrap(Exception? exception)
     {
@@ -72,7 +72,10 @@ public static class TestOutcomeMapper
         {
             BeforeTestException or AfterTestException => exception.InnerException,
             TestExecutionException { TestException: { } test } => test,
-            TestExecutionException { HookExceptions: [var only] } => only,
+
+            // The hook that ends the test runs after those of the derived classes, so the last one is the failed
+            // CleanUpAsync, which decided the result.
+            TestExecutionException { HookExceptions: [.., var last] } => last,
             _ => FailureMasking.OriginalOf(exception),
         };
     }

@@ -9,7 +9,7 @@ namespace _42.Testing.UI.Automation.Runtime.TUnit.IntegrationTests;
 // nothing but the text of the exception it gets.
 public sealed class MaskedFailuresTests
 {
-    private const string Filter = $"/*/*/({nameof(SecretSample)}|{nameof(SecretCleanUpSample)}|{nameof(RetriedCleanUpSample)}|{nameof(PlainSample)})/*";
+    private const string Filter = $"/*/*/({nameof(SecretSample)}|{nameof(SecretCleanUpSample)}|{nameof(RetriedCleanUpSample)}|{nameof(HookAndCleanUpSample)}|{nameof(PlainSample)})/*";
 
     // What the attempt that decided a test shows, in every report.
     private static readonly string[] MaskedMessages =
@@ -108,6 +108,9 @@ public sealed class MaskedFailuresTests
         var results = run.ReadResults().Results.Select(result => $"{Sample(result.Test.ClassName)}.{result.Test.MethodName} {result.Outcome} {result.Attempt} {result.Failure?.ExceptionType ?? "-"}");
         await Assert.That(results).IsEquivalentTo(new[]
         {
+            $"HookAndCleanUpSample.AsADataConflict Failed 1 {typeof(DataConflictException)}",
+            $"HookAndCleanUpSample.WithASecret Failed 2 {typeof(FormatException)}",
+            $"HookAndCleanUpSample.WithoutASecret Failed 2 {typeof(FormatException)}",
             $"PlainSample.Fails Failed 2 {typeof(FormatException)}",
             "PlainSample.IsSkipped Skipped 1 -",
             $"RetriedCleanUpSample.OfARuleThatDoesNotRetry Failed 1 {typeof(InvalidOperationException)}",

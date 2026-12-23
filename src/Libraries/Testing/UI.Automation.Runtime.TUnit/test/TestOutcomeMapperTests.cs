@@ -67,5 +67,8 @@ public sealed class TestOutcomeMapperTests
         TestOutcomeMapper.Thrown(cause).ShouldBeSameAs(cause);
         TestOutcomeMapper.Thrown(masked).ShouldBeSameAs(cause);
         TestOutcomeMapper.Thrown(new TestExecutionException(null, [new AfterTestException("AfterTest hook failed", masked)], [])).ShouldBeSameAs(cause);
+
+        // A hook of the class failed too: the one that ends the test runs last.
+        TestOutcomeMapper.Thrown(new TestExecutionException(null, [new AfterTestException("AfterTest hook failed", new InvalidOperationException("own")), new AfterTestException("AfterTest hook failed", masked)], [])).ShouldBeSameAs(cause);
     }
 }
