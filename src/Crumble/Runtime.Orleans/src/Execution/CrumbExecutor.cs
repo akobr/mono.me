@@ -9,11 +9,22 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
 {
     private readonly AsyncServiceScope _scope = scope;
     private readonly IServiceProvider _services = scope.ServiceProvider;
+
+    // taken now, because it also logs a failure of the scope to close
+    private readonly ILogger? _logger = scope.ServiceProvider.GetService<ILogger<CrumbExecutor>>();
     private ICrumbExecutionContext? _context;
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        return _scope.DisposeAsync();
+        try
+        {
+            await _scope.DisposeAsync();
+        }
+        catch (Exception exception)
+        {
+            LogUntracedFailure(exception, "dispose the services of the crumb");
+            throw;
+        }
     }
 
     public void Dispose()
@@ -39,8 +50,7 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
 
     /// <summary>
     /// Creates the crumb while its context is the running one, so what its constructor gets, such as a volume client,
-    /// is made for that context. A failure is logged here, because the crumb's tracer starts only once there is a crumb,
-    /// and the caller of a crumb that was only started never sees it.
+    /// is made for that context.
     /// </summary>
     public TCrumbInstance CreateCrumbInstance<TCrumbInstance>()
     {
@@ -50,21 +60,9 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
         using var activity = Telemetry.ActivitySource.StartActivity("crumble.crumb.instantiation");
         using var running = RunningCrumbContext.Enter(context);
 
-        try
-        {
-            return ActivatorUtilities.GetServiceOrCreateInstance<TCrumbInstance>(_services);
-        }
-        catch (Exception exception)
-        {
-            _services.GetService<ILogger<CrumbExecutor>>()?.LogError(
-                exception,
-                "The crumb class {CrumbClass} could not be created for the execution {Id} and context {ContextKey}",
-                typeof(TCrumbInstance),
-                context.Id,
-                context.ContextKey);
-
-            throw;
-        }
+        return Prepare(
+            $"create the crumb class {typeof(TCrumbInstance)}",
+            () => ActivatorUtilities.GetServiceOrCreateInstance<TCrumbInstance>(_services));
     }
 
     /// <summary>
@@ -76,35 +74,15 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
         using var running = RunningCrumbContext.Enter(context.ExecutionContext);
         using var activity = Telemetry.ActivitySource.StartActivity("crumble.crumb.execution");
         var stopwatch = new PhaseStopwatch();
-        var middlewaresProvider = _services.GetRequiredService<IMiddlewaresProvider>();
-        using var logger = _services.GetRequiredService<ICrumbTracer>();
         Exception? crumbException = null;
 
-        var middlewaresChain = middlewaresProvider.GetChainOfMiddlewares(async ctx =>
-        {
-            var stopwatch = Stopwatch.StartNew();
+        using var logger = Prepare(
+            $"create the tracer of the crumb {context.CrumbKey}",
+            _services.GetRequiredService<ICrumbTracer>);
 
-            try
-            {
-                logger.LogBeforeCrumbExecution(ctx);
-                await crumbAction();
-                Telemetry.Crumbs.Add(1, new KeyValuePair<string, object?>("outcome", "success"));
-            }
-            catch (Exception exception)
-            {
-                Telemetry.Crumbs.Add(1, new KeyValuePair<string, object?>("outcome", "failure"));
-                logger.LogException(exception, ctx);
-                crumbException = exception;
-                context.Exception = exception;
-                throw;
-            }
-            finally
-            {
-                Telemetry.Crumbs.Add(1, new KeyValuePair<string, object?>("component", "engine"));
-                Telemetry.CrumbDurationMs.Record(stopwatch.ElapsedMilliseconds, new KeyValuePair<string, object?>("phase", "execution"));
-                logger.LogAfterCrumbExecution(ctx);
-            }
-        });
+        var middlewaresChain = Prepare(
+            $"create the middleware of the crumb {context.CrumbKey}",
+            () => _services.GetRequiredService<IMiddlewaresProvider>().GetChainOfMiddlewares(RunCrumb));
 
         Telemetry.CrumbDurationMs.Record(stopwatch.SplitMs(), new KeyValuePair<string, object?>("phase", "preparation"));
 
@@ -128,5 +106,58 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
             Telemetry.CrumbDurationMs.Record(stopwatch.ElapsedMs(), new KeyValuePair<string, object?>("phase", "total"));
             logger.LogAfterMiddlewares(context);
         }
+
+        async Task RunCrumb(ICrumbInnerExecutionContext ctx)
+        {
+            var stopwatch = Stopwatch.StartNew();
+
+            try
+            {
+                logger.LogBeforeCrumbExecution(ctx);
+                await crumbAction();
+                Telemetry.Crumbs.Add(1, new KeyValuePair<string, object?>("outcome", "success"));
+            }
+            catch (Exception exception)
+            {
+                Telemetry.Crumbs.Add(1, new KeyValuePair<string, object?>("outcome", "failure"));
+                logger.LogException(exception, ctx);
+                crumbException = exception;
+                context.Exception = exception;
+                throw;
+            }
+            finally
+            {
+                Telemetry.Crumbs.Add(1, new KeyValuePair<string, object?>("component", "engine"));
+                Telemetry.CrumbDurationMs.Record(stopwatch.ElapsedMilliseconds, new KeyValuePair<string, object?>("phase", "execution"));
+                logger.LogAfterCrumbExecution(ctx);
+            }
+        }
+    }
+
+    private T Prepare<T>(string step, Func<T> run)
+    {
+        try
+        {
+            return run();
+        }
+        catch (Exception exception)
+        {
+            LogUntracedFailure(exception, step);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Logs a failure outside of what the crumb's tracer sees. The caller of a crumb that was only started has nothing
+    /// but the id of the execution, so each failure must be found by it.
+    /// </summary>
+    private void LogUntracedFailure(Exception exception, string step)
+    {
+        _logger?.LogError(
+            exception,
+            "Failed to {Step} for the execution {Id} and context {ContextKey}",
+            step,
+            _context?.Id,
+            _context?.ContextKey);
     }
 }

@@ -43,6 +43,7 @@ public class StartCrumbTests(CrumbClusterFixture fixture) : IClassFixture<CrumbC
         var run = await StartedCrumbs.RunOf(id);
         run.ContextKey.ShouldBe("tenant-d");
         run.Flags.ShouldBe(["flag-of-caller"]);
+        run.Properties.ShouldBe(["origin=set with flag-of-caller"]);
     }
 
     [Fact]
@@ -72,6 +73,28 @@ public class StartCrumbTests(CrumbClusterFixture fixture) : IClassFixture<CrumbC
         var (message, exception) = await SiloLog.ErrorWith(id);
         message.ShouldContain(nameof(IncompleteCrumbs));
         exception.ShouldNotBeNull().Message.ShouldContain(nameof(IncompleteCrumbs.IMissingService));
+    }
+
+    [Fact]
+    public async Task A_started_crumb_whose_middleware_cannot_be_created_is_logged_with_its_id()
+    {
+        var executor = new StartedCrumbsExecutor(fixture.Cluster.GrainFactory, CrumbExecutionContextProvider.FromContextKey("tenant-f"));
+
+        var id = await executor.StartReport(RecordingMiddlewaresProvider.BrokenFlag);
+
+        var (message, exception) = await SiloLog.ErrorWith(id);
+        message.ShouldContain(CrumbKeys.StartedCrumbs.ReportWithOutput);
+        message.ShouldContain("tenant-f");
+        exception.ShouldNotBeNull().Message.ShouldBe("This middleware cannot be created.");
+    }
+
+    [Fact]
+    public async Task A_started_crumb_whose_services_cannot_be_disposed_is_logged_with_its_id()
+    {
+        var id = await Flow.StartCrumbAsync(CrumbKeys.UndisposableCrumbs.Work);
+
+        var (_, exception) = await SiloLog.ErrorWith(id);
+        exception.ShouldNotBeNull().Message.ShouldBe("This service cannot be disposed.");
     }
 
     [Fact]

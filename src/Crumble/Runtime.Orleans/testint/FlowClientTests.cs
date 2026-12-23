@@ -118,4 +118,20 @@ public class FlowClientTests(CrumbClusterFixture fixture) : IClassFixture<CrumbC
         factory.Verify(it => it.GetGrain<IFlowCrumbsAloneGrain>("tenant-c", null), Times.Once);
         factory.Verify(it => it.GetGrain(It.IsAny<GrainId>(), It.IsAny<GrainInterfaceType>()), Times.Exactly(2));
     }
+
+    [Fact]
+    public void What_one_factory_found_is_not_used_for_another()
+    {
+        var provider = CrumbExecutionContextProvider.FromContextKey("tenant-g");
+        var grain = fixture.Cluster.GrainFactory.GetGrain<IFlowCrumbsAloneGrain>("tenant-g");
+
+        foreach (var factory in new[] { new Mock<IGrainFactory>(), new Mock<IGrainFactory>() })
+        {
+            factory.Setup(it => it.GetGrain<IFlowCrumbsAloneGrain>("tenant-g", null)).Returns(grain);
+
+            factory.Object.GetCrumbGrain<IFlowCrumbsAloneGrain>(provider);
+
+            factory.Verify(it => it.GetGrain<IFlowCrumbsAloneGrain>("tenant-g", null), Times.Once);
+        }
+    }
 }
