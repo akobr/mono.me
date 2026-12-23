@@ -85,7 +85,8 @@ public sealed class OutputDiffReportTests
         var root = JsonNode.Parse(json)!.AsObject();
         json.ShouldEndWith("}\n");
         json.ShouldNotContain("\r");
-        root.Select(pair => pair.Key).ShouldBe(["schema", "head", "tests"]);
+        root.Select(pair => pair.Key).ShouldBe(["schema", "head", "leftOut", "tests"]);
+        root["leftOut"]!.GetValue<int>().ShouldBe(0);
         root["schema"]!.GetValue<string>().ShouldBe("42.ui-automation.output-diff.v1");
         var changed = root["tests"]![0]!.AsObject();
         changed.Select(pair => pair.Key).ShouldBe(["test", "variant", "case", "layout", "status", "changes", "base", "note"]);
@@ -112,6 +113,8 @@ public sealed class OutputDiffReportTests
 
         var entry = report.Tests.ShouldHaveSingleItem();
         (entry.Test, entry.Status).ShouldBe(("SampleTests.Retried", OutputDiffStatus.Same));
+        report.LeftOut.ShouldBe(1);
+        files.File.ReadAllText(files.Path.Combine(Root, OutputDiffReport.MarkdownFileName)).ShouldBe("1 output compared: 1 same. 1 left out (test did not pass).\n");
     }
 
     [Fact]

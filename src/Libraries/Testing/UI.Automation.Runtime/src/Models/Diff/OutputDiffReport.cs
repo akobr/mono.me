@@ -13,7 +13,7 @@ namespace _42.Testing.UI.Automation.Runtime.Models.Diff;
 //
 // The head: every output.json below OUTPUT_DIFF_ARTIFACTS, found by its name (the paths in results.jsonl may be a
 // container's); of the attempts of one test id and layout the highest that passed. A test that did not pass is left out,
-// because it has no published set.
+// because it has no published set, and counted (LeftOut).
 //
 // The base of a test, a variant and a case (a link of the test for the case system, in its canonical id) is the newest
 // complete set of the case system's recordings
@@ -68,6 +68,9 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    // The outputs without a comparison because no attempt of their test passed, one per test, variant and layout.
+    public int LeftOut { get; init; }
+
     // Reads the variables, compares, and writes output-diff.json and output-diff.md. What cannot be read is a note of its
     // test. Throws only for a missing OUTPUT_DIFF_ARTIFACTS, OUTPUT_DIFF_HEAD or OUTPUT_DIFF_OUTPUT (an
     // InvalidOperationException that names it). caseSystem is asked only without OUTPUT_DIFF_BASE, once.
@@ -90,7 +93,8 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
         var baseFolder = Optional(variable, BaseVariable);
 
         var entries = new List<OutputDiffEntry>();
-        var heads = Latest(ReadHeads(fileSystem, artifacts, entries));
+        var attempts = ReadHeads(fileSystem, artifacts, entries);
+        var heads = Latest(attempts);
         if (baseFolder is not null)
         {
             CompareWithFolder(fileSystem, baseFolder, heads, entries);
@@ -100,13 +104,13 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
             await CompareWithRecordingsAsync(caseSystem, ancestry, head, since, heads, entries, cancellationToken);
         }
 
-        var report = new OutputDiffReport(head.Trim(), Sorted(entries));
+        var report = new OutputDiffReport(head.Trim(), Sorted(entries)) { LeftOut = attempts.Select(KeyOf).Distinct().Count() - heads.Count };
         report.Write(fileSystem, output);
         return report;
     }
 
-    // output-diff.json: the schema, the head, and per test its status, its count of changes (null without a base), its
-    // base and its note.
+    // output-diff.json: the schema, the head, the number of outputs left out, and per test its status, its count of
+    // changes (null without a base), its base and its note.
     public string ToJson()
     {
         var tests = new JsonArray();
@@ -125,7 +129,7 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
             });
         }
 
-        var root = new JsonObject { ["schema"] = SchemaName, ["head"] = Head, ["tests"] = tests };
+        var root = new JsonObject { ["schema"] = SchemaName, ["head"] = Head, ["leftOut"] = LeftOut, ["tests"] = tests };
         return root.ToJsonString(WriteOptions).ReplaceLineEndings("\n") + "\n";
     }
 
@@ -223,9 +227,14 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
     {
         return attempts
             .Where(attempt => attempt.Model.Outcome == TestOutcome.Passed)
-            .GroupBy(attempt => (attempt.Model.Test.Id, attempt.Model.Layout))
+            .GroupBy(KeyOf)
             .Select(group => group.MaxBy(attempt => attempt.Model.Attempt)!)
             .ToList();
+    }
+
+    private static (string Id, string? Layout) KeyOf(Attempt attempt)
+    {
+        return (attempt.Model.Test.Id, attempt.Model.Layout);
     }
 
     // A head test without a readable base is Unread when a base file of its folder (TestFolderOf) cannot be read, else
@@ -251,11 +260,11 @@ public sealed record OutputDiffReport(string Head, IReadOnlyList<OutputDiffEntry
             return;
         }
 
-        var bases = Latest(read).ToDictionary(attempt => (attempt.Model.Test.Id, attempt.Model.Layout));
+        var bases = Latest(read).ToDictionary(KeyOf);
         foreach (var head in heads)
         {
             var caseId = FirstCase(head.Model);
-            if (bases.TryGetValue((head.Model.Test.Id, head.Model.Layout), out var found))
+            if (bases.TryGetValue(KeyOf(head), out var found))
             {
                 entries.Add(Compared(head.Model, caseId, found.Model, found.Folder, null));
                 continue;

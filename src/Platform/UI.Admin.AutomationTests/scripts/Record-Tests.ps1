@@ -458,8 +458,9 @@ finally {
 #    OutputDiffUpdate compares the output.json of each test that passed with its base, and writes output-diff.json and
 #    output-diff.md into the run's folder. The run's key is gone here, so it reads the case system with the key of the
 #    user secrets, or the caller's variable. The recording profile, as the selection; without a target no session
-#    starts. It never fails the run. Then the report: the published cases with their reviews and outputs, what did not
-#    pass or was not published, the notes of the outputs, the gaps, and the changes of the output.
+#    starts. It never fails the run, so the report says when the outputs were not compared. Then the report: the published
+#    cases with their reviews and outputs, what did not pass or was not published, the notes of the outputs, the gaps, and
+#    the changes of the output.
 $diffFile = Join-Path $run 'output-diff.json'
 $diffMarkdown = Join-Path $run 'output-diff.md'
 
@@ -487,6 +488,8 @@ if ([string]::IsNullOrWhiteSpace($env:OUTPUT_DIFF_BASE)) {
 }
 
 Write-Host 'Comparing the outputs with their base…'
+# Why the outputs were not compared; empty when they were.
+$diffFailure = ''
 try {
     # The commit where the branch starts, so a second recording of a pull request is still compared with what was
     # there before it; left out when git does not know -Base.
@@ -505,12 +508,12 @@ try {
     Remove-Item Env:UITESTS_Target__BaseUrl -ErrorAction SilentlyContinue
     $diffOutput = dotnet run --no-build -c Release --project $project -- --treenode-filter '/*/*/OutputDiffUpdate/*' --results-directory (Join-Path $run 'output-diff') 2>&1
     if ($LASTEXITCODE -ne 0) {
+        $diffFailure = "OutputDiffUpdate ended with $LASTEXITCODE."
         $diffOutput | Out-Host
-        Write-Warning "Comparing the outputs failed ($LASTEXITCODE): the table has no output."
     }
 }
 catch {
-    Write-Warning "Comparing the outputs failed: $($_.Exception.Message)"
+    $diffFailure = $_.Exception.Message
 }
 finally {
     Restore-CallerEnvironment @('UITESTS_PROFILE', 'UITESTS_Target__BaseUrl', 'OUTPUT_DIFF_ARTIFACTS', 'OUTPUT_DIFF_HEAD', 'OUTPUT_DIFF_OUTPUT', 'OUTPUT_DIFF_SINCE', 'OUTPUT_DIFF_BASE')
@@ -523,7 +526,17 @@ if (Test-Path $diffFile) {
         $outputs = @((Get-Content $diffFile -Raw | ConvertFrom-Json).tests | Where-Object { $_ })
     }
     catch {
-        Write-Warning "$diffFile cannot be read: $($_.Exception.Message)"
+        if (-not $diffFailure) { $diffFailure = "output-diff.json cannot be read: $($_.Exception.Message)" }
+    }
+}
+elseif (-not $diffFailure) {
+    $diffFailure = 'OutputDiffUpdate wrote no output-diff.json.'
+}
+
+if ($diffFailure) {
+    Write-Warning "The outputs were not compared: $diffFailure"
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        Write-Host "::warning::The outputs were not compared: $($diffFailure -replace '\s+', ' ')"
     }
 }
 
@@ -575,6 +588,7 @@ $casePrefix = if ($needs.caseSystem -eq 'Testiny') { 'TC-' } else { '' }
 $gapLines = @()
 # Each note of an output with its cases, in the order of the table: one reason, such as a missing key, has many.
 $outputNotes = [ordered]@{}
+$shownOutputs = [System.Collections.Generic.List[object]]::new()
 $lines = @('| Test | Case | Outcome | Recording | Review | Output |', '|---|---|---|---|---|---|')
 foreach ($test in $selected) {
     # A result by its class (the last part of className), method and variant; a set, a review and an output by test,
@@ -594,6 +608,7 @@ foreach ($test in $selected) {
         $review = $reviews | Where-Object { $_.test -eq $test.test -and $_.variant -eq $test.variant -and $_.case -eq $case } | Select-Object -Last 1
         $diffEntry = $outputs | Where-Object { $_.test -eq $test.test -and $_.variant -eq $test.variant -and $_.case -eq $case } | Select-Object -Last 1
         $lines += "| ``$(Get-TestName $test)`` | $casePrefix$case | $outcome | $recording | $(Format-Review $review) | $(Format-Output $diffEntry) |"
+        if ($diffEntry) { $shownOutputs.Add($diffEntry) }
         if ($diffEntry.note) {
             $note = Format-Note $diffEntry.note
             $outputNotes[$note] = @($outputNotes[$note] | Where-Object { $_ }) + "$casePrefix$case"
@@ -605,6 +620,18 @@ foreach ($test in $selected) {
             }
         }
     }
+}
+
+# An output without a row, such as an output.json that cannot be read, which has the name of its folder only.
+foreach ($entry in $outputs) {
+    if ($entry.note -and -not $shownOutputs.Contains($entry)) {
+        $note = Format-Note $entry.note
+        $outputNotes[$note] = @($outputNotes[$note] | Where-Object { $_ }) + (Format-Note $entry.test)
+    }
+}
+
+if ($diffFailure) {
+    $lines += @('', "**The outputs were not compared**: $(Format-Note $diffFailure)")
 }
 
 # The notes of the outputs, at most 20 with at most 20 cases each.

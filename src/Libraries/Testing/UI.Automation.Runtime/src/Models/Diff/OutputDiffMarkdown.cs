@@ -5,11 +5,12 @@ using System.Text;
 namespace _42.Testing.UI.Automation.Runtime.Models.Diff;
 
 // An output diff report as Markdown for a pull request's description or a job summary. The first line counts its
-// outputs, one per test, variant, case and layout: compared (same, changed), new, and not compared; "No test's output
-// changed." ends it only when each one was compared and is the same, so a run without a base or a key never reads as a
-// run without a change. Then, when there are any, the outputs that were not compared with the reason, and the bases with
-// a note, also of an output that is the same, because a doubt about the base is a doubt about that answer. A new output
-// is a count only.
+// outputs, one per test, variant, case and layout: compared (same, changed), new, and not compared, and the outputs left
+// out because their test did not pass; "No test's output changed." ends it only when each one was compared and is the
+// same, so a run without a base, without a key or with a failed test never reads as a run without a change. Then, when
+// there are any, the outputs that were not compared with the reason, the new ones with a note (the case has recordings,
+// but none is a base), and the bases with a note, also of an output that is the same, because a doubt about the base is a
+// doubt about that answer. A new output without a note is a count only.
 //
 // Then the changed tests: one <details> per test, headed by the test, its variant, its case, its layout and its count of
 // changes, then its base and each change with its step, its observation and its path, and a diff block of its lines
@@ -49,10 +50,13 @@ public static class OutputDiffMarkdown
         ArgumentNullException.ThrowIfNull(report);
 
         var text = new StringBuilder();
-        text.Append(Counts(report.Tests)).Append('\n');
+        text.Append(Counts(report.Tests, report.LeftOut)).Append('\n');
 
         var unread = report.Tests.Where(entry => entry.Status == OutputDiffStatus.Unread).ToList();
         AppendNotes(text, "Not compared:", unread, maxCharacters / 2);
+
+        var unbased = report.Tests.Where(entry => entry is { Status: OutputDiffStatus.New, Note: not null }).ToList();
+        AppendNotes(text, "New, with a note:", unbased, maxCharacters / 2);
 
         var noted = report.Tests.Where(entry => entry is { Status: OutputDiffStatus.Same or OutputDiffStatus.Changed, Note: not null }).ToList();
         AppendNotes(text, noted.Count == 1 ? "1 base has a note:" : string.Create(CultureInfo.InvariantCulture, $"{noted.Count} bases have a note:"), noted, maxCharacters / 2);
@@ -140,11 +144,11 @@ public static class OutputDiffMarkdown
         return new string('`', Math.Max(3, lines.Select(LongestRun).DefaultIfEmpty().Max() + 1));
     }
 
-    // "12 outputs compared: 10 same, 2 changed. 3 new (no base), 1 not compared.": a count of zero is left out, but not
-    // that of the compared ones.
-    private static string Counts(IReadOnlyList<OutputDiffEntry> outputs)
+    // "12 outputs compared: 10 same, 2 changed. 3 new (no base), 1 not compared, 2 left out (test did not pass).": a count
+    // of zero is left out, but not that of the compared ones.
+    private static string Counts(IReadOnlyList<OutputDiffEntry> outputs, int leftOut)
     {
-        if (outputs.Count == 0)
+        if (outputs.Count == 0 && leftOut == 0)
         {
             return "There was no output to compare.";
         }
@@ -155,7 +159,8 @@ public static class OutputDiffMarkdown
         var results = Join((same, "same"), (changed, "changed"));
         var others = Join(
             (outputs.Count(entry => entry.Status == OutputDiffStatus.New), "new (no base)"),
-            (outputs.Count(entry => entry.Status == OutputDiffStatus.Unread), "not compared"));
+            (outputs.Count(entry => entry.Status == OutputDiffStatus.Unread), "not compared"),
+            (leftOut, "left out (test did not pass)"));
 
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"{compared} {(compared == 1 ? "output" : "outputs")} compared{(compared == 0 ? string.Empty : $": {results}")}.");
