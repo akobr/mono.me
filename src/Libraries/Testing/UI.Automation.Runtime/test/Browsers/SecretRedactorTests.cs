@@ -21,6 +21,17 @@ public class SecretRedactorTests
         new SecretRedactor(Key).RedactParts(text).ShouldBe(expected);
     }
 
+    // A value with a quote or a backslash that YAML has to quote (it begins with @), as Playwright writes it into an ARIA
+    // snapshot, and in the call log of a fill.
+    [Theory]
+    [InlineData("- textbox \"Password\": \"@made\\\"up\\\\pool-0123456789\"", "- textbox \"Password\": \"***\"")]
+    [InlineData("fill(\"@made\\\"up\\\\pool-0123456789\")", "fill(\"***\")")]
+    [InlineData("- textbox \"Password\": @made\"up\\pool-0123456789", "- textbox \"Password\": ***")]
+    public void Redact_HidesASecret_AsPlaywrightQuotesIt(string text, string expected)
+    {
+        new SecretRedactor("@made\"up\\pool-0123456789").Redact(text).ShouldBe(expected);
+    }
+
     // The raw form of the secret ends at the quote where the escaped one goes on: the longer match counts.
     [Fact]
     public void RedactParts_LeavesNothingOfAnEscapedSecret()

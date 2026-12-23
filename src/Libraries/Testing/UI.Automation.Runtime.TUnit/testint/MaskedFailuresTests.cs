@@ -9,7 +9,7 @@ namespace _42.Testing.UI.Automation.Runtime.TUnit.IntegrationTests;
 // nothing but the text of the exception it gets.
 public sealed class MaskedFailuresTests
 {
-    private const string Filter = $"/*/*/({nameof(SecretSample)}|{nameof(SecretCleanUpSample)}|{nameof(PlainSample)})/*";
+    private const string Filter = $"/*/*/({nameof(SecretSample)}|{nameof(SecretCleanUpSample)}|{nameof(RetriedCleanUpSample)}|{nameof(PlainSample)})/*";
 
     // What the attempt that decided a test shows, in every report.
     private static readonly string[] MaskedMessages =
@@ -26,6 +26,7 @@ public sealed class MaskedFailuresTests
         "The time was over with *** on the page.",
         "No machine has ***.",
         "The machine of *** was not deleted.",
+        "The date of *** is none.",
     ];
 
     private static readonly Lazy<Task<ChildRun>> Run = new(() => ChildRun.StartAsync("masked", Filter, withTarget: true, withReports: true));
@@ -96,7 +97,8 @@ public sealed class MaskedFailuresTests
     }
 
     // Execution:Retries is 1. The outcome, the number of the attempt that decided and the type of the failure are those of
-    // the exception that was thrown, also with a retry rule of the project, which reads the type.
+    // the exception that was thrown, also with a retry rule of the project, which reads the type. An attempt that the
+    // adapter takes for one that runs again, and TUnit does not, has no result at all.
     [Test]
     public async Task TheOutcome_TheAttempts_AndTheTypeOfTheFailure_AreThoseOfTheOriginal()
     {
@@ -108,6 +110,9 @@ public sealed class MaskedFailuresTests
         {
             $"PlainSample.Fails Failed 2 {typeof(FormatException)}",
             "PlainSample.IsSkipped Skipped 1 -",
+            $"RetriedCleanUpSample.OfARuleThatDoesNotRetry Failed 1 {typeof(InvalidOperationException)}",
+            $"RetriedCleanUpSample.WithASecret Failed 2 {typeof(FormatException)}",
+            $"RetriedCleanUpSample.WithoutASecret Failed 2 {typeof(FormatException)}",
             $"SecretCleanUpSample.AfterAFailedBody Failed 2 {typeof(InvalidOperationException)}",
             $"SecretCleanUpSample.AfterAPassedBody Failed 2 {typeof(InvalidOperationException)}",
             $"SecretSample.AfterItsTime Failed 2 {typeof(TimeoutException)}",

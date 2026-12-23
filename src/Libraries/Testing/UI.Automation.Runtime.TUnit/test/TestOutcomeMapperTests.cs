@@ -56,4 +56,16 @@ public sealed class TestOutcomeMapperTests
         TestOutcomeMapper.Unwrap(cause).ShouldBeSameAs(cause);
         TestOutcomeMapper.Unwrap(null).ShouldBeNull();
     }
+
+    // What a retry rule of the project reads, for the adapter and for TUnit: an AggregateException of the test stays.
+    [Fact]
+    public void Thrown_RemovesTheWrappersOfTUnitAndTheMaskOnly()
+    {
+        var cause = new AggregateException(new FormatException("the key-0123456789 has no date"));
+        var masked = FailureMasking.Mask(cause, text => (text ?? string.Empty).Replace("key-0123456789", "***", StringComparison.Ordinal)).ShouldNotBeNull();
+
+        TestOutcomeMapper.Thrown(cause).ShouldBeSameAs(cause);
+        TestOutcomeMapper.Thrown(masked).ShouldBeSameAs(cause);
+        TestOutcomeMapper.Thrown(new TestExecutionException(null, [new AfterTestException("AfterTest hook failed", masked)], [])).ShouldBeSameAs(cause);
+    }
 }
