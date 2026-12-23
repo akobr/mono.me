@@ -140,6 +140,32 @@ public sealed class OutputDiffMarkdownTests
         text.ShouldNotContain("New1Tests");
     }
 
+    // The outputs of tests that did not pass are not compared, so the text does not say that none changed.
+    [Fact]
+    public void Render_CountsTheOutputsLeftOut()
+    {
+        OutputDiffMarkdown.Render(Report(Same("SameTests.Run")) with { LeftOut = 9 }).ShouldBe("1 output compared: 1 same. 9 left out (test did not pass).\n");
+        OutputDiffMarkdown.Render(Report() with { LeftOut = 2 }).ShouldBe("0 outputs compared. 2 left out (test did not pass).\n");
+    }
+
+    [Fact]
+    public void Render_ListsANewOutput_WhoseCaseHasRecordings()
+    {
+        var report = Report(
+            Same("SameTests.Run"),
+            new OutputDiffEntry("FirstTests.Run", null, "2", null, OutputDiffStatus.New, null, null, null),
+            new OutputDiffEntry("RebasedTests.Run", null, "3", null, OutputDiffStatus.New, null, OutputDiffReport.NoBaseNote, null));
+
+        OutputDiffMarkdown.Render(report).ShouldBe($"""
+            1 output compared: 1 same. 2 new (no base).
+
+            New, with a note:
+
+            - `RebasedTests.Run` · case `3`: {OutputDiffReport.NoBaseNote}
+
+            """.ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public void Render_IsOneLine_WhenEveryOutputIsTheSame()
     {

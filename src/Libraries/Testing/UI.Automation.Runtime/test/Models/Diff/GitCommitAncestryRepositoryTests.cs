@@ -60,6 +60,55 @@ public sealed class GitCommitAncestryRepositoryTests : IDisposable
         Git(clone, "branch", "-r", "--contains", merged).ShouldBeEmpty();
     }
 
+    // git cherry compares the lines around a change too, and another merge changed one of them before this merge.
+    [Fact]
+    public void Of_KnowsTheCommitOfAMergedPullRequest_WhoseNeighbouringLineChangedBeforeTheMerge()
+    {
+        Git(root, "init", "--quiet", "--initial-branch=main");
+        Write("one\ntwo\nthree\n", "start");
+        var start = Git(root, "rev-parse", "HEAD");
+        Git(root, "checkout", "--quiet", "-b", "feature");
+        Write("one\ntwo\nTHREE\n", "change three");
+        var recorded = Git(root, "rev-parse", "HEAD");
+        Git(root, "checkout", "--quiet", "main");
+        Write("ONE\ntwo\nthree\n", "change one");
+        var before = Git(root, "rev-parse", "HEAD");
+        Git(root, "cherry-pick", recorded);
+        Commit(root, "other");
+        var main = Git(root, "rev-parse", "HEAD");
+        var ancestry = new GitCommitAncestry(root);
+
+        Git(root, "cherry", main, recorded, start).ShouldStartWith("+");
+        ancestry.Of(recorded, main).ShouldBe(CommitAncestry.Ancestor);
+        ancestry.Of(recorded[..7], main).ShouldBe(CommitAncestry.Ancestor);
+        ancestry.Of(recorded, before).ShouldBe(CommitAncestry.NotAncestor);
+    }
+
+    // The author, the date and the subject alone are no proof: an amended commit keeps them, with another change.
+    [Fact]
+    public void Of_IsNoAncestor_WhenTheMergedCommitChangesOtherLines()
+    {
+        Git(root, "init", "--quiet", "--initial-branch=main");
+        Write("one\ntwo\nthree\n", "start");
+        Git(root, "checkout", "--quiet", "-b", "feature");
+        Write("one\ntwo\nTHREE\n", "change three");
+        var recorded = Git(root, "rev-parse", "HEAD");
+        files.File.WriteAllText(files.Path.Combine(root, "text.txt"), "one\ntwo\nthird\n");
+        Git(root, "commit", "--quiet", "--all", "--amend", "--no-edit");
+        var amended = Git(root, "rev-parse", "HEAD");
+
+        amended.ShouldNotBe(recorded);
+        new GitCommitAncestry(root).Of(recorded, amended).ShouldBe(CommitAncestry.NotAncestor);
+    }
+
+    // A commit that writes text.txt.
+    private void Write(string text, string subject)
+    {
+        files.File.WriteAllText(files.Path.Combine(root, "text.txt"), text);
+        Git(root, "add", ".");
+        Git(root, "commit", "--quiet", "-m", subject);
+    }
+
     // The head of a new pull request: a commit on a branch of main, whose branch is deleted again.
     private string PullRequest(string repository, int number, string name)
     {
