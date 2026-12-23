@@ -108,7 +108,8 @@ internal sealed class GrainSourceGenerator : IIncrementalGenerator
 
     /// <summary>
     /// The calls need only the crumbs they name, so this works in every host. The interceptors are an ordinary output,
-    /// and not one that an editor may skip, because <see cref="FlowCallAnalyzer"/> looks for them.
+    /// and not one that an editor may skip, because <see cref="FlowCallAnalyzer"/> looks for them. It also reports what is
+    /// wrong with a call.
     /// </summary>
     private static void RegisterFlowCalls(IncrementalGeneratorInitializationContext context)
     {
@@ -127,14 +128,6 @@ internal sealed class GrainSourceGenerator : IIncrementalGenerator
 
         context.RegisterSourceOutput(calls, static (output, all) =>
         {
-            foreach (var problem in all.Select(static call => call.Problem))
-            {
-                if (problem is not null)
-                {
-                    output.ReportDiagnostic(problem.ToDiagnostic());
-                }
-            }
-
             if (FlowInterceptorEmitter.Emit(all) is { } source)
             {
                 output.AddSource(FlowInterceptorEmitter.HintName, source);

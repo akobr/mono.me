@@ -166,16 +166,16 @@ The delegate is never used, and no reflection finds the key. The body of the ext
 |---|---|
 | `CRUMB0013` | The argument is not the name of a crumb: a lambda, a variable, a local function, a method without `[Crumb]`, or a crumb of an assembly that was built without the generator |
 | `CRUMB0014` | The input or output of the call is not the one of the crumb. An output may be ignored, and names of tuple elements and nullability do not matter |
-| `CRUMB0015` | Nothing replaced the call, although it names a crumb and fits it, or the method is passed on as a delegate itself |
+| `CRUMB0015` | Nothing replaced the call with a call of this crumb, although it names a crumb and fits it, or the method is passed on as a delegate itself |
 
-The generator reports what it sees. It never sees what other generators write: a call in a `.razor` file, or in an ordinary file a call that uses a member or a type from such code. `FlowCallAnalyzer`, in the same package, sees the finished compilation and checks every call that the generator did not report. The generator leaves an interceptor named `Refused_…` for a call it reported, so each problem shows once. The three rules cannot be configured, because a line such as `dotnet_analyzer_diagnostic.severity = suggestion` would hide them.
+`FlowCallAnalyzer`, in the same package, reports all three, and the generator only writes the calls by key. A generator never sees what other generators write: a call in a `.razor` file, or in an ordinary file a member or a type from such code. It would refuse right calls and miss wrong ones, while an analyzer sees the finished compilation. The three rules cannot be configured, because a line such as `dotnet_analyzer_diagnostic.severity = suggestion` would hide them.
 
 Some limits:
 
 - **The calling project needs the generator** and `using _42.Crumble;`. Without either, the compiler finds only the calls by key and reports `CS1503`, "cannot convert from 'method group' to 'string'".
 - **The name decides, not the object.** The crumb is the one of the declared type, as in a generated executor, so an override in a derived class is not reached, and the object before the name is evaluated but not used.
 - **In a Blazor component, inject the flow client in the code-behind file**, with `[Inject]`. A client from `@inject` is a member of generated code, so calls by a method name on it give `CRUMB0015`. Calls by key work everywhere.
-- **Analyzers must run in the build.** With `RunAnalyzersDuringBuild=false` nothing reports what only `FlowCallAnalyzer` sees, and such a call throws `NotSupportedException` at runtime.
+- **Analyzers must run in the build.** Without them nothing reports the three rules. A call that was not replaced throws a `NotSupportedException` at runtime, and one that does not fit an `InvalidCastException`. That is so with `RunAnalyzersDuringBuild=false`, and by default in the builds that Visual Studio starts for Start Debugging and Run Tests, unless warnings are errors. An explicit build, `dotnet build` and CI report the rules. `OptimizeImplicitlyTriggeredBuild=false` makes Visual Studio run the analyzers in all its builds.
 - **The `.targets` file must be imported.** It adds `_42.Crumble.Generated` to `InterceptorsNamespaces`. The package imports it, a project reference to the generator must do it by hand. Without it the compiler reports `CS9137`.
 
 ## Runtime: executing a crumb
@@ -259,7 +259,7 @@ sequenceDiagram
 
 `AddCrumble()` registers the registry, the executor factory, the Orleans context provider with the outgoing grain call filter of the running context, the tracer, a null journal, a null volume factory with a transient `IVolumeClient` for the running crumb's context, blank middleware, and a transient `IFlowClient`. Most use `TryAdd`, so a provider such as `AddTableJournal()` can replace them. The generated `AddCrumbs()` adds a library's executors and fills the crumb-to-grain and trigger registries through the options pattern.
 
-An application that only calls crumbs registers `AddCrumble().AddCrumbs()` too, next to its Orleans client. It can put an `ICrumbExecutionContextProvider` of its own first, also a scoped one that gives, for example, the tenant of the web request: the executors and the flow client both use it, and with a scoped provider neither can be injected into a singleton. This is for clients only. In a silo such a provider takes the place of the one that knows the running crumb, and the context would no longer travel along a chain.
+An application that only calls crumbs registers `AddCrumble().AddCrumbs()` too, next to its Orleans client. It can put an `ICrumbExecutionContextProvider` of its own first, also a scoped one that gives, for example, the tenant of the web request: the executors and the flow client both use it. With a scoped provider, inject neither into a singleton. The container refuses it only with scope validation, which a host switches on by default only in the environment Development. Without it the singleton keeps the first provider it got, and all its calls run under that one key. All of this is for clients only. In a silo such a provider takes the place of the one that knows the running crumb, and the context would no longer travel along a chain.
 
 ## Triggers
 

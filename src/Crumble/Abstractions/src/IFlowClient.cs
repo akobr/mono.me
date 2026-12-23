@@ -1,13 +1,14 @@
 namespace _42.Crumble;
 
 /// <summary>
-/// Calls crumbs by their key, without a reference to the library that declares them. The keys of a library are in its
-/// generated class <c>CrumbKeys</c>. A crumb runs under the context key of its caller, as it does when it is called
-/// through its generated executor.
+/// Calls crumbs by their key, so the calling code needs no reference to the library that declares them. The host it runs
+/// in does, also a host that only calls crumbs: it registers them with the generated <c>AddCrumbs()</c> of that library.
+/// The keys of a library are in its generated class <c>CrumbKeys</c>. A crumb runs under the context key of its caller,
+/// as it does when it is called through its generated executor.
 /// </summary>
 /// <remarks>
-/// An unknown key gives a <see cref="KeyNotFoundException"/>, and an input or output type that is not the one of the
-/// crumb an <see cref="InvalidCastException"/>.
+/// A key that is not registered on this host gives a <see cref="KeyNotFoundException"/>, and an input or output type that
+/// is not the one of the crumb an <see cref="InvalidCastException"/>.
 /// </remarks>
 public interface IFlowClient
 {
