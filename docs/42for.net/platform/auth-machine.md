@@ -35,7 +35,9 @@ sform account machine machine-auth -k api-key -k federated -d api-key
 sform account machine machine-auth -k federated
 ```
 
-The command sets the whole policy, so name every kind you want to keep. Turning a kind off stops all its machines within a minute, and turning it on again brings them back.
+The `sform` commands on this page change the default project of your `sform`. Pick it first, for example with `sform account set -p acme.billing`, or add `-p acme.billing` to a command.
+
+`machine-auth` sets the whole policy, so name every kind you want to keep. Turning a kind off stops all its machines within a minute, and turning it on again brings them back.
 
 ## Federated machines
 
@@ -113,7 +115,11 @@ jobs:
       - run: sform story config sbt.northwind
 ```
 
-The job reads the configuration now, but every secret in it still shows as a reference. If it needs the values, too, do two things: allow the machine to get them, see [Secrets for machines](#secrets-for-machines), and use [`sform story config export`](/cli/sform#export-to-github-actions) in the job. It fills in the secrets and masks them in the log.
+The job reads the configuration now, but every secret in it still shows as a reference. If it needs the values, too, do three things:
+
+- Create the machine with `-r --scope secrets-read` added to the command of step 2. The scopes of a machine can't be changed later, so if you have one already, create a new one and put its id into the workflow.
+- Let the project give secrets to such machines, see [Secrets for machines](#secrets-for-machines).
+- Use [`sform story config export`](/cli/sform#export-to-github-actions) in the job. It fills in the secrets and masks them in the log.
 
 ::: warning The sform on nuget.org is too old for this
 It is from 2024 and knows no machines of this kind. Until we publish a new one, the workflow builds `sform` from our repository first. Copy the first three steps (checkout, .NET and pack) from [Until sform is published](/cli/github-action#until-sform-is-published), and add this one:
@@ -228,7 +234,7 @@ The admin UI offers ready-made sets for the common jobs:
 | **Runtime with secrets** | The same, with its secrets |
 | **CI writer** | A pipeline that writes annotations and configuration |
 | **Git sync** | A pipeline that keeps a view in a Git repository |
-| **Backup** | A nightly export |
+| **Backup** | A nightly export, without the values of secrets. For those, add `Secrets.Read`. Don't restrict this machine to a part of the catalog, or it can't export |
 | **Schema deployer** | A pipeline that deploys schemas and templates |
 
 - **Restrict it to its place.** With `-a exe.northwind.invoicing.production` the machine reaches that annotation and everything under it, and nothing beside it. It still receives the values that this annotation inherits.
