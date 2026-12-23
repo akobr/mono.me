@@ -252,7 +252,7 @@ sequenceDiagram
 
 - **The returned id is the one of the execution**, as the log and the journal write it.
 - **The task ends once a silo has the start.** It fails when the key is unknown, the input does not fit or cannot be serialized, or no silo answers. After a `TimeoutException` the crumb may still run, so starting it again can run it twice.
-- **A failure of the crumb stays in the silo.** The tracer logs it with the crumb key, the execution id and the context key, and the journal records it. What fails outside of the tracer, such as a crumb class that cannot be created because a service is missing, or in the tracer itself, is logged by `CrumbExecutor` with the execution id and the context key.
+- **A failure of the crumb stays in the silo.** The tracer logs it with the crumb key, the execution id and the context key, and the journal records it. What the tracer does not get or fails to log, such as a crumb class that cannot be created because a service is missing, is logged by `CrumbExecutor` with the execution id and the context key.
 - **A start waits as long as it must.** Orleans drops an ordinary call that waits in a queue longer than the response timeout. A one-way call has no such limit.
 - **A start is not durable.** It lives in the memory of a silo. When a silo stops in an orderly way while others stay, the starts that have not run move to them. A crash loses them, and so does an orderly stop of the last silo, which does not wait for them. Work that must not be lost belongs on a queue.
 - **Starts are not spread.** A crumb that is a `[StatelessWorker]` runs on the silo that took the start: the silo of the caller, or the gateway of a client. Many starts from one place share that silo.
