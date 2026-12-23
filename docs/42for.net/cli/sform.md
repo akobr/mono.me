@@ -52,7 +52,7 @@ Machines never need it. An older `sform` prints its general refusal for the same
 
 ## Sign in from a pipeline
 
-In a CI/CD pipeline or a GitHub Action nobody can type a code, so `sform` signs in as a machine instead. Create the machine once, then give the job the variables that `sform account machine create` prints. The `sform` on nuget.org is from 2024 and too old for the examples below. Until we publish a new one, replace their `dotnet tool install` line with the steps of [Until sform is published](/cli/github-action#until-sform-is-published) and the install step of [Authentication of machines](/platform/auth-machine#github-actions). With any of them set, `sform` never asks anyone to sign in, and it stores no credential or token.
+In a CI/CD pipeline or a GitHub Action nobody can type a code, so `sform` signs in as a machine instead. Create the machine once, then give the job the variables that `sform account machine create` prints. The `sform` on nuget.org is from 2024 and too old for the examples below. Until we publish a new one, replace their `dotnet tool install` line with the first three steps (checkout, .NET and pack) of [Until sform is published](/cli/github-action#until-sform-is-published) and the install step of [Authentication of machines](/platform/auth-machine#github-actions). With any of them set, `sform` never asks anyone to sign in, and it stores no credential or token.
 
 `sform` reads the same `STORYTELLER_*` variables as the .NET configuration provider and the C# SDK, so one set of variables serves a job that runs `sform` and an application that reads its configuration.
 

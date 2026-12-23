@@ -20,6 +20,8 @@ sform account                 # prints an address, a code and a QR code: confirm
 sform account set -p house.main
 ```
 
+If you built `sform` from the source, leave out the first line: you installed it already.
+
 The last line makes `house.main` the default project of every later command, so you don't have to type it again.
 
 **You now have:** a terminal that talks to your project.

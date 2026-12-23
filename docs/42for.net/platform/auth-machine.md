@@ -203,17 +203,17 @@ A machine that should receive secrets needs two things:
 
 The second rule exists because a copied key or token is enough to act as the machine, and a certificate can't be copied from a request. But as the hosted platform takes no certificates yet, **no machine of a new hosted project receives a secret until an Administrator turns the rule off**. The API still answers with the configuration, with the references in place of the secrets, and says why in the header `X-2S-Secrets-Withheld: mtls-required`. But a service with our .NET configuration provider doesn't start with such an answer, and a configuration with a secret inside a longer text, such as a connection string, gives an error.
 
+Before you turn it off, know what it opens. The rule holds for the whole project, and for changing secrets as well as for reading them. Without it, **every machine with `Secrets.Read` gets secrets, and every machine with `Secrets.Write` can change them**, whether it uses a federated token or an API key. So:
+
+- use federated machines for everything that reads secrets, and stop accepting API keys in that project if you can;
+- give `Secrets.Read` and `Secrets.Write` only to machines that need them, each restricted to its own part of the catalog;
+- keep the secrets of different products in different projects.
+
 To turn it off, open the project's **Settings**, go to **Secrets**, switch off **Require mTLS for secret delivery**, choose **Save secrets policy** and confirm. Or run:
 
 ```powershell
 sform story kv policy set --require-mtls false
 ```
-
-Before you do, know what it opens: **every machine of the project that has a scope for secrets then gets them**, whether it uses a federated token or an API key. So:
-
-- use federated machines for everything that reads secrets, and stop accepting API keys in that project if you can;
-- give `Secrets.Read` only to machines that need it, each restricted to its own part of the catalog;
-- keep the secrets of different products in different projects.
 
 We want to make this simpler; it is on the [road map](road-map).
 

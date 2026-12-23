@@ -122,7 +122,7 @@ The .NET libraries aren't on [nuget.org](https://www.nuget.org/) yet, and the `s
 
 For `sform` on your own computer:
 
-1. Clone the repository. You need the .NET 10 SDK, 10.0.401 or newer.
+1. Clone the repository with its whole history, so without `--depth`: the version of the package is computed from it. You need the .NET 10 SDK, 10.0.401 or newer.
 2. In `src/Platform/Cli/src/app.config.json`, set `general.baseUrl` to the address of your platform, `https://api.2s.42for.net/api` for the hosted one, and delete the section `authentication`. Both point to a local test platform.
 3. In the root of the repository, build the tool and install it:
 
