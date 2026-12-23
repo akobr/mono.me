@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Globalization;
 using System.Text;
 
 namespace _42.Testing.UI.Automation.Runtime.Models.Diff;
@@ -22,11 +21,8 @@ namespace _42.Testing.UI.Automation.Runtime.Models.Diff;
 // the tools that run the diff do it before. An answer is kept for the next ask of the same pair.
 public sealed class GitCommitAncestry(string repository, Func<IReadOnlyList<string>, (int ExitCode, string Output)>? git = null) : ICommitAncestry
 {
-    // The committer's date in seconds, then what a rebase keeps: the author, the author's date and the subject.
-    private const string IdentityFormat = "--format=%ct%x09%ae%x09%at%x09%s";
-
-    // The committer's clock may be behind the author's.
-    private const long ClockSkewSeconds = 24 * 60 * 60;
+    // What a rebase keeps: the author, the author's date and the subject.
+    private const string IdentityFormat = "--format=%ae%x09%at%x09%s";
 
     // How long one call of git may take.
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
@@ -119,19 +115,16 @@ public sealed class GitCommitAncestry(string repository, Func<IReadOnlyList<stri
         return Answer(["rev-list", "--parents", "-1", commit, "--"]).Split(' ').Length > 2;
     }
 
-    // Whether a commit of the history of head has the author, the author's date and the subject of the commit, and changes
-    // the same lines.
+    // Whether a commit that head has and the commit has not has its author, the author's date and the subject, and changes
+    // the same lines. No date ends that walk: the clock of either machine may be wrong.
     private bool HasCopy(string commit, string head)
     {
-        if (Identities(["-1", commit]) is not [var (_, committed, identity)])
+        if (Identities(["-1", commit]) is not [var (_, identity)])
         {
             return false;
         }
 
-        // A copy is not committed before its original was written, so the walk ends there. The author's clock may have been
-        // ahead: then the committer's date is the earlier one.
-        var written = Math.Min(committed, long.Parse(identity.Split('\t')[1], CultureInfo.InvariantCulture));
-        var copies = Identities([string.Create(CultureInfo.InvariantCulture, $"--max-age={written - ClockSkewSeconds}"), head])
+        var copies = Identities([head, $"^{commit}"])
             .Where(candidate => string.Equals(candidate.Identity, identity, StringComparison.Ordinal))
             .ToList();
         if (copies.Count == 0)
@@ -143,26 +136,26 @@ public sealed class GitCommitAncestry(string repository, Func<IReadOnlyList<stri
         return lines.Length > 0 && copies.Any(copy => string.Equals(ChangedLines(copy.Commit), lines, StringComparison.Ordinal));
     }
 
-    // The commits of git rev-list with the committer's date and their identities: a line "commit <id>" and then the line of
-    // the format, each.
-    private List<(string Commit, long Committed, string Identity)> Identities(IReadOnlyList<string> arguments)
+    // The commits of git rev-list with their identities: a line "commit <id>" and then the line of the format, each.
+    private List<(string Commit, string Identity)> Identities(IReadOnlyList<string> arguments)
     {
         const string prefix = "commit ";
         var lines = Answer(["rev-list", IdentityFormat, .. arguments, "--"]).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         return lines
             .Zip(lines.Skip(1))
             .Where((pair, index) => index % 2 == 0 && pair.First.StartsWith(prefix, StringComparison.Ordinal))
-            .Select(pair => (Commit: pair.First[prefix.Length..].Trim(), Line: pair.Second.TrimEnd('\r').Split('\t', 2)))
-            .Select(pair => (pair.Commit, long.Parse(pair.Line[0], CultureInfo.InvariantCulture), pair.Line[1]))
+            .Select(pair => (pair.First[prefix.Length..].Trim(), pair.Second.TrimEnd('\r')))
             .ToList();
     }
 
     // The files and the lines that the commit changes, without the lines around them, their numbers, the ids of the files'
-    // contents and how much of a renamed file stayed; empty for a merge.
+    // contents and how much of a renamed file stayed; empty for a merge. A binary file has no lines: its contents' ids
+    // stay, as they are all that tells two changes of it apart.
     private string ChangedLines(string commit)
     {
-        var lines = Answer(["diff-tree", "-p", "-r", "--root", "--no-commit-id", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", "--unified=0", commit, "--"]).Split('\n');
-        return string.Join('\n', lines.Where(line => !Array.Exists(["@@ ", "index ", "similarity index "], (string start) => line.StartsWith(start, StringComparison.Ordinal))));
+        var lines = Answer(["diff-tree", "-p", "-r", "--root", "--no-commit-id", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", "--full-index", "--unified=0", commit, "--"]).Split('\n');
+        return string.Join('\n', lines.Where((line, at) => !Array.Exists(["@@ ", "similarity index "], (string start) => line.StartsWith(start, StringComparison.Ordinal))
+            && (!line.StartsWith("index ", StringComparison.Ordinal) || (at + 1 < lines.Length && lines[at + 1].StartsWith("Binary files ", StringComparison.Ordinal)))));
     }
 
     private string Answer(IReadOnlyList<string> arguments)

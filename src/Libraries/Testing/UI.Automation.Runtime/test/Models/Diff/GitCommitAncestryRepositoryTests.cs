@@ -16,6 +16,9 @@ public sealed class GitCommitAncestryRepositoryTests : IDisposable
     private readonly IFileSystem files = new FileSystem();
     private readonly string root;
 
+    // The clock of the machine that commits, when it is wrong.
+    private DateTimeOffset? date;
+
     public GitCommitAncestryRepositoryTests()
     {
         root = files.Directory.CreateTempSubdirectory("commit-ancestry-").FullName;
@@ -82,6 +85,54 @@ public sealed class GitCommitAncestryRepositoryTests : IDisposable
         ancestry.Of(recorded, main).ShouldBe(CommitAncestry.Ancestor);
         ancestry.Of(recorded[..7], main).ShouldBe(CommitAncestry.Ancestor);
         ancestry.Of(recorded, before).ShouldBe(CommitAncestry.NotAncestor);
+    }
+
+    // The clock of the machine that wrote the commit was days ahead of the one that merged it, or behind it.
+    [Theory]
+    [InlineData(5)]
+    [InlineData(-5)]
+    public void Of_KnowsTheCommitOfAMergedPullRequest_WhateverTheClockOfItsMachine(int daysAhead)
+    {
+        Git(root, "init", "--quiet", "--initial-branch=main");
+        Write("one\ntwo\nthree\n", "start");
+        Git(root, "checkout", "--quiet", "-b", "feature");
+        date = DateTimeOffset.UtcNow.AddDays(daysAhead);
+        Write("one\ntwo\nTHREE\n", "change three");
+        date = null;
+        var recorded = Git(root, "rev-parse", "HEAD");
+        Git(root, "checkout", "--quiet", "main");
+        Write("ONE\ntwo\nthree\n", "change one");
+        Git(root, "cherry-pick", recorded);
+        var main = Git(root, "rev-parse", "HEAD");
+
+        Git(root, "cherry", main, recorded, $"{recorded}^").ShouldStartWith("+");
+        new GitCommitAncestry(root).Of(recorded, main).ShouldBe(CommitAncestry.Ancestor);
+    }
+
+    // git shows a changed binary file without its lines: only the ids of its contents tell two changes of it apart.
+    [Theory]
+    [InlineData(true, CommitAncestry.NotAncestor)]
+    [InlineData(false, CommitAncestry.Ancestor)]
+    public void Of_ReadsTheContentsOfABinaryFile_ThatWasAmendedBeforeTheMerge(bool amended, CommitAncestry expected)
+    {
+        Git(root, "init", "--quiet", "--initial-branch=main");
+        Write("\0start", "logo", "logo.png");
+        Write("one\ntwo\nthree\n", "start");
+        Git(root, "checkout", "--quiet", "-b", "feature");
+        files.File.WriteAllText(files.Path.Combine(root, "logo.png"), "\0first");
+        Write("one\ntwo\nTHREE\n", "change three and the logo");
+        var recorded = Git(root, "rev-parse", "HEAD");
+        if (amended)
+        {
+            files.File.WriteAllText(files.Path.Combine(root, "logo.png"), "\0second");
+            Git(root, "commit", "--quiet", "--all", "--amend", "--no-edit");
+        }
+
+        Git(root, "checkout", "--quiet", "main");
+        Write("ONE\ntwo\nthree\n", "change one");
+        Git(root, "cherry-pick", "feature");
+
+        new GitCommitAncestry(root).Of(recorded, Git(root, "rev-parse", "HEAD")).ShouldBe(expected);
     }
 
     // A renamed file: its other lines may change before the merge, and git cherry compares the lines around a change.
@@ -184,6 +235,10 @@ public sealed class GitCommitAncestryRepositoryTests : IDisposable
         {
             start.Environment[$"GIT_{role}_NAME"] = "Test";
             start.Environment[$"GIT_{role}_EMAIL"] = "test@example.test";
+            if (date is { } wrong)
+            {
+                start.Environment[$"GIT_{role}_DATE"] = $"@{wrong.ToUnixTimeSeconds()} +0000";
+            }
         }
 
         foreach (var argument in arguments)
