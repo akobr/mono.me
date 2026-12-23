@@ -97,6 +97,30 @@ public class StartCrumbTests(CrumbClusterFixture fixture) : IClassFixture<CrumbC
         exception.ShouldNotBeNull().Message.ShouldBe("This service cannot be disposed.");
     }
 
+    [Theory]
+    [InlineData(nameof(ICrumbTracer.LogBeforeMiddlewares))]
+    [InlineData(nameof(ICrumbTracer.LogBeforeCrumbExecution))]
+    [InlineData(nameof(ICrumbTracer.LogAfterCrumbExecution))]
+    [InlineData(nameof(ICrumbTracer.LogAfterMiddlewares))]
+    [InlineData(nameof(ICrumbTracer.Dispose))]
+    public async Task A_failure_of_the_tracer_is_logged_with_the_id_of_the_execution(string method)
+    {
+        var id = await StartWithBrokenTracer(CrumbKeys.StartedCrumbs.Report, method);
+
+        var (_, exception) = await SiloLog.ErrorWith(id);
+        exception.ShouldNotBeNull().Message.ShouldBe(BreakableTracerFactory.Message);
+    }
+
+    [Fact]
+    public async Task A_failure_that_the_tracer_cannot_log_is_logged_with_the_id_of_the_execution()
+    {
+        var id = await StartWithBrokenTracer(CrumbKeys.StartedCrumbs.Fail, nameof(ICrumbTracer.LogException));
+
+        var (message, exception) = await SiloLog.ErrorWith(id);
+        message.ShouldContain(CrumbKeys.StartedCrumbs.Fail);
+        exception.ShouldNotBeNull().Message.ShouldBe("This crumb always fails.");
+    }
+
     [Fact]
     public async Task What_cannot_be_started_fails_at_the_caller()
     {
@@ -104,6 +128,13 @@ public class StartCrumbTests(CrumbClusterFixture fixture) : IClassFixture<CrumbC
         await Should.ThrowAsync<InvalidCastException>(() => Flow.StartCrumbAsync(CrumbKeys.StartedCrumbs.ReportWithOutput, 5));
         await Should.ThrowAsync<InvalidCastException>(() => Flow.StartCrumbAsync(CrumbKeys.StartedCrumbs.ReportWithOutput));
         await Should.ThrowAsync<CodecNotFoundException>(() => Flow.StartCrumbAsync<object>(CrumbKeys.StartedCrumbs.TakeAnything, new NotSerializable()));
+    }
+
+    /// <summary>A flag of a context is in the Orleans request context, which goes along with the start.</summary>
+    private Task<string> StartWithBrokenTracer(string crumbKey, string method)
+    {
+        new OrleansCrumbExecutionContext().Flags.Add(BreakableTracerFactory.FlagOf(method));
+        return Flow.StartCrumbAsync(crumbKey);
     }
 
     private sealed class NotSerializable;

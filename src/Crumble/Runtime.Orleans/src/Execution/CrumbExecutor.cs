@@ -14,6 +14,9 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
     private readonly ILogger? _logger = scope.ServiceProvider.GetService<ILogger<CrumbExecutor>>();
     private ICrumbExecutionContext? _context;
 
+    // the last failure that is in the log with the id of the execution
+    private Exception? _reported;
+
     public async ValueTask DisposeAsync()
     {
         try
@@ -71,10 +74,22 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
     /// </summary>
     public async Task ExecuteCrumbWithMiddlewares(ICrumbInnerExecutionContext context, Func<Task> crumbAction)
     {
+        try
+        {
+            await ExecuteWithTracer(context, crumbAction);
+        }
+        catch (Exception exception) when (exception != _reported)
+        {
+            LogUntracedFailure(exception, $"trace the crumb {context.CrumbKey}");
+            throw;
+        }
+    }
+
+    private async Task ExecuteWithTracer(ICrumbInnerExecutionContext context, Func<Task> crumbAction)
+    {
         using var running = RunningCrumbContext.Enter(context.ExecutionContext);
         using var activity = Telemetry.ActivitySource.StartActivity("crumble.crumb.execution");
         var stopwatch = new PhaseStopwatch();
-        Exception? crumbException = null;
 
         using var logger = Prepare(
             $"create the tracer of the crumb {context.CrumbKey}",
@@ -94,9 +109,9 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
         }
         catch (Exception exception)
         {
-            if (crumbException != exception)
+            if (exception != _reported)
             {
-                logger.LogException(exception, context);
+                Report(exception, logger, context);
             }
 
             throw;
@@ -120,8 +135,7 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
             catch (Exception exception)
             {
                 Telemetry.Crumbs.Add(1, new KeyValuePair<string, object?>("outcome", "failure"));
-                logger.LogException(exception, ctx);
-                crumbException = exception;
+                Report(exception, logger, ctx);
                 context.Exception = exception;
                 throw;
             }
@@ -147,6 +161,21 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
         }
     }
 
+    /// <summary>Gives a failure to the tracer. When the tracer fails with it, the failure is still logged.</summary>
+    private void Report(Exception failure, ICrumbTracer tracer, ICrumbInnerExecutionContext context)
+    {
+        try
+        {
+            tracer.LogException(failure, context);
+            _reported = failure;
+        }
+        catch
+        {
+            LogUntracedFailure(failure, $"run the crumb {context.CrumbKey}");
+            throw;
+        }
+    }
+
     /// <summary>
     /// Logs a failure outside of what the crumb's tracer sees. The caller of a crumb that was only started has nothing
     /// but the id of the execution, so each failure must be found by it.
@@ -159,5 +188,6 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
             step,
             _context?.Id,
             _context?.ContextKey);
+        _reported = exception;
     }
 }
