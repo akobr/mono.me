@@ -17,7 +17,7 @@ internal sealed class FailureMaskingExecutor(ITestExecutor? own) : ITestExecutor
         {
             await (own is null ? action() : own.ExecuteTest(context, action));
         }
-        catch (Exception exception) when (context.Metadata.TestDetails.ClassInstance is AutomationTest test && FailureMasking.Mask(exception, test.Redact) is { } masked)
+        catch (Exception exception) when (context.Metadata.TestDetails.ClassInstance is AutomationTest test && FailureMasking.Mask(exception, test.RedactFailure) is { } masked)
         {
             throw masked;
         }

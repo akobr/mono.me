@@ -11,10 +11,14 @@ public sealed class SecretSample : AutomationTest
     // The secret every sample registers.
     public const string Secret = "sample-key.0123456789abcdef";
 
+    // As long as the key of a machine, so an assertion on a text with it shows only a part.
+    public const string LongSecret = "sample.YWNtZTpiaWxsaW5nOmNpLW1hY2hpbmU.Q7x9Lm2Vn4Rt8Zp1_-Kd3Fh6Ty5Bw0Cq8Js7Gx4Nv2M";
+
     [Before(HookType.Test)]
     public void RegisterTheSecret()
     {
         Scope.AddSecret(Secret);
+        Scope.AddSecret(LongSecret);
     }
 
     [Test]
@@ -53,6 +57,14 @@ public sealed class SecretSample : AutomationTest
     public async Task AsAnAssertion()
     {
         await Assert.That($"Authorization: ApiKey {Secret}").IsEqualTo("Authorization: none");
+    }
+
+    // TUnit shows about 50 characters of each text around the first difference, so not the whole secret.
+    [Test]
+    public async Task AsACutComparison()
+    {
+        var header = $"Authorization: ApiKey {LongSecret}";
+        await Assert.That(header).IsEqualTo(header[..^10] + "0123456789, and more text after it");
     }
 
     [Test]

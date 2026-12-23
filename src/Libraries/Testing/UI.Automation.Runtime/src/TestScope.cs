@@ -499,6 +499,14 @@ public sealed partial class TestScope : IAsyncDisposable
         return WithoutScopeSecrets(Session.Redact(text));
     }
 
+    // The text of a failure as a report shows it: Redact, and also what is left of a secret of AddSecret that the message
+    // cut (at least 12 characters of it): an assertion can show only the part of a text around the first difference.
+    public string RedactFailure(string? text)
+    {
+        var redacted = Session.Redact(text);
+        return secretRedactor is { } scoped ? scoped.RedactParts(redacted) : redacted;
+    }
+
     // Another context of the test's browser, signed in as asUser when given (and a sign-in flow is set); closed at the end.
     // Its console goes to the same console.log; it is not traced. In a scope without a browser, after OpenBrowserAsync.
     public async Task<IBrowserContext> NewContextAsync(TestUser? asUser = null, CancellationToken cancellationToken = default)
@@ -707,6 +715,21 @@ public sealed partial class TestScope : IAsyncDisposable
         return secretRedactor is { } scoped ? scoped.Redact(text) : text;
     }
 
+    // What the screenshot at the end covers: each element of the page whose text has a secret of AddSecret, e.g. the API
+    // key in a dialog that a failed test left open. A value in a field, and a secret nobody registered, stay visible.
+    private ILocator[] SecretElements(IPage current)
+    {
+        lock (gate)
+        {
+            return secrets
+                .Select(secret => secret.Trim())
+                .Where(secret => secret.Length >= SecretRedactor.MinimumLength)
+                .Distinct(StringComparer.Ordinal)
+                .Select(secret => current.GetByText(secret))
+                .ToArray();
+        }
+    }
+
     // The report's failure and output without the secrets of AddSecret (CreateReport applied the session's Redact).
     private TestResultReport WithoutScopeSecrets(TestResultReport report)
     {
@@ -718,7 +741,7 @@ public sealed partial class TestScope : IAsyncDisposable
         return report with
         {
             Failure = report.Failure is { } failure
-                ? failure with { Message = scoped.Redact(failure.Message), StackTrace = failure.StackTrace is null ? null : scoped.Redact(failure.StackTrace) }
+                ? failure with { Message = scoped.RedactParts(failure.Message), StackTrace = failure.StackTrace is null ? null : scoped.RedactParts(failure.StackTrace) }
                 : null,
             Output = report.Output is null ? null : scoped.Redact(report.Output),
         };
@@ -761,7 +784,7 @@ public sealed partial class TestScope : IAsyncDisposable
             await TryAsync("the screenshot", async () =>
             {
                 var path = Artifacts.GetPath(failed ? "failure.png" : "final.png");
-                await currentPage.ScreenshotAsync(new PageScreenshotOptions { Path = path, FullPage = true, Timeout = 10_000 });
+                await currentPage.ScreenshotAsync(new PageScreenshotOptions { Path = path, FullPage = true, Timeout = 10_000, Mask = SecretElements(currentPage) });
                 Artifacts.Add(path, ArtifactKind.Screenshot);
             });
         }

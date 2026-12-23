@@ -25,7 +25,7 @@ namespace _42.Testing.UI.Automation.Runtime.TUnit;
 // ran, so the report would say Passed and a retry would be reported a second time.
 //
 // The exception of the start, the body or the cleanup never leaves the test with a secret of its scope in the text
-// (TestScope.Redact: the settings' secrets, the pool users' e-mails and what the test registered with AddSecret): TUnit
+// (TestScope.RedactFailure: the settings' secrets, the pool users' e-mails and what the test registered with AddSecret): TUnit
 // then gets one with *** in their place, while the outcome, the retry and the report stay those of the exception that was
 // thrown (FailureMasking). TUnit still shows as they are what the test writes to the console and what a Before(Test) or
 // After(Test) hook of a derived class throws.
@@ -92,7 +92,7 @@ public abstract class AutomationTest
         {
             await scope.BeginAsync(cancellationToken);
         }
-        catch (Exception exception) when (FailureMasking.Mask(exception, Redact) is { } masked)
+        catch (Exception exception) when (FailureMasking.Mask(exception, RedactFailure) is { } masked)
         {
             throw masked;
         }
@@ -126,7 +126,7 @@ public abstract class AutomationTest
         }
         else if (cleanupFailure is not null)
         {
-            UiAutomationSession.Logger.LogWarning(FailureMasking.Shown(cleanupFailure, Redact), "{Test}: the cleanup failed after the test had not passed.", current.Test.DisplayName);
+            UiAutomationSession.Logger.LogWarning(FailureMasking.Shown(cleanupFailure, RedactFailure), "{Test}: the cleanup failed after the test had not passed.", current.Test.DisplayName);
         }
 
         if (outcome == TestOutcome.Skipped)
@@ -159,14 +159,15 @@ public abstract class AutomationTest
         // TUnit fails the attempt for the cleanup's exception, as reported, and retries it per [ConfiguredRetry].
         if (failsAttempt)
         {
-            ExceptionDispatchInfo.Throw(FailureMasking.Shown(cleanupFailure!, Redact));
+            ExceptionDispatchInfo.Throw(FailureMasking.Shown(cleanupFailure!, RedactFailure));
         }
     }
 
-    // The text without the secrets of the test's scope, also once the scope has ended; as it is before there is one.
-    internal string Redact(string? text)
+    // The text of a failure without the secrets of the test's scope, also once the scope has ended; as it is before there
+    // is one.
+    internal string RedactFailure(string? text)
     {
-        return scope is { } current ? current.Redact(text) : text ?? string.Empty;
+        return scope is { } current ? current.RedactFailure(text) : text ?? string.Empty;
     }
 
     // Skips the test (Skip.Test) when a recording run does not record it (Recording:Tests), or with the reason of

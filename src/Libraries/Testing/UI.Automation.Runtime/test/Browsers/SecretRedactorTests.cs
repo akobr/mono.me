@@ -1,0 +1,62 @@
+using System.Text.Json;
+using _42.Testing.UI.Automation.Runtime.Browsers;
+
+namespace _42.Testing.UI.Automation.Runtime.UnitTests.Browsers;
+
+public class SecretRedactorTests
+{
+    private const string Key = "2s.YWNtZTpiaWxsaW5n.Q7x9Lm2Vn4Rt8Zp1_-Kd3Fh6";
+
+    [Theory]
+    [InlineData("found " + Key + ".", "found ***.")]
+    [InlineData("found \"ZTpiaWxsaW5n.Q7x9Lm2Vn4Rt…\"", "found \"***…\"")]
+    [InlineData("Q7x9Lm2Vn4Rt", "***")]
+    [InlineData("Q7x9Lm2Vn4R", "Q7x9Lm2Vn4R")]
+    [InlineData("Lm2Vn4Rt8Zp1_-K, then 2s.YWNtZTpiaW, then Kd3Fh6", "***, then ***, then Kd3Fh6")]
+    [InlineData("YWNtZTpiaWxsaW5n YWNtZTpiaWxsaW5n", "*** ***")]
+    [InlineData("nothing of it", "nothing of it")]
+    [InlineData("", "")]
+    public void RedactParts_ReplacesEachPart_OfTwelveCharactersOrMore(string text, string expected)
+    {
+        new SecretRedactor(Key).RedactParts(text).ShouldBe(expected);
+    }
+
+    // The raw form of the secret ends at the quote where the escaped one goes on: the longer match counts.
+    [Fact]
+    public void RedactParts_LeavesNothingOfAnEscapedSecret()
+    {
+        const string secret = "correct horse \"battery\" staple";
+        var escaped = JsonEncodedText.Encode(secret).ToString();
+
+        new SecretRedactor(secret).RedactParts($"[{escaped[2..^2]}]").ShouldBe("[***]");
+    }
+
+    // A block of a secret that repeats itself matches at many places.
+    [Theory]
+    [InlineData("aaaaaaaaaaaaaaaaaaaa")]
+    [InlineData("abcabcabcabcabcabcabc")]
+    public void RedactParts_TakesASecretThatRepeatsItself(string secret)
+    {
+        new SecretRedactor(secret).RedactParts($"x{secret[..15]}y{secret[1..14]}z").ShouldBe("x***y***z");
+    }
+
+    // Every part of every length from every place, between other text.
+    [Fact]
+    public void RedactParts_FindsEveryPart()
+    {
+        var redactor = new SecretRedactor(Key);
+        for (var start = 0; start < Key.Length; start++)
+        {
+            for (var length = SecretRedactor.MinimumPartLength; start + length <= Key.Length; length++)
+            {
+                redactor.RedactParts($"<{Key.Substring(start, length)}>").ShouldBe("<***>");
+            }
+        }
+    }
+
+    [Fact]
+    public void RedactParts_KeepsATextThatOnlySharesShortParts_WithASecretOfFewCharacters()
+    {
+        new SecretRedactor("pass-word-1", "ab").RedactParts("pass-word- and ab").ShouldBe("pass-word- and ab");
+    }
+}

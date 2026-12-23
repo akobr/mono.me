@@ -148,6 +148,50 @@ public sealed class TestScopeWithoutBrowserTests
         scope.Redact($"ada@example.test {apiKey}").ShouldBe("*** ***");
     }
 
+    // As the message of an assertion that shows only some characters around the first difference.
+    [Fact]
+    public async Task AddSecret_HidesAPartOfTheValue_InTheReportsFailure_AndNowhereElse()
+    {
+        const string apiKey = "2s.YWNtZTpiaWxsaW5n.Q7x9Lm2Vn4Rt8Zp1_-Kd3Fh6";
+        var part = apiKey[8..^4];
+        await using var session = await StartAsync();
+        var scope = TestScope.Create(session, TestData.Identity("MachineCreate"), new TestScopeOptions { Browser = false });
+        await scope.BeginAsync();
+        scope.AddSecret(apiKey);
+
+        var report = await scope.EndAsync(TestOutcome.Failed, new InvalidOperationException($"but found \"{part}…\" and {apiKey[..11]}"));
+
+        report.Failure.ShouldNotBeNull().Message.ShouldBe($"but found \"***…\" and {apiKey[..11]}");
+        scope.RedactFailure($"found {part}").ShouldBe("found ***");
+        scope.Redact($"found {part}").ShouldBe($"found {part}");
+    }
+
+    [Fact]
+    public async Task TheScreenshotAtTheEnd_CoversTheElementsWithASecretOfTheRun()
+    {
+        await using var session = await StartAsync();
+        var scope = TestScope.Create(session, TestData.Identity("MachineCreate"));
+        await scope.BeginAsync();
+        var page = Mock.Get(scope.Page);
+        var element = Mock.Of<ILocator>();
+        page.Setup(current => current.GetByText("machine-secret-42", null)).Returns(element);
+        PageScreenshotOptions? screenshot = null;
+        page.Setup(current => current.ScreenshotAsync(It.IsAny<PageScreenshotOptions?>())).ReturnsAsync((PageScreenshotOptions? options) =>
+        {
+            screenshot = options;
+            files.AddFile(options!.Path!, new MockFileData("png"));
+            return [];
+        });
+
+        scope.AddSecret("machine-secret-42\n");
+        scope.AddSecret("machine-secret-42");
+        scope.AddSecret("ab");
+        var report = await scope.EndAsync(TestOutcome.Failed, new InvalidOperationException("The dialog stayed open."));
+
+        screenshot.ShouldNotBeNull().Mask.ShouldNotBeNull().ShouldBe([element]);
+        report.Artifacts.ShouldContain(artifact => artifact.Name == "failure.png");
+    }
+
     [Fact]
     public async Task OpenBrowserAsync_ClosesAContext_ThatOpenedAfterTheScopeEnded()
     {
