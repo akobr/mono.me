@@ -4,16 +4,17 @@ name: Crumble.AllTests
 # its integration tests on an Orleans cluster that runs inside the test process. No Docker, network service or secret is
 # needed.
 #
-# On every pull request, without a path filter, unlike the other workflows: a pull request always shows whether Crumble
-# still works, also after a change of a file that no filter would list. On main, only after a push that touches Crumble
-# or what it builds on.
+# On main, only after a push that touches Crumble or what it builds on. The workflow starts on every pull request, but the
+# job `tests` is skipped when the pull request touches none of that.
 #
-# The job's check is required on main (branch protection), by the job's name: keep the pull request trigger without a path
-# filter (a check that does not run blocks the merge), and rename the job only together with the required check.
+# The check of the job `tests` is required on main (branch protection), by the job's name. GitHub takes a skipped job as
+# passed, but waits forever for a workflow that a path filter kept from starting: so no path filter on the pull request
+# trigger, and rename the job only together with the required check.
 on:
   pull_request:
   push:
     branches: [ main ]
+    # The same paths as in the job `changes`.
     paths:
       - 'src/Crumble/**'
       - 'src/.stylecop/**'
@@ -43,8 +44,49 @@ defaults:
     shell: bash
 
 jobs:
+  changes:
+    name: Changes of Crumble
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      crumble: ${{ steps.compare.outputs.crumble }}
+    steps:
+      # The merge commit of the pull request and its parents: the first one is the target branch.
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # The same paths as in the push trigger. Without the detection of renames, a file moved out of Crumble counts too.
+      - name: Compare with the target branch
+        id: compare
+        if: github.event_name == 'pull_request'
+        run: |
+          changed=$(git diff --name-only --no-renames HEAD^1 HEAD -- \
+            src/Crumble \
+            src/.stylecop \
+            .editorconfig \
+            Directory.Build.props \
+            Directory.Packages.props \
+            global.json \
+            nuget.config \
+            stylecop.json \
+            version.json \
+            .github/workflows/Crumble.AllTests.yml)
+          if [ -n "$changed" ]; then
+            printf '%s\n' "$changed"
+            echo 'crumble=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Nothing that Crumble builds on has changed: its tests are skipped.'
+            echo 'crumble=false' >> "$GITHUB_OUTPUT"
+          fi
+
   tests:
     name: Generator, runtime and cluster tests
+    needs: changes
+    # Skipped only on a clear "no": a push has no answer, and neither has a comparison that failed, so both run the tests.
+    if: ${{ !cancelled() && needs.changes.outputs.crumble != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
