@@ -39,7 +39,7 @@ internal static class FlowClientExtensions
 
         source.AppendLine("        private static global::System.NotSupportedException NotReplaced()");
         source.AppendLine("        {");
-        source.AppendLine("            return new global::System.NotSupportedException(\"The source generator of Crumble did not replace this call of a crumb. The build reports why with a CRUMB error. Call the crumb by its key from CrumbKeys instead.\");");
+        source.AppendLine("            return new global::System.NotSupportedException(\"The source generator of Crumble did not replace this call of a crumb. A build with analyzers reports why. Call the crumb by its key from CrumbKeys instead.\");");
         source.AppendLine("        }");
         source.AppendLine("    }");
         source.AppendLine("}");

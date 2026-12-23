@@ -128,6 +128,19 @@ internal static class CrumbValidator
         }
     }
 
+    /// <summary>The type of the output of a crumb, without the task around it, or <see langword="null"/>.</summary>
+    internal static ITypeSymbol? FindOutput(IMethodSymbol method)
+    {
+        if (method.ReturnsVoid)
+        {
+            return null;
+        }
+
+        return IsTask(method.ReturnType)
+            ? ((INamedTypeSymbol)method.ReturnType).TypeArguments.FirstOrDefault()
+            : method.ReturnType;
+    }
+
     /// <summary>Compares what the compiler sees with what the syntax-only reader generated.</summary>
     private static void ReportDifferences(SourceProductionContext output, ImmutableArray<CrumbDeclaration> declarations, CrumbModel[] generated)
     {
@@ -149,19 +162,6 @@ internal static class CrumbValidator
                 output.ReportDiagnostic(Diagnostic.Create(CrumbDiagnostics.NotACrumbAttribute, Location.None, crumb.Identity));
             }
         }
-    }
-
-    /// <summary>The type of the output of a crumb, without the task around it, or <see langword="null"/>.</summary>
-    internal static ITypeSymbol? FindOutput(IMethodSymbol method)
-    {
-        if (method.ReturnsVoid)
-        {
-            return null;
-        }
-
-        return IsTask(method.ReturnType)
-            ? ((INamedTypeSymbol)method.ReturnType).TypeArguments.FirstOrDefault()
-            : method.ReturnType;
     }
 
     private static string? FindClassProblem(INamedTypeSymbol type)

@@ -39,7 +39,11 @@ internal sealed class GeneratorOutcome(GeneratorDriverRunResult result, Compilat
     /// <summary>What the analyzer of the package reports in the finished compilation.</summary>
     public async Task<IReadOnlyList<Diagnostic>> AnalyzeAsync(CancellationToken token)
     {
-        return await output.WithAnalyzers([new FlowCallAnalyzer()]).GetAnalyzerDiagnosticsAsync(token);
+        // a project that turns the rules off gets the same
+        var options = output.Options.WithSpecificDiagnosticOptions(new FlowCallAnalyzer().SupportedDiagnostics
+            .Select(static rule => KeyValuePair.Create(rule.Id, ReportDiagnostic.Suppress)));
+
+        return await output.WithOptions(options).WithAnalyzers([new FlowCallAnalyzer()]).GetAnalyzerDiagnosticsAsync(token);
     }
 
     public byte[] Emit()

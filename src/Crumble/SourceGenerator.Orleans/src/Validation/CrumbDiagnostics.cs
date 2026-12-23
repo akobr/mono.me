@@ -104,13 +104,16 @@ internal static class CrumbDiagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    // An error of a call by the name of a crumb cannot be configured: without it the call would fail only at run time, and
+    // a project that lowers the severity of all analyzers would not know that it lowered this one.
     public static readonly DiagnosticDescriptor NotACrumb = new(
         "CRUMB0013",
         "Call does not name a crumb",
         "The call cannot be replaced with a call of the crumb '{0}': {1}. Pass the name of a method with [Crumb], or call the crumb by its key from CrumbKeys.",
         "Crumble",
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        customTags: WellKnownDiagnosticTags.NotConfigurable);
 
     public static readonly DiagnosticDescriptor CallMismatch = new(
         "CRUMB0014",
@@ -118,16 +121,18 @@ internal static class CrumbDiagnostics
         "The crumb '{0}' {1}, but the call {2}",
         "Crumble",
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        customTags: WellKnownDiagnosticTags.NotConfigurable);
 
     /// <summary>Reported by the analyzer, see <see cref="Flow.FlowCallAnalyzer"/>.</summary>
     public static readonly DiagnosticDescriptor CallNotReplaced = new(
         "CRUMB0015",
         "Call of a crumb was not replaced",
-        "The source generator did not replace '{0}' with a call of the crumb, so it would fail at run time. The generator sees only calls by name, and not the code of other generators, such as a Razor file. Call the crumb by its key from CrumbKeys, or move the call to a source file.",
+        "The source generator did not replace '{0}' with a call of the crumb, so it would fail at run time. It replaces only calls by name, and does not see what other generators write, such as a Razor file and the members it declares. Call the crumb by its key from CrumbKeys, or use only your own source files for the call.",
         "Crumble",
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        customTags: WellKnownDiagnosticTags.NotConfigurable);
 
     public static DiagnosticDescriptor? Find(string id)
     {

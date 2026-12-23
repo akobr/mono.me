@@ -22,4 +22,6 @@ internal sealed record GeneratorRunOptions
 
     /// <summary>A source file that another generator writes, as the one of Razor does.</summary>
     public string? OtherGeneratorSource { get; init; }
+
+    public string OtherGeneratorHintName { get; init; } = "Other.g.cs";
 }
