@@ -1,4 +1,4 @@
-name: Crumble-tests
+name: Crumble.AllTests
 
 # The tests of Crumble (src/Crumble): the unit tests of the source generator, the unit tests of the Orleans runtime, and
 # its integration tests on an Orleans cluster that runs inside the test process. No Docker, network service or secret is
@@ -7,6 +7,9 @@ name: Crumble-tests
 # On every pull request, without a path filter, unlike the other workflows: a pull request always shows whether Crumble
 # still works, also after a change of a file that no filter would list. On main, only after a push that touches Crumble
 # or what it builds on.
+#
+# The job's check is required on main (branch protection), by the job's name: keep the pull request trigger without a path
+# filter (a check that does not run blocks the merge), and rename the job only together with the required check.
 on:
   pull_request:
   push:
@@ -21,11 +24,11 @@ on:
       - 'nuget.config'
       - 'stylecop.json'
       - 'version.json'
-      - '.github/workflows/Crumble-tests.yml'
+      - '.github/workflows/Crumble.AllTests.yml'
 
 # A newer run of the same pull request or of main replaces an older one.
 concurrency:
-  group: crumble-tests-${{ github.ref }}
+  group: crumble-all-tests-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
