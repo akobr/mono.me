@@ -1,11 +1,12 @@
 name: Crumble.AllTests
 
-# The tests of Crumble (src/Crumble): the unit tests of the source generator, the unit tests of the Orleans runtime, and
-# its integration tests on an Orleans cluster that runs inside the test process. No Docker, network service or secret is
-# needed.
+# The tests of Crumble (src/Crumble): the unit tests of the source generator, the Orleans runtime and the triggers, and
+# the runtime's integration tests on an Orleans cluster that runs inside the test process. The job `tests` needs no
+# Docker, network service or secret. The job `journal` runs the integration tests of the table journal on Azurite in a
+# container.
 #
 # On main, only after a push that touches Crumble or what it builds on. The workflow starts on every pull request, but the
-# job `tests` is skipped when the pull request touches none of that.
+# jobs `tests` and `journal` are skipped when the pull request touches none of that.
 #
 # The check of the job `tests` is required on main (branch protection), by the job's name. GitHub takes a skipped job as
 # passed, but waits forever for a workflow that a path filter kept from starting: so no path filter on the pull request
@@ -112,11 +113,53 @@ jobs:
         if: ${{ !cancelled() }}
         run: dotnet test --project src/Crumble/Runtime.Orleans/testint --report-trx --results-directory TestResults/cluster
 
+      - name: Time trigger unit tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Actions.Time.Orleans/test --report-trx --results-directory TestResults/time
+
+      - name: Message trigger unit tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Actions.Message.AzureStorageQueue.Orleans/test --report-trx --results-directory TestResults/message
+
+      - name: Volume trigger unit tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Actions.Volume.AzureStorageBlobs.Orleans/test --report-trx --results-directory TestResults/volume
+
       - name: Test results
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: crumble-test-results
+          path: TestResults
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Apart from `tests`, so that the required check does not depend on Docker or on a registry.
+  journal:
+    name: Journal tests on Azurite
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.crumble != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The whole history: the versioning of the build fails on a shallow clone.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Table journal integration tests
+        run: dotnet test --project src/Crumble/Journal.AzureStorageTables/testint --report-trx --results-directory TestResults/journal
+
+      - name: Test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crumble-journal-test-results
           path: TestResults
           if-no-files-found: ignore
           retention-days: 7
