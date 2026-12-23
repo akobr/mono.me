@@ -103,12 +103,15 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
 
         try
         {
-            logger.LogBeforeMiddlewares(context);
+            await logger.LogBeforeMiddlewaresAsync(context);
+
             // TODO: [P2] do telemetry and span per each middleware
             await middlewaresChain.Process(context);
         }
         catch (Exception exception)
         {
+            context.Exception ??= exception; // the crumb's own failure stays, the journal gets one of the middleware too
+
             if (exception != _reported)
             {
                 Report(exception, logger, context);
@@ -119,7 +122,7 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
         finally
         {
             Telemetry.CrumbDurationMs.Record(stopwatch.ElapsedMs(), new KeyValuePair<string, object?>("phase", "total"));
-            logger.LogAfterMiddlewares(context);
+            await logger.LogAfterMiddlewaresAsync(context);
         }
 
         async Task RunCrumb(ICrumbInnerExecutionContext ctx)
@@ -128,6 +131,7 @@ public class CrumbExecutor(AsyncServiceScope scope) : ICrumbExecutor
 
             try
             {
+                context.Exception = null; // a middleware can run the crumb again after a failure
                 logger.LogBeforeCrumbExecution(ctx);
                 await crumbAction();
                 Telemetry.Crumbs.Add(1, new KeyValuePair<string, object?>("outcome", "success"));

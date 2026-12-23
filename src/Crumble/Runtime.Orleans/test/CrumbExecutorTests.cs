@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Moq;
 using Shouldly;
 using Xunit;
@@ -21,19 +20,18 @@ public class CrumbExecutorTests
     [Fact]
     public async Task A_failure_of_the_crumb_is_logged_once()
     {
-        var log = new ErrorLog();
         var failure = new InvalidOperationException("crumb");
+        var run = new CrumbRun();
 
-        var context = await FailAsync(failure, new ServiceCollection().AddSingleton<ILoggerProvider>(log));
+        await Should.ThrowAsync<InvalidOperationException>(() => run.ExecuteAsync(() => throw failure));
 
-        log.Exceptions.ShouldBe([failure]);
-        context.Exception.ShouldBeSameAs(failure);
+        run.Log.Exceptions.ShouldBe([failure]);
+        run.Context.Exception.ShouldBeSameAs(failure);
     }
 
     [Fact]
     public async Task A_failure_that_the_tracer_cannot_log_is_known_when_the_crumb_ends()
     {
-        var log = new ErrorLog();
         var failure = new InvalidOperationException("crumb");
         Exception? atTheEnd = null;
         var tracer = new Mock<ICrumbTracer>();
@@ -41,53 +39,15 @@ public class CrumbExecutorTests
             .Setup(static mock => mock.LogException(It.IsAny<Exception>(), It.IsAny<ICrumbInnerExecutionContext>()))
             .Throws(static () => new NotSupportedException("tracer"));
         tracer
-            .Setup(static mock => mock.LogAfterMiddlewares(It.IsAny<ICrumbInnerExecutionContext>()))
-            .Callback((ICrumbInnerExecutionContext context) => atTheEnd = context.Exception);
+            .Setup(static mock => mock.LogAfterMiddlewaresAsync(It.IsAny<ICrumbInnerExecutionContext>()))
+            .Callback((ICrumbInnerExecutionContext context) => atTheEnd = context.Exception)
+            .Returns(Task.CompletedTask);
+        var run = new CrumbRun().WithTracer(_ => tracer.Object);
 
-        await FailAsync(failure, new ServiceCollection().AddSingleton<ILoggerProvider>(log).AddScoped(_ => tracer.Object));
+        await Should.ThrowAsync<NotSupportedException>(() => run.ExecuteAsync(() => throw failure));
 
         atTheEnd.ShouldBeSameAs(failure);
-        log.Exceptions.Count(exception => exception == failure).ShouldBe(1);
-        log.Exceptions.ShouldContain(static exception => exception is NotSupportedException);
-    }
-
-    private static async Task<ICrumbInnerExecutionContext> FailAsync(Exception failure, IServiceCollection services)
-    {
-        await using var provider = services.AddLogging().AddCrumble().BuildServiceProvider();
-        await using var executor = new CrumbExecutor(provider.CreateAsyncScope());
-        var context = new CrumbInnerExecutionContext
-        {
-            CrumbKey = "key",
-            ExecutionContext = new OrleansCrumbExecutionContext(),
-            Settings = Mock.Of<ICrumbExecutionSetting>(),
-        };
-
-        await Should.ThrowAsync<Exception>(() => executor.ExecuteCrumbWithMiddlewares(context, () => Task.FromException(failure)));
-        return context;
-    }
-
-    private sealed class ErrorLog : ILoggerProvider, ILogger
-    {
-        public List<Exception?> Exceptions { get; } = [];
-
-        public ILogger CreateLogger(string categoryName) => this;
-
-        public IDisposable? BeginScope<TState>(TState state)
-            where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            if (IsEnabled(logLevel))
-            {
-                Exceptions.Add(exception);
-            }
-        }
-
-        public void Dispose()
-        {
-            // no operation
-        }
+        run.Log.Exceptions.Count(exception => exception == failure).ShouldBe(1);
+        run.Log.Exceptions.ShouldContain(static exception => exception is NotSupportedException);
     }
 }

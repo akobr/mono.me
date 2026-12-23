@@ -10,7 +10,7 @@ namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 /// <summary>
 /// A cluster of two silos in this process, with the crumbs of this project registered on the silos and on the client,
 /// and on the silos a volume client that keeps its context, a middleware that records the context it gets,
-/// a tracer that a flag breaks, and a log.
+/// a tracer and a journal that a flag breaks, and a log.
 /// </summary>
 public class CrumbClusterFixture : IAsyncLifetime
 {
@@ -54,6 +54,7 @@ public class CrumbClusterFixture : IAsyncLifetime
                 .AddSingleton<IVolumeClientFactory, ContextVolumeClientFactory>()
                 .AddSingleton<IMiddlewaresProvider, RecordingMiddlewaresProvider>()
                 .AddSingleton<ICrumbTracerFactory, BreakableTracerFactory>()
+                .AddSingleton<IJournalClient, BreakableJournal>()
                 .AddScoped<UndisposableCrumbs.Service>()
                 .AddCrumble()
                 .AddCrumbs());

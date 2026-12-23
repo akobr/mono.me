@@ -40,7 +40,7 @@ public record CrumbRecordEntity(
         ["CrumbKey"] = CrumbKey,
         ["ActionType"] = ActionType,
         ["ActionId"] = ActionId,
-        ["State"] = State,
+        ["State"] = (int)State, // Azure Tables has no enums and refuses one
         ["ExecutionStartedUtc"] = ExecutionStartedUtc.ToString("O", CultureInfo.InvariantCulture),
         ["ExecutionDuration"] = ExecutionDuration.ToString("G", CultureInfo.InvariantCulture),
     };

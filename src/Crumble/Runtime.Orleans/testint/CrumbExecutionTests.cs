@@ -16,6 +16,22 @@ public class CrumbExecutionTests(CrumbClusterFixture fixture) : IClassFixture<Cr
     }
 
     [Fact]
+    public async Task A_crumb_answers_when_the_journal_fails()
+    {
+        var flags = new OrleansCrumbExecutionContext().Flags;
+        flags.Add(BreakableJournal.BrokenFlag);
+
+        try
+        {
+            (await ChainedExecutor.First()).ShouldBe("from second");
+        }
+        finally
+        {
+            flags.Remove(BreakableJournal.BrokenFlag);
+        }
+    }
+
+    [Fact]
     public async Task A_model_of_this_project_travels_to_a_crumb_and_back()
     {
         var order = new Order("A-1", 4);
