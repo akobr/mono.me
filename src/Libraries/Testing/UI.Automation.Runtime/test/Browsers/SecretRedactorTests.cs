@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 
 namespace _42.Testing.UI.Automation.Runtime.UnitTests.Browsers;
@@ -30,6 +31,30 @@ public class SecretRedactorTests
     public void Redact_HidesASecret_AsPlaywrightQuotesIt(string text, string expected)
     {
         new SecretRedactor("@made\"up\\pool-0123456789").Redact(text).ShouldBe(expected);
+    }
+
+    // A page shows one space for each run of white space, and a snapshot whose YAML quotes a key writes each ' twice.
+    [Theory]
+    [InlineData("- text: made up\\pool's 0123456789", "- text: ***")]
+    [InlineData("- 'button \"made up\\\\pool''s 0123456789: #1\"'", "- 'button \"***: #1\"'")]
+    [InlineData("fill(\"made\\n\\t up\\\\pool's 0123456789\")", "fill(\"***\")")]
+    public void Redact_HidesASecretOfSeveralLines_AsAPageAndItsSnapshotShowIt(string text, string expected)
+    {
+        new SecretRedactor("made\n\t up\\pool's 0123456789").Redact(text).ShouldBe(expected);
+    }
+
+    // What the screenshot at the end covers. The same expression runs in the browser: nothing in it means something else in
+    // JavaScript, or ends the selector that holds it.
+    [Fact]
+    public void TextPattern_FindsEachSecretInEachForm_AndHasNothingThatASelectorReads()
+    {
+        const string secret = "a/b.c*\"d' >>\n\\é+0123456789";
+        var pattern = new SecretRedactor(secret, "second.secret", "ab").TextPattern.ShouldNotBeNull();
+
+        pattern.Options.ShouldBe(RegexOptions.IgnoreCase);
+        pattern.ToString().ShouldMatch(@"\A(?:[A-Za-z0-9|]|\\u[0-9A-F]{4}|\\s\+)+\z");
+        pattern.Replace($"[{secret}] [{secret.Replace("\n", "\r\n   ", StringComparison.Ordinal)}] [{JsonEncodedText.Encode(secret)}] [{Uri.EscapeDataString(secret).ToLowerInvariant()}] second.secret secondxsecret ab", "***").ShouldBe("[***] [***] [***] [***] *** secondxsecret ab");
+        new SecretRedactor("ab", null).TextPattern.ShouldBeNull();
     }
 
     // The raw form of the secret ends at the quote where the escaped one goes on: the longer match counts.

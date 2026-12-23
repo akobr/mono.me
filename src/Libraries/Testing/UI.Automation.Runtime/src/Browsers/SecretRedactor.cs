@@ -1,14 +1,16 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using _42.Testing.UI.Automation.Runtime.Settings;
 
 namespace _42.Testing.UI.Automation.Runtime.Browsers;
 
 // Replaces secrets by *** in text that is logged or thrown, in every form a URL or a JSON document may carry them:
 // as is, URL-encoded (%20 and + for a space), JSON-escaped and both together, and as Playwright quotes it (a value in an
-// ARIA snapshot or in the call log: \" and \\, where JSON of .NET has \u0022), each also trimmed (a value pasted with a
-// trailing newline still authenticates, because the capabilities send it trimmed). Playwright 1.63 and 1.64 leave the
+// ARIA snapshot or in the call log: \" and \\, where JSON of .NET has \u0022, and in a quoted key of the snapshot's YAML
+// each ' twice), each also trimmed (a value pasted with a trailing newline still authenticates, because the capabilities
+// send it trimmed) and with one space for each run of white space, as a page shows it. Playwright 1.63 and 1.64 leave the
 // query out of the endpoint in their call log, but an error of the grid, or of another Playwright version, may still
 // echo the caps URL; and Playwright's call log of fill and type keeps the typed value, e.g. a password. A secret shorter
 // than MinimumLength is left alone, as replacing it would mask ordinary text everywhere (the settings warn about it).
@@ -34,7 +36,7 @@ internal sealed class SecretRedactor
 
         forms = secrets
             .Where(secret => !string.IsNullOrEmpty(secret))
-            .SelectMany(secret => new[] { secret!, secret!.Trim() })
+            .SelectMany(secret => new[] { secret!, secret!.Trim(), string.Join(' ', secret!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) })
             .Where(secret => secret.Trim().Length >= MinimumLength)
             .SelectMany(Forms)
             .Distinct(StringComparer.Ordinal)
@@ -42,8 +44,13 @@ internal sealed class SecretRedactor
             .ToArray();
     }
 
-    // The secrets in every form, the longest first.
-    public IReadOnlyList<string> Shapes => forms;
+    // Finds a secret in any of its forms in the text of an element, by a locator of Playwright; null without a secret. One
+    // expression, as each locator reads the whole page. It runs in the browser: \uXXXX for every other character than a
+    // letter or a digit means the same in .NET and in JavaScript, and needs no escaping in a selector. White space is any,
+    // as the source of a page can break a line where the page shows a space.
+    public Regex? TextPattern => forms.Length == 0
+        ? null
+        : new Regex(string.Join('|', forms.Select(InPattern).Distinct(StringComparer.Ordinal)), RegexOptions.IgnoreCase);
 
     public string Redact(string? text)
     {
@@ -117,6 +124,12 @@ internal sealed class SecretRedactor
         }
     }
 
+    private static string InPattern(string form)
+    {
+        var words = Regex.Split(form, @"\s+").Select(word => string.Concat(word.Select(character => char.IsAsciiLetterOrDigit(character) ? character.ToString() : $"\\u{(int)character:X4}")));
+        return string.Join(@"\s+", words);
+    }
+
     private static IEnumerable<string> Forms(string secret)
     {
         var json = JsonEncodedText.Encode(secret).ToString();
@@ -126,7 +139,7 @@ internal sealed class SecretRedactor
             .Replace("\r", "\\r", StringComparison.Ordinal)
             .Replace("\n", "\\n", StringComparison.Ordinal)
             .Replace("\t", "\\t", StringComparison.Ordinal);
-        foreach (var value in new[] { secret, json, quoted })
+        foreach (var value in new[] { secret, json, quoted, quoted.Replace("'", "''", StringComparison.Ordinal) })
         {
             yield return value;
             yield return Uri.EscapeDataString(value);

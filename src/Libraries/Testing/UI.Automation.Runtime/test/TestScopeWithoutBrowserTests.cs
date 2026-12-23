@@ -1,4 +1,5 @@
 using System.IO.Abstractions.TestingHelpers;
+using System.Text.RegularExpressions;
 using _42.Testing.UI.Automation.Runtime.Browsers;
 using _42.Testing.UI.Automation.Runtime.Reporting;
 using _42.Testing.UI.Automation.Runtime.Settings;
@@ -167,21 +168,17 @@ public sealed class TestScopeWithoutBrowserTests
     }
 
     [Fact]
-    public async Task TheScreenshotAtTheEnd_CoversTheElementsWithASecretOfTheRun_InEveryFrameAndForm()
+    public async Task TheScreenshotAtTheEnd_CoversTheElementsWithASecretOfTheRun_AndTheFramesWhole()
     {
         await using var session = await StartAsync();
         var scope = TestScope.Create(session, TestData.Identity("MachineCreate"));
         await scope.BeginAsync();
         var page = Mock.Get(scope.Page);
-        var element = Mock.Of<ILocator>();
-        var quoted = Mock.Of<ILocator>();
-        var framed = Mock.Of<ILocator>();
-        var main = new Mock<IFrame>();
-        var inner = new Mock<IFrame>();
-        main.Setup(frame => frame.GetByText("machine-\"secret-42", null)).Returns(element);
-        main.Setup(frame => frame.GetByText("machine-\\\"secret-42", null)).Returns(quoted);
-        inner.Setup(frame => frame.GetByText("machine-\"secret-42", null)).Returns(framed);
-        page.Setup(current => current.Frames).Returns([main.Object, inner.Object]);
+        var elements = Mock.Of<ILocator>();
+        var frames = Mock.Of<ILocator>();
+        Regex? text = null;
+        page.Setup(current => current.GetByText(It.IsAny<Regex>(), null)).Callback((Regex pattern, PageGetByTextOptions? _) => text = pattern).Returns(elements);
+        page.Setup(current => current.Locator("iframe, frame", null)).Returns(frames);
         PageScreenshotOptions? screenshot = null;
         page.Setup(current => current.ScreenshotAsync(It.IsAny<PageScreenshotOptions?>())).ReturnsAsync((PageScreenshotOptions? options) =>
         {
@@ -195,11 +192,8 @@ public sealed class TestScopeWithoutBrowserTests
         scope.AddSecret("ab");
         var report = await scope.EndAsync(TestOutcome.Failed, new InvalidOperationException("The dialog stayed open."));
 
-        var mask = screenshot.ShouldNotBeNull().Mask.ShouldNotBeNull().ToArray();
-        mask.Count(locator => ReferenceEquals(locator, element)).ShouldBe(1);
-        mask.Count(locator => ReferenceEquals(locator, quoted)).ShouldBe(1);
-        mask.Count(locator => ReferenceEquals(locator, framed)).ShouldBe(1);
-        main.Verify(frame => frame.GetByText("ab", null), Times.Never);
+        screenshot.ShouldNotBeNull().Mask.ShouldNotBeNull().ToArray().ShouldBe([elements, frames]);
+        text.ShouldNotBeNull().Replace("machine-\"secret-42, machine-\\\"secret-42, ab", "***").ShouldBe("***, ***, ab");
         report.Artifacts.ShouldContain(artifact => artifact.Name == "failure.png");
     }
 
