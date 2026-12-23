@@ -38,10 +38,13 @@
        (Recording:Publish). Then the output model (output.json) of each test that passed is compared with its base (the
        explicit test OutputDiffUpdate, see OutputDiffReport): the newest published set of its case and variant in the
        history of the commit where the branch starts (git merge-base with -Base), read through the case system with the
-       key of the user secrets or the caller's variable (without a key every test is not compared). The script prints a
-       Markdown table of the cases (one row per test, variant and case), with each review's verdict and each output's
-       change, the gaps the reviews found, and the changes of the output, for the pull request's description. It exits
-       non-zero when a selected test did not pass or a recording was not published; the output diff never fails it.
+       key of the user secrets or the caller's variable (without a key every test is not compared). Before it the script
+       fetches the heads of the remote's pull requests into refs/output-diff/pull/ of this clone, so git knows the
+       commits of the merged ones. The script prints a Markdown table of the cases (one row per test, variant and case),
+       with each review's verdict and each output's change, the notes of the outputs (why one was not compared, or what
+       is doubtful about its base), the gaps the reviews found, and the changes of the output, for the pull request's
+       description. It exits non-zero when a selected test did not pass or a recording was not published; the output
+       diff never fails it.
 
     -Preview records without publishing (uncommitted work allowed). -NoContainer runs on this machine against a mock UI
     on 127.0.0.1:4174 (npm run build:e2e and vite preview, or the CI job's): a preview only, never published.
@@ -53,7 +56,7 @@
     itself; e.g. UITESTS_Recording__ChapterCards=false records the videos without the step cards. The container has no
     user secrets: the script passes on the Testiny and Claude keys, and the Recording:Store settings, of the project's
     user secrets. OUTPUT_DIFF_BASE, the artifacts folder of an earlier run (e.g. .recordings/<time>/artifacts), is the
-    base of the output diff in place of the published sets: no case system, commit or network.
+    base of the output diff in place of the published sets: no case system, commit or network (and no fetch).
 
 .EXAMPLE
     pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Preview
@@ -124,7 +127,7 @@ $scriptVariables = @(
     'UITESTS_Recording__Commit', 'UITESTS_Recording__Branch', 'UITESTS_Recording__PullRequest', 'UITESTS_Recording__Tests',
     'UITESTS_Execution__ArtifactsPath', 'UITESTS_Recording__Review__Anthropic__ApiKey', 'UITESTS_Recording__Store__Folder__Path',
     'RECORDING_SELECTION', 'RECORDING_BASE', 'RECORDING_CASES', 'RECORDING_AREA', 'RECORDING_OUTPUT', 'RECORDING_NEEDS',
-    'OUTPUT_DIFF_ARTIFACTS', 'OUTPUT_DIFF_HEAD', 'OUTPUT_DIFF_OUTPUT', 'OUTPUT_DIFF_SINCE', 'OUTPUT_DIFF_BASE')
+    'OUTPUT_DIFF_ARTIFACTS', 'OUTPUT_DIFF_HEAD', 'OUTPUT_DIFF_OUTPUT', 'OUTPUT_DIFF_SINCE', 'OUTPUT_DIFF_BASE', 'GIT_TERMINAL_PROMPT')
 $callerEnvironment = @{}
 foreach ($name in $scriptVariables) { $callerEnvironment[$name] = [Environment]::GetEnvironmentVariable($name) }
 
@@ -456,9 +459,33 @@ finally {
 #    output-diff.md into the run's folder. The run's key is gone here, so it reads the case system with the key of the
 #    user secrets, or the caller's variable. The recording profile, as the selection; without a target no session
 #    starts. It never fails the run. Then the report: the published cases with their reviews and outputs, what did not
-#    pass or was not published, the gaps, and the changes of the output.
+#    pass or was not published, the notes of the outputs, the gaps, and the changes of the output.
 $diffFile = Join-Path $run 'output-diff.json'
 $diffMarkdown = Join-Path $run 'output-diff.md'
+
+# The commits of merged pull requests: a merge rebases them and deletes the branch, so a clone does not have the commits
+# their recordings name, and the diff would pass over these sets for an older one. The remote keeps each pull request's
+# last head (not the commits a force push replaced), and the refs stay in this clone. They are in a namespace of their
+# own: below refs/remotes they would count as pushed branches in the check of step 1 (git branch -r --contains). Not
+# needed with OUTPUT_DIFF_BASE, which reads no history. A failure, such as no remote origin or no network, is a warning.
+if ([string]::IsNullOrWhiteSpace($env:OUTPUT_DIFF_BASE)) {
+    Write-Host 'Fetching the heads of the pull requests, for the commits of the recordings…'
+    try {
+        # The repository is public, so git never has to ask for a user here.
+        $env:GIT_TERMINAL_PROMPT = '0'
+        $fetchOutput = git fetch --no-tags --quiet origin '+refs/pull/*/head:refs/output-diff/pull/*' 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            throw "git fetch ended with $($LASTEXITCODE): $($fetchOutput -join ' ')"
+        }
+    }
+    catch {
+        Write-Warning "The heads of the pull requests were not fetched, so the base of an output may be older than it should be: $($_.Exception.Message)"
+    }
+    finally {
+        Restore-CallerEnvironment @('GIT_TERMINAL_PROMPT')
+    }
+}
+
 Write-Host 'Comparing the outputs with their base…'
 try {
     # The commit where the branch starts, so a second recording of a pull request is still compared with what was
@@ -489,7 +516,7 @@ finally {
     Restore-CallerEnvironment @('UITESTS_PROFILE', 'UITESTS_Target__BaseUrl', 'OUTPUT_DIFF_ARTIFACTS', 'OUTPUT_DIFF_HEAD', 'OUTPUT_DIFF_OUTPUT', 'OUTPUT_DIFF_SINCE', 'OUTPUT_DIFF_BASE')
 }
 
-# The output diff's tests (test, variant, case, status, changes); none when the file is missing or cannot be read.
+# The output diff's tests (test, variant, case, status, changes, note); none when the file is missing or cannot be read.
 $outputs = @()
 if (Test-Path $diffFile) {
     try {
@@ -522,20 +549,32 @@ function Format-Review($review) {
     return $text
 }
 
-# An output's cell: "same", "1 change", "3 changes", "new" (no base), or "not compared" (unread); empty without one.
+# An output's cell: "same", "1 change", "3 changes", "new" (no base), or "not compared" (unread), with "(see note)" when
+# it has a note, which the list under the table shows; empty without one.
 function Format-Output($entry) {
     if (-not $entry) { return '' }
-    switch ($entry.status) {
-        'same' { return 'same' }
-        'changed' { return "$($entry.changes) change$(if ([int] $entry.changes -ne 1) { 's' })" }
-        'new' { return 'new' }
-        default { return 'not compared' }
+    $text = switch ($entry.status) {
+        'same' { 'same' }
+        'changed' { "$($entry.changes) change$(if ([int] $entry.changes -ne 1) { 's' })" }
+        'new' { 'new' }
+        default { 'not compared' }
     }
+    if ($entry.note) { $text += ' (see note)' }
+    return $text
+}
+
+# A note in a code span on one line, at most 300 characters: the message of an exception may hold anything.
+function Format-Note([string] $Note) {
+    $text = ($Note -replace '\s+', ' ' -replace '`', "'").Trim()
+    if ($text.Length -gt 300) { $text = $text.Substring(0, 300) + '…' }
+    return "``$text``"
 }
 
 # A case as its system shows it: Testiny's TC-<id>, any other system's id as it is.
 $casePrefix = if ($needs.caseSystem -eq 'Testiny') { 'TC-' } else { '' }
 $gapLines = @()
+# Each note of an output with its cases, in the order of the table: one reason, such as a missing key, has many.
+$outputNotes = [ordered]@{}
 $lines = @('| Test | Case | Outcome | Recording | Review | Output |', '|---|---|---|---|---|---|')
 foreach ($test in $selected) {
     # A result by its class (the last part of className), method and variant; a set, a review and an output by test,
@@ -555,6 +594,10 @@ foreach ($test in $selected) {
         $review = $reviews | Where-Object { $_.test -eq $test.test -and $_.variant -eq $test.variant -and $_.case -eq $case } | Select-Object -Last 1
         $diffEntry = $outputs | Where-Object { $_.test -eq $test.test -and $_.variant -eq $test.variant -and $_.case -eq $case } | Select-Object -Last 1
         $lines += "| ``$(Get-TestName $test)`` | $casePrefix$case | $outcome | $recording | $(Format-Review $review) | $(Format-Output $diffEntry) |"
+        if ($diffEntry.note) {
+            $note = Format-Note $diffEntry.note
+            $outputNotes[$note] = @($outputNotes[$note] | Where-Object { $_ }) + "$casePrefix$case"
+        }
         foreach ($gap in @($review.gaps)) {
             if (-not $gap) { continue }
             foreach ($text in @($gap.gaps)) {
@@ -562,6 +605,17 @@ foreach ($test in $selected) {
             }
         }
     }
+}
+
+# The notes of the outputs, at most 20 with at most 20 cases each.
+if ($outputNotes.Count -gt 0) {
+    $lines += @('', '**Notes of the output**', '')
+    foreach ($entry in @($outputNotes.GetEnumerator() | Select-Object -First 20)) {
+        $ofNote = @($entry.Value | Select-Object -Unique)
+        $more = if ($ofNote.Count -gt 20) { " and $($ofNote.Count - 20) more" } else { '' }
+        $lines += "- $(($ofNote | Select-Object -First 20) -join ', ')${more}: $($entry.Key)"
+    }
+    if ($outputNotes.Count -gt 20) { $lines += "- … and $($outputNotes.Count - 20) more." }
 }
 
 # The tests -DirectOnly left out, which the pipeline records after the merge.
@@ -591,3 +645,7 @@ if ($env:GITHUB_STEP_SUMMARY) {
 if ($failed) {
     exit 1
 }
+
+# Not the exit code of the last command, such as a comparison of the outputs that failed: a step of a workflow with the
+# shell pwsh ends with it.
+exit 0
