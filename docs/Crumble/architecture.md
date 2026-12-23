@@ -1,6 +1,6 @@
 # Crumble: architecture overview
 
-This document describes how Crumble is built today: the code in `src/Crumble/` as of 2026-11-04. For the ideas behind it, see [concept.md](concept.md). For what is unfinished or broken, see [planning.md](planning.md).
+This document describes how Crumble is built today: the code in `src/Crumble/` as of 2026-12-23. For the ideas behind it, see [concept.md](concept.md). For what is unfinished or broken, see [planning.md](planning.md).
 
 ## In one paragraph
 
@@ -64,8 +64,8 @@ flowchart TB
 | `Abstractions` | `CrumbAttribute`, `IFlowClient`, `ActionAttribute` and the three trigger attributes. Also targets `netstandard2.0`. |
 | `Volume.Abstractions` | `IVolumeClient`, `IVolumeClient<TContext>`, `IVolumeContext`. Also targets `netstandard2.0`. |
 | `Runtime.Core` | Host-neutral runtime: execution context, middleware contracts, tracer, journal contract, telemetry, trigger registry, volume client factory. |
-| `Runtime.Orleans` | Orleans runtime: `ICrumbGrain` contracts, `CrumbExecutor`, `OrleansFlowClient`, the crumb-to-grain registry, `AddCrumble()`, the Orleans-based context, telemetry call filters. |
-| `SourceGenerator.Orleans` | `GrainSourceGenerator`, an incremental generator on `netstandard2.0` and Roslyn 5.9, plus the MSBuild targets that pass the sources to it. |
+| `Runtime.Orleans` | Orleans runtime: `ICrumbGrain` contracts, `CrumbExecutor`, `OrleansFlowClient`, the rule that finds the grain of a crumb, the launcher of started crumbs, the crumb-to-grain registry, `AddCrumble()`, the Orleans-based context, telemetry call filters. |
+| `SourceGenerator.Orleans` | `GrainSourceGenerator`, an incremental generator on `netstandard2.0` and Roslyn 5.9, the analyzer `FlowCallAnalyzer`, and the MSBuild targets that pass the sources to the generator and let the compiler take its interceptors. |
 | `Actions.Time.Orleans` | Scheduler grain on Orleans reminders, with CRON parsing by Cronos. |
 | `Actions.Message.AzureStorageQueue.Orleans` | Polling grains on Azure Storage Queues, with a poison queue. |
 | `Actions.Volume.AzureStorageBlobs.Orleans` | Polling grains that list blobs and match them with a glob filter. |
@@ -88,6 +88,8 @@ flowchart TB
 | Assembly | `ActionRegistrations.g.cs` | Trigger definitions and how each one calls its crumb |
 | Assembly | `ExecutorTypeRegistrations.g.cs` | Dependency injection registration of the executors |
 | Assembly | `CrumblesEntryPoint.g.cs` | The `AddCrumbs()` extension method |
+| Assembly | `FlowClientInterceptors.g.cs` | The calls by key that replace the [calls by a method name](#calls-by-a-method-name) |
+| Every project with the generator | `FlowClientCrumbExtensions.g.cs` | The methods of `IFlowClient` that take the name of a method |
 
 The grain interface derives from one of four contracts in `Runtime.Orleans`, chosen by the crumb's shape:
 
@@ -97,6 +99,8 @@ The grain interface derives from one of four contracts in `Runtime.Orleans`, cho
 | Input, no output | `ICrumbGrain<TInput>` |
 | No input, output | `ICrumbGrainWithOutput<TOutput>` |
 | Input and output | `ICrumbGrainWithOutput<TOutput, TInput>` |
+
+The first two also have the one-way method `StartCrumb`, for [starts](#starting-a-crumb). An output does not matter there, and a grain with an output implements them too.
 
 The grain class is marked `[StatelessWorker]` unless the crumb sets `IsSingleAndSynchronized`.
 
@@ -121,6 +125,7 @@ flowchart TB
     subgraph std["Standard phase: full semantic model"]
         Orl["Orleans generator<br/>proxies, serializers, metadata"]
         Val["CrumbValidator<br/>reports CRUMB diagnostics"]
+        Flow["FlowCallReader, FlowInterceptorEmitter<br/>replace the calls that name a crumb"]
     end
 
     Out["One assembly"]
@@ -129,6 +134,7 @@ flowchart TB
     Src --> Comp
     Comp --> Orl --> Out
     Comp --> Val
+    Comp --> Flow --> Out
     Comp --> Out
 ```
 
@@ -141,6 +147,36 @@ This has some consequences:
 - **`dotnet watch` prints a warning for each source file.** It reports "Duplicate source file", because the file is both a `Compile` item and an additional file. It does no harm.
 
 [source-generator-issue.md](source-generator-issue.md) explains the choice, and its [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md) records what was verified.
+
+### Calls by a method name
+
+`flow.ExecuteCrumbAsync<List<InputData>>(GetInputData)` is shorthand for the call by the key of that crumb. `IFlowClient` itself has only the calls by key. The generator writes the others into each project as internal extension methods in the namespace `_42.Crumble`, and replaces every call of them with a C# interceptor:
+
+```csharp
+[InterceptsLocation(1, "…")]
+public static Task<TOutput> ExecuteCrumbAsync_0<TOutput>(this IFlowClient flow, Delegate crumb)
+{
+    return flow.ExecuteCrumbAsync<TOutput>("Orchestrator.GetInputData.1f2e3d4c");
+}
+```
+
+The delegate is never used, and no reflection finds the key. The body of the extension method only throws, so a call that is not replaced must fail the build:
+
+| Id | Reported when |
+|---|---|
+| `CRUMB0013` | The argument is not the name of a crumb: a lambda, a variable, a local function, a method without `[Crumb]`, or a crumb of an assembly that was built without the generator |
+| `CRUMB0014` | The input or output of the call is not the one of the crumb. An output may be ignored, and names of tuple elements and nullability do not matter |
+| `CRUMB0015` | Nothing replaced the call, although it names a crumb and fits it, or the method is passed on as a delegate itself |
+
+The generator reports what it sees. It never sees what other generators write: a call in a `.razor` file, or in an ordinary file a call that uses a member or a type from such code. `FlowCallAnalyzer`, in the same package, sees the finished compilation and checks every call that the generator did not report. The generator leaves an interceptor named `Refused_…` for a call it reported, so each problem shows once. The three rules cannot be configured, because a line such as `dotnet_analyzer_diagnostic.severity = suggestion` would hide them.
+
+Some limits:
+
+- **The calling project needs the generator** and `using _42.Crumble;`. Without either, the compiler finds only the calls by key and reports `CS1503`, "cannot convert from 'method group' to 'string'".
+- **The name decides, not the object.** The crumb is the one of the declared type, as in a generated executor, so an override in a derived class is not reached, and the object before the name is evaluated but not used.
+- **In a Blazor component, inject the flow client in the code-behind file**, with `[Inject]`. A client from `@inject` is a member of generated code, so calls by a method name on it give `CRUMB0015`. Calls by key work everywhere.
+- **Analyzers must run in the build.** With `RunAnalyzersDuringBuild=false` nothing reports what only `FlowCallAnalyzer` sees, and such a call throws `NotSupportedException` at runtime.
+- **The `.targets` file must be imported.** It adds `_42.Crumble.Generated` to `InterceptorsNamespaces`. The package imports it, a project reference to the generator must do it by hand. Without it the compiler reports `CS9137`.
 
 ## Runtime: executing a crumb
 
@@ -178,22 +214,52 @@ Some properties follow from this design:
 - **Scope.** Each execution has its own dependency injection scope, so scoped services behave as they would in a web request.
 - **Serialisation.** Inputs and outputs cross a grain boundary, so their types need Orleans serializers (`[GenerateSerializer]`), even between activations on the same silo, because Orleans copies them.
 - **Context propagation.** `PrepareExecutionContext` builds the context of the call: its key is the grain key, and its flags and properties come from the Orleans `RequestContext`. The executor makes it the running context, in an `AsyncLocal` of the call's asynchronous flow, while it creates the crumb and while it runs the middleware and the crumb. The singleton `OrleansCrumbExecutionContextProvider` gives the running context, so the crumb, its generated executors, an injected volume client, the middleware, the tracer and the journal share one object, and calls running at the same time never see each other's. Outside a crumb the provider has no key (`null`, which a generated executor takes as `"default"`) and gives a new context with the key `"default"` on each call.
-  - The key travels as the grain key: a generated executor injected into a crumb calls the next crumb under the running key. An executor created with a provider of its own uses that provider's key.
+  - The key travels as the grain key: a generated executor or an `IFlowClient` injected into a crumb calls the next crumb under the running key. An executor created with a provider of its own uses that provider's key.
   - Flags and properties travel in the `RequestContext`, under keys prefixed with `#Crumble.Flag.` and `#Crumble.Prop.`. An outgoing grain call filter (`RunningCrumbContextCallFilter`) writes the running context's flags and properties into each call a crumb makes, so the next crumb starts with what its caller's context has when the call is made, also after changes made in an awaited method. Their values must be types Orleans can copy and serialize.
   - A grain that is not a crumb runs outside any crumb. It passes flags and properties on, but not the key.
-  - A crumb called through `IFlowClient` runs under its crumb key as its context key (see below), and passes that key on to the crumbs it calls.
-  - The chain no longer falls back to `"default"`, so a crumb that calls itself under its own key, directly or through other crumbs, calls the same grain:
-    - a synchronised crumb waits for its own call until the call times out (30 seconds by default);
+  - The chain no longer falls back to `"default"`, so a crumb that calls itself under its own key, directly or through other crumbs, through its executor or through the flow client, calls the same grain:
+    - a synchronised crumb waits for its own call until the call times out (30 seconds by default). It can start itself, because nobody waits for a start;
     - a `[StatelessWorker]` crumb has at most `Environment.ProcessorCount` activations on a silo for each key, each running one call at a time, and every call of that crumb under that key on the silo shares them. A call that finds them all busy waits in the queue of a busy one. When the calls that wait for a call of the same crumb under the same key fill them all, through nested calls, the branches of a `Task.WhenAll` or callers running at the same time, they wait for each other until the calls time out, even when the recursion is only one level deep. Recursive or tree-shaped work should call the next level under keys of its own, or recurse inside one crumb.
   - A task the crumb starts keeps its context after the crumb ends, and the context is not thread-safe: a crumb that changes it from several tasks at once must synchronise them. Code that suppresses the flow of the execution context (`ExecutionContext.SuppressFlow`, the `Unsafe*` scheduling methods) runs outside the crumb.
 
 ### Loosely coupled calls
 
-`OrleansFlowClient` implements `IFlowClient`. It looks up the grain interface for a crumb key in `CrumbToGrainRegistry`, gets a grain through `IGrainFactory.GetGrain(Type, key)` and casts it to the matching `ICrumbGrain` contract. The overloads that take a delegate derive the key with reflection, in `MethodInfoExtensions.GetCrumbKey`. The grain key is the crumb key, not the running context key, so a call through the flow client leaves the caller's context key behind.
+`OrleansFlowClient` implements `IFlowClient`. It looks up the grain interface for a crumb key in `CrumbToGrainRegistry`, gets the grain and casts it to the matching `ICrumbGrain` contract. The registry holds the crumbs of the libraries whose `AddCrumbs()` ran on this host. A key that is not there gives a `KeyNotFoundException`, and an input or output that does not fit an `InvalidCastException`, both with the crumb key.
+
+The crumb key only selects the grain interface. The grain key comes from one rule for every way to call a crumb, `CrumbGrainFactoryExtensions.GetCrumbGrain`: the context key of the caller, or `"default"` without one. The generated executors use the same method, so both reach the same activation. It also remembers the ids Orleans finds for an interface, for each grain factory, because Orleans reads them with reflection on each call. A client that keeps running while the grain class of a crumb gets another name in the silos must restart.
+
+### Starting a crumb
+
+`StartCrumbAsync` starts a crumb without waiting for it:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Caller
+    participant Flow as OrleansFlowClient
+    participant Launcher as CrumbLauncherGrain<br/>(any silo)
+    participant Grain as grain of the crumb
+
+    Caller->>Flow: StartCrumbAsync(key, input)
+    Flow->>Launcher: Launch(grain, input, new execution id)
+    Launcher-)Grain: StartCrumb(input, execution id), one-way
+    Launcher-->>Flow: a silo has the start
+    Flow-->>Caller: execution id
+    Note over Grain: waits for its turn, then runs<br/>under this id
+```
+
+- **The returned id is the one of the execution**, as the log and the journal write it.
+- **The task ends once a silo has the start.** It fails when the key is unknown, the input does not fit or cannot be serialized, or no silo answers. After a `TimeoutException` the crumb may still run, so starting it again can run it twice.
+- **A failure of the crumb stays in the silo.** The tracer logs it with the crumb key, the execution id and the context key, and the journal records it. What fails outside of the tracer, such as a crumb class that cannot be created because a service is missing, is logged by `CrumbExecutor` with the execution id and the context key.
+- **A start waits as long as it must.** Orleans drops an ordinary call that waits in a queue longer than the response timeout. A one-way call has no such limit.
+- **A start is not durable.** It lives in the memory of a silo. When a silo stops in an orderly way while others stay, the starts that have not run move to them. A crash loses them, and so does an orderly stop of the last silo, which does not wait for them. Work that must not be lost belongs on a queue.
+- **Starts are not spread.** A crumb that is a `[StatelessWorker]` runs on the silo that took the start: the silo of the caller, or the gateway of a client. Many starts from one place share that silo.
 
 ### Dependency injection
 
-`AddCrumble()` registers the registry, the executor factory, the Orleans context provider with the outgoing grain call filter of the running context, the tracer, a null journal, a null volume factory with a transient `IVolumeClient` for the running crumb's context, and blank middleware. Most use `TryAdd`, so a provider such as `AddTableJournal()` can replace them. The generated `AddCrumbs()` adds a library's executors and fills the crumb-to-grain and trigger registries through the options pattern.
+`AddCrumble()` registers the registry, the executor factory, the Orleans context provider with the outgoing grain call filter of the running context, the tracer, a null journal, a null volume factory with a transient `IVolumeClient` for the running crumb's context, blank middleware, and a transient `IFlowClient`. Most use `TryAdd`, so a provider such as `AddTableJournal()` can replace them. The generated `AddCrumbs()` adds a library's executors and fills the crumb-to-grain and trigger registries through the options pattern.
+
+An application that only calls crumbs registers `AddCrumble().AddCrumbs()` too, next to its Orleans client. It can put an `ICrumbExecutionContextProvider` of its own first, also a scoped one that gives, for example, the tenant of the web request: the executors and the flow client both use it, and with a scoped provider neither can be injected into a singleton. This is for clients only. In a silo such a provider takes the place of the one that knows the running crumb, and the context would no longer travel along a chain.
 
 ## Triggers
 

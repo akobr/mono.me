@@ -55,7 +55,30 @@ A crumb calling another crumb through its executor is the basic form of orchestr
 
 ### Flow client
 
-`IFlowClient` is the loosely coupled alternative. It calls a crumb by its key, so the caller needs no reference to the generated executor. It can wait for the result (`ExecuteCrumbAsync`) or start the crumb and move on (`StartCrumb`).
+`IFlowClient` is the loosely coupled alternative. It calls a crumb by its key, so the caller needs no reference to the generated executor. It can wait for the result (`ExecuteCrumbAsync`) or start the crumb and move on (`StartCrumbAsync`).
+
+```csharp
+public class Orchestrator(IFlowClient flow)
+{
+    [Crumb]
+    public async Task<string> Greet()
+    {
+        var name = await flow.ExecuteCrumbAsync<string>(CrumbKeys.Orchestrator.FindName);
+        await flow.StartCrumbAsync(Remember, name);
+        return $"Hello, {name}!";
+    }
+
+    [Crumb]
+    public string FindName() => "World";
+
+    [Crumb]
+    public Task Remember(string name) => Task.CompletedTask;
+}
+```
+
+`flow.StartCrumbAsync(Remember, name)` is a shorter way to write the key. The generator replaces it with the call by key at compile time, and the build fails when the method is not a crumb or the types do not fit.
+
+A start gives back the id of the execution as soon as the runtime has taken the crumb over. The caller does not learn how the crumb ends: a failure is in the log and the journal, under that id. A start is kept in memory, so it is not a queue: starts that have not run yet are lost when the host crashes, or when the last host stops.
 
 ### Triggers: time, message and volume
 
@@ -81,9 +104,7 @@ Each execution carries a context: a unique id, a context key, a set of flags and
 
 The **context key** partitions work. It is part of the identity of an execution, so the same crumb under two context keys runs independently. A natural use is one context key per tenant or per project.
 
-The first call of a chain chooses the key, for example with an executor created with `CrumbExecutionContextProvider.FromContextKey("tenant-a")`, and `"default"` without one. A crumb then calls the next crumbs through their executors under its own key, and a volume client injected into a crumb works for that crumb's context. Each crumb starts with the flags and properties its caller's context has when the call is made. [architecture.md](architecture.md#runtime-executing-a-crumb) lists the limits, such as a synchronised crumb that calls itself under the same key.
-
-> **Not through `IFlowClient` yet.** The flow client uses the crumb key as the grain key, so a crumb it calls does not run under the caller's key ([planning.md](planning.md), issue 424-193).
+The first call of a chain chooses the key, for example with an executor created with `CrumbExecutionContextProvider.FromContextKey("tenant-a")`, and `"default"` without one. A crumb then calls the next crumbs under its own key, through their executors or through the flow client, and a volume client injected into a crumb works for that crumb's context. Each crumb starts with the flags and properties its caller's context has when the call is made. [architecture.md](architecture.md#runtime-executing-a-crumb) lists the limits, such as a synchronised crumb that calls itself under the same key.
 
 ### Synchronised crumbs
 

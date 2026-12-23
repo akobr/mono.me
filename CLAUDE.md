@@ -99,7 +99,7 @@ Orleans-based actor (grain) framework with Azure Storage backing.
 - `Abstractions/` — `IFlowClient`, `CrumbAttribute`, action interfaces
 - `Runtime.Orleans/` — Orleans grain runtime implementation
 - `Runtime.Core/` — core runtime abstractions
-- `SourceGenerator.Orleans/` — turns `[Crumb]` methods into grains in the same project as the Orleans generator; a project reference to it must import `src/build/42.Crumble.SourceGenerator.Orleans.targets` (the package does this by itself); docs in `docs/Crumble/`
+- `SourceGenerator.Orleans/` — turns `[Crumb]` methods into grains in the same project as the Orleans generator, and replaces the `IFlowClient` calls that name a crumb's method with calls by its key (C# interceptors); a project reference to it must import `src/build/42.Crumble.SourceGenerator.Orleans.targets` (the package does this by itself); docs in `docs/Crumble/`
 - `Volume.*/` / `Actions.Volume.*/` — blob storage volumes
 - `Actions.Message.*/` — message queue actions (Azure Storage Queues)
 - `Actions.Time.*/` — timer/reminder actions

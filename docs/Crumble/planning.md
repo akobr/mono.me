@@ -1,6 +1,6 @@
 # Crumble: current state and next steps
 
-State as of 2026-11-04. The public road map in [`docs/42for.net/crumble/road-map.md`](../42for.net/crumble/road-map.md) has two steps: polish Orleans for 1.0, then add Azure Functions and TickerQ in 1.1.
+State as of 2026-12-23. The public road map in [`docs/42for.net/crumble/road-map.md`](../42for.net/crumble/road-map.md) has two steps: polish Orleans for 1.0, then add Azure Functions and TickerQ in 1.1.
 
 ## Summary
 
@@ -25,7 +25,9 @@ Much of what surrounds that core is written but has never run. Triggers cannot s
 | A chain keeps the context key, flags and properties of its first call, chains under different keys stay apart, and an injected volume client gets the context of its crumb | Run: tests |
 | Crumbs across the two silos of a test cluster, with a model of the same project | Run: tests |
 | A synchronised crumb handles one call at a time | Run: tests |
-| `IFlowClient` by crumb key and by delegate, when constructed by hand | Run: tests |
+| `IFlowClient` injected into an application or a crumb after `AddCrumble()`, by crumb key and by method name, under the context key of its caller | Run: tests |
+| A call by method name that is not a crumb, does not fit it or cannot be replaced fails the build, also in a `.razor` file and its code-behind | Run: tests, and consumers of the packages |
+| `StartCrumbAsync` returns the id of the execution, a failure is logged under it, and starts that wait longer than the response timeout still run | Run: tests |
 | Every crumb shape and the inputs that used to break the generator: each now works or gets a `CRUMB` diagnostic | Run: tests |
 | A project outside the repository using the NuGet packages | Run |
 | `dotnet watch`: a crumb body applies by hot reload, a new crumb restarts cleanly | Run |
@@ -45,10 +47,9 @@ Much of what surrounds that core is written but has never run. Triggers cannot s
 | Problem | Evidence |
 |---|---|
 | Two crumbs with the same class and method name in different namespaces compile, but the silo does not start: `An entry with the key samerun is already present`. Orleans names a grain type after its class, without the namespace. A `[GrainType]` with the namespace on each generated grain would fix it, and would change the identity of every crumb grain | Run |
-| `AddCrumble()` does not register `IFlowClient` or `IActionRegistry` | Run |
-| `IFlowClient` as a crumb parameter is treated as the crumb's input, not injected, and fails with `CodecNotFoundException`. This is how the Playground's `Orchestrator.Orchestrate` uses it, and the build now warns about it with `CRUMB0007` | Run |
-| `IFlowClient` uses the crumb key as the grain key, while executors use the context key, so the two reach different activations, and a crumb called through the flow client does not get its caller's key | Read |
-| `StartCrumb` returns a new GUID unrelated to the execution id, and does not observe the call | Read |
+| `AddCrumble()` does not register `IActionRegistry` | Run |
+| A service as a crumb parameter, such as `IFlowClient`, is treated as the crumb's input, not injected, and fails with `CodecNotFoundException`. The build warns about it with `CRUMB0007`. The constructor is the place for it | Run |
+| A started crumb lives in the memory of a silo until it runs. A crash loses it, and so does an orderly stop of the last silo. The journal state `Enqueued` is never written | Run (stop), Read (crash, journal) |
 | `FuncMiddleware` runs its function and then the next one, so it cannot wrap an execution. Only the blank provider exists | Read |
 | `DefaultCrumbTracer` does not await the journal calls, so `try/catch` cannot see failures, and "end" can overtake "begin" | Read |
 | `crumble.crumbs` is incremented twice per execution, the second time with a `component` tag | Read |
@@ -103,8 +104,8 @@ See the [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md). W
 ### 2. Make the core correct
 
 1. Propagate the context key and execution context through chained calls: done, see the [review](specs/reviews/2026-12-22%20Context%20key%20propagation.md).
-2. Give `IFlowClient` one rule for grain keys, and register it in `AddCrumble()`.
-3. Let crumb methods take injected services as parameters, or remove this from the examples (the existing P2 `TODO`).
+2. Give `IFlowClient` one rule for grain keys, and register it in `AddCrumble()`: done, see the [review](specs/reviews/2026-12-23%20IFlowClient%20and%20the%20rule%20for%20grain%20keys.md).
+3. Let crumb methods take injected services as parameters (the existing P2 `TODO`), or decide that they do not. The examples no longer do it.
 4. Make the middleware chain a real wrapping pipeline, with a way to register middleware.
 5. Await the journal and report its failures.
 6. Fix the telemetry counts and decide what to do with the unused call filters.
@@ -150,7 +151,7 @@ Start with time, because it needs the least infrastructure, then message, then v
 | Decision | Options | Note |
 |---|---|---|
 | Naming | "Event" (docs) or "Action" (code) | Cheapest to change before 1.0. `Event` is what readers have seen so far, and `Action` is what the code uses |
-| Delegate overloads on `IFlowClient` | Keep, or remove | They rely on reflection, which conflicts with the no-reflection promise. Keys and executors cover the same need |
+| Durable starts | Keep them in memory, or store them before the caller gets the id | Decides whether `StartCrumbAsync` can replace a queue. The id and the journal state `Enqueued` are prepared for it |
 | Multiple crumb parameters | Support, or keep rejecting with `CRUMB0003` | Today they are rejected |
 | Static crumbs | Support, or keep rejecting with `CRUMB0003` | The old P1 `TODO` suggested support |
 | Volume tracking | Marker per entity, moved entities, or a change feed | Decides whether volumes can scale to large numbers of entities, as the docs claim |
