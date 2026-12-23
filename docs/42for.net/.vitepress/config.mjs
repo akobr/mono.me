@@ -90,6 +90,10 @@ export default defineConfig({
           { text: 'Using the platform', link: '/platform/using-the-platform' },
           { text: 'Administration UI', link: '/platform/admin-ui' },
           { text: 'Scalability', link: '/platform/scalability' },
+          { text: 'Cloud hosting', link: '/platform/cloud' },
+          { text: 'Security', link: '/platform/security' },
+          { text: 'Authentication of machines', link: '/platform/auth-machine' },
+          { text: 'Self-hosting', link: '/platform/self-hosting' },
           {
             text: 'Examples',
             collapsed: true,
