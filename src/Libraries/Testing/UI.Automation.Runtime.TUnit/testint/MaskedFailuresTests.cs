@@ -43,6 +43,21 @@ public sealed class MaskedFailuresTests
         await Assert.That(await run.FilesWithAsync(SecretSample.Secret)).IsEmpty();
     }
 
+    // Any 12 characters of it: a report shows only a part of a long text that was compared.
+    [Test]
+    public async Task NoPartOfASecret_IsInAReport()
+    {
+        var run = await Run.Value;
+        var parts = Enumerable.Range(0, SecretSample.LongSecret.Length - 11).Select(start => SecretSample.LongSecret.Substring(start, 12)).ToArray();
+
+        var reports = await run.ReadReportsAsync();
+        await Assert.That(reports["console"]).Contains($"failed {nameof(SecretSample.AsACutComparison)}");
+        foreach (var (name, text) in reports)
+        {
+            await Assert.That(parts.Where(part => text.Contains(part, StringComparison.Ordinal))).IsEmpty().Because($"a part of the secret is in {name}");
+        }
+    }
+
     [Test]
     [Arguments("console")]
     [Arguments("trx")]
@@ -98,6 +113,7 @@ public sealed class MaskedFailuresTests
             $"SecretSample.AfterItsTime Failed 2 {typeof(TimeoutException)}",
             $"SecretSample.AsABlockingFailure Blocked 2 {typeof(UserLeaseException)}",
             $"SecretSample.AsACancellation Failed 2 {typeof(OperationCanceledException)}",
+            $"SecretSample.AsACutComparison Failed 2 {typeof(global::TUnit.Assertions.Exceptions.AssertionException)}",
             $"SecretSample.AsADataConflict Failed 1 {typeof(DataConflictException)}",
             $"SecretSample.AsAnAssertion Failed 2 {typeof(global::TUnit.Assertions.Exceptions.AssertionException)}",
             "SecretSample.AsASkip Skipped 1 -",

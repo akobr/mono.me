@@ -83,7 +83,7 @@ public async Task BeginUiTest(TestContext context, CancellationToken cancellatio
     {
         await scope.BeginAsync(cancellationToken);
     }
-    catch (Exception exception) when (FailureMasking.Mask(exception, Redact) is { } masked)
+    catch (Exception exception) when (FailureMasking.Mask(exception, RedactFailure) is { } masked)
     {
         throw masked;
     }

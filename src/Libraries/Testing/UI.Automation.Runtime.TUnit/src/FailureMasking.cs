@@ -6,7 +6,7 @@ namespace _42.Testing.UI.Automation.Runtime.TUnit;
 // The exception a test fails with, without the secrets in its text. TUnit prints an exception as it was thrown (the
 // console, the TRX, HTML and JSON reports, GitHub's job summary), and a message often holds what the page shows: since
 // Playwright 1.63 that of a failed Expect has the element's ARIA snapshot, or the whole page's when the element is
-// missing. So an exception whose text the scope's Redact changes is replaced by one that shows the masked message and the
+// missing. So an exception whose text the scope's RedactFailure changes is replaced by one that shows the masked message and the
 // masked stack trace and has no inner exception; those of its inner exceptions are in its own text, as TUnit writes them
 // for an IDE. Any other exception, the usual case, goes on as the same object.
 //

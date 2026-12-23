@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using _42.Testing.UI.Automation.Runtime.Settings;
 
@@ -13,6 +14,11 @@ namespace _42.Testing.UI.Automation.Runtime.Browsers;
 internal sealed class SecretRedactor
 {
     public const int MinimumLength = 4;
+
+    // The shortest part of a secret that RedactParts replaces, and the length of the blocks it is found by: a part of
+    // that length always holds a whole block that starts at a multiple of the block's length.
+    public const int MinimumPartLength = 12;
+    private const int BlockLength = 6;
 
     private readonly string[] forms;
 
@@ -48,6 +54,63 @@ internal sealed class SecretRedactor
         }
 
         return text;
+    }
+
+    // As Redact, and then every part of a secret of at least MinimumPartLength characters: the message of a failed
+    // assertion may show only a window around the first difference of two texts (about 50 characters with TUnit), so a
+    // secret in one of them is cut. For the text of a failure only; a part of a secret can be ordinary text elsewhere.
+    public string RedactParts(string? text)
+    {
+        var redacted = Redact(text);
+        var parts = forms.SelectMany(form => PartsIn(redacted, form)).OrderBy(part => part.Start).ToArray();
+        if (parts.Length == 0)
+        {
+            return redacted;
+        }
+
+        // Two forms of a secret can match different lengths of the same place: what overlaps is one part.
+        var result = new StringBuilder(redacted.Length);
+        var done = 0;
+        foreach (var (start, end) in parts)
+        {
+            if (start >= done)
+            {
+                result.Append(redacted, done, start - done).Append(SettingsRedaction.Mask);
+            }
+
+            done = Math.Max(done, end);
+        }
+
+        return result.Append(redacted, done, redacted.Length - done).ToString();
+    }
+
+    // Where the text has at least MinimumPartLength characters in a row that the form has too.
+    private static IEnumerable<(int Start, int End)> PartsIn(string text, string form)
+    {
+        for (var block = 0; form.Length >= MinimumPartLength && block + BlockLength <= form.Length; block += BlockLength)
+        {
+            for (var at = text.IndexOf(form.Substring(block, BlockLength), StringComparison.Ordinal);
+                at >= 0;
+                at = text.IndexOf(form.Substring(block, BlockLength), at + 1, StringComparison.Ordinal))
+            {
+                var before = 0;
+                while (at > before && block > before && text[at - before - 1] == form[block - before - 1])
+                {
+                    before++;
+                }
+
+                var after = BlockLength;
+                while (at + after < text.Length && block + after < form.Length && text[at + after] == form[block + after])
+                {
+                    after++;
+                }
+
+                if (before + after >= MinimumPartLength)
+                {
+                    yield return (at - before, at + after);
+                }
+            }
+        }
     }
 
     private static IEnumerable<string> Forms(string secret)
