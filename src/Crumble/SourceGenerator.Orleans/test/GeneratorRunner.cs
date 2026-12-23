@@ -47,7 +47,7 @@ internal static class GeneratorRunner
 
         if (options.OtherGeneratorSource is { } otherSource)
         {
-            driver = driver.AddGenerators([new OtherGenerator(otherSource).AsSourceGenerator()]);
+            driver = driver.AddGenerators([new OtherGenerator(options.OtherGeneratorHintName, otherSource).AsSourceGenerator()]);
         }
 
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
@@ -74,11 +74,11 @@ internal static class GeneratorRunner
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
     }
 
-    private sealed class OtherGenerator(string source) : IIncrementalGenerator
+    private sealed class OtherGenerator(string hintName, string source) : IIncrementalGenerator
     {
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
-            context.RegisterSourceOutput(context.CompilationProvider, (output, _) => output.AddSource("Other.g.cs", source));
+            context.RegisterSourceOutput(context.CompilationProvider, (output, _) => output.AddSource(hintName, source));
         }
     }
 }

@@ -31,7 +31,7 @@ internal static class FlowCallReader
     {
         var syntax = (InvocationExpressionSyntax)context.Node;
 
-        // a call that does not bind has an error of the compiler
+        // a call that does not bind has an error of the compiler, or needs the code of another generator: FlowCallAnalyzer
         if (context.SemanticModel.GetOperation(syntax, token) is not IInvocationOperation call
             || !IsFlowMethod(call.TargetMethod, context.SemanticModel.Compilation)
             || context.SemanticModel.GetInterceptableLocation(syntax, token) is not { } location)
@@ -72,6 +72,12 @@ internal static class FlowCallReader
             return FlowCallCheck.Failed(CrumbDiagnostics.NotACrumb, name, "the method has no [Crumb] of its own");
         }
 
+        // C# allows the attribute there, but only a method of a class gets a grain
+        if (method.MethodKind == MethodKind.LocalFunction)
+        {
+            return FlowCallCheck.Failed(CrumbDiagnostics.NotACrumb, name, "a local function cannot be a crumb");
+        }
+
         var key = FindKey(method, attribute);
 
         // the generator runs in this project, and reports a crumb of it that has no grain, but not one of a library
@@ -88,6 +94,12 @@ internal static class FlowCallReader
             : FlowCallCheck.Found(key);
     }
 
+    /// <summary>The value of the parameter <c>crumb</c>. The arguments of an operation are in the order of the source.</summary>
+    public static IOperation FindArgument(IInvocationOperation call)
+    {
+        return call.Arguments.First(static argument => argument.Parameter?.Name == FlowCallForm.CrumbParameter).Value;
+    }
+
     private static bool IsName(string? method) => method is FlowCallForm.ExecuteMethod or FlowCallForm.StartMethod;
 
     private static FlowCallForm FormOf(IMethodSymbol method)
@@ -96,12 +108,6 @@ internal static class FlowCallReader
             form.Method == method.Name
             && form.HasInput == (FindTypeArgument(method, FlowCallForm.InputTypeParameter) is not null)
             && form.HasOutput == (FindTypeArgument(method, FlowCallForm.OutputTypeParameter) is not null));
-    }
-
-    /// <summary>The value of the parameter <c>crumb</c>. The arguments of an operation are in the order of the source.</summary>
-    private static IOperation FindArgument(IInvocationOperation call)
-    {
-        return call.Arguments.First(static argument => argument.Parameter?.Name == FlowCallForm.CrumbParameter).Value;
     }
 
     private static IMethodSymbol? FindMethod(IOperation argument)
@@ -188,7 +194,7 @@ internal static class FlowCallReader
             return IsSame(from, to) || compilation.ClassifyConversion(from, to) is { IsImplicit: true, IsReference: true };
         }
 
-        // the compiler already reports the type
+        // either the compiler reports the type, or another generator writes it and the analyzer checks the call again
         static bool IsUnknown(ITypeSymbol type) => type.TypeKind == TypeKind.Error;
     }
 
