@@ -167,14 +167,21 @@ public sealed class TestScopeWithoutBrowserTests
     }
 
     [Fact]
-    public async Task TheScreenshotAtTheEnd_CoversTheElementsWithASecretOfTheRun()
+    public async Task TheScreenshotAtTheEnd_CoversTheElementsWithASecretOfTheRun_InEveryFrameAndForm()
     {
         await using var session = await StartAsync();
         var scope = TestScope.Create(session, TestData.Identity("MachineCreate"));
         await scope.BeginAsync();
         var page = Mock.Get(scope.Page);
         var element = Mock.Of<ILocator>();
-        page.Setup(current => current.GetByText("machine-secret-42", null)).Returns(element);
+        var quoted = Mock.Of<ILocator>();
+        var framed = Mock.Of<ILocator>();
+        var main = new Mock<IFrame>();
+        var inner = new Mock<IFrame>();
+        main.Setup(frame => frame.GetByText("machine-\"secret-42", null)).Returns(element);
+        main.Setup(frame => frame.GetByText("machine-\\\"secret-42", null)).Returns(quoted);
+        inner.Setup(frame => frame.GetByText("machine-\"secret-42", null)).Returns(framed);
+        page.Setup(current => current.Frames).Returns([main.Object, inner.Object]);
         PageScreenshotOptions? screenshot = null;
         page.Setup(current => current.ScreenshotAsync(It.IsAny<PageScreenshotOptions?>())).ReturnsAsync((PageScreenshotOptions? options) =>
         {
@@ -183,12 +190,16 @@ public sealed class TestScopeWithoutBrowserTests
             return [];
         });
 
-        scope.AddSecret("machine-secret-42\n");
-        scope.AddSecret("machine-secret-42");
+        scope.AddSecret("machine-\"secret-42\n");
+        scope.AddSecret("machine-\"secret-42");
         scope.AddSecret("ab");
         var report = await scope.EndAsync(TestOutcome.Failed, new InvalidOperationException("The dialog stayed open."));
 
-        screenshot.ShouldNotBeNull().Mask.ShouldNotBeNull().ShouldBe([element]);
+        var mask = screenshot.ShouldNotBeNull().Mask.ShouldNotBeNull().ToArray();
+        mask.Count(locator => ReferenceEquals(locator, element)).ShouldBe(1);
+        mask.Count(locator => ReferenceEquals(locator, quoted)).ShouldBe(1);
+        mask.Count(locator => ReferenceEquals(locator, framed)).ShouldBe(1);
+        main.Verify(frame => frame.GetByText("ab", null), Times.Never);
         report.Artifacts.ShouldContain(artifact => artifact.Name == "failure.png");
     }
 

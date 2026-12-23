@@ -715,19 +715,14 @@ public sealed partial class TestScope : IAsyncDisposable
         return secretRedactor is { } scoped ? scoped.Redact(text) : text;
     }
 
-    // What the screenshot at the end covers: each element of the page whose text has a secret of AddSecret, e.g. the API
-    // key in a dialog that a failed test left open. A value in a field, and a secret nobody registered, stay visible.
+    // What the screenshot at the end covers: each element of the page and of its frames whose text has a secret of
+    // AddSecret in one of its forms, e.g. the API key in a dialog that a failed test left open. What is no text of an
+    // element stays visible (a value in a field, a placeholder), and so do a part of a secret and one nobody registered.
     private ILocator[] SecretElements(IPage current)
     {
-        lock (gate)
-        {
-            return secrets
-                .Select(secret => secret.Trim())
-                .Where(secret => secret.Length >= SecretRedactor.MinimumLength)
-                .Distinct(StringComparer.Ordinal)
-                .Select(secret => current.GetByText(secret))
-                .ToArray();
-        }
+        return secretRedactor is { } scoped
+            ? current.Frames.SelectMany(frame => scoped.Shapes.Select(shape => frame.GetByText(shape))).ToArray()
+            : [];
     }
 
     // The report's failure and output without the secrets of AddSecret (CreateReport applied the session's Redact).

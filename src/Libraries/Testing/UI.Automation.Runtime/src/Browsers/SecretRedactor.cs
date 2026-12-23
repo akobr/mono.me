@@ -6,7 +6,8 @@ using _42.Testing.UI.Automation.Runtime.Settings;
 namespace _42.Testing.UI.Automation.Runtime.Browsers;
 
 // Replaces secrets by *** in text that is logged or thrown, in every form a URL or a JSON document may carry them:
-// as is, URL-encoded (%20 and + for a space), JSON-escaped and both together, each also trimmed (a value pasted with a
+// as is, URL-encoded (%20 and + for a space), JSON-escaped and both together, and as Playwright quotes it (a value in an
+// ARIA snapshot or in the call log: \" and \\, where JSON of .NET has \u0022), each also trimmed (a value pasted with a
 // trailing newline still authenticates, because the capabilities send it trimmed). Playwright 1.63 and 1.64 leave the
 // query out of the endpoint in their call log, but an error of the grid, or of another Playwright version, may still
 // echo the caps URL; and Playwright's call log of fill and type keeps the typed value, e.g. a password. A secret shorter
@@ -40,6 +41,9 @@ internal sealed class SecretRedactor
             .OrderByDescending(form => form.Length)
             .ToArray();
     }
+
+    // The secrets in every form, the longest first.
+    public IReadOnlyList<string> Shapes => forms;
 
     public string Redact(string? text)
     {
@@ -116,7 +120,13 @@ internal sealed class SecretRedactor
     private static IEnumerable<string> Forms(string secret)
     {
         var json = JsonEncodedText.Encode(secret).ToString();
-        foreach (var value in new[] { secret, json })
+        var quoted = secret
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal)
+            .Replace("\r", "\\r", StringComparison.Ordinal)
+            .Replace("\n", "\\n", StringComparison.Ordinal)
+            .Replace("\t", "\\t", StringComparison.Ordinal);
+        foreach (var value in new[] { secret, json, quoted })
         {
             yield return value;
             yield return Uri.EscapeDataString(value);

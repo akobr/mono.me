@@ -42,15 +42,7 @@ public static class TestOutcomeMapper
     {
         for (var depth = 0; depth < 8 && exception is not null; depth++)
         {
-            var inner = exception switch
-            {
-                BeforeTestException or AfterTestException => exception.InnerException,
-                TestExecutionException { TestException: { } test } => test,
-                TestExecutionException { HookExceptions.Count: 1 } execution => execution.HookExceptions[0],
-                AggregateException { InnerExceptions.Count: 1 } aggregate => aggregate.InnerExceptions[0],
-                _ => FailureMasking.OriginalOf(exception),
-            };
-
+            var inner = exception is AggregateException { InnerExceptions: [var only] } ? only : InnerOf(exception);
             if (inner is null)
             {
                 return exception;
@@ -60,5 +52,28 @@ public static class TestOutcomeMapper
         }
 
         return exception;
+    }
+
+    // As Unwrap, but an AggregateException stays: the object that the test or its clean-up threw.
+    internal static Exception Thrown(Exception exception)
+    {
+        for (var depth = 0; depth < 8 && InnerOf(exception) is { } inner; depth++)
+        {
+            exception = inner;
+        }
+
+        return exception;
+    }
+
+    // What a wrapper of TUnit or a masked failure stands for; null for any other exception.
+    private static Exception? InnerOf(Exception exception)
+    {
+        return exception switch
+        {
+            BeforeTestException or AfterTestException => exception.InnerException,
+            TestExecutionException { TestException: { } test } => test,
+            TestExecutionException { HookExceptions: [var only] } => only,
+            _ => FailureMasking.OriginalOf(exception),
+        };
     }
 }

@@ -10,7 +10,9 @@ namespace _42.Testing.UI.Automation.Runtime.TUnit;
 // keeps it beside [TestExecutor<T>].
 //
 // A retry predicate of the project ([Retry] or an attribute that derives from it) still gets the exception that was
-// thrown, so it reads its type and its message as if nothing was masked.
+// thrown, so it reads its type and its message as if nothing was masked. That of a failed clean-up reaches it without
+// TUnit's wrappers of a hook too, as RetryPolicy.WillRetryAsync asks it: with two answers the attempt would be the last
+// one for TUnit and not for the adapter, which would not report it.
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = true)]
 public sealed class MaskedFailuresAttribute : Attribute, ITestDiscoveryEventReceiver, ITestRegisteredEventReceiver, IScopedAttribute
 {
@@ -24,7 +26,7 @@ public sealed class MaskedFailuresAttribute : Attribute, ITestDiscoveryEventRece
 
         if (context.TestContext.Execution.RetryFunc is { } own)
         {
-            context.SetRetryLimit(context.TestDetails.RetryLimit, (test, exception, attempt) => own(test, FailureMasking.OriginalOf(exception) ?? exception, attempt));
+            context.SetRetryLimit(context.TestDetails.RetryLimit, (test, exception, attempt) => own(test, TestOutcomeMapper.Thrown(exception), attempt));
         }
 
         return default;
