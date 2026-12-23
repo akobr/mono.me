@@ -133,6 +133,8 @@ dotnet tool install 42.Platform.Cli --global --prerelease
 
 In a pipeline, follow [Until sform is published](/cli/github-action#until-sform-is-published).
 
+For the .NET libraries, run `dotnet pack` for each project that [our release packs](https://github.com/akobr/mono.me/blob/main/.github/workflows/Platform.Storyteller.Sdk-release.yml). The packages land in the folder `.artifacts` of the repository. Add that folder as a source once, with `dotnet nuget add source <folder>`, and `dotnet add package` with `--prerelease` finds them.
+
 Once they are out, new versions arrive as prereleases first: `--prerelease`, as in the commands of this guide, gets the newest.
 
 Every .NET package targets .NET 10. The packages are released together, so keep their versions together too: let `Hosting` bring `Configuration`, rather than updating one of them on its own.

@@ -115,10 +115,10 @@ Mind the last line: if you replace a password that is more than a year old, the 
 
 An Administrator or Owner can [export](admin-ui#export-and-import) at any time, in the admin UI or with `sform`:
 
-- **a view**, as a zip archive with its annotations, configuration, schemas and templates. A view is one version of a project's catalog, such as production or a test environment, so export each one you need. The archive never contains the value of a stored secret, but a password typed straight into a configuration is in it;
+- **a view**, as a zip archive with its annotations, configuration, schemas and templates. A view is one edition of a project's catalog. A project starts with one, `default`, and it holds all your environments; if you made more, export each one. The archive never contains the value of a stored secret. But a password typed straight into a configuration is in it, also one you took out later, because the archive holds the older versions, too;
 - **its key/value pairs**, on their own. The values of secrets are included only when you ask for them and your role may read them.
 
-Members, roles, machines, project settings, policies and audit logs are in neither, so keep a note of them. Older versions of key/value pairs, and anything you deleted, aren't in them either.
+Members, roles, machines, project settings, policies and audit logs are in neither, so keep a note of them. Deleted annotations, deleted key/value pairs and older versions of pairs aren't in them either.
 
 Please export everything you can't afford to lose, for example in a nightly pipeline. A pipeline gets the values of secrets only after an Administrator [allowed it](auth-machine#secrets-for-machines).
 
