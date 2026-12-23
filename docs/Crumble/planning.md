@@ -26,7 +26,7 @@ Much of what surrounds that core is written but has never run. Triggers cannot s
 | Crumbs across the two silos of a test cluster, with a model of the same project | Run: tests |
 | A synchronised crumb handles one call at a time | Run: tests |
 | `IFlowClient` injected into an application or a crumb after `AddCrumble()`, by crumb key and by method name, under the context key of its caller | Run: tests |
-| A call by method name that is not a crumb, does not fit it or cannot be replaced fails the build, also in a `.razor` file and its code-behind | Run: tests, and consumers of the packages |
+| A call by method name that is not a crumb, does not fit it or cannot be replaced fails a build with analyzers, also in a `.razor` file and its code-behind | Run: tests, and consumers of the packages |
 | `StartCrumbAsync` returns the id of the execution, a failure is logged under it, and starts that wait longer than the response timeout still run | Run: tests |
 | Every crumb shape and the inputs that used to break the generator: each now works or gets a `CRUMB` diagnostic | Run: tests |
 | A project outside the repository using the NuGet packages | Run |
