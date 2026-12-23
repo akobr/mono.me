@@ -1,7 +1,9 @@
 using System.Collections.Immutable;
+using System.Text;
 using _42.Crumble.SourceGenerator.Flow;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
 
 namespace _42.Crumble.SourceGenerator.UnitTests;
 
@@ -44,6 +46,15 @@ internal sealed class GeneratorOutcome(GeneratorDriverRunResult result, Compilat
             .Select(static rule => KeyValuePair.Create(rule.Id, ReportDiagnostic.Suppress)));
 
         return await output.WithOptions(options).WithAnalyzers([new FlowCallAnalyzer()]).GetAnalyzerDiagnosticsAsync(token);
+    }
+
+    /// <summary>The same outcome after a change of the first source file, without another run of the generators.</summary>
+    public GeneratorOutcome Edit(Func<string, string> change)
+    {
+        var file = output.SyntaxTrees.First(static tree => tree.FilePath.EndsWith("File0.cs", StringComparison.Ordinal));
+        var edited = file.WithChangedText(SourceText.From(change(file.ToString()), Encoding.UTF8));
+
+        return new GeneratorOutcome(result, output.ReplaceSyntaxTree(file, edited), generatorDiagnostics);
     }
 
     public byte[] Emit()

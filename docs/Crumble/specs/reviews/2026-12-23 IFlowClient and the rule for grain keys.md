@@ -2,7 +2,7 @@
 
 ## Overview
 
-This review covers [the plan](../2026-12-23%20Register%20IFlowClient%20with%20one%20rule%20for%20grain%20keys.md) for issue 424-193, delivered in three phases on one branch: the rule for grain keys with the registration, the start of a crumb, and the calls by a method name at compile time. `AddCrumble()` now registers `IFlowClient`. The flow client and the generated executors find a grain by the same method, so a crumb runs under the context key of its caller in both ways. `StartCrumbAsync` returns the id of the execution once a silo has the start, and a failure of the crumb is logged under that id. The calls that name a crumb by its method are replaced with calls by key at compile time, and a call that cannot be replaced fails the build. The plan holds except for one promise about an orderly stop, and the analyzer reports all wrong calls by a method name instead of the generator (sections 3 and 4). The generator project has 215 tests, the unit tests of the runtime 21 and the cluster tests 36, and all pass.
+This review covers [the plan](../2026-12-23%20Register%20IFlowClient%20with%20one%20rule%20for%20grain%20keys.md) for issue 424-193, delivered in three phases on one branch: the rule for grain keys with the registration, the start of a crumb, and the calls by a method name at compile time. `AddCrumble()` now registers `IFlowClient`. The flow client and the generated executors find a grain by the same method, so a crumb runs under the context key of its caller in both ways. `StartCrumbAsync` returns the id of the execution once a silo has the start, and a failure of the crumb is logged under that id. The calls that name a crumb by its method are replaced with calls by key at compile time, and a call that cannot be replaced fails the build. The plan holds except for one promise about an orderly stop, and the analyzer reports all wrong calls by a method name instead of the generator (sections 3 and 4). The generator project has 217 tests, the unit tests of the runtime 21 and the cluster tests 36, and all pass.
 
 **To confirm by the owner:** the issue left two decisions open, and the plan made them. `StartCrumbAsync` returns the real execution id and does not report a failure to the caller, and the calls by a method name stay, without reflection.
 
@@ -53,6 +53,7 @@ In `src/Crumble/SourceGenerator.Orleans/src/Flow/`:
   2. With both of them reporting, the generator refused right calls when another generator completes a type. And an error of a generator that cannot be configured ends the build before the compiler reports its own errors, so one wrong call hid all of those.
   3. Now the generator writes the call by key for every call that names a crumb, and reports nothing. The analyzer decides on the finished compilation.
 - The analyzer also compares the key of the replacement with the key of the crumb. They differ when another generator turns a call to another overload, which ran the wrong crumb without a sign.
+- An editor that runs generators only after a save, as Visual Studio does by default, keeps the replacements of the earlier text. Every call of the changed file then looked as if nothing had replaced it. The analyzer leaves these calls out while the compiler reports `CS9234` for the replacements, which also means that no build can pass in this state.
 - **The price:** a build without analyzers reports none of the three rules. By default this is also so in the builds that Visual Studio starts for Start Debugging and Run Tests. A wrong call then throws when it runs. `architecture.md` says so.
 - **Deviation: the three rules cannot be configured.** One line in `.editorconfig` that lowers the severity of all analyzers hid `CRUMB0015`.
 - A local function with `[Crumb]` gives `CRUMB0013`, and a call with a dynamic argument in the static syntax `CRUMB0015`.
@@ -103,6 +104,6 @@ The finding that did not hold is older than this change: a `[Crumb]` method that
 ## Not checked
 
 - Rider's analysis engine (`jb inspectcode`), which is not installed here. The generator tests run the mode that the targets file selects for Rider, and the calls are replaced there.
-- The editors by hand, with unsaved changes.
+- The editors by hand. For unsaved changes, the tests change a file without running the generator again.
 - The Playground under Aspire. Its projects build.
 - A library built with an earlier version of the generator. No version has been published.
