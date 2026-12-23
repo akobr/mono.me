@@ -365,7 +365,8 @@ jobs:
       # The secrets are those of the step Run, on the same conditions. PowerShell, because the image has no Python.
       # What is left out, of a deployed target only: a trace (.zip) holds the session cookies and tokens of the pool user,
       # and a test's output.json its snapshots of the pages, which may show a value that no code registered as a secret;
-      # the TRX report's copies of a retried test's files have a number (trace_1.zip, output_1.json). Its input.json stays
+      # the TRX report's copies of a retried test's files have a number (trace_1.zip, output_1.json). A video can show the
+      # dialog with a machine's credentials, so the files of a recording stay out whatever turned them on. Its input.json stays
       # (its model and the facts of the run), and so does everything of the mock UI, whose user and data are fixtures.
       - name: Mask the secrets in the results
         id: mask
@@ -385,7 +386,9 @@ jobs:
           MASK_TESTINY_API_KEY: ${{ inputs.report_testiny && secrets.UITESTS_TESTINY_API_KEY || '' }}
         run: |
           $isMock = $env:USE_MOCK_UI -eq 'true'
-          $private = $isMock ? @() : @('*.zip', 'output.json', 'output_*.json')
+          $private = $isMock ? @() : @('*.zip', 'output.json', 'output_*.json', '*.webm', 'recording.*', 'recording_*'
+            'chapters.vtt', 'chapters_*.vtt', 'timeline.json', 'timeline_*.json', 'review.json', 'review_*.json'
+            'reviews.jsonl', 'reviews_*.jsonl')
           ./src/Platform/Automation.Shared/scripts/Protect-TestResults.ps1 -Path $env:RESULTS_DIR -Destination $env:MASKED_DIR `
             -Exclude $private -Summary summary.md -KeepHtmlReport:($isMock -and $env:REPORT_TESTINY -ne 'true')
 

@@ -8,6 +8,26 @@
 #   $configuration.Output.Verbosity = 'Detailed'
 #   Invoke-Pester -Configuration $configuration
 
+BeforeDiscovery {
+    # What a test creates in a line, and the line without it: for the script and for the filter of the log, which have the
+    # same shapes.
+    $esc = [char] 27
+    $shapes = @(
+        @{ Name = 'the key of a machine'; Line = "$esc[31mkey 2s.YWNtZTpiaWxsaW5n.Q7x9Lm2Vn4Rt8Zp1_-Kd3$esc[0m, end"; Masked = "$esc[31mkey ***$esc[0m, end" }
+        @{ Name = 'a token'; Line = 'Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyXzAxIn0.c2lnbmF0dXJl.'; Masked = 'Bearer ***.' }
+        @{ Name = 'a client secret'; Line = 'Client secret:     cs8Q~FAKE.secret-0123456789'; Masked = 'Client secret:     ***' }
+        @{ Name = 'a client secret in a color'; Line = "Client secret: $esc[38;2;1;2;3mcs8QFAKEsecret0123456789$esc[0m"; Masked = "Client secret: $esc[38;2;1;2;3m***$esc[0m" }
+        @{ Name = 'a client secret under a label in a color, in JSON'; Line = '{"text":"\u001b[1mClient secret:\u001B[0m cs8QFAKEsecret0123456789\u001b[0m"}'; Masked = '{"text":"\u001b[1mClient secret:\u001B[0m ***\u001b[0m"}' }
+        @{ Name = 'the password of a certificate'; Line = 'Certificate password: Zm9vYmFy+/Zm9vYmFy== end'; Masked = 'Certificate password: *** end' }
+        @{ Name = 'a secret in JSON'; Line = '{ "AccessKey": "abcDEF0123456789", "Id": "a" }'; Masked = '{ "AccessKey": "***", "Id": "a" }' }
+        @{ Name = 'a secret in JSON in colors'; Line = "$esc[34m`"AccessKey`"$esc[0m: $esc[33m`"abcDEF0123456789`"$esc[0m"; Masked = "$esc[34m`"AccessKey`"$esc[0m: $esc[33m`"***`"$esc[0m" }
+        @{ Name = 'a secret in JSON inside JSON'; Line = '{"t":"\"ClientSecret\":\"abcDEF0123456789\""}'; Masked = '{"t":"\"ClientSecret\":\"***\""}' }
+        @{ Name = 'a secret in JSON inside JSON of System.Text.Json'; Line = '\u0022ClientSecret\u0022: \u0022abcDEF0123456789\u0022'; Masked = '\u0022ClientSecret\u0022: \u0022***\u0022' }
+        @{ Name = 'a secret in JSON inside XML'; Line = '&quot;RefreshToken&quot;: &quot;abcDEF0123456789&quot;'; Masked = '&quot;RefreshToken&quot;: &quot;***&quot;' }
+        @{ Name = 'nothing that only looks like one'; Line = 'format 2s.key-values.v1, Client secret: [see below], "AccessKey": "[see below]"'; Masked = 'format 2s.key-values.v1, Client secret: [see below], "AccessKey": "[see below]"' }
+    )
+}
+
 BeforeAll {
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
@@ -111,8 +131,17 @@ Describe 'Protect-TestResults' {
         Read-Result 'run.log' | Should -Be 'one: ***, two: ***, three: ***.'
     }
 
+    It 'replaces <Name> in a file' -ForEach $shapes {
+        [void] (Write-Result 'run.log' $Line)
+
+        [void] (Invoke-Script)
+
+        Read-Result 'run.log' | Should -Be $Masked
+    }
+
     # The lines of a failed Assert.That(text).IsEqualTo(other) of TUnit 1.78 with a long text, in the TRX report and in
-    # the summary: about 50 characters around the difference, without the start of the key.
+    # the summary: about 50 characters around the difference, without the start of the key. The key is whole in another
+    # file here. When the suite masked every whole one, the library hides the part itself (Scope.RedactFailure).
     It 'replaces the part of a secret that an assertion shows' {
         [void] (Write-Result 'artifacts/a/sform-1.txt' "API key: $script:MachineKey")
         [void] (Write-Result 'report.trx' "  but found &quot;hpbmU.Q7x9Lm2Vn4Rt8Zp1_-Kd3Fh6Ty5Bw0Cq8Js7Gx4Nv…&quot; which differs at index 90")
@@ -177,13 +206,32 @@ Describe 'Protect-TestResults' {
         Read-Result 'artifacts/c/sform-1.txt' | Should -Be 'Client secret: [see below]'
     }
 
-    It 'keeps what only looks like a key' {
-        $text = 'format 2s.key-values.v1, domain 2s.platform, 2s.project-settings.v1, took 42s.'
+    It 'keeps what only looks like a key, also at the end of a line' {
+        $text = "format 2s.key-values.v1, domain 2s.platform, 2s.project-settings.v1, took 42s.`n" +
+            "Exported as 2s.key-values.v1`nImported: 3 created`nwithin 12s.`nMicrosoft.Playwright.PlaywrightException"
         [void] (Write-Result 'run.log' $text)
 
         [void] (Invoke-Script)
 
         Read-Result 'run.log' | Should -Be $text
+    }
+
+    It 'replaces a word in the place of a secret there only' {
+        [void] (Write-Result 'run.log' "Client secret: authentication failed`nauthentication is on")
+
+        [void] (Invoke-Script)
+
+        Read-Result 'run.log' | Should -Be "Client secret: *** failed`nauthentication is on"
+    }
+
+    # The \u003C\u003E of a password with <> has 12 characters and is two of the secret's.
+    It 'counts the characters of a secret in a part, not those of their escapes' {
+        $secret = 'correct<>horse"''battery'
+        [void] (Write-Result 'report.json' '"HookTimeoutHelper.\u003C\u003Ec__DisplayClass3_0", "correct\u003C\u003Ehor", "correct\u003C\u003Ehors"')
+
+        [void] (Invoke-Script @{ MASK_A = $secret })
+
+        Read-Result 'report.json' | Should -Be '"HookTimeoutHelper.\u003C\u003Ec__DisplayClass3_0", "***", "***"'
     }
 
     It 'masks a file that ends in the middle of a character or is no text, and changes no other byte' {
@@ -402,14 +450,7 @@ Describe 'mask-log.sed' {
         $script:Sed = @(Get-Command 'sed', "$env:ProgramFiles/Git/usr/bin/sed.exe" -ErrorAction Ignore)[0]
     }
 
-    It 'masks <Name> in a line of the log' -ForEach @(
-        @{ Name = 'the key of a machine'; Line = "$([char] 27)[31mkey 2s.YWNtZTpiaWxsaW5n.Q7x9Lm2Vn4Rt8Zp1_-Kd3$([char] 27)[0m, end"; Masked = "$([char] 27)[31mkey ***$([char] 27)[0m, end" }
-        @{ Name = 'a token'; Line = 'Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyXzAxIn0.c2lnbmF0dXJl.'; Masked = 'Bearer ***.' }
-        @{ Name = 'a client secret'; Line = 'Client secret:     cs8Q~FAKE.secret-0123456789'; Masked = 'Client secret:     ***' }
-        @{ Name = 'the password of a certificate'; Line = 'Certificate password: Zm9vYmFy+/Zm9vYmFy== end'; Masked = 'Certificate password: *** end' }
-        @{ Name = 'a secret in JSON'; Line = '{ "AccessKey": "abcDEF0123456789", "Id": "a" }'; Masked = '{ "AccessKey": "***", "Id": "a" }' }
-        @{ Name = 'nothing that only looks like one'; Line = 'format 2s.key-values.v1, Client secret: [see below], "AccessKey": "[see below]"'; Masked = 'format 2s.key-values.v1, Client secret: [see below], "AccessKey": "[see below]"' }
-    ) {
+    It 'masks <Name> in a line of the log' -ForEach $shapes {
         if (-not $script:Sed) {
             Set-ItResult -Skipped -Because 'there is no sed'
             return
@@ -478,22 +519,33 @@ Describe 'The workflow <_>' -ForEach @(
         $private = [regex]::Match($script:Mask, "(?s)\`$private = (?<mock>\`$isMock \? @\(\) : )?@\((?<names>[^)]+)\)")
         $names = @([regex]::Matches($private.Groups['names'].Value, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value })
 
-        $names | Should -Contain '*.zip'
-        if ($_ -eq 'Platform.UI.Admin.AutomationTests.yml') {
+        # The whole list, so nobody takes a name out without a word here. A switch changes $_.
+        $workflow = $_
+        $recording = 'recording.*', 'recording_*', 'chapters.vtt', 'chapters_*.vtt', 'timeline.json', 'timeline_*.json',
+            'review.json', 'review_*.json', 'reviews.jsonl', 'reviews_*.jsonl'
+        $expected = switch ($workflow) {
+            'Platform.UI.Admin.AutomationTests.yml' { @('*.zip', 'output.json', 'output_*.json', '*.webm') + $recording }
+            'Platform.Cli.AutomationTests.yml' { @('*.zip') + $recording }
+            'Platform.Journeys.AutomationTests.yml' { @('*.zip', '*.webm') + $recording }
+        }
+        $names | Should -Be $expected
+
+        if ($workflow -eq 'Platform.UI.Admin.AutomationTests.yml') {
             $private.Groups['mock'].Success | Should -BeTrue
-            $names | Should -Contain 'output.json'
-            $names | Should -Contain 'output_*.json'
+            $script:Yaml | Should -Match '(?m)^      USE_MOCK_UI: \$\{\{ inputs\.use_mock_ui \}\}$'
+            $script:Yaml | Should -Match '(?m)^      REPORT_TESTINY: \$\{\{ inputs\.report_testiny \}\}$'
+            [regex]::Matches($script:Yaml, '\b(USE_MOCK_UI|REPORT_TESTINY)\s*[:=]').Count | Should -Be 2 -Because 'nothing sets them again'
             $script:Mask | Should -Match "(?m)^          \`$isMock = \`$env:USE_MOCK_UI -eq 'true'$"
             $script:Mask | Should -Match "-KeepHtmlReport:\(\`$isMock -and \`$env:REPORT_TESTINY -ne 'true'\)"
         }
         else {
             $private.Groups['mock'].Success | Should -BeFalse
-            foreach ($name in 'recording', 'chapters', 'timeline', 'review', 'reviews') {
-                $names | Where-Object { $_ -like "$name.*" } | Should -Not -BeNullOrEmpty
-                $names | Where-Object { $_ -like "${name}_*" } | Should -Not -BeNullOrEmpty
-            }
-
             $script:Mask | Should -Not -Match 'KeepHtmlReport'
+
+            # The snapshots of the pages would be in a journey's output.json, which the artifact has.
+            if ($workflow -eq 'Platform.Journeys.AutomationTests.yml') {
+                $script:Steps['Run'] | Should -Match '(?m)^          export UITESTS_Output__AriaSnapshots=false$'
+            }
         }
     }
 
@@ -527,7 +579,10 @@ Describe 'The workflow <_>' -ForEach @(
         foreach ($name in $script:Names) {
             $position = $script:Names.IndexOf($name) - $script:Names.IndexOf('Mask the secrets in the results')
             if ($position -lt 0) { $script:Steps[$name] | Should -Not -Match 'MASKED_DIR' -Because "'$name' is before the masking" }
-            if ($position -gt 0) { $script:Steps[$name] | Should -Not -Match 'RESULTS_DIR' -Because "'$name' is after the masking" }
+            if ($position -gt 0) {
+                $script:Steps[$name] | Should -Not -Match 'RESULTS_DIR' -Because "'$name' is after the masking"
+                $script:Steps[$name] | Should -Not -Match "TestResults(?!/[\w-]+-masked\b)" -Because "'$name' is after the masking"
+            }
         }
     }
 

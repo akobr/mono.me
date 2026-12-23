@@ -26,8 +26,8 @@
     3. Replaces each of them in every other file and in the names of the files, as written and in every form a file can
        hold it: JSON-escaped, XML- or HTML-escaped, URL-encoded, and two of them on top of each other (the JSON that
        sform printed, inside a TRX report or a line of results.jsonl). Then each part of one that has at least 12
-       characters: an assertion of TUnit shows 50 characters around the first difference of two texts, and a line can
-       break inside a secret.
+       characters, in one form: an assertion of TUnit shows 50 characters around the first difference of two texts, and a
+       line can break inside a secret.
     4. With -Summary, appends the masked file of that name to the job summary ($env:GITHUB_STEP_SUMMARY): the steps
        before write there instead of into the summary, which nobody can change once their step has ended. GitHub drops a
        summary over 1 MiB, so a longer one is cut.
@@ -38,9 +38,10 @@
     mask. No value is printed.
 
     What it cannot find: a secret inside a picture or a compressed file, a part of fewer than 12 characters, an encoding
-    that is none of the above (base64), and a secret that is neither in a MASK_* variable nor of one of the shapes above.
-    The suites keep those out: Scope.AddSecret masks a value a test registered in what the library writes and in the
-    failures TUnit prints.
+    that is none of the above (base64), a part that is escaped twice, and a secret that is neither in a MASK_* variable
+    nor whole and of one of the shapes above in some file, so not a part of a machine's key when every file has *** in
+    place of the whole one. The suites keep those out: what a test registers with Scope.AddSecret is masked, its parts
+    too, in the failures TUnit prints, and whole in everything else the library writes.
 
     It is PowerShell because the image of the admin UI's job has no Python.
 
@@ -92,17 +93,24 @@ $blockLength = 6
 
 $maximumSummary = 1000 * 1024
 
-# What a test creates. The shapes of the first two are also in mask-log.sed, which masks the log of the run.
+# What a test creates. The same shapes are in mask-log.sed, which masks the log of the run: change both. A terminal may
+# put colors ($color, also as JSON writes them) around a printed value.
+$color = '(?:\x1b|\\u001[bB])\[[0-9;]*m'
 $keyPattern = [regex]::new('2s\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}', 'CultureInvariant')
+$keyHerePattern = [regex]::new("\G$keyPattern", 'CultureInvariant')
 $tokenPattern = [regex]::new('eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}', 'CultureInvariant')
 $printedPattern = [regex]::new(
-    '(?:(?:AccessKey|ClientSecret|CertificatePassword|AccessToken|RefreshToken)(?<quote>\\*"|\\*u0022|&quot;)\s*:\s*\k<quote>|(?:Client secret|Certificate password):[ \t]*)(?<value>[A-Za-z0-9._~+/=-]{12,})',
+    ('(?:(?:AccessKey|ClientSecret|CertificatePassword|AccessToken|RefreshToken)(?<quote>\\*"|\\*u0022|&quot;)(?:\s|COLOR)*:(?:\s|COLOR)*\k<quote>(?:COLOR)*' +
+    '|(?:Client secret|Certificate password):(?:[ \t]|COLOR)*)(?<value>[A-Za-z0-9._~+/=-]{12,})').Replace('COLOR', $color),
     'CultureInvariant')
 
 # What a terminal or a log can put inside a key: a color, also as JSON writes it, or the end of a line with the indent of
 # the next one. The secret of a key has 43 characters (32 bytes as base64url), so a shorter one was split.
-$splitPattern = [regex]::new('(?:\x1b|\\u001[bB])\[[0-9;]*m|\r?\n[ \t]*|(?:\\r)?\\n', 'CultureInvariant')
+$splitPattern = [regex]::new("$color|\r?\n[ \t]*|(?:\\r)?\\n", 'CultureInvariant')
 $keySecretLength = 43
+
+# One character of a secret in a form that escapes it.
+$escapePattern = [regex]::new('\\u[0-9A-Fa-f]{4}|\\.|&#?[A-Za-z0-9]+;|%[0-9A-Fa-f]{2}', 'CultureInvariant')
 
 # One character per byte, both ways, so a file's bytes become a string to search in and come back unchanged.
 $bytes = [System.Text.Encoding]::Latin1
@@ -188,19 +196,35 @@ function Read-ByteText([string] $file) {
     }
 }
 
+# Whether the key names its machine, base64url of <organization>:<project>:<machine> (StructuredApiKey). Two lines that
+# were joined into one can look like a key and be none: "format 2s.key-values.v1" and "Imported: 3".
+function Test-Key([string] $key) {
+    $machine = $key.Split('.')[1].Replace('-', '+').Replace('_', '/')
+    try {
+        $decoded = $utf8.GetString([Convert]::FromBase64String($machine.PadRight([int] [Math]::Ceiling($machine.Length / 4) * 4, '=')))
+        @($decoded.Split(':', 3) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }).Count -eq 3
+    }
+    catch [FormatException] {
+        $false
+    }
+}
+
 # Adds the secrets of the text that a test created to the set.
 function Add-CreatedSecret([string] $text, [System.Collections.Generic.HashSet[string]] $created) {
     foreach ($match in $tokenPattern.Matches($text)) { [void] $created.Add($match.Value) }
-    foreach ($match in $printedPattern.Matches($text)) { [void] $created.Add($match.Groups['value'].Value) }
+
+    # A word in the place of a value ("Client secret: authentication failed") is masked there, but not everywhere.
+    foreach ($match in $printedPattern.Matches($text)) {
+        if ($match.Groups['value'].Value -cmatch '[A-Z0-9]') { [void] $created.Add($match.Groups['value'].Value) }
+    }
 
     $at = $text.IndexOf('2s.', [StringComparison]::Ordinal)
     while ($at -ge 0) {
-        $whole = $keyPattern.Match($text, $at)
-        $isWhole = $whole.Success -and $whole.Index -eq $at
-        if ($isWhole) { [void] $created.Add($whole.Value) }
-        if (-not $isWhole -or $whole.Value.Length - $whole.Value.LastIndexOf('.') -le $keySecretLength) {
-            $joined = $keyPattern.Match($splitPattern.Replace($text.Substring($at, [Math]::Min(1024, $text.Length - $at)), ''))
-            if ($joined.Success -and $joined.Index -eq 0) {
+        $whole = $keyHerePattern.Match($text, $at)
+        if ($whole.Success) { [void] $created.Add($whole.Value) }
+        if (-not $whole.Success -or $whole.Value.Length - $whole.Value.LastIndexOf('.') -le $keySecretLength) {
+            $joined = $keyHerePattern.Match($splitPattern.Replace($text.Substring($at, [Math]::Min(1024, $text.Length - $at)), ''))
+            if ($joined.Success -and (Test-Key $joined.Value)) {
                 $length = $joined.Value.LastIndexOf('.') + 1 + $keySecretLength
                 [void] $created.Add($joined.Value.Substring(0, [Math]::Min($length, $joined.Value.Length)))
             }
@@ -210,7 +234,8 @@ function Add-CreatedSecret([string] $text, [System.Collections.Generic.HashSet[s
     }
 }
 
-# Where the text has at least $minimumPart characters in a row that the secret has too: their start and their end.
+# Where the text has at least $minimumPart characters in a row that the secret has too: their start and their end. In a
+# form that escapes the secret, its characters count and not those of the escapes: \u003C\u003E is two.
 function Find-Part([string] $text, [string] $secret) {
     for ($start = 0; $start + $blockLength -le $secret.Length; $start += $blockLength) {
         $block = $secret.Substring($start, $blockLength)
@@ -222,7 +247,10 @@ function Find-Part([string] $text, [string] $secret) {
             $to = $at + $blockLength
             $of = $start + $blockLength
             while ($to -lt $text.Length -and $of -lt $secret.Length -and $text[$to] -ceq $secret[$of]) { $to++; $of++ }
-            if ($to - $from -ge $minimumPart) { [System.ValueTuple]::Create($from, $to) }
+            if ($to - $from -ge $minimumPart -and
+                ($script:plain.Contains($secret) -or $escapePattern.Replace($text.Substring($from, $to - $from), '.').Length -ge $minimumPart)) {
+                [System.ValueTuple]::Create($from, $to)
+            }
 
             $at = $at + 1 -lt $text.Length ? $text.IndexOf($block, $at + 1, [StringComparison]::Ordinal) : -1
         }
@@ -238,6 +266,12 @@ function Hide-Secret([string] $text, [string] $replacement = $mask) {
 
     $text = $keyPattern.Replace($text, $replacement)
     $text = $tokenPattern.Replace($text, $replacement)
+
+    # In its place also one that is no secret elsewhere, or that a test wrote after the secrets were collected.
+    $text = $printedPattern.Replace($text, {
+            param($match)
+            $match.Value.Substring(0, $match.Groups['value'].Index - $match.Index) + $replacement
+        })
     $found = @(foreach ($part in $script:parts) { Find-Part $text $part }) | Sort-Object -Property Item1
     if (-not $found) { return $text }
 
@@ -313,7 +347,9 @@ foreach ($file in $files) {
 # The longest first, so a value that is part of another one does not leave the rest of it behind.
 $script:forms = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 $script:parts = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+$script:plain = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($secret in $secrets) {
+    [void] $script:plain.Add((ConvertTo-ByteText $secret))
     foreach ($form in (Get-Form $secret)) {
         if ($form.Length -ge $minimumPart) { [void] $script:parts.Add((ConvertTo-ByteText $form)) }
         foreach ($nested in (Get-Form $form)) {
