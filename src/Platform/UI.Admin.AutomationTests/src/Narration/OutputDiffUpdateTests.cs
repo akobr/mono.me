@@ -1,4 +1,3 @@
-using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -12,7 +11,6 @@ using _42.Testing.UI.Automation.Runtime.Data;
 using _42.Testing.UI.Automation.Runtime.Models;
 using _42.Testing.UI.Automation.Runtime.Models.Diff;
 using _42.Testing.UI.Automation.Runtime.Reporting;
-using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.TUnit;
 using Microsoft.Extensions.Configuration;
 
@@ -60,7 +58,7 @@ public sealed class OutputDiffUpdateTests
             [OutputDiffReport.SinceVariable] = Since,
         };
 
-        var report = await OutputDiffReport.RunAsync(files, () => CaseSystem.Resolve(RecordingSettings(), new RecordingsSetup(recordings)), ancestry, variables.GetValueOrDefault, cancellationToken);
+        var report = await OutputDiffReport.RunAsync(files, () => CaseSystem.Resolve(RecordingProfile.Load(), new RecordingsSetup(recordings)), ancestry, variables.GetValueOrDefault, cancellationToken);
 
         await Assert.That(report.Tests.Select(entry => $"{entry.Test} {entry.Case} {entry.Layout} {entry.Status} {entry.Base}")).IsEquivalentTo(
         [
@@ -85,7 +83,7 @@ public sealed class OutputDiffUpdateTests
     {
         var pem = PlatformData.RsaPublicKeyPem();
 
-        var normalized = Normalize($"- textbox \"Public key\": {pem}\n- button \"Save\"");
+        var normalized = RecordingProfile.Normalize($"- textbox \"Public key\": {pem}\n- button \"Save\"");
 
         await Assert.That(normalized).IsEqualTo("- textbox \"Public key\": <public-key>\n- button \"Save\"");
     }
@@ -95,8 +93,8 @@ public sealed class OutputDiffUpdateTests
     {
         var data = new PlatformData(new SeededData(7, nameof(OutputDiffUpdateTests)), "20261222-101500-abcd");
 
-        var jwk = Normalize(PlatformData.RsaPublicJwk());
-        var jwks = Normalize(data.PublicRsaJwks());
+        var jwk = RecordingProfile.Normalize(PlatformData.RsaPublicJwk());
+        var jwks = RecordingProfile.Normalize(data.PublicRsaJwks());
 
         await Assert.That(jwk).IsEqualTo("""{"kty":"RSA","n":"<key>","e":"AQAB"}""");
         await Assert.That(jwks).Contains("\"n\":\"<key>\",\"e\":\"AQAB\"");
@@ -110,9 +108,9 @@ public sealed class OutputDiffUpdateTests
     {
         const string Toast = "- region \"Notifications (F8)\":\n  - list:\n    - listitem:\n      - text: Annotation saved\n      - button \"Close\"";
 
-        var open = Normalize($"{Toast}\n      - progressbar \"93%\"\n    - listitem:\n      - text: Label added\n      - button \"Undo\"\n      - button \"Close\"\n      - progressbar \"9%\"");
-        var closing = Normalize($"{Toast}\n    - listitem:\n      - text: Label added\n      - button \"Undo\"\n      - button \"Close\"");
-        var progress = Normalize("- progressbar \"40%\"");
+        var open = RecordingProfile.Normalize($"{Toast}\n      - progressbar \"93%\"\n    - listitem:\n      - text: Label added\n      - button \"Undo\"\n      - button \"Close\"\n      - progressbar \"9%\"");
+        var closing = RecordingProfile.Normalize($"{Toast}\n    - listitem:\n      - text: Label added\n      - button \"Undo\"\n      - button \"Close\"");
+        var progress = RecordingProfile.Normalize("- progressbar \"40%\"");
 
         await Assert.That(open).IsEqualTo(closing);
         await Assert.That(open).DoesNotContain("progressbar");
@@ -124,7 +122,7 @@ public sealed class OutputDiffUpdateTests
     [Test]
     public async Task ThePatternsOfTheRecordingProfile_HideADate()
     {
-        var normalized = Normalize("- text: <sbt-1> deleted Restorable from Deleted until 2027-03-22.\n- text: at-20261222-014105-k3x9 12026-12-22 2026-12-220");
+        var normalized = RecordingProfile.Normalize("- text: <sbt-1> deleted Restorable from Deleted until 2027-03-22.\n- text: at-20261222-014105-k3x9 12026-12-22 2026-12-220");
 
         await Assert.That(normalized).IsEqualTo("- text: <sbt-1> deleted Restorable from Deleted until <date>.\n- text: at-20261222-014105-k3x9 12026-12-22 2026-12-220");
     }
@@ -146,19 +144,6 @@ public sealed class OutputDiffUpdateTests
         await Assert.That(placeholders.Values.Values).DoesNotContain(title);
     }
 
-    // The text as an output model normalizes it after the placeholders: each pattern of the recording profile in its
-    // order (no option of the model's changes these patterns). The patterns alone: OutputModel builds its steps
-    // internally, and the order of the redaction, the placeholders, <time> and <guid> before them is the library's test.
-    private static string Normalize(string text)
-    {
-        foreach (var normalizer in RecordingSettings().Output.Normalize)
-        {
-            text = Regex.Replace(text, normalizer.Pattern, normalizer.Replacement, RegexOptions.None, TimeSpan.FromSeconds(1));
-        }
-
-        return text;
-    }
-
     // The output model of a passed attempt of a test of AnnotationBulkCreateTests on the desktop layout, with its case and
     // the last line of the grid's snapshot in step 6.
     private static OutputModelFile Model(string method, string caseId, string row)
@@ -172,27 +157,6 @@ public sealed class OutputDiffUpdateTests
     private static void WriteHead(MockFileSystem files, string artifacts, string folder, OutputModelFile model)
     {
         files.AddFile(files.Path.Combine(artifacts, "20261222-101500-abcd", folder, OutputModelFile.FileName), new MockFileData(model.Write()));
-    }
-
-    // The committed testsettings.json and testsettings.recording.json of the test assembly, without the user secrets and
-    // the environment.
-    private static UiAutomationSettings RecordingSettings()
-    {
-        IFileSystem disk = new FileSystem();
-        var files = new MockFileSystem();
-        var directory = MockUnixSupport.Path(@"C:\suite\bin");
-        foreach (var name in new[] { "testsettings.json", "testsettings.recording.json" })
-        {
-            files.AddFile(files.Path.Combine(directory, name), new MockFileData(disk.File.ReadAllText(disk.Path.Combine(AppContext.BaseDirectory, name))));
-        }
-
-        return UiAutomationSettingsLoader.Load(new UiAutomationSettingsOptions
-        {
-            BaseDirectory = directory,
-            FileSystem = files,
-            Profile = ToolSettings.DefaultProfile,
-            EnvironmentVariables = new Dictionary<string, string?>(),
-        });
     }
 
     // The ancestry of each commit by its answers, Unknown for any other; every ask is kept.

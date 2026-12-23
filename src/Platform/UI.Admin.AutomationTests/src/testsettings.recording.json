@@ -36,7 +36,44 @@
       { "Pattern": "(?<=- button \"Close\")\\r?\\n *- progressbar \"\\d{1,3}%\"", "Replacement": "" },
       // Every date of the page: the mock computes some from today, such as the end of a deleted annotation's 90 days.
       // A date that a test types is hidden too: its check compares it.
-      { "Pattern": "(?<![\\d-])\\d{4}-\\d{2}-\\d{2}(?![\\d-])", "Replacement": "<date>" }
+      { "Pattern": "(?<![\\d-])\\d{4}-\\d{2}-\\d{2}(?![\\d-])", "Replacement": "<date>" },
+      // The same dates in the other formats that a test picks in Settings or Preferences. The format stays readable; the
+      // two with slashes look alike.
+      { "Pattern": "(?<!\\d\\.?)\\d{2}\\.\\d{2}\\.\\d{4}(?!\\.?\\d)", "Replacement": "<date dd.mm.yyyy>" },
+      { "Pattern": "(?<!\\d/?)\\d{2}/\\d{2}/\\d{4}(?!/?\\d)", "Replacement": "<date nn/nn/yyyy>" },
+      { "Pattern": "(?<!\\d)\\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \\d{4}(?!\\d)", "Replacement": "<date d mmm yyyy>" },
+      // The fields of a date input, the same dates and times in parts. An empty field keeps its yyyy, mm, dd or dashes.
+      { "Pattern": "(?<=- spinbutton \"(year|month|day),\"( \\[\\w+\\])?: )\"\\d+\"", "Replacement": "<date>" },
+      { "Pattern": "(?<=- spinbutton \"(hour|minute),\"( \\[\\w+\\])?: )\"\\d+\"", "Replacement": "<time>" },
+      // The time of day beside a date, and the zone of the suite's browser (Browser:TimeZone, Europe/Prague), which is
+      // GMT+1 in winter and GMT+2 in summer. Any other zone stays, and so does a missing one.
+      { "Pattern": "(?<=<date[^<>]*>) \\d{2}:\\d{2}(?![\\d:])", "Replacement": " <time>" },
+      { "Pattern": "(?<=<date[^<>]*> <time>) GMT\\+[12](?![\\d:])", "Replacement": " <zone>" },
+      // The time in the name of an exported archive.
+      { "Pattern": "(?<=-)\\d{8}-\\d{6}Z(?=\\.zip)", "Replacement": "<time>" },
+      // The times ago at an edge. A page's clock ticks once a minute, so the same time reads differently a moment later:
+      // what the test just did (nothing in the mock's data is minutes old), and the mock's times of whole days, which a
+      // page opened before the mock made them shows as one unit nearer or farther. Each gets the text it has most often.
+      { "Pattern": "\\b[1-9] minutes? ago\\b", "Replacement": "just now" },
+      { "Pattern": "\\b23 hours ago\\b", "Replacement": "yesterday" },
+      { "Pattern": "\\bin 5 days\\b", "Replacement": "in 4 days" },
+      { "Pattern": "\\bin 6 days\\b", "Replacement": "next week" },
+      // The random ids of what a test makes in the mock: a machine (also without its last digit, as a test types it to
+      // see its deletion refused), the machine's object and a deletion. What the mock's data has are names or shorter ids.
+      { "Pattern": "(?<![\\w-])mach-[0-9a-f]{6}(?![\\w-])", "Replacement": "<machine-id>" },
+      { "Pattern": "(?<![\\w-])mach-[0-9a-f]{5}(?![\\w-])", "Replacement": "<cut-machine-id>" },
+      { "Pattern": "\\bobj_[0-9A-F]{8}\\b", "Replacement": "<object-id>" },
+      { "Pattern": "\\bdel_[0-9a-z]{9,12}\\b", "Replacement": "<deletion-id>" },
+      // The thumbprint of a certificate that a test issued: whole, cut to its first 12 or 16 digits with an ellipsis, or
+      // the first 8 that its revocation asks for. The two certificates of the mock's data keep theirs.
+      { "Pattern": "(?<![0-9A-Za-z])(?!A1B2C3D4E5F6|9F8E7D6C5B4A)([0-9A-F]{40}(?![0-9A-Za-z])|([0-9A-F]{16}|[0-9A-F]{12})(?=…))", "Replacement": "<thumbprint>" },
+      { "Pattern": "(?<=\\bType |- /placeholder: )(\"?)(?!9F8E7D6C)[0-9A-F]{8}\\1(?= to confirm|\\r?\\n|$)", "Replacement": "<thumbprint>" },
+      // The correlation id of an audit event that a test caused, its first 8 digits. Those of the mock's data are zeros.
+      { "Pattern": "(?<![0-9A-Za-z-])(?!00000000)[0-9a-f]{8}(?=…)", "Replacement": "<id>" },
+      // The key-encryption keys of a project that a test made, whose names and versions the mock computes from the
+      // project's name, and the random version after a rotation. The mock's own projects and history keep theirs.
+      { "Pattern": "(?<![\\w-])kek-(?!2a851f4e|d2497b3b|d85e48f4)[0-9a-f]{16}(?![\\w-])", "Replacement": "<key-name>" },
+      { "Pattern": "(?<=- term: Current version\\r?\\n *- definition: |[Kk]ey version )(\"?)(?!64ef1ec0|c83b2423|3fe9fcb3|3623915a|0f1e2d3c|b7c1e0a9)[0-9a-f]{8}\\1(?![0-9A-Za-z])", "Replacement": "<key-version>" }
     ]
   },
   "Recording": {

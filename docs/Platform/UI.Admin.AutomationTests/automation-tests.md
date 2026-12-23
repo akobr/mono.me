@@ -104,7 +104,7 @@ dotnet user-secrets set "Reporting:Testiny:ApiKey" "…"                        
 | `browserstack-win-chrome` | BrowserStack, Chrome `latest` on Windows 11, 1920×1080 |
 | `browserstack-mac-safari` | BrowserStack, `playwright-webkit` (Safari's engine; BrowserStack runs no branded Safari for Playwright) on OS X Tahoe, the newest macOS BrowserStack lists for Playwright 1.59 to 1.63 |
 | `reporting-testiny` | Reporting on, to Testiny (`Reporting:Testiny` with every key; the project id and the API key are not committed) |
-| `recording` | Recording mode: a narrated video of each test (`recording.webm`) with its timeline, WebVTT captions and chapters and an SRT, `Browser:SlowMoMs` 300, `Execution:Video` `Off`; the expected results of the steps from Testiny project 1 (`Reporting:Testiny:ProjectId`, with the API key of the user secrets; reporting stays off). Its `Reporting:Testiny` section also makes Testiny the case system of the tools ("The case system" under [Narrate a test](#narrate-a-test)). The snapshots of the page in each step's output model (`Output:AriaSnapshots`, root `body`, `MaxLines` 1500, patterns for the generated RSA keys, the timer of a toast and every date of the page, those the mock computes from today and those a test types), and the seed 4711 (`Execution:Seed`), so the words of generated titles repeat. Combine it with a target: `UITESTS_PROFILE=mock,recording` |
+| `recording` | Recording mode: a narrated video of each test (`recording.webm`) with its timeline, WebVTT captions and chapters and an SRT, `Browser:SlowMoMs` 300, `Execution:Video` `Off`; the expected results of the steps from Testiny project 1 (`Reporting:Testiny:ProjectId`, with the API key of the user secrets; reporting stays off). Its `Reporting:Testiny` section also makes Testiny the case system of the tools ("The case system" under [Narrate a test](#narrate-a-test)). The snapshots of the page in each step's output model (`Output:AriaSnapshots`, root `body`, `MaxLines` 1500, and patterns for the times, dates and random ids that change in every run: "What the outputs leave out" under [Record a test](#record-a-test)), and the seed 4711 (`Execution:Seed`), so the words of generated titles repeat. Combine it with a target: `UITESTS_PROFILE=mock,recording` |
 
 ## Users and roles
 
@@ -333,6 +333,25 @@ pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Selection C
 ```
 
 `-NoContainer` runs on this machine against a mock UI on `127.0.0.1:4174`, as a preview only. `-InImage` is for a run that is already in the Playwright image, the pipeline's. `-PullRequest <number>` names the pull request in the recordings' `timeline.json`; by default it is the branch's open pull request, when the GitHub CLI knows one. Every `UITESTS_*` variable you set reaches the tests, also in the container (the script's own values win), e.g. `UITESTS_Recording__ChapterCards=true` for videos with a title card per step (the `recording` profile has none: a video about a third as long, the steps in the captions and the timeline).
+
+**What the outputs leave out.** Two recordings of one commit should have the same output models, so that the comparison shows what a change did and nothing else. The `recording` profile replaces what changes in every run (`Output:Normalize` in `testsettings.recording.json`, after the placeholders and before the output is written):
+
+| Value | In the output |
+|---|---|
+| A date in the five formats of the settings, and the fields of a date input | `<date>`; `<date dd.mm.yyyy>`, `<date nn/nn/yyyy>` (both orders) and `<date d mmm yyyy>`, so another format shows |
+| The time of day beside a date, and the zone of the suite's browser in winter and summer (GMT+1, GMT+2) | `<time> <zone>`; any other zone, or none, shows |
+| The time in the name of an exported archive | `<time>` |
+| A time ago at an edge, which reads differently a moment later: `1 minute ago` to `9 minutes ago`, `23 hours ago`, `in 5 days`, `in 6 days` | `just now`, `yesterday`, `in 4 days`, `next week`; every other time ago shows |
+| The random ids of what a test makes in the mock: a machine and its object, a deletion, the correlation id of an audit event | `<machine-id>` (`<cut-machine-id>` without its last digit), `<object-id>`, `<deletion-id>`, `<id>` |
+| The thumbprint of a certificate that a test issued, whole or cut | `<thumbprint>` |
+| The name and the version of the key-encryption keys of a project that a test made, and the version after a rotation | `<key-name>`, `<key-version>` |
+| An RSA key that a test generates, and the timer of a toast | `<public-key>` or `<key>`, and nothing |
+
+The ids of the mock's own data (`mach-billing-sync`, `A1B2C3D4E5F6…`, `kek-2a851f4e9dba89f7`) stay, and so does every text, name, role, state and count, also one beside such a value. A date or an id that is wrong but has the right form does not show: a test that depends on one checks it. Some values change with the day and stay on purpose, because a change of them may be a real one: the days left of a certificate at the edge of a day (`Expires in 30 d`), and the usage report of Monitor, which counts the days of the month so far (`Daily reads and keys for 23 days`). A page that was still busy at the end of a step, such as a toast that is there in one run and gone in the next, also shows as a change.
+
+A new pattern is as narrow as it can be, and comes with its lines in `Checks/RecordingPatternsTests.cs`: what two runs show, what both become, and the real changes beside it that must still show. A pattern without a line fails there.
+
+A published output keeps the text of the patterns it was written with. So the first recording after a new pattern differs once from a base written with fewer patterns, in every output with such a value (`16:14 GMT+1` against `<time> <zone>`), whatever the pull request changed; the next recording has a base with the same patterns.
 
 **The routine of a pull request.** When a pull request adds or changes an automated test, or a page object or shared code (`UI.Admin.Automation`, `Automation.Shared`) that tests use:
 
