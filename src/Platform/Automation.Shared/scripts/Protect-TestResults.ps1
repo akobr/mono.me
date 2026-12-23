@@ -38,10 +38,11 @@
     mask. No value is printed.
 
     What it cannot find: a secret inside a picture or a compressed file, a part of fewer than 12 characters, an encoding
-    that is none of the above (base64), a part that is escaped twice, and a secret that is neither in a MASK_* variable
-    nor whole and of one of the shapes above in some file, so not a part of a machine's key when every file has *** in
-    place of the whole one. The suites keep those out: what a test registers with Scope.AddSecret is masked, its parts
-    too, in the failures TUnit prints, and whole in everything else the library writes.
+    that is none of the above (base64), a part that is escaped twice, a key that is split inside its first three
+    characters, and a secret that is neither in a MASK_* variable nor whole and of one of the shapes above in some file,
+    so not a part of a machine's key when every file has *** in place of the whole one. The suites keep those out: what a
+    test registers with Scope.AddSecret is masked, its parts too, in the failures TUnit prints, and whole in everything
+    else the library writes.
 
     It is PowerShell because the image of the admin UI's job has no Python.
 
@@ -93,24 +94,30 @@ $blockLength = 6
 
 $maximumSummary = 1000 * 1024
 
-# What a test creates. The same shapes are in mask-log.sed, which masks the log of the run: change both. A terminal may
-# put colors ($color, also as JSON writes them) around a printed value.
-$color = '(?:\x1b|\\u001[bB])\[[0-9;]*m'
+# What a test creates. The same shapes are in mask-log.sed, which masks the log of the run: change both. Around a printed
+# value there may be blanks, line breaks and the colors of a terminal, each also as JSON writes it, once or more often.
+$color = '(?:\x1b|\\+u001[bB])\[[0-9;]*m'
+$blank = "(?:\s|\\+[nrt]|$color)*"
 $keyPattern = [regex]::new('2s\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}', 'CultureInvariant')
 $keyHerePattern = [regex]::new("\G$keyPattern", 'CultureInvariant')
 $tokenPattern = [regex]::new('eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}', 'CultureInvariant')
 $printedPattern = [regex]::new(
-    ('(?:(?:AccessKey|ClientSecret|CertificatePassword|AccessToken|RefreshToken)(?<quote>\\*"|\\*u0022|&quot;)(?:\s|COLOR)*:(?:\s|COLOR)*\k<quote>(?:COLOR)*' +
-    '|(?:Client secret|Certificate password):(?:[ \t]|COLOR)*)(?<value>[A-Za-z0-9._~+/=-]{12,})').Replace('COLOR', $color),
+    ('(?:(?:AccessKey|ClientSecret|CertificatePassword|AccessToken|RefreshToken)(?<quote>\\*(?:"|u0022|&quot;|&#34;))BLANK:BLANK\k<quote>(?:COLOR)*' +
+    '|(?:Client secret|Certificate password):BLANK)(?<value>[A-Za-z0-9._~+/=-]{12,})').Replace('BLANK', $blank).Replace('COLOR', $color),
     'CultureInvariant')
 
-# What a terminal or a log can put inside a key: a color, also as JSON writes it, or the end of a line with the indent of
-# the next one. The secret of a key has 43 characters (32 bytes as base64url), so a shorter one was split.
-$splitPattern = [regex]::new("$color|\r?\n[ \t]*|(?:\\r)?\\n", 'CultureInvariant')
+# What a terminal or a log can put inside a key: a color, or the end of a line with the indent of the next one, both also
+# as JSON writes them. The secret of a key has 43 characters (32 bytes as base64url), so a shorter one was split.
+$splitPattern = [regex]::new("$color|(?:\r?\n|(?:\\+r)?\\+n)(?:[ \t]|\\+t)*", 'CultureInvariant')
 $keySecretLength = 43
 
-# One character of a secret in a form that escapes it.
-$escapePattern = [regex]::new('\\u[0-9A-Fa-f]{4}|\\.|&#?[A-Za-z0-9]+;|%[0-9A-Fa-f]{2}', 'CultureInvariant')
+# How far a key is looked for from its start. The match of a whole file gets slow with many texts that only look like one.
+$keyWindow = 1024
+
+# One character of a secret in the forms that escape it, one pattern for each kind of form.
+$jsonEscape = [regex]::new('\\u[0-9A-Fa-f]{4}|\\.', 'CultureInvariant')
+$markupEscape = [regex]::new('&#?[A-Za-z0-9]+;', 'CultureInvariant')
+$urlEscape = [regex]::new('%[0-9A-Fa-f]{2}', 'CultureInvariant')
 
 # One character per byte, both ways, so a file's bytes become a string to search in and come back unchanged.
 $bytes = [System.Text.Encoding]::Latin1
@@ -150,35 +157,71 @@ function Get-UrlForm([string] $encoded) {
     [regex]::Replace($encoded, '%[0-9A-F]{2}', { param($match) $match.Value.ToLowerInvariant() })
 }
 
-# Every way a writer of the results puts the text into a file.
-function Get-Form([string] $text) {
+# Every way a writer of the results puts the text into a file, by the pattern of its escapes; the text itself has none.
+function Get-FormByEscape([string] $text) {
+    @{ Escape = $null; Forms = @($text) }
+
     # Nothing escapes these characters.
-    if ($text -cmatch '^[A-Za-z0-9._-]+$') { return $text }
+    if ($text -cmatch '^[A-Za-z0-9._-]+$') { return }
 
     # What the default encoder of System.Text.Json writes as \uXXXX besides the controls and all outside ASCII.
     $default = '"&''+<>`'
+    @{
+        Escape = $jsonEscape
+        Forms = @(
+            ConvertTo-JsonForm $text '' $false 'X4'
+            ConvertTo-JsonForm $text '' $true 'X4'
+            ConvertTo-JsonForm $text '' $true 'x4'
+            ConvertTo-JsonForm $text $default $true 'X4'
+            ConvertTo-JsonForm $text $default $true 'x4'
+        )
+    }
+
     $xml = $text.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;')
+    @{
+        Escape = $markupEscape
+        Forms = @(
+            $xml
+            $xml.Replace('"', '&quot;')
+            $xml.Replace('"', '&quot;').Replace("'", '&apos;')
+            [System.Net.WebUtility]::HtmlEncode($text)
+        )
+    }
 
     # .NET escapes ! ' ( ) * in a URL, JavaScript's encodeURIComponent does not; URLSearchParams and .NET's UrlEncode
     # write a blank as +, and each leaves other marks as they are.
     $url = [uri]::EscapeDataString($text)
     $component = $url.Replace('%21', '!').Replace('%27', "'").Replace('%28', '(').Replace('%29', ')').Replace('%2A', '*')
-    @(
-        $text
-        ConvertTo-JsonForm $text '' $false 'X4'
-        ConvertTo-JsonForm $text '' $true 'X4'
-        ConvertTo-JsonForm $text '' $true 'x4'
-        ConvertTo-JsonForm $text $default $true 'X4'
-        ConvertTo-JsonForm $text $default $true 'x4'
-        $xml
-        $xml.Replace('"', '&quot;')
-        $xml.Replace('"', '&quot;').Replace("'", '&apos;')
-        [System.Net.WebUtility]::HtmlEncode($text)
-        Get-UrlForm $url
-        Get-UrlForm $component
-        Get-UrlForm ([System.Net.WebUtility]::UrlEncode($text))
-        Get-UrlForm ($url.Replace('%20', '+').Replace('%2A', '*').Replace('~', '%7E'))
-    )
+    @{
+        Escape = $urlEscape
+        Forms = @(
+            Get-UrlForm $url
+            Get-UrlForm $component
+            Get-UrlForm ([System.Net.WebUtility]::UrlEncode($text))
+            Get-UrlForm ($url.Replace('%20', '+').Replace('%2A', '*').Replace('~', '%7E'))
+        )
+    }
+}
+
+function Get-Form([string] $text) { (Get-FormByEscape $text).Forms }
+
+# For each character of the form the number of the secret's character that it belongs to: those of one escape have one
+# number. Null when nothing is escaped.
+function Get-Position([string] $form, [regex] $escape) {
+    $found = @($escape ? $escape.Matches($form) : @())
+    if ($found.Count -eq 0) { return $null }
+
+    $positions = [int[]]::new($form.Length)
+    $number = 0
+    $next = 0
+    foreach ($match in $found) {
+        for (; $next -lt $match.Index; $next++) { $positions[$next] = $number++ }
+        for (; $next -lt $match.Index + $match.Length; $next++) { $positions[$next] = $number }
+        $number++
+    }
+
+    for (; $next -lt $form.Length; $next++) { $positions[$next] = $number++ }
+    , $positions
 }
 
 function ConvertTo-ByteText([string] $text) { $bytes.GetString($utf8.GetBytes($text)) }
@@ -220,10 +263,12 @@ function Add-CreatedSecret([string] $text, [System.Collections.Generic.HashSet[s
 
     $at = $text.IndexOf('2s.', [StringComparison]::Ordinal)
     while ($at -ge 0) {
-        $whole = $keyHerePattern.Match($text, $at)
+        $window = $text.Substring($at, [Math]::Min($keyWindow, $text.Length - $at))
+        $whole = $keyHerePattern.Match($window)
+        if ($whole.Length -eq $keyWindow) { $whole = $keyHerePattern.Match($text, $at) }
         if ($whole.Success) { [void] $created.Add($whole.Value) }
         if (-not $whole.Success -or $whole.Value.Length - $whole.Value.LastIndexOf('.') -le $keySecretLength) {
-            $joined = $keyHerePattern.Match($splitPattern.Replace($text.Substring($at, [Math]::Min(1024, $text.Length - $at)), ''))
+            $joined = $keyHerePattern.Match($splitPattern.Replace($window, ''))
             if ($joined.Success -and (Test-Key $joined.Value)) {
                 $length = $joined.Value.LastIndexOf('.') + 1 + $keySecretLength
                 [void] $created.Add($joined.Value.Substring(0, [Math]::Min($length, $joined.Value.Length)))
@@ -235,22 +280,21 @@ function Add-CreatedSecret([string] $text, [System.Collections.Generic.HashSet[s
 }
 
 # Where the text has at least $minimumPart characters in a row that the secret has too: their start and their end. In a
-# form that escapes the secret, its characters count and not those of the escapes: \u003C\u003E is two.
-function Find-Part([string] $text, [string] $secret) {
+# form that escapes the secret ($positions, Get-Position), its characters count and not those of the escapes:
+# \u003C\u003E is two.
+function Find-Part([string] $text, [string] $secret, [int[]] $positions) {
     for ($start = 0; $start + $blockLength -le $secret.Length; $start += $blockLength) {
         $block = $secret.Substring($start, $blockLength)
         $at = $text.IndexOf($block, [StringComparison]::Ordinal)
         while ($at -ge 0) {
             $from = $at
-            $of = $start
-            while ($from -gt 0 -and $of -gt 0 -and $text[$from - 1] -ceq $secret[$of - 1]) { $from--; $of-- }
+            $first = $start
+            while ($from -gt 0 -and $first -gt 0 -and $text[$from - 1] -ceq $secret[$first - 1]) { $from--; $first-- }
             $to = $at + $blockLength
-            $of = $start + $blockLength
-            while ($to -lt $text.Length -and $of -lt $secret.Length -and $text[$to] -ceq $secret[$of]) { $to++; $of++ }
-            if ($to - $from -ge $minimumPart -and
-                ($script:plain.Contains($secret) -or $escapePattern.Replace($text.Substring($from, $to - $from), '.').Length -ge $minimumPart)) {
-                [System.ValueTuple]::Create($from, $to)
-            }
+            $end = $start + $blockLength
+            while ($to -lt $text.Length -and $end -lt $secret.Length -and $text[$to] -ceq $secret[$end]) { $to++; $end++ }
+            $length = $null -eq $positions ? $end - $first : $positions[$end - 1] - $positions[$first] + 1
+            if ($length -ge $minimumPart) { [System.ValueTuple]::Create($from, $to) }
 
             $at = $at + 1 -lt $text.Length ? $text.IndexOf($block, $at + 1, [StringComparison]::Ordinal) : -1
         }
@@ -272,7 +316,7 @@ function Hide-Secret([string] $text, [string] $replacement = $mask) {
             param($match)
             $match.Value.Substring(0, $match.Groups['value'].Index - $match.Index) + $replacement
         })
-    $found = @(foreach ($part in $script:parts) { Find-Part $text $part }) | Sort-Object -Property Item1
+    $found = @(foreach ($part in $script:parts) { Find-Part $text $part.Form $part.Positions }) | Sort-Object -Property Item1
     if (-not $found) { return $text }
 
     $result = [System.Text.StringBuilder]::new()
@@ -346,20 +390,24 @@ foreach ($file in $files) {
 
 # The longest first, so a value that is part of another one does not leave the rest of it behind.
 $script:forms = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-$script:parts = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-$script:plain = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+$positionsOf = [System.Collections.Generic.Dictionary[string, int[]]]::new([StringComparer]::Ordinal)
 foreach ($secret in $secrets) {
-    [void] $script:plain.Add((ConvertTo-ByteText $secret))
-    foreach ($form in (Get-Form $secret)) {
-        if ($form.Length -ge $minimumPart) { [void] $script:parts.Add((ConvertTo-ByteText $form)) }
-        foreach ($nested in (Get-Form $form)) {
-            [void] $script:forms.Add((ConvertTo-ByteText $nested))
+    foreach ($kind in (Get-FormByEscape $secret)) {
+        foreach ($form in $kind.Forms) {
+            # One without an escape counts every character, so it stays when another secret's form is the same text.
+            $written = ConvertTo-ByteText $form
+            $positions = Get-Position $written $kind.Escape
+            if ($written.Length -ge $minimumPart -and ($null -eq $positions -or -not $positionsOf.ContainsKey($written))) {
+                $positionsOf[$written] = $positions
+            }
+
+            foreach ($nested in (Get-Form $form)) { [void] $script:forms.Add((ConvertTo-ByteText $nested)) }
         }
     }
 }
 
 $script:forms = @($script:forms | Sort-Object -Property Length -Descending)
-$script:parts = @($script:parts | Sort-Object -Property Length -Descending)
+$script:parts = @($positionsOf.GetEnumerator() | ForEach-Object { @{ Form = $_.Key; Positions = $_.Value } })
 
 $copied = 0
 $masked = 0
