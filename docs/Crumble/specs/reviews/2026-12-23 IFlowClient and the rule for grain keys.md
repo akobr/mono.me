@@ -2,7 +2,7 @@
 
 ## Overview
 
-This review covers [the plan](../2026-12-23%20Register%20IFlowClient%20with%20one%20rule%20for%20grain%20keys.md) for issue 424-193, delivered in three phases on one branch: the rule for grain keys with the registration, the start of a crumb, and the calls by a method name at compile time. `AddCrumble()` now registers `IFlowClient`. The flow client and the generated executors find a grain by the same method, so a crumb runs under the context key of its caller in both ways. `StartCrumbAsync` returns the id of the execution once a silo has the start, and a failure of the crumb is logged under that id. The calls that name a crumb by its method are replaced with calls by key at compile time, and a call that cannot be replaced fails the build. The plan holds except for one promise about an orderly stop, and the analyzer does more than planned (sections 3 and 4). The generator project has 201 tests, the unit tests of the runtime 21 and the cluster tests 36, and all pass.
+This review covers [the plan](../2026-12-23%20Register%20IFlowClient%20with%20one%20rule%20for%20grain%20keys.md) for issue 424-193, delivered in three phases on one branch: the rule for grain keys with the registration, the start of a crumb, and the calls by a method name at compile time. `AddCrumble()` now registers `IFlowClient`. The flow client and the generated executors find a grain by the same method, so a crumb runs under the context key of its caller in both ways. `StartCrumbAsync` returns the id of the execution once a silo has the start, and a failure of the crumb is logged under that id. The calls that name a crumb by its method are replaced with calls by key at compile time, and a call that cannot be replaced fails the build. The plan holds except for one promise about an orderly stop, and the analyzer reports all wrong calls by a method name instead of the generator (sections 3 and 4). The generator project has 215 tests, the unit tests of the runtime 21 and the cluster tests 36, and all pass.
 
 **To confirm by the owner:** the issue left two decisions open, and the plan made them. `StartCrumbAsync` returns the real execution id and does not report a failure to the caller, and the calls by a method name stay, without reflection.
 
@@ -44,11 +44,16 @@ In `src/Crumble/SourceGenerator.Orleans/src/Flow/`:
 | `FlowClientExtensions.cs` | Writes `FlowClientCrumbExtensions.g.cs` |
 | `FlowCallReader.cs` | Finds the calls, the crumb each one names, and what does not fit |
 | `FlowCallModel.cs`, `FlowCallCheck.cs` | The call as plain values for the cache, and the result of the check |
-| `FlowInterceptorEmitter.cs` | Writes `FlowClientInterceptors.g.cs` |
-| `FlowCallAnalyzer.cs` | Checks the finished compilation |
+| `FlowInterceptorEmitter.cs` | Writes `FlowClientInterceptors.g.cs`, and reads the key from an interceptor |
+| `FlowCallAnalyzer.cs` | Checks each call in the finished compilation, and reports the three rules |
 
 - `CRUMB0013`, `CRUMB0014` and `CRUMB0015` are in `CrumbDiagnostics.cs`, and the targets file adds `_42.Crumble.Generated` to `InterceptorsNamespaces`.
-- **Deviation: the analyzer reports all three rules, not only `CRUMB0015`.** The plan expected the generator to see every call in an ordinary source file. It does not when the call uses something that another generator writes. The everyday case is a Blazor component with `@inject IFlowClient Flow` in the `.razor` file and the call in its code-behind. The first version of the analyzer took a wrong call of this kind for one that the generator had reported, so the build passed and the call failed at run time. Now the generator writes an interceptor named `Refused_…` for each call it reports. The analyzer leaves these alone and checks every other call again.
+- **Deviation: only the analyzer reports the three rules.** The plan gave `CRUMB0013` and `CRUMB0014` to the generator. This took three steps, and the last one is what is left:
+  1. The generator does not see what other generators write, so a wrong call that uses such code was reported by nobody. The everyday case is a Blazor component with `@inject IFlowClient Flow` in the `.razor` file and the call in its code-behind.
+  2. With both of them reporting, the generator refused right calls when another generator completes a type. And an error of a generator that cannot be configured ends the build before the compiler reports its own errors, so one wrong call hid all of those.
+  3. Now the generator writes the call by key for every call that names a crumb, and reports nothing. The analyzer decides on the finished compilation.
+- The analyzer also compares the key of the replacement with the key of the crumb. They differ when another generator turns a call to another overload, which ran the wrong crumb without a sign.
+- **The price:** a build without analyzers reports none of the three rules. By default this is also so in the builds that Visual Studio starts for Start Debugging and Run Tests. A wrong call then throws when it runs. `architecture.md` says so.
 - **Deviation: the three rules cannot be configured.** One line in `.editorconfig` that lowers the severity of all analyzers hid `CRUMB0015`.
 - A local function with `[Crumb]` gives `CRUMB0013`, and a call with a dynamic argument in the static syntax `CRUMB0015`.
 - Removed: `Runtime.Core/src/MethodInfoExtensions.cs`, `Runtime.Core/src/MurmurHash3.cs` and its mention in `THIRD-PARTY-NOTICES.md`.
@@ -61,7 +66,7 @@ As planned, with these notes:
 - `FlowCallTests` compiles and runs each accepted call against a client that writes down the calls by key, so a test sees which call really takes the place of the one by name.
 - `CrumbKeyTests` has the keys written out. They were computed with a second implementation of the hash, outside the repository.
 - `QueuedStartTests` runs on a cluster with a response timeout of 1.5 seconds.
-- These changes made on purpose were each found by a test: the flow client under the crumb key again, an ordinary call instead of a one-way one, an analyzer that does not skip refused calls, rules that can be configured, and failures outside of the tracer that are not logged. The review did the same with a cache shared by all factories and with properties lost in the launcher, which no test found reliably, and added a test for each.
+- These changes made on purpose were each found by a test: the flow client under the crumb key again, an ordinary call instead of a one-way one, an analyzer that does not compare the keys, one that does not leave a misspelled crumb to the compiler, rules that can be configured, and failures outside of the tracer that are not logged. The review did the same with a cache shared by all factories and with properties lost in the launcher, which no test found reliably, and added a test for each.
 
 Outside the repository, with the packed packages:
 
@@ -72,6 +77,8 @@ Outside the repository, with the packed packages:
 | A call in a `.razor` file, with the severity of all analyzers lowered | `CRUMB0015` |
 | Calls in the code-behind of a component with `@inject`: not a crumb, a wrong input, a right call | `CRUMB0013`, `CRUMB0014`, `CRUMB0015` |
 | A right call in a code-behind with `[Inject]` | Builds |
+| A lambda, a wrong input, a misspelled crumb in a cast, and an error in another file | `CRUMB0013`, `CRUMB0014`, `CS1061` and `CS0029`, each once |
+| Wrong calls in a build that skips analyzers as Visual Studio does (`IsImplicitlyTriggeredBuild=true`) | Builds. The lambda throws a `NotSupportedException`, the wrong input an `InvalidCastException`, and a right call runs. With `OptimizeImplicitlyTriggeredBuild=false` the build reports both |
 
 ### 6. Documentation
 
@@ -83,7 +90,15 @@ Unchanged from the plan: the other reflection of 424-440, `IActionRegistry` (424
 
 ## Code review
 
-Three agents reviewed the change, by the runtime, by the generator, and as a whole against the plan, and three others tried to refute each finding. All findings held. What changed because of them is in sections 3, 4 and 5.
+Agents reviewed the change in three rounds, and in each round others tried to refute every finding with a probe of their own.
+
+| Round | Looked at | Findings that held |
+|---|---|---|
+| 1 | The runtime, the generator, and the whole against the plan | 12 of 12, all fixed |
+| 2 | The fixes of round 1, and the documents | 7 of 7, all fixed: only the analyzer reports, the comparison of keys, and four texts |
+| 3 | The move to the analyzer: right calls it refuses and wrong calls it misses | 3 of 4, all of them gaps in `architecture.md`, filled |
+
+The finding that did not hold is older than this change: a `[Crumb]` method that another generator writes gets no grain, and nothing reports it. When it is an overload with the same number of parameters as a crumb of the source files, both have the same calculated key, and a call of it runs the other one.
 
 ## Not checked
 
