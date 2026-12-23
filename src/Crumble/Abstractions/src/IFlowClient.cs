@@ -29,6 +29,7 @@ public interface IFlowClient
     /// <remarks>
     /// The caller does not learn how the crumb ends. The runtime reports a failure as it does for any crumb, with the
     /// returned id. When the task fails with a <see cref="TimeoutException"/>, it is unknown whether the crumb was started.
+    /// A start is kept in memory only: when its host crashes, or the last host stops, a crumb that has not run yet is lost.
     /// </remarks>
     /// <returns>The id of the execution, as the log and the journal write it.</returns>
     Task<string> StartCrumbAsync(string crumbKey);

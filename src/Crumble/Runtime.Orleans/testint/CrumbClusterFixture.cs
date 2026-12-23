@@ -52,6 +52,7 @@ public class CrumbClusterFixture : IAsyncLifetime
             siloBuilder.ConfigureServices(static services => services
                 .AddSingleton<IVolumeClientFactory, ContextVolumeClientFactory>()
                 .AddSingleton<IMiddlewaresProvider, RecordingMiddlewaresProvider>()
+                .AddScoped<UndisposableCrumbs.Service>()
                 .AddCrumble()
                 .AddCrumbs());
         }

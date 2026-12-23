@@ -44,7 +44,9 @@ public class StartedCrumbs(IFlowClient flow, ICrumbExecutionContextProvider cont
     [Crumb]
     public Task<string> StartReport(string flag)
     {
-        contextProvider.GetExecutionContext().Flags.Add(flag);
+        var context = contextProvider.GetExecutionContext();
+        context.Flags.Add(flag);
+        context.Properties["origin"] = $"set with {flag}";
         return flow.StartCrumbAsync(CrumbKeys.StartedCrumbs.ReportWithOutput, flag);
     }
 
@@ -80,6 +82,10 @@ public class StartedCrumbs(IFlowClient flow, ICrumbExecutionContextProvider cont
     private void Complete(string? input = null)
     {
         var context = contextProvider.GetExecutionContext();
-        GetRun(context.Id.ToString("D")).TrySetResult(new StartedRun(context.ContextKey, [.. context.Flags], input));
+        GetRun(context.Id.ToString("D")).TrySetResult(new StartedRun(
+            context.ContextKey,
+            [.. context.Flags],
+            [.. context.Properties.Select(static property => $"{property.Key}={property.Value}")],
+            input));
     }
 }
