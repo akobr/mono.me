@@ -17,10 +17,13 @@
     <Project Path="src/Crumble/Abstractions/src/Abstractions.csproj" />
     <Project Path="src/Crumble/Actions.Message.Abstractions/src/Actions.Message.Abstractions.csproj" />
     <Project Path="src/Crumble/Actions.Message.AzureStorageQueue.Orleans/src/Actions.Message.AzureStorageQueue.Orleans.csproj" />
+    <Project Path="src/Crumble/Actions.Message.AzureStorageQueue.Orleans/test/Actions.Message.AzureStorageQueue.Orleans.UnitTests.csproj" />
     <Project Path="src/Crumble/Actions.Time.Abstractions/src/Actions.Time.Abstractions.csproj" />
     <Project Path="src/Crumble/Actions.Time.Orleans/src/Actions.Time.Orleans.csproj" />
+    <Project Path="src/Crumble/Actions.Time.Orleans/test/Actions.Time.Orleans.UnitTests.csproj" />
     <Project Path="src/Crumble/Actions.Volume.Abstractions/src/Actions.Volume.Abstractions.csproj" />
     <Project Path="src/Crumble/Actions.Volume.AzureStorageBlobs.Orleans/src/Actions.Volume.AzureStorageBlobs.Orleans.csproj" />
+    <Project Path="src/Crumble/Actions.Volume.AzureStorageBlobs.Orleans/test/Actions.Volume.AzureStorageBlobs.Orleans.UnitTests.csproj" />
     <Project Path="src/Crumble/Journal.AzureStorageTables/src/Journal.AzureStorageTables.csproj" />
     <Project Path="src/Crumble/Journal.AzureStorageTables/testint/Journal.AzureStorageTables.IntegrationTests.csproj" />
     <Project Path="src/Crumble/OpenTelemetry/src/OpenTelemetry.csproj" />
