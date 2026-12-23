@@ -58,8 +58,12 @@ internal sealed class FlowCallAnalyzer : DiagnosticAnalyzer
         if (check.Problem is not null)
         {
             context.ReportDiagnostic(Diagnostic.Create(check.Problem, argument.Syntax.GetLocation(), check.Arguments));
+            return;
         }
-        else if (FindReplacement(call, context.CancellationToken) != check.Key)
+
+        var replacement = FindReplacement(call, context.CancellationToken);
+
+        if (replacement != check.Key && (replacement is not null || !AreReplacementsOutdated(context.Compilation, context.CancellationToken)))
         {
             ReportNotReplaced(context);
         }
@@ -74,6 +78,23 @@ internal sealed class FlowCallAnalyzer : DiagnosticAnalyzer
         return call.Syntax is InvocationExpressionSyntax syntax && call.SemanticModel?.GetInterceptorMethod(syntax, token) is { } interceptor
             ? FlowInterceptorEmitter.FindKey(interceptor, token)
             : null;
+    }
+
+    /// <summary>
+    /// Whether the generator has not run since a file with calls was changed. An editor may wait for the file to be saved,
+    /// and until then each call in it looks as if nothing replaced it. The compiler has an error for the replacements of
+    /// the earlier text, so no build passes like this.
+    /// </summary>
+    private static bool AreReplacementsOutdated(Compilation compilation, CancellationToken token)
+    {
+        const string NoMatchingFile = "CS9234";
+
+        var replacements = compilation.SyntaxTrees.FirstOrDefault(static tree => Path.GetFileName(tree.FilePath) == FlowInterceptorEmitter.HintName);
+
+#pragma warning disable RS1030 // the rule is about speed, and this is one small file, read only for a call without a replacement
+        return replacements is not null
+               && compilation.GetSemanticModel(replacements).GetDeclarationDiagnostics(cancellationToken: token).Any(static problem => problem.Id == NoMatchingFile);
+#pragma warning restore RS1030
     }
 
     /// <summary>A call with a dynamic argument, which the runtime binds.</summary>

@@ -306,6 +306,26 @@ public class FlowCallTests
         await ShouldBeReportedByAnalyzerAsync(outcome, "CRUMB0013", "'Shop.ShopCrumbs.Plain'");
     }
 
+    // Visual Studio runs generators only when a file is saved
+    [Fact]
+    public async Task A_file_that_is_not_saved_yet_has_no_errors_for_right_calls()
+    {
+        var outcome = Run("flow.ExecuteCrumbAsync(crumbs.Ping)").Edit(static source => $"{source}\n// more");
+
+        (await outcome.AnalyzeAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+
+        // a build cannot end like this
+        outcome.Errors.ShouldHaveSingleItem().Id.ShouldBe("CS9234");
+    }
+
+    [Fact]
+    public async Task A_file_that_is_not_saved_yet_has_errors_for_wrong_calls()
+    {
+        var outcome = Run("flow.ExecuteCrumbAsync(crumbs.Ping)").Edit(static source => source.Replace("await flow.ExecuteCrumbAsync(crumbs.Ping)", "await flow.ExecuteCrumbAsync(crumbs.Plain)"));
+
+        (await outcome.AnalyzeAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Id.ShouldBe("CRUMB0013");
+    }
+
     [Theory]
     [InlineData("Use(flow.ExecuteCrumbAsync)", "'flow.ExecuteCrumbAsync'")]
     [InlineData("Use(FlowClientCrumbExtensions.ExecuteCrumbAsync)", "'FlowClientCrumbExtensions.ExecuteCrumbAsync'")]
