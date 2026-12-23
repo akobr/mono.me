@@ -24,6 +24,11 @@ BeforeDiscovery {
         @{ Name = 'a secret in JSON inside JSON'; Line = '{"t":"\"ClientSecret\":\"abcDEF0123456789\""}'; Masked = '{"t":"\"ClientSecret\":\"***\""}' }
         @{ Name = 'a secret in JSON inside JSON of System.Text.Json'; Line = '\u0022ClientSecret\u0022: \u0022abcDEF0123456789\u0022'; Masked = '\u0022ClientSecret\u0022: \u0022***\u0022' }
         @{ Name = 'a secret in JSON inside XML'; Line = '&quot;RefreshToken&quot;: &quot;abcDEF0123456789&quot;'; Masked = '&quot;RefreshToken&quot;: &quot;***&quot;' }
+        @{ Name = 'a client secret after a tab, in JSON'; Line = '{"text":"Client secret:\tcs8QFAKEsecret0123456789\n"}'; Masked = '{"text":"Client secret:\t***\n"}' }
+        @{ Name = 'a client secret in a color, in JSON inside JSON'; Line = 'Client secret: \\u001b[33mcs8QFAKEsecret0123456789\\u001b[0m'; Masked = 'Client secret: \\u001b[33m***\\u001b[0m' }
+        @{ Name = 'a secret in indented JSON inside JSON'; Line = '"{\n  \"AccessKey\":\n    \"abcDEF0123456789\"\n}"'; Masked = '"{\n  \"AccessKey\":\n    \"***\"\n}"' }
+        @{ Name = 'a secret in JSON inside JSON inside XML'; Line = '\&quot;AccessKey\&quot;: \&quot;abcDEF0123456789\&quot;'; Masked = '\&quot;AccessKey\&quot;: \&quot;***\&quot;' }
+        @{ Name = 'a secret in JSON inside HTML'; Line = '&#34;AccessToken&#34;: &#34;abcDEF0123456789&#34;'; Masked = '&#34;AccessToken&#34;: &#34;***&#34;' }
         @{ Name = 'nothing that only looks like one'; Line = 'format 2s.key-values.v1, Client secret: [see below], "AccessKey": "[see below]"'; Masked = 'format 2s.key-values.v1, Client secret: [see below], "AccessKey": "[see below]"' }
     )
 }
@@ -165,11 +170,12 @@ Describe 'Protect-TestResults' {
         @{ Name = 'a color'; Split = "$([char] 27)[1;32m" }
         @{ Name = 'a line break'; Split = "`r`n   " }
         @{ Name = 'a line break in JSON'; Split = '\r\n' }
+        @{ Name = 'a line break with an indent in JSON'; Split = '\n    ' }
+        @{ Name = 'a line break with a tab in JSON inside JSON'; Split = '\\n\\t' }
+        @{ Name = 'a color in JSON inside JSON'; Split = '\\u001b[0m' }
     ) {
-        $keep = [regex]::Unescape($Split.Replace('\r\n', '\\r\\n')).Replace('\r\n', '
-')
-        [void] (Write-Result 'machine.txt' "a $($script:MachineKey.Insert(20, $keep)) b")
-        [void] (Write-Result 'secret.txt' "a $($script:MachineKey.Insert(60, $keep)) b")
+        [void] (Write-Result 'machine.txt' "a $($script:MachineKey.Insert(20, $Split)) b")
+        [void] (Write-Result 'secret.txt' "a $($script:MachineKey.Insert(60, $Split)) b")
 
         [void] (Invoke-Script)
 
@@ -232,6 +238,44 @@ Describe 'Protect-TestResults' {
         [void] (Invoke-Script @{ MASK_A = $secret })
 
         Read-Result 'report.json' | Should -Be '"HookTimeoutHelper.\u003C\u003Ec__DisplayClass3_0", "***", "***"'
+    }
+
+    # The password's own \4 and %12 are two and three of its characters, where JSON and a URL would write one.
+    It 'replaces each part of a password with a backslash and a percent sign, written <Name>' -ForEach @(
+        @{ Name = 'as it is'; Write = { param($text) $text } }
+        @{ Name = 'as XML'; Write = { param($text) [System.Security.SecurityElement]::Escape($text) } }
+        @{ Name = 'as JSON'; Write = { param($text) $text.Replace('\', '\\').Replace('"', '\"') } }
+        @{ Name = 'as JSON with every escape'; Write = { param($text) [System.Text.Json.JsonEncodedText]::Encode($text).ToString() } }
+        @{ Name = 'in a URL'; Write = { param($text) [uri]::EscapeDataString($text) } }
+    ) {
+        $secret = 'Kq\7w&Zp\4r"Tn\9x<%12Cd%34\2vB'
+        $parts = @(for ($start = 0; $start + 12 -le $secret.Length; $start++) { & $Write $secret.Substring($start, 12) })
+        [void] (Write-Result 'run.log' ($parts -join "`n"))
+
+        [void] (Invoke-Script @{ MASK_A = $secret })
+
+        Read-Result 'run.log' | Should -Be ((@('***') * $parts.Count) -join "`n")
+    }
+
+    # A search of the whole file at every place took minutes.
+    It 'masks a large file with many texts that look like the start of a key in seconds' {
+        $line = "Exported the pairs as 2s.key-values.v1 in 42s. $('.' * 200)`n"
+        [void] (Write-Result 'run.log' "$($line * 8000)$script:MachineKey")
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+
+        [void] (Invoke-Script)
+
+        $watch.Elapsed.TotalSeconds | Should -BeLessThan 30
+        Read-Result 'run.log' | Should -Be "$($line * 8000)***"
+    }
+
+    It 'replaces a key that is longer than the search for its end' {
+        $key = "2s.YWNtZTpiaWxsaW5n.$('aB3_' * 400)"
+        [void] (Write-Result 'run.log' "a $key b")
+
+        [void] (Invoke-Script)
+
+        Read-Result 'run.log' | Should -Be 'a *** b'
     }
 
     It 'masks a file that ends in the middle of a character or is no text, and changes no other byte' {

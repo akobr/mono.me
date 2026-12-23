@@ -32,7 +32,7 @@ The repository is public, and so are the job summaries and the artifacts of its 
 - TUnit's HTML report holds its data compressed, so `TUNIT_DISABLE_HTML_REPORTER` switches it off, and the script leaves out one it finds. Only the admin UI's mock run without Testiny, which has no secret, keeps it.
 - `Run` also filters the credentials that a test created out of its log, with `scripts/mask-log.sed`: GitHub does not know them.
 
-It cannot find a secret in a picture or a compressed file, a part of fewer than 12 characters, a part that is escaped twice, another encoding (base64), or a generated secret of another shape that no file shows under one of those names: the test registers such a one with `Scope.AddSecret`, before anything can fail that prints it. A new secret of a workflow's `Run` step goes to the masking step as well, on the same condition; the tests of the script read the three workflows and fail without it. The job `masking` of `Platform.UI.Admin.AutomationTests-checks.yml` runs them.
+It cannot find a secret in a picture or a compressed file, a part of fewer than 12 characters, a part that is escaped twice, a key that is split inside its first three characters, another encoding (base64), or a generated secret of another shape that no file shows under one of those names: the test registers such a one with `Scope.AddSecret`, before anything can fail that prints it. A new secret of a workflow's `Run` step goes to the masking step as well, on the same condition; the tests of the script read the three workflows and fail without it. The job `masking` of `Platform.UI.Admin.AutomationTests-checks.yml` runs them.
 
 ```bash
 dotnet build src/Platform/Automation.Shared/src
