@@ -128,7 +128,7 @@ What still differs is timing: a toast that is there at the end of a step in one 
 | Admin suite, desktop, against the mock build, twice | 374 passed, 4 skipped, 0 failed, each time |
 | The pull request's checks in CI | All passed |
 
-Run against the code before the fixes, 16 of the Pester tests fail, and so do the tests of the retry, of the ancestry and of the quoted forms of a secret; the tests that read the workflows notice each line taken out of them. Of 14 edits that make a recording pattern wider or narrower, `RecordingPatternsTests` notices each.
+The two tests that M3 changed (TC-135 and TC-183) were recorded and published on the final code. Run against the code before the fixes, 16 of the Pester tests fail, and so do the tests of the retry, of the ancestry and of the quoted forms of a secret; the tests that read the workflows notice each line taken out of them. Of 14 edits that make a recording pattern wider or narrower, `RecordingPatternsTests` notices each.
 
 ## What the independent checks found
 
@@ -153,7 +153,7 @@ Agents that had not written the fixes tried to break them, in four rounds. No ro
 - **Limits of the masking**, which its script and README name: a secret that is escaped twice and also cut, and a created key of which every file has only a part. The library hides the second case before it reaches a file.
 - **A machine whose id a test never read** is not deleted by the clean-up after a failure in the dialog.
 - **The timing of a snapshot (L24).** About one output in 35 changes between two runs of one commit.
-- **The first recording of a case after this pull request** differs once from its published base, which was written with fewer patterns. A full refresh from `main` (`Platform.UI.Admin.Recordings`, `selection` `all`) after the merge makes new bases.
+- **The bases of the output diff.** The output models come with this pull request, so nearly every case still has no base. The three sets of 2026-12-22 (TC-18, TC-74 and TC-164) were written with fewer patterns, so their next recordings differ once. A full refresh from `main` (`Platform.UI.Admin.Recordings`, `selection` `all`) after the merge makes the bases.
 - **A failing `[AfterEvery(Test)]` hook** next to a failing `CleanUpAsync` can still lose a result or report it twice. No suite has such a hook.
 - **An amended commit that adds the same line in another place of a file** counts as the merged one: the third step compares the lines, not their places.
 - **Seen in the admin UI and not changed**: the dialog that deletes a machine shows "Delete undefined?" while it closes.
