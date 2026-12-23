@@ -10,12 +10,16 @@ public class StartedCrumbs(IFlowClient flow, ICrumbExecutionContextProvider cont
 {
     private static readonly ConcurrentDictionary<string, TaskCompletionSource<StartedRun>> Runs = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, TaskCompletionSource> Gates = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, TaskCompletionSource> Arrivals = new(StringComparer.Ordinal);
 
     /// <summary>Waits until the crumb with this execution id has run.</summary>
     public static Task<StartedRun> RunOf(string executionId) => GetRun(executionId).Task.WaitAsync(Rendezvous.Timeout);
 
+    /// <summary>Waits until a crumb waits at <paramref name="gate"/>.</summary>
+    public static Task ArrivalAt(string gate) => GetSignal(Arrivals, gate).Task.WaitAsync(Rendezvous.Timeout);
+
     /// <summary>Lets the crumbs that wait at <paramref name="gate"/> go on.</summary>
-    public static void Open(string gate) => GetGate(gate).TrySetResult();
+    public static void Open(string gate) => GetSignal(Gates, gate).TrySetResult();
 
     [Crumb]
     public void Report() => Complete();
@@ -30,14 +34,14 @@ public class StartedCrumbs(IFlowClient flow, ICrumbExecutionContextProvider cont
     [Crumb]
     public async Task ReportBehind(string gate)
     {
-        await GetGate(gate).Task.WaitAsync(Rendezvous.Timeout);
+        await PassAsync(gate);
         Complete(gate);
     }
 
     [Crumb(IsSingleAndSynchronized = true)]
     public async Task ReportAloneBehind(string gate)
     {
-        await GetGate(gate).Task.WaitAsync(Rendezvous.Timeout);
+        await PassAsync(gate);
         Complete(gate);
     }
 
@@ -74,9 +78,15 @@ public class StartedCrumbs(IFlowClient flow, ICrumbExecutionContextProvider cont
         return Runs.GetOrAdd(executionId, static _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
     }
 
-    private static TaskCompletionSource GetGate(string name)
+    private static Task PassAsync(string gate)
     {
-        return Gates.GetOrAdd(name, static _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
+        GetSignal(Arrivals, gate).TrySetResult();
+        return GetSignal(Gates, gate).Task.WaitAsync(Rendezvous.Timeout);
+    }
+
+    private static TaskCompletionSource GetSignal(ConcurrentDictionary<string, TaskCompletionSource> signals, string gate)
+    {
+        return signals.GetOrAdd(gate, static _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
     }
 
     private void Complete(string? input = null)

@@ -13,8 +13,10 @@ public class QueuedStartTests(ImpatientClusterFixture fixture) : IClassFixture<I
         var flow = fixture.Cluster.ServiceProvider.GetRequiredService<IFlowClient>();
         var gate = Guid.NewGuid().ToString();
         var running = await flow.StartCrumbAsync(CrumbKeys.StartedCrumbs.ReportAloneBehind, gate);
-        var queued = await flow.StartCrumbAsync(CrumbKeys.StartedCrumbs.ReportAloneBehind, gate);
+        await StartedCrumbs.ArrivalAt(gate);
 
+        // the crumb runs one at a time, so this start waits in the queue as long as the gate is closed
+        var queued = await flow.StartCrumbAsync(CrumbKeys.StartedCrumbs.ReportAloneBehind, gate);
         await Task.Delay(ImpatientClusterFixture.ResponseTimeout * 2, TestContext.Current.CancellationToken);
         StartedCrumbs.Open(gate);
 
