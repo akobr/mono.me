@@ -21,6 +21,7 @@
     <PackageReference Include="Microsoft.Orleans.TestingHost" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
     <PackageReference Include="Moq" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="Shouldly" />
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
@@ -30,6 +31,7 @@
     <ProjectReference Include="..\..\Actions.Message.AzureStorageQueue.Orleans\src\Actions.Message.AzureStorageQueue.Orleans.csproj" />
     <ProjectReference Include="..\..\Actions.Time.Orleans\src\Actions.Time.Orleans.csproj" />
     <ProjectReference Include="..\..\Actions.Volume.AzureStorageBlobs.Orleans\src\Actions.Volume.AzureStorageBlobs.Orleans.csproj" />
+    <ProjectReference Include="..\..\OpenTelemetry\src\OpenTelemetry.csproj" />
     <ProjectReference Include="..\..\SourceGenerator.Orleans\src\SourceGenerator.Orleans.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" SetTargetFramework="TargetFramework=netstandard2.0" />
   </ItemGroup>
 

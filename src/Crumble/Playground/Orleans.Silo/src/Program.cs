@@ -13,9 +13,6 @@ builder.UseOrleans(siloBuilder =>
     siloBuilder.AddDashboard();
 });
 
-/*builder.Services.AddSingleton<IIncomingGrainCallFilter, TelemetryIncomingGrainCallFilter>();
-builder.Services.AddTransient<IChainedCrumbsExecutor, ChainedCrumbsExecutor>();*/
-
 builder.Services.AddCrumble().AddCrumbs();
 
 var app = builder.Build();

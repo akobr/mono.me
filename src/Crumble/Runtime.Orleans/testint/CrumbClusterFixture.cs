@@ -48,6 +48,8 @@ public class CrumbClusterFixture : IAsyncLifetime
     {
         public void Configure(ISiloBuilder siloBuilder)
         {
+            siloBuilder.AddActivityPropagation();
+
             // before AddCrumble(), which adds its defaults only for what is not registered yet
             siloBuilder.ConfigureLogging(static logging => logging.AddProvider(new SiloLog()));
             siloBuilder.ConfigureServices(static services => services
@@ -65,6 +67,7 @@ public class CrumbClusterFixture : IAsyncLifetime
     {
         public void Configure(IConfiguration configuration, IClientBuilder clientBuilder)
         {
+            clientBuilder.AddActivityPropagation();
             clientBuilder.ConfigureServices(static services => services.AddCrumble().AddCrumbs());
         }
     }
