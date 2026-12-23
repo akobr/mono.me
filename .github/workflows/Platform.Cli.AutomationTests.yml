@@ -341,7 +341,7 @@ jobs:
             # masks what the diff writes. Without the target no session starts, without its artifacts path the tool's own
             # plan stays in the build output, and without the GitHub reporter TUnit writes no second summary. It never
             # changes the exit code ($code): a failure is a warning.
-            git fetch --no-tags --quiet origin '+refs/pull/*/head:refs/output-diff/pull/*' \
+            GIT_TERMINAL_PROMPT=0 git fetch --no-tags --quiet origin '+refs/pull/*/head:refs/output-diff/pull/*' \
               || echo "::warning::The commits of the merged pull requests could not be fetched, so the output diff may take an older base."
             env -u UITESTS_PROFILE -u UITESTS_Target__BaseUrl -u UITESTS_Execution__ArtifactsPath TUNIT_DISABLE_GITHUB_REPORTER=true \
               OUTPUT_DIFF_ARTIFACTS="$results/artifacts" OUTPUT_DIFF_OUTPUT="$results" OUTPUT_DIFF_HEAD="$GITHUB_SHA" \
