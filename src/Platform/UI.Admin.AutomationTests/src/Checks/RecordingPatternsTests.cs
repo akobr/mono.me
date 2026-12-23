@@ -1,3 +1,4 @@
+using System.Globalization;
 using _42.Platform.UI.Admin.AutomationTests.Narration;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.TUnit;
@@ -21,7 +22,8 @@ public sealed class RecordingPatternsTests
             "- definition: 2027-07-02 09:06 GMT+2",
             "- definition: <date> <time> <zone>",
             "- definition: 2026-12-23 16:14 UTC",
-            "- definition: 2026-12-23 16:14 GMT+9",
+            "- definition: 2026-12-23 16:14 GMT+3",
+            "- definition: 2026-12-23 16:14 GMT+10",
             "- definition: 2026-12-23 16:14",
             "- definition: 2026-12-23",
             "- definition: 23.12.2026 16:14 GMT+1",
@@ -45,6 +47,11 @@ public sealed class RecordingPatternsTests
             "- paragraph: Accepted <date d mmm yyyy> <time> <zone> when you created your organization",
             "- paragraph: Accepted 13 Nov 2026 16:00 GMT+1 when you signed in",
             "- paragraph: Accepted 2026-11-13 16:00 GMT+1 when you created your organization"),
+        .. Enumerable.Range(1, 12).Select(CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName).Select(month => new Sample(
+            $"- definition: 5 {month} 2026",
+            $"- definition: 28 {month} 2027",
+            "- definition: <date d mmm yyyy>",
+            $"- definition: {month} 2026")),
         new(
             "- row \"2026-12-23 16:13 GMT+1 Reveal default <kv-1> v1 Standard Ada Lovelace User 1 7b903731… Copy to clipboard\":",
             "- row \"2026-12-24 08:59 GMT+1 Reveal default <kv-1> v1 Standard Ada Lovelace User 1 21d5afc1… Copy to clipboard\":",
@@ -55,19 +62,7 @@ public sealed class RecordingPatternsTests
             "- row \"2026-12-23 16:13 GMT+1 Reveal default <kv-1> v1 Standard Ada Lovelace User 2 7b903731… Copy to clipboard\":",
             "- row \"2026-12-23 16:13 GMT+1 Reveal default <kv-1> v1 Standard Ada Lovelace User 1 00000000… Copy to clipboard\":"),
 
-        // The fields of the inputs of a date and a time, with a number field beside them.
-        new(
-            "- spinbutton \"year,\": \"2026\"\n- spinbutton \"month,\": \"12\"\n- spinbutton \"day,\": \"23\"\n- spinbutton \"Expires after (days)\": \"7\"",
-            "- spinbutton \"year,\": \"2027\"\n- spinbutton \"month,\": \"01\"\n- spinbutton \"day,\": \"08\"\n- spinbutton \"Expires after (days)\": \"7\"",
-            "- spinbutton \"year,\": <date>\n- spinbutton \"month,\": <date>\n- spinbutton \"day,\": <date>\n- spinbutton \"Expires after (days)\": \"7\"",
-            "- spinbutton \"year,\": \"2026\"\n- spinbutton \"month,\": \"12\"\n- spinbutton \"day,\": \"23\"\n- spinbutton \"Expires after (days)\": \"30\"",
-            "- spinbutton \"year,\": yyyy\n- spinbutton \"month,\": mm\n- spinbutton \"day,\": dd\n- spinbutton \"Expires after (days)\": \"7\"",
-            "- spinbutton \"year,\" [disabled]: \"2026\"\n- spinbutton \"month,\" [disabled]: \"12\"\n- spinbutton \"day,\" [disabled]: \"23\"\n- spinbutton \"Expires after (days)\": \"7\""),
-        new(
-            "- spinbutton \"hour,\": \"16\"\n- spinbutton \"minute,\": \"14\"",
-            "- spinbutton \"hour,\": \"09\"\n- spinbutton \"minute,\": \"06\"",
-            "- spinbutton \"hour,\": <time>\n- spinbutton \"minute,\": <time>",
-            "- spinbutton \"hour,\" [disabled]: ––\n- spinbutton \"minute,\" [disabled]: ––"),
+        // The time in the name of an archive.
         new(
             "- text: \"Checked: nothing was written export-acme-billing-default-20261223-150359Z.zip: 499 unchanged.\"",
             "- text: \"Checked: nothing was written export-acme-billing-default-20261224-075907Z.zip: 499 unchanged.\"",
@@ -76,6 +71,11 @@ public sealed class RecordingPatternsTests
             "- text: \"Checked: nothing was written export-acme-billing-default-git-20261223-150359Z.zip: 499 unchanged.\""),
 
         // The times ago at an edge.
+        new(
+            "- time: just now",
+            "- time: 9 minutes ago",
+            "- time: just now",
+            "- time: 10 minutes ago"),
         new(
             "- row \"mach-589840 Annotation.Read any API key – just now Reset Delete mach-589840\":",
             "- row \"mach-f3b489 Annotation.Read any API key – 1 minute ago Reset Delete mach-f3b489\":",
@@ -142,14 +142,16 @@ public sealed class RecordingPatternsTests
         new(
             "- row \"mach-589840 Annotation.Read Configuration.Read any Certificate A098F6D8C840… 364 d just now Delete mach-589840\":",
             "- row \"mach-f3b489 Annotation.Read Configuration.Read any Certificate 1854206CB33F… 364 d just now Delete mach-f3b489\":",
-            "- row \"<machine-id> Annotation.Read Configuration.Read any Certificate <thumbprint>… 364 d just now Delete <machine-id>\":",
+            "- row \"<machine-id> Annotation.Read Configuration.Read any Certificate <thumbprint-12>… 364 d just now Delete <machine-id>\":",
+            "- row \"mach-589840 Annotation.Read Configuration.Read any Certificate A098F6D8C8407A21… 364 d just now Delete mach-589840\":",
             "- row \"mach-589840 Annotation.Read Configuration.Write any Certificate A098F6D8C840… 364 d just now Delete mach-589840\":",
             "- row \"mach-589840 Annotation.Read Configuration.Read any Certificate A098F6D8C840… 30 d just now Delete mach-589840\":",
             "- row \"mach-589840 Annotation.Read Configuration.Read any Certificate A1B2C3D4E5F6… 364 d just now Delete mach-589840\":"),
         new(
             "- row \"<name-1> 8CA19147D4F12D0C… 2026-12-23 2027-01-22 Revoked\":",
             "- row \"<name-1> 8067B2D18B1F6341… 2026-12-24 2027-01-23 Revoked\":",
-            "- row \"<name-1> <thumbprint>… <date> <date> Revoked\":",
+            "- row \"<name-1> <thumbprint-16>… <date> <date> Revoked\":",
+            "- row \"<name-1> 8CA19147D4F1… 2026-12-23 2027-01-22 Revoked\":",
             "- row \"<name-1> 8CA19147D4F12D0C… 2026-12-23 2027-01-22 Expired\":"),
         new(
             "- text: Type 8CA19147 to confirm\n- textbox \"Type 8CA19147 to confirm\":\n  - /placeholder: 8CA19147",
@@ -179,6 +181,12 @@ public sealed class RecordingPatternsTests
             "- text: Re-wrap of the Hsm values complete 1 processed, 0 remaining; target key version 6529e926.",
             "- text: Re-wrap of the Standard values complete 0 processed, 1 remaining; target key version 6529e926.",
             "- text: Re-wrap of the Standard values running 1 processed, 0 remaining; target key version 6529e926."),
+        new(
+            "- cell \"Rotate Key version 6529e926\"",
+            "- cell \"Rotate Key version a25c5915\"",
+            "- cell \"Rotate Key version <key-version>\"",
+            "- cell \"Re-wrap Key version 6529e926\"",
+            "- cell \"Rotate Key version b7c1e0a9\""),
 
         // The keys that a test generates, and the timer of a toast that is still open or already closes.
         new(
@@ -214,11 +222,18 @@ public sealed class RecordingPatternsTests
         "- definition: kek-d85e48f439efe21d",
         "- term: Current version\n- definition: 64ef1ec0",
         "- term: Current version\n- definition: c83b2423",
+        "- term: Current version\n- definition: 3fe9fcb3",
+        "- term: Current version\n- definition: 3623915a",
+        "- term: Current version\n- definition: 0f1e2d3c",
         "- cell \"Rotate Key version b7c1e0a9\"",
         "- link \"v3 current 2 months ago\"",
         "- time: in 2 weeks",
         "- time: 2 hours ago",
         "- time: 15 days ago",
+        "- time: 2 days ago",
+        "- textbox \"Filter\":\n  - /placeholder: Subjects",
+        "- text: mach-runner",
+        "- text: Loaded 16 annotations, 2 of 7 types\n- progressbar \"40%\"",
         "- text: 1 to create, 499 unchanged, 1 failed",
         "- text: 10.0.100.1 10.12.2026.4 1/12/23/2026",
         "- text: \"timeout 16:14 GMT+1\"",

@@ -42,9 +42,6 @@
       { "Pattern": "(?<!\\d\\.?)\\d{2}\\.\\d{2}\\.\\d{4}(?!\\.?\\d)", "Replacement": "<date dd.mm.yyyy>" },
       { "Pattern": "(?<!\\d/?)\\d{2}/\\d{2}/\\d{4}(?!/?\\d)", "Replacement": "<date nn/nn/yyyy>" },
       { "Pattern": "(?<!\\d)\\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \\d{4}(?!\\d)", "Replacement": "<date d mmm yyyy>" },
-      // The fields of a date input, the same dates and times in parts. An empty field keeps its yyyy, mm, dd or dashes.
-      { "Pattern": "(?<=- spinbutton \"(year|month|day),\"( \\[\\w+\\])?: )\"\\d+\"", "Replacement": "<date>" },
-      { "Pattern": "(?<=- spinbutton \"(hour|minute),\"( \\[\\w+\\])?: )\"\\d+\"", "Replacement": "<time>" },
       // The time of day beside a date, and the zone of the suite's browser (Browser:TimeZone, Europe/Prague), which is
       // GMT+1 in winter and GMT+2 in summer. Any other zone stays, and so does a missing one.
       { "Pattern": "(?<=<date[^<>]*>) \\d{2}:\\d{2}(?![\\d:])", "Replacement": " <time>" },
@@ -64,9 +61,12 @@
       { "Pattern": "(?<![\\w-])mach-[0-9a-f]{5}(?![\\w-])", "Replacement": "<cut-machine-id>" },
       { "Pattern": "\\bobj_[0-9A-F]{8}\\b", "Replacement": "<object-id>" },
       { "Pattern": "\\bdel_[0-9a-z]{9,12}\\b", "Replacement": "<deletion-id>" },
-      // The thumbprint of a certificate that a test issued: whole, cut to its first 12 or 16 digits with an ellipsis, or
-      // the first 8 that its revocation asks for. The two certificates of the mock's data keep theirs.
-      { "Pattern": "(?<![0-9A-Za-z])(?!A1B2C3D4E5F6|9F8E7D6C5B4A)([0-9A-F]{40}(?![0-9A-Za-z])|([0-9A-F]{16}|[0-9A-F]{12})(?=…))", "Replacement": "<thumbprint>" },
+      // The thumbprint of a certificate that a test issued: whole, cut to its first 16 or 12 digits with an ellipsis, each
+      // with a name of its own, or the first 8 that its revocation asks for. The two certificates of the mock's data keep
+      // theirs.
+      { "Pattern": "(?<![0-9A-Za-z])(?!A1B2C3D4E5F6|9F8E7D6C5B4A)[0-9A-F]{40}(?![0-9A-Za-z])", "Replacement": "<thumbprint>" },
+      { "Pattern": "(?<![0-9A-Za-z])(?!9F8E7D6C5B4A)[0-9A-F]{16}(?=…)", "Replacement": "<thumbprint-16>" },
+      { "Pattern": "(?<![0-9A-Za-z])(?!A1B2C3D4E5F6)[0-9A-F]{12}(?=…)", "Replacement": "<thumbprint-12>" },
       { "Pattern": "(?<=\\bType |- /placeholder: )(\"?)(?!9F8E7D6C)[0-9A-F]{8}\\1(?= to confirm|\\r?\\n|$)", "Replacement": "<thumbprint>" },
       // The correlation id of an audit event that a test caused, its first 8 digits. Those of the mock's data are zeros.
       { "Pattern": "(?<![0-9A-Za-z-])(?!00000000)[0-9a-f]{8}(?=…)", "Replacement": "<id>" },

@@ -338,16 +338,16 @@ pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -Selection C
 
 | Value | In the output |
 |---|---|
-| A date in the five formats of the settings, and the fields of a date input | `<date>`; `<date dd.mm.yyyy>`, `<date nn/nn/yyyy>` (both orders) and `<date d mmm yyyy>`, so another format shows |
+| A date in the five formats of the settings | `<date>`; `<date dd.mm.yyyy>`, `<date nn/nn/yyyy>` (both orders) and `<date d mmm yyyy>`, so another format shows |
 | The time of day beside a date, and the zone of the suite's browser in winter and summer (GMT+1, GMT+2) | `<time> <zone>`; any other zone, or none, shows |
 | The time in the name of an exported archive | `<time>` |
 | A time ago at an edge, which reads differently a moment later: `1 minute ago` to `9 minutes ago`, `23 hours ago`, `in 5 days`, `in 6 days` | `just now`, `yesterday`, `in 4 days`, `next week`; every other time ago shows |
 | The random ids of what a test makes in the mock: a machine and its object, a deletion, the correlation id of an audit event | `<machine-id>` (`<cut-machine-id>` without its last digit), `<object-id>`, `<deletion-id>`, `<id>` |
-| The thumbprint of a certificate that a test issued, whole or cut | `<thumbprint>` |
+| The thumbprint of a certificate that a test issued: whole, or the 8 digits its revocation asks for; cut to 16 or 12 digits | `<thumbprint>`; `<thumbprint-16>`, `<thumbprint-12>` |
 | The name and the version of the key-encryption keys of a project that a test made, and the version after a rotation | `<key-name>`, `<key-version>` |
 | An RSA key that a test generates, and the timer of a toast | `<public-key>` or `<key>`, and nothing |
 
-The ids of the mock's own data (`mach-billing-sync`, `A1B2C3D4E5F6…`, `kek-2a851f4e9dba89f7`) stay, and so does every text, name, role, state and count, also one beside such a value. A date or an id that is wrong but has the right form does not show: a test that depends on one checks it. Some values change with the day and stay on purpose, because a change of them may be a real one: the days left of a certificate at the edge of a day (`Expires in 30 d`), and the usage report of Monitor, which counts the days of the month so far (`Daily reads and keys for 23 days`). A page that was still busy at the end of a step, such as a toast that is there in one run and gone in the next, also shows as a change.
+The ids of the mock's own data (`mach-billing-sync`, `A1B2C3D4E5F6…`, `kek-2a851f4e9dba89f7`) stay, and so does every text, name, role, state and count, also one beside such a value. A date or an id that is wrong but has the right form does not show: a test that depends on one checks it. Some values change with the day and stay on purpose, because a change of them may be a real one: the days left of a certificate at the edge of a day (`Expires in 30 d`), and the usage report of Monitor, which counts the days of the month so far (`Daily reads and keys for 23 days`). A page that was still busy at the end of a step, such as a toast that is there in one run and gone in the next, also shows as a change: 7 of the 246 outputs of two full runs of one commit, so one such change is no reason to look for a cause in the pull request.
 
 A new pattern is as narrow as it can be, and comes with its lines in `Checks/RecordingPatternsTests.cs`: what two runs show, what both become, and the real changes beside it that must still show. A pattern without a line fails there.
 
