@@ -20,9 +20,9 @@ name: Platform.UI.Admin.AutomationTests-checks
 # selected here.
 # 2. The unit and integration tests of the UI.Automation libraries and of Automation.Shared, which no other workflow runs:
 # among them what keeps a secret out of a message, a report and a recording.
-# 3. The masking of the results of the three automation workflows: the Pester tests of Protect-TestResults.ps1, which also
-# read those workflows (each secret of a run is masked, and nothing is uploaded without it), PSScriptAnalyzer on it, and
-# actionlint on the workflows and on this one.
+# 3. The masking of the results of the three automation workflows: the Pester tests of Protect-TestResults.ps1 and of
+# mask-log.sed, which also read those workflows (each secret of a run is masked, and only the masked copy is uploaded),
+# PSScriptAnalyzer on the script, and actionlint on the workflows and on this one.
 # No secret is used.
 # Usage: docs/Platform/UI.Admin.AutomationTests/automation-tests.md and docs/Libraries/Testing/UI.Automation/guide/readme.md.
 on:
@@ -41,7 +41,13 @@ on:
       - 'docs/Platform/Journeys.AutomationTests/**'
       - 'docs/github/workflows.md'
       - 'docs/42for.net/public/tools/recording-player/index.html'
+      - '42.mono.slnx'
+      - 'Directory.Build.props'
       - 'Directory.Packages.props'
+      - 'global.json'
+      - 'nuget.config'
+      - 'stylecop.json'
+      - 'version.json'
       - '.github/workflows/Platform.UI.Admin.AutomationTests-checks.yml'
       - '.github/workflows/Platform.UI.Admin.AutomationTests.yml'
       - '.github/workflows/Platform.Cli.AutomationTests.yml'
@@ -63,7 +69,13 @@ on:
       - 'docs/Platform/Journeys.AutomationTests/**'
       - 'docs/github/workflows.md'
       - 'docs/42for.net/public/tools/recording-player/index.html'
+      - '42.mono.slnx'
+      - 'Directory.Build.props'
       - 'Directory.Packages.props'
+      - 'global.json'
+      - 'nuget.config'
+      - 'stylecop.json'
+      - 'version.json'
       - '.github/workflows/Platform.UI.Admin.AutomationTests-checks.yml'
       - '.github/workflows/Platform.UI.Admin.AutomationTests.yml'
       - '.github/workflows/Platform.Cli.AutomationTests.yml'
@@ -107,7 +119,8 @@ jobs:
         run: dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)|(Category=Narration)]"
 
   # Every test project of the libraries and of Automation.Shared, found by its name, so a new one is run as well. They need
-  # no target and no secret; the integration tests of the blob store start an Azurite container with the runner's Docker.
+  # no target and no secret. The one integration test of the blob store runs by hand only, against a real container, so
+  # its project runs here without a test (it still has to build and to be found).
   libraries:
     name: Tests of the automation libraries
     runs-on: ubuntu-latest
@@ -125,12 +138,17 @@ jobs:
 
       - name: Tests
         run: |
-          mapfile -t projects < <(find src/Libraries/Testing/UI.Automation.* src/Platform/Automation.Shared \
-            \( -name '*.UnitTests.csproj' -o -name '*.IntegrationTests.csproj' \) | sort)
-          if [ "${#projects[@]}" -lt 10 ]; then
-            echo "::error::Only ${#projects[@]} test projects were found, where there are ten or more: ${projects[*]}"
+          # The projects in the test folders are those of the solution, so none is lost by its name or left out of either.
+          export LC_ALL=C
+          find src/Libraries/Testing/UI.Automation.* src/Platform/Automation.Shared \
+            \( -path '*/test/*.csproj' -o -path '*/testint/*.csproj' \) | sort > "$RUNNER_TEMP/found.txt"
+          grep -oE 'Path="[^"]+\.csproj"' 42.mono.slnx | cut -d'"' -f2 \
+            | grep -E '^src/(Libraries/Testing/UI\.Automation\.[^/]+|Platform/Automation\.Shared)/test(int)?/' | sort > "$RUNNER_TEMP/listed.txt"
+          if [ ! -s "$RUNNER_TEMP/found.txt" ] || ! diff "$RUNNER_TEMP/listed.txt" "$RUNNER_TEMP/found.txt"; then
+            echo "::error::The test projects of the libraries are not those of 42.mono.slnx (< in the solution only, > in a folder only)."
             exit 1
           fi
+          mapfile -t projects < "$RUNNER_TEMP/found.txt"
           failed=()
           for project in "${projects[@]}"; do
             echo "::group::$project"

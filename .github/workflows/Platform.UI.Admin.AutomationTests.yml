@@ -106,6 +106,8 @@ env:
   SDK_DIR: src/Platform/Storyteller/sdk.typescript/src
   UI_DIR: src/Platform/ui.admin/src
   RESULTS_DIR: TestResults/ui-admin-automation
+  # The masked copy of the results: the only folder that is uploaded.
+  MASKED_DIR: TestResults/ui-admin-automation-masked
   MOCK_UI_URL: http://127.0.0.1:4174
 
 defaults:
@@ -333,9 +335,9 @@ jobs:
             arguments=(--treenode-filter "$FILTER" "${arguments[@]}")
           fi
 
-          # A test makes API keys of machines that GitHub does not know, so it cannot mask them in the log: they go here.
+          # A test makes credentials of machines that GitHub does not know, so it cannot mask them in the log: they go here.
           mask_keys() {
-            sed -uE 's/2s\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/***/g'
+            sed -uE -f src/Platform/Automation.Shared/scripts/mask-log.sed
           }
 
           # --no-build: the Build step built it, so no package's build targets run in this step, which has the secrets.
@@ -354,12 +356,17 @@ jobs:
           fi
           exit "$code"
 
-      # GitHub masks the secrets in its console log only, not in files, and it does not know the API key of a machine that a
-      # test creates. The suite masks both in what it writes itself; this replaces them in every file of the results
-      # (run.log, the TRX report, the summary), however a file escapes them, before the summary is shown and anything is
-      # uploaded. A step of its own right after the last one that writes the results, with always(), so it runs also after
-      # a cancelled run, whose step Run stops before its end; the upload needs its success. The secrets are those of the
-      # step Run, on the same conditions. PowerShell, because the image has no Python.
+      # GitHub masks the secrets in its console log only, not in files, and it does not know the credentials of a machine
+      # that a test creates. The suite masks both in what it writes itself; this copies the results into MASKED_DIR with
+      # both replaced in every file (run.log, the TRX report, the summary), however a file escapes them, before the
+      # summary is shown and anything is uploaded. Only the copy is uploaded, and it needs the success of this step: a
+      # cancelled step loses its shell, not the tests it started, and they go on writing into RESULTS_DIR. always(), so
+      # that it runs also after a cancelled run (timeout-minutes included).
+      # The secrets are those of the step Run, on the same conditions. PowerShell, because the image has no Python.
+      # What is left out, of a deployed target only: a trace (.zip) holds the session cookies and tokens of the pool user,
+      # and a test's output.json its snapshots of the pages, which may show a value that no code registered as a secret;
+      # the TRX report's copies of a retried test's files have a number (trace_1.zip, output_1.json). Its input.json stays
+      # (its model and the facts of the run), and so does everything of the mock UI, whose user and data are fixtures.
       - name: Mask the secrets in the results
         id: mask
         if: always() && steps.run.outcome && steps.run.outcome != 'skipped'
@@ -376,27 +383,17 @@ jobs:
           MASK_BROWSERSTACK_USERNAME: ${{ !inputs.use_mock_ui && contains(inputs.profile, 'browserstack') && secrets.UITESTS_BROWSERSTACK_USERNAME || '' }}
           MASK_BROWSERSTACK_ACCESS_KEY: ${{ !inputs.use_mock_ui && contains(inputs.profile, 'browserstack') && secrets.UITESTS_BROWSERSTACK_ACCESS_KEY || '' }}
           MASK_TESTINY_API_KEY: ${{ inputs.report_testiny && secrets.UITESTS_TESTINY_API_KEY || '' }}
-        run: ./src/Platform/Automation.Shared/scripts/Protect-TestResults.ps1 -Path $env:RESULTS_DIR -Summary summary.md -KeepHtmlReport:($env:USE_MOCK_UI -eq 'true' -and $env:REPORT_TESTINY -ne 'true')
-
-      # A trace holds the session cookies and tokens of the pool user; artifacts of this public repository are readable
-      # by anyone, so a deployed target's traces never go into the artifact (the mock UI's user is fake, so its traces
-      # stay). Every .zip goes: the TRX copies of a retried test's traces are trace_1.zip and so on. A test's output.json
-      # goes too, with its copies output_1.json and so on: its snapshots of the pages may show a value that no code
-      # registered as a secret. Its input.json stays (its model and the facts of the run), and so do both files of the
-      # mock UI, whose user and data are fixtures. Also after a cancelled run (timeout-minutes included), on the same
-      # condition as the upload.
-      - name: Keep the traces and pages private
-        if: (failure() || cancelled()) && !inputs.use_mock_ui
         run: |
-          if [ -d "$RESULTS_DIR" ]; then
-            find "$RESULTS_DIR" -type f \( -name '*.zip' -o -name 'output.json' -o -name 'output_*.json' \) -print -delete
-          fi
+          $isMock = $env:USE_MOCK_UI -eq 'true'
+          $private = $isMock ? @() : @('*.zip', 'output.json', 'output_*.json')
+          ./src/Platform/Automation.Shared/scripts/Protect-TestResults.ps1 -Path $env:RESULTS_DIR -Destination $env:MASKED_DIR `
+            -Exclude $private -Summary summary.md -KeepHtmlReport:($isMock -and $env:REPORT_TESTINY -ne 'true')
 
       - name: Upload the test results
         if: (failure() || cancelled()) && steps.mask.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: ui-admin-automation-${{ inputs.use_mock_ui && 'mock' || 'target' }}-${{ inputs.profile || 'base' }}-${{ github.run_attempt }}
-          path: ${{ env.RESULTS_DIR }}
+          path: ${{ env.MASKED_DIR }}
           if-no-files-found: ignore
           retention-days: 7
