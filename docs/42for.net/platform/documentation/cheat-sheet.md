@@ -88,7 +88,7 @@ Machines have no role; their scopes decide.
 | `403` with `AccessDenied` | The machine lacks a scope, or your role is too low | The message names the scope; create a machine with it (machines can't be edited) |
 | `403` with `AnnotationRestricted` | The machine is restricted to another annotation | Restrict it to the key you read, or to an ancestor of it |
 | `404` | The key doesn't exist, or it's in another project or view | Check `STORYTELLER_KEY`, organization, project and view included |
-| `X-2S-Secrets-Withheld: mtls-required` | The machine may read secrets, but the project delivers them only over mTLS | Give it its certificate (`STORYTELLER_CLIENT_CERTIFICATE`) |
+| `X-2S-Secrets-Withheld: mtls-required` | The machine may read secrets, but the project delivers them only over mTLS | Give it its certificate (`STORYTELLER_CLIENT_CERTIFICATE`). On the hosted platform, which takes none yet, an Administrator [turns the rule off](../auth-machine#secrets-for-machines) |
 | Values that still start with `@` | The caller may not read secrets, so secret bindings stay unresolved | Create a machine with `-r --scope secrets-read`, or store a reference that [your app resolves](key-vault) instead |
 | `Status.IsDegraded` and `Origin` is `Cache` | It started from the last-known-good copy while the platform was away | Nothing: it catches up on its own |
 | `OptionsValidationException` for a customer in a worker | That customer has no subscription right now | Catch it per customer; the `Removed` event follows |

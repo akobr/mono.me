@@ -98,7 +98,7 @@ steps:
 
 ## Secrets need more than a credential
 
-A configuration whose bindings read secrets reaches the job only when the machine may receive them. The machine needs `Secrets.Read` (`sform account machine create -r --scope secrets-read`) and one of these sign-ins:
+A configuration whose bindings read secrets reaches the job only when the machine may receive them. The machine needs `Secrets.Read` (`sform account machine create -r --scope secrets-read`) and one of the sign-ins below. The hosted platform takes no certificates yet, so there the first one isn't available: use a federated machine, see [Secrets for machines](/platform/auth-machine#secrets-for-machines).
 
 - **Recommended: a certificate machine over mTLS.** It receives secret values under the default policy of a project, so the project keeps `RequireMtlsForSecretDelivery` on and every machine without a certificate still gets no secret value. The job writes the `.pfx` file from a secret under `$RUNNER_TEMP`. It needs an API behind a front end that forwards the client certificate. See [Set up a certificate machine](#set-up-a-certificate-machine).
 - **Possible: a federated machine** (GitHub OIDC). It needs no stored secret, only `permissions: id-token: write` and the machine id, a GUID, in `client-id`. It receives secret values only when an Administrator sets `RequireMtlsForSecretDelivery` to `false` for the project: `sform story kv policy set --require-mtls false`.

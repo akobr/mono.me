@@ -50,6 +50,8 @@ Nobody types a code in a pipeline, so a pipeline signs in as a **machine**. Crea
 A **federated** machine trusts the job's own token (GitHub Actions OIDC, Kubernetes service accounts, cloud identities) and stores no secret anywhere. See [Sign in from a pipeline](/cli/sform#sign-in-from-a-pipeline).
 :::
 
+A machine that reads secrets needs one more thing: on the hosted platform, an Administrator first has to let the project's machines have them. [Secrets for machines](../auth-machine#secrets-for-machines) says how, and what that opens.
+
 ## The GitHub Action
 
 ```yaml
