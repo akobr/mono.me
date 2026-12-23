@@ -2,6 +2,8 @@ using System.Collections.Immutable;
 using System.Text;
 using _42.Crumble.SourceGenerator.Emit;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace _42.Crumble.SourceGenerator.Flow;
 
@@ -16,18 +18,20 @@ internal static class FlowInterceptorEmitter
     /// <summary>The targets file adds the same namespace to <c>InterceptorsNamespaces</c>.</summary>
     public const string Namespace = "_42.Crumble.Generated";
 
-    private const string RefusedPrefix = "Refused_";
-
-    /// <summary>
-    /// Whether an interceptor stands for a call that the generator has reported. <see cref="FlowCallAnalyzer"/> cannot
-    /// tell that in another way, because the generator does not see all the code that the analyzer sees.
-    /// </summary>
-    public static bool IsRefused(IMethodSymbol interceptor) => interceptor.Name.StartsWith(RefusedPrefix, StringComparison.Ordinal);
+    /// <summary>The key of the crumb that an interceptor calls. It is the only text in the body of the method.</summary>
+    public static string? FindKey(IMethodSymbol interceptor, CancellationToken token)
+    {
+        return (interceptor.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(token) as MethodDeclarationSyntax)
+            ?.Body
+            ?.DescendantTokens()
+            .FirstOrDefault(static literal => literal.IsKind(SyntaxKind.StringLiteralToken))
+            .ValueText;
+    }
 
     public static string? Emit(ImmutableArray<FlowCallModel> calls)
     {
         var groups = calls
-            .GroupBy(static call => (call.Form, Key: call.Problem is null ? call.Key : null))
+            .GroupBy(static call => (call.Form, call.Key))
             .OrderBy(static group => group.Key.Key, StringComparer.Ordinal)
             .ThenBy(static group => group.Key.Form.Signature(group.Key.Form.Method), StringComparer.Ordinal)
             .ToArray();
@@ -70,11 +74,9 @@ internal static class FlowInterceptorEmitter
                 source.AppendLine($"        [global::System.Runtime.CompilerServices.InterceptsLocation({version}, {GeneratedCode.Literal(data)})]");
             }
 
-            source.AppendLine($"        {form.Signature($"{(key is null ? RefusedPrefix : string.Empty)}{form.Method}_{index}")}");
+            source.AppendLine($"        {form.Signature($"{form.Method}_{index}")}");
             source.AppendLine("        {");
-            source.AppendLine(key is null
-                ? "            throw new global::System.NotSupportedException(\"The build reported with a CRUMB error why this call of a crumb cannot be replaced.\");"
-                : $"            return {form.CallByKey(key)};");
+            source.AppendLine($"            return {form.CallByKey(key)};");
             source.AppendLine("        }");
             source.AppendLine();
         }

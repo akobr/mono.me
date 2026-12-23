@@ -31,7 +31,13 @@ internal static class CrumbValidator
 
         CrumbProblem Problem(DiagnosticDescriptor descriptor, params string[] arguments)
         {
-            return CrumbProblem.Create(descriptor, location, arguments);
+            var span = location.GetLineSpan();
+            return new CrumbProblem(
+                descriptor.Id,
+                span.Path,
+                location.SourceSpan,
+                span.Span,
+                new EquatableArray<string>(arguments.ToImmutableArray()));
         }
 
         var classProblem = FindClassProblem(type);

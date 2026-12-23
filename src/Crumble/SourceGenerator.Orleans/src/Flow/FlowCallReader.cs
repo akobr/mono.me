@@ -27,24 +27,23 @@ internal static class FlowCallReader
         return IsName(name?.Identifier.ValueText);
     }
 
+    /// <summary>
+    /// Finds what replaces a call. Nothing is reported from here, because the generator does not see what other generators
+    /// write: a call without a crumb is left out, and the types of the call are not looked at.
+    /// </summary>
     public static FlowCallModel? Read(GeneratorSyntaxContext context, CancellationToken token)
     {
         var syntax = (InvocationExpressionSyntax)context.Node;
 
-        // a call that does not bind has an error of the compiler, or needs the code of another generator: FlowCallAnalyzer
         if (context.SemanticModel.GetOperation(syntax, token) is not IInvocationOperation call
             || !IsFlowMethod(call.TargetMethod, context.SemanticModel.Compilation)
+            || Check(call, context.SemanticModel.Compilation).Key is not { } key
             || context.SemanticModel.GetInterceptableLocation(syntax, token) is not { } location)
         {
             return null;
         }
 
-        var check = Check(call, context.SemanticModel.Compilation);
-        var problem = check.Problem is null
-            ? null
-            : CrumbProblem.Create(check.Problem, FindArgument(call).Syntax.GetLocation(), check.Arguments);
-
-        return new FlowCallModel(FormOf(call.TargetMethod), check.Key ?? string.Empty, location.Version, location.Data, problem);
+        return new FlowCallModel(FormOf(call.TargetMethod), key, location.Version, location.Data);
     }
 
     /// <summary>Whether <paramref name="method"/> is one of the extension methods the generator wrote into this project.</summary>
@@ -61,7 +60,7 @@ internal static class FlowCallReader
     {
         if (FindMethod(FindArgument(call)) is not { } method)
         {
-            return FlowCallCheck.Failed(CrumbDiagnostics.NotACrumb, FindArgument(call).Syntax.ToString(), "it is not the name of a method");
+            return FlowCallCheck.NotACrumb(FindArgument(call).Syntax.ToString(), "it is not the name of a method");
         }
 
         var name = $"{method.ContainingType.ToDisplayString(CrumbValidator.FullNameFormat)}.{method.Name}";
@@ -69,13 +68,13 @@ internal static class FlowCallReader
 
         if (attribute is null)
         {
-            return FlowCallCheck.Failed(CrumbDiagnostics.NotACrumb, name, "the method has no [Crumb] of its own");
+            return FlowCallCheck.NotACrumb(name, "the method has no [Crumb] of its own");
         }
 
         // C# allows the attribute there, but only a method of a class gets a grain
         if (method.MethodKind == MethodKind.LocalFunction)
         {
-            return FlowCallCheck.Failed(CrumbDiagnostics.NotACrumb, name, "a local function cannot be a crumb");
+            return FlowCallCheck.NotACrumb(name, "a local function cannot be a crumb");
         }
 
         var key = FindKey(method, attribute);
@@ -83,14 +82,13 @@ internal static class FlowCallReader
         // the generator runs in this project, and reports a crumb of it that has no grain, but not one of a library
         if (!SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly) && !HasKey(method, key))
         {
-            return FlowCallCheck.Failed(
-                CrumbDiagnostics.NotACrumb,
+            return FlowCallCheck.NotACrumb(
                 name,
                 $"its assembly '{method.ContainingAssembly.Name}' has no crumb with the key '{key}', so it was built without the source generator of Crumble or with another version of it");
         }
 
         return FindMismatch(call.TargetMethod, method, compilation) is var (crumb, wanted)
-            ? FlowCallCheck.Failed(CrumbDiagnostics.CallMismatch, name, crumb, wanted)
+            ? FlowCallCheck.Mismatch(key, name, crumb, wanted)
             : FlowCallCheck.Found(key);
     }
 
@@ -194,7 +192,7 @@ internal static class FlowCallReader
             return IsSame(from, to) || compilation.ClassifyConversion(from, to) is { IsImplicit: true, IsReference: true };
         }
 
-        // either the compiler reports the type, or another generator writes it and the analyzer checks the call again
+        // the compiler reports the type
         static bool IsUnknown(ITypeSymbol type) => type.TypeKind == TypeKind.Error;
     }
 

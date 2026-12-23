@@ -31,6 +31,7 @@ public class FlowCallTests
             [Crumb(Key = "saveAll")] public void SaveAll(IEnumerable<string> input) { }
             [Crumb(Key = "echo")] public string Echo(string input) => input;
             [Crumb(Key = "long")] public void Long(long input) { }
+            [Crumb(Key = "a \"b\" \\ é")] public void Quoted() { }
             [Crumb] public void Unnamed() { }
             public string Echo(int input) => "";
             public void Plain() { }
@@ -50,6 +51,7 @@ public class FlowCallTests
     [InlineData("flow.StartCrumbAsync(crumbs.Ping)", "Start(ping)")]
     [InlineData("flow.StartCrumbAsync(crumbs.Save, \"a\")", "Start<String>(save, a)")]
     [InlineData("flow.ExecuteCrumbAsync(crumbs.Unnamed)", "Execute(ShopCrumbs.Unnamed.60da93bc)")]
+    [InlineData("flow.ExecuteCrumbAsync(crumbs.Quoted)", "Execute(a \"b\" \\ é)")]
     public void Each_form_becomes_the_call_by_key(string call, string expected) => CallsOf(call).ShouldBe([expected]);
 
     [Theory]
@@ -103,11 +105,22 @@ public class FlowCallTests
     public async Task A_problem_is_shown_at_the_argument()
     {
         var outcome = Run("flow.ExecuteCrumbAsync<int>(crumbs.Plain)");
-        var problem = outcome.GeneratorDiagnostics.ShouldHaveSingleItem();
+        var problem = (await outcome.AnalyzeAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
 
-        problem.Severity.ShouldBe(DiagnosticSeverity.Error);
         problem.Location.GetLineSpan().Path.ShouldBe("C:/crumbs/File0.cs");
         CallerOf("flow.ExecuteCrumbAsync<int>(crumbs.Plain)").Substring(problem.Location.SourceSpan.Start, problem.Location.SourceSpan.Length).ShouldBe("crumbs.Plain");
+    }
+
+    [Theory]
+    [InlineData("flow.ExecuteCrumbAsync((Action)crumbs.Pnig)", "CS1061")]
+    [InlineData("flow.ExecuteCrumbAsync(crumbs.Pnig)", "CS1061")]
+    [InlineData("flow.ExecuteCrumbAsync(crumbs.Save, new Missing())", "CS0246")]
+    [InlineData("flow.ExecuteCrumbAsync<Missing>(crumbs.Count)", "CS0246")]
+    public async Task What_the_compiler_reports_is_not_reported_again(string call, string id)
+    {
+        var outcome = Run(call);
+
+        outcome.Errors.ShouldHaveSingleItem().Id.ShouldBe(id);
         (await outcome.AnalyzeAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
     }
 
@@ -173,10 +186,7 @@ public class FlowCallTests
 
         var outcome = GeneratorRunner.Run(options, CallerOf("flow.ExecuteCrumbAsync(crumbs.Unnamed)", crumbs: string.Empty));
 
-        var problem = outcome.GeneratorDiagnostics.ShouldHaveSingleItem();
-        problem.Id.ShouldBe("CRUMB0013");
-        problem.GetMessage().ShouldContain("its assembly 'Library' has no crumb with the key 'ShopCrumbs.Unnamed.60da93bc'");
-        (await outcome.AnalyzeAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+        await ShouldBeReportedByAnalyzerAsync(outcome, "CRUMB0013", "its assembly 'Library' has no crumb with the key 'ShopCrumbs.Unnamed.60da93bc'");
     }
 
     [Fact]
@@ -189,7 +199,7 @@ public class FlowCallTests
         GeneratorRunner.Run(options, CallerOf("flow.ExecuteCrumbAsync(crumbs.Ping)")).Errors.ShouldBeEmpty();
     }
 
-    // a generator does not see what others write, so it can neither replace nor report anything there
+    // a generator does not see what others write, so it cannot replace anything there
     [Theory]
     [InlineData("flow.ExecuteCrumbAsync(crumbs.Ping)", "CRUMB0015", "'flow.ExecuteCrumbAsync(crumbs.Ping)'")]
     [InlineData("flow.ExecuteCrumbAsync(crumbs.Plain)", "CRUMB0013", "'Shop.ShopCrumbs.Plain'")]
@@ -207,7 +217,6 @@ public class FlowCallTests
                 },
                 Crumbs);
 
-            outcome.Errors.ShouldBeEmpty();
             await ShouldBeReportedByAnalyzerAsync(outcome, id, message);
         }
     }
@@ -241,8 +250,39 @@ public class FlowCallTests
             },
             CallerOf(call));
 
-        outcome.Errors.ShouldBeEmpty();
         await ShouldBeReportedByAnalyzerAsync(outcome, id, message);
+    }
+
+    // for the generator these types do not fit
+    [Theory]
+    [InlineData("flow.ExecuteCrumbAsync(new ModelCrumbs().Draw, new Model())", "Execute<Model>(draw, Shop.Model)")]
+    [InlineData("flow.ExecuteCrumbAsync(new ModelCrumbs().SaveRows, new List<Row>())", "Execute<List`1>(rows, System.Collections.Generic.List`1[Shop.Row])")]
+    [InlineData("flow.ExecuteCrumbAsync<Row[]>(new ModelCrumbs().LoadRows)", "Execute<Row[]>(load)")]
+    public async Task A_type_that_another_generator_completes_fits(string call, string expected)
+    {
+        var outcome = RunWithModels(call);
+
+        outcome.Errors.ShouldBeEmpty();
+        (await outcome.AnalyzeAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+        CallsOf(outcome).ShouldBe([expected]);
+    }
+
+    [Fact]
+    public async Task A_type_with_code_of_another_generator_in_it_that_does_not_fit_is_reported()
+    {
+        var outcome = RunWithModels("flow.ExecuteCrumbAsync(new ModelCrumbs().SaveRows, new List<int>())");
+
+        await ShouldBeReportedByAnalyzerAsync(outcome, "CRUMB0014", "passes one of the type 'System.Collections.Generic.List<int>'");
+    }
+
+    // the generator sees no interface on the model, so it finds the overload with the object
+    [Fact]
+    public async Task A_call_that_another_generator_turns_to_another_overload_is_reported()
+    {
+        var outcome = RunWithModels("flow.ExecuteCrumbAsync((Action<Model>)new ModelCrumbs().Take, new Model())");
+
+        outcome.CrumbleText("FlowClientInterceptors").ShouldContain("(\"object\", input)");
+        await ShouldBeReportedByAnalyzerAsync(outcome, "CRUMB0015", "new ModelCrumbs().Take");
     }
 
     [Fact]
@@ -252,8 +292,7 @@ public class FlowCallTests
             new GeneratorRunOptions { IncludeOrleans = false },
             $"// <auto-generated/>\n#nullable enable\n{CallerOf("flow.ExecuteCrumbAsync(crumbs.Plain)")}");
 
-        outcome.GeneratorDiagnosticIds.ShouldBe(["CRUMB0013"]);
-        (await outcome.AnalyzeAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+        await ShouldBeReportedByAnalyzerAsync(outcome, "CRUMB0013", "'Shop.ShopCrumbs.Plain'");
     }
 
     [Theory]
@@ -265,7 +304,6 @@ public class FlowCallTests
     {
         var outcome = Run(call);
 
-        outcome.Errors.ShouldBeEmpty();
         await ShouldBeReportedByAnalyzerAsync(outcome, "CRUMB0015", message);
     }
 
@@ -350,6 +388,36 @@ public class FlowCallTests
         return GeneratorRunner.Run(new GeneratorRunOptions { IncludeOrleans = false }, CallerOf(call));
     }
 
+    /// <summary>Another generator writes <c>Row</c> and gives <c>Model</c> its interface.</summary>
+    private static GeneratorOutcome RunWithModels(string call)
+    {
+        const string Models =
+            """
+            public interface IModel { }
+
+            public partial class Model { }
+
+            public class ModelCrumbs
+            {
+                [Crumb(Key = "draw")] public void Draw(IModel input) { }
+                [Crumb(Key = "rows")] public void SaveRows(List<Shop.Row> input) { }
+                [Crumb(Key = "load")] public Shop.Row[] LoadRows() => [];
+                [Crumb(Key = "object")] public void Take(object input) { }
+                [Crumb(Key = "model")] public void Take(IModel input) { }
+            }
+
+
+            """;
+
+        return GeneratorRunner.Run(
+            new GeneratorRunOptions
+            {
+                IncludeOrleans = false,
+                OtherGeneratorSource = "namespace Shop; public partial class Model : IModel { } public class Row { }",
+            },
+            CallerOf(call, Crumbs + Models));
+    }
+
     private static List<string> CallsOf(string call)
     {
         var outcome = Run(call);
@@ -371,19 +439,14 @@ public class FlowCallTests
     private static async Task ShouldFailAsync(string call, string id, string message)
     {
         var outcome = Run(call);
-        var problem = outcome.GeneratorDiagnostics.ShouldHaveSingleItem();
 
-        problem.Id.ShouldBe(id);
-        problem.Severity.ShouldBe(DiagnosticSeverity.Error);
-        problem.GetMessage().ShouldContain(message);
-
-        // one report for each problem
-        (await outcome.AnalyzeAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+        await ShouldBeReportedByAnalyzerAsync(outcome, id, message);
     }
 
     private static async Task ShouldBeReportedByAnalyzerAsync(GeneratorOutcome outcome, string id, string message)
     {
-        outcome.GeneratorDiagnosticIds.ShouldBeEmpty();
+        // neither the compiler nor a generator: an error of a generator would hide the ones of the compiler
+        outcome.Errors.ShouldBeEmpty();
         var problem = (await outcome.AnalyzeAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
 
         problem.Id.ShouldBe(id);

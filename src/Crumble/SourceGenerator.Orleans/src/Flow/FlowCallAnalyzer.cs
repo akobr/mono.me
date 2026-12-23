@@ -9,13 +9,13 @@ using Microsoft.CodeAnalysis.Operations;
 namespace _42.Crumble.SourceGenerator.Flow;
 
 /// <summary>
-/// Reports each use of the methods that take a delegate which would fail at run time and which the generator did not
-/// report.
+/// Reports each use of the methods that take a delegate which would not run the crumb it names. The generator itself
+/// reports nothing about them.
 /// </summary>
 /// <remarks>
 /// The generator does not see what other generators write: neither a call in the code of a Razor file, nor the types and
-/// members of such code in a call of an ordinary file. It also does not see a use that is not a call by name. An analyzer
-/// sees the finished compilation, can ask the compiler which calls have an interceptor, and checks them again.
+/// members of such code in a call of an ordinary file. So it would report right calls, and miss wrong ones. An analyzer
+/// sees the finished compilation, and can ask the compiler which calls have an interceptor.
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 internal sealed class FlowCallAnalyzer : DiagnosticAnalyzer
@@ -45,11 +45,10 @@ internal sealed class FlowCallAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var interceptor = call.Syntax is InvocationExpressionSyntax syntax
-            ? call.SemanticModel?.GetInterceptorMethod(syntax, context.CancellationToken)
-            : null;
+        var argument = FlowCallReader.FindArgument(call);
 
-        if (interceptor is not null && FlowInterceptorEmitter.IsRefused(interceptor))
+        // the compiler reports it
+        if (argument.DescendantsAndSelf().Any(static operation => operation is IInvalidOperation))
         {
             return;
         }
@@ -58,12 +57,23 @@ internal sealed class FlowCallAnalyzer : DiagnosticAnalyzer
 
         if (check.Problem is not null)
         {
-            context.ReportDiagnostic(Diagnostic.Create(check.Problem, FlowCallReader.FindArgument(call).Syntax.GetLocation(), check.Arguments));
+            context.ReportDiagnostic(Diagnostic.Create(check.Problem, argument.Syntax.GetLocation(), check.Arguments));
         }
-        else if (interceptor is null)
+        else if (FindReplacement(call, context.CancellationToken) != check.Key)
         {
             ReportNotReplaced(context);
         }
+    }
+
+    /// <summary>
+    /// The key that the generator wrote for the call, or <see langword="null"/>. It is another one than the key of the
+    /// crumb when the code of another generator makes the call name another overload.
+    /// </summary>
+    private static string? FindReplacement(IInvocationOperation call, CancellationToken token)
+    {
+        return call.Syntax is InvocationExpressionSyntax syntax && call.SemanticModel?.GetInterceptorMethod(syntax, token) is { } interceptor
+            ? FlowInterceptorEmitter.FindKey(interceptor, token)
+            : null;
     }
 
     /// <summary>A call with a dynamic argument, which the runtime binds.</summary>

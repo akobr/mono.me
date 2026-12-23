@@ -104,8 +104,9 @@ internal static class CrumbDiagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
-    // An error of a call by the name of a crumb cannot be configured: without it the call would fail only at run time, and
-    // a project that lowers the severity of all analyzers would not know that it lowered this one.
+    // Only FlowCallAnalyzer reports the following three. They cannot be configured: without them a call would fail only at
+    // run time, and a project that lowers the severity of all analyzers would not know that it lowered these. From the
+    // generator such an error would end the build before the compiler reports its own ones.
     public static readonly DiagnosticDescriptor NotACrumb = new(
         "CRUMB0013",
         "Call does not name a crumb",
@@ -124,16 +125,16 @@ internal static class CrumbDiagnostics
         isEnabledByDefault: true,
         customTags: WellKnownDiagnosticTags.NotConfigurable);
 
-    /// <summary>Reported by the analyzer, see <see cref="Flow.FlowCallAnalyzer"/>.</summary>
     public static readonly DiagnosticDescriptor CallNotReplaced = new(
         "CRUMB0015",
         "Call of a crumb was not replaced",
-        "The source generator did not replace '{0}' with a call of the crumb, so it would fail at run time. It replaces only calls by name, and does not see what other generators write, such as a Razor file and the members it declares. Call the crumb by its key from CrumbKeys, or use only your own source files for the call.",
+        "The source generator did not replace '{0}' with a call of the crumb, so it would not run that crumb. It replaces only calls by name, and does not see what other generators write, such as a Razor file and the members it declares. Call the crumb by its key from CrumbKeys, or use only your own source files for the call.",
         "Crumble",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         customTags: WellKnownDiagnosticTags.NotConfigurable);
 
+    /// <summary>The rules of the generator, for <see cref="CrumbProblem"/>.</summary>
     public static DiagnosticDescriptor? Find(string id)
     {
         return id switch
@@ -150,9 +151,6 @@ internal static class CrumbDiagnostics
             "CRUMB0010" => TypeNeedsQualifying,
             "CRUMB0011" => TypeMisread,
             "CRUMB0012" => DuplicateGrain,
-            "CRUMB0013" => NotACrumb,
-            "CRUMB0014" => CallMismatch,
-            "CRUMB0015" => CallNotReplaced,
             _ => null,
         };
     }
