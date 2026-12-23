@@ -209,7 +209,7 @@ A pull request that adds or changes a test of the admin suite, or a page object 
   run: dotnet test --project src/Platform/UI.Admin.AutomationTests/src --treenode-filter "/**[(Category=Checks)|(Category=Narration)]"
 ```
 
-`Platform.Cli.UnitTests.yml` does the same for the CLI: its unit tests, then the categories `SelfTest` and `Coverage` of the CLI suite. `Platform.Journeys.AutomationTests-checks.yml` builds the journeys, and so `sform`, and runs their category `Checks`.
+Two more jobs of that workflow run the unit and integration tests of the packages and of `Automation.Shared`, and the tests of the script that masks the results of the three automation workflows. `Platform.Cli.UnitTests.yml` does the same for the CLI: its unit tests, then the categories `SelfTest` and `Coverage` of the CLI suite. `Platform.Journeys.AutomationTests-checks.yml` builds the journeys, and so `sform`, and runs their category `Checks`.
 
 **What goes wrong.**
 

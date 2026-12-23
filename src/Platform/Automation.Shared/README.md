@@ -13,6 +13,7 @@
 | `src/Steps/ConfigurationApiSteps.cs` | A read of the API over HTTP: `ReadResolvedAsync(organization, project, view, key, apiKey)`, `GET v1/{organization}/{project}/{view}/configuration/{key}/resolved` as a machine (`Authorization: ApiKey <key>` on the request, never on the client), the `Content` of the answer as a detached `JsonObject`; any other answer throws `GET <path> gave <code> (<status>): <why>. The body: <first 500 characters>`. Its client is one of `TestScope.CreateHttpClient`, whose calls are `http` observations of the output model |
 | `src/Steps/IProjectCreator.cs`, `src/Steps/DisposableProject.cs` | The surface that creates a project (`OverviewProjectCreator` of `UI.Admin.Automation`, the CLI suite's `SformProjectCreator`), and the project with its one form of address, `Key` (`<organization>.<project>`, as `sform -p` takes it) |
 | `test/` | `42.Platform.Automation.Shared.UnitTests` (xUnit v3, Shouldly): the target's validation and binding, the roles, `[UserRole]`, the names, the hosted page's checks that need no browser, `OrganizationSteps` with a fake surface on a real scope (`Steps/OrganizationStepsTests.cs`), and `ConfigurationApiSteps` over a fake handler (`Steps/ConfigurationApiStepsTests.cs`) |
+| `scripts/Protect-TestResults.ps1`, `scripts/test/` | The masking of a run's results in the three automation workflows ([below](#the-masking-of-a-runs-results)), and its Pester 5 tests |
 
 A step class (every type in `src/Steps/`, and every type whose name ends in `Steps`) does what a user does and never narrates: the test calls `Step(n, "…")` with the number of the step in its own case, and then the step class; a shared action of several steps has one method per step. The admin suite's `StepClassTests` (category `Checks`, no target) reads the step classes of this project, of `UI.Admin.Automation`, of `Cli.Automation` and of the three suites, and fails on a call of `Step` or `StepAsync` in one ([guide, chapter 12](../../../docs/Libraries/Testing/UI.Automation/guide/12-step-libraries-and-shared-fixtures.md)).
 
@@ -20,7 +21,20 @@ What drives one surface goes into its shared project: the page objects, the admi
 
 A change of `src/` can change what the admin suite's recordings show. Its recording selector reads this folder too (`RecordingSelector.SourceFolders`), so `Record-Tests.ps1` selects every admin test that reaches a changed declaration, and the check `Platform.UI.Admin.Recordings-check` warns about their older recordings. The routine of a pull request that changes a page object applies here as well: record the tests the script selects, or with `-DirectOnly` only those the pull request changed, and the rest after the merge with the pipeline `Platform.UI.Admin.Recordings` ([Record a test](../../../docs/Platform/UI.Admin.AutomationTests/automation-tests.md#record-a-test)).
 
+## The masking of a run's results
+
+The repository is public, and so are the job summaries and the artifacts of its workflows, while GitHub masks its secrets only in the log and the summary, never in a file. The suites mask what they write themselves (`Scope.Redact`, `Scope.AddSecret`). `scripts/Protect-TestResults.ps1` is the line behind that, one script for `Platform.UI.Admin.AutomationTests.yml`, `Platform.Cli.AutomationTests.yml` and `Platform.Journeys.AutomationTests.yml`:
+
+- The step `Mask the secrets in the results` runs it right after `Run`, also after a failed or a cancelled run, with each secret of `Run` as a variable `MASK_*`. It replaces them in every file of the results, whether a file has them as they are, JSON-escaped, XML-escaped or URL-encoded, and with them everything shaped like the API key of a machine (`2s.<machine>.<secret>`), because a test creates machines whose keys nobody else knows. It reads bytes, so a file that a cancel cut off is masked too.
+- `Run` writes its job summary, and TUnit its own, into `summary.md` of the results; the script appends the masked file to the real summary.
+- The artifact is uploaded only when the masking passed. A file that cannot be masked is deleted, and the step fails when even that is not possible.
+- TUnit's HTML report holds its data compressed, so `TUNIT_DISABLE_HTML_REPORTER` switches it off, and the script deletes one it finds. Only the admin UI's mock run without Testiny, which has no secret, keeps it.
+- `Run` also filters the keys of machines out of the log, which GitHub cannot do.
+
+It cannot know a generated secret of another shape, such as the password of a machine's certificate: the test registers it with `Scope.AddSecret`. A new secret of a workflow's `Run` step goes to the masking step as well; the tests of the script read the three workflows and fail without it. The job `masking` of `Platform.UI.Admin.AutomationTests-checks.yml` runs them.
+
 ```bash
 dotnet build src/Platform/Automation.Shared/src
 dotnet test --project src/Platform/Automation.Shared/test
+pwsh -c "Import-Module Pester -MinimumVersion 5.5.0; Invoke-Pester src/Platform/Automation.Shared/scripts/test"
 ```

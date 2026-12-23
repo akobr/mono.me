@@ -110,8 +110,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: prod.42.Platform.Cli.AutomationTests
-    # Inputs and variables reach the scripts only through env:, never as ${{ }} in a script; only the Run step gets the
-    # secrets (its env:), so no install script, action or build step sees them.
+    # Inputs and variables reach the scripts only through env:, never as ${{ }} in a script; only the Run step and the
+    # masking step after it (a script of its own, no action) get the secrets (their env:), so no install script, action or
+    # build step sees them.
     env:
       PROFILE: ${{ inputs.profile }}
       FILTER: ${{ inputs.filter }}
@@ -121,6 +122,8 @@ jobs:
       TUNIT_GITHUB_REPORTER_STYLE: collapsible
       TUNIT_AGGREGATE_REPORTS: 'off'
       TUNIT_DISABLE_ARTIFACT_UPLOAD: 'true'
+      # Its data is compressed, so the masking step could not reach a secret in it.
+      TUNIT_DISABLE_HTML_REPORTER: 'true'
       CI_TARGET_BASE_URL: ${{ vars.UITESTS_TARGET_BASE_URL }}
     steps:
       - name: Check the inputs
@@ -151,9 +154,10 @@ jobs:
 
       # The settings: the ci profile and the given ones, the target and its pool users (only the variables that are set,
       # so the committed values stay), the API key machine, and Testiny (with report_testiny); then the run, its log in
-      # the results. The only step with the secrets, and only with those its path needs: no Testiny key without
-      # report_testiny, also when a caller passes every secret; the CI_* copies are unset before the tests start.
+      # the results. Besides the masking the only step with the secrets, and only with those its path needs: no Testiny key
+      # without report_testiny, also when a caller passes every secret; the CI_* copies are unset before the tests start.
       - name: Run
+        id: run
         env:
           CI_TARGET_ORGANIZATION: ${{ vars.UITESTS_TARGET_ORGANIZATION }}
           CI_TARGET_PROJECT: ${{ vars.UITESTS_TARGET_PROJECT }}
@@ -196,6 +200,10 @@ jobs:
         run: |
           results="$GITHUB_WORKSPACE/$RESULTS_DIR"
           mkdir -p "$results"
+          # What this step and TUnit write into the job summary goes into the results first: the next step masks it and
+          # appends it to the real one, which nobody can change once this step has ended.
+          export GITHUB_STEP_SUMMARY="$results/summary.md"
+          : > "$GITHUB_STEP_SUMMARY"
           export UITESTS_Execution__ArtifactsPath="$results/artifacts"
 
           set_if() {
@@ -283,40 +291,16 @@ jobs:
             arguments=(--treenode-filter "$FILTER" "${arguments[@]}")
           fi
 
+          # A test makes API keys of machines that GitHub does not know, so it cannot mask them in the log: they go here.
+          mask_keys() {
+            sed -uE 's/2s\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/***/g'
+          }
+
           # --no-build: the Build step built it, so no package's build targets run in this step, which has the secrets.
           set +e
-          dotnet run --project "$PROJECT" -c Release --no-build -- "${arguments[@]}" 2>&1 | tee "$results/run.log"
+          dotnet run --project "$PROJECT" -c Release --no-build -- "${arguments[@]}" 2>&1 | mask_keys | tee "$results/run.log"
           code=${PIPESTATUS[0]}
           set -e
-
-          # GitHub masks the secrets in its console log only, not in files: every text file of the results (run.log above
-          # all, which holds whatever TUnit and the reporters printed, and each test's input.json and output.json) gets
-          # them replaced by *** before anything is uploaded.
-          python3 - "$results" <<'PY'
-          import os
-          import sys
-
-          suffixes = ('__PASSWORD', '__APIKEY', '__CLIENTSECRET', '__CERTIFICATEPASSWORD')
-          secrets = sorted(
-              {value for name, value in os.environ.items() if name.upper().startswith('UITESTS_') and name.upper().endswith(suffixes) and len(value) >= 4},
-              key=len,
-              reverse=True)
-          for root, _, files in os.walk(sys.argv[1]):
-              for file in files:
-                  path = os.path.join(root, file)
-                  try:
-                      with open(path, encoding='utf-8') as reader:
-                          text = reader.read()
-                  except (UnicodeDecodeError, OSError):
-                      continue
-                  masked = text
-                  for secret in secrets:
-                      masked = masked.replace(secret, '***')
-                  if masked != text:
-                      with open(path, 'w', encoding='utf-8') as writer:
-                          writer.write(masked)
-                      print(f'Masked a secret in {path}')
-          PY
 
           # The run URL every reporter printed (e.g. "ui-automation: Testiny run: https://…"), under TUnit's summary.
           if grep -qE '^ui-automation: [A-Za-z]+ run: https?://' "$results/run.log"; then
@@ -348,14 +332,20 @@ jobs:
 
             # The output diff (OutputDiffUpdate): the output.json of each test that passed against the newest set of its
             # case and variant on Testiny, with the key above, whose commit is in the history of the commit where the
-            # branch starts (git merge-base with main; both git commands need the whole history). It runs after the
-            # masking, so the head's files are masked already; the library redacted the base when it wrote it. Without
-            # the target no session starts, without its artifacts path the tool's own plan stays in the build output,
-            # and without the GitHub reporter TUnit writes no second summary. It never changes the exit code ($code).
+            # branch starts (git merge-base with main; both git commands need the whole history). The commits recorded on
+            # the branches of merged pull requests are on no branch, as their merges are rebased and their branches
+            # deleted; only the refs of the pull requests have them, so these are fetched first (the repository is
+            # public, so without a credential). The library redacted both sides when it wrote them, and the next step
+            # masks what the diff writes. Without the target no session starts, without its artifacts path the tool's own
+            # plan stays in the build output, and without the GitHub reporter TUnit writes no second summary. It never
+            # changes the exit code ($code): a failure is a warning.
+            git fetch --no-tags --quiet origin '+refs/pull/*/head:refs/output-diff/pull/*' \
+              || echo "::warning::The commits of the merged pull requests could not be fetched, so the output diff may take an older base."
             env -u UITESTS_PROFILE -u UITESTS_Target__BaseUrl -u UITESTS_Execution__ArtifactsPath TUNIT_DISABLE_GITHUB_REPORTER=true \
               OUTPUT_DIFF_ARTIFACTS="$results/artifacts" OUTPUT_DIFF_OUTPUT="$results" OUTPUT_DIFF_HEAD="$GITHUB_SHA" \
               OUTPUT_DIFF_SINCE="$(git merge-base origin/main "$GITHUB_SHA" || true)" \
-              dotnet run --project "$PROJECT" -c Release --no-build -- --treenode-filter '/*/*/OutputDiffUpdate/*' || true
+              dotnet run --project "$PROJECT" -c Release --no-build -- --treenode-filter '/*/*/OutputDiffUpdate/*' 2>&1 \
+              | mask_keys || echo "::warning::Comparing the outputs failed."
             if [ -f "$results/output-diff.md" ]; then
               {
                 echo
@@ -365,6 +355,29 @@ jobs:
             fi
           fi
           exit "$code"
+
+      # GitHub masks the secrets in its console log only, not in files, and it does not know the API key of a machine that a
+      # test creates. The suite masks both in what it writes itself; this replaces them in every file of the results
+      # (run.log, the TRX report, the summary with the output diff), however a file escapes them, before the summary is
+      # shown and anything is uploaded. A step of its own right after the last one that writes the results, with always(),
+      # so it runs also after a cancelled run, whose step Run stops before its end; the upload needs its success.
+      - name: Mask the secrets in the results
+        id: mask
+        if: always() && steps.run.outcome && steps.run.outcome != 'skipped'
+        shell: pwsh
+        env:
+          MASK_USER_0_PASSWORD: ${{ secrets.UITESTS_USER_0_PASSWORD }}
+          MASK_USER_1_PASSWORD: ${{ secrets.UITESTS_USER_1_PASSWORD }}
+          MASK_USER_2_PASSWORD: ${{ secrets.UITESTS_USER_2_PASSWORD }}
+          MASK_USER_3_PASSWORD: ${{ secrets.UITESTS_USER_3_PASSWORD }}
+          MASK_USER_4_PASSWORD: ${{ secrets.UITESTS_USER_4_PASSWORD }}
+          MASK_USER_5_PASSWORD: ${{ secrets.UITESTS_USER_5_PASSWORD }}
+          MASK_USER_6_PASSWORD: ${{ secrets.UITESTS_USER_6_PASSWORD }}
+          MASK_USER_7_PASSWORD: ${{ secrets.UITESTS_USER_7_PASSWORD }}
+          MASK_MACHINE_APIKEY_API_KEY: ${{ secrets.UITESTS_MACHINE_APIKEY_API_KEY }}
+          MASK_TESTINY_API_KEY: ${{ (inputs.report_testiny || inputs.record) && secrets.UITESTS_TESTINY_API_KEY || '' }}
+          MASK_ANTHROPIC_API_KEY: ${{ inputs.record && secrets.UITESTS_ANTHROPIC_API_KEY || '' }}
+        run: ./src/Platform/Automation.Shared/scripts/Protect-TestResults.ps1 -Path $env:RESULTS_DIR -Summary summary.md
 
       # The repository is public: the recordings go to Testiny only, never into an artifact.
       # Whatever turned the recording mode on (record, or the recording profile given by hand). The TRX report copies the
@@ -379,10 +392,10 @@ jobs:
 
       # The artifacts are the run's plan.json and results.jsonl, the TRX report, and each test's sform-<n>.txt runs and
       # its input.json and output.json (its input, and what sform printed), written with every known secret masked and
-      # masked again by the step Run; with record also the output diff (output-diff.json and output-diff.md, which the
-      # job summary shows too). The homes of sform, with the pool users' sessions, live in the runner's temporary folder
-      # and are never uploaded; a trace (off in every committed profile) would hold the device page's typed password, so
-      # any .zip is removed first.
+      # masked again by the masking step, without whose success nothing is uploaded; summary.md, the run's part of the job
+      # summary; with record also the output diff (output-diff.json and output-diff.md, which the job summary shows too).
+      # The homes of sform, with the pool users' sessions, live in the runner's temporary folder and are never uploaded; a
+      # trace (off in every committed profile) would hold the device page's typed password, so any .zip is removed first.
       - name: Keep the traces private
         if: failure() || cancelled()
         run: |
@@ -391,7 +404,7 @@ jobs:
           fi
 
       - name: Upload the test results
-        if: failure() || cancelled()
+        if: (failure() || cancelled()) && steps.mask.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: cli-automation-${{ inputs.profile || 'base' }}-${{ github.run_attempt }}
