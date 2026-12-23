@@ -41,7 +41,7 @@ public class Orchestrator(IFlowClient flow)
 
 Both ways run the crumb under the context key of the caller.
 
-When you have a reference to the class with the crumbs, you can write the name of the method instead of the key. The source generator replaces it with the key, and the build fails if the method is not a crumb or if the types do not fit.
+When you have a reference to the class with the crumbs, you can write the name of the method instead of the key. The source generator replaces it with the key, and the build fails if the method is not a crumb or if the types do not fit. This check needs a build with analyzers. Visual Studio skips them by default when it builds for *Start Debugging* or *Run Tests*, and then a wrong call fails only when it runs.
 
 ```csharp
 var data = await flow.ExecuteCrumbAsync<List<InputData>>(myCrumbs.Input);

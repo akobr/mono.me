@@ -76,7 +76,7 @@ public class Orchestrator(IFlowClient flow)
 }
 ```
 
-`flow.StartCrumbAsync(Remember, name)` is a shorter way to write the key. The generator replaces it with the call by key at compile time, and the build fails when the method is not a crumb or the types do not fit.
+`flow.StartCrumbAsync(Remember, name)` is a shorter way to write the key. The generator replaces it with the call by key at compile time, and a build with analyzers fails when the method is not a crumb or the types do not fit. [Calls by a method name](architecture.md#calls-by-a-method-name) has the limits, also of builds without analyzers.
 
 A start gives back the id of the execution as soon as the runtime has taken the crumb over. The caller does not learn how the crumb ends: a failure is in the log and the journal, under that id. A start is kept in memory, so it is not a queue: starts that have not run yet are lost when the host crashes, or when the last host stops.
 
