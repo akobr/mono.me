@@ -127,19 +127,22 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble
       options: --ipc=host --user 1001
-    # Inputs and variables reach the scripts only through env:, never as ${{ }} in a script; only the Run step gets the
-    # secrets (its env:), so no install script, action or build step sees them.
+    # Inputs and variables reach the scripts only through env:, never as ${{ }} in a script; only the Run step and the
+    # masking step after it (a script of its own, no action) get the secrets (their env:), so no install script, action or
+    # build step sees them.
     env:
       PROFILE: ${{ inputs.profile }}
       FILTER: ${{ inputs.filter }}
       TARGET_URL: ${{ inputs.target_url }}
       REPORT_TESTINY: ${{ inputs.report_testiny }}
       USE_MOCK_UI: ${{ inputs.use_mock_ui }}
-      # TUnit's own block in the step summary (one suite, so no merged report in RUNNER_TEMP); its HTML report stays in
-      # the results directory, and the artifact below is the only upload.
+      # TUnit's own block in the step summary (one suite, so no merged report in RUNNER_TEMP), and the artifact below is
+      # the only upload. Its HTML report only in a run without a secret, the mock UI's without Testiny: the report's data
+      # is compressed, so the masking step could not reach a secret in it.
       TUNIT_GITHUB_REPORTER_STYLE: collapsible
       TUNIT_AGGREGATE_REPORTS: 'off'
       TUNIT_DISABLE_ARTIFACT_UPLOAD: 'true'
+      TUNIT_DISABLE_HTML_REPORTER: ${{ !inputs.use_mock_ui || inputs.report_testiny }}
       CI_TARGET_BASE_URL: ${{ vars.UITESTS_TARGET_BASE_URL }}
     steps:
       # A profile list may have spaces after its commas (the settings loader trims each entry).
@@ -218,10 +221,11 @@ jobs:
 
       # The settings: the profiles, the target and its pool users (only the variables that are set, so a profile's
       # values stay), the BrowserStack credentials (with a browserstack profile) and the Testiny ones (with
-      # report_testiny); then the run, its log in the results. The only step with the secrets, and only with those its
-      # path needs: no password or BrowserStack key for the mock UI, no Testiny key without report_testiny, also when
-      # a caller passes every secret (secrets: inherit); the CI_* copies are unset before the tests start.
+      # report_testiny); then the run, its log in the results. Besides the masking the only step with the secrets, and only
+      # with those its path needs: no password or BrowserStack key for the mock UI, no Testiny key without report_testiny,
+      # also when a caller passes every secret (secrets: inherit); the CI_* copies are unset before the tests start.
       - name: Run
+        id: run
         env:
           CI_TARGET_ORGANIZATION: ${{ vars.UITESTS_TARGET_ORGANIZATION }}
           CI_TARGET_PROJECT: ${{ vars.UITESTS_TARGET_PROJECT }}
@@ -260,6 +264,10 @@ jobs:
         run: |
           results="$GITHUB_WORKSPACE/$RESULTS_DIR"
           mkdir -p "$results"
+          # What this step and TUnit write into the job summary goes into the results first: the next step masks it and
+          # appends it to the real one, which nobody can change once this step has ended.
+          export GITHUB_STEP_SUMMARY="$results/summary.md"
+          : > "$GITHUB_STEP_SUMMARY"
           export UITESTS_Execution__ArtifactsPath="$results/artifacts"
 
           set_if() {
@@ -317,17 +325,22 @@ jobs:
           set_if UITESTS_PROFILE "$profiles"
 
           # The test process gets the secrets only as the UITESTS_* settings set above.
-          unset CI_USER_0_PASSWORD CI_USER_1_PASSWORD CI_USER_2_PASSWORD CI_USER_3_PASSWORD CI_USER_4_PASSWORD CI_USER_5_PASSWORD \n            CI_USER_6_PASSWORD CI_USER_7_PASSWORD \
-            CI_BROWSERSTACK_USERNAME CI_BROWSERSTACK_ACCESS_KEY CI_TESTINY_API_KEY
+          unset CI_USER_0_PASSWORD CI_USER_1_PASSWORD CI_USER_2_PASSWORD CI_USER_3_PASSWORD CI_USER_4_PASSWORD CI_USER_5_PASSWORD \
+            CI_USER_6_PASSWORD CI_USER_7_PASSWORD CI_BROWSERSTACK_USERNAME CI_BROWSERSTACK_ACCESS_KEY CI_TESTINY_API_KEY
 
           arguments=(--report-trx --results-directory "$results")
           if [ -n "$FILTER" ]; then
             arguments=(--treenode-filter "$FILTER" "${arguments[@]}")
           fi
 
+          # A test makes API keys of machines that GitHub does not know, so it cannot mask them in the log: they go here.
+          mask_keys() {
+            sed -uE 's/2s\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/***/g'
+          }
+
           # --no-build: the Build step built it, so no package's build targets run in this step, which has the secrets.
           set +e
-          dotnet run --project "$PROJECT" -c Release --no-build -- "${arguments[@]}" 2>&1 | tee "$results/run.log"
+          dotnet run --project "$PROJECT" -c Release --no-build -- "${arguments[@]}" 2>&1 | mask_keys | tee "$results/run.log"
           code=${PIPESTATUS[0]}
           set -e
 
@@ -340,6 +353,30 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$code"
+
+      # GitHub masks the secrets in its console log only, not in files, and it does not know the API key of a machine that a
+      # test creates. The suite masks both in what it writes itself; this replaces them in every file of the results
+      # (run.log, the TRX report, the summary), however a file escapes them, before the summary is shown and anything is
+      # uploaded. A step of its own right after the last one that writes the results, with always(), so it runs also after
+      # a cancelled run, whose step Run stops before its end; the upload needs its success. The secrets are those of the
+      # step Run, on the same conditions. PowerShell, because the image has no Python.
+      - name: Mask the secrets in the results
+        id: mask
+        if: always() && steps.run.outcome && steps.run.outcome != 'skipped'
+        shell: pwsh
+        env:
+          MASK_USER_0_PASSWORD: ${{ !inputs.use_mock_ui && secrets.UITESTS_USER_0_PASSWORD || '' }}
+          MASK_USER_1_PASSWORD: ${{ !inputs.use_mock_ui && secrets.UITESTS_USER_1_PASSWORD || '' }}
+          MASK_USER_2_PASSWORD: ${{ !inputs.use_mock_ui && secrets.UITESTS_USER_2_PASSWORD || '' }}
+          MASK_USER_3_PASSWORD: ${{ !inputs.use_mock_ui && secrets.UITESTS_USER_3_PASSWORD || '' }}
+          MASK_USER_4_PASSWORD: ${{ !inputs.use_mock_ui && secrets.UITESTS_USER_4_PASSWORD || '' }}
+          MASK_USER_5_PASSWORD: ${{ !inputs.use_mock_ui && secrets.UITESTS_USER_5_PASSWORD || '' }}
+          MASK_USER_6_PASSWORD: ${{ !inputs.use_mock_ui && secrets.UITESTS_USER_6_PASSWORD || '' }}
+          MASK_USER_7_PASSWORD: ${{ !inputs.use_mock_ui && secrets.UITESTS_USER_7_PASSWORD || '' }}
+          MASK_BROWSERSTACK_USERNAME: ${{ !inputs.use_mock_ui && contains(inputs.profile, 'browserstack') && secrets.UITESTS_BROWSERSTACK_USERNAME || '' }}
+          MASK_BROWSERSTACK_ACCESS_KEY: ${{ !inputs.use_mock_ui && contains(inputs.profile, 'browserstack') && secrets.UITESTS_BROWSERSTACK_ACCESS_KEY || '' }}
+          MASK_TESTINY_API_KEY: ${{ inputs.report_testiny && secrets.UITESTS_TESTINY_API_KEY || '' }}
+        run: ./src/Platform/Automation.Shared/scripts/Protect-TestResults.ps1 -Path $env:RESULTS_DIR -Summary summary.md -KeepHtmlReport:($env:USE_MOCK_UI -eq 'true' -and $env:REPORT_TESTINY -ne 'true')
 
       # A trace holds the session cookies and tokens of the pool user; artifacts of this public repository are readable
       # by anyone, so a deployed target's traces never go into the artifact (the mock UI's user is fake, so its traces
@@ -356,7 +393,7 @@ jobs:
           fi
 
       - name: Upload the test results
-        if: failure() || cancelled()
+        if: (failure() || cancelled()) && steps.mask.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: ui-admin-automation-${{ inputs.use_mock_ui && 'mock' || 'target' }}-${{ inputs.profile || 'base' }}-${{ github.run_attempt }}

@@ -134,6 +134,8 @@ jobs:
       TUNIT_GITHUB_REPORTER_STYLE: collapsible
       TUNIT_AGGREGATE_REPORTS: 'off'
       TUNIT_DISABLE_ARTIFACT_UPLOAD: 'true'
+      # Its data is compressed, so the masking step could not reach a secret in it.
+      TUNIT_DISABLE_HTML_REPORTER: 'true'
       CI_TARGET_BASE_URL: ${{ vars.UITESTS_TARGET_BASE_URL }}
       CI_TARGET_API_URL: ${{ vars.UITESTS_TARGET_API_URL }}
     steps:
@@ -326,6 +328,10 @@ jobs:
         run: |
           results="$GITHUB_WORKSPACE/$RESULTS_DIR"
           mkdir -p "$results"
+          # What this step and TUnit write into the job summary goes into the results first: the next step masks it and
+          # appends it to the real one, which nobody can change once this step has ended.
+          export GITHUB_STEP_SUMMARY="$results/summary.md"
+          : > "$GITHUB_STEP_SUMMARY"
           export UITESTS_Execution__ArtifactsPath="$results/artifacts"
           # The public artifact keeps output.json, so it holds no snapshot of a page, whatever a profile sets (the
           # variables are over the profiles).
@@ -365,9 +371,14 @@ jobs:
             arguments=(--treenode-filter "$FILTER" "${arguments[@]}")
           fi
 
+          # A test makes API keys of machines that GitHub does not know, so it cannot mask them in the log: they go here.
+          mask_keys() {
+            sed -uE 's/2s\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/***/g'
+          }
+
           # --no-build: the Build step built it, so no package's build targets run in this step, which has the secrets.
           set +e
-          dotnet run --project "$PROJECT" -c Release --no-build -- "${arguments[@]}" 2>&1 | tee "$results/run.log"
+          dotnet run --project "$PROJECT" -c Release --no-build -- "${arguments[@]}" 2>&1 | mask_keys | tee "$results/run.log"
           code=${PIPESTATUS[0]}
           set -e
 
@@ -380,6 +391,26 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$code"
+
+      # GitHub masks the secrets in its console log only, not in files, and it does not know the API key of a machine that a
+      # journey creates. The suite masks both in what it writes itself; this replaces them in every file of the results
+      # (run.log, the TRX report, the summary), however a file escapes them, before the summary is shown and anything is
+      # uploaded. A step of its own right after the last one that writes the results, with always(), so it runs also after
+      # a cancelled run, whose step Run stops before its end; the upload needs its success.
+      - name: Mask the secrets in the results
+        id: mask
+        if: always() && steps.run.outcome && steps.run.outcome != 'skipped'
+        shell: pwsh
+        env:
+          MASK_USER_0_PASSWORD: ${{ secrets.UITESTS_USER_0_PASSWORD }}
+          MASK_USER_1_PASSWORD: ${{ secrets.UITESTS_USER_1_PASSWORD }}
+          MASK_USER_2_PASSWORD: ${{ secrets.UITESTS_USER_2_PASSWORD }}
+          MASK_USER_3_PASSWORD: ${{ secrets.UITESTS_USER_3_PASSWORD }}
+          MASK_USER_4_PASSWORD: ${{ secrets.UITESTS_USER_4_PASSWORD }}
+          MASK_USER_5_PASSWORD: ${{ secrets.UITESTS_USER_5_PASSWORD }}
+          MASK_USER_6_PASSWORD: ${{ secrets.UITESTS_USER_6_PASSWORD }}
+          MASK_USER_7_PASSWORD: ${{ secrets.UITESTS_USER_7_PASSWORD }}
+        run: ./src/Platform/Automation.Shared/scripts/Protect-TestResults.ps1 -Path $env:RESULTS_DIR -Summary summary.md
 
       # TUnit ends with 0 when every test was skipped, e.g. without a password, so a run passes only when a journey
       # passed. Each line of kind "result" of a results.jsonl is one report of a test, and the last one of a test counts
@@ -440,87 +471,6 @@ jobs:
           print(f"{counts['Passed']} of {len(last)} journeys passed.")
           PY
 
-      # GitHub masks the secrets in its console log only, not in files: every text file of the results (run.log above
-      # all, which holds whatever TUnit and the reporters printed, the TRX report, and each test's input.json and
-      # output.json) gets them replaced by *** before anything is uploaded, in each form a file can hold: as written,
-      # JSON-escaped (\" and \\, or \uXXXX for what System.Text.Json escapes by default: " & ' + < > ` and every character
-      # outside ASCII) and XML-escaped (&amp; &lt; &gt; &quot; &apos;). A step of its own after every step that writes the
-      # results, with always(), so it runs also after a cancelled run, whose step Run stops before its end. It knows only
-      # the secrets of the environment; the API key of a machine that a journey creates is masked by the suite itself
-      # (Scope.AddSecret).
-      - name: Mask the secrets in the results
-        if: always()
-        env:
-          MASK_USER_0_PASSWORD: ${{ secrets.UITESTS_USER_0_PASSWORD }}
-          MASK_USER_1_PASSWORD: ${{ secrets.UITESTS_USER_1_PASSWORD }}
-          MASK_USER_2_PASSWORD: ${{ secrets.UITESTS_USER_2_PASSWORD }}
-          MASK_USER_3_PASSWORD: ${{ secrets.UITESTS_USER_3_PASSWORD }}
-          MASK_USER_4_PASSWORD: ${{ secrets.UITESTS_USER_4_PASSWORD }}
-          MASK_USER_5_PASSWORD: ${{ secrets.UITESTS_USER_5_PASSWORD }}
-          MASK_USER_6_PASSWORD: ${{ secrets.UITESTS_USER_6_PASSWORD }}
-          MASK_USER_7_PASSWORD: ${{ secrets.UITESTS_USER_7_PASSWORD }}
-        run: |
-          if [ ! -d "$RESULTS_DIR" ]; then
-            exit 0
-          fi
-          python3 - "$RESULTS_DIR" <<'PY'
-          import json
-          import os
-          import sys
-
-          # What the default encoder of System.Text.Json writes as \uXXXX, besides the controls and all outside ASCII.
-          ESCAPED = set('"&\'+<>`')
-
-          def json_escaped(secret, upper):
-              data = secret.encode('utf-16-le', 'surrogatepass')
-              out = []
-              for unit in (int.from_bytes(data[i:i + 2], 'little') for i in range(0, len(data), 2)):
-                  char = chr(unit)
-                  if char == '\\':
-                      out.append('\\\\')
-                  elif unit < 0x20 or unit > 0x7E or char in ESCAPED:
-                      out.append(('\\u%04X' if upper else '\\u%04x') % unit)
-                  else:
-                      out.append(char)
-              return ''.join(out)
-
-          def xml_escaped(secret, entities):
-              text = secret.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
-              for char, entity in entities:
-                  text = text.replace(char, entity)
-              return text
-
-          def forms(secret):
-              return {
-                  secret,
-                  json.dumps(secret, ensure_ascii=False)[1:-1],
-                  json.dumps(secret)[1:-1],
-                  json_escaped(secret, True),
-                  json_escaped(secret, False),
-                  xml_escaped(secret, []),
-                  xml_escaped(secret, [('"', '&quot;')]),
-                  xml_escaped(secret, [('"', '&quot;'), ("'", '&apos;')]),
-              }
-
-          secrets = {value for name, value in os.environ.items() if name.startswith('MASK_') and len(value) >= 4}
-          texts = sorted({form for secret in secrets for form in forms(secret)}, key=len, reverse=True)
-          for root, _, files in os.walk(sys.argv[1]):
-              for file in files:
-                  path = os.path.join(root, file)
-                  try:
-                      with open(path, encoding='utf-8') as reader:
-                          text = reader.read()
-                  except (UnicodeDecodeError, OSError):
-                      continue
-                  masked = text
-                  for secret in texts:
-                      masked = masked.replace(secret, '***')
-                  if masked != text:
-                      with open(path, 'w', encoding='utf-8') as writer:
-                          writer.write(masked)
-                      print(f'Masked a secret in {path}')
-          PY
-
       # The repository is public, and so are its artifacts. A trace (.zip) holds the session of a pool user, and a trace
       # or a video (.webm) can show the dialog with a machine's API key; the files of a recording (the recording profile)
       # go too. The TRX report copies the files of a retried test with a number (recording_1.webm, timeline_1.json), so
@@ -536,12 +486,12 @@ jobs:
 
       # The artifact keeps the run's plan.json and results.jsonl, run.log, the TRX report, and each test's input.json,
       # output.json, sform-<n>.txt and screenshots. Its texts went through the redaction of the suite and the masking
-      # step. A journey's output.json has no snapshot of a page (the step Run turns Output:AriaSnapshots off),
+      # step, without whose success nothing is uploaded. A journey's output.json has no snapshot of a page (the step Run turns Output:AriaSnapshots off),
       # only the runs of sform and the calls of the API, with the data of the journey's new project; a screenshot is taken
       # after the clean-up, which closes the dialog with the key. The homes and the exported files of sform are in the
       # runner's temporary folder, and the logs of the local platform in RUNNER_TEMP, so neither is uploaded.
       - name: Upload the test results
-        if: failure() || cancelled()
+        if: (failure() || cancelled()) && steps.mask.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: journeys-automation-${{ inputs.local_platform && 'local' || 'target' }}-${{ inputs.profile || 'base' }}-${{ github.run_attempt }}
