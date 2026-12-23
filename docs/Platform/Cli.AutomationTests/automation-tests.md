@@ -349,7 +349,7 @@ public required AnnotationQueriesFixture Queries { get; init; }
 | `CliData` | Seeded names: `ResponsibilityKey()` (`rst.cli-<runId>-<hex>-<words>`, `<rst>` of the catalogue), `UnitKeyOf(rst)`, `AnnotationKey(code, parts…)`, `KeyValueKey()` (`cli_<runId>.<word>_<hex>`, also a binding path), `Value()`, `LabelName()`, `ProjectName()`, `ViewName()`, `MachineName()`, `SecretValue()` (random), `EnvironmentPrefix()` |
 | `UseEditorAsync(home?)`, `UseEditorAsync(customCommand, home?)` | Mode E: the [fake editor](#the-fake-editor-mode-e) (a `FakeEditor`) or another program becomes the editor of the home: the `editor` section of its `sform.settings.json` |
 | `WorkingDirectory`, `WriteFileAsync(path, text)`, `ReadFileAsync(path)`, `AttachFileAsync(path)`, `FileSystem` | The test's working directory (outside the artifacts, [above](#homes-and-working-directories)) and its files; `AttachFileAsync` attaches a text file redacted |
-| `AddSecret(value)` | A secret the test came by (a value it set): masked in the attachments, the report and the assertion messages |
+| `AddSecret(value)` | A secret the test came by (a value it set): masked in the attachments and the report, and in the failure that TUnit shows on the console and in its own reports ([Secrets in a failure](../../Libraries/Testing/UI.Automation/readme.md#secrets-in-a-failure)) |
 | `OnCleanUp(Func<Task>)`, `CleanUpAsync()` | Cleanups at the end, in reverse order; an override calls the base |
 | `Scope`, `Session`, `Settings`, `Data`, `LeaseAnotherUserAsync`, `GetSkipReason` | The library's `AutomationTest` (its `LeaseAnotherUserAsync` does not exclude the feature users: use `AsAnotherUserAsync`) |
 

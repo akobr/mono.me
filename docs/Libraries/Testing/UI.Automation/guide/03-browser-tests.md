@@ -92,11 +92,11 @@ public sealed partial class LoginPage(App app)
 }
 ```
 
-The base class creates `App` once per attempt, with the target's mock scenario and its waits for the API:
+The base class creates `App` once per attempt, with the target's mock scenario, its waits for the API, and the scope's `AddSecret`, by which a page object registers a credential that a page shows once ([Secrets in a failure](../readme.md#secrets-in-a-failure)):
 
 <!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/PlatformTest.cs#PlatformTest.App -->
 ```csharp
-protected App App => app ??= new App(Page, Target.MockScenario, Target.ApiTimeoutMs, Target.ApiWriteTimeoutMs);
+protected App App => app ??= new App(Page, Target.MockScenario, Target.ApiTimeoutMs, Target.ApiWriteTimeoutMs, Scope.AddSecret);
 ```
 
 **What goes wrong.**
@@ -180,7 +180,7 @@ public async Task Annotations_CreateResponsibility_AppearsInGrid()
 
 **What goes wrong.**
 
-- A failure in step 4 is reported as `Step 4 · Click "Create 1 annotation": <Playwright's message>`, in `results.jsonl` and in the Testiny comment. TUnit's own reports show the exception as it was thrown, without the step.
+- A failure in step 4 is reported as `Step 4 · Click "Create 1 annotation": <Playwright's message>`, in `results.jsonl` and in the Testiny comment. TUnit's own reports show the exception as it was thrown, without the step, and a secret of the test in it as `***` ([Secrets in a failure](../readme.md#secrets-in-a-failure)).
 - `Step(0, …)` throws `The steps of a case are numbered from 1.`
 - Numbers that do not match the case fail the suite's narration checks, with a message such as `<Class>.<Method> (Tests/<file>:<line>): the steps are 1, 2, 4; case 2 has 3 steps, so they are 1, 2, 3.` The checks and the snapshot of the cases' steps are in [09](09-recordings.md).
 - `Because` is a marker in the trace. In a run without a trace it changes nothing, so it never replaces an assertion.

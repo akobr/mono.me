@@ -50,7 +50,7 @@ The CLI suite references the repository provider and the Azure Blob store, becau
 
 TUnit runs the static hooks of a referenced library, so a suite writes no session class of its own.
 
-**Example.** The adapter's hook before each test, `AutomationTest.BeginUiTest`. It asks for the session, skips a test that does not run in it, and hands the rest to the scope:
+**Example.** The adapter's hook before each test, `AutomationTest.BeginUiTest`. It asks for the session, skips a test that does not run in it, and hands the rest to the scope. A failure that holds a secret leaves it masked ([Secrets in a failure](../readme.md#secrets-in-a-failure)):
 
 <!-- excerpt: src/Libraries/Testing/UI.Automation.Runtime.TUnit/src/AutomationTest.cs#AutomationTest.BeginUiTest -->
 ```csharp
@@ -78,8 +78,15 @@ public async Task BeginUiTest(TestContext context, CancellationToken cancellatio
             context.Execution.CancellationToken,
             TestIdentityFactory.FindVariant(details.ClassType, details.MethodName, context.Metadata.DisplayName)));
 
-    // On failure the scope keeps the exception; After(Test) still runs and reports it.
-    await scope.BeginAsync(cancellationToken);
+    // On failure the scope keeps the exception; After(Test) still runs and reports it. TUnit gets it without the secrets.
+    try
+    {
+        await scope.BeginAsync(cancellationToken);
+    }
+    catch (Exception exception) when (FailureMasking.Mask(exception, Redact) is { } masked)
+    {
+        throw masked;
+    }
 }
 ```
 
