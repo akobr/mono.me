@@ -99,6 +99,8 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
   PROJECT: src/Platform/Cli.AutomationTests/src
   RESULTS_DIR: TestResults/cli-automation
+  # The masked copy of the results: the only folder that is uploaded.
+  MASKED_DIR: TestResults/cli-automation-masked
 
 defaults:
   run:
@@ -291,9 +293,9 @@ jobs:
             arguments=(--treenode-filter "$FILTER" "${arguments[@]}")
           fi
 
-          # A test makes API keys of machines that GitHub does not know, so it cannot mask them in the log: they go here.
+          # A test makes credentials of machines that GitHub does not know, so it cannot mask them in the log: they go here.
           mask_keys() {
-            sed -uE 's/2s\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/***/g'
+            sed -uE -f src/Platform/Automation.Shared/scripts/mask-log.sed
           }
 
           # --no-build: the Build step built it, so no package's build targets run in this step, which has the secrets.
@@ -356,11 +358,16 @@ jobs:
           fi
           exit "$code"
 
-      # GitHub masks the secrets in its console log only, not in files, and it does not know the API key of a machine that a
-      # test creates. The suite masks both in what it writes itself; this replaces them in every file of the results
-      # (run.log, the TRX report, the summary with the output diff), however a file escapes them, before the summary is
-      # shown and anything is uploaded. A step of its own right after the last one that writes the results, with always(),
-      # so it runs also after a cancelled run, whose step Run stops before its end; the upload needs its success.
+      # GitHub masks the secrets in its console log only, not in files, and it does not know the credentials of a machine
+      # that a test creates. The suite masks both in what it writes itself; this copies the results into MASKED_DIR with
+      # both replaced in every file (run.log, the TRX report, the summary, the output diff), however a file escapes them,
+      # before the summary is shown and anything is uploaded. Only the copy is uploaded, and it needs the success of this
+      # step: a cancelled step loses its shell, not the tests it started, and they go on writing into RESULTS_DIR.
+      # always(), so that it runs also after a cancelled run (timeout-minutes included).
+      # What is left out: a trace (.zip, off in every committed profile), which would hold the device page's typed
+      # password, and the files of a recording, which go to Testiny only, whatever turned the recording mode on (record, or
+      # the recording profile given by hand); the TRX report's copies of a retried test's files have a number
+      # (recording_1.webm, timeline_1.json).
       - name: Mask the secrets in the results
         id: mask
         if: always() && steps.run.outcome && steps.run.outcome != 'skipped'
@@ -377,37 +384,22 @@ jobs:
           MASK_MACHINE_APIKEY_API_KEY: ${{ secrets.UITESTS_MACHINE_APIKEY_API_KEY }}
           MASK_TESTINY_API_KEY: ${{ (inputs.report_testiny || inputs.record) && secrets.UITESTS_TESTINY_API_KEY || '' }}
           MASK_ANTHROPIC_API_KEY: ${{ inputs.record && secrets.UITESTS_ANTHROPIC_API_KEY || '' }}
-        run: ./src/Platform/Automation.Shared/scripts/Protect-TestResults.ps1 -Path $env:RESULTS_DIR -Summary summary.md
-
-      # The repository is public: the recordings go to Testiny only, never into an artifact.
-      # Whatever turned the recording mode on (record, or the recording profile given by hand). The TRX report copies the
-      # files of a retried test with a number (recording_1.webm, timeline_1.json), so those go too.
-      - name: Keep the recordings out of the artifact
-        if: failure() || cancelled()
         run: |
-          if [ -d "$RESULTS_DIR" ]; then
-            find "$RESULTS_DIR" -type f \( -name 'recording.*' -o -name 'recording_*' -o -name 'chapters.vtt' -o -name 'chapters_*.vtt' \
-              -o -name 'timeline.json' -o -name 'timeline_*.json' -o -name 'review.json' -o -name 'review_*.json' -o -name 'reviews.jsonl' \) -delete
-          fi
+          $private = @('*.zip', 'recording.*', 'recording_*', 'chapters.vtt', 'chapters_*.vtt', 'timeline.json', 'timeline_*.json'
+            'review.json', 'review_*.json', 'reviews.jsonl', 'reviews_*.jsonl')
+          ./src/Platform/Automation.Shared/scripts/Protect-TestResults.ps1 -Path $env:RESULTS_DIR -Destination $env:MASKED_DIR `
+            -Exclude $private -Summary summary.md
 
       # The artifacts are the run's plan.json and results.jsonl, the TRX report, and each test's sform-<n>.txt runs and
       # its input.json and output.json (its input, and what sform printed), written with every known secret masked and
-      # masked again by the masking step, without whose success nothing is uploaded; summary.md, the run's part of the job
-      # summary; with record also the output diff (output-diff.json and output-diff.md, which the job summary shows too).
-      # The homes of sform, with the pool users' sessions, live in the runner's temporary folder and are never uploaded; a
-      # trace (off in every committed profile) would hold the device page's typed password, so any .zip is removed first.
-      - name: Keep the traces private
-        if: failure() || cancelled()
-        run: |
-          if [ -d "$RESULTS_DIR" ]; then
-            find "$RESULTS_DIR" -type f -name '*.zip' -print -delete
-          fi
-
+      # masked again by the masking step; summary.md, the run's part of the job summary; with record also the output diff
+      # (output-diff.json and output-diff.md, which the job summary shows too). The homes of sform, with the pool users'
+      # sessions, live in the runner's temporary folder and are never uploaded.
       - name: Upload the test results
         if: (failure() || cancelled()) && steps.mask.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: cli-automation-${{ inputs.profile || 'base' }}-${{ github.run_attempt }}
-          path: ${{ env.RESULTS_DIR }}
+          path: ${{ env.MASKED_DIR }}
           if-no-files-found: ignore
           retention-days: 7

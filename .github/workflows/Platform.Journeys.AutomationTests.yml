@@ -109,6 +109,8 @@ env:
   # Azure Functions Core Tools 4, the version the API is started with locally.
   FUNCTIONS_CORE_TOOLS_VERSION: 4.15.2
   RESULTS_DIR: TestResults/journeys-automation
+  # The masked copy of the results: the only folder that is uploaded.
+  MASKED_DIR: TestResults/journeys-automation-masked
 
 defaults:
   run:
@@ -371,9 +373,9 @@ jobs:
             arguments=(--treenode-filter "$FILTER" "${arguments[@]}")
           fi
 
-          # A test makes API keys of machines that GitHub does not know, so it cannot mask them in the log: they go here.
+          # A test makes credentials of machines that GitHub does not know, so it cannot mask them in the log: they go here.
           mask_keys() {
-            sed -uE 's/2s\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/***/g'
+            sed -uE -f src/Platform/Automation.Shared/scripts/mask-log.sed
           }
 
           # --no-build: the Build step built it, so no package's build targets run in this step, which has the secrets.
@@ -392,11 +394,15 @@ jobs:
           fi
           exit "$code"
 
-      # GitHub masks the secrets in its console log only, not in files, and it does not know the API key of a machine that a
-      # journey creates. The suite masks both in what it writes itself; this replaces them in every file of the results
-      # (run.log, the TRX report, the summary), however a file escapes them, before the summary is shown and anything is
-      # uploaded. A step of its own right after the last one that writes the results, with always(), so it runs also after
-      # a cancelled run, whose step Run stops before its end; the upload needs its success.
+      # GitHub masks the secrets in its console log only, not in files, and it does not know the credentials of a machine
+      # that a journey creates. The suite masks both in what it writes itself; this copies the results into MASKED_DIR with
+      # both replaced in every file (run.log, the TRX report, the summary), however a file escapes them, before the
+      # summary is shown and anything is uploaded. Only the copy is uploaded, and it needs the success of this step: a
+      # cancelled step loses its shell, not the tests it started, and they go on writing into RESULTS_DIR. always(), so
+      # that it runs also after a cancelled run (timeout-minutes included).
+      # What is left out: a trace (.zip) holds the session of a pool user, and a trace or a video (.webm) can show the
+      # dialog with a machine's API key; the files of a recording (the recording profile) go too. The TRX report's copies
+      # of a retried test's files have a number (recording_1.webm, timeline_1.json).
       - name: Mask the secrets in the results
         id: mask
         if: always() && steps.run.outcome && steps.run.outcome != 'skipped'
@@ -410,7 +416,11 @@ jobs:
           MASK_USER_5_PASSWORD: ${{ secrets.UITESTS_USER_5_PASSWORD }}
           MASK_USER_6_PASSWORD: ${{ secrets.UITESTS_USER_6_PASSWORD }}
           MASK_USER_7_PASSWORD: ${{ secrets.UITESTS_USER_7_PASSWORD }}
-        run: ./src/Platform/Automation.Shared/scripts/Protect-TestResults.ps1 -Path $env:RESULTS_DIR -Summary summary.md
+        run: |
+          $private = @('*.zip', '*.webm', 'recording.*', 'recording_*', 'chapters.vtt', 'chapters_*.vtt', 'timeline.json'
+            'timeline_*.json', 'review.json', 'review_*.json', 'reviews.jsonl', 'reviews_*.jsonl')
+          ./src/Platform/Automation.Shared/scripts/Protect-TestResults.ps1 -Path $env:RESULTS_DIR -Destination $env:MASKED_DIR `
+            -Exclude $private -Summary summary.md
 
       # TUnit ends with 0 when every test was skipped, e.g. without a password, so a run passes only when a journey
       # passed. Each line of kind "result" of a results.jsonl is one report of a test, and the last one of a test counts
@@ -419,7 +429,7 @@ jobs:
       - name: Fail without a passed journey
         if: ${{ !cancelled() && (steps.run.outcome == 'success' || steps.run.outcome == 'failure') }}
         run: |
-          python3 - "$GITHUB_WORKSPACE/$RESULTS_DIR/artifacts" <<'PY'
+          python3 - "$GITHUB_WORKSPACE/$MASKED_DIR/artifacts" <<'PY'
           import glob
           import json
           import os
@@ -471,30 +481,17 @@ jobs:
           print(f"{counts['Passed']} of {len(last)} journeys passed.")
           PY
 
-      # The repository is public, and so are its artifacts. A trace (.zip) holds the session of a pool user, and a trace
-      # or a video (.webm) can show the dialog with a machine's API key; the files of a recording (the recording profile)
-      # go too. The TRX report copies the files of a retried test with a number (recording_1.webm, timeline_1.json), so
-      # those go as well. Also after a cancelled run (timeout-minutes included), on the same condition as the upload.
-      - name: Keep the traces, videos and recordings out of the artifact
-        if: failure() || cancelled()
-        run: |
-          if [ -d "$RESULTS_DIR" ]; then
-            find "$RESULTS_DIR" -type f \( -name '*.zip' -o -name '*.webm' -o -name 'recording.*' -o -name 'recording_*' \
-              -o -name 'chapters.vtt' -o -name 'chapters_*.vtt' -o -name 'timeline.json' -o -name 'timeline_*.json' \
-              -o -name 'review.json' -o -name 'review_*.json' -o -name 'reviews.jsonl' -o -name 'reviews_*.jsonl' \) -print -delete
-          fi
-
       # The artifact keeps the run's plan.json and results.jsonl, run.log, the TRX report, and each test's input.json,
-      # output.json, sform-<n>.txt and screenshots. Its texts went through the redaction of the suite and the masking
-      # step, without whose success nothing is uploaded. A journey's output.json has no snapshot of a page (the step Run turns Output:AriaSnapshots off),
-      # only the runs of sform and the calls of the API, with the data of the journey's new project; a screenshot is taken
-      # after the clean-up, which closes the dialog with the key. The homes and the exported files of sform are in the
-      # runner's temporary folder, and the logs of the local platform in RUNNER_TEMP, so neither is uploaded.
+      # output.json, sform-<n>.txt and screenshots. Its texts went through the redaction of the suite and the masking step.
+      # A journey's output.json has no snapshot of a page (the step Run turns Output:AriaSnapshots off), only the runs of
+      # sform and the calls of the API, with the data of the journey's new project; a screenshot is taken after the
+      # clean-up, which closes the dialog with the key. The homes and the exported files of sform are in the runner's
+      # temporary folder, and the logs of the local platform in RUNNER_TEMP, so neither is uploaded.
       - name: Upload the test results
         if: (failure() || cancelled()) && steps.mask.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: journeys-automation-${{ inputs.local_platform && 'local' || 'target' }}-${{ inputs.profile || 'base' }}-${{ github.run_attempt }}
-          path: ${{ env.RESULTS_DIR }}
+          path: ${{ env.MASKED_DIR }}
           if-no-files-found: ignore
           retention-days: 7
