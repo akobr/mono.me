@@ -31,16 +31,16 @@ public sealed class BreakableTracerFactory(IServiceProvider services, ICrumbExec
             tracer.LogAfterCrumbExecution(context);
         }
 
-        public void LogBeforeMiddlewares(ICrumbInnerExecutionContext context)
+        public Task LogBeforeMiddlewaresAsync(ICrumbInnerExecutionContext context)
         {
-            ThrowIfBroken(nameof(LogBeforeMiddlewares));
-            tracer.LogBeforeMiddlewares(context);
+            ThrowIfBroken(nameof(LogBeforeMiddlewaresAsync));
+            return tracer.LogBeforeMiddlewaresAsync(context);
         }
 
-        public void LogAfterMiddlewares(ICrumbInnerExecutionContext context)
+        public Task LogAfterMiddlewaresAsync(ICrumbInnerExecutionContext context)
         {
-            ThrowIfBroken(nameof(LogAfterMiddlewares));
-            tracer.LogAfterMiddlewares(context);
+            ThrowIfBroken(nameof(LogAfterMiddlewaresAsync));
+            return tracer.LogAfterMiddlewaresAsync(context);
         }
 
         public void LogException(Exception exception, ICrumbInnerExecutionContext context)
