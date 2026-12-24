@@ -12,12 +12,18 @@
 
   <ItemGroup>
     <PackageReference Include="Azure.Storage.Queues" />
-    <PackageReference Include="Microsoft.Orleans.Reminders" />
+    <PackageReference Include="Microsoft.Orleans.Runtime" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\Abstractions\src\Abstractions.csproj" />
     <ProjectReference Include="..\..\Runtime.Orleans\src\Runtime.Orleans.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="42.Crumble.Actions.Message.AzureStorageQueue.Orleans.UnitTests" />
+    <InternalsVisibleTo Include="42.Crumble.Runtime.Orleans.IntegrationTests" />
   </ItemGroup>
 
 </Project>
