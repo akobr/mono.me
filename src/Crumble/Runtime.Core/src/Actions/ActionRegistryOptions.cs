@@ -8,9 +8,19 @@ public class ActionRegistryOptions : IActionRegister
         var actionType = typeof(TAction);
         var inputType = typeof(TInput);
 
-        Actions[actionType] ??= new();
-        Actions[actionType][inputType] ??= [];
-        Actions[actionType][inputType].Add(model);
+        if (!Actions.TryGetValue(actionType, out var byActionType))
+        {
+            byActionType = new();
+            Actions.Add(actionType, byActionType);
+        }
+
+        if (!byActionType.TryGetValue(inputType, out var byInputType))
+        {
+            byInputType = [];
+            byActionType.Add(inputType, byInputType);
+        }
+
+        byInputType.Add(model);
 
         return this;
     }

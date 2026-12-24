@@ -30,6 +30,23 @@ public class EntryPointTests
     }
 
     [Fact]
+    public void The_trigger_registry_is_empty_without_triggers()
+    {
+        using var services = new ServiceCollection().AddCrumble().BuildServiceProvider(validateScopes: true);
+
+        services.GetRequiredService<IActionRegistry>().GetActions<TimeActionAttribute, DateTime>().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_trigger_registry_of_the_application_stays()
+    {
+        var own = Mock.Of<IActionRegistry>();
+        using var services = new ServiceCollection().AddSingleton(own).AddCrumble().BuildServiceProvider();
+
+        services.GetRequiredService<IActionRegistry>().ShouldBeSameAs(own);
+    }
+
+    [Fact]
     public void A_host_without_orleans_can_be_built()
     {
         var options = new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true };

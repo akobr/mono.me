@@ -8,12 +8,18 @@ public static class EntryPoint
 {
     public static IServiceCollection AddCrumble(this IServiceCollection @this)
     {
+        // both registries read their options, which nothing else adds in an application without crumbs
+        @this.AddOptions();
+
         // crumbs registry
         @this.TryAddSingleton<CrumbToGrainRegistry>();
         @this.TryAddSingleton<ICrumbToGrainRegister>(
             services => services.GetRequiredService<CrumbToGrainRegistry>());
         @this.TryAddSingleton<ICrumbToGrainProvider>(
             services => services.GetRequiredService<CrumbToGrainRegistry>());
+
+        // triggers declared on crumbs, which the trigger grains look up
+        @this.TryAddSingleton<IActionRegistry, ActionRegistry>();
 
         // crumbs execution
         @this.TryAddSingleton<ICrumbExecutorFactory, CrumbExecutorFactory>();
