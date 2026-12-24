@@ -1,6 +1,7 @@
 using _42.Crumble;
 using _42.Crumble.Playground.Examples;
 using Orleans.Dashboard;
+using Orleans.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,6 +14,9 @@ builder.UseOrleans(siloBuilder =>
     siloBuilder.AddActivityPropagation();
     siloBuilder.AddDashboard();
 });
+
+// Without this Redis keeps an empty record for each message that failed once.
+builder.Services.Configure<RedisStorageOptions>("Default", static options => options.DeleteStateOnClear = true);
 
 builder.Services
     .AddCrumble()
