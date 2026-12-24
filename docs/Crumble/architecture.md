@@ -349,7 +349,7 @@ What to know before you use it:
 
 ### What a silo with triggers needs
 
-- **A default grain storage.** With messages, the silo does not start without it. The grains of time and volumes do not activate.
+- **A default grain storage.** With messages, the silo does not start without it. The grains of time and volumes do not activate. Turn on `DeleteStateOnClear` in its options where it is off by default, as in Redis. Otherwise an empty record stays for each message that failed once.
 - **Reminders**, for time and volumes. With Redis and Aspire these are `WithReminders(redis)` in the host and the package `Microsoft.Orleans.Reminders.Redis` in the silo. Without them the grains do not activate either.
 - **The client of the source**, for messages a `QueueServiceClient` and for volumes a `BlobServiceClient`, in the container of the silo. Without it the silo does not start, or for volumes the polling grain does not activate. The client of the queues needs the rights to read, process and add messages, and to create a queue when the poison queue does not exist.
 
