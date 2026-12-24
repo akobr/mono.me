@@ -117,6 +117,28 @@ public class JournalGuardTests
         await AnswerAsync(Record());
     }
 
+    [Fact(Timeout = TestLimit)]
+    public async Task A_trial_does_not_end_a_pause_that_started_after_it()
+    {
+        _guard = new JournalGuard(_time) { Pause = _guard.Timeout / 5 };
+        var hanging = Record();
+        _time.Advance(_guard.Pause * 3);
+        var older = Record();
+        _time.Advance(_guard.Pause * 2);
+        await Should.ThrowAsync<TimeoutException>(hanging);
+        _time.Advance(_guard.Pause);
+        var trial = Record();
+
+        _records[1].SetException(new IOException("journal"));
+        await Should.ThrowAsync<IOException>(older);
+        _records[2].SetResult();
+        await trial;
+
+        await ShouldBeRefusedAsync(Record());
+        _time.Advance(_guard.Pause);
+        await AnswerAsync(Record());
+    }
+
     [Theory(Timeout = TestLimit)]
     [InlineData(false)]
     [InlineData(true)]

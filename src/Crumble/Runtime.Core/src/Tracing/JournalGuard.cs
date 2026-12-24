@@ -49,7 +49,7 @@ public sealed class JournalGuard(TimeProvider? timeProvider = null)
 
         try
         {
-            await RecordWithLimitAsync(record, onLateFailure, isTrial);
+            await RecordWithLimitAsync(record, onLateFailure, pausedAt);
         }
         finally
         {
@@ -75,7 +75,7 @@ public sealed class JournalGuard(TimeProvider? timeProvider = null)
         }
     }
 
-    private async Task RecordWithLimitAsync(Func<Task> record, Action<Exception> onLateFailure, bool isTrial)
+    private async Task RecordWithLimitAsync(Func<Task> record, Action<Exception> onLateFailure, long triedPause)
     {
         var startedAt = _time.GetTimestamp();
         var recording = StartAsync(record);
@@ -84,6 +84,7 @@ public sealed class JournalGuard(TimeProvider? timeProvider = null)
             .WaitAsync(Timeout, _time)
             .ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
 
+        // a record that was saved while this crumb waited for its turn to go on is not a timeout
         if (!recording.IsCompleted)
         {
             Volatile.Write(ref _pausedAt, _time.GetTimestamp());
@@ -95,11 +96,11 @@ public sealed class JournalGuard(TimeProvider? timeProvider = null)
         {
             Volatile.Write(ref _pausedAt, _time.GetTimestamp());
         }
-        else if (isTrial)
+        else if (triedPause != 0)
         {
-            // Only the trial ends the pause. A record from before the pause says nothing about the ones that hang, and on a
-            // busy host there is always one that is answered.
-            Volatile.Write(ref _pausedAt, 0);
+            // Only the trial ends the pause, and only the one it was let through for. A record from before the pause says
+            // nothing about the ones that hang, and on a busy host there is always one that is answered.
+            Interlocked.CompareExchange(ref _pausedAt, 0, triedPause);
         }
 
         await recording;
