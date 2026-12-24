@@ -4,16 +4,11 @@ namespace _42.Crumble;
 
 public class DefaultCrumbTracer(
     IJournalClient journal,
+    JournalGuard journalGuard,
     ILogger<ICrumbTracer> logger) : ICrumbTracer
 {
     // a tracer belongs to one execution
     private bool _isBeginningRecorded;
-
-    /// <summary>
-    /// Gets how long a crumb waits for one record of the journal. A longer wait counts as a failure of the journal, so
-    /// that storage that does not answer cannot hold the crumb until its caller times out.
-    /// </summary>
-    public TimeSpan JournalTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
     public void LogBeforeCrumbExecution(ICrumbInnerExecutionContext context)
     {
@@ -61,7 +56,7 @@ public class DefaultCrumbTracer(
     {
         try
         {
-            await record(context).WaitAsync(JournalTimeout);
+            await journalGuard.RecordAsync(() => record(context), LogLateFailure);
             return true;
         }
         catch (Exception exception)
@@ -75,5 +70,14 @@ public class DefaultCrumbTracer(
                 context.ExecutionContext.ContextKey);
             return false;
         }
+
+        // the log has only the timeout so far, and this is its cause
+        void LogLateFailure(Exception exception) => logger.LogWarning(
+            exception,
+            "The journal failed, after its time was up, to record the {Part} of the crumb {CrumbKey} with Id {Id} and context {ContextKey}",
+            part,
+            context.CrumbKey,
+            context.ExecutionContext.Id,
+            context.ExecutionContext.ContextKey);
     }
 }

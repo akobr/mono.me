@@ -59,7 +59,7 @@ string executionId = await flow.StartCrumbAsync(CrumbKeys.MyCrumbs.Process, data
 
 A major focus is on observability and the potential for reverse-engineering. In event-driven systems, this is one of the most important aspects, not just to understand what is happening right now, but also to check the process that happened a couple of days ago. For these reasons, there is native integration with OpenTelemetry, everything is detailedly logged, and many metrics are reported. Everything around crumbs, their orchestration, and initial events.
 
-When more is needed, it is possible to enable **a journal** that will report and store details of the processing, including all input and output models. This is extremely handy for reverse engineering and for replaying any job history. The journal can be stored in your favorite persistent storage. The only requirement is to reference or implement a desired provider. A crumb waits a moment for the journal, but a failure of the journal never fails the crumb, it is only logged.
+When more is needed, it is possible to enable **a journal** that will report and store details of the processing, including all input and output models. This is extremely handy for reverse engineering and for replaying any job history. The journal can be stored in your favorite persistent storage. The only requirement is to reference or implement a desired provider. A crumb waits a moment for the journal, but a record that fails never fails the crumb, it is only logged.
 
 ## Syncronization of a crumb
 

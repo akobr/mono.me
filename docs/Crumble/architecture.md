@@ -252,14 +252,14 @@ sequenceDiagram
 
 - **The returned id is the one of the execution**, as the log and the journal write it.
 - **The task ends once a silo has the start.** It fails when the key is unknown, the input does not fit or cannot be serialized, or no silo answers. After a `TimeoutException` the crumb may still run, so starting it again can run it twice.
-- **A failure of the crumb stays in the silo.** The tracer logs it with the crumb key, the execution id and the context key, and the journal records it, when it has the beginning of the crumb. What the tracer does not get or fails to log, such as a crumb class that cannot be created because a service is missing, is logged by `CrumbExecutor` with the execution id and the context key.
+- **A failure of the crumb stays in the silo.** The tracer logs it with the crumb key, the execution id and the context key, and the journal records it, unless a record of this crumb fails (see [Observability](#observability)). What the tracer does not get or fails to log, such as a crumb class that cannot be created because a service is missing, is logged by `CrumbExecutor` with the execution id and the context key.
 - **A start waits as long as it must.** Orleans drops an ordinary call that waits in a queue longer than the response timeout. A one-way call has no such limit.
 - **A start is not durable.** It lives in the memory of a silo. When a silo stops in an orderly way while others stay, the starts that have not run move to them. A crash loses them, and so does an orderly stop of the last silo, which does not wait for them. Work that must not be lost belongs on a queue.
 - **Starts are not spread.** A crumb that is a `[StatelessWorker]` runs on the silo that took the start: the silo of the caller, or the gateway of a client. Many starts from one place share that silo.
 
 ### Dependency injection
 
-`AddCrumble()` registers the crumb-to-grain registry, the trigger registry, the executor factory, the Orleans context provider with the outgoing grain call filter of the running context, the tracer, a null journal, a null volume factory with a transient `IVolumeClient` for the running crumb's context, blank middleware, and a transient `IFlowClient`. Most use `TryAdd`, so a provider such as `AddTableJournal()` can replace them. The generated `AddCrumbs()` adds a library's executors and fills the crumb-to-grain and trigger registries through the options pattern.
+`AddCrumble()` registers the crumb-to-grain registry, the trigger registry, the executor factory, the Orleans context provider with the outgoing grain call filter of the running context, the tracer, a null journal with the guard that limits the wait for it, a null volume factory with a transient `IVolumeClient` for the running crumb's context, blank middleware, and a transient `IFlowClient`. Most use `TryAdd`, so a provider such as `AddTableJournal()` can replace them. The generated `AddCrumbs()` adds a library's executors and fills the crumb-to-grain and trigger registries through the options pattern.
 
 An application that only calls crumbs registers `AddCrumble().AddCrumbs()` too, next to its Orleans client. It can put an `ICrumbExecutionContextProvider` of its own first, also a scoped one that gives, for example, the tenant of the web request: the executors and the flow client both use it. With a scoped provider, inject neither into a singleton. The container refuses it only with scope validation, which a host switches on by default only in the environment Development. Without it the singleton keeps the first provider it got, and all its calls run under that one key. All of this is for clients only. In a silo such a provider takes the place of the one that knows the running crumb, and the context would no longer travel along a chain.
 
@@ -344,16 +344,20 @@ A polling grain refuses a key without its prefix. The Playground's silos have th
 
 - `CrumbExecutor` sets the exception when the crumb fails, or when only its middleware does, and clears it each time the crumb starts. So a crumb that a middleware runs again is one run with its last result.
 - A middleware that handles a failure sets the exception to `null`. If it only hides the failure from the caller, the run is still a failure.
-- A run whose crumb class, tracer or middleware cannot be created is a failure in the metric and the log. It is not in the journal, because it never got that far.
+- A run whose crumb class, middleware, or tracer with its journal cannot be created is a failure in the metric and the log. It is not in the journal, because it never got that far. So a journal should connect to its storage when it records, not when it is created.
 - A message is a success when it is also deleted from its queue.
 
-**The crumb waits for the journal.** It starts when its beginning is recorded, and its caller gets the answer when its end is, so the end never comes before the beginning. The wait is part of the phase `total`, not of `execution`.
+**The crumb waits for the journal.** It starts when its beginning is recorded, and its caller gets the answer when its end is, so the end never comes before the beginning. The wait for the beginning is part of the phase `total`, not of `execution`. The wait for the end is in no phase.
 
-- A failure of the journal is an error in the log, with the id of the execution. It changes neither the result of the crumb nor the metric.
-- A record that takes longer than `DefaultCrumbTracer.JournalTimeout`, 5 seconds by default, counts as failed. To change it, register an `ICrumbTracer` of your own as a scoped service before `AddCrumble()`: a `DefaultCrumbTracer` with another `JournalTimeout`.
-- Without a recorded beginning the end is not sent. When the storage saved the beginning but its answer was lost, the record stays in the state `Executing`, and the log has the error.
+- A record that fails is an error in the log, with the id of the execution. It changes neither the result of the crumb nor the metric.
+- `JournalGuard` limits the wait, for all crumbs of a silo together. A record that takes longer than its `Timeout`, 5 seconds by default, counts as failed. The log has the timeout, and a warning with the cause when the record fails later.
+- After such a record, or one that fails after half a second or more, the journal gets no other one for the time of `Pause`, 10 seconds by default. The crumbs that start meanwhile do not wait, and each logs an error. Then one record tries the journal again, and only its answer ends the pause. Without the pause the waits would add up in chains, loops and queues of crumbs, until their callers time out.
+- So one record that is too slow costs the records of the next 10 seconds on that silo, also when the journal answers others. A journal that saves its records but needs seconds for each makes no pause, and its waits do add up. Give it a shorter `Timeout`.
+- To change the limits, register a guard of your own: `services.AddSingleton(new JournalGuard { Timeout = …, Pause = … })`.
+- The limit works only for a journal that waits asynchronously. One that blocks its thread holds the crumb.
+- Without a recorded beginning the end is not sent, and in a pause no end is. When the storage saved the beginning but its answer was lost, or when the end was not recorded, the record stays in the state `Executing`, and the log has the error.
 
-**Crumbs that call each other are one trace** when the silos and the client use the Orleans `AddActivityPropagation()` and the application `AddCrumbleTracing()`. Orleans passes a trace on only while something listens to its source `Microsoft.Orleans.Application`, which `AddCrumbleTracing()` adds. With the source `42.Crumble` alone, each crumb starts a trace of its own.
+**Crumbs that call each other are one trace** when the silos and the client use the Orleans `AddActivityPropagation()` and the application `AddCrumbleTracing()`. Orleans passes a trace on only while something listens to its source `Microsoft.Orleans.Application`, which `AddCrumbleTracing()` adds. With the source `42.Crumble` alone, each span of a crumb starts a trace of its own.
 
 ## Local development
 
@@ -386,7 +390,8 @@ flowchart LR
 |---|---|
 | Cross-cutting behaviour around crumbs | `IMiddlewaresProvider` |
 | Where execution records go | `IJournalClient` |
-| How executions are logged, and how long they wait for the journal | `ICrumbTracerFactory`, `ICrumbTracer` |
+| How long crumbs wait for the journal | `JournalGuard` |
+| How executions are logged | `ICrumbTracerFactory`, `ICrumbTracer` |
 | Which storage a volume uses | `IVolumeClientFactory`, `IVolumeClient` |
 | A new host | A new `Runtime.*` and `SourceGenerator.*` pair, sharing `Runtime.Core` |
 | A new trigger source | A grain that reads the trigger registry and calls the generated delegate |

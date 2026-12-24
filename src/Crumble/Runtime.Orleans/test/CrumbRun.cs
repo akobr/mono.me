@@ -12,7 +12,7 @@ internal sealed class CrumbRun
 
     private readonly IServiceCollection _services = new ServiceCollection();
 
-    public ErrorLog Log { get; } = new();
+    public RunLog Log { get; } = new();
 
     public CrumbInnerExecutionContext Context { get; } = new()
     {

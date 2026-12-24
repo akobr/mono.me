@@ -28,7 +28,7 @@ Much of what surrounds that core is written but has never run. Nothing starts th
 | `IFlowClient` injected into an application or a crumb after `AddCrumble()`, by crumb key and by method name, under the context key of its caller | Run: tests |
 | A call by method name that is not a crumb, does not fit it or cannot be replaced fails a build with analyzers, also in a `.razor` file and its code-behind | Run: tests, and consumers of the packages |
 | `StartCrumbAsync` returns the id of the execution, a failure is logged under it, and starts that wait longer than the response timeout still run | Run: tests |
-| The journal gets the beginning of each run before its end, and its failure is logged and does not fail the crumb. The Azure Tables provider saves both records, once its table exists | Run: tests, the provider on Azurite |
+| The journal gets the beginning of each run before its end, and its failure is logged and does not fail the crumb. A journal that stops answering holds the crumbs that ask it before the first timeout, and then one crumb after each pause. The Azure Tables provider saves both records, once its table exists | Run: tests, the provider on Azurite |
 | Each run of a crumb and of a trigger is counted once, with its outcome | Run: tests, the triggers with their dependencies mocked |
 | Crumbs that call each other are one trace, with `AddActivityPropagation()` and `AddCrumbleTracing()` | Run: tests |
 | Every crumb shape and the inputs that used to break the generator: each now works or gets a `CRUMB` diagnostic | Run: tests |
@@ -37,7 +37,8 @@ Much of what surrounds that core is written but has never run. Nothing starts th
 | Reminders and trigger state in the Playground's Redis: after the silo of the scheduler was killed, another silo ran the next tick with the kept state | Run, with the time trigger added by hand |
 | A project outside the repository using the NuGet packages | Run |
 | `dotnet watch`: a crumb body applies by hot reload, a new crumb restarts cleanly | Run |
-| OpenTelemetry wiring in the Playground (`42.Crumble` meter and source) | Read |
+| Traces in the Playground: `GET /dev` and both crumbs of its chain are one trace in the Aspire dashboard | Run |
+| Metrics in the Playground (`42.Crumble` meter) | Read |
 
 ## What does not work
 
