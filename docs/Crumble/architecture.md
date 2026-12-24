@@ -309,7 +309,7 @@ None of the Playground projects reference these three implementations.
 
 ### The trigger registry
 
-`IActionRegistry` gives the triggers of one kind by the type of the attribute and the type of the input, in the order in which they were registered. The generated `AddCrumbs()` registers the triggers of a library, and a trigger can be added at run time too.
+`IActionRegistry` gives the triggers of one kind by the type of the attribute and the type of the input, in the order in which they were registered. The generated `AddCrumbs()` registers the triggers of a library, each one once, also when it is called twice. A trigger registered by hand belongs there too: before the silo starts, and the same on each silo. The registry is the one of a single silo, while a trigger grain has one activation in the whole cluster and reads the registry of the silo it runs on.
 
 | Trigger | `GetActions` with | Input of the crumb |
 |---|---|---|
@@ -320,8 +320,8 @@ None of the Playground projects reference these three implementations.
 ### What a silo with triggers needs
 
 - **A default grain storage.** The grains below keep their state there, under the names in the table. Without it they do not activate.
-- **Reminders.** With Redis and Aspire these are `WithReminders(redis)` in the host and the package `Microsoft.Orleans.Reminders.Redis` in the silo. Without them a grain cannot register its reminder.
-- **The client of the source**, for messages a `QueueServiceClient` and for volumes a `BlobServiceClient`, in the container of the silo.
+- **Reminders.** With Redis and Aspire these are `WithReminders(redis)` in the host and the package `Microsoft.Orleans.Reminders.Redis` in the silo. Without them the grains do not activate either.
+- **The client of the source**, for messages a `QueueServiceClient` and for volumes a `BlobServiceClient`, in the container of the silo. Its polling grain does not activate without it.
 
 | Grain | Key | State |
 |---|---|---|
