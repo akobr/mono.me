@@ -1,10 +1,10 @@
 # Crumble: architecture overview
 
-This document describes how Crumble is built today: the code in `src/Crumble/` as of 2026-12-23. For the ideas behind it, see [concept.md](concept.md). For what is unfinished or broken, see [planning.md](planning.md).
+This document describes how Crumble is built today: the code in `src/Crumble/` as of 2026-12-24. For the ideas behind it, see [concept.md](concept.md). For what is unfinished or broken, see [planning.md](planning.md).
 
 ## In one paragraph
 
-A Roslyn source generator reads methods marked `[Crumb]` and produces, for each one, an Orleans grain interface and grain class, plus a typed executor for each class and registration code for the assembly. It does this in a phase whose output the Orleans source generator can see, so Orleans produces the proxies and metadata for those grains in the same compilation. At runtime a call goes through the generated executor and proxy to a grain, which runs the crumb inside a shared execution pipeline. Trigger grains (time, message, volume) are meant to start crumbs through the same executors, but none of them works yet: see [Triggers](#triggers).
+A Roslyn source generator reads methods marked `[Crumb]` and produces, for each one, an Orleans grain interface and grain class, plus a typed executor for each class and registration code for the assembly. It does this in a phase whose output the Orleans source generator can see, so Orleans produces the proxies and metadata for those grains in the same compilation. At runtime a call goes through the generated executor and proxy to a grain, which runs the crumb inside a shared execution pipeline. Trigger grains (time, message, volume) are meant to start crumbs through the same executors. They activate and keep their state, but nothing in an application starts them yet: see [Triggers](#triggers).
 
 ## Layers and projects
 
@@ -73,7 +73,7 @@ flowchart TB
 | `OpenTelemetry` | `AddCrumbleMetrics()` and `AddCrumbleTracing()`. |
 | `Volume.AzureStorageBlobs` | `BlobVolumeClient<TContext>`. |
 | `Actions.*.Abstractions` | Unused. They redefine trigger attributes that already live in `Abstractions`. |
-| `Playground/*` | Aspire-hosted demo: three silo replicas, Redis for clustering and grain state, a small web client, and the sample crumbs. |
+| `Playground/*` | Aspire-hosted demo: three silo replicas, Redis for clustering, grain state and reminders, a small web client, and the sample crumbs. |
 
 ## Compile time: what gets generated
 
@@ -259,13 +259,13 @@ sequenceDiagram
 
 ### Dependency injection
 
-`AddCrumble()` registers the registry, the executor factory, the Orleans context provider with the outgoing grain call filter of the running context, the tracer, a null journal, a null volume factory with a transient `IVolumeClient` for the running crumb's context, blank middleware, and a transient `IFlowClient`. Most use `TryAdd`, so a provider such as `AddTableJournal()` can replace them. The generated `AddCrumbs()` adds a library's executors and fills the crumb-to-grain and trigger registries through the options pattern.
+`AddCrumble()` registers the crumb-to-grain registry, the trigger registry, the executor factory, the Orleans context provider with the outgoing grain call filter of the running context, the tracer, a null journal, a null volume factory with a transient `IVolumeClient` for the running crumb's context, blank middleware, and a transient `IFlowClient`. Most use `TryAdd`, so a provider such as `AddTableJournal()` can replace them. The generated `AddCrumbs()` adds a library's executors and fills the crumb-to-grain and trigger registries through the options pattern.
 
 An application that only calls crumbs registers `AddCrumble().AddCrumbs()` too, next to its Orleans client. It can put an `ICrumbExecutionContextProvider` of its own first, also a scoped one that gives, for example, the tenant of the web request: the executors and the flow client both use it. With a scoped provider, inject neither into a singleton. The container refuses it only with scope validation, which a host switches on by default only in the environment Development. Without it the singleton keeps the first provider it got, and all its calls run under that one key. All of this is for clients only. In a silo such a provider takes the place of the one that knows the running crumb, and the context would no longer travel along a chain.
 
 ## Triggers
 
-**No trigger has ever run a crumb.** The code of all three exists, but it is not wired up and has known defects, which [planning.md](planning.md) lists. This section describes the intended path.
+**No trigger runs a crumb in an application yet.** The registry knows the triggers of all three kinds, and their grains activate, register their reminders and keep their state. But nothing in a silo starts these grains, and each kind has known defects, which [planning.md](planning.md) lists. This section describes the intended path.
 
 Each trigger is implemented by grains that use an Orleans reminder to survive restarts, and should then call the generated `Executor` delegate from the trigger registry. The delegate resolves the typed executor, so that a triggered crumb travels through the same path as any other call.
 
@@ -307,6 +307,30 @@ flowchart LR
 
 None of the Playground projects reference these three implementations.
 
+### The trigger registry
+
+`IActionRegistry` gives the triggers of one kind by the type of the attribute and the type of the input, in the order in which they were registered. The generated `AddCrumbs()` registers the triggers of a library, and a trigger can be added at run time too.
+
+| Trigger | `GetActions` with | Input of the crumb |
+|---|---|---|
+| `[TimeAction]` | `TimeActionAttribute`, `DateTime` | The time of the occurrence |
+| `[MessageAction]` | `MessageActionAttribute`, `MessageModel` | The model, or its text when the crumb takes a `string` |
+| `[VolumeAction]` | `VolumeActionAttribute`, `string` | The path of the blob |
+
+### What a silo with triggers needs
+
+- **A default grain storage.** The grains below keep their state there, under the names in the table. Without it they do not activate.
+- **Reminders.** With Redis and Aspire these are `WithReminders(redis)` in the host and the package `Microsoft.Orleans.Reminders.Redis` in the silo. Without them a grain cannot register its reminder.
+- **The client of the source**, for messages a `QueueServiceClient` and for volumes a `BlobServiceClient`, in the container of the silo.
+
+| Grain | Key | State |
+|---|---|---|
+| `TimeActionsSchedulerGrain` | `default` | `scheduling`: the time of the last tick |
+| `MessageActionPoolingGrain` | `MessagePooling:{queue key}` | `pooling`: the time of the last poll and the current interval |
+| `VolumeActionPoolingGrain` | `VolumePooling:{volume key}` | `pooling`: the time of the last poll, its interval and the number of blobs it found |
+
+A polling grain refuses a key without its prefix. The Playground's silos have the storage and the reminders, both in Redis.
+
 ## Observability
 
 | Signal | Source | Details |
@@ -329,7 +353,7 @@ dotnet run --project src/Crumble/Playground/Aspire.Host/src
 ```mermaid
 flowchart LR
     Aspire["Aspire.Host"]
-    Redis[("Redis<br/>clustering, grain storage")]
+    Redis[("Redis<br/>clustering, grain storage, reminders")]
     Silo["Orleans.Silo<br/>3 replicas, Orleans dashboard"]
     Dev["Development<br/>web client, GET /dev"]
 
