@@ -13,6 +13,7 @@ var orleans = builder
     .WithClustering(redis)
     .WithGrainStorage("Default", redis)
     .WithGrainStorage("PubSubStore", redis)
+    .WithReminders(redis)
     .WithMemoryStreaming("Default");
 
 var silos = builder
