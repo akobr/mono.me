@@ -76,7 +76,7 @@ public sealed class MessageActionCountTests : IDisposable
             Mock.Of<QueueServiceClient>(client => client.GetQueueClient("orders") == _queue.Object),
             state.Object,
             Mock.Of<IOptionsMonitor<MessagePoolingSettings>>(static options => options.CurrentValue == new MessagePoolingSettings()),
-            Mock.Of<IGrainContext>(static context => context.GrainId == GrainId.Create("m", "MessagePooli:orders")),
+            Mock.Of<IGrainContext>(static context => context.GrainId == GrainId.Create("m", "MessagePooling:orders")),
             Mock.Of<IServiceProvider>(),
             NullLogger<MessageActionPoolingGrain>.Instance);
 

@@ -65,7 +65,7 @@ public sealed class VolumeActionCountTests : IDisposable
             Mock.Of<BlobServiceClient>(client => client.GetBlobContainerClient("documents") == volume.Object),
             state.Object,
             Mock.Of<IOptionsMonitor<VolumePoolingSettings>>(static options => options.CurrentValue == new VolumePoolingSettings()),
-            Mock.Of<IGrainContext>(static context => context.GrainId == GrainId.Create("v", "VolumePooli:documents")),
+            Mock.Of<IGrainContext>(static context => context.GrainId == GrainId.Create("v", "VolumePooling:documents")),
             Mock.Of<IServiceProvider>(),
             NullLogger<VolumeActionPoolingGrain>.Instance);
 
