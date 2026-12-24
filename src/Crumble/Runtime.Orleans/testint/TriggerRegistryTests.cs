@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
@@ -59,8 +60,9 @@ public class TriggerRegistryTests(CrumbClusterFixture fixture) : IClassFixture<C
         await RunEach<VolumeActionAttribute, string>("in/1.json", "2.pdf");
 
         // the crumbs have more inputs than these: the scheduler of another test runs one of them too
-        new object[] { occurrence, occurrence.AddHours(1), "as text", forModel, "in/1.json", "2.pdf" }
-            .ShouldBeSubsetOf(TriggeredCrumbs.Inputs);
+        object[] expected = [occurrence, occurrence.AddHours(1), "as text", forModel, "in/1.json", "2.pdf"];
+        await WaitForInputs(expected);
+        expected.ShouldBeSubsetOf(TriggeredCrumbs.Inputs);
     }
 
     [Fact]
@@ -72,6 +74,17 @@ public class TriggerRegistryTests(CrumbClusterFixture fixture) : IClassFixture<C
         registry.GetActions<TimeActionAttribute, DateTime>().Count().ShouldBe(2);
         registry.GetActions<MessageActionAttribute, MessageModel>().Count().ShouldBe(2);
         registry.GetActions<VolumeActionAttribute, string>().Count().ShouldBe(2);
+    }
+
+    /// <summary>A time trigger only starts its crumb, so its input can come later.</summary>
+    private static async Task WaitForInputs(object[] expected)
+    {
+        var waiting = Stopwatch.StartNew();
+
+        while (expected.Except(TriggeredCrumbs.Inputs).Any() && waiting.Elapsed < Rendezvous.Timeout)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
     }
 
     private async Task RunEach<TAction, TInput>(params TInput[] inputs)
