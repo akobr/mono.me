@@ -13,6 +13,7 @@ internal sealed class MetricRecorder : IDisposable
     private static readonly AsyncLocal<MetricRecorder?> Current = new();
 
     private readonly ConcurrentQueue<string> _outcomes = new();
+    private readonly ConcurrentQueue<KeyValuePair<string, object?>[]> _tags = new();
     private readonly MeterListener _listener = new();
 
     public MetricRecorder(Counter<long> counter)
@@ -29,6 +30,9 @@ internal sealed class MetricRecorder : IDisposable
     /// </summary>
     public IReadOnlyList<string> Outcomes => [.. _outcomes];
 
+    /// <summary>Gets the tags of each measurement.</summary>
+    public IReadOnlyList<KeyValuePair<string, object?>[]> Tags => [.. _tags];
+
     public void Dispose()
     {
         _listener.Dispose();
@@ -42,6 +46,7 @@ internal sealed class MetricRecorder : IDisposable
             return;
         }
 
+        _tags.Enqueue(tags.ToArray());
         var outcome = tags.ToArray().SingleOrDefault(static tag => tag.Key == "outcome").Value;
         _outcomes.Enqueue(measurement == 1 && outcome is string text
             ? text

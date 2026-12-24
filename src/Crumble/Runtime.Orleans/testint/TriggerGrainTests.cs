@@ -10,7 +10,10 @@ using Xunit;
 
 namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 
-/// <summary>The grains of the three triggers activate on a silo, register their reminder and keep their state.</summary>
+/// <summary>
+/// What the triggers need on a silo: the grains of time and volumes activate, register their reminder and keep their
+/// state, and each silo polls its queues.
+/// </summary>
 public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<TriggerClusterFixture>
 {
     private static readonly DateTime Noon = new(2026, 12, 24, 12, 0, 30, DateTimeKind.Utc);
@@ -47,16 +50,37 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
     }
 
     [Fact]
-    public async Task The_polling_of_each_queue_with_a_receiver_starts_with_a_reminder()
+    public async Task Each_silo_polls_the_queues_of_its_crumbs_from_its_start()
     {
-        await Grains.GetGrain<IMessageActionPoolingStartupGrain>("default").StartPooling();
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        patience.CancelAfter(TimeSpan.FromSeconds(30));
 
-        // "messages" is the queue of a trigger that names none
-        foreach (var queue in new[] { "orders", "messages" })
+        while (TriggerClusterFixture.Polls.Count < 4)
         {
-            (await RemindersOf(Grains.GetGrain<IMessageActionPoolingGrain>($"MessagePooling:{queue}")))
-                .ShouldBe([("MessagePooling", TimeSpan.FromMinutes(15))]);
+            await Task.Delay(TimeSpan.FromMilliseconds(20), patience.Token);
         }
+
+        // two silos; "messages" is the queue of a trigger that names none
+        TriggerClusterFixture.Polls.ShouldBe(["orders", "orders", "messages", "messages"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task The_crumbs_that_are_left_for_a_message_are_kept_until_they_are_cleared()
+    {
+        var progress = Grains.GetGrain<IMessageProgressGrain>("orders:1");
+        (await progress.GetCrumbsLeft()).ShouldBeNull();
+
+        await progress.SaveCrumbsLeft(["one", "two"]);
+
+        // each call ends the activation, so this is what the storage has
+        (await progress.GetCrumbsLeft()).ShouldBe(["one", "two"]);
+        StateStore.ReadBy(progress).ShouldHaveSingleItem().ShouldBeOfType<MessageProgress>();
+
+        // that no crumb is left is something else than a message that nothing is known of
+        await progress.SaveCrumbsLeft([]);
+        (await progress.GetCrumbsLeft()).ShouldBeEmpty();
+        await progress.Clear();
+        (await progress.GetCrumbsLeft()).ShouldBeNull();
     }
 
     [Fact]
@@ -72,17 +96,14 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
     }
 
     [Theory]
-    [InlineData("orders")]
-    [InlineData("Pooling:orders")]
-    [InlineData("MessagePooling:")]
+    [InlineData("invoices")]
+    [InlineData("Pooling:invoices")]
     [InlineData("VolumePooling:")]
     public async Task A_polling_grain_refuses_a_key_without_its_prefix_or_its_source(string key)
     {
-        var ofQueue = await Should.ThrowAsync<Exception>(() => Grains.GetGrain<IMessageActionPoolingGrain>(key).StartPooling());
-        var ofVolume = await Should.ThrowAsync<Exception>(() => Grains.GetGrain<IVolumeActionPoolingGrain>(key).StartPooling());
+        var failure = await Should.ThrowAsync<Exception>(() => Grains.GetGrain<IVolumeActionPoolingGrain>(key).StartPooling());
 
-        ofQueue.ToString().ShouldContain($"The grain key must be 'MessagePooling:' followed by the key of a queue, but is '{key}'.");
-        ofVolume.ToString().ShouldContain($"The grain key must be 'VolumePooling:' followed by the key of a volume, but is '{key}'.");
+        failure.ToString().ShouldContain($"The grain key must be 'VolumePooling:' followed by the key of a volume, but is '{key}'.");
     }
 
     [Fact]
@@ -96,18 +117,6 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
         read.LastSchedulingAt.ShouldBe(Noon);
         read.LastSchedulingAt?.Kind.ShouldBe(DateTimeKind.Utc);
         StateStore.WrittenBy(scheduler).ShouldBe([new SchedulerState(Noon), new SchedulerState(Noon.AddMinutes(10))]);
-    }
-
-    [Fact]
-    public async Task The_polling_of_a_queue_keeps_its_state()
-    {
-        var polling = Grains.GetGrain<IMessageActionPoolingGrain>("MessagePooling:orders");
-
-        await TickInTwoActivations(polling);
-
-        // the interval grows with each poll that finds nothing, also when the second one is of another activation
-        StateStore.ReadBy(polling).ShouldBe([new MessagePoolingState(Noon, TimeSpan.FromMinutes(10))]);
-        StateStore.WrittenBy(polling).Last().ShouldBe(new MessagePoolingState(Noon.AddMinutes(10), TimeSpan.FromMinutes(15)));
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
@@ -17,6 +18,9 @@ namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 /// </summary>
 public sealed class TriggerClusterFixture : CrumbClusterFixture
 {
+    /// <summary>The name of the queue of each poll. The silos run in this process.</summary>
+    public static readonly ConcurrentQueue<string> Polls = new();
+
     protected override void Configure(TestClusterBuilder builder)
     {
         base.Configure(builder);
@@ -25,12 +29,20 @@ public sealed class TriggerClusterFixture : CrumbClusterFixture
 
     private static QueueServiceClient CreateEmptyQueues()
     {
-        var queue = new Mock<QueueClient>();
-        queue
-            .Setup(static it => it.ReceiveMessagesAsync(It.IsAny<int?>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(static () => Response.FromValue(Array.Empty<QueueMessage>(), Mock.Of<Response>()));
+        var service = new Mock<QueueServiceClient>();
+        service
+            .Setup(static client => client.GetQueueClient(It.IsAny<string>()))
+            .Returns(static (string name) =>
+            {
+                var queue = new Mock<QueueClient>();
+                queue
+                    .Setup(static it => it.ReceiveMessagesAsync(It.IsAny<int?>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
+                    .Callback(() => Polls.Enqueue(name))
+                    .ReturnsAsync(static () => Response.FromValue(Array.Empty<QueueMessage>(), Mock.Of<Response>()));
+                return queue.Object;
+            });
 
-        return Mock.Of<QueueServiceClient>(client => client.GetQueueClient(It.IsAny<string>()) == queue.Object);
+        return service.Object;
     }
 
     private static BlobServiceClient CreateEmptyVolumes()
@@ -53,23 +65,8 @@ public sealed class TriggerClusterFixture : CrumbClusterFixture
                 .AddSingleton(CreateEmptyQueues())
                 .AddSingleton(CreateEmptyVolumes())
 
-                // an empty queue is asked again after twice this time, which must not happen during a test
-                .Configure<MessagePoolingSettings>(static settings => settings.PoolingMinInterval = TimeSpan.FromMinutes(5))
-
-                // the message grains look for this input, while a declared trigger has a MessageModel (424-195)
-                .Configure<ActionRegistryOptions>(static options => options
-                    .RegisterAction(CreateReceiver(new MessageActionAttribute { QueueKey = "orders" }))
-                    .RegisterAction(CreateReceiver(new MessageActionAttribute()))));
-        }
-
-        private static ActionModel<MessageActionAttribute, QueueMessage> CreateReceiver(MessageActionAttribute action)
-        {
-            return new()
-            {
-                CrumbKey = CrumbKeys.TriggeredCrumbs.Texted,
-                Action = action,
-                Executor = static (_, _) => Task.CompletedTask,
-            };
+                // an empty queue is asked again after this time, which must not happen during a test
+                .AddMessageActions(static settings => settings.PoolingMinInterval = settings.PoolingMaxInterval = TimeSpan.FromHours(1)));
         }
     }
 }

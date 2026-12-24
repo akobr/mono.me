@@ -109,6 +109,7 @@
     <PackageVersion Include="Microsoft.Orleans.Persistence.Redis" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Reminders" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Reminders.Redis" Version="10.4.2" />
+    <PackageVersion Include="Microsoft.Orleans.Runtime" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Sdk" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Serialization.Abstractions" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Server" Version="10.4.2" />
