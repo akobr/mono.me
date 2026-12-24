@@ -14,6 +14,9 @@ public record MessagePoolingState(
 
 public class MessageActionPoolingGrain : IGrainBase, IMessageActionPoolingGrain, IRemindable
 {
+    /// <summary>The start of each grain key, before the key of the queue.</summary>
+    internal const string KeyPrefix = "MessagePooling:";
+
     private readonly string _queueKey;
     private readonly QueueClient _mainQueue;
     private readonly QueueClient _poisonQueue;
@@ -34,7 +37,7 @@ public class MessageActionPoolingGrain : IGrainBase, IMessageActionPoolingGrain,
         IReminderRegistry reminders,
         ITimerRegistry timers,
         QueueServiceClient client,
-        IPersistentState<MessagePoolingState> persistence,
+        [PersistentState("pooling")] IPersistentState<MessagePoolingState> persistence,
         IOptionsMonitor<MessagePoolingSettings> optionsMonitor,
         IGrainContext context,
         IServiceProvider serviceProvider,
@@ -48,15 +51,15 @@ public class MessageActionPoolingGrain : IGrainBase, IMessageActionPoolingGrain,
         _serviceProvider = serviceProvider;
         _logger = logger;
 
-        // MessagePooling:QueueKey
-        var grainKey = context.GrainId.ToString();
+        // the key alone: the text of the whole id starts with the type of the grain
+        var grainKey = context.GrainId.Key.ToString();
 
-        if (grainKey.Length < 16 || grainKey[14] != ':')
+        if (!grainKey.StartsWith(KeyPrefix, StringComparison.Ordinal) || grainKey.Length == KeyPrefix.Length)
         {
-            throw new ArgumentException("Invalid grain key.", nameof(context.GrainId));
+            throw new ArgumentException($"The grain key must be '{KeyPrefix}' followed by the key of a queue, but is '{grainKey}'.", nameof(context));
         }
 
-        _queueKey = grainKey[15..];
+        _queueKey = grainKey[KeyPrefix.Length..];
         _mainQueue = client.GetQueueClient(_queueKey);
         _poisonQueue = client.GetQueueClient($"{_queueKey}-poison");
         GrainContext = context;

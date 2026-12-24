@@ -16,7 +16,7 @@ public class VolumeActionPoolingStartupGrain(
 
         foreach (var group in allGroups)
         {
-            var messageQueueGrain = factory.GetGrain<IVolumeActionPoolingGrain>($"VolumePooling:{group.Key}");
+            var messageQueueGrain = factory.GetGrain<IVolumeActionPoolingGrain>(VolumeActionPoolingGrain.KeyPrefix + group.Key);
             await messageQueueGrain.StartPooling();
         }
 
