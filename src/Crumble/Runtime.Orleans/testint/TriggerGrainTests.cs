@@ -51,8 +51,12 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
     {
         await Grains.GetGrain<IMessageActionPoolingStartupGrain>("default").StartPooling();
 
-        (await RemindersOf(Grains.GetGrain<IMessageActionPoolingGrain>("MessagePooling:orders")))
-            .ShouldBe([("MessagePooling", TimeSpan.FromMinutes(15))]);
+        // "messages" is the queue of a trigger that names none
+        foreach (var queue in new[] { "orders", "messages" })
+        {
+            (await RemindersOf(Grains.GetGrain<IMessageActionPoolingGrain>($"MessagePooling:{queue}")))
+                .ShouldBe([("MessagePooling", TimeSpan.FromMinutes(15))]);
+        }
     }
 
     [Fact]

@@ -53,14 +53,36 @@ public class TriggerRegistryTests(CrumbClusterFixture fixture) : IClassFixture<C
         var occurrence = new DateTime(2026, 12, 24, 15, 0, 0, DateTimeKind.Utc);
         var forText = new MessageModel { MessageId = "1", MessageText = "as text" };
         var forModel = new MessageModel { MessageId = "2", MessageText = "as a model" };
-        var messageTriggers = Registry.GetActions<MessageActionAttribute, MessageModel>().ToArray();
 
-        await Registry.GetActions<TimeActionAttribute, DateTime>().First().Executor(Client, occurrence);
-        await messageTriggers[0].Executor(Client, forText);
-        await messageTriggers[1].Executor(Client, forModel);
-        await Registry.GetActions<VolumeActionAttribute, string>().First().Executor(Client, "in/1.json");
+        await RunEach<TimeActionAttribute, DateTime>(occurrence, occurrence.AddHours(1));
+        await RunEach<MessageActionAttribute, MessageModel>(forText, forModel);
+        await RunEach<VolumeActionAttribute, string>("in/1.json", "2.pdf");
 
-        // not all of them: the scheduler of another test runs the same crumb
-        new object[] { occurrence, "as text", forModel, "in/1.json" }.ShouldBeSubsetOf(TriggeredCrumbs.Inputs);
+        // the crumbs have more inputs than these: the scheduler of another test runs one of them too
+        new object[] { occurrence, occurrence.AddHours(1), "as text", forModel, "in/1.json", "2.pdf" }
+            .ShouldBeSubsetOf(TriggeredCrumbs.Inputs);
+    }
+
+    [Fact]
+    public void A_library_that_is_added_twice_has_each_trigger_once()
+    {
+        using var services = new ServiceCollection().AddCrumble().AddCrumbs().AddCrumbs().BuildServiceProvider();
+        var registry = services.GetRequiredService<IActionRegistry>();
+
+        registry.GetActions<TimeActionAttribute, DateTime>().Count().ShouldBe(2);
+        registry.GetActions<MessageActionAttribute, MessageModel>().Count().ShouldBe(2);
+        registry.GetActions<VolumeActionAttribute, string>().Count().ShouldBe(2);
+    }
+
+    private async Task RunEach<TAction, TInput>(params TInput[] inputs)
+        where TAction : ActionAttribute
+    {
+        var triggers = Registry.GetActions<TAction, TInput>().ToArray();
+        triggers.Length.ShouldBe(inputs.Length);
+
+        foreach (var (trigger, input) in triggers.Zip(inputs))
+        {
+            await trigger.Executor(Client, input);
+        }
     }
 }

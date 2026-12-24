@@ -59,7 +59,7 @@ Much of what surrounds that core is written but has never run. Nothing starts th
 
 ### Triggers
 
-The registry and the grains work once something starts them, but nothing in an application does. The Playground references none of the three projects.
+The registry has the declared triggers, and the grains activate, register their reminder and can keep their state. But nothing in an application starts them, and the message grains do not find the declared triggers yet. The Playground references none of the three projects.
 
 | Problem | Affects | Evidence |
 |---|---|---|
@@ -69,6 +69,7 @@ The registry and the grains work once something starts them, but nothing in an a
 | Registered with input type `MessageModel`, looked up as `QueueMessage`, so no receiver is ever found | Message | Read |
 | A queue that stays empty is no longer polled. Once the interval has grown to its maximum, the next reminder that finds no message removes itself, with the warning that there is no receiver. The interval is kept, so after a restart the first empty poll can be enough | Message | Run |
 | A message does not reset the kept interval, so the next empty poll goes on from the old one | Message | Read |
+| When the timer of a queue reaches the maximum interval, it is disposed but not forgotten. Until the grain activates again, only the reminder polls the queue, also when messages come | Message | Run |
 | `Task.WhenAny` plus no await: failures are lost, and the message is deleted per receiver rather than once | Message | Read |
 | `[VolumeAction]` with no `PathFilter` causes a `NullReferenceException` | Volume | Read |
 | Nothing records which blobs were handled, so each poll triggers every matching blob again | Volume | Read |

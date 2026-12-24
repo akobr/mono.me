@@ -57,13 +57,19 @@ public sealed class TriggerClusterFixture : CrumbClusterFixture
                 .Configure<MessagePoolingSettings>(static settings => settings.PoolingMinInterval = TimeSpan.FromMinutes(5))
 
                 // the message grains look for this input, while a declared trigger has a MessageModel (424-195)
-                .Configure<ActionRegistryOptions>(static options => options.RegisterAction(
-                    new ActionModel<MessageActionAttribute, QueueMessage>
-                    {
-                        CrumbKey = CrumbKeys.TriggeredCrumbs.Texted,
-                        Action = new MessageActionAttribute { QueueKey = "orders" },
-                        Executor = static (_, _) => Task.CompletedTask,
-                    })));
+                .Configure<ActionRegistryOptions>(static options => options
+                    .RegisterAction(CreateReceiver(new MessageActionAttribute { QueueKey = "orders" }))
+                    .RegisterAction(CreateReceiver(new MessageActionAttribute()))));
+        }
+
+        private static ActionModel<MessageActionAttribute, QueueMessage> CreateReceiver(MessageActionAttribute action)
+        {
+            return new()
+            {
+                CrumbKey = CrumbKeys.TriggeredCrumbs.Texted,
+                Action = action,
+                Executor = static (_, _) => Task.CompletedTask,
+            };
         }
     }
 }

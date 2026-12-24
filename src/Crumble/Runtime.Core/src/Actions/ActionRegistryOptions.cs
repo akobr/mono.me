@@ -20,7 +20,11 @@ public class ActionRegistryOptions : IActionRegister
             byActionType.Add(inputType, byInputType);
         }
 
-        byInputType.Add(model);
+        // AddCrumbs() may run twice for one library, as for the crumbs themselves
+        if (!byInputType.Contains(model))
+        {
+            byInputType.Add(model);
+        }
 
         return this;
     }
