@@ -2,7 +2,7 @@
 
 ## Overview
 
-This review covers [the plan](../2026-12-24%20Report%20each%20crumb%20run%20once%20to%20the%20journal%20and%20telemetry.md) for issue 424-190, delivered in three phases on one branch: the journal, the counts, and the traces. A crumb now waits until the journal has its beginning, and its caller until the journal has its end. A failure of the journal is logged and does not fail the crumb. Each run of a crumb and of a trigger is counted once. The two telemetry call filters are gone, and crumbs that call each other are one trace. One thing was added to the plan: a journal that stops answering gets a pause, because the time limit alone was not enough (section 1). The seven test projects of Crumble have 350 tests, and all pass.
+This review covers [the plan](../2026-12-24%20Report%20each%20crumb%20run%20once%20to%20the%20journal%20and%20telemetry.md) for issue 424-190, delivered in three phases on one branch: the journal, the counts, and the traces. A crumb now waits until the journal has its beginning, and its caller until the journal has its end. A failure of the journal is logged and does not fail the crumb. Each run of a crumb and of a trigger is counted once. The two telemetry call filters are gone, and crumbs that call each other are one trace. One thing was added to the plan: a journal that stops answering gets a pause, because the time limit alone was not enough (section 1). The seven test projects of Crumble have 351 tests, and all pass.
 
 **To confirm by the owner:**
 
@@ -57,7 +57,7 @@ As planned.
 
 - `MetricRecorder` keeps only what is counted in the flow of its test, so tests can run at the same time although the counters are static. The trigger projects link the file.
 - `Crumble.AllTests.yml` runs the trigger tests in the job `tests`, whose check is required, and the journal's in the new job `journal`, whose check is not.
-- The code was broken on purpose in 29 ways, and at the end a test noticed each one. More than half of them are in the guard, such as no pause after a slow failure, or more than one record that tries the journal after a pause. The others are in the executor, the tracer, the triggers and the table journal, such as a beginning that is not awaited, an end without a beginning, a preparation that is not counted, a second count in the crumb, a count after the journal, and a state saved as an enum. The trace test fails without the Orleans source.
+- The code was broken on purpose in 30 ways, and at the end a test noticed each one. More than half of them are in the guard, such as no pause after a slow failure, or more than one record that tries the journal after a pause. The others are in the executor, the tracer, the triggers and the table journal, such as a beginning that is not awaited, an end without a beginning, a preparation that is not counted, a second count in the crumb, a count after the journal, and a state saved as an enum. The trace test fails without the Orleans source.
 - The Playground ran under Aspire with three silos. `GET /dev` and both crumbs of its chain are one trace in the dashboard.
 
 ### 7. Documentation
@@ -79,6 +79,11 @@ Agents reviewed the change in three rounds, and in each round others tried to re
 | 3 | The guard again, measured on the test cluster | The answer to a record from before the pause ended it, so on a busy silo the waits added up again. The exact limits and a failure thrown at once were not tested. One sentence was wrong |
 
 All of these are fixed. The defect of round 3 needs a journal that answers most records and hangs for some. With every 20th record hanging and 400 crumbs a second, the reviewers measured loops of 40 crumbs that took up to 31 seconds, and some callers timed out. With their version of the fix the longest took about 7 seconds. A run of the final code with a simpler load gave 9 seconds at most and no failed call, against 12 seconds without the fix. The price is that such a journal gets far fewer records.
+
+CodeRabbit had two findings on the pull request:
+
+- With a pause shorter than the timeout, a trial that is answered ended a pause that had started after it. Fixed: a trial ends only the pause it was let through for.
+- A record that is saved after its time is up, but before the crumb goes on, is not treated as a timeout. This stays, with a comment in the code. The record is saved, so the end should be recorded too.
 
 One finding is older than this change and stays: `DefaultCrumbTracerFactory` is a singleton and takes the journal from the root provider. So a journal registered as scoped is created only once, and with the validation of scopes it cannot be created at all.
 
