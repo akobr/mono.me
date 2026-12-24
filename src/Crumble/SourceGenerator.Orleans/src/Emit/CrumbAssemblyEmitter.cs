@@ -187,7 +187,9 @@ internal static class CrumbAssemblyEmitter
         string actionType;
         string inputType;
         string initializer;
-        var inputParameter = "input";
+        var service = $"{@class.GlobalPrefix}I{@class.Name}Executor";
+        var method = GeneratedCode.Identifier(crumb.Method);
+        var call = $"{method}(input)";
 
         switch (action.Type)
         {
@@ -195,13 +197,17 @@ internal static class CrumbAssemblyEmitter
                 actionType = "global::_42.Crumble.TimeActionAttribute";
                 inputType = "global::System.DateTime";
                 initializer = $"new {actionType}({GeneratedCode.Literal(action.Cron!)}) {{ TimeZone = {GeneratedCode.LiteralOrNull(action.TimeZone)} }}";
+
+                // the scheduler does not wait for its crumbs, a call through the executor would
+                service = "global::_42.Crumble.IFlowClient";
+                call = $"StartCrumbAsync({GeneratedCode.Literal(crumb.Key)}, input)";
                 break;
 
             case CrumbActionType.Message:
                 actionType = "global::_42.Crumble.MessageActionAttribute";
                 inputType = "global::_42.Crumble.MessageModel";
                 initializer = $"new {actionType}() {{ QueueKey = {GeneratedCode.LiteralOrNull(action.ContextKey)} }}";
-                inputParameter = crumb.IsInputString ? "input.MessageText" : "input";
+                call = crumb.IsInputString ? $"{method}(input.MessageText)" : call;
                 break;
 
             case CrumbActionType.Volume:
@@ -220,8 +226,8 @@ internal static class CrumbAssemblyEmitter
         body.AppendLine($"            CrumbKey = {GeneratedCode.Literal(crumb.Key)},");
         body.AppendLine("            Executor = (services, input) =>");
         body.AppendLine("            {");
-        body.AppendLine($"                var executor = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<{@class.GlobalPrefix}I{@class.Name}Executor>(services);");
-        body.AppendLine($"                return executor.{GeneratedCode.Identifier(crumb.Method)}({inputParameter});");
+        body.AppendLine($"                var service = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<{service}>(services);");
+        body.AppendLine($"                return service.{call};");
         body.AppendLine("            },");
         body.AppendLine("        });");
     }

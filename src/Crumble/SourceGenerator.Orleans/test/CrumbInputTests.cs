@@ -456,6 +456,23 @@ public class CrumbInputTests
         outcome.CrumbleText("ActionRegistrations").ShouldContain("RegisterAction");
     }
 
+    /// <summary>The scheduler must not wait for its crumbs, while a message is deleted only after its crumb.</summary>
+    [Theory]
+    [InlineData("""[Crumb(Key = "crumb"), TimeAction("* * * * *")] public void A(DateTime input) { }""", "IFlowClient", "StartCrumbAsync(\"crumb\", input)")]
+    [InlineData("[Crumb, MessageAction] public void A(MessageModel input) { }", "ICExecutor", "A(input)")]
+    [InlineData("[Crumb, VolumeAction] public void A(string input) { }", "ICExecutor", "A(input)")]
+    public void Only_a_time_trigger_starts_its_crumb_without_waiting_for_it(string crumb, string service, string call)
+    {
+        var outcome = ShouldCompile($$"""
+                                      namespace D;
+                                      public class C { {{crumb}} }
+                                      """);
+
+        var registrations = outcome.CrumbleText("ActionRegistrations");
+        registrations.ShouldContain($".{service}>(services);");
+        registrations.ShouldContain($"return service.{call};");
+    }
+
     [Theory]
     [InlineData("Text")]
     [InlineData("string?")]
@@ -470,7 +487,7 @@ public class CrumbInputTests
                                       public class C { [Crumb, MessageAction] public void A({{type}} input) { } }
                                       """);
 
-        outcome.CrumbleText("ActionRegistrations").ShouldContain("executor.A(input.MessageText)");
+        outcome.CrumbleText("ActionRegistrations").ShouldContain("service.A(input.MessageText)");
     }
 
     [Theory]
