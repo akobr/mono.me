@@ -2,11 +2,11 @@ name: Crumble.AllTests
 
 # The tests of Crumble (src/Crumble): the unit tests of the source generator, the Orleans runtime and the triggers, and
 # the runtime's integration tests on an Orleans cluster that runs inside the test process. The job `tests` needs no
-# Docker, network service or secret. The job `journal` runs the integration tests of the table journal on Azurite in a
-# container.
+# Docker, network service or secret. The jobs `journal` and `queues` run the integration tests of the table journal and of
+# the message trigger on Azurite in a container.
 #
 # On main, only after a push that touches Crumble or what it builds on. The workflow starts on every pull request, but the
-# jobs `tests` and `journal` are skipped when the pull request touches none of that.
+# jobs `tests`, `journal` and `queues` are skipped when the pull request touches none of that.
 #
 # The check of the job `tests` is required on main (branch protection), by the job's name. GitHub takes a skipped job as
 # passed, but waits forever for a workflow that a path filter kept from starting: so no path filter on the pull request
@@ -160,6 +160,36 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: crumble-journal-test-results
+          path: TestResults
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Apart from `tests` for the same reason.
+  queues:
+    name: Message trigger tests on Azurite
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.crumble != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The whole history: the versioning of the build fails on a shallow clone.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Message trigger integration tests
+        run: dotnet test --project src/Crumble/Actions.Message.AzureStorageQueue.Orleans/testint --report-trx --results-directory TestResults/queues
+
+      - name: Test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crumble-queues-test-results
           path: TestResults
           if-no-files-found: ignore
           retention-days: 7
