@@ -1,12 +1,12 @@
 # Crumble: current state and next steps
 
-State as of 2026-12-24. The public road map in [`docs/42for.net/crumble/road-map.md`](../42for.net/crumble/road-map.md) has two steps: polish Orleans for 1.0, then add Azure Functions and TickerQ in 1.1.
+State as of 2026-12-25. The public road map in [`docs/42for.net/crumble/road-map.md`](../42for.net/crumble/road-map.md) has two steps: polish Orleans for 1.0, then add Azure Functions and TickerQ in 1.1.
 
 ## Summary
 
 The core works: a crumb runs on Orleans through its generated executor, including crumb-to-crumb chains, inside the execution pipeline. Crumbs, their grains and your own Orleans types now live in one project, because the source generator problem is solved ([source-generator-issue.md](source-generator-issue.md), with its [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md)). The generator, the runtime path, the journal's records and the packages have tests.
 
-Much of what surrounds that core is written but has never run. Nothing starts the triggers, the journal needs a table that nothing creates, and the published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
+Much of what surrounds that core is written but has never run. Nothing starts the time and volume triggers, the journal needs a table that nothing creates, and the published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
 
 **The next thing to do is make the core correct** (milestone 2 below), because triggers and the journal depend on it.
 
@@ -33,7 +33,8 @@ Much of what surrounds that core is written but has never run. Nothing starts th
 | Crumbs that call each other are one trace, with `AddActivityPropagation()` and `AddCrumbleTracing()` | Run: tests |
 | Every crumb shape and the inputs that used to break the generator: each now works or gets a `CRUMB` diagnostic | Run: tests |
 | The registry of the time, message and volume triggers that crumbs declare, and each trigger running its crumb with an input | Run: tests |
-| The grains of the three triggers activate on a silo, register their reminder and keep their state when they activate again | Run: tests |
+| The grains of the time and volume triggers activate on a silo, register their reminder and keep their state when they activate again | Run: tests |
+| Messages in an Azure Storage queue run their crumbs on all silos and are then deleted, only the crumb that failed runs again, and a message that keeps failing ends in the poison queue. A silo that stops waits for its crumbs | Run: tests on Azurite, the Playground |
 | Reminders and trigger state in the Playground's Redis: after the silo of the scheduler was killed, another silo ran the next tick with the kept state | Run, with the time trigger added by hand |
 | A project outside the repository using the NuGet packages | Run |
 | `dotnet watch`: a crumb body applies by hot reload, a new crumb restarts cleanly | Run |
@@ -60,23 +61,20 @@ Much of what surrounds that core is written but has never run. Nothing starts th
 
 ### Triggers
 
-The registry has the declared triggers, and the grains activate, register their reminder and can keep their state. But nothing in an application starts them, and the message grains do not find the declared triggers yet. The Playground references none of the three projects.
+The message trigger works. For time and volumes, the registry has the declared triggers, and the grains activate, register their reminder and can keep their state. But nothing in an application starts them, and the Playground references neither of the two projects.
 
 | Problem | Affects | Evidence |
 |---|---|---|
 | `AddTimeActions()` puts its startup task only into the service container, where Orleans does not look for it. It needs `AddStartupTask` of the silo builder, so the scheduler never starts | Time | Run |
-| A reminder with a due time of zero ticks first after one whole period, so the first tick comes 10 minutes after the start for time and volumes, and 15 minutes after it for messages | All | Run |
-| No code starts the message or volume startup grains, and neither has an `AddXxx()` method | Message, Volume | Read |
-| Registered with input type `MessageModel`, looked up as `QueueMessage`, so no receiver is ever found | Message | Read |
-| A queue that stays empty is no longer polled. Once the interval has grown to its maximum, the next reminder that finds no message removes itself, with the warning that there is no receiver. The interval is kept, so after a restart the first empty poll can be enough | Message | Run |
-| A message does not reset the kept interval, so the next empty poll goes on from the old one | Message | Read |
-| When the timer of a queue reaches the maximum interval, it is disposed but not forgotten. Until the grain activates again, only the reminder polls the queue, also when messages come | Message | Run |
-| `Task.WhenAny` plus no await: failures are lost, and the message is deleted per receiver rather than once | Message | Read |
+| A reminder with a due time of zero ticks first after one whole period, so the first tick comes 10 minutes after the start | Time, Volume | Run |
+| No code starts the volume startup grain, and there is no `AddVolumeActions()` | Volume | Read |
+| A crumb that takes longer than the response timeout of Orleans, 30 seconds by default, counts as failed although it goes on, and runs again | Message | Read |
+| A message that a Base64 client cannot decode takes its whole poll with it, unless the application sets a handler on the client | Message | Run |
 | `[VolumeAction]` with no `PathFilter` causes a `NullReferenceException` | Volume | Read |
 | Nothing records which blobs were handled, so each poll triggers every matching blob again | Volume | Read |
 | Occurrences run in a batch at each 10-minute tick, so a job can start up to 10 minutes late | Time | Read |
 | The scheduler waits for all crumbs to finish, noted as a P1 `TODO` | Time | Read |
-| `crumble.actions` has the message id or the blob path as a tag, so each message and each blob is a time series of its own | Message, Volume | Read |
+| `crumble.actions` has the blob path as a tag, so each blob is a time series of its own | Volume | Read |
 | A trigger attribute written through an alias, such as `using Msg = _42.Crumble.MessageActionAttribute`, registers no trigger, and nothing reports it. The `[Crumb]` attribute itself is checked, with `CRUMB0001` | All | Run |
 | Time zones use `BaseUtcOffset`, which ignores daylight saving. Cronos has an overload that takes a `TimeZoneInfo` | Time | Read |
 
@@ -92,7 +90,7 @@ The registry has the declared triggers, and the grains activate, register their 
 ### Project and release
 
 - The five packages of the Orleans path can be packed, but nothing has been published, and no release has been made. `Journal`, `OpenTelemetry`, `Volume.AzureStorageBlobs` and the triggers are not packable yet.
-- The triggers are tested for their registry, for the activation, reminder and state of their grains, and for what they count, with their dependencies mocked. Nothing tests when a trigger fires, the retries of a message and its poison queue, or the volume clients.
+- The time and volume triggers are tested for their registry, for the activation, reminder and state of their grains, and for what they count, with their dependencies mocked. Nothing tests when they fire, or the volume clients.
 - `Actions.Time.Abstractions`, `Actions.Message.Abstractions` and `Actions.Volume.Abstractions` are unused duplicates.
 - The docs use `[TimeEvent]`, `[MessageEvent]` and `[VolumeEvent]`, while the code has `[TimeAction]`, `[MessageAction]` and `[VolumeAction]`. The docs' time example takes `DateTimeOffset`, but the generator passes `DateTime`.
 - The docs say Crumble "natively integrates" with the 2S platform. There is no such code yet.
@@ -125,9 +123,9 @@ Start with time, because it needs the least infrastructure, then message, then v
 1. Register `IActionRegistry` and fix `ActionRegistryOptions`: done, see the [review](specs/reviews/2026-12-24%20Trigger%20registry%20and%20grain%20state.md).
 2. Fix persistent state injection and the keys of the polling grains, and add reminders to the Playground: done, see the same review.
 3. **Time:** start the scheduler, schedule each occurrence near its due time, trigger without waiting, and use the time zone API of Cronos.
-4. **Message:** add `AddMessageActions()` and a startup task, align the input type, keep polling an empty queue, and define delete and retry behaviour for several receivers.
+4. **Message:** done, see the [review](specs/reviews/2026-12-25%20Message%20trigger.md). Each silo polls on its own now, without a grain and a reminder.
 5. **Volume:** add `AddVolumeActions()` and a startup task, and decide how handled entities are tracked. This is a design question, not only a fix.
-6. Show all three in the Playground. Aspire can provide Azurite for the storage emulator.
+6. Show all three in the Playground: done for messages, with Azurite from Aspire.
 
 **Done when:** each trigger runs a crumb in the Playground and has an integration test (Testcontainers Azurite, as elsewhere in the repository).
 
