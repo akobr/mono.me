@@ -43,6 +43,7 @@ public static class EntryPoint
         @this.TryAddScoped<ICrumbTracer>(
             services => services.GetRequiredService<ICrumbTracerFactory>().CreateLogger());
         @this.TryAddSingleton<IJournalClient, NullJournalClient>();
+        @this.TryAddSingleton<JournalGuard>();
 
         // volume: a client for the context of the running crumb, which a crumb's constructor gets
         @this.TryAddSingleton<IVolumeClientFactory, NullVolumeClientFactory>();

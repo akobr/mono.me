@@ -1,7 +1,7 @@
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Shouldly;
 using Xunit;
+
+#pragma warning disable xUnit1069 // a record that hangs takes no token, so there is nothing to cancel at the time limit
 
 namespace _42.Crumble.Runtime.Orleans.UnitTests;
 
@@ -11,6 +11,9 @@ public class JournalTests
     private const string Beginning = "beginning";
     private const string End = "end";
     private const string Crumb = "crumb";
+
+    // a crumb that waits for a journal that never answers would hold the test for ever
+    private const int TestLimit = 10_000;
 
     [Fact]
     public async Task The_crumb_starts_when_its_beginning_is_recorded()
@@ -93,7 +96,7 @@ public class JournalTests
         journal.Events.ShouldBe([Beginning, Crumb]);
     }
 
-    [Theory]
+    [Theory(Timeout = TestLimit)]
     [InlineData(Beginning)]
     [InlineData(End)]
     public async Task A_journal_that_does_not_answer_does_not_hold_the_crumb(string part)
@@ -102,19 +105,49 @@ public class JournalTests
         journal.On(part, static () => new TaskCompletionSource().Task);
         var run = new CrumbRun()
             .With<IJournalClient>(journal)
-            .WithTracer(static services => new DefaultCrumbTracer(
-                services.GetRequiredService<IJournalClient>(),
-                services.GetRequiredService<ILogger<ICrumbTracer>>())
-            {
-                JournalTimeout = TimeSpan.FromMilliseconds(20),
-            });
+            .With(new JournalGuard { Timeout = TimeSpan.FromMilliseconds(20) });
 
-        await run.ExecuteAsync(() => journal.Events.Add(Crumb)).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await run.ExecuteAsync(() => journal.Events.Add(Crumb));
 
         journal.Events.ShouldContain(Crumb);
         var (message, exception) = run.Log.Errors.ShouldHaveSingleItem();
         exception.ShouldBeOfType<TimeoutException>();
         message.ShouldContain(part);
+    }
+
+    [Fact(Timeout = TestLimit)]
+    public async Task A_journal_that_does_not_answer_holds_only_the_first_crumb()
+    {
+        var journal = new Journal { OnBeginning = static () => new TaskCompletionSource().Task };
+        var guard = new JournalGuard { Timeout = TimeSpan.FromMilliseconds(20) };
+        var first = new CrumbRun().With<IJournalClient>(journal).With(guard);
+        var second = new CrumbRun().With<IJournalClient>(journal).With(guard);
+
+        await first.ExecuteAsync(() => journal.Events.Add(Crumb));
+        await second.ExecuteAsync(() => journal.Events.Add(Crumb));
+
+        journal.Events.ShouldBe([Beginning, Crumb, Crumb]);
+        var (message, exception) = second.Log.Errors.ShouldHaveSingleItem();
+        exception.ShouldBeOfType<TimeoutException>();
+        message.ShouldContain(second.Context.ExecutionContext.Id.ToString());
+    }
+
+    [Fact(Timeout = TestLimit)]
+    public async Task The_cause_of_a_timeout_is_logged_when_it_is_known()
+    {
+        var answer = new TaskCompletionSource();
+        var run = new CrumbRun()
+            .With<IJournalClient>(new Journal { OnBeginning = () => answer.Task })
+            .With(new JournalGuard { Timeout = TimeSpan.FromMilliseconds(20) });
+        await run.ExecuteAsync(static () => { });
+
+        var cause = new IOException("connection refused");
+        answer.SetException(cause);
+
+        var message = await run.Log.WarningWithAsync(cause);
+        message.ShouldContain(Beginning);
+        message.ShouldContain(run.Context.ExecutionContext.Id.ToString());
+        run.Log.Exceptions.ShouldHaveSingleItem().ShouldBeOfType<TimeoutException>();
     }
 
     [Fact]

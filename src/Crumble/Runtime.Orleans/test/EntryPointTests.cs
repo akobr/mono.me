@@ -55,6 +55,16 @@ public class EntryPointTests
     }
 
     [Fact]
+    public void All_crumbs_of_a_host_share_the_guard_of_the_journal()
+    {
+        using var services = CreateServices(Mock.Of<IGrainFactory>()).BuildServiceProvider(validateScopes: true);
+        using var first = services.CreateScope();
+        using var second = services.CreateScope();
+
+        second.ServiceProvider.GetRequiredService<JournalGuard>().ShouldBeSameAs(first.ServiceProvider.GetRequiredService<JournalGuard>());
+    }
+
+    [Fact]
     public async Task The_flow_client_follows_a_scoped_context_provider_of_the_application()
     {
         var grain = new Mock<ITestGrain>();

@@ -116,7 +116,7 @@ Every execution passes through the same pipeline:
 
 - **Middleware** wraps the execution with cross-cutting behaviour.
 - **The tracer** logs the execution, and the runtime reports OpenTelemetry traces and metrics.
-- **The journal** is optional. It records each execution in persistent storage, with the intent of keeping inputs and outputs so a past run can be examined or replayed. The crumb starts when its beginning is recorded, and the caller gets the answer when its end is. When the journal fails, the failure is logged and the crumb goes on.
+- **The journal** is optional. It records each execution in persistent storage, with the intent of keeping inputs and outputs so a past run can be examined or replayed. The crumb starts when its beginning is recorded, and the caller gets the answer when its end is. When the journal fails or does not answer in time, this is logged and the crumb goes on.
 
 ## How the pieces fit together
 

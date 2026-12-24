@@ -98,15 +98,30 @@ public sealed class CrumbCountTests : IDisposable
         _runs.Outcomes.ShouldBe(["success"]);
     }
 
-    [Fact]
-    public async Task A_failure_of_the_journal_does_not_change_the_count()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_failure_of_the_journal_does_not_change_the_count(bool isAtTheBeginning)
     {
-        var journal = new BrokenJournal();
+        var journal = new BrokenJournal(isAtTheBeginning);
 
         await new CrumbRun().With<IJournalClient>(journal).ExecuteAsync(Complete);
         await Should.ThrowAsync<InvalidOperationException>(() => new CrumbRun().With<IJournalClient>(journal).ExecuteAsync(Fail));
 
         _runs.Outcomes.ShouldBe(["success", "failure"]);
+    }
+
+    [Fact]
+    public async Task A_tracer_that_fails_at_the_end_does_not_change_the_count()
+    {
+        var tracer = new Mock<ICrumbTracer>();
+        tracer
+            .Setup(static mock => mock.LogAfterMiddlewaresAsync(It.IsAny<ICrumbInnerExecutionContext>()))
+            .ThrowsAsync(Failure());
+
+        await Should.ThrowAsync<InvalidOperationException>(() => new CrumbRun().WithTracer(_ => tracer.Object).ExecuteAsync(Complete));
+
+        _runs.Outcomes.ShouldBe(["success"]);
     }
 
     [Fact]
@@ -156,9 +171,11 @@ public sealed class CrumbCountTests : IDisposable
         public override string? ToString() => service.ToString();
     }
 
-    private sealed class BrokenJournal : IJournalClient
+    /// <summary>Fails with the beginning, and so never gets the end, or only with the end.</summary>
+    private sealed class BrokenJournal(bool isAtTheBeginning) : IJournalClient
     {
-        public Task EnrollBeginningOfCrumb(ICrumbInnerExecutionContext context) => Task.FromException(Failure());
+        public Task EnrollBeginningOfCrumb(ICrumbInnerExecutionContext context) =>
+            isAtTheBeginning ? Task.FromException(Failure()) : Task.CompletedTask;
 
         public Task EnrollEndOfCrumb(ICrumbInnerExecutionContext context) => Task.FromException(Failure());
     }

@@ -1,8 +1,10 @@
 ﻿namespace _42.Crumble;
 
 /// <summary>
-/// Records the executions of crumbs. The crumb waits for both records, but not longer than
-/// <see cref="DefaultCrumbTracer.JournalTimeout"/>, and a failure is logged and does not fail the crumb.
+/// Records the executions of crumbs. The crumb waits for both records, a failure is logged and does not fail the crumb,
+/// and <see cref="JournalGuard"/> limits the wait. The limit works only for a journal that waits asynchronously: one that
+/// blocks its thread holds the crumb for as long as it blocks. A journal that cannot be created does fail the crumb, so
+/// connect to the storage when you record, not in the constructor.
 /// </summary>
 public interface IJournalClient
 {
