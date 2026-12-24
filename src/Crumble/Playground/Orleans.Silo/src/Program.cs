@@ -7,13 +7,23 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddOrleansServiceDefaults();
 
 builder.AddKeyedRedisClient("redis");
+builder.AddAzureQueueServiceClient("queues");
 builder.UseOrleans(siloBuilder =>
 {
     siloBuilder.AddActivityPropagation();
     siloBuilder.AddDashboard();
 });
 
-builder.Services.AddCrumble().AddCrumbs();
+builder.Services
+    .AddCrumble()
+    .AddCrumbs()
+    .AddMessageActions(static settings =>
+    {
+        // short times, so that a message that keeps failing is in the poison queue after about a minute
+        settings.PoolingMaxInterval = TimeSpan.FromSeconds(5);
+        settings.VisibilityTimeout = TimeSpan.FromSeconds(35);
+        settings.MaxDequeueCount = 3;
+    });
 
 var app = builder.Build();
 
