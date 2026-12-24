@@ -18,7 +18,7 @@ public class MessageActionPoolingStartupGrain(
 
         foreach (var group in allGroups)
         {
-            var messageQueueGrain = factory.GetGrain<IMessageActionPoolingGrain>($"MessagePooling:{group.Key}");
+            var messageQueueGrain = factory.GetGrain<IMessageActionPoolingGrain>(MessageActionPoolingGrain.KeyPrefix + group.Key);
             await messageQueueGrain.StartPooling();
         }
 

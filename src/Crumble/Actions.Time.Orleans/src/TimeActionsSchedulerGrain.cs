@@ -12,7 +12,7 @@ public record SchedulerState(
 public class TimeActionsSchedulerGrain(
     IActionRegistry registry,
     IReminderRegistry reminders,
-    IPersistentState<SchedulerState> persistence,
+    [PersistentState("scheduling")] IPersistentState<SchedulerState> persistence,
     IGrainContext context,
     IServiceProvider serviceProvider,
     ILogger<TimeActionsSchedulerGrain> logger)
@@ -22,8 +22,7 @@ public class TimeActionsSchedulerGrain(
 
     public Task StartScheduling()
     {
-        reminders.RegisterOrUpdateReminder(GrainContext.GrainId, "TimeActionsScheduling", TimeSpan.Zero, TimeSpan.FromMinutes(10));
-        return Task.CompletedTask;
+        return reminders.RegisterOrUpdateReminder(GrainContext.GrainId, "TimeActionsScheduling", TimeSpan.Zero, TimeSpan.FromMinutes(10));
     }
 
     public async Task ReceiveReminder(string reminderName, TickStatus status)

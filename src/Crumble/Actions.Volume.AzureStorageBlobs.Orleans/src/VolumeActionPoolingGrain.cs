@@ -16,6 +16,9 @@ public record VolumeActionPoolingState(
 
 public class VolumeActionPoolingGrain : IGrainBase, IVolumeActionPoolingGrain, IRemindable
 {
+    /// <summary>The start of each grain key, before the key of the volume.</summary>
+    internal const string KeyPrefix = "VolumePooling:";
+
     private readonly string _volumeKey;
     private readonly BlobContainerClient _volume;
 
@@ -35,7 +38,7 @@ public class VolumeActionPoolingGrain : IGrainBase, IVolumeActionPoolingGrain, I
         IReminderRegistry reminders,
         ITimerRegistry timers,
         BlobServiceClient client,
-        IPersistentState<VolumeActionPoolingState> persistence,
+        [PersistentState("pooling")] IPersistentState<VolumeActionPoolingState> persistence,
         IOptionsMonitor<VolumePoolingSettings> optionsMonitor,
         IGrainContext context,
         IServiceProvider serviceProvider,
@@ -49,15 +52,15 @@ public class VolumeActionPoolingGrain : IGrainBase, IVolumeActionPoolingGrain, I
         _serviceProvider = serviceProvider;
         _logger = logger;
 
-        // VolumePooling:VolumeKey
-        var grainKey = context.GrainId.ToString();
+        // the key alone: the text of the whole id starts with the type of the grain
+        var grainKey = context.GrainId.Key.ToString();
 
-        if (grainKey.Length < 16 || grainKey[13] != ':')
+        if (!grainKey.StartsWith(KeyPrefix, StringComparison.Ordinal) || grainKey.Length == KeyPrefix.Length)
         {
-            throw new ArgumentException("Invalid grain key.", nameof(context.GrainId));
+            throw new ArgumentException($"The grain key must be '{KeyPrefix}' followed by the key of a volume, but is '{grainKey}'.", nameof(context));
         }
 
-        _volumeKey = grainKey[14..];
+        _volumeKey = grainKey[KeyPrefix.Length..];
         _volume = client.GetBlobContainerClient(_volumeKey);
         GrainContext = context;
     }
