@@ -43,6 +43,7 @@ flowchart TB
     Gen["SourceGenerator.Orleans<br/>(compile time only)"]
 
     Silo --> Examples
+    Silo --> AT
     Dev --> Examples
     Examples --> RO
     Gen -. "generates code into" .-> Examples
@@ -331,7 +332,9 @@ The silos of the Playground run the time trigger, with a tick every minute, and 
 builder.Services.AddCrumble().AddCrumbs().AddTimeActions();
 ```
 
-One scheduler in the cluster starts the crumbs of all time triggers. Its reminder ticks every 10 minutes, one second after each full interval of the UTC clock: 12:00:01, 12:10:01, 12:20:01. Each tick starts what was due since the last one.
+One scheduler in the cluster starts the crumbs of the time triggers. It knows only the triggers that are registered on the silo it runs on, and it can run on any silo that references the package. So all these silos must call `AddTimeActions()`, and `AddCrumbs()` for the same libraries: a trigger that is missing on the silo of the scheduler does not run, and nothing reports it.
+
+Its reminder ticks every 10 minutes, one second after each full interval of the UTC clock: 12:00:01, 12:10:01, 12:20:01. Each tick starts what was due since the last one.
 
 **A crumb starts at the first tick after its due time.** What is due at a full interval, such as every 10 minutes or at a full hour, starts within seconds. Anything else starts at most one interval later. The interval is a setting:
 
@@ -355,7 +358,8 @@ One minute is also the shortest one, unless `ReminderOptions.MinimumReminderPeri
 - What is skipped is logged as a warning with its time span.
 - When the cluster is down only between two ticks, nothing is skipped. What was due in between starts at the next tick.
 - The scheduler starts with the first silo that has `AddTimeActions()`. What was due before that is not run.
-- An occurrence can start twice in rare cases: when the silo of the scheduler crashes, or the grain storage fails, after the crumbs of a tick started and before the tick was remembered.
+- A silo counts as active from one minute after its start, because joining a cluster takes time, most of all after a crash.
+- An occurrence can start twice in rare cases: when the silo of the scheduler crashes after the crumbs of a tick started and before the tick was remembered, or when the grain storage fails twice in a row and the scheduler then moves to another silo.
 
 **The time zone counts, also with daylight saving.** Without a `TimeZone` the expression is in UTC. The crumb always gets its due time in UTC, whatever the time zone of the trigger is.
 
@@ -364,7 +368,7 @@ One minute is also the shortest one, unless `ReminderOptions.MinimumReminderPeri
 
 **The scheduler does not wait for the crumbs.** A slow one delays neither the others nor the next tick.
 
-- Runs of one crumb can overlap. A crumb of every minute starts ten times at a tick of 10 minutes. A crumb that must not overlap itself sets `IsSingleAndSynchronized`.
+- Runs of one crumb can overlap, and they can come in any order. A crumb of every minute starts ten times at a tick of 10 minutes. A crumb that must not overlap itself sets `IsSingleAndSynchronized`.
 - As with any start, the crumb waits in the memory of a silo until it runs, and a crash loses it.
 - A trigger with a wrong expression or an unknown time zone, and a crumb that cannot be started, are logged with the key of the crumb and do not affect the others.
 
