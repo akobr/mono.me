@@ -32,7 +32,10 @@ internal sealed class QueueInMemory(string name, List<string> events) : QueueCli
     public Exception? ReceiveFailure { get; set; }
 
     /// <summary>Gets or sets what the answer of a poll waits for, after its messages are hidden.</summary>
-    public Task? Answer { get; set; }
+    public Task? ReceiveAnswer { get; set; }
+
+    /// <summary>Gets or sets what the answers of all other calls wait for.</summary>
+    public Task? SettleAnswer { get; set; }
 
     public Exception? SendFailure { get; set; }
 
@@ -73,21 +76,19 @@ internal sealed class QueueInMemory(string name, List<string> events) : QueueCli
             entry.Deliveries++;
         }
 
-        if (Answer is not null)
-        {
-            await Answer.WaitAsync(cancellationToken);
-        }
-
+        await Wait(ReceiveAnswer, cancellationToken);
         return Response.FromValue(
             received.Select(entry => QueuesModelFactory.QueueMessage(entry.Id, entry.Receipt, entry.Body, entry.Deliveries, Now + visibilityTimeout, null, entry.ExpiresOn)).ToArray(),
             Mock.Of<Response>());
     }
 
-    public override Task<Response> DeleteMessageAsync(string messageId, string popReceipt, CancellationToken cancellationToken = default)
+    public override async Task<Response> DeleteMessageAsync(string messageId, string popReceipt, CancellationToken cancellationToken = default)
     {
+        await Wait(SettleAnswer, cancellationToken);
+
         if (DeleteFailure is not null)
         {
-            return Task.FromException<Response>(DeleteFailure);
+            throw DeleteFailure;
         }
 
         // the messages of one poll can end at the same moment
@@ -97,36 +98,51 @@ internal sealed class QueueInMemory(string name, List<string> events) : QueueCli
             events.Add($"{messageId} deleted");
         }
 
-        return Task.FromResult(Mock.Of<Response>());
+        return Mock.Of<Response>();
     }
 
-    public override Task<Response> CreateIfNotExistsAsync(IDictionary<string, string>? metadata = null, CancellationToken cancellationToken = default)
+    public override async Task<Response> CreateIfNotExistsAsync(IDictionary<string, string>? metadata = null, CancellationToken cancellationToken = default)
     {
+        await Wait(SettleAnswer, cancellationToken);
         IsCreated.ShouldBeFalse("the right to create a queue is needed only when it does not exist");
         IsCreated = true;
         events.Add($"{name} created");
-        return Task.FromResult(Mock.Of<Response>());
+        return Mock.Of<Response>();
     }
 
-    public override Task<Response<SendReceipt>> SendMessageAsync(
+    public override async Task<Response<SendReceipt>> SendMessageAsync(
         BinaryData message, TimeSpan? visibilityTimeout = null, TimeSpan? timeToLive = null, CancellationToken cancellationToken = default)
     {
         if (SendFailure is not null)
         {
-            return Task.FromException<Response<SendReceipt>>(SendFailure);
+            throw SendFailure;
         }
 
         if (!IsCreated)
         {
-            return Task.FromException<Response<SendReceipt>>(NotFound);
+            throw NotFound;
         }
+
+        await Wait(SettleAnswer, cancellationToken);
 
         lock (events)
         {
             var id = Put(message);
             events.Add($"{id} sent for {timeToLive?.ToString() ?? "seven days"}");
-            return Task.FromResult(Response.FromValue(
-                QueuesModelFactory.SendReceipt(id, default, default, "receipt", default), Mock.Of<Response>()));
+            return Response.FromValue(QueuesModelFactory.SendReceipt(id, default, default, "receipt", default), Mock.Of<Response>());
+        }
+    }
+
+    private static async Task Wait(Task? answer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await (answer ?? Task.CompletedTask).WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException exception)
+        {
+            // the client of Azure does this when an attempt before has failed on its own
+            throw new AggregateException("Retry failed after 2 tries.", exception);
         }
     }
 

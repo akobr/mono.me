@@ -9,6 +9,8 @@ namespace _42.Crumble.Actions.Message.AzureStorageQueue.Orleans.UnitTests;
 /// <summary>The polling of the queue <c>orders</c> on one silo, with everything around it in the memory.</summary>
 internal sealed class Polling
 {
+    public static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(30);
+
     private readonly List<ActionModel<MessageActionAttribute, MessageModel>> _receivers = [];
     private readonly Dictionary<string, ProgressInMemory> _progress = [];
     private MessageQueuePolling? _polling;
@@ -91,7 +93,7 @@ internal sealed class Polling
         var client = Mock.Of<QueueServiceClient>(client =>
             client.GetQueueClient("orders") == Queue && client.GetQueueClient("orders-poison") == PoisonQueue);
         var services = new ServiceCollection().AddScoped<ScopedService>().BuildServiceProvider(validateScopes: true);
-        var processor = new MessageProcessor("orders", client, [.. _receivers], grains.Object, services, Log);
+        var processor = new MessageProcessor("orders", client, [.. _receivers], grains.Object, services, ResponseTimeout, Log);
 
         return new MessageQueuePolling("orders", client, processor, settings.Object, Log);
     }
