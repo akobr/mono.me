@@ -28,6 +28,8 @@ public Task DoScheduledWork(DateTimeOffset startTime)
 }
 ```
 
+It starts at the first check of the schedule after this time, which on Orleans is every 10 minutes by default. See [events](/crumble/events#time-event).
+
 ### Volume event
 
 The concept of **volume** and its triggers serves as an abstraction of a data source. **A virtual source of entities.** It is optimized to work with a large number of entities, which can be structured in a tree-shaped folder hierarchy. Sources, such as files, Azure storage, PostgreSQL entities, CosmosDB documents, and similar, can be connected to your crumbs.
@@ -54,4 +56,4 @@ public Task DoMessageWork(IMessageModel message)
 
 ## Use it in your application
 
-When you put together your crumbs orchestration, you can take it into your application. It can be a serverless architecture built on Azure Applications, a pure distributed system powered by Orleans, or a monolithic application on the .NET platform. The only thing you have to do is register it with your `IServiceCollection` by calling `.AddCrumbs()` for every library with crumbs. The generation for different architectures can be achieved by referencing the corresponding source generator package.
+When you put together your crumbs orchestration, you can take it into your application. It can be a serverless architecture built on Azure Applications, a pure distributed system powered by Orleans, or a monolithic application on the .NET platform. The only thing you have to do is register it with your `IServiceCollection` by calling `.AddCrumbs()` for every library with crumbs, and to add the events you use, such as `.AddTimeActions()` for time events on Orleans. The generation for different architectures can be achieved by referencing the corresponding source generator package.

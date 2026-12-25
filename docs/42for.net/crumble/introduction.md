@@ -25,7 +25,7 @@ The source generator needs a .NET SDK with Roslyn 5.9 or newer, such as 10.0.4xx
    
 ```csharp
 [Crumb, TimeEvent("42 */1 * * *")]
-public async Task DoWork()
+public async Task DoWork(DateTime dueTime)
 {
     await Task.Delay(1000);
 }
@@ -44,3 +44,5 @@ public void EntryPoint(IHostApplicationBuilder builder)
     builder.Services.AddCrumble().AddCrumbs();
 }
 ```
+
+On Orleans, a silo that runs crumbs with a time event, such as the one above, also needs `.AddTimeActions()`. See [events](/crumble/events#time-event).
