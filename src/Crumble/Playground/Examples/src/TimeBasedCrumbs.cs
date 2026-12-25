@@ -2,10 +2,10 @@
 
 public class TimeBasedCrumbs
 {
-    [TimeAction("5 * * * *")] // Every 5 minutes
+    [TimeAction("* * * * *")] // Every minute
     [Crumb]
-    public void TimedBased(DateTime triggerUtcTime)
+    public void EveryMinute(DateTime triggerUtcTime)
     {
-        Console.WriteLine("Timed based crumb executed at: " + DateTime.Now);
+        Console.WriteLine($"The crumb of {triggerUtcTime:HH:mm:ss} started at {DateTime.UtcNow:HH:mm:ss.fff} (UTC).");
     }
 }
