@@ -383,6 +383,7 @@ The helper `tools/recording-player-server.mjs` in `docs/42for.net` serves the sa
 ```bash
 cd docs/42for.net
 npm run player                                                        # Testiny: TESTINY_API_KEY, or the user secrets of the admin suite
+npm run player -- --project <id>[,<id>…]                              # Testiny, with a key that may not read every project of the account
 npm run player -- --store folder:<path> [--prefix <prefix>]           # a folder store
 npm run player -- --store blob:<container URL> [--prefix <prefix>]    # an Azure Blob container: RECORDINGS_SAS, or az account get-access-token
 ```
@@ -390,6 +391,7 @@ npm run player -- --store blob:<container URL> [--prefix <prefix>]    # an Azure
 **What goes wrong.**
 
 - No Testiny key: `No Testiny API key: set TESTINY_API_KEY, or Reporting:Testiny:ApiKey in the user secrets of --secrets-project.`
+- A Testiny key that may not read every project of the account. Testiny refuses it the list of projects, so the panel offers only the projects that the helper was told of: with `--project` or `TESTINY_PROJECT_ID`, or else `Reporting:Testiny:ProjectId` of the suite. When the key can read none of them, the panel says so in place of its search: `The Testiny key may not list the projects, and …. Give the key the right to read projects, or start the helper with --project <id>, a project that the key may read.`
 - A folder that is not there. The path is relative to the directory the command runs in, and `npm run player` keeps it: `The folder of --store, <path>, is not there.`
 - A source in another form: `--store takes folder:<path> or blob:<container URL>.` A container URL takes no query, so a SAS is never on a command line.
 - A set without its video in a store. The panel lists only the complete sets, so it does not offer it.

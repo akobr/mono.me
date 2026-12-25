@@ -1,12 +1,14 @@
-// The local helper of the recording player (tools/recording-player-server.mjs): its logic without Testiny, and its
-// recording stores, a folder in a temporary directory and an Azure Blob container answered by a fake server on this
-// machine.
+// The local helper of the recording player (tools/recording-player-server.mjs): its logic, its reads of Testiny answered
+// by a fake fetch, and its recording stores, a folder in a temporary directory and an Azure Blob container answered by a
+// fake server on this machine.
 import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { createServer, request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, parse } from 'node:path'
-import { after, before, describe, it } from 'node:test'
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import {
   azureCliToken,
   blobStore,
@@ -17,15 +19,21 @@ import {
   everyPage,
   folderStore,
   isLocalHost,
+  keyOf,
   listingOf,
   prefixOf,
+  projectIdsOf,
+  projectsOf,
   RawHeaders,
   SetFile,
   setFileOf,
   setsOf,
+  settingsJsonOf,
+  settingsProjects,
   storeCases,
   storeFileOf,
   storeOf,
+  userSecrets,
   withLocalConnect,
 } from '../tools/recording-player-server.mjs'
 
@@ -308,6 +316,8 @@ function get(port, path, { host, method = 'GET' } = {}) {
       })
     })
     sent.on('error', failed)
+    // A helper that never answers fails the test instead of holding the run.
+    sent.setTimeout(5000, () => sent.destroy(new Error(`No answer to ${path}`)))
     sent.end()
   })
 }
@@ -567,5 +577,318 @@ describe('the helper with an Azure Blob container', () => {
     } finally {
       await closing(helper)
     }
+  })
+})
+
+describe('the settings of Testiny', () => {
+  const listed = [
+    'Recording:Review:Anthropic:ApiKey = another-secret',
+    'Reporting:Testiny:ProjectId = 7',
+    'reporting:testiny:apikey = key = of the secrets ',
+    '',
+  ].join('\r\n')
+  const none = () => 'No secrets configured for this application.\n'
+  const never = () => {
+    throw new Error('the user secrets were read')
+  }
+  let folder
+
+  const settingsFile = (name, text) => writeFile(join(folder, name), text)
+
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'recording-player-settings-'))
+  })
+
+  afterEach(async () => {
+    await rm(folder, { recursive: true, force: true })
+  })
+
+  it('takes positive whole numbers as project ids, each once, or nothing at all', () => {
+    assert.deepEqual(projectIdsOf('1'), [1])
+    assert.deepEqual(projectIdsOf(2), [2])
+    assert.deepEqual(projectIdsOf(' 3, 1 ,3'), [3, 1])
+    for (const value of ['', null, undefined, 0, '0', -1, '-1', 1.5, '1.5', '1e3', '0x1', '1,', '1,0', '1 2', '2SP', '99999999999999999999', true, {}]) {
+      assert.equal(projectIdsOf(value), null, JSON.stringify(value))
+    }
+  })
+
+  it('reads a settings file as .NET does: with comments and trailing commas, and its texts as they are', () => {
+    const text = `\uFEFF{
+      // a "comment, with a quote
+      "BaseUrl": "https://app.testiny.io/api/v1/", // and one after a value
+      /* a block, over
+         { two } lines */
+      "Pattern": "\\\\\\"(?<!\\\\d/?)[,] // no comment /* nor this */ ,}",
+      "List": [ 1, 2, /* the last */ ],
+      "Testiny": { "ProjectId": 1, // the last
+      },
+    }`
+    assert.deepEqual(settingsJsonOf(text), {
+      BaseUrl: 'https://app.testiny.io/api/v1/',
+      Pattern: '\\"(?<!\\d/?)[,] // no comment /* nor this */ ,}',
+      List: [1, 2],
+      Testiny: { ProjectId: 1 },
+    })
+    assert.throws(() => settingsJsonOf('{ "a": 1 "b": 2 }'), SyntaxError)
+  })
+
+  it('takes the projects of every settings file, testsettings.json first, then by name, each once', async () => {
+    await settingsFile('testsettings.recording.json', '{ "Reporting": { "Testiny": { "ProjectId": 1 } } }')
+    await settingsFile('testsettings.other.json', '{ "reporting": { "testiny": { "projectid": "4" } } }')
+    await settingsFile('testsettings.a.json', '{ "Reporting": { "Testiny": { "ProjectId": 1, } } } // the same')
+    await settingsFile('testsettings.json', '{ "Reporting": { "Testiny": { "ProjectId": 9 } } }')
+    await settingsFile('testsettings.unset.json', '{ "Reporting": { "Testiny": { "ProjectId": 0 } } }')
+    await settingsFile('testsettings.none.json', '{ "Reporting": null }')
+    await settingsFile('testsettings.broken.json', '{ "Reporting": { "Testiny": { "ProjectId": 5 } }')
+    await settingsFile('mytestsettings.json', '{ "Reporting": { "Testiny": { "ProjectId": 6 } } }')
+    await mkdir(join(folder, 'testsettings.folder.json'))
+    assert.deepEqual(await settingsProjects(folder), [9, 1, 4])
+    assert.deepEqual(await settingsProjects(join(folder, 'missing')), [])
+  })
+
+  it('finds the project of the recordings in the settings of the admin suite, the default project', async () => {
+    const suite = join(import.meta.dirname, '../../../src/Platform/UI.Admin.AutomationTests/src')
+    assert.ok((await settingsProjects(suite)).length > 0)
+  })
+
+  it('takes the first source that names a project: --project, TESTINY_PROJECT_ID, the user secrets, the settings', async () => {
+    await settingsFile('testsettings.json', '{ "Reporting": { "Testiny": { "ProjectId": 9 } } }')
+    const env = { TESTINY_PROJECT_ID: '3,4' }
+    assert.deepEqual(await projectsOf({ option: '1,2', env, secrets: never, folder }), [1, 2])
+    assert.deepEqual(await projectsOf({ option: null, env, secrets: never, folder }), [3, 4])
+    assert.deepEqual(await projectsOf({ env: { TESTINY_PROJECT_ID: ' ' }, secrets: () => listed, folder }), [7])
+    assert.deepEqual(await projectsOf({ env: {}, secrets: none, folder }), [9])
+    assert.deepEqual(await projectsOf({ env: {}, secrets: () => 'Reporting:Testiny:ProjectId = 0', folder }), [9])
+    assert.deepEqual(await projectsOf({ env: {}, secrets: none, folder: join(folder, 'missing') }), [])
+  })
+
+  it('stops at a mistake in what was typed for the helper', async () => {
+    await assert.rejects(projectsOf({ option: '2SP', env: {}, secrets: never, folder }), /^Error: --project takes project ids/)
+    await assert.rejects(projectsOf({ option: '0', env: { TESTINY_PROJECT_ID: '1' }, secrets: never, folder }), /^Error: --project takes project ids/)
+    await assert.rejects(projectsOf({ env: { TESTINY_PROJECT_ID: '1;2' }, secrets: never, folder }), /^Error: TESTINY_PROJECT_ID takes project ids/)
+
+    // The command itself: it stops before it listens or reads anything.
+    const helper = join(import.meta.dirname, '../tools/recording-player-server.mjs')
+    const run = spawnSync(process.execPath, [helper, '--port', '0', '--project', '1,x'], { encoding: 'utf8', timeout: 20_000, env: { ...process.env, TESTINY_API_KEY: 'fake' } })
+    assert.equal(run.status, 1)
+    assert.match(run.stderr, /^--project takes project ids, positive whole numbers separated by commas/)
+    assert.equal(run.stdout, '')
+  })
+
+  it('reads the key and the project from one run of the user secrets, and none when the variables have both', async () => {
+    const asked = []
+    const secrets = userSecrets('the-suite', project => {
+      asked.push(project)
+      return listed
+    })
+    assert.equal(keyOf({ env: { TESTINY_API_KEY: ' of the variable ' }, secrets }), 'of the variable')
+    assert.deepEqual(await projectsOf({ env: { TESTINY_PROJECT_ID: '1' }, secrets, folder }), [1])
+    assert.deepEqual(asked, [])
+
+    assert.equal(keyOf({ env: {}, secrets }), 'key = of the secrets')
+    assert.deepEqual(await projectsOf({ env: {}, secrets, folder }), [7])
+    assert.deepEqual(asked, ['the-suite'])
+  })
+
+  it('goes on without user secrets when they cannot be listed, and tries once', async () => {
+    let asked = 0
+    const secrets = userSecrets('the-suite', () => {
+      asked++
+      throw new Error('spawnSync dotnet ENOENT')
+    })
+    assert.equal(keyOf({ env: {}, secrets }), null)
+    assert.deepEqual(await projectsOf({ env: {}, secrets, folder }), [])
+    assert.equal(asked, 1)
+  })
+})
+
+describe('the helper with Testiny', () => {
+  const key = 'fake-key-5f1c'
+  const account = { 1: { id: 1, project_key: '2SP', name: 'Admin UI' }, 2: { id: 2, project_key: '2SC', name: 'CLI' }, 4: { id: 4, project_key: 'DEMO', name: 'Demo' } }
+  const reply = (status, value) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
+
+  // Testiny for a key that may read some projects of the account: as the real one, it lists them only when these are all,
+  // answers 403 to another one and 404 to one that is not there. Its refusals quote the key.
+  function fakeTestiny(readable, answers = {}) {
+    const requests = []
+    const fetch = async (target, { method, headers, body }) => {
+      assert.ok(target.startsWith('https://app.testiny.io/api/v1/'), target)
+      assert.equal(headers['X-Api-Key'], key)
+      const asked = `${method} ${target.slice('https://app.testiny.io/api/v1/'.length)}`
+      requests.push(asked)
+      if (answers[asked]) {
+        return answers[asked]()
+      }
+
+      const refusal = status => reply(status, { message: `The key ${key} may not do this` })
+      if (asked === 'POST project/find') {
+        return Object.keys(account).every(id => readable.includes(Number(id))) ? reply(200, { data: Object.values(account) }) : refusal(403)
+      }
+
+      const project = /^GET project\/(\d+)$/.exec(asked)?.[1]
+      if (project) {
+        return !account[project] ? refusal(404) : readable.includes(Number(project)) ? reply(200, account[project]) : refusal(403)
+      }
+
+      if (asked === 'POST testcase/find') {
+        const asks = JSON.parse(body)
+        return readable.includes(asks.filter.project_id) ? reply(200, { data: [{ id: asks.ids?.[0] ?? 2, title: 'Create annotations' }] }) : refusal(403)
+      }
+
+      return refusal(403)
+    }
+
+    return { fetch, requests }
+  }
+
+  async function withHelper(source, use) {
+    const helper = createHelper({ root: site, source: { kind: 'testiny', key, ...source } })
+    const port = await listening(helper)
+    try {
+      return await use(path => get(port, path))
+    } finally {
+      await closing(helper)
+    }
+  }
+
+  const statusOf = source => withHelper(source, read => read('/testiny/status'))
+  const listedAs = ids => ids.map(id => ({ id, key: account[id].project_key, name: account[id].name }))
+
+  it('offers every project to a key that may list them, whatever projects the helper was told of', async () => {
+    const { fetch, requests } = fakeTestiny([1, 2, 4])
+    const answer = await statusOf({ projects: [2], fetch })
+    assert.equal(answer.status, 200)
+    assert.deepEqual(answer.json, { ok: true, projects: listedAs([1, 2, 4]) })
+    assert.deepEqual(requests, ['POST project/find'])
+  })
+
+  it('offers the projects it was told of to a key that may not list them: those that answer, in their order, each once', async () => {
+    const { fetch, requests } = fakeTestiny([1, 4])
+    await withHelper({ projects: [4, 2, 3, 1, 4], fetch }, async read => {
+      const answer = await read('/testiny/status')
+      assert.equal(answer.status, 200)
+      assert.deepEqual(answer.json, { ok: true, named: true, projects: listedAs([4, 1]) })
+      assert.deepEqual(requests, ['POST project/find', 'GET project/4', 'GET project/2', 'GET project/3', 'GET project/1'])
+
+      // The rest of the panel works with such a key.
+      assert.deepEqual((await read('/testiny/cases?project=1&q=TC-181')).json, [{ id: 181, title: 'Create annotations' }])
+    })
+  })
+
+  it('offers the projects of --project when it is started as the command', async () => {
+    const free = createServer()
+    const port = await listening(free)
+    await closing(free)
+
+    // Its fetch is a fake, too, so that nothing leaves this machine: a 403 to the list, and a project to its read.
+    const fake = "globalThis.fetch = async (url, { method }) => method === 'POST' ? new Response('{}', { status: 403 }) : Response.json({ id: 4, project_key: 'DEMO', name: url })"
+    const helper = join(import.meta.dirname, '../tools/recording-player-server.mjs')
+    const run = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(fake)}`, helper, '--port', String(port), '--project', '4'], { env: { ...process.env, TESTINY_API_KEY: key }, stdio: ['ignore', 'pipe', 'inherit'] })
+    try {
+      // It says where it listens, or it ended.
+      await Promise.race([once(run.stdout, 'data'), once(run, 'exit')])
+      const answer = await get(port, '/testiny/status')
+      assert.deepEqual(answer.json, { ok: true, named: true, projects: [{ id: 4, key: 'DEMO', name: 'https://app.testiny.io/api/v1/project/4' }] })
+    } finally {
+      run.kill()
+    }
+  })
+
+  it('reads the projects one by one only after a 403: another failure of the list is the error', async () => {
+    for (const status of [401, 404, 429, 500]) {
+      const { fetch, requests } = fakeTestiny([1], { 'POST project/find': () => reply(status, {}) })
+      const answer = await statusOf({ projects: [1], fetch })
+      assert.equal(answer.status, 502)
+      assert.deepEqual(answer.json, { error: `Testiny answered ${status} to POST project/find` })
+      assert.deepEqual(requests, ['POST project/find'])
+    }
+  })
+
+  it('leaves out a project only for a 403 or a 404: another failure of its read is the error', async () => {
+    const { fetch } = fakeTestiny([1, 2], { 'GET project/2': () => reply(500, {}) })
+    const answer = await statusOf({ projects: [1, 2], fetch })
+    assert.equal(answer.status, 502)
+    assert.deepEqual(answer.json, { error: 'Testiny answered 500 to GET project/2' })
+  })
+
+  it('says which answer holds no projects, instead of offering what is none', async () => {
+    for (const body of [null, {}, [], { data: null }, { data: {} }, { data: [null] }, { data: [{ project_key: '2SP' }] }]) {
+      const answer = await statusOf({ projects: [1], fetch: fakeTestiny([1], { 'POST project/find': () => reply(200, body) }).fetch })
+      assert.equal(answer.status, 502, JSON.stringify(body))
+      assert.deepEqual(answer.json, { error: 'Testiny gave no projects to POST project/find' })
+    }
+
+    for (const body of [null, {}, 'text', { data: account[1] }]) {
+      const answer = await statusOf({ projects: [1], fetch: fakeTestiny([1], { 'GET project/1': () => reply(200, body) }).fetch })
+      assert.equal(answer.status, 502, JSON.stringify(body))
+      assert.deepEqual(answer.json, { error: 'Testiny gave no projects to GET project/1' })
+    }
+  })
+
+  it('answers an error when the connection is lost within a file, and goes on', async () => {
+    const lost = () => new ReadableStream({
+      start: stream => stream.enqueue(new Uint8Array(4)),
+      pull: stream => stream.error(new TypeError(`${key} was terminated: ${key}`)),
+    })
+    const files = { 'GET blob/raw/1/b1': () => new Response(lost()), 'GET blob/raw/2/b2': () => new Response('WEBVTT') }
+    await withHelper({ fetch: fakeTestiny([1], files).fetch }, async read => {
+      const answer = await read('/testiny/raw/1/b1')
+      assert.equal(answer.status, 502)
+      assert.deepEqual(answer.json, { error: '<key> was terminated: <key>' })
+
+      const next = await read('/testiny/raw/2/b2')
+      assert.equal(next.status, 200)
+      assert.equal(next.body.toString('utf8'), 'WEBVTT')
+      assert.equal(next.headers['content-disposition'], 'attachment')
+    })
+  })
+
+  it('says what to do when no project can be read', async () => {
+    const told = await statusOf({ projects: [2, 3], fetch: fakeTestiny([1]).fetch })
+    assert.equal(told.status, 502)
+    assert.match(told.json.error, /it can read none of those the helper was told of \(2, 3\)/)
+    const untold = await statusOf({ fetch: fakeTestiny([1]).fetch })
+    assert.equal(untold.status, 502)
+    assert.match(untold.json.error, /the helper was told of none/)
+    for (const answer of [told, untold]) {
+      assert.match(answer.json.error, /Give the key the right to read projects, or start the helper with --project <id>/)
+    }
+  })
+
+  it('gives the key in no answer, also when an error quotes it', async () => {
+    const paths = ['/source', '/testiny/status', '/testiny/cases?project=1&q=x', '/testiny/sets?project=1&case=2', '/testiny/raw/1/b1']
+    const failures = {
+      'a refusal': async () => reply(403, { message: `no such key: ${key}` }),
+      'an error': async () => new Response(`no such key: ${key}`, { status: 500, statusText: key }),
+      'a text for JSON': async () => new Response(`no such key: ${key}`),
+      'a header that fetch refuses': async () => {
+        throw new TypeError(`Headers.append: "${key}" is an invalid header value.`)
+      },
+      'no connection': async () => {
+        throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(key), { code: 'ENOTFOUND' }) })
+      },
+    }
+    for (const [name, fetch] of Object.entries(failures)) {
+      await withHelper({ projects: [1], fetch }, async read => {
+        for (const path of paths) {
+          const answer = await read(path)
+          // The content of a file is passed on as it is: only what the helper says itself counts.
+          if (!path.startsWith('/testiny/raw/') || answer.status !== 200) {
+            assert.ok(!answer.body.toString('utf8').includes(key), `${name}: ${path}`)
+          }
+
+          assert.ok(!JSON.stringify(answer.headers).includes(key), `${name}: ${path}`)
+          assert.ok(path === '/source' || answer.status === 502 || path.startsWith('/testiny/raw/'), `${name}: ${path} answered ${answer.status}`)
+        }
+      })
+    }
+
+    // A parser's error would quote the start of the text, a part of the key.
+    const unread = await statusOf({ fetch: async () => new Response(`${key} is no key of this account.`) })
+    assert.equal(unread.json.error, 'Testiny gave no JSON to POST project/find')
+    const unreachable = await statusOf({ fetch: failures['no connection'] })
+    assert.equal(unreachable.json.error, 'Testiny gave no answer to POST project/find (ENOTFOUND)')
+    const quoted = await statusOf({ fetch: failures['a header that fetch refuses'] })
+    assert.equal(quoted.json.error, 'Testiny gave no answer to POST project/find (Headers.append: "<key>" is an invalid header value.)')
   })
 })
