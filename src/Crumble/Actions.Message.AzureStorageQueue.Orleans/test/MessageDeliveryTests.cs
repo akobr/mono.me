@@ -255,6 +255,38 @@ public class MessageDeliveryTests
     }
 
     [Fact]
+    public async Task A_message_that_cannot_go_to_the_poison_queue_does_not_run_again_what_has_succeeded()
+    {
+        // it expires soon, so its first delivery is the last one, but it can come again before that
+        _polling.PoisonQueue.SendFailure = new RequestFailedException("poison");
+        _polling.With("good").With("bad", static _ => throw new InvalidOperationException("bad"));
+        _polling.Queue.Put("text", timeToLive: _polling.Settings.VisibilityTimeout + TimeSpan.FromSeconds(1));
+
+        await _polling.Poll();
+        _polling.PoisonQueue.SendFailure = null;
+        await _polling.PollAgain();
+
+        _polling.Runs.ShouldBe(["good:text", "bad:text", "bad:text"]);
+        _polling.PoisonQueue.Bodies.ShouldHaveSingleItem();
+        _polling.Log.Errors.Last().ShouldContain("Crumbs that are not known to have succeeded: bad.");
+    }
+
+    [Fact]
+    public async Task What_is_saved_stays_when_it_cannot_be_read_and_the_message_cannot_go_to_the_poison_queue()
+    {
+        _polling.PoisonQueue.SendFailure = new RequestFailedException("poison");
+        _polling.With("good").With("bad");
+        var id = _polling.Queue.Put("text", deliveries: 3);
+        await _polling.ProgressOf(id).SaveCrumbsLeft(["bad"]);
+        _polling.ProgressOf(id).ReadFailure = new InvalidOperationException("storage");
+
+        await _polling.Poll();
+
+        _polling.Runs.ShouldBeEmpty();
+        _polling.ProgressOf(id).Left.ShouldBe(["bad"]);
+    }
+
+    [Fact]
     public async Task A_message_that_cannot_be_deleted_does_not_run_its_crumbs_again()
     {
         _polling.Queue.DeleteFailure = new RequestFailedException("delete");

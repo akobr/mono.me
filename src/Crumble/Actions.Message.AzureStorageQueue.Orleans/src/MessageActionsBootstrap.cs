@@ -63,10 +63,13 @@ internal sealed class MessageActionsBootstrap(
                 patience);
         }
 
+        // here and not in the tasks: what cannot be created must stop the start, and not leave a queue without its polling
+        var pollings = queues.Select(queue => Create(queue.Key, [.. queue])).ToArray();
+
         // an activity of the start would be the parent of all messages, as long as the silo runs
         using (ExecutionContext.SuppressFlow())
         {
-            _polling = Task.WhenAll(queues.Select(queue => Task.Run(() => Poll(queue.Key, [.. queue]), CancellationToken.None)));
+            _polling = Task.WhenAll(pollings.Select(polling => Task.Run(() => polling.Run(_stop.Token), CancellationToken.None)));
         }
 
         return Task.CompletedTask;
@@ -84,9 +87,9 @@ internal sealed class MessageActionsBootstrap(
         }
     }
 
-    private Task Poll(string queueKey, ActionModel<MessageActionAttribute, MessageModel>[] receivers)
+    private MessageQueuePolling Create(string queueKey, ActionModel<MessageActionAttribute, MessageModel>[] receivers)
     {
         var processor = new MessageProcessor(queueKey, client, receivers, grains, services, messaging.Value.ResponseTimeout, logger);
-        return new MessageQueuePolling(queueKey, client, processor, settings, logger).Run(_stop.Token);
+        return new MessageQueuePolling(queueKey, client, processor, settings, logger);
     }
 }
