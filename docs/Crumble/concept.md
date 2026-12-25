@@ -86,7 +86,7 @@ Crumble deliberately supports only three kinds of trigger. The claim is that com
 
 | Trigger | Fires when | Input to the crumb |
 |---|---|---|
-| Time | A CRON schedule is due, optionally in a given time zone | The time of the occurrence |
+| Time | A CRON schedule is due, optionally in a given time zone | The time it was due, in UTC |
 | Message | A message arrives on a queue | The raw text, or a `MessageModel` with the id and the text |
 | Volume | An entity in a volume matches a path filter | The path of the entity |
 
@@ -164,6 +164,8 @@ From the point of view of an application developer, the intended experience has 
 ```csharp
 builder.Services.AddCrumble().AddCrumbs();
 ```
+
+The application that runs the crumbs also adds the triggers they use, each from its own package. For time this is `AddTimeActions()`, and for messages `AddMessageActions()`. The one for volumes is not ready yet.
 
 The third and fourth steps stay the same when the host changes. Only the two package references differ, which is what makes swapping the host possible.
 

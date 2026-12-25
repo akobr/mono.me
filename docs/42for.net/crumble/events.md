@@ -11,11 +11,25 @@ Time trigger is specified by a CRON expression. At the same time, it can have a 
     "*/15 * * * *",
     TimeZone = "Central European Standard Time")]
 [Crumb]
-public void Timed(DateTime triggerCetTime)
+public void Timed(DateTime dueTime)
 {
-    Console.WriteLine($"Timed based crumb executed at {DateTime.UtcNow} and triggered at {triggerCetTime} (CET).");
+    Console.WriteLine($"Time based crumb was due at {dueTime} and started at {DateTime.UtcNow}, both in UTC.");
 }
 ```
+
+The crumb must have a single `DateTime` parameter. It is the time when the crumb was due, always in UTC, also when the trigger has a time zone. Without a time zone, the expression is in UTC too. Daylight saving is respected: a crumb of 8:00 runs at 8:00 local time in summer and in winter.
+
+To run time events on Orleans, register them in your silos:
+
+```csharp
+builder.Services.AddCrumble().AddCrumbs().AddTimeActions();
+```
+
+Good to know:
+
+- **The schedule is checked every 10 minutes.** A crumb that is due at a full 10 minutes, such as 12:00 or 12:10, starts within seconds. Any other crumb starts up to 10 minutes later. You can make the interval shorter, down to one minute: `services.Configure<TimeActionsSettings>(s => s.SchedulingInterval = TimeSpan.FromMinutes(1))`.
+- **Missed times are skipped.** When no silo is running, crumbs that are due are not run later. Only what was due in the last interval before the first check still runs.
+- **Runs can overlap.** The next run does not wait for the last one. Use `[Crumb(IsSingleAndSynchronized = true)]` for a crumb that must not run twice at the same time.
 
 ## Message event
 
