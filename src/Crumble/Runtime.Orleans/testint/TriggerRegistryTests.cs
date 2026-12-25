@@ -19,6 +19,9 @@ public class TriggerRegistryTests(CrumbClusterFixture fixture) : IClassFixture<C
             .Select(static model => (model.CrumbKey, model.Action.Cron, model.Action.TimeZone))
             .ShouldBe(
             [
+                (CrumbKeys.ScheduledCrumbs.EveryFiveMinutes, "*/5 * * * *", null),
+                (CrumbKeys.ScheduledCrumbs.NightlyInNewYork, "30 2 * * *", "America/New_York"),
+                (CrumbKeys.ScheduledCrumbs.Slow, "0 * * * *", null),
                 (CrumbKeys.TriggeredCrumbs.Timed, "*/5 * * * *", "Europe/Stockholm"),
                 (CrumbKeys.TriggeredCrumbs.Timed, "0 12 * * 1", null),
             ]);
@@ -71,7 +74,7 @@ public class TriggerRegistryTests(CrumbClusterFixture fixture) : IClassFixture<C
         using var services = new ServiceCollection().AddCrumble().AddCrumbs().AddCrumbs().BuildServiceProvider();
         var registry = services.GetRequiredService<IActionRegistry>();
 
-        registry.GetActions<TimeActionAttribute, DateTime>().Count().ShouldBe(2);
+        registry.GetActions<TimeActionAttribute, DateTime>().Count().ShouldBe(5);
         registry.GetActions<MessageActionAttribute, MessageModel>().Count().ShouldBe(2);
         registry.GetActions<VolumeActionAttribute, string>().Count().ShouldBe(2);
     }
@@ -87,10 +90,13 @@ public class TriggerRegistryTests(CrumbClusterFixture fixture) : IClassFixture<C
         }
     }
 
+    /// <summary>Runs the triggers of <see cref="TriggeredCrumbs"/>, each with an input of its own.</summary>
     private async Task RunEach<TAction, TInput>(params TInput[] inputs)
         where TAction : ActionAttribute
     {
-        var triggers = Registry.GetActions<TAction, TInput>().ToArray();
+        var triggers = Registry.GetActions<TAction, TInput>()
+            .Where(static trigger => trigger.CrumbKey.StartsWith($"{nameof(TriggeredCrumbs)}.", StringComparison.Ordinal))
+            .ToArray();
         triggers.Length.ShouldBe(inputs.Length);
 
         foreach (var (trigger, input) in triggers.Zip(inputs))

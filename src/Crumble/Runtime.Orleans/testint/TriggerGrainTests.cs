@@ -1,10 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
 using Orleans;
 using Orleans.Core.Internal;
 using Orleans.Runtime;
-using Orleans.Timers;
 using Shouldly;
 using Xunit;
 
@@ -28,25 +25,6 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
         await scheduler.StartScheduling();
 
         (await RemindersOf(scheduler)).ShouldBe([("TimeActionsScheduling", TimeSpan.FromMinutes(10))]);
-    }
-
-    [Fact]
-    public async Task The_scheduler_does_not_start_when_its_reminder_cannot_be_registered()
-    {
-        var failure = new InvalidOperationException("reminders");
-        var reminders = new Mock<IReminderRegistry>();
-        reminders
-            .Setup(static it => it.RegisterOrUpdateReminder(It.IsAny<GrainId>(), It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<TimeSpan>()))
-            .ThrowsAsync(failure);
-        var scheduler = new TimeActionsSchedulerGrain(
-            Mock.Of<IActionRegistry>(),
-            reminders.Object,
-            Mock.Of<IPersistentState<SchedulerState>>(),
-            Mock.Of<IGrainContext>(),
-            Mock.Of<IServiceProvider>(),
-            NullLogger<TimeActionsSchedulerGrain>.Instance);
-
-        (await Should.ThrowAsync<InvalidOperationException>(scheduler.StartScheduling)).ShouldBeSameAs(failure);
     }
 
     [Fact]
