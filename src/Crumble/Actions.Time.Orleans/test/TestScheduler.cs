@@ -37,6 +37,13 @@ internal sealed class TestScheduler
             return OnWrite();
         });
 
+        _state.Setup(static it => it.ReadStateAsync()).Returns(() =>
+        {
+            Calls.Enqueue("read");
+            LastTick = StoredTick;
+            return Task.CompletedTask;
+        });
+
         Reminders
             .Setup(static it => it.RegisterOrUpdateReminder(It.IsAny<GrainId>(), It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<TimeSpan>()))
             .Callback(() => Calls.Enqueue("register"))
@@ -66,7 +73,7 @@ internal sealed class TestScheduler
 
     public Mock<IReminderRegistry> Reminders { get; } = new();
 
-    /// <summary>Gets the writes of the state and the registrations of the reminder, in their order.</summary>
+    /// <summary>Gets the writes and reads of the state and the registrations of the reminder, in their order.</summary>
     public ConcurrentQueue<string> Calls { get; } = new();
 
     /// <summary>Gets or sets what happens when a trigger starts its crumb.</summary>
@@ -82,6 +89,9 @@ internal sealed class TestScheduler
         get => _state.Object.State.LastSchedulingAt;
         set => _state.Object.State = new SchedulerState(value);
     }
+
+    /// <summary>Gets or sets the last tick that the scheduler finds when it reads its state again.</summary>
+    public DateTime? StoredTick { get; set; }
 
     public bool AskedForSilos => _management.Invocations.Count > 0;
 

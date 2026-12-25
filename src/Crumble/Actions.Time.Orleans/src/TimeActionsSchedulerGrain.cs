@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orleans.Reminders;
+using Orleans.Storage;
 using Orleans.Timers;
 
 namespace _42.Crumble;
@@ -44,7 +45,16 @@ public class TimeActionsSchedulerGrain(
         if (persistence.State.LastSchedulingAt is null)
         {
             persistence.State = new SchedulerState(clock.GetUtcNow().UtcDateTime);
-            await persistence.WriteStateAsync();
+
+            try
+            {
+                await persistence.WriteStateAsync();
+            }
+            catch (InconsistentStateException)
+            {
+                // silos that start at the same time can have a scheduler each for a moment, and the other one was first
+                await persistence.ReadStateAsync();
+            }
         }
 
         // registering it again would move the next tick, and each silo that starts comes here
