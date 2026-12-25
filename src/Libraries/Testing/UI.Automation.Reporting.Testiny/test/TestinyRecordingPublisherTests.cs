@@ -382,7 +382,7 @@ public sealed class TestinyRecordingPublisherTests
         testiny.Blobs.ShouldContain(blob => blob.FileName == $"{Set}-two_words.webm");
     }
 
-    // Those files are newer than the lost one, and there may be more of them than a small answer has.
+    // Those files are newer than the lost one, and there are more of them than an answer has.
     [Fact]
     public async Task PublishAsync_ALostUpload_IsFound_AmongTheNewerFilesOfManyOtherVariants()
     {
@@ -392,7 +392,7 @@ public sealed class TestinyRecordingPublisherTests
         {
             if (request.Path == "blob/find" && LookUps() == 2)
             {
-                foreach (var letter in "abcde")
+                foreach (var letter in "abcdefghijklmnopqrstuvwxyz")
                 {
                     foreach (var kind in RecordingSetFiles.All)
                     {
@@ -410,6 +410,7 @@ public sealed class TestinyRecordingPublisherTests
 
         publication.Error.ShouldBeNull();
         Uploads().Count(name => name == $"{Set}-two_words.webm").ShouldBe(1);
+        testiny.Blobs.Count(blob => blob.FileName.StartsWith($"{Set}-two", StringComparison.Ordinal) && !blob.FileName.StartsWith($"{Set}-two_", StringComparison.Ordinal)).ShouldBeGreaterThan(100);
     }
 
     [Fact]
