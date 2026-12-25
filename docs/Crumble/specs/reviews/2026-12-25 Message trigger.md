@@ -68,7 +68,7 @@ As planned, and the integration tests run in their own job `queues` of `Crumble.
 
 | Suite | Before | Now |
 |---|---|---|
-| `Actions.Message.AzureStorageQueue.Orleans/test` | 3 | 69 |
+| `Actions.Message.AzureStorageQueue.Orleans/test` | 3 | 72 |
 | `Actions.Message.AzureStorageQueue.Orleans/testint` | none | 7 |
 | `Runtime.Orleans/testint` | 62 | 61 |
 
@@ -126,6 +126,17 @@ This round also measured the stop of a real silo with 20 grains that save when t
 | Delete | 2.3 s (before 30 s) | 20 (before 0) |
 | Poison queue | 2.3 s | 20 |
 | Nothing is wrong, a crumb runs for 5 more seconds | 5.7 s, and its message is deleted | 20 |
+
+**CodeRabbit** had five comments on the pull request, all minor. Three were right and are fixed:
+
+- Settings that become invalid while the silo starts could leave a queue without its polling. The pollings are now created in the start itself, so the start fails.
+- After a failed send to the poison queue, the next delivery of a message that expires ran the crumbs again that had succeeded. What is left is saved now, but not when it could not be read before, because that would replace a correct record.
+- `events.md` did not say what happens to a message that expires.
+
+Two are not done:
+
+- **Clear the record when it could not be read.** The storage does not answer at that moment, so this call would fail too.
+- **Merge what two deliveries of a message save at the same time**, instead of keeping the last one. This happens only when crumbs run longer than the `VisibilityTimeout`, and the price is a crumb that runs again. A merge has a worse one: while a deployment adds a crumb, two silos know different crumbs, and what both have left can be nothing, although the new crumb has failed.
 
 **A known rest:** when the crumbs of a message run longer than its `VisibilityTimeout`, an empty record can stay in the grain storage. The silo warns about such settings when it starts.
 

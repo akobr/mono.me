@@ -141,6 +141,16 @@ public class MessageActionsStartTests
         _polls.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task A_silo_does_not_start_when_the_polling_of_a_queue_cannot_be_created()
+    {
+        // for example settings that a reload has made invalid in just this moment
+        _services.AddSingleton(Mock.Of<QueueServiceClient>(MockBehavior.Strict));
+        Listen("orders");
+
+        await Should.ThrowAsync<MockException>(() => Start());
+    }
+
     [Theory]
     [InlineData("abc")]
     [InlineData("0-1-2")]

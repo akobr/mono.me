@@ -48,7 +48,7 @@ What happens to a message:
 
 - It is deleted when all the crumbs of its queue succeeded.
 - When a crumb fails, the message comes again after 15 minutes (`VisibilityTimeout`). Only the crumbs that failed run again.
-- After 5 deliveries (`MaxDequeueCount`) it goes to the queue `my-queue-poison`, where it stays until you take care of it.
+- After 5 deliveries (`MaxDequeueCount`) it goes to the queue `my-queue-poison`, where it stays until you take care of it. A message that could expire before it comes again goes there after its first failure.
 - A crumb can get the same message twice, for example when a silo crashes. Write it so that a second run does no harm.
 - A crumb has 30 seconds, the response timeout of Orleans. A crumb that takes longer counts as failed and runs again. For longer work, raise `SiloMessagingOptions.ResponseTimeout`, but mind that a silo receives the next messages of a queue only when the crumbs of the last ones have ended.
 

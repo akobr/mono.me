@@ -94,7 +94,16 @@ internal sealed class MessageProcessor(
 
         if (left.Length > 0)
         {
-            await SendToPoisonQueue(message, left, stop);
+            try
+            {
+                await SendToPoisonQueue(message, left, stop);
+            }
+            catch when (canRun && left.Length != saved?.Length)
+            {
+                // it can come again, and must not run the crumbs that have succeeded now
+                await stop.Limit(progress.SaveCrumbsLeft(left));
+                throw;
+            }
         }
 
         // until then no other silo can have received it
