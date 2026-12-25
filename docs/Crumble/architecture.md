@@ -329,13 +329,13 @@ Each silo polls the queues of the crumbs in its own registry, from its start unt
 
 - **A message is deleted when all its crumbs succeeded.** When some fail, it comes again after `VisibilityTimeout`, and only those run again. `MessageProgressGrain` keeps which ones are left, with the key `{queue}:{message id}`. A message whose crumbs all succeed at once never touches the grain storage.
 - **After `MaxDequeueCount` deliveries it goes to the queue `{queue}-poison`**, with its original body and without an end. A message that could expire before the next poll goes there after its first failure. The trigger reckons with the longest pause and one response timeout, but not with a backlog in the queue.
-- **Delivery is at least once.** A crumb can run again when a silo crashes, when the storage or the queue cannot be reached, and when it takes longer than the response timeout.
-- **A silo that stops** receives no more messages and waits for the crumbs that run, as long as its shutdown allows. It waits only two seconds for a queue or a grain storage that does not answer, so that the other grains get their time too. A grain storage that hangs keeps the silo until the end of its shutdown all the same, because Orleans waits for the grain that writes.
+- **Delivery is at least once.** A crumb can run again when a silo crashes, when the storage or the queue cannot be reached, and when it takes longer than the response timeout. In the first two cases the poison queue can get a message twice as well.
+- **A silo that stops** receives no more messages and waits for the crumbs that run, as long as its shutdown allows. It waits only two seconds for each call to a queue or a grain storage that does not answer, so that the other grains get their time too. A grain storage that hangs keeps the silo until the end of its shutdown all the same, because Orleans waits for the grain that writes.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `PoolingMinInterval` | 100 ms | The pause after a poll with messages. There is none after a full batch |
-| `PoolingMaxInterval` | 1 minute | The pause doubles with each empty poll, up to this. So it is the longest time that a message waits for a silo without a running crumb of its queue. The setting itself can be one day at most |
+| `PoolingMaxInterval` | 1 minute | The pause doubles with each empty poll, up to this. So it is the longest time that a message waits for a silo without a running crumb of its queue. It also decides which messages could expire before the next poll: with 12 hours here, a message that expires less than 12 hours after its `VisibilityTimeout` goes to the poison queue after its first failure. The setting itself can be one day at most |
 | `BatchSize` | the number of processors, at most 32 | How many messages of a queue run at the same time on a silo |
 | `VisibilityTimeout` | 15 minutes | The time until a message with a failure comes again |
 | `MaxDequeueCount` | 5 | The number of deliveries. One that cannot run the crumbs counts too, for example because the grain storage is down |
@@ -351,7 +351,7 @@ What to know before you use it:
 
 ### What a silo with triggers needs
 
-- **A default grain storage.** With messages, the silo does not start without it. The grains of time and volumes do not activate. Turn on `DeleteStateOnClear` in its options where it is off by default, as in Redis. Otherwise an empty record stays for each message that failed once.
+- **A default grain storage.** With messages, the silo does not start without it. The grains of time and volumes do not activate. Turn on `DeleteStateOnClear` in its options where it is off by default, as in Redis and Azure Table storage. Otherwise an empty record stays for each message that failed once.
 - **Reminders**, for time and volumes. With Redis and Aspire these are `WithReminders(redis)` in the host and the package `Microsoft.Orleans.Reminders.Redis` in the silo. Without them the grains do not activate either.
 - **The client of the source**, for messages a `QueueServiceClient` and for volumes a `BlobServiceClient`, in the container of the silo. Without it the silo does not start, or for volumes the polling grain does not activate. The client of the queues needs the rights to read, process and add messages, and to create a queue when the poison queue does not exist.
 

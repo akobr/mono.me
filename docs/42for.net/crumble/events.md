@@ -44,6 +44,8 @@ builder.Services
     .AddMessageActions();
 ```
 
+The grain storage keeps which crumbs are left for a message when some have failed. Turn on `DeleteStateOnClear` in its options if it is off by default, as in Redis and Azure Table storage. Otherwise an empty record stays there for each message that failed once.
+
 What happens to a message:
 
 - It is deleted when all the crumbs of its queue succeeded.
