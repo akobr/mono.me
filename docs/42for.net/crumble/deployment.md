@@ -37,6 +37,8 @@ The most advanced and flexible solution is to run a cluster. That is what I reco
 dotnet add package 42.Crumble.SourceGenerator.Orleans
 # Runtime
 dotnet add package 42.Crumble.Runtime.Orleans
+# Time events
+dotnet add package 42.Crumble.Actions.Time.Orleans
 ```
 
 Crumbs and their grains can live in one project, together with your own Orleans types. Input and output types of crumbs need `[GenerateSerializer]`, and the build warns about those that do not have it.

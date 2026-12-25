@@ -167,7 +167,7 @@ builder.Services.AddCrumble().AddCrumbs();
 
 The application that runs the crumbs also adds the triggers they use, each from its own package. For time this is `AddTimeActions()`, and for messages `AddMessageActions()`. The one for volumes is not ready yet.
 
-The third and fourth steps stay the same when the host changes. Only the two package references differ, which is what makes swapping the host possible.
+The third and fourth steps stay the same when the host changes. Only the package references differ, which is what makes swapping the host possible.
 
 On Orleans, crumbs, generated grains and your own Orleans types all live in one project. Making that possible took a Roslyn feature that lets the Orleans generator see Crumble's output, which [source-generator-issue.md](source-generator-issue.md) explains.
 
