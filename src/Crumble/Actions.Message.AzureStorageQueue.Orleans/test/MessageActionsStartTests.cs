@@ -111,7 +111,7 @@ public class MessageActionsStartTests
         _services.AddSingleton(Mock.Of<QueueServiceClient>(client => client.GetQueueClient(It.IsAny<string>()) == queue.Object));
         Listen("orders");
         var bootstrap = await Start();
-        await started.Task;
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         await bootstrap.OnStop(new CancellationToken(canceled: true)).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 

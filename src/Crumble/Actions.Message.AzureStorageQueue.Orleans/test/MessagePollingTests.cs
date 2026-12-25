@@ -123,7 +123,7 @@ public class MessagePollingTests
         _polling.Queue.Put("text");
 
         var run = _polling.Run(stop.Token);
-        await started.Task;
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await stop.CancelAsync();
         _polling.Queue.Put("too late");
         run.IsCompleted.ShouldBeFalse();
