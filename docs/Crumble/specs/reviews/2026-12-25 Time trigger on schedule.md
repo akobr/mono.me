@@ -2,7 +2,7 @@
 
 ## Overview
 
-This review covers [the plan](../2026-12-25%20Make%20the%20time%20trigger%20run%20crumbs%20on%20schedule.md) for issue 424-194, step 3 of milestone 3 in [planning.md](../../planning.md). A crumb with `[TimeAction]` now runs in an application that calls `AddTimeActions()`: at the first tick after its due time, in its time zone with daylight saving, and without waiting for other crumbs. What was due while the cluster was down is skipped. The code follows the plan, with three additions that came out of the code review (sections 1 and 3).
+This review covers [the plan](../2026-12-25%20Make%20the%20time%20trigger%20run%20crumbs%20on%20schedule.md) for issue 424-194, step 3 of milestone 3 in [planning.md](../../planning.md). A crumb with `[TimeAction]` now runs in an application that calls `AddTimeActions()`: at the first tick after its due time, in its time zone with daylight saving, and without waiting for other crumbs. What was due while the cluster was down is skipped. The code follows the plan, with four additions that came out of the reviews (sections 1 and 3).
 
 The message and volume triggers did not change. Nothing starts them yet (424-195 and 424-196).
 
@@ -10,11 +10,12 @@ The message and volume triggers did not change. Nothing starts them yet (424-195
 
 ### 1. The scheduler starts with the silo
 
-As planned, with one addition.
+As planned, with two additions.
 
 - `AddTimeActions()` registers `TimeActionsBootstrap` as an `ILifecycleParticipant<ISiloLifecycle>`, and the check of the new `TimeActionsSettings`.
 - `StartScheduling` remembers the current time when there is no last tick, and registers the reminder when there is none.
 - **More than planned: silos that start for the first time together.** While silos join a cluster, Orleans can have two activations of a grain for a moment. Both found no last tick, and the one that wrote second got an `InconsistentStateException`, which stopped the start of its silo. The scheduler now reads the state of the other one and goes on.
+- **More than planned: a silo joins while a tick is in progress.** The scheduler handles one call at a time, so `StartScheduling` waited for the end of a running tick. A tick that takes longer than the response timeout of Orleans, 30 seconds, stopped the start of the silo that joined. Now `TimeActionsBootstrap` first asks `IsScheduling`, which Orleans answers also during a tick, and starts the scheduler only when it does not tick yet.
 
 ### 2. When the ticks come
 
@@ -51,15 +52,15 @@ After the fixes of the code review the Playground ran again for some minutes, wi
 
 | Suite | Before | Now |
 |---|---|---|
-| `Actions.Time.Orleans/test` | 2 | 60 |
-| `Runtime.Orleans/testint` | 62 | 66 |
+| `Actions.Time.Orleans/test` | 2 | 64 |
+| `Runtime.Orleans/testint` | 62 | 67 |
 | `SourceGenerator.Orleans/test` | 217 | 220 |
 
 - `TestScheduler` runs the grain with mocks around it, and the test sends the ticks. `SchedulerTickTests` has the table of the plan, `TimeZoneTests` the daylight saving of New York and Stockholm, `SchedulerStartTests` the start and the interval, `SchedulerTriggerTests` the triggers that are wrong or fail.
 - `SchedulerCluster` runs two silos with nothing but `AddCrumble().AddCrumbs().AddTimeActions()`, and moves the clock of the reminders. Its reminders and states outlive the cluster. `ScheduleTests` has the cases of the plan, with New York on the day when daylight saving starts.
 - The suites of the runtime (82), the message (3) and volume (2) triggers and the journal (4) pass without a change.
 - The cluster suite passed twelve times in a row, three at a time, some of them with two processors or Danish settings.
-- The code was broken on purpose in 31 ways, in copies. Tests failed for 30 of them. The other one sets the remembered time after the crumbs instead of before, which makes no difference, because a failed start never leaves its trigger.
+- The code was broken on purpose in 37 ways, in copies. Tests failed for 36 of them. The other one sets the remembered time after the crumbs instead of before, which makes no difference, because a failed start never leaves its trigger.
 
 ### 8. Documentation
 
@@ -89,6 +90,21 @@ Three agents reviewed the change: the scheduler, the tests, and the generator wi
 | Five statements in the documents: the review that was not there yet, the log level of a wrong expression, the missing package name, "two package references", and the diagram of the projects | Fixed |
 
 Refuted: a reminder that an older version registered keeps its odd ticks. No older version ever started the scheduler in an application, and no occurrence would be lost.
+
+## Reviews of the pull request
+
+CodeRabbit and a bot with Grok reviewed the pull request. For each group of findings one agent checked them against the sources of Orleans 10.4.2 and with probes, and a second one tried to break its verdict.
+
+| Finding | Verdict |
+|---|---|
+| A failed question for the active silos skips a lost tick (CodeRabbit) | True and intended, and now in `architecture.md`. It needs a lost tick and a failing membership table one interval later. To run the interval anyway could run what was missed in an outage. To keep it open needs a second field in the state |
+| Slow starts of crumbs can stop a silo that joins | Partly true, fixed in section 1. Starts are not slow: 10,000 took 0.2 seconds. But a storage that hangs, or a trigger registered by hand that waits for its work, has this effect |
+| A start that fails is no error on its trace | True, fixed: the span `crumble.action` gets the status `Error`. The spans of the volume trigger and of `CrumbExecutor` still have no status |
+| A tick slightly before its time waits a whole interval | Does not happen. Orleans waits until its own clock shows the time, and takes the time of the tick from the same clock: none of 500,000 waits ended early. The proposed tolerance takes a tick that is almost an interval late for the next one, which starts crumbs before they are due, or loses an interval |
+| A wrong interval that comes at runtime is not checked | It is checked: .NET runs the check for each new value. The tick starts its crumbs and is remembered, then it fails, and the old interval stays. This is now in `architecture.md` |
+| To make up for a lost tick, a silo must have been active for a minute | True, intended and documented. It does not depend on the interval |
+| The storage of the cluster tests does not check versions | True, but it hides nothing. `WriteLastTickAsync` was broken in nine ways, and the unit tests found each. A lost answer and a conflict at the first start were run once in a cluster with real versions, and both work |
+| `ReceiveReminder` does not check the name of the reminder | True, but the grain has only one |
 
 ## Open
 
