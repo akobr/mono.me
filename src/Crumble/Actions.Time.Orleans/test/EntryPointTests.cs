@@ -20,6 +20,25 @@ public class EntryPointTests
         services.GetServices<IValidateOptions<TimeActionsSettings>>().ShouldHaveSingleItem();
     }
 
+    /// <summary>A scheduler that cannot start, for example without a storage, would otherwise go unnoticed.</summary>
+    [Fact]
+    public async Task A_scheduler_that_cannot_start_stops_the_start_of_the_silo()
+    {
+        var failure = new InvalidOperationException("storage");
+        var scheduler = Mock.Of<ITimeActionsSchedulerGrain>(grain => grain.StartScheduling() == Task.FromException(failure));
+        var factory = Mock.Of<IGrainFactory>(grains => grains.GetGrain<ITimeActionsSchedulerGrain>("default", null) == scheduler);
+        var lifecycle = new Mock<ISiloLifecycle>();
+        ILifecycleObserver? observer = null;
+        lifecycle
+            .Setup(static it => it.Subscribe(It.IsAny<string>(), ServiceLifecycleStage.Active, It.IsAny<ILifecycleObserver>()))
+            .Callback((string _, int _, ILifecycleObserver subscribed) => observer = subscribed);
+
+        new TimeActionsBootstrap(factory).Participate(lifecycle.Object);
+
+        var start = observer.ShouldNotBeNull().OnStart(TestContext.Current.CancellationToken);
+        (await Should.ThrowAsync<InvalidOperationException>(start)).ShouldBeSameAs(failure);
+    }
+
     [Fact]
     public void The_default_interval_is_ten_minutes_and_valid()
     {

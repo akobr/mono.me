@@ -1,3 +1,4 @@
+using System.Globalization;
 using Shouldly;
 using Xunit;
 
@@ -60,7 +61,7 @@ public class TimeZoneTests
 
         for (var tick = midnight.AddMinutes(10); tick <= midnight.AddDays(1); tick = tick.AddMinutes(10))
         {
-            await scheduler.TickAsync($"{tick:yyyy-MM-dd HH:mm}:01");
+            await scheduler.TickAsync(tick.ToString("yyyy-MM-dd HH:mm:01", CultureInfo.InvariantCulture));
         }
 
         return scheduler.Started;

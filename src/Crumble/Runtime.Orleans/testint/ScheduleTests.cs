@@ -16,8 +16,9 @@ public class ScheduleTests
         await cluster.TickAsync("2026-07-01 12:10:02");
         await cluster.TickAsync("2026-07-01 12:20:01");
 
-        (await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.EveryFiveMinutes), "2026-07-01 12:20"))
-            .ShouldBe(["2026-07-01 11:55", "2026-07-01 12:00", "2026-07-01 12:05", "2026-07-01 12:10", "2026-07-01 12:15", "2026-07-01 12:20"]);
+        await cluster.Log.ShouldHaveRunAsync(
+            nameof(ScheduledCrumbs.EveryFiveMinutes),
+            "2026-07-01 11:55", "2026-07-01 12:00", "2026-07-01 12:05", "2026-07-01 12:10", "2026-07-01 12:15", "2026-07-01 12:20");
 
         // each of the two silos has started the scheduler
         cluster.Reminders.ShouldHaveSingleItem().Period.ShouldBe(TimeSpan.FromMinutes(10));
@@ -34,26 +35,24 @@ public class ScheduleTests
         await cluster.TickAsync("2026-03-08 07:00:01");
         await cluster.TickAsync("2026-03-08 07:10:01");
 
-        (await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.NightlyInNewYork), "2026-03-08 07:00")).ShouldBe(["2026-03-08 07:00"]);
+        await cluster.Log.ShouldHaveRunAsync(nameof(ScheduledCrumbs.NightlyInNewYork), "2026-03-08 07:00");
     }
 
     [Fact]
     public async Task A_slow_crumb_holds_up_neither_the_others_nor_the_next_tick()
     {
-        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var cluster = new SchedulerCluster("2026-07-01 11:58");
-        cluster.Log.Gate = gate.Task;
+        cluster.Log.HoldSlow();
         await cluster.StartAsync();
 
         await cluster.TickAsync("2026-07-01 12:00:01");
-        (await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.EveryFiveMinutes), "2026-07-01 12:00")).ShouldBe(["2026-07-01 12:00"]);
+        await cluster.Log.ShouldHaveRunAsync(nameof(ScheduledCrumbs.EveryFiveMinutes), "2026-07-01 12:00");
         await cluster.TickAsync("2026-07-01 12:10:01");
-        (await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.EveryFiveMinutes), "2026-07-01 12:10"))
-            .ShouldBe(["2026-07-01 12:00", "2026-07-01 12:05", "2026-07-01 12:10"]);
+        await cluster.Log.ShouldHaveRunAsync(nameof(ScheduledCrumbs.EveryFiveMinutes), "2026-07-01 12:00", "2026-07-01 12:05", "2026-07-01 12:10");
         cluster.Log.RunsOf(nameof(ScheduledCrumbs.Slow)).ShouldBeEmpty();
 
-        gate.SetResult();
-        (await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.Slow), "2026-07-01 12:00")).ShouldBe(["2026-07-01 12:00"]);
+        cluster.Log.ReleaseSlow();
+        await cluster.Log.ShouldHaveRunAsync(nameof(ScheduledCrumbs.Slow), "2026-07-01 12:00");
     }
 
     /// <summary>
@@ -69,8 +68,9 @@ public class ScheduleTests
         await cluster.TickAsync("2100-07-01 12:00:01");
         await cluster.TickAsync("2100-07-01 12:20:01");
 
-        (await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.EveryFiveMinutes), "2100-07-01 12:20"))
-            .ShouldBe(["2100-07-01 12:00", "2100-07-01 12:05", "2100-07-01 12:10", "2100-07-01 12:15", "2100-07-01 12:20"]);
+        await cluster.Log.ShouldHaveRunAsync(
+            nameof(ScheduledCrumbs.EveryFiveMinutes),
+            "2100-07-01 12:00", "2100-07-01 12:05", "2100-07-01 12:10", "2100-07-01 12:15", "2100-07-01 12:20");
     }
 
     /// <summary>
@@ -83,7 +83,8 @@ public class ScheduleTests
         await using var cluster = new SchedulerCluster("2026-07-01 11:58");
         await cluster.StartAsync();
         await cluster.TickAsync("2026-07-01 12:00:01");
-        await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.Slow), "2026-07-01 12:00");
+        await cluster.Log.ShouldHaveRunAsync(nameof(ScheduledCrumbs.EveryFiveMinutes), "2026-07-01 12:00");
+        await cluster.Log.ShouldHaveRunAsync(nameof(ScheduledCrumbs.Slow), "2026-07-01 12:00");
         await cluster.StopAsync();
 
         cluster.MoveClockTo("2026-07-02 12:07");
@@ -91,8 +92,9 @@ public class ScheduleTests
         await cluster.TickAsync("2026-07-02 12:10:01");
         await cluster.TickAsync("2026-07-02 12:20:01");
 
-        (await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.EveryFiveMinutes), "2026-07-02 12:20"))
-            .ShouldBe(["2026-07-01 12:00", "2026-07-02 12:05", "2026-07-02 12:10", "2026-07-02 12:15", "2026-07-02 12:20"]);
+        await cluster.Log.ShouldHaveRunAsync(
+            nameof(ScheduledCrumbs.EveryFiveMinutes),
+            "2026-07-01 12:00", "2026-07-02 12:05", "2026-07-02 12:10", "2026-07-02 12:15", "2026-07-02 12:20");
         cluster.Log.RunsOf(nameof(ScheduledCrumbs.Slow)).ShouldBe(["2026-07-01 12:00"]);
         cluster.Log.RunsOf(nameof(ScheduledCrumbs.NightlyInNewYork)).ShouldBeEmpty();
     }

@@ -15,7 +15,7 @@ public class ScheduledCrumbs(ScheduleLog log)
     [TimeAction("0 * * * *")]
     public async Task Slow(DateTime occurrence)
     {
-        await log.Gate;
+        await log.Gate.WaitAsync(Rendezvous.Timeout);
         log.Add(nameof(Slow), occurrence);
     }
 }
