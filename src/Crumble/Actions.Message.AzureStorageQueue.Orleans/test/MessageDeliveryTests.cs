@@ -272,13 +272,15 @@ public class MessageDeliveryTests
         _polling.ProgressOf(id).Left.ShouldBeNull();
     }
 
-    [Fact]
-    public async Task A_message_that_another_silo_can_have_received_leaves_what_that_silo_needs()
+    [Theory]
+    [InlineData(404)]
+    [InlineData(400)]
+    public async Task A_message_that_another_silo_can_have_received_leaves_what_that_silo_needs(int status)
     {
-        // the crumb took longer than its message was hidden, and the service calls a receipt that is too old not found
+        // the crumb took longer than its message was hidden: Azurite answers 400, and the service can answer 404
         _polling.Settings.VisibilityTimeout = TimeSpan.Zero;
         _polling.With("good").With("weak");
-        _polling.Queue.DeleteFailure = QueueInMemory.MessageNotFound;
+        _polling.Queue.DeleteFailure = status == 404 ? QueueInMemory.MessageNotFound : QueueInMemory.ReceiptMismatch;
         var id = _polling.Queue.Put("text", deliveries: 1);
         await _polling.ProgressOf(id).SaveCrumbsLeft(["weak"]);
 
@@ -287,6 +289,8 @@ public class MessageDeliveryTests
         // all crumbs have succeeded here, so the other silo does not have to run one again
         _polling.Runs.ShouldBe(["weak:text"]);
         _polling.ProgressOf(id).Left.ShouldBe([]);
+        _polling.Log.Warnings.ShouldHaveSingleItem().ShouldContain("The VisibilityTimeout must be longer.");
+        _polling.Log.Errors.ShouldBeEmpty();
     }
 
     [Fact]

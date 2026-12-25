@@ -99,9 +99,9 @@ internal sealed class MessageProcessor(
 
         // until then no other silo can have received it
         var isHidden = () => Stopwatch.GetElapsedTime(received) < settings.VisibilityTimeout;
-        await Delete(message, progress, isHidden, stop);
+        var isGone = await Delete(message, progress, isHidden, stop);
 
-        if (saved is not null)
+        if (isGone && saved is not null)
         {
             await stop.Limit(progress.Clear());
         }
@@ -209,19 +209,31 @@ internal sealed class MessageProcessor(
     /// Deletes a message that needs nothing else. When that fails, it is saved that no crumb is left, so that the next
     /// delivery only deletes it.
     /// </summary>
-    private async Task Delete(QueueMessage message, IMessageProgressGrain progress, Func<bool> isHidden, CancellationToken stop)
+    /// <returns>Whether nobody needs any more what is saved for the message.</returns>
+    private async Task<bool> Delete(QueueMessage message, IMessageProgressGrain progress, Func<bool> isHidden, CancellationToken stop)
     {
         try
         {
             await stop.Limit(cut => _queue.DeleteMessageAsync(message.MessageId, message.PopReceipt, cut));
+            return true;
         }
         catch (RequestFailedException exception) when (exception.ErrorCode == QueueErrorCode.MessageNotFound && isHidden())
         {
-            // later the same answer can mean that another silo has it, and that one needs what is saved
             logger.LogWarning(
                 "The message '{MessageId}' from the queue '{QueueKey}' was gone before it could be deleted. It has expired, or somebody else has deleted it.",
                 message.MessageId,
                 queueKey);
+            return true;
+        }
+        catch (RequestFailedException exception) when (exception.ErrorCode == QueueErrorCode.MessageNotFound || exception.ErrorCode == QueueErrorCode.PopReceiptMismatch)
+        {
+            // the service gives either answer for the receipt of a message that somebody else has received since then
+            await stop.Limit(progress.SaveCrumbsLeft([]));
+            logger.LogWarning(
+                "The message '{MessageId}' from the queue '{QueueKey}' was hidden for less time than its crumbs ran, so another silo can have received it too. The VisibilityTimeout must be longer.",
+                message.MessageId,
+                queueKey);
+            return false;
         }
         catch
         {
