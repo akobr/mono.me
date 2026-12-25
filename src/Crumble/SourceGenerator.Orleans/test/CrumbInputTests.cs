@@ -456,12 +456,13 @@ public class CrumbInputTests
         outcome.CrumbleText("ActionRegistrations").ShouldContain("RegisterAction");
     }
 
-    /// <summary>The scheduler must not wait for its crumbs, while a message is deleted only after its crumb.</summary>
+    /// <summary>The triggers of time and volumes must not wait for their crumbs, while a message is deleted only after its crumb.</summary>
     [Theory]
     [InlineData("""[Crumb(Key = "crumb"), TimeAction("* * * * *")] public void A(DateTime input) { }""", "IFlowClient", "StartCrumbAsync(\"crumb\", input)")]
     [InlineData("[Crumb, MessageAction] public void A(MessageModel input) { }", "ICExecutor", "A(input)")]
-    [InlineData("[Crumb, VolumeAction] public void A(string input) { }", "ICExecutor", "A(input)")]
-    public void Only_a_time_trigger_starts_its_crumb_without_waiting_for_it(string crumb, string service, string call)
+    [InlineData("[Crumb, MessageAction] public void A(string input) { }", "ICExecutor", "A(input.MessageText)")]
+    [InlineData("""[Crumb(Key = "crumb"), VolumeAction] public void A(string input) { }""", "IFlowClient", "StartCrumbAsync(\"crumb\", input)")]
+    public void Only_a_message_trigger_waits_for_its_crumb(string crumb, string service, string call)
     {
         var outcome = ShouldCompile($$"""
                                       namespace D;
@@ -471,6 +472,21 @@ public class CrumbInputTests
         var registrations = outcome.CrumbleText("ActionRegistrations");
         registrations.ShouldContain($".{service}>(services);");
         registrations.ShouldContain($"return service.{call};");
+    }
+
+    /// <summary>A volume trigger starts such a crumb for changed entities too.</summary>
+    [Theory]
+    [InlineData("[Crumb]", false)]
+    [InlineData("[Crumb(IsSingleAndSynchronized = false)]", false)]
+    [InlineData("[Crumb(IsSingleAndSynchronized = true)]", true)]
+    public void A_trigger_knows_whether_its_crumb_is_synchronised(string crumb, bool expected)
+    {
+        var outcome = ShouldCompile($$"""
+                                      namespace D;
+                                      public class C { {{crumb}} [VolumeAction] public void A(string input) { } }
+                                      """);
+
+        outcome.CrumbleText("ActionRegistrations").Contains("IsSingleAndSynchronized = true,").ShouldBe(expected);
     }
 
     [Theory]
