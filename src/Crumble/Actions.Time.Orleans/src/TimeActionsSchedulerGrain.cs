@@ -45,6 +45,12 @@ public class TimeActionsSchedulerGrain(
 
     public IGrainContext GrainContext { get; } = context;
 
+    /// <remarks>It changes nothing, because it can run in the middle of a tick or of <see cref="StartScheduling"/>.</remarks>
+    public async Task<bool> IsScheduling()
+    {
+        return persistence.State.LastSchedulingAt is not null && await HasReminderAsync();
+    }
+
     public async Task StartScheduling()
     {
         // before the reminder, so that a start that fails halfway does not run what was due before the first start
@@ -64,7 +70,7 @@ public class TimeActionsSchedulerGrain(
         }
 
         // registering it again would move the next tick, and each silo that starts comes here
-        if (await reminders.GetReminder(GrainContext.GrainId, ReminderName) is null)
+        if (!await HasReminderAsync())
         {
             await RegisterReminderAsync();
         }
@@ -241,6 +247,11 @@ public class TimeActionsSchedulerGrain(
             1,
             new KeyValuePair<string, object?>("outcome", outcome),
             new KeyValuePair<string, object?>("actionType", "time"));
+    }
+
+    private async Task<bool> HasReminderAsync()
+    {
+        return await reminders.GetReminder(GrainContext.GrainId, ReminderName) is not null;
     }
 
     /// <summary>The first tick comes at the next full interval, so that a crumb that is due then starts at once.</summary>

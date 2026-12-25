@@ -12,8 +12,14 @@ public class TimeActionsBootstrap(IGrainFactory factory) : ILifecycleParticipant
         lifecycle.Subscribe<TimeActionsBootstrap>(ServiceLifecycleStage.Active, _ => StartAsync());
     }
 
-    private Task StartAsync()
+    private async Task StartAsync()
     {
-        return factory.GetGrain<ITimeActionsSchedulerGrain>("default").StartScheduling();
+        var scheduler = factory.GetGrain<ITimeActionsSchedulerGrain>("default");
+
+        // a silo that joins while a tick is in progress does not wait for its end
+        if (!await scheduler.IsScheduling())
+        {
+            await scheduler.StartScheduling();
+        }
     }
 }

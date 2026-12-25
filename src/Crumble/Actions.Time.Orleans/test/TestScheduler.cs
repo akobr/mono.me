@@ -109,6 +109,8 @@ internal sealed class TestScheduler
 
     public Task StartAsync() => _grain.StartScheduling();
 
+    public Task<bool> IsSchedulingAsync() => _grain.IsScheduling();
+
     /// <summary>Sends the tick that is planned for <paramref name="planned"/>.</summary>
     /// <param name="planned">The time when the tick should come.</param>
     /// <param name="late">How late it comes.</param>
