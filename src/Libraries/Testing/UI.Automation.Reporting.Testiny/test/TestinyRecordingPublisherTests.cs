@@ -468,8 +468,11 @@ public sealed class TestinyRecordingPublisherTests
         set.Find(RecordingSetFiles.Video).ShouldNotBeNull().Size.ShouldBe(7);
     }
 
-    [Fact]
-    public async Task PublishAsync_SaysHowMuchArrived_WhenTheWholeFileNeverDoes()
+    // More than the file has: another publication of the same day and commit sent its own file of this name meanwhile.
+    [Theory]
+    [InlineData("con", 3)]
+    [InlineData("content of another", 18)]
+    public async Task PublishAsync_SaysHowMuchArrived_WhenTheWholeFileNeverDoes(string stored, int bytes)
     {
         StoreFiles();
         testiny.Fail("POST", UploadPath, Lost, times: 3, when: IsVideo);
@@ -477,7 +480,7 @@ public sealed class TestinyRecordingPublisherTests
         {
             if (IsVideo(request))
             {
-                testiny.AddBlob($"{Set}.webm", "con");
+                testiny.AddBlob($"{Set}.webm", stored);
             }
 
             return Task.FromResult<HttpResponseMessage?>(null);
@@ -485,7 +488,7 @@ public sealed class TestinyRecordingPublisherTests
 
         var publication = await PublishToCase2Async();
 
-        publication.Error.ShouldBe($"{Set}.webm: only 3 of the 7 bytes of the file arrived in 3 attempts: Testiny POST /testcase/upload-attachment/2 answered 504 Gateway Timeout: Gateway Timeout");
+        publication.Error.ShouldBe($"{Set}.webm: the file arrived with {bytes} bytes instead of 7 in 3 attempts: Testiny POST /testcase/upload-attachment/2 answered 504 Gateway Timeout: Gateway Timeout");
         publication.Files.Count.ShouldBe(5);
     }
 
@@ -547,14 +550,37 @@ public sealed class TestinyRecordingPublisherTests
         time.Waits.ShouldBeEmpty();
     }
 
-    // An upload takes 60 s here. The second try of the captions and two of the chapters use up the 180 s, so the chapters
-    // get no third one.
+    // An upload takes 90 s here. The second tries of the captions and of the chapters use up the 180 s, so the chapters get
+    // no third one.
     [Fact]
     public async Task PublishAsync_TheRetriesOfACase_ShareTheirTime()
     {
         StoreFiles();
         testiny.Fail("POST", UploadPath, Refused);
         testiny.Fail("POST", UploadPath, Refused, times: 3, when: request => request.Query["filename"] == $"{Set}.chapters.vtt");
+        testiny.Intercept = (request, _) =>
+        {
+            if (request.Path == UploadPath)
+            {
+                time.Advance(TimeSpan.FromSeconds(90));
+            }
+
+            return Task.FromResult<HttpResponseMessage?>(null);
+        };
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldNotBeNull().ShouldStartWith($"{Set}.chapters.vtt: the file did not arrive in 2 attempts, and another one would take the retries of the case over 180 s: ");
+        Uploads().ShouldBe([$"{Set}.vtt", $"{Set}.vtt", $"{Set}.chapters.vtt", $"{Set}.chapters.vtt"]);
+    }
+
+    // An upload takes 60 s here, so the files between the captions and the video take longer than the 180 s of the retries.
+    [Fact]
+    public async Task PublishAsync_TheUploadsThatNeedNoRetry_DoNotUseUpTheTimeOfTheRetries()
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, Refused);
+        testiny.Fail("POST", UploadPath, Refused, when: IsVideo);
         testiny.Intercept = (request, _) =>
         {
             if (request.Path == UploadPath)
@@ -567,8 +593,9 @@ public sealed class TestinyRecordingPublisherTests
 
         var publication = await PublishToCase2Async();
 
-        publication.Error.ShouldNotBeNull().ShouldStartWith($"{Set}.chapters.vtt: the file did not arrive in 2 attempts, and another one would take the retries of the case over 180 s: ");
-        Uploads().ShouldBe([$"{Set}.vtt", $"{Set}.vtt", $"{Set}.chapters.vtt", $"{Set}.chapters.vtt"]);
+        publication.Error.ShouldBeNull();
+        publication.Files.Count.ShouldBe(6);
+        Uploads().ShouldBe([$"{Set}.vtt", $"{Set}.vtt", $"{Set}.chapters.vtt", $"{Set}.srt", $"{Set}.timeline.json", $"{Set}.review.json", $"{Set}.webm", $"{Set}.webm"]);
     }
 
     [Fact]
