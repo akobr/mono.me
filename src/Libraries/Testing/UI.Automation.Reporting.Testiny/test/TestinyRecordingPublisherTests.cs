@@ -5,14 +5,24 @@ using System.Text.Json.Nodes;
 using _42.Testing.UI.Automation.Reporting.Testiny.Api;
 using _42.Testing.UI.Automation.Reporting.Testiny.UnitTests.Fakes;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Time.Testing;
 
 namespace _42.Testing.UI.Automation.Reporting.Testiny.UnitTests;
 
 public sealed class TestinyRecordingPublisherTests
 {
+    private const string Set = "case-2-20261203-3a6b6db";
+    private const string UploadPath = "testcase/upload-attachment/2";
+
+    // The answers of a gateway that gave up waiting for Testiny, which may have done the work, and of a refusal before it.
+    private const HttpStatusCode Lost = HttpStatusCode.GatewayTimeout;
+    private const HttpStatusCode Refused = HttpStatusCode.ServiceUnavailable;
+
     private static readonly DateTimeOffset RecordedAt = new(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
 
     private readonly FakeTestiny testiny = new();
+    private readonly SkippingTimeProvider time = new();
+    private readonly FakeTimeProvider requestTime = new();
     private readonly MockFileSystem files = new();
     private readonly List<string> existing = [];
     private long nextBlob = 900;
@@ -236,6 +246,480 @@ public sealed class TestinyRecordingPublisherTests
         publications[0].Files.Count.ShouldBe(5);
     }
 
+    // The incident of the spec: Testiny stored review.json at once, and its answer did not come within the 30 s.
+    [Fact]
+    public async Task PublishAsync_AnUploadWithoutAnAnswer_WhoseFileArrived_IsNotSentAgain_AndTheSetGoesOn()
+    {
+        testiny.Intercept = (request, token) =>
+        {
+            if (request.Path == UploadPath && request.Query["filename"] == $"{Set}.review.json")
+            {
+                testiny.AddBlob($"{Set}.review.json", request.Body);
+                requestTime.Advance(TimeSpan.FromSeconds(31));
+                token.ThrowIfCancellationRequested();
+            }
+
+            return Task.FromResult<HttpResponseMessage?>(null);
+        };
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBeNull();
+        publication.AlreadyPublished.ShouldBeFalse();
+        publication.Files.ShouldBe([$"{Set}.vtt", $"{Set}.chapters.vtt", $"{Set}.srt", $"{Set}.timeline.json", $"{Set}.review.json", $"{Set}.webm"]);
+        testiny.Blobs.Select(blob => blob.FileName).ShouldBe(publication.Files);
+        Uploads().ShouldBe(publication.Files);
+        LookUps().ShouldBe(2);
+        time.Waits.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task PublishAsync_ALostUpload_IsLookedUpAgain_BecauseItsFileMayArriveLater()
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, Lost, when: IsVideo);
+        testiny.Intercept = (request, _) =>
+        {
+            // The look-ups are the one of the set and those of the lost file; the video is there from its third on.
+            if (request.Path == "blob/find" && LookUps() == 4)
+            {
+                testiny.AddBlob($"{Set}.webm", "content");
+            }
+
+            return Task.FromResult<HttpResponseMessage?>(null);
+        };
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBeNull();
+        publication.Files.Count.ShouldBe(6);
+        Uploads().Count(name => name == $"{Set}.webm").ShouldBe(1);
+        time.Waits.ShouldBe([TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)]);
+    }
+
+    [Fact]
+    public async Task PublishAsync_ALostUpload_WhoseFileDidNotArrive_IsSentAgain_FromItsStart()
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, Lost, when: IsVideo);
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBeNull();
+        publication.Files.Count.ShouldBe(6);
+        Uploads().Count(name => name == $"{Set}.webm").ShouldBe(2);
+        testiny.Blobs.Where(blob => blob.FileName == $"{Set}.webm").ShouldHaveSingleItem().Content.ShouldBe("content"u8.ToArray());
+
+        // Three look-ups with 2 s and 4 s between them, then 2 s before the second try.
+        LookUps().ShouldBe(4);
+        time.Waits.ShouldBe([TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(2)]);
+    }
+
+    // Only an answer of the look-up decides whether the file is sent again, so the look-up is tried again first.
+    [Fact]
+    public async Task PublishAsync_ALostUpload_WhoseLookUpFailsOnce_TakesTheNextAnswer()
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, Lost, when: IsVideo, afterCommit: true);
+        testiny.Fail("POST", "blob/find", Refused, when: _ => LookUps() > 1, retryAfter: TimeSpan.FromSeconds(9));
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBeNull();
+        publication.Files.Count.ShouldBe(6);
+        Uploads().Count.ShouldBe(6);
+        time.Waits.ShouldBe([TimeSpan.FromSeconds(9)]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PublishAsync_ALostUpload_WhoseLookUpStaysUnanswered_IsAnErrorThatSaysSo_AndIsNeverSentAgain(bool arrived)
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, Lost, when: request => request.Query["filename"] == $"{Set}.srt", afterCommit: arrived);
+        testiny.Fail("POST", "blob/find", Lost, times: int.MaxValue, when: _ => LookUps() > 1);
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBe(
+            $"{Set}.srt: it is not known whether the file arrived, so it was not sent again (attempt 1 of 3): Testiny POST /testcase/upload-attachment/2 answered 504 Gateway Timeout: Gateway Timeout; "
+            + "looking for the files of the set failed after 3 attempts: Testiny POST /blob/find answered 504 Gateway Timeout: Gateway Timeout");
+        publication.Files.ShouldBe([$"{Set}.vtt", $"{Set}.chapters.vtt"]);
+        Uploads().ShouldBe([$"{Set}.vtt", $"{Set}.chapters.vtt", $"{Set}.srt"]);
+        LookUps().ShouldBe(4);
+    }
+
+    [Fact]
+    public async Task PublishAsync_ALostUpload_WhoseLookUpIsRefused_IsAnErrorAtOnce()
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, Lost, when: IsVideo);
+        testiny.Fail("POST", "blob/find", HttpStatusCode.Forbidden, when: _ => LookUps() > 1);
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldNotBeNull().ShouldStartWith($"{Set}.webm: it is not known whether the file arrived, so it was not sent again (attempt 1 of 3): ");
+        publication.Error.ShouldContain("Testiny POST /blob/find answered 403 Forbidden");
+        Uploads().Count.ShouldBe(6);
+        time.Waits.ShouldBeEmpty();
+    }
+
+    // Testiny's like may take the file of twoxwords for the lost one of two_words.
+    [Fact]
+    public async Task PublishAsync_ALostUpload_IsNotTakenForArrived_ByAFileOfAnotherName()
+    {
+        StoreFiles();
+        testiny.AddBlob($"{Set}-twoxwords.webm", "content");
+        testiny.Fail("POST", UploadPath, Lost, when: IsVideo);
+        var submission = Submission(new TestCaseLink("2", null));
+        submission = submission with { Test = submission.Test with { Variant = "two-words" } };
+
+        var publication = (await Publisher().PublishAsync(submission, TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+
+        publication.Error.ShouldBeNull();
+        Uploads().Count(name => name == $"{Set}-two_words.webm").ShouldBe(2);
+        testiny.Blobs.ShouldContain(blob => blob.FileName == $"{Set}-two_words.webm");
+    }
+
+    // Those files are newer than the lost one, and there may be more of them than a small answer has.
+    [Fact]
+    public async Task PublishAsync_ALostUpload_IsFound_AmongTheNewerFilesOfManyOtherVariants()
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, Lost, when: IsVideo, afterCommit: true);
+        testiny.Intercept = (request, _) =>
+        {
+            if (request.Path == "blob/find" && LookUps() == 2)
+            {
+                foreach (var letter in "abcde")
+                {
+                    foreach (var kind in RecordingSetFiles.All)
+                    {
+                        testiny.AddBlob($"{Set}-two{letter}words{kind.Suffix}", "content");
+                    }
+                }
+            }
+
+            return Task.FromResult<HttpResponseMessage?>(null);
+        };
+        var submission = Submission(new TestCaseLink("2", null));
+        submission = submission with { Test = submission.Test with { Variant = "two-words" } };
+
+        var publication = (await Publisher().PublishAsync(submission, TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+
+        publication.Error.ShouldBeNull();
+        Uploads().Count(name => name == $"{Set}-two_words.webm").ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task PublishAsync_ALostUpload_WhoseFileIsThereWithoutASize_IsNotSentAgain()
+    {
+        var answer = testiny.Intercept!;
+        testiny.Intercept = (request, token) =>
+        {
+            if (IsVideo(request))
+            {
+                existing.Add($"{Set}.webm");
+                return Task.FromResult<HttpResponseMessage?>(new HttpResponseMessage(Lost) { Content = new StringContent(string.Empty) });
+            }
+
+            return answer(request, token);
+        };
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBeNull();
+        publication.Files.Count.ShouldBe(6);
+        Uploads().Count.ShouldBe(6);
+    }
+
+    // Testiny cannot delete the part, so the whole file is a second one of its name. It is the newest, which the readers
+    // of a set take, and so does the look-up when the answer of the second try is lost, too.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PublishAsync_ALostUpload_ThatArrivedOnlyInPart_IsSentAgain_AndTheWholeFileIsRead(bool secondIsLost)
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, Lost, when: IsVideo);
+        if (secondIsLost)
+        {
+            testiny.Fail("POST", UploadPath, Lost, when: IsVideo, afterCommit: true);
+        }
+
+        testiny.Intercept = (request, _) =>
+        {
+            if (IsVideo(request) && Uploads().Count(name => name == $"{Set}.webm") == 1)
+            {
+                testiny.AddBlob($"{Set}.webm", "con");
+            }
+
+            return Task.FromResult<HttpResponseMessage?>(null);
+        };
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBeNull();
+        testiny.Blobs.Where(blob => blob.FileName == $"{Set}.webm").Select(blob => blob.Content.Length).ShouldBe([3, 7]);
+        var options = Options();
+        var set = (await new TestinyRecordingSource(new TestinyClient(new HttpClient(testiny), options), options).ListAsync("2", TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+        set.Find(RecordingSetFiles.Video).ShouldNotBeNull().Size.ShouldBe(7);
+    }
+
+    [Fact]
+    public async Task PublishAsync_SaysHowMuchArrived_WhenTheWholeFileNeverDoes()
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, Lost, times: 3, when: IsVideo);
+        testiny.Intercept = (request, _) =>
+        {
+            if (IsVideo(request))
+            {
+                testiny.AddBlob($"{Set}.webm", "con");
+            }
+
+            return Task.FromResult<HttpResponseMessage?>(null);
+        };
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBe($"{Set}.webm: only 3 of the 7 bytes of the file arrived in 3 attempts: Testiny POST /testcase/upload-attachment/2 answered 504 Gateway Timeout: Gateway Timeout");
+        publication.Files.Count.ShouldBe(5);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task PublishAsync_AnUploadRefusedBeforeTheWork_IsSentAgain_WithoutALookUp(HttpStatusCode status)
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, status, times: 2, when: IsVideo);
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBeNull();
+        publication.Files.Count.ShouldBe(6);
+        Uploads().Count(name => name == $"{Set}.webm").ShouldBe(3);
+        LookUps().ShouldBe(1);
+        time.Waits.ShouldBe([TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)]);
+    }
+
+    [Fact]
+    public async Task PublishAsync_AnUploadWhoseConnectionNeverOpened_IsSentAgain_WithoutALookUp()
+    {
+        testiny.Intercept = (request, _) => IsVideo(request) && Uploads().Count == 6
+            ? throw new HttpRequestException(HttpRequestError.ConnectionError, "Connection refused.")
+            : Task.FromResult<HttpResponseMessage?>(null);
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBeNull();
+        Uploads().Count.ShouldBe(7);
+        LookUps().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task PublishAsync_WaitsAtLeastTheRetryAfterOfTheAnswer()
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, HttpStatusCode.TooManyRequests, retryAfter: TimeSpan.FromSeconds(1));
+        testiny.Fail("POST", UploadPath, HttpStatusCode.TooManyRequests, retryAfter: TimeSpan.FromSeconds(45));
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBeNull();
+        time.Waits.ShouldBe([TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(45)]);
+    }
+
+    [Fact]
+    public async Task PublishAsync_DoesNotWait_WhenTestinyAsksForMoreThanTheTimeOfTheRetries()
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, HttpStatusCode.TooManyRequests, retryAfter: TimeSpan.FromSeconds(181));
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBe($"{Set}.vtt: the file did not arrive in 1 attempt, and another one would take the retries of the case over 180 s: Testiny POST /testcase/upload-attachment/2 answered 429 Too Many Requests: Too Many Requests");
+        Uploads().ShouldBe([$"{Set}.vtt"]);
+        time.Waits.ShouldBeEmpty();
+    }
+
+    // An upload takes 60 s here. The second try of the captions and two of the chapters use up the 180 s, so the chapters
+    // get no third one.
+    [Fact]
+    public async Task PublishAsync_TheRetriesOfACase_ShareTheirTime()
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, Refused);
+        testiny.Fail("POST", UploadPath, Refused, times: 3, when: request => request.Query["filename"] == $"{Set}.chapters.vtt");
+        testiny.Intercept = (request, _) =>
+        {
+            if (request.Path == UploadPath)
+            {
+                time.Advance(TimeSpan.FromSeconds(60));
+            }
+
+            return Task.FromResult<HttpResponseMessage?>(null);
+        };
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldNotBeNull().ShouldStartWith($"{Set}.chapters.vtt: the file did not arrive in 2 attempts, and another one would take the retries of the case over 180 s: ");
+        Uploads().ShouldBe([$"{Set}.vtt", $"{Set}.vtt", $"{Set}.chapters.vtt", $"{Set}.chapters.vtt"]);
+    }
+
+    [Fact]
+    public async Task PublishAsync_AFileThatFailsThreeTimes_EndsItsSet_WithoutTheVideo()
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, Refused, times: 3, when: request => request.Query["filename"] == $"{Set}.srt");
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBe($"{Set}.srt: the file did not arrive in 3 attempts: Testiny POST /testcase/upload-attachment/2 answered 503 Service Unavailable: Service Unavailable");
+        publication.Files.ShouldBe([$"{Set}.vtt", $"{Set}.chapters.vtt"]);
+        Uploads().Count(name => name == $"{Set}.srt").ShouldBe(3);
+        testiny.Blobs.Select(blob => blob.FileName).ShouldBe(publication.Files);
+        time.Waits.ShouldBe([TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)]);
+    }
+
+    // The refusal of the second try says nothing about the first one, whose file came only after its own look-ups.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task PublishAsync_ALostUpload_WhoseFileArrivesWhileTheNextTriesAreRefused_IsNotSentAgain(int refused)
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, Lost, when: IsVideo);
+        testiny.Fail("POST", UploadPath, Refused, times: refused, when: IsVideo);
+        testiny.Intercept = (request, _) =>
+        {
+            if (IsVideo(request) && Uploads().Count(name => name == $"{Set}.webm") == refused + 1)
+            {
+                testiny.AddBlob($"{Set}.webm", "content");
+            }
+
+            return Task.FromResult<HttpResponseMessage?>(null);
+        };
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBeNull();
+        publication.Files.Count.ShouldBe(6);
+        Uploads().Count(name => name == $"{Set}.webm").ShouldBe(refused + 1);
+        testiny.Blobs.Count(blob => blob.FileName == $"{Set}.webm").ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task PublishAsync_LooksUpTheLastAttempt_Too()
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, Refused, times: 2, when: IsVideo);
+        testiny.Fail("POST", UploadPath, Lost, when: IsVideo, afterCommit: true);
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBeNull();
+        publication.Files.Count.ShouldBe(6);
+        Uploads().Count(name => name == $"{Set}.webm").ShouldBe(3);
+        testiny.Blobs.Count(blob => blob.FileName == $"{Set}.webm").ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.RequestEntityTooLarge)]
+    public async Task PublishAsync_AnotherRefusal_FailsAtOnce(HttpStatusCode status)
+    {
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, status);
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldNotBeNull().ShouldStartWith($"{Set}.vtt: Testiny POST /testcase/upload-attachment/2 answered {(int)status} ");
+        Uploads().Count.ShouldBe(1);
+        LookUps().ShouldBe(1);
+        time.Waits.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task PublishAsync_TheLookUpOfTheSet_IsTriedAgain_AfterEveryTransientFailure()
+    {
+        StoreFiles();
+        testiny.AddBlob($"{Set}.webm", "content");
+        testiny.Fail("POST", "blob/find", Lost);
+        testiny.Fail("POST", "blob/find", Refused);
+
+        var publication = await PublishToCase2Async();
+
+        publication.AlreadyPublished.ShouldBeTrue();
+        LookUps().ShouldBe(3);
+        time.Waits.ShouldBe([TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)]);
+    }
+
+    // Nothing is uploaded without the look-up of the set, because its files may be there.
+    [Fact]
+    public async Task PublishAsync_IsAnErrorOfTheCase_WhenTheLookUpOfTheSetFailsThreeTimes()
+    {
+        StoreFiles();
+        testiny.Fail("POST", "blob/find", Refused, times: 3);
+
+        var publication = await PublishToCase2Async();
+
+        publication.Error.ShouldBe("looking for the files of the set failed after 3 attempts: Testiny POST /blob/find answered 503 Service Unavailable: Service Unavailable");
+        publication.Files.ShouldBeEmpty();
+        Uploads().ShouldBeEmpty();
+        LookUps().ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task PublishAsync_ACancelledCaller_StopsTheRetries()
+    {
+        using var cancellation = new CancellationTokenSource();
+        testiny.Intercept = async (request, _) =>
+        {
+            if (request.Path != UploadPath)
+            {
+                return null;
+            }
+
+            await cancellation.CancelAsync();
+            return new HttpResponseMessage(Refused) { Content = new StringContent(string.Empty) };
+        };
+
+        await Should.ThrowAsync<OperationCanceledException>(() => Publisher().PublishAsync(Submission(new TestCaseLink("2", null)), cancellation.Token));
+
+        Uploads().Count.ShouldBe(1);
+        time.Waits.ShouldBeEmpty();
+    }
+
+    // The caller stops the look-up of a lost upload: a cancellation, not a file of which nothing is known.
+    [Fact]
+    public async Task PublishAsync_ACancelledCaller_StopsTheLookUpOfALostUpload()
+    {
+        using var cancellation = new CancellationTokenSource();
+        StoreFiles();
+        testiny.Fail("POST", UploadPath, Lost);
+        testiny.Intercept = async (request, token) =>
+        {
+            if (request.Path == "blob/find" && LookUps() == 2)
+            {
+                await cancellation.CancelAsync();
+                token.ThrowIfCancellationRequested();
+            }
+
+            return null;
+        };
+
+        await Should.ThrowAsync<OperationCanceledException>(() => Publisher().PublishAsync(Submission(new TestCaseLink("2", null)), cancellation.Token));
+
+        Uploads().Count.ShouldBe(1);
+    }
+
     [Fact]
     public void CreateRecordingPublisher_ValidatesTheSection()
     {
@@ -276,10 +760,45 @@ public sealed class TestinyRecordingPublisherTests
         Should.Throw<ArgumentException>(() => TestinyRecordingPublisher.BaseName(2, RecordedAt, commit)).ParamName.ShouldBe("commit");
     }
 
+    private static bool IsVideo(RecordedRequest request)
+    {
+        return request.Query.GetValueOrDefault("filename")?.EndsWith(".webm", StringComparison.Ordinal) == true;
+    }
+
+    private static TestinyOptions Options(long maxBytes = TestinyOptions.DefaultMaxAttachmentBytes)
+    {
+        return new TestinyOptions { BaseUrl = FakeTestiny.BaseUrl, ApiKey = "secret-key", ProjectId = 42, MaxAttachmentBytes = maxBytes };
+    }
+
+    // The time of the waits between the tries is skipped; the time limit of a request ends only when a test advances
+    // requestTime.
     private TestinyRecordingPublisher Publisher(long maxBytes = TestinyOptions.DefaultMaxAttachmentBytes)
     {
-        var options = new TestinyOptions { BaseUrl = FakeTestiny.BaseUrl, ApiKey = "secret-key", ProjectId = 42, MaxAttachmentBytes = maxBytes };
-        return new TestinyRecordingPublisher(new TestinyClient(new HttpClient(testiny), options), options, files);
+        var options = Options(maxBytes);
+        return new TestinyRecordingPublisher(new TestinyClient(new HttpClient(testiny), options, requestTime), options, files, time);
+    }
+
+    // From here on the fake's own routes answer: they keep what is uploaded and list it, and Fail scripts their failures.
+    private void StoreFiles()
+    {
+        testiny.Intercept = null;
+    }
+
+    private async Task<RecordingPublication> PublishToCase2Async()
+    {
+        var publications = await Publisher().PublishAsync(Submission(new TestCaseLink("2", null)), TestContext.Current.CancellationToken);
+        return publications.ShouldHaveSingleItem();
+    }
+
+    // The names of the files sent so far, in their order; a file that was sent twice is there twice.
+    private IReadOnlyList<string> Uploads()
+    {
+        return [.. testiny.To("POST", "testcase/upload-attachment/").Select(request => request.Query["filename"])];
+    }
+
+    private int LookUps()
+    {
+        return testiny.To("POST", "blob/find").Count;
     }
 
     private RecordingSubmission Submission(params TestCaseLink[] cases)

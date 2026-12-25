@@ -269,7 +269,7 @@ public static IReadOnlyList<RecordingSetFileKind> All { get; } = [Captions, Chap
 
 **The concept.** With `Recording:Publish`, the scope hands the files of each recording of a test that passed to every test management provider that publishes recordings and whose `Reporting:<System>` section is configured ([07 Cases and test management](07-cases-and-test-management.md) is the home of the providers):
 
-- Testiny attaches the set to each Testiny case of the test. Its API key cannot delete an attachment, so a case keeps every set it got, and the newest one is the reference.
+- Testiny attaches the set to each Testiny case of the test. Its API key cannot delete an attachment, so a case keeps every set it got, and the newest one is the reference. For the same reason a file is never sent again blindly: when an upload gets no answer, the publisher looks the file up by its name, and sends it again only when it did not arrive.
 - Repository mode puts the set into the recording store, under the case's own id ([Repository mode](07-cases-and-test-management.md#repository-mode)).
 
 Publishing needs `Recording:Commit`, the commit the recordings are of; the recording script and the workflows set it. The upload runs after the scope released its browser and user. Each set a publisher published is a line of the run's `recordings.jsonl`: the test, its `variant` (`null` without one), the system, the case, the title, the files, `alreadyPublished` and `error`. The title of a variant's set names it, as in `Recording 2026-12-21 3a6b6db (type)`. Tools read the sets back through a recording source (`ITestRecordingSource`) of the same system.
@@ -301,7 +301,7 @@ public interface ITestRecordingPublisher
 
 - Publishing without a commit. The settings refuse it: `Recording:Publish needs Recording:Commit, the commit the recordings are of (the recording script sets it).`
 - Publishing without a system that keeps recordings. The session does not start: `Recording:Publish needs a system that keeps recordings: configure Reporting:<System> (e.g. Reporting:Testiny with its ProjectId and ApiKey) of a test management provider that publishes recordings.`
-- An upload that fails. The test keeps its result, the other cases stay published, and the scope warns: `<test>: publishing the recording to Testiny case <id> failed: <error>`. The line in `recordings.jsonl` has the `error`.
+- An upload that fails. The test keeps its result, the other cases stay published, and the scope warns: `<test>: publishing the recording to Testiny case <id> failed: <error>`. The line in `recordings.jsonl` has the `error`. For Testiny it names the file and what is known of it after up to three attempts, such as `<file>: the file did not arrive in 3 attempts: …`. The set has no video then, so it is not complete: record the test again. On the same day and commit, only the files that the set lacks are uploaded.
 
 **Reference.** [Recording mode](../readme.md#recording-mode), "Publishing", and [Test management](../readme.md#test-management).
 
