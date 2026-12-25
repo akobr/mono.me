@@ -224,7 +224,7 @@ public class RenewedCertificateTests(CosmosFixture fixture)
                 Scopes = Granted,
                 AnnotationKey = AnnotationKey,
                 CredentialKind = kind,
-                CertificateLifetimeDays = 20,
+                CertificateLifetimeDays = 25,
             },
             AccessCaller.System);
     }
