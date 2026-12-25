@@ -10,7 +10,7 @@ pageClass: dev-guide
 
 ## Why you'll like it
 
-- **Complete.** Seven typed clients, generated from the same OpenAPI document as the TypeScript SDK.
+- **Complete.** Eight typed clients, generated from the same OpenAPI document as the TypeScript SDK.
 - **Machine sign-in built in.** API keys, certificates (mTLS), client credentials, token files and workload identity federation, with token caching and renewal.
 - **Polling-friendly.** Conditional reads return a `304` as a result, not an exception.
 - **Safe writes.** Versioned reads and writes with `If-Match`, so two editors don't overwrite each other.
@@ -67,7 +67,7 @@ public sealed class CatalogReport(IAnnotationsApiClient annotations)
 }
 ```
 
-The clients: `IAccessApiClient`, `IAnnotationsApiClient`, `IConfigurationsApiClient`, `ISchemasApiClient`, `ITemplatesApiClient`, `IKeyValuesApiClient` and `ITransfersApiClient`.
+The clients: `IAccessApiClient`, `IAnnotationsApiClient`, `IConfigurationsApiClient`, `ISchemasApiClient`, `ITemplatesApiClient`, `IKeyValuesApiClient`, `ITransfersApiClient` and `IHealthApiClient`.
 
 ::: tip Optional parameters
 Every operation has one method, with the optional parameters last. Pass what you need by name: `GetConfigurationAsync(organization, project, view, key, cancellationToken: cancellationToken)`.
