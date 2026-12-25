@@ -1,3 +1,4 @@
+using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Azure.Security.KeyVault.Keys.Cryptography;
@@ -15,6 +16,11 @@ namespace _42.Platform.Storyteller;
 /// </summary>
 public class KeyVaultSignatureGenerator : X509SignatureGenerator
 {
+    // The AlgorithmIdentifier of RSA PKCS#1 with each hash the vault signs (RFC 4055, section 5).
+    private static readonly byte[] Sha256WithRsa = EncodeAlgorithmIdentifier("1.2.840.113549.1.1.11");
+    private static readonly byte[] Sha384WithRsa = EncodeAlgorithmIdentifier("1.2.840.113549.1.1.12");
+    private static readonly byte[] Sha512WithRsa = EncodeAlgorithmIdentifier("1.2.840.113549.1.1.13");
+
     private readonly CryptographyClient _cryptoClient;
     private readonly PublicKey _publicKey;
 
@@ -25,14 +31,19 @@ public class KeyVaultSignatureGenerator : X509SignatureGenerator
     }
 
     /// <summary>
-    /// Returns the DER-encoded <c>AlgorithmIdentifier</c> for RSA PKCS#1 with the given hash.
-    /// Delegates to a throwaway local RSA generator to avoid hand-rolling ASN.1.
+    /// Returns the DER-encoded <c>AlgorithmIdentifier</c> of RSA PKCS#1 with the given hash, as a copy the caller may change.
     /// </summary>
     public override byte[] GetSignatureAlgorithmIdentifier(HashAlgorithmName hashAlgorithm)
     {
-        using var tempKey = RSA.Create(2048);
-        var tempGenerator = CreateForRSA(tempKey, RSASignaturePadding.Pkcs1);
-        return tempGenerator.GetSignatureAlgorithmIdentifier(hashAlgorithm);
+        var identifier = hashAlgorithm.Name switch
+        {
+            "SHA256" => Sha256WithRsa,
+            "SHA384" => Sha384WithRsa,
+            "SHA512" => Sha512WithRsa,
+            _ => throw CreateUnsupportedHashException(hashAlgorithm),
+        };
+
+        return (byte[])identifier.Clone();
     }
 
     /// <summary>
@@ -41,21 +52,15 @@ public class KeyVaultSignatureGenerator : X509SignatureGenerator
     /// </summary>
     public override byte[] SignData(byte[] data, HashAlgorithmName hashAlgorithm)
     {
-        byte[] digest;
-        using (var hasher = IncrementalHash.CreateHash(hashAlgorithm))
-        {
-            hasher.AppendData(data);
-            digest = hasher.GetHashAndReset();
-        }
-
         var algorithm = hashAlgorithm.Name switch
         {
             "SHA256" => SignatureAlgorithm.RS256,
             "SHA384" => SignatureAlgorithm.RS384,
             "SHA512" => SignatureAlgorithm.RS512,
-            _ => throw new ArgumentException($"Unsupported hash algorithm: {hashAlgorithm.Name}"),
+            _ => throw CreateUnsupportedHashException(hashAlgorithm),
         };
 
+        var digest = CryptographicOperations.HashData(hashAlgorithm, data);
         var result = _cryptoClient.Sign(algorithm, digest);
         return result.Signature;
     }
@@ -63,5 +68,24 @@ public class KeyVaultSignatureGenerator : X509SignatureGenerator
     protected override PublicKey BuildPublicKey()
     {
         return _publicKey;
+    }
+
+    // SEQUENCE { algorithm OBJECT IDENTIFIER, parameters NULL }
+    private static byte[] EncodeAlgorithmIdentifier(string objectIdentifier)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+
+        using (writer.PushSequence())
+        {
+            writer.WriteObjectIdentifier(objectIdentifier);
+            writer.WriteNull();
+        }
+
+        return writer.Encode();
+    }
+
+    private static ArgumentException CreateUnsupportedHashException(HashAlgorithmName hashAlgorithm)
+    {
+        return new ArgumentException($"Unsupported hash algorithm: {hashAlgorithm.Name}", nameof(hashAlgorithm));
     }
 }

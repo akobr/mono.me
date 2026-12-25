@@ -86,4 +86,55 @@ public class CachedAsyncTests
 
         await Should.ThrowAsync<InvalidOperationException>(() => cache.GetValueAsync());
     }
+
+    // "There is none yet" is asked again soon, a real value only after its own time.
+    [Fact]
+    public async Task GetValueAsync_KeepsEachValueForItsOwnTime()
+    {
+        var callCount = 0;
+        var cache = new CachedAsync<string>(
+            () => { callCount++; return Task.FromResult(callCount == 1 ? "none" : "value"); },
+            value => value == "none" ? TimeSpan.Zero : TimeSpan.FromHours(1));
+
+        (await cache.GetValueAsync()).ShouldBe("none");
+        (await cache.GetValueAsync()).ShouldBe("value");
+        (await cache.GetValueAsync()).ShouldBe("value");
+        callCount.ShouldBe(2);
+    }
+
+    // The running load may have read the state from before the change.
+    [Fact]
+    public async Task Invalidate_DuringALoad_MakesTheNextCallLoadAgain()
+    {
+        var callCount = 0;
+        var firstLoad = new TaskCompletionSource<string>();
+        var cache = new CachedAsync<string>(
+            () => ++callCount == 1 ? firstLoad.Task : Task.FromResult("new"),
+            TimeSpan.FromHours(1));
+
+        var running = cache.GetValueAsync();
+        cache.Invalidate();
+        var waiting = cache.GetValueAsync();
+        firstLoad.SetResult("old");
+
+        (await running).ShouldBe("old");
+        (await waiting).ShouldBe("new");
+        (await cache.GetValueAsync()).ShouldBe("new");
+        callCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task GetValueAsync_FactoryThrowsAfterInvalidate_ReturnsStaleAndTriesAgain()
+    {
+        var callCount = 0;
+        var cache = new CachedAsync<string>(
+            () => ++callCount == 2 ? throw new InvalidOperationException("refresh failed") : Task.FromResult($"value-{callCount}"),
+            TimeSpan.FromHours(1));
+
+        await cache.GetValueAsync();
+        cache.Invalidate();
+
+        (await cache.GetValueAsync()).ShouldBe("value-1");
+        (await cache.GetValueAsync()).ShouldBe("value-3");
+    }
 }

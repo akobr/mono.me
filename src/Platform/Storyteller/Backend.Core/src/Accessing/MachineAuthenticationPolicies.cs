@@ -122,6 +122,13 @@ public static class MachineAuthenticationPolicies
         return options.DisabledCredentialKinds.Contains(kind);
     }
 
+    // Whether this deployment issues and accepts client certificates at all: at least one of the kinds with a
+    // certificate is on. Shared certificates need CertificateAndApiKey.
+    public static bool AllowsCertificates(this MachineAuthenticationOptions options)
+    {
+        return Enum.GetValues<MachineCredentialKind>().Any(kind => kind.IssuesCertificate() && !options.IsTurnedOff(kind));
+    }
+
     public static bool IsEnabled(this MachineAuthenticationPolicy policy, MachineCredentialKind kind)
     {
         return GetRequestedKinds(policy).Contains(kind);
