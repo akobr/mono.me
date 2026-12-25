@@ -358,7 +358,7 @@ One minute is also the shortest one, unless `ReminderOptions.MinimumReminderPeri
 - What is skipped is logged as a warning with its time span.
 - When the cluster is down only between two ticks, nothing is skipped. What was due in between starts at the next tick.
 - The scheduler starts with the first silo that has `AddTimeActions()`. What was due before that is not run.
-- A silo counts as active from one minute after its start, because joining a cluster takes time, most of all after a crash.
+- A silo counts as active from one minute after its start, because joining a cluster takes time, most of all after a crash. When the scheduler cannot find out which silos are active, it takes the cluster as down and logs a warning.
 - An occurrence can start twice in rare cases: when the silo of the scheduler crashes after the crumbs of a tick started and before the tick was remembered, or when the grain storage fails twice in a row and the scheduler then moves to another silo.
 
 **The time zone counts, also with daylight saving.** Without a `TimeZone` the expression is in UTC. The crumb always gets its due time in UTC, whatever the time zone of the trigger is.
