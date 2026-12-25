@@ -53,6 +53,24 @@ public class SchedulerStartTests
         scheduler.Calls.ShouldBeEmpty();
     }
 
+    /// <summary>A silo that joins asks this first. It starts the scheduler when one of the two is missing.</summary>
+    [Theory]
+    [InlineData("2026-12-24 12:00:01", true, true)]
+    [InlineData("2026-12-24 12:00:01", false, false)]
+    [InlineData(null, true, false)]
+    public async Task The_scheduler_ticks_when_it_has_a_last_tick_and_a_reminder(string? lastTick, bool hasReminder, bool expected)
+    {
+        var scheduler = CreateScheduler("12:03:20");
+        scheduler.LastTick = lastTick is null ? null : TestScheduler.Utc(lastTick);
+        scheduler.Reminders
+            .Setup(static it => it.GetReminder(It.IsAny<GrainId>(), ReminderName))
+            .ReturnsAsync(hasReminder ? Mock.Of<IGrainReminder>() : null!);
+
+        (await scheduler.IsSchedulingAsync()).ShouldBe(expected);
+
+        scheduler.Calls.ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task A_reminder_that_is_gone_is_registered_again_and_the_last_tick_stays()
     {

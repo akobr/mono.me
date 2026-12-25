@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 
@@ -53,6 +54,37 @@ public class ScheduleTests
 
         cluster.Log.ReleaseSlow();
         await cluster.Log.ShouldHaveRunAsync(nameof(ScheduledCrumbs.Slow), "2026-07-01 12:00");
+    }
+
+    /// <summary>
+    /// The scheduler waits for a trigger that is registered by hand. A silo that waited for the scheduler would not start:
+    /// its call fails after 30 seconds, which is longer than this test waits.
+    /// </summary>
+    [Fact]
+    public async Task A_silo_joins_while_a_tick_is_in_progress()
+    {
+        const string ByHand = nameof(ByHand);
+        await using var cluster = new SchedulerCluster("2026-07-01 11:58")
+        {
+            Configure = static services => services.Configure<ActionRegistryOptions>(static registry => registry
+                .RegisterAction(new ActionModel<TimeActionAttribute, DateTime>
+                {
+                    CrumbKey = ByHand,
+                    Action = new TimeActionAttribute("0 * * * *"),
+                    Executor = static (services, occurrence) =>
+                    {
+                        var log = services.GetRequiredService<ScheduleLog>();
+                        log.Add(ByHand, occurrence);
+                        return log.Gate;
+                    },
+                })),
+        };
+        cluster.Log.HoldSlow();
+        await cluster.StartAsync();
+        cluster.MoveClockTo("2026-07-01 12:00:01");
+        await cluster.Log.ShouldHaveRunAsync(ByHand, "2026-07-01 12:00");
+
+        await Should.NotThrowAsync(cluster.AddSiloAsync().WaitAsync(Rendezvous.Timeout, TestContext.Current.CancellationToken));
     }
 
     /// <summary>

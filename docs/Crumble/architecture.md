@@ -342,7 +342,7 @@ Its reminder ticks every 10 minutes, one second after each full interval of the 
 builder.Services.Configure<TimeActionsSettings>(settings => settings.SchedulingInterval = TimeSpan.FromMinutes(1));
 ```
 
-One minute is also the shortest one, unless `ReminderOptions.MinimumReminderPeriod` of Orleans is changed. With a shorter one the silo does not start. A changed interval takes effect at the first tick after the change. Until all silos have the new one, for example during a rolling update, the interval can change back and forth. No occurrence is lost by that.
+One minute is also the shortest one, unless `ReminderOptions.MinimumReminderPeriod` of Orleans is changed. With a shorter one the silo does not start. A changed interval takes effect at the first tick after the change. One that is too short is not taken: the old one stays, and the log has a failed tick at each interval until the setting is right. Until all silos have the new one, for example during a rolling update, the interval can change back and forth. No occurrence is lost by that.
 
 **What was due while the cluster was down is skipped.** Each tick has a planned time, and the scheduler remembers the one of the last tick that ran. A tick runs what was due after that one, up to its own:
 
@@ -370,6 +370,7 @@ One minute is also the shortest one, unless `ReminderOptions.MinimumReminderPeri
 
 - Runs of one crumb can overlap, and they can come in any order. A crumb of every minute starts ten times at a tick of 10 minutes. A crumb that must not overlap itself sets `IsSingleAndSynchronized`.
 - As with any start, the crumb waits in the memory of a silo until it runs, and a crash loses it.
+- It does wait for the delegate of a trigger that is registered by hand, so this one should only start its work. No other tick runs until it ends, and a tick that waits longer than the response timeout of Orleans, 30 seconds by default, is lost.
 - A trigger with a wrong expression or an unknown time zone, and a crumb that cannot be started, are logged with the key of the crumb and do not affect the others.
 
 ### Messages

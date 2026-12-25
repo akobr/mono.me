@@ -37,6 +37,9 @@ internal sealed class SchedulerCluster : IObserver<ReminderEvents.ReminderEvent>
 
     public ScheduleLog Log { get; } = new();
 
+    /// <summary>Gets what the silos have in addition to the setup of an application.</summary>
+    public Action<IServiceCollection> Configure { get; init; } = static _ => { };
+
     public IEnumerable<ReminderEntry> Reminders => _reminders.Rows;
 
     public static DateTime Utc(string time)
@@ -59,12 +62,17 @@ internal sealed class SchedulerCluster : IObserver<ReminderEvents.ReminderEvent>
                 .AddCrumble()
                 .AddCrumbs()
                 .AddTimeActions();
+            Configure(silo.Services);
         });
 
         _cluster = builder.Build();
         await _cluster.DeployAsync();
         await WaitForOwnerAsync();
     }
+
+    /// <summary>Starts one more silo in the running cluster.</summary>
+    /// <returns>A task that completes when the silo is active, and fails when it does not start.</returns>
+    public Task AddSiloAsync() => _cluster!.StartAdditionalSiloAsync();
 
     public async Task StopAsync()
     {
