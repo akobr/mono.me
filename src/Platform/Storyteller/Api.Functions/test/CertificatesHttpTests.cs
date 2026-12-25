@@ -176,10 +176,17 @@ public class CertificatesHttpTests
         var renewal = new RecordingRenewal();
         var http = CreateHttp(sharedCertService: null, renewal: renewal);
 
-        var result = await http.PostRenewCertificate(TestRequests.Machine([], "POST", mtls: true), "acme", "billing", TestRequests.MachineId);
+        var request = TestRequests.Machine([], "POST", mtls: true);
+
+        var result = await http.PostRenewCertificate(request, "acme", "billing", TestRequests.MachineId);
 
         result.ShouldBeOfType<OkObjectResult>();
         renewal.Calls.ShouldBe([$"acme.billing:{TestRequests.MachineId}:ABCD"]);
+
+        // The machine itself renews, in the invocation of its request: the access audit records both.
+        var caller = renewal.Callers.ShouldHaveSingleItem();
+        caller.Actor.ShouldBe(AuditActor.Machine(TestRequests.MachineId));
+        caller.CorrelationId.ShouldBe(request.FunctionContext.InvocationId);
     }
 
     // The body is the CertificateRenewalResult of the OpenAPI document, which the SDKs read (Pkcs12 in base64 and Password,
@@ -398,8 +405,11 @@ public class CertificatesHttpTests
 
         public List<string> Calls { get; } = [];
 
-        public Task<CertificateRenewalResult> RenewAsync(string organization, string project, string machineAccessId, string presentingThumbprint)
+        public List<AccessCaller> Callers { get; } = [];
+
+        public Task<CertificateRenewalResult> RenewAsync(string organization, string project, string machineAccessId, string presentingThumbprint, AccessCaller caller)
         {
+            Callers.Add(caller);
             Calls.Add($"{organization}.{project}:{machineAccessId}:{presentingThumbprint}");
             return Task.FromResult(_result);
         }

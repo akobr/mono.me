@@ -125,6 +125,7 @@ public class AccessAuditHttpTests
     [InlineData("MACHINERESET", AccessAuditAction.MachineReset)]
     [InlineData("keyValuePolicyChanged", AccessAuditAction.KeyValuePolicyChanged)]
     [InlineData("SharedCertificateRevoked", AccessAuditAction.SharedCertificateRevoked)]
+    [InlineData("MachineCertificateRenewed", AccessAuditAction.MachineCertificateRenewed)]
     public async Task Action_InAnyCase_IsParsed(string action, AccessAuditAction expected)
     {
         var (http, log, _) = Create();

@@ -56,6 +56,16 @@ public static class AccessAuditValues
         });
     }
 
+    // A machine's own certificate, for a renewal: which one, and when it expires.
+    public static string MachineCertificate(string? thumbprint, DateTimeOffset? notAfter)
+    {
+        return Json(new
+        {
+            CertificateThumbprint = thumbprint,
+            CertificateNotAfter = notAfter,
+        });
+    }
+
     public static string FederationRules(IReadOnlyList<FederationRule>? rules)
     {
         return Json(rules ?? []);
