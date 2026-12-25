@@ -240,6 +240,7 @@ public class TimeActionsSchedulerGrain(
         catch (Exception exception)
         {
             logger.LogError(exception, "Unable to start crumb of key '{CrumbKey}' that is due at {Occurrence:u}.", trigger.CrumbKey, occurrenceUtc);
+            activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
             outcome = "failure";
         }
 
