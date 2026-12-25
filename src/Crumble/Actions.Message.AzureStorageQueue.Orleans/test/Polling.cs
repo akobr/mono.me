@@ -1,4 +1,5 @@
 using Azure.Storage.Queues;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Moq;
 using Orleans;
@@ -28,6 +29,9 @@ internal sealed class Polling
     /// <summary>Gets the runs of the crumbs, as <c>crumb:text</c>.</summary>
     public List<string> Runs { get; } = [];
 
+    /// <summary>Gets the scoped service that each run got.</summary>
+    public List<ScopedService> ScopedServices { get; } = [];
+
     public MessagePoolingSettings Settings { get; } = new() { BatchSize = 4, MaxDequeueCount = 3 };
 
     /// <summary>Gets or sets what reading the settings throws, as the options do when a changed value is not valid.</summary>
@@ -42,8 +46,9 @@ internal sealed class Polling
         {
             CrumbKey = crumbKey,
             Action = new MessageActionAttribute { QueueKey = "orders" },
-            Executor = (_, message) =>
+            Executor = (services, message) =>
             {
+                ScopedServices.Add(services.GetRequiredService<ScopedService>());
                 Runs.Add($"{crumbKey}:{message.MessageText}");
                 return run?.Invoke(message) ?? Task.CompletedTask;
             },
@@ -85,7 +90,8 @@ internal sealed class Polling
             .Returns(() => SettingsFailure is null ? Settings : throw SettingsFailure);
         var client = Mock.Of<QueueServiceClient>(client =>
             client.GetQueueClient("orders") == Queue && client.GetQueueClient("orders-poison") == PoisonQueue);
-        var processor = new MessageProcessor("orders", client, [.. _receivers], grains.Object, Mock.Of<IServiceProvider>(), Log);
+        var services = new ServiceCollection().AddScoped<ScopedService>().BuildServiceProvider(validateScopes: true);
+        var processor = new MessageProcessor("orders", client, [.. _receivers], grains.Object, services, Log);
 
         return new MessageQueuePolling("orders", client, processor, settings.Object, Log);
     }

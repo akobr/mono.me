@@ -14,6 +14,8 @@ internal sealed class QueueInMemory(string name, List<string> events) : QueueCli
 {
     public static readonly RequestFailedException NotFound = new(404, "missing", QueueErrorCode.QueueNotFound.ToString(), null);
 
+    public static readonly RequestFailedException MessageNotFound = new(404, "gone", QueueErrorCode.MessageNotFound.ToString(), null);
+
     private static readonly DateTimeOffset Now = new(2026, 12, 25, 12, 0, 0, TimeSpan.Zero);
 
     private readonly List<Entry> _entries = [];
@@ -28,6 +30,9 @@ internal sealed class QueueInMemory(string name, List<string> events) : QueueCli
 
     /// <summary>Gets or sets what each poll does instead of an answer.</summary>
     public Exception? ReceiveFailure { get; set; }
+
+    /// <summary>Gets or sets what the answer of a poll waits for, after its messages are hidden.</summary>
+    public Task? Answer { get; set; }
 
     public Exception? SendFailure { get; set; }
 
@@ -50,14 +55,14 @@ internal sealed class QueueInMemory(string name, List<string> events) : QueueCli
 
     public void ShowAgain() => _entries.ForEach(static entry => entry.IsHidden = false);
 
-    public override Task<Response<QueueMessage[]>> ReceiveMessagesAsync(
+    public override async Task<Response<QueueMessage[]>> ReceiveMessagesAsync(
         int? maxMessages = null, TimeSpan? visibilityTimeout = null, CancellationToken cancellationToken = default)
     {
         Polls.Add((maxMessages, visibilityTimeout));
 
         if (ReceiveFailure is not null)
         {
-            return Task.FromException<Response<QueueMessage[]>>(ReceiveFailure);
+            throw ReceiveFailure;
         }
 
         var received = _entries.Where(static entry => !entry.IsHidden).Take(maxMessages ?? 1).ToArray();
@@ -68,9 +73,14 @@ internal sealed class QueueInMemory(string name, List<string> events) : QueueCli
             entry.Deliveries++;
         }
 
-        return Task.FromResult(Response.FromValue(
+        if (Answer is not null)
+        {
+            await Answer.WaitAsync(cancellationToken);
+        }
+
+        return Response.FromValue(
             received.Select(entry => QueuesModelFactory.QueueMessage(entry.Id, entry.Receipt, entry.Body, entry.Deliveries, Now + visibilityTimeout, null, entry.ExpiresOn)).ToArray(),
-            Mock.Of<Response>()));
+            Mock.Of<Response>());
     }
 
     public override Task<Response> DeleteMessageAsync(string messageId, string popReceipt, CancellationToken cancellationToken = default)
@@ -80,8 +90,13 @@ internal sealed class QueueInMemory(string name, List<string> events) : QueueCli
             return Task.FromException<Response>(DeleteFailure);
         }
 
-        _entries.RemoveAll(entry => entry.Id == messageId && entry.Receipt == popReceipt).ShouldBe(1);
-        events.Add($"{messageId} deleted");
+        // the messages of one poll can end at the same moment
+        lock (events)
+        {
+            _entries.RemoveAll(entry => entry.Id == messageId && entry.Receipt == popReceipt).ShouldBe(1);
+            events.Add($"{messageId} deleted");
+        }
+
         return Task.FromResult(Mock.Of<Response>());
     }
 
@@ -106,10 +121,13 @@ internal sealed class QueueInMemory(string name, List<string> events) : QueueCli
             return Task.FromException<Response<SendReceipt>>(NotFound);
         }
 
-        var id = Put(message);
-        events.Add($"{id} sent for {timeToLive?.ToString() ?? "seven days"}");
-        return Task.FromResult(Response.FromValue(
-            QueuesModelFactory.SendReceipt(id, default, default, "receipt", default), Mock.Of<Response>()));
+        lock (events)
+        {
+            var id = Put(message);
+            events.Add($"{id} sent for {timeToLive?.ToString() ?? "seven days"}");
+            return Task.FromResult(Response.FromValue(
+                QueuesModelFactory.SendReceipt(id, default, default, "receipt", default), Mock.Of<Response>()));
+        }
     }
 
     private sealed record Entry(string Id, BinaryData? Body)

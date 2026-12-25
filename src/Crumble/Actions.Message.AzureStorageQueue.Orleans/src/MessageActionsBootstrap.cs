@@ -63,7 +63,12 @@ internal sealed class MessageActionsBootstrap(
                 patience);
         }
 
-        _polling = Task.WhenAll(queues.Select(queue => Task.Run(() => Poll(queue.Key, [.. queue]), CancellationToken.None)));
+        // an activity of the start would be the parent of all messages, as long as the silo runs
+        using (ExecutionContext.SuppressFlow())
+        {
+            _polling = Task.WhenAll(queues.Select(queue => Task.Run(() => Poll(queue.Key, [.. queue]), CancellationToken.None)));
+        }
+
         return Task.CompletedTask;
     }
 
@@ -75,7 +80,7 @@ internal sealed class MessageActionsBootstrap(
 
         if (!_polling.IsCompleted)
         {
-            logger.LogWarning("The silo stops before the crumbs of all its messages have ended. These messages come again.");
+            logger.LogWarning("The silo stops before all its messages are settled. Those that are not come again.");
         }
     }
 

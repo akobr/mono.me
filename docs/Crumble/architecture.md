@@ -311,7 +311,7 @@ The Playground runs the message trigger. It references neither of the other two.
 
 ### The trigger registry
 
-`IActionRegistry` gives the triggers of one kind by the type of the attribute and the type of the input, in the order in which they were registered. The generated `AddCrumbs()` registers the triggers of a library, each one once, also when it is called twice. A trigger registered by hand belongs there too: before the silo starts, and the same on each silo. The registry is the one of a single silo, while a trigger grain of time or volumes has one activation in the whole cluster and reads the registry of the silo it runs on.
+`IActionRegistry` gives the triggers of one kind by the type of the attribute and the type of the input, in the order in which they were registered. The generated `AddCrumbs()` registers the triggers of a library, each one once, also when it is called twice. A trigger registered by hand belongs there too: before the silo starts, and the same on each silo. The registry is the one of a single silo, while a trigger grain of time or volumes has one activation in the whole cluster and reads the registry of the silo it runs on. The executor of a trigger gets the services of that grain, or for a message those of a scope that lives as long as its run.
 
 | Trigger | `GetActions` with | Input of the crumb |
 |---|---|---|
@@ -328,14 +328,14 @@ builder.Services.AddCrumble().AddCrumbs().AddMessageActions(settings => settings
 Each silo polls the queues of the crumbs in its own registry, from its start until it stops. A crumb without a `QueueKey` listens to the queue `messages`. The trigger does not create queues, only a missing poison queue.
 
 - **A message is deleted when all its crumbs succeeded.** When some fail, it comes again after `VisibilityTimeout`, and only those run again. `MessageProgressGrain` keeps which ones are left, with the key `{queue}:{message id}`. A message whose crumbs all succeed at once never touches the grain storage.
-- **After `MaxDequeueCount` deliveries it goes to the queue `{queue}-poison`**, with its original body and without an end. A message that expires before it would come again goes there after its first failure.
+- **After `MaxDequeueCount` deliveries it goes to the queue `{queue}-poison`**, with its original body and without an end. A message that would expire before a silo is sure to receive it again goes there after its first failure.
 - **Delivery is at least once.** A crumb can run again when a silo crashes, when the storage or the queue cannot be reached, and when it takes longer than the response timeout.
 - **A silo that stops** receives no more messages and waits for the crumbs that run, as long as its shutdown allows.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `PoolingMinInterval` | 100 ms | The pause after a poll with messages. There is none after a full batch |
-| `PoolingMaxInterval` | 1 minute | The pause doubles with each empty poll, up to this. It is the longest time that a message waits after a quiet time |
+| `PoolingMaxInterval` | 1 minute | The pause doubles with each empty poll, up to this. So it is the longest time that a message waits for a silo without a running crumb of its queue. The setting itself can be one day at most |
 | `BatchSize` | the number of processors, at most 32 | How many messages of a queue run at the same time on a silo |
 | `VisibilityTimeout` | 15 minutes | The time until a message with a failure comes again |
 | `MaxDequeueCount` | 5 | The number of deliveries. One that cannot run the crumbs counts too, for example because the grain storage is down |
@@ -343,6 +343,8 @@ Each silo polls the queues of the crumbs in its own registry, from its start unt
 What to know before you use it:
 
 - **A crumb has the time of `SiloMessagingOptions.ResponseTimeout`**, 30 seconds by default, and its wait for a free activation counts too. After that the run counts as failed, although it goes on, and the crumb runs again. For longer crumbs raise it, and keep `VisibilityTimeout` above it, or another silo receives a message whose crumbs still run. The silo warns about that when it starts.
+- **A silo polls a queue again when all crumbs of its last poll have ended.** One long crumb holds up its queue on that silo, also when the poll had a single message. The other queues and the other silos go on.
+- **A crumb that outlives the shutdown of its silo** takes the time from all other grains there, which are then not deactivated in an orderly way. When you raise `ResponseTimeout`, raise `HostOptions.ShutdownTimeout` with it.
 - **A synchronised crumb gets the messages of all silos**, one at a time, and a crumb with several queues gets those of all of them. When they wait too long, make `BatchSize` smaller.
 - **A silo knows only its own crumbs.** While a deployment adds a crumb to a queue, the old silos still delete messages that it never saw. A crumb that failed is not forgotten this way: a silo that does not have it leaves the message for one that does.
 - **A `QueueServiceClient` with Base64** throws a whole poll away when one message is something else, and each message of it loses a delivery. Set `QueueClientOptions.MessageDecodingFailed`, and move such a message away there.

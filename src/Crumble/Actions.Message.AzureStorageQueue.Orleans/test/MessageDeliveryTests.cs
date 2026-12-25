@@ -32,12 +32,45 @@ public class MessageDeliveryTests
     [Fact]
     public async Task A_message_without_a_body_is_an_empty_text()
     {
-        _polling.With("crumb");
-        _polling.Queue.Put(body: null);
+        var texts = new List<string?>();
+        _polling.With("crumb", message =>
+        {
+            texts.Add(message.MessageText);
+            throw new InvalidOperationException("bad");
+        });
+        _polling.Queue.Put(body: null, deliveries: 2);
 
         await _polling.Poll();
 
-        _polling.Runs.ShouldBe(["crumb:"]);
+        texts.ShouldBe([string.Empty]);
+        _polling.PoisonQueue.Bodies.ShouldHaveSingleItem().ShouldNotBeNull().ToArray().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Each_run_of_a_crumb_has_its_own_scoped_services()
+    {
+        _polling.With("one").With("two", static _ => throw new InvalidOperationException("two"));
+        _polling.Queue.Put("text");
+
+        await _polling.Poll();
+
+        _polling.ScopedServices.Distinct().Count().ShouldBe(2);
+        _polling.ScopedServices.ShouldAllBe(static service => service.IsDisposed);
+    }
+
+    [Fact]
+    public async Task The_messages_of_a_poll_run_at_the_same_time()
+    {
+        var end = new TaskCompletionSource();
+        _polling.With("crumb", _ => end.Task);
+        _polling.Queue.Put("one");
+        _polling.Queue.Put("two");
+
+        var poll = _polling.Poll();
+
+        _polling.Runs.ShouldBe(["crumb:one", "crumb:two"]);
+        end.SetResult();
+        await poll;
         _polling.Queue.Bodies.ShouldBeEmpty();
     }
 
@@ -45,11 +78,11 @@ public class MessageDeliveryTests
     public async Task A_message_stays_until_its_last_crumb_has_ended()
     {
         var slow = new TaskCompletionSource();
-        _polling.With("quick").With("slow", _ => slow.Task);
+        _polling.With("slow", _ => slow.Task).With("quick");
         _polling.Queue.Put("text");
 
         var poll = _polling.Poll();
-        _polling.Runs.ShouldBe(["quick:text", "slow:text"]);
+        _polling.Runs.ShouldBe(["slow:text", "quick:text"]);
         _polling.Events.ShouldBeEmpty();
 
         // the poll is not over, so this silo receives nothing else in the meantime
@@ -121,7 +154,7 @@ public class MessageDeliveryTests
         _polling.Events.ShouldBe(["orders-poison created", "orders-poison-1 sent for -00:00:01", $"{id} deleted"]);
         _polling.PoisonQueue.Bodies.ShouldHaveSingleItem()!.ToArray().ShouldBe(body.ToArray());
         _polling.ProgressOf(id).Left.ShouldBeNull();
-        _polling.Log.Errors.ShouldHaveSingleItem().ShouldContain("Crumbs that did not succeed: bad.");
+        _polling.Log.Errors.ShouldHaveSingleItem().ShouldContain("Crumbs that are not known to have succeeded: bad.");
     }
 
     [Fact]
@@ -138,16 +171,51 @@ public class MessageDeliveryTests
     }
 
     [Fact]
-    public async Task A_message_that_would_expire_while_it_is_hidden_goes_to_the_poison_queue_after_its_first_failure()
+    public async Task A_message_that_would_expire_before_it_comes_again_goes_to_the_poison_queue_after_its_first_failure()
     {
+        // it is visible after its timeout, but received only by the next poll
+        var nextPoll = _polling.Settings.VisibilityTimeout + _polling.Settings.PoolingMaxInterval;
         _polling.With("bad", static _ => throw new InvalidOperationException("bad"));
-        _polling.Queue.Put("long", timeToLive: _polling.Settings.VisibilityTimeout + TimeSpan.FromSeconds(1));
-        _polling.Queue.Put("short", timeToLive: _polling.Settings.VisibilityTimeout);
+        _polling.Queue.Put("long", timeToLive: nextPoll + TimeSpan.FromSeconds(1));
+        _polling.Queue.Put("short", timeToLive: nextPoll);
 
         await _polling.Poll();
 
         _polling.Queue.Bodies.ShouldHaveSingleItem()!.ToString().ShouldBe("long");
         _polling.PoisonQueue.Bodies.ShouldHaveSingleItem()!.ToString().ShouldBe("short");
+    }
+
+    [Fact]
+    public async Task A_message_that_expires_goes_to_the_poison_queue_also_when_it_is_not_known_which_crumbs_are_left()
+    {
+        _polling.With("crumb");
+        var id = _polling.Queue.Put("text", deliveries: 1, timeToLive: _polling.Settings.VisibilityTimeout);
+        _polling.ProgressOf(id).ReadFailure = new InvalidOperationException("storage");
+
+        await _polling.Poll();
+
+        // the crumb can have succeeded before
+        _polling.Runs.ShouldBeEmpty();
+        _polling.Queue.Bodies.ShouldBeEmpty();
+        _polling.PoisonQueue.Bodies.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task A_message_that_is_gone_when_its_crumbs_have_ended_leaves_nothing_behind()
+    {
+        _polling.With("crumb");
+        _polling.Queue.DeleteFailure = QueueInMemory.MessageNotFound;
+        var first = _polling.Queue.Put("first");
+        var second = _polling.Queue.Put("second", deliveries: 1);
+        await _polling.ProgressOf(second).SaveCrumbsLeft(["crumb"]);
+
+        await _polling.Poll();
+
+        // it does not come again, so nobody would clear what is saved now
+        _polling.ProgressOf(first).Calls.ShouldBeEmpty();
+        _polling.ProgressOf(second).Left.ShouldBeNull();
+        _polling.Log.Errors.ShouldBeEmpty();
+        _polling.Log.Warnings.Count().ShouldBe(2);
     }
 
     [Fact]
@@ -166,7 +234,7 @@ public class MessageDeliveryTests
         _polling.Runs.ShouldBeEmpty();
         _polling.Queue.Bodies.ShouldBeEmpty();
         _polling.PoisonQueue.Bodies.ShouldHaveSingleItem();
-        _polling.Log.Errors.ShouldHaveSingleItem().ShouldContain("Crumbs that did not succeed: new.");
+        _polling.Log.Errors.ShouldHaveSingleItem().ShouldContain("Crumbs that are not known to have succeeded: new.");
     }
 
     [Fact]

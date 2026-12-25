@@ -9,6 +9,9 @@ internal sealed class MessagePoolingSettingsValidator : IValidateOptions<Message
     private static readonly TimeSpan MinVisibilityTimeout = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxVisibilityTimeout = TimeSpan.FromDays(7);
 
+    // a message usually lives for 7 days, and has to come again in them after a failure
+    private static readonly TimeSpan MaxPause = TimeSpan.FromDays(1);
+
     public ValidateOptionsResult Validate(string? name, MessagePoolingSettings options)
     {
         var failures = new List<string>();
@@ -21,6 +24,11 @@ internal sealed class MessagePoolingSettingsValidator : IValidateOptions<Message
         if (options.PoolingMaxInterval < options.PoolingMinInterval)
         {
             failures.Add($"{nameof(options.PoolingMaxInterval)} must be at least {nameof(options.PoolingMinInterval)}, but {options.PoolingMaxInterval} is less than {options.PoolingMinInterval}.");
+        }
+
+        if (options.PoolingMaxInterval > MaxPause)
+        {
+            failures.Add($"{nameof(options.PoolingMaxInterval)} must be at most {MaxPause}, but is {options.PoolingMaxInterval}.");
         }
 
         if (options.BatchSize is < 1 or > MaxBatchSize)

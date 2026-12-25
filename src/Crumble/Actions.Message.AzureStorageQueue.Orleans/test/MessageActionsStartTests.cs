@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using Azure.Storage.Queues;
 using Azure.Storage.Queues.Models;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +19,7 @@ namespace _42.Crumble.Actions.Message.AzureStorageQueue.Orleans.UnitTests;
 public class MessageActionsStartTests
 {
     private readonly ConcurrentQueue<string> _polls = new();
+    private readonly ConcurrentQueue<Activity?> _activities = new();
     private readonly RecordingLogger<MessageActionsBootstrap> _log = new();
     private readonly List<ActionModel<MessageActionAttribute, MessageModel>> _actions = [];
     private readonly IServiceCollection _services = new ServiceCollection();
@@ -32,7 +34,11 @@ public class MessageActionsStartTests
                 var queue = new Mock<QueueClient>();
                 queue
                     .Setup(static it => it.ReceiveMessagesAsync(It.IsAny<int?>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
-                    .Callback(() => _polls.Enqueue(name))
+                    .Callback(() =>
+                    {
+                        _activities.Enqueue(Activity.Current);
+                        _polls.Enqueue(name);
+                    })
                     .ThrowsAsync(QueueInMemory.NotFound);
                 return queue.Object;
             });
@@ -56,6 +62,21 @@ public class MessageActionsStartTests
 
         // "messages" is the queue of an action that names none
         _polls.ShouldBe(["orders", "invoices", "messages"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task The_activity_of_the_start_is_not_the_one_of_the_messages()
+    {
+        // all messages would be in one trace, as long as the silo runs
+        using var activity = new Activity("start of the application").Start();
+        Listen("orders");
+
+        var bootstrap = await Start();
+        await WaitForPolls(1);
+        await bootstrap.OnStop(CancellationToken.None);
+
+        _activities.ShouldAllBe(static current => current == null);
+        Activity.Current.ShouldBe(activity);
     }
 
     [Fact]
@@ -181,6 +202,7 @@ public class MessageActionsStartTests
     [Theory]
     [InlineData(nameof(MessagePoolingSettings.PoolingMinInterval), 0)]
     [InlineData(nameof(MessagePoolingSettings.PoolingMaxInterval), 0.01)]
+    [InlineData(nameof(MessagePoolingSettings.PoolingMaxInterval), 86401)]
     [InlineData(nameof(MessagePoolingSettings.BatchSize), 0)]
     [InlineData(nameof(MessagePoolingSettings.BatchSize), 33)]
     [InlineData(nameof(MessagePoolingSettings.VisibilityTimeout), 0.5)]
@@ -197,7 +219,7 @@ public class MessageActionsStartTests
 
     [Theory]
     [InlineData(1, 1, 1, 1)]
-    [InlineData(32, 604800, 1, 5)]
+    [InlineData(32, 604800, 1, 86400)]
     public void Settings_at_their_limits_are_valid(int batchSize, int visibilitySeconds, int minSeconds, int maxSeconds)
     {
         Should.NotThrow(() => ReadSettings(settings =>

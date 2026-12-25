@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Azure;
 using Azure.Storage.Queues;
 using Azure.Storage.Queues.Models;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace _42.Crumble;
@@ -23,11 +24,11 @@ internal sealed class MessageProcessor(
     private readonly QueueClient _poisonQueue = client.GetQueueClient(MessageQueues.GetPoisonQueue(queueKey));
 
     /// <summary>Never fails: a message that cannot be settled stays in the queue and does not touch the others.</summary>
-    public async Task Process(QueueMessage message, int maxDequeueCount)
+    public async Task Process(QueueMessage message, MessagePoolingSettings settings)
     {
         try
         {
-            await RunAndSettle(message, maxDequeueCount);
+            await RunAndSettle(message, settings);
         }
         catch (Exception exception)
         {
@@ -40,25 +41,45 @@ internal sealed class MessageProcessor(
         }
     }
 
-    private async Task RunAndSettle(QueueMessage message, int maxDequeueCount)
+    private async Task RunAndSettle(QueueMessage message, MessagePoolingSettings settings)
     {
         var progress = grains.GetGrain<IMessageProgressGrain>($"{queueKey}:{message.MessageId}");
 
         // the delivery before was the last one, and it never ended, for example because the silo crashed
-        var isTooLate = message.DequeueCount > maxDequeueCount;
+        var isTooLate = message.DequeueCount > settings.MaxDequeueCount;
+
+        // it expires while it is hidden, or before the next poll that is sure to find it
+        var isExpiring = message.ExpiresOn - message.NextVisibleOn <= settings.PoolingMaxInterval;
+
+        var canRun = !isTooLate;
+        string[]? saved = null;
 
         // nothing is saved before the first delivery, so most messages never touch the storage
-        var saved = message.DequeueCount > 1 ? await ReadCrumbsLeft(progress, message, isTooLate) : null;
+        if (message.DequeueCount > 1)
+        {
+            try
+            {
+                saved = await progress.GetCrumbsLeft();
+            }
+            catch (Exception exception) when (isTooLate || isExpiring)
+            {
+                // it goes to the poison queue without them, or it would expire and nobody would have it
+                canRun = false;
+                logger.LogError(
+                    exception,
+                    "It cannot be read which crumbs are left for the message '{MessageId}' from the queue '{QueueKey}'.",
+                    message.MessageId,
+                    queueKey);
+            }
+        }
+
         var left = saved ?? [.. receivers.Select(static receiver => receiver.CrumbKey)];
 
-        if (left.Length > 0 && !isTooLate)
+        if (left.Length > 0 && canRun)
         {
             left = await Run(left, message);
 
-            // a message that expires while it is hidden does not come again
-            var isLast = message.DequeueCount == maxDequeueCount || message.ExpiresOn <= message.NextVisibleOn;
-
-            if (left.Length > 0 && !isLast)
+            if (left.Length > 0 && !isExpiring && message.DequeueCount != settings.MaxDequeueCount)
             {
                 if (left.Length != saved?.Length)
                 {
@@ -79,24 +100,6 @@ internal sealed class MessageProcessor(
         if (saved is not null)
         {
             await progress.Clear();
-        }
-    }
-
-    private async Task<string[]?> ReadCrumbsLeft(IMessageProgressGrain progress, QueueMessage message, bool isTooLate)
-    {
-        try
-        {
-            return await progress.GetCrumbsLeft();
-        }
-        catch (Exception exception) when (isTooLate)
-        {
-            // it goes to the poison queue without them, or it would come again until it expires
-            logger.LogError(
-                exception,
-                "It cannot be read which crumbs are left for the message '{MessageId}' from the queue '{QueueKey}'.",
-                message.MessageId,
-                queueKey);
-            return null;
         }
     }
 
@@ -134,7 +137,9 @@ internal sealed class MessageProcessor(
 
         try
         {
-            await receiver.Executor(services, new MessageModel
+            // the silo has no scope around a message, as a grain has one around its activation
+            await using var scope = services.CreateAsyncScope();
+            await receiver.Executor(scope.ServiceProvider, new MessageModel
             {
                 MessageId = message.MessageId,
                 MessageText = message.MessageText ?? string.Empty,
@@ -181,7 +186,7 @@ internal sealed class MessageProcessor(
         }
 
         logger.LogError(
-            "The message '{MessageId}' from the queue '{QueueKey}' is in the poison queue '{PoisonQueue}' after {DequeueCount} deliveries. Crumbs that did not succeed: {CrumbKeys}.",
+            "The message '{MessageId}' from the queue '{QueueKey}' is in the poison queue '{PoisonQueue}' after {DequeueCount} deliveries. Crumbs that are not known to have succeeded: {CrumbKeys}.",
             message.MessageId,
             queueKey,
             _poisonQueue.Name,
@@ -204,6 +209,13 @@ internal sealed class MessageProcessor(
         try
         {
             await _queue.DeleteMessageAsync(message.MessageId, message.PopReceipt);
+        }
+        catch (RequestFailedException exception) when (exception.ErrorCode == QueueErrorCode.MessageNotFound)
+        {
+            logger.LogWarning(
+                "The message '{MessageId}' from the queue '{QueueKey}' was gone before it could be deleted. It has expired, somebody else has deleted it, or it was hidden for less time than its crumbs ran.",
+                message.MessageId,
+                queueKey);
         }
         catch
         {

@@ -14,6 +14,12 @@ internal sealed class MessageQueuePolling(
     IOptionsMonitor<MessagePoolingSettings> monitor,
     ILogger logger)
 {
+    /// <summary>
+    /// How long a receive goes on after the stop. When it is cut at once, the queue can have hidden messages already that
+    /// nobody runs. When it is never cut, a queue that does not answer takes the whole shutdown from the silo.
+    /// </summary>
+    private static readonly TimeSpan ReceiveAfterStop = TimeSpan.FromSeconds(2);
+
     private readonly QueueClient _queue = client.GetQueueClient(queueKey);
 
     private MessagePoolingSettings _settings = monitor.CurrentValue;
@@ -23,22 +29,30 @@ internal sealed class MessageQueuePolling(
     /// <summary>Polls until <paramref name="stop"/>, and then ends with the messages that it has.</summary>
     public async Task Run(CancellationToken stop)
     {
+        using var cut = new CancellationTokenSource();
+        await using var stopping = stop.Register(() => cut.CancelAfter(ReceiveAfterStop));
+
         while (!stop.IsCancellationRequested)
         {
-            var pause = await Poll();
+            var pause = await Poll(cut.Token);
             await Task.Delay(pause, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 
     /// <summary>One poll with all its messages. It never fails, and gives back the pause before the next one.</summary>
-    public async Task<TimeSpan> Poll()
+    /// <param name="cut">Ends a receive that has no answer yet. The messages that were received are still settled.</param>
+    public async Task<TimeSpan> Poll(CancellationToken cut = default)
     {
         try
         {
             ReadSettings();
-            var messages = await Receive();
-            await Task.WhenAll(messages.Select(message => processor.Process(message, _settings.MaxDequeueCount)));
+            var messages = await Receive(cut);
+            await Task.WhenAll(messages.Select(message => processor.Process(message, _settings)));
             return GetPause(messages.Length);
+        }
+        catch (OperationCanceledException) when (cut.IsCancellationRequested)
+        {
+            return TimeSpan.Zero;
         }
         catch (FormatException exception)
         {
@@ -64,18 +78,18 @@ internal sealed class MessageQueuePolling(
         {
             _settings = monitor.CurrentValue;
         }
-        catch (OptionsValidationException exception)
+        catch (Exception exception)
         {
+            // out of its limits, or a text in the configuration that is no number
             logger.LogError(exception, "The changed settings for message actions are not valid. The last valid ones stay.");
         }
     }
 
-    private async Task<QueueMessage[]> Receive()
+    private async Task<QueueMessage[]> Receive(CancellationToken cut)
     {
         try
         {
-            // without the token of the stop: a call that is cut can have received messages, which nobody would run
-            var response = await _queue.ReceiveMessagesAsync(_settings.BatchSize, _settings.VisibilityTimeout, CancellationToken.None);
+            var response = await _queue.ReceiveMessagesAsync(_settings.BatchSize, _settings.VisibilityTimeout, cut);
             _isQueueMissing = false;
             return response.Value;
         }
