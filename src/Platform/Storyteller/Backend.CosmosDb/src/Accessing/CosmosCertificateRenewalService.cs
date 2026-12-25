@@ -208,16 +208,17 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
     }
 
     // The machine with the new certificate. The replaced one works on for the overlap, never longer than its own validity,
-    // nor than half of what the new one has: the next renewal waits for the end of the overlap (see FindRefusal).
+    // nor than a third of what the new one has: the next renewal waits for the end of the overlap (see FindRefusal), and a
+    // schedule of half a life must never meet a refusal, because its next run is the expiry.
     private MachineAccessEntity Renew(MachineAccessEntity machine, IssuedCertificate issued)
     {
         var now = DateTimeOffset.UtcNow;
         var overlapExpiry = now.AddDays(_options.Value.RenewalOverlapDays);
-        var halfOfTheNew = now + ((issued.NotAfter - now) / 2);
+        var thirdOfTheNew = now + ((issued.NotAfter - now) / 3);
 
-        if (halfOfTheNew < overlapExpiry)
+        if (thirdOfTheNew < overlapExpiry)
         {
-            overlapExpiry = halfOfTheNew;
+            overlapExpiry = thirdOfTheNew;
         }
 
         return machine with
