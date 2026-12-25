@@ -35,9 +35,9 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
     // The wait before the second try; it doubles with each further one.
     private static readonly TimeSpan FirstWait = TimeSpan.FromSeconds(2);
 
-    // The time that the retries of one case have together, from its first wait: room for three tries of the largest file
-    // (100 s each by default). A longer Retry-After, such as one of a maintenance, is not waited for, because every test of
-    // the run would wait for it.
+    // The time that the retries of one case have together, for each file from its first wait until it is uploaded: room for
+    // three tries of the largest file (100 s each by default). A longer Retry-After, such as one of a maintenance, is not
+    // waited for, because every test of the run would wait for it.
     private static readonly TimeSpan MaxRetryTime = TimeSpan.FromMinutes(3);
 
     private readonly TestinyClient client;
@@ -123,6 +123,7 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
         var existing = (await FindFilesAsync($"{baseName}.%", isExpected: null, retries, cancellationToken))
             .Where(blob => blob.FileName?.StartsWith($"{baseName}.", StringComparison.Ordinal) == true)
             .ToList();
+        retries.Stop();
         if (existing.Any(blob => string.Equals(blob.FileName, baseName + RecordingSetFiles.Video.Suffix, StringComparison.Ordinal)))
         {
             return new RecordingPublication(System, caseId.ToString(CultureInfo.InvariantCulture), title, [.. existing.Select(blob => blob.FileName ?? string.Empty)], AlreadyPublished: true);
@@ -157,6 +158,7 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
                 return new RecordingPublication(System, caseId.ToString(CultureInfo.InvariantCulture), title, uploaded, AlreadyPublished: false, Error: $"{fileName}: {exception.Message}");
             }
 
+            retries.Stop();
             uploaded.Add(fileName);
         }
 
@@ -208,7 +210,7 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
 
             if (attempt == MaxAttempts || !await retries.WaitAsync(attempt, failure.RetryAfter, cancellationToken))
             {
-                var arrived = storedPart is { } bytes ? string.Create(CultureInfo.InvariantCulture, $"only {bytes:0} of the {length} bytes of the file arrived") : "the file did not arrive";
+                var arrived = storedPart is { } bytes ? string.Create(CultureInfo.InvariantCulture, $"the file arrived with {bytes:0} bytes instead of {length}") : "the file did not arrive";
                 var limit = attempt == MaxAttempts ? string.Empty : string.Create(CultureInfo.InvariantCulture, $", and another one would take the retries of the case over {MaxRetryTime.TotalSeconds:0} s");
                 throw new InvalidOperationException($"{arrived} in {Attempts(attempt)}{limit}: {failure.Message}", failure);
             }
@@ -257,6 +259,7 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
     // The waits of one case's retries, which share MaxRetryTime.
     private sealed class RetryTime(TimeProvider timeProvider)
     {
+        private TimeSpan spent;
         private long? started;
 
         // Waits after the given try: FirstWait, doubled with each further try, and at least retryAfter. False, without a
@@ -271,13 +274,24 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
                 wait = retryAfter.Value;
             }
 
-            if (timeProvider.GetElapsedTime(started.Value) + wait > MaxRetryTime)
+            if (spent + timeProvider.GetElapsedTime(started.Value) + wait > MaxRetryTime)
             {
                 return false;
             }
 
             await Task.Delay(wait, timeProvider, cancellationToken);
             return true;
+        }
+
+        // What was retried is done. The time until the next wait is of requests that need no retry, however slow they are, so
+        // it does not count: an early hiccup must not take the retries of the video, the last file.
+        public void Stop()
+        {
+            if (started is { } since)
+            {
+                spent += timeProvider.GetElapsedTime(since);
+                started = null;
+            }
         }
     }
 }

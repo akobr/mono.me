@@ -14,7 +14,7 @@ This review covers the whole [spec of 2026-12-25](../2026-12-25%20Checked%20Reco
 
 - **Look first, then send.** After a failure that may have lost only the answer (`TestinyTransientException.MayHaveBeenApplied`: a timeout, a `5xx` other than `503`), the publisher looks the file up by its whole name (CodeRabbit's finding on the pull request: a look-up of the whole set returns 100 files at most, and files of other variants could fill them). A file that is there with the right size counts as uploaded and the set goes on; one that is missing, or that arrived only in part, is sent again. Without an answer to the look-up the file is not sent again, and the error says so. Testiny's `size` is in bytes: it was compared with 80 local files of published sets, and all were equal.
 - **A refusal before the work** (`429`, `408`, `503`, a connection that never opened) is sent again without a look-up, unless an earlier try of the file may have arrived. Any other refusal fails at once, as before.
-- **The bounds.** Three tries of a file with waits of 2 s and 4 s, or the longer `Retry-After`; three requests of a look-up; and `MaxRetryTime`, three minutes from the first wait for all retries of one case. The first look-up of a set is tried again too.
+- **The bounds.** Three tries of a file with waits of 2 s and 4 s, or the longer `Retry-After`; three requests of a look-up; and `MaxRetryTime`, three minutes for all retries of one case. Only the time from a file's first wait until it is uploaded counts. The first version let the clock run on, so slow uploads after an early hiccup could take the video's retries (Grok's finding on the pull request). The first look-up of a set is tried again too.
 - **Deviation from the spec: `MaxRetryTime`.** The spec takes `Retry-After` as the wait and gives no bound. One of an hour would hold a worker of the run for an hour per test, so a wait that ends after the bound is an error at once.
 - **The clock** is an optional fourth constructor parameter (`TimeProvider`), so the tests wait for nothing (`test/Fakes/SkippingTimeProvider.cs`).
 - **What the check of the change found:** the first version decided about the look-up from the last failure alone. A lost answer followed by a `429` then sent the file a third time without looking. Now one failure that may have arrived makes every later failure of the file look first, with a test of its own.
@@ -24,7 +24,7 @@ This review covers the whole [spec of 2026-12-25](../2026-12-25%20Checked%20Reco
 - **The helper** (`docs/42for.net/tools/recording-player-server.mjs`) still asks for all projects first, so nothing changes for a key that may list them. Only on a `403` it reads the projects it was told of one by one (`GET project/<id>`), and leaves out those that the key may not read. The ids come from the first of these that has one: `--project <id>[,<id>…]`, `TESTINY_PROJECT_ID`, `Reporting:Testiny:ProjectId` of the user secrets, and the same setting in the `testsettings*.json` files of `--secrets-project`, nested or joined with colons, as .NET reads them. A key of the admin suite's own project therefore needs no option.
 - **The page** (`public/tools/recording-player/player.js`) shows a hint when its list holds only the named projects. When Testiny cannot be read, the panel stays visible with the reason and without its search. It used to disappear, which is what hid the cause.
 - **What the check of the change found:** the body of a raw file was read after the head of the answer was written, so a download that Testiny cut ended the helper's process. The body is read first now. An error text never holds the key, and a settings file that cannot be parsed names no project.
-- **An addition to the spec: the helper refuses arguments it does not know.** Some versions of npm in PowerShell take the `--` of `npm run player -- --project 2` away, so the helper got only `2`, ignored it, and repeated the error that names `--project` as the remedy. It now stops and says how to quote the separator (`optionsOf`).
+- **An addition to the spec: the helper refuses arguments it does not know.** Some versions of npm in PowerShell take the `--` of `npm run player -- --project 2` away, so the helper got only `2`, ignored it, and repeated the error that names `--project` as the remedy. It now stops and says how to quote the separator (`optionsOf`). It stops at an option that is given twice, too, because the second value was dropped.
 
 ### 3. Three admin tests take their data from an input model
 
@@ -43,7 +43,7 @@ This review covers the whole [spec of 2026-12-25](../2026-12-25%20Checked%20Reco
 
 ### 4. Tests and evidence
 
-- `UI.Automation.Reporting.Testiny/test`: 217 tests passed (184 before the change).
+- `UI.Automation.Reporting.Testiny/test`: 219 tests passed (184 before the change).
 - `docs/42for.net`, `npm test`: 94 tests passed.
 - The admin suite's target-free checks (`Checks`, `Narration`, `ChromiumChecks`): 128 passed. They include the guide's excerpts and links and the model files.
 - The CLI suite (`SelfTest`, `Coverage`): 143 passed. The journeys (`Checks`): 53 passed. Both reference the Testiny library.
