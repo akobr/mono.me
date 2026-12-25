@@ -176,6 +176,47 @@ public class SchedulerTickTests
         scheduler.Log.Entries.ShouldBeEmpty();
     }
 
+    /// <summary>After a crash of all silos a new one is active some twenty seconds after its start.</summary>
+    [Fact]
+    public async Task A_silo_that_was_still_joining_at_the_lost_tick_counts_as_down()
+    {
+        var scheduler = new TestScheduler(EveryFiveMinutes)
+        {
+            LastTick = TestScheduler.Utc("2026-12-24 09:00:01"),
+            ClusterUpSince = [TestScheduler.Utc("2026-12-24 12:09:41")],
+        };
+
+        await scheduler.TickAsync("2026-12-24 12:20:01");
+
+        scheduler.Started.ShouldBe(["12-24 12:15", "12-24 12:20"]);
+        scheduler.Log.Entries.ShouldBe([SkippedBetween("2026-12-24 09:00:01Z", "2026-12-24 12:10:01Z")]);
+    }
+
+    /// <summary>
+    /// Otherwise the crumbs of this tick would start again when the scheduler moves to another silo. The storage has kept
+    /// the tick before, or the write has succeeded and only its answer was lost.
+    /// </summary>
+    [Theory]
+    [InlineData("2026-12-24 11:50:01", "write", "read", "write")]
+    [InlineData(null, "write", "read", "write")]
+    [InlineData("2026-12-24 12:00:01", "write", "read")]
+    public async Task A_write_that_fails_is_tried_once_more(string? stored, params string[] calls)
+    {
+        var writes = 0;
+        var scheduler = new TestScheduler(EveryFiveMinutes)
+        {
+            StoredTick = stored is null ? null : TestScheduler.Utc(stored),
+            OnWrite = () => ++writes == 1 ? throw new IOException("storage") : Task.CompletedTask,
+        };
+
+        await scheduler.TickAsync("2026-12-24 12:00:01");
+
+        scheduler.Calls.ShouldBe(calls);
+        scheduler.LastTick.ShouldBe(TestScheduler.Utc("2026-12-24 12:00:01"));
+        scheduler.Started.ShouldBe(["12-24 11:55", "12-24 12:00"]);
+        scheduler.Log.Entries.ShouldBe(["Warning: Unable to write the last tick of the time triggers, trying it once more."]);
+    }
+
     [Fact]
     public async Task A_storage_that_fails_does_not_stop_the_crumbs_and_does_not_start_them_again()
     {
