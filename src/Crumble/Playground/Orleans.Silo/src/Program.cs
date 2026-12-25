@@ -21,13 +21,17 @@ builder.Services.Configure<RedisStorageOptions>("Default", static options => opt
 builder.Services
     .AddCrumble()
     .AddCrumbs()
+    .AddTimeActions()
     .AddMessageActions(static settings =>
     {
         // short times, so that a message that keeps failing is in the poison queue after about a minute
         settings.PoolingMaxInterval = TimeSpan.FromSeconds(5);
         settings.VisibilityTimeout = TimeSpan.FromSeconds(35);
         settings.MaxDequeueCount = 3;
-    });
+    })
+
+    // The shortest interval of Orleans, to see something soon. The default is ten minutes.
+    .Configure<TimeActionsSettings>(static settings => settings.SchedulingInterval = TimeSpan.FromMinutes(1));
 
 var app = builder.Build();
 

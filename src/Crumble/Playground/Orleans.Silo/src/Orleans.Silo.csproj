@@ -31,6 +31,7 @@
     <ProjectReference Include="..\..\Aspire.ServiceDefaults\src\Aspire.ServiceDefaults.csproj" />
     <ProjectReference Include="..\..\Examples\src\Examples.csproj" />
     <ProjectReference Include="..\..\..\Actions.Message.AzureStorageQueue.Orleans\src\Actions.Message.AzureStorageQueue.Orleans.csproj" />
+    <ProjectReference Include="..\..\..\Actions.Time.Orleans\src\Actions.Time.Orleans.csproj" />
   </ItemGroup>
 
 </Project>
