@@ -527,12 +527,23 @@ export function settingsJsonOf(text) {
     .replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g, keepStrings('')))
 }
 
-// The value of a setting such as A:B:C, its names in any case as .NET reads them; undefined without one.
+// The value of a setting such as A:B:C, its names in any case and nested or joined ("A:B": { "C": … }), as .NET reads them;
+// undefined without one.
 function settingOf(settings, name) {
-  return name.toLowerCase().split(':').reduce((value, part) => {
-    const key = Object.keys(value ?? {}).find(item => item.toLowerCase() === part)
-    return key === undefined ? undefined : value[key]
-  }, settings)
+  if (settings === null || typeof settings !== 'object') {
+    return undefined
+  }
+
+  for (const [key, value] of Object.entries(settings)) {
+    const found = key.toLowerCase() === name.toLowerCase()
+      ? value
+      : name.toLowerCase().startsWith(`${key.toLowerCase()}:`) ? settingOf(value, name.slice(key.length + 1)) : undefined
+    if (found !== undefined) {
+      return found
+    }
+  }
+
+  return undefined
 }
 
 // The projects that the testsettings*.json files of a folder name, each once: testsettings.json first, then the others by
