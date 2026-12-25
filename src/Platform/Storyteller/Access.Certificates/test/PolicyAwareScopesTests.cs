@@ -7,8 +7,8 @@ using Moq;
 
 namespace _42.Platform.Storyteller.Access.Certificates.UnitTests;
 
-// The access service stores the machine the router returns, and the credentials carry what they recorded at creation:
-// every kind returns exactly the requested scopes, and every credential record keeps them.
+// The access service stores the machine the router returns, which also gives its certificate the scopes, and an API key
+// carries what its hash entry recorded: every kind returns exactly the requested scopes, and the entry keeps them.
 public class PolicyAwareScopesTests
 {
     private static readonly DateTimeOffset NotAfter = new(2027, 1, 12, 0, 0, 0, TimeSpan.Zero);
@@ -26,10 +26,8 @@ public class PolicyAwareScopesTests
     private readonly Mock<IMachineAuthenticationPolicyStore> _policyStore = new();
     private readonly InMemoryApiKeyHashStore _hashStore = new();
     private readonly Mock<IClientCertificateAuthority> _authority = new();
-    private readonly Mock<IClientCertificateStore> _certificateStore = new();
     private readonly Mock<IIdentityProviderMachineAccessService> _identityProvider = new();
     private readonly Mock<IFederatedMachineAccessService> _federated = new();
-    private readonly List<CertificateRecord> _records = [];
     private readonly List<MachineAccessCreate> _forwarded = [];
 
     public PolicyAwareScopesTests()
@@ -48,10 +46,6 @@ public class PolicyAwareScopesTests
         _authority
             .Setup(authority => authority.IssueCertificateAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
             .ReturnsAsync(new IssuedCertificate([1, 2, 3], "password", "THUMBPRINT", "01", NotAfter.AddDays(-90), NotAfter));
-        _certificateStore
-            .Setup(store => store.StoreAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CertificateRecord>()))
-            .Callback((string _, string _, CertificateRecord record) => _records.Add(record))
-            .Returns(Task.CompletedTask);
 
         // Like the real services, the doubles return what the model asked for.
         _identityProvider.Setup(service => service.CreateMachineAccessAsync(It.IsAny<MachineAccessCreate>()))
@@ -87,18 +81,6 @@ public class PolicyAwareScopesTests
     }
 
     [Theory]
-    [InlineData(MachineCredentialKind.Certificate)]
-    [InlineData(MachineCredentialKind.CertificateAndApiKey)]
-    public async Task Create_TheCertificateRecord_CarriesTheScopes(MachineCredentialKind kind)
-    {
-        await CreateService().CreateMachineAccessAsync(Model(kind, Granted));
-
-        var record = _records.ShouldHaveSingleItem();
-        record.CredentialKind.ShouldBe(kind);
-        record.Scopes.ShouldBe(Granted);
-    }
-
-    [Theory]
     [InlineData(MachineCredentialKind.ApiKey, false)]
     [InlineData(MachineCredentialKind.CertificateAndApiKey, false)]
     [InlineData(MachineCredentialKind.CertificateAndApiKey, true)]
@@ -121,7 +103,6 @@ public class PolicyAwareScopesTests
         var access = await CreateService().CreateMachineAccessAsync(Model(kind, null));
 
         access.Scopes.ShouldBeEmpty();
-        _records.ShouldAllBe(record => record.Scopes.Count == 0);
         _hashStore.Entries.Values.ShouldAllBe(entry => entry.Scopes.Count == 0);
     }
 
@@ -172,7 +153,7 @@ public class PolicyAwareScopesTests
 
         return new PolicyAwareMachineAccessService(
             new ApiKeyMachineAccessService(_hashStore),
-            new CertificateMachineAccessService(_authority.Object, _certificateStore.Object, options, NullLogger<CertificateMachineAccessService>.Instance),
+            new CertificateMachineAccessService(_authority.Object, options),
             _policyStore.Object,
             options,
             NullLogger<PolicyAwareMachineAccessService>.Instance,

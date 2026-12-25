@@ -557,12 +557,12 @@ public class CosmosAccessService : IAccessService
     {
         var repository = _repositoryProvider.GetOrganizationContainer(organization);
 
-        // The machines' partition also holds their certificate records, the shared certificates and the access audit
-        // records of both; only the machines are listed.
+        // The machines' partition also holds the shared certificates, the access audit records and, until they expire,
+        // the certificate records of before 424-437; only the machines are listed.
         var query = new QueryDefinition(
                 "SELECT * FROM ma WHERE NOT STARTSWITH(ma.id, @audit) AND NOT STARTSWITH(ma.id, @certificate) AND NOT STARTSWITH(ma.id, @shared)")
             .WithParameter("@audit", AccessAuditEntity.IdPrefix)
-            .WithParameter("@certificate", MachineCertificateEntity.IdPrefix)
+            .WithParameter("@certificate", CosmosClientCertificateStore.RetiredRecordIdPrefix)
             .WithParameter("@shared", CosmosSharedCertificateStore.IdPrefix);
 
         using var iterator = repository.Container.GetItemQueryIterator<MachineAccessEntity>(
@@ -623,7 +623,9 @@ public class CosmosAccessService : IAccessService
             AnnotationKey = machineAccess.AnnotationKey,
             CredentialKind = machineAccess.CredentialKind,
             CertificateThumbprint = machineAccess.CertificateThumbprint,
+            CertificateSerialNumber = machineAccess.CertificateSerialNumber,
             CertificateLifetimeDays = machineAccess.CertificateLifetimeDays,
+            NotBefore = machineAccess.CertificateNotBefore,
             NotAfter = machineAccess.CertificateNotAfter,
             UsesSharedCertificate = machineAccess.UsesSharedCertificate,
             FederationRules = machineAccess.FederationRules?.ToList(),
