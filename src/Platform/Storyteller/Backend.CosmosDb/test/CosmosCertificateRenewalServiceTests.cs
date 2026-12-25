@@ -203,12 +203,13 @@ public class CosmosCertificateRenewalServiceTests(Startup startup)
         (await ReadAsync(project, machine.Id))!.PreviousThumbprint.Should().Be(first.Thumbprint);
     }
 
-    // Else a certificate that lives shorter than the overlap could never be renewed again.
+    // Else a certificate that lives shorter than the overlap could never be renewed again, and one that is renewed every
+    // half of its life would find the overlap still running, with the expiry as its next try.
     [Fact]
-    public async Task Renew_TheOverlap_LeavesHalfOfAShortCertificateForItsRenewal()
+    public async Task Renew_TheOverlap_EndsAfterAThirdOfAShortCertificate()
     {
         var project = NewProject();
-        var machine = await CreateMachineAsync(project, item => item with { CertificateLifetimeDays = 4 });
+        var machine = await CreateMachineAsync(project, item => item with { CertificateLifetimeDays = 6 });
 
         await Renewal(Repositories, new CountingAuthority()).RenewAsync(Organization, project, machine.Id, machine.CertificateThumbprint!, CallerOf(machine));
 
