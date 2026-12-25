@@ -187,9 +187,10 @@ internal static class CrumbAssemblyEmitter
         string actionType;
         string inputType;
         string initializer;
-        var service = $"{@class.GlobalPrefix}I{@class.Name}Executor";
-        var method = GeneratedCode.Identifier(crumb.Method);
-        var call = $"{method}(input)";
+
+        // a trigger only starts its crumb and does not wait for it, a call through the executor would
+        var service = "global::_42.Crumble.IFlowClient";
+        var call = $"StartCrumbAsync({GeneratedCode.Literal(crumb.Key)}, input)";
 
         switch (action.Type)
         {
@@ -197,17 +198,16 @@ internal static class CrumbAssemblyEmitter
                 actionType = "global::_42.Crumble.TimeActionAttribute";
                 inputType = "global::System.DateTime";
                 initializer = $"new {actionType}({GeneratedCode.Literal(action.Cron!)}) {{ TimeZone = {GeneratedCode.LiteralOrNull(action.TimeZone)} }}";
-
-                // the scheduler does not wait for its crumbs, a call through the executor would
-                service = "global::_42.Crumble.IFlowClient";
-                call = $"StartCrumbAsync({GeneratedCode.Literal(crumb.Key)}, input)";
                 break;
 
             case CrumbActionType.Message:
                 actionType = "global::_42.Crumble.MessageActionAttribute";
                 inputType = "global::_42.Crumble.MessageModel";
                 initializer = $"new {actionType}() {{ QueueKey = {GeneratedCode.LiteralOrNull(action.ContextKey)} }}";
-                call = crumb.IsInputString ? $"{method}(input.MessageText)" : call;
+
+                // a message is deleted only after its crumb has succeeded
+                service = $"{@class.GlobalPrefix}I{@class.Name}Executor";
+                call = $"{GeneratedCode.Identifier(crumb.Method)}({(crumb.IsInputString ? "input.MessageText" : "input")})";
                 break;
 
             case CrumbActionType.Volume:
@@ -224,6 +224,12 @@ internal static class CrumbAssemblyEmitter
         body.AppendLine("        {");
         body.AppendLine($"            Action = {initializer},");
         body.AppendLine($"            CrumbKey = {GeneratedCode.Literal(crumb.Key)},");
+
+        if (crumb.IsSingleAndSynchronized)
+        {
+            body.AppendLine("            IsSingleAndSynchronized = true,");
+        }
+
         body.AppendLine("            Executor = (services, input) =>");
         body.AppendLine("            {");
         body.AppendLine($"                var service = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<{service}>(services);");
