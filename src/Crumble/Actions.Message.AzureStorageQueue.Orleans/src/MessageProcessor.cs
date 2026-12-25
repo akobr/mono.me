@@ -57,11 +57,14 @@ internal sealed class MessageProcessor(
         string[]? saved = null;
 
         // nothing is saved before the first delivery, so most messages never touch the storage
-        if (message.DequeueCount > 1)
+        var canHaveRecord = message.DequeueCount > 1;
+
+        if (canHaveRecord)
         {
             try
             {
                 saved = await stop.Limit(cut => progress.GetCrumbsLeft().WaitAsync(cut));
+                canHaveRecord = saved is not null;
             }
             catch (Exception exception) when (isTooLate || isExpiring)
             {
@@ -110,9 +113,9 @@ internal sealed class MessageProcessor(
         var isHidden = () => Stopwatch.GetElapsedTime(received) < settings.VisibilityTimeout;
         var isGone = await Delete(message, progress, isHidden, stop);
 
-        if (isGone && saved is not null)
+        if (isGone && canHaveRecord)
         {
-            await stop.Limit(progress.Clear());
+            await Clear(message, progress, stop);
         }
     }
 
@@ -248,6 +251,23 @@ internal sealed class MessageProcessor(
         {
             await stop.Limit(progress.SaveCrumbsLeft([]));
             throw;
+        }
+    }
+
+    /// <summary>Clears what is saved for a message that does not come again. When that fails, the message is settled all the same.</summary>
+    private async Task Clear(QueueMessage message, IMessageProgressGrain progress, CancellationToken stop)
+    {
+        try
+        {
+            await stop.Limit(progress.Clear());
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(
+                exception,
+                "The message '{MessageId}' from the queue '{QueueKey}' is settled, but its record could not be cleared and can stay in the grain storage.",
+                message.MessageId,
+                queueKey);
         }
     }
 }

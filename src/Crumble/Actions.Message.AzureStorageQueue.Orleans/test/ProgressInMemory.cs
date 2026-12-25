@@ -9,6 +9,8 @@ internal sealed class ProgressInMemory : IMessageProgressGrain
 
     public Exception? ReadFailure { get; set; }
 
+    public Exception? ClearFailure { get; set; }
+
     /// <summary>Gets or sets what each call waits for.</summary>
     public Task Answer { get; set; } = Task.CompletedTask;
 
@@ -30,6 +32,6 @@ internal sealed class ProgressInMemory : IMessageProgressGrain
     {
         Calls.Add("clear");
         await Answer;
-        Left = null;
+        Left = ClearFailure is null ? null : throw ClearFailure;
     }
 }
