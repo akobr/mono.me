@@ -193,6 +193,28 @@ public class MessagePollingTests
     }
 
     [Fact]
+    public async Task A_record_that_cannot_be_cleared_does_not_keep_the_silo_from_stopping()
+    {
+        // the storage hangs only after it has said which crumbs are left
+        var id = _polling.Queue.Put("text", deliveries: 1);
+        _polling.With("slow", _ =>
+        {
+            _polling.ProgressOf(id).Answer = new TaskCompletionSource().Task;
+            return Task.CompletedTask;
+        });
+        await _polling.ProgressOf(id).SaveCrumbsLeft(["slow"]);
+        using var stop = new CancellationTokenSource();
+        var run = _polling.Run(stop.Token);
+
+        await stop.CancelAsync();
+
+        await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        _polling.Events.ShouldBe([$"{id} deleted"]);
+        _polling.Log.Errors.ShouldBeEmpty();
+        _polling.Log.Warnings.ShouldHaveSingleItem().ShouldContain("its record could not be cleared");
+    }
+
+    [Fact]
     public async Task The_polling_stops_in_its_pause()
     {
         _polling.Settings.PoolingMinInterval = _polling.Settings.PoolingMaxInterval = TimeSpan.FromHours(1);

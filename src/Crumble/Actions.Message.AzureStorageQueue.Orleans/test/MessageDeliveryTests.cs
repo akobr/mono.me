@@ -161,11 +161,12 @@ public class MessageDeliveryTests
     public async Task A_message_with_more_deliveries_than_allowed_goes_to_the_poison_queue_without_a_run()
     {
         _polling.With("crumb");
-        _polling.Queue.Put("text", deliveries: 3);
+        var id = _polling.Queue.Put("text", deliveries: 3);
 
         await _polling.Poll();
 
         _polling.Runs.ShouldBeEmpty();
+        _polling.ProgressOf(id).Calls.ShouldBe(["read"]);
         _polling.Queue.Bodies.ShouldBeEmpty();
         _polling.PoisonQueue.Bodies.ShouldHaveSingleItem()!.ToString().ShouldBe("text");
     }
@@ -190,6 +191,7 @@ public class MessageDeliveryTests
     {
         _polling.With("crumb");
         var id = _polling.Queue.Put("text", deliveries: 1, timeToLive: _polling.Settings.VisibilityTimeout);
+        await _polling.ProgressOf(id).SaveCrumbsLeft(["crumb"]);
         _polling.ProgressOf(id).ReadFailure = new InvalidOperationException("storage");
 
         await _polling.Poll();
@@ -198,6 +200,25 @@ public class MessageDeliveryTests
         _polling.Runs.ShouldBeEmpty();
         _polling.Queue.Bodies.ShouldBeEmpty();
         _polling.PoisonQueue.Bodies.ShouldHaveSingleItem();
+
+        // the storage can answer again, and no other delivery would clear it
+        _polling.ProgressOf(id).Left.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_message_whose_record_cannot_be_cleared_is_done_all_the_same()
+    {
+        _polling.With("crumb");
+        var id = _polling.Queue.Put("text", deliveries: 1);
+        await _polling.ProgressOf(id).SaveCrumbsLeft(["crumb"]);
+        _polling.ProgressOf(id).ClearFailure = new InvalidOperationException("storage");
+
+        await _polling.Poll();
+
+        // no error that says it comes again
+        _polling.Events.ShouldBe([$"{id} deleted"]);
+        _polling.Log.Errors.ShouldBeEmpty();
+        _polling.Log.Warnings.ShouldHaveSingleItem().ShouldContain("its record could not be cleared");
     }
 
     [Fact]
