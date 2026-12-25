@@ -289,7 +289,7 @@ Each operation lists the requirements it accepts: any one requirement object is 
 | For users and machines | `{manual}`, `{integrated}`, `{apiKey}`, `{mtls}`, `{mtls, apiKey}` | A bearer token (a user, client credentials or a federated machine), the `ApiKey` kind, the `Certificate` kind, or the `CertificateAndApiKey` kind, which is also the only way a shared certificate is accepted. The 403 of the operation names the scopes a machine needs. |
 | For users only | `{manual}`, `{integrated}`; `{manual}` alone for the shared certificates | Machines are refused whatever they send. |
 | `RenewMachineCertificate` | `{mtls}`, `{mtls, apiKey}` | The machine's own certificate, with its API key when its kind needs both. |
-| `ExchangeMachineToken`, `GetCertificateAuthority`, `GetAuthConfiguration`, `GetBuild` | none | Anonymous. `GetBuild` (`GET v1/health/build`, tag `Health`) tells which build runs: see [The running build](error-reporting.md#the-running-build). |
+| `ExchangeMachineToken`, `GetCertificateAuthority`, `GetAuthConfiguration`, `GetBuild` | none | Anonymous. `GetCertificateAuthority` only reads, and answers `404` without an authority: see [The machine certificate authority](#the-machine-certificate-authority). `GetBuild` (`GET v1/health/build`, tag `Health`) tells which build runs: see [The running build](error-reporting.md#the-running-build). |
 
 `{integrated}` is left out wherever the scheme is removed (AuthKit without `AuthKitDomain`, below). Whether a machine's kind is accepted also depends on the project's [machine authentication policy](#machine-authentication-policy), and the policy can deliver secrets only over mTLS (`403 MtlsRequired`, see [secret delivery](key-values.md#secret-delivery)). The scheme descriptions say so; the requirements cannot.
 
@@ -429,7 +429,7 @@ The credential variables decide the kind. Variables of two kinds at once, for ex
 * **The API reads a client certificate only from that header, and only when `MachineAuth:IsCertificateHeaderFromClientAllowed` is `true`.**
   * The isolated worker never sees the TLS session. In Azure App Service, the front end forwards the handshake certificate in `X-ARR-ClientCert`.
   * The setting defaults to `false`. Then `MachineAuthenticationMiddleware.TryExtractCertificate` ignores the header completely, including the one App Service injects. So no `Certificate` or `CertificateAndApiKey` machine can sign in, and no machine counts as mTLS for [secret delivery](key-values.md#secret-delivery).
-  * A deployment that uses certificates must set it to `true`. App Service must also require or accept client certificates (`clientCertMode`), so that it overwrites any `X-ARR-ClientCert` header a client sends. Otherwise anyone who holds a certificate's public part could present it without its private key.
+  * A deployment that uses certificates must set it to `true`; outside development the API doesn't start otherwise ([the checks at the start](#the-machine-certificate-authority)). App Service must also require or accept client certificates (`clientCertMode`), so that it overwrites any `X-ARR-ClientCert` header a client sends. Otherwise anyone who holds a certificate's public part could present it without its private key.
   * The mTLS spec calls the setting development-only. The code does not separate the platform's header from a client's, so that is not how it works today.
 * A shared certificate signs in only together with its machine's API key.
 * A certificate and an API key of different machines or projects stop `sform` before any call.
@@ -1206,6 +1206,43 @@ sform account machine create -w -m configuration-transfer   # Annotation.Read/Wr
 **Creating a machine.** `MachineAccessCreate.Scopes` lists the machine's [scopes](#scopes-of-machines) by their enum names (`AnnotationRead` to `KeyValueManage`), in any case. A number that is not a defined scope (for example `[99]`) answers `400` with "The machine scope 99 doesn't exist.". A name that is not a scope (for example `"Bogus"`, or the scope string `"Annotation.Read"`, which only `sform` accepts) is not a valid body and answers `400` with "The request body is not a machine (at $.Scopes[0]).". Each value is one scope, so names joined by commas (`"AnnotationWrite, ConfigurationRead"`) get the same `400`. Create then adds the read scope of each write scope (`AnnotationRead` for `AnnotationWrite`, `ConfigurationRead` for `ConfigurationWrite`, `SecretsRead` for `SecretsWrite`), drops duplicates and stores the list in enum order; the response carries it the same way. A list without a runtime scope (missing, empty, or management scopes only) answers `400` with "A machine needs at least one runtime scope: AnnotationRead, AnnotationWrite, ConfigurationRead, ConfigurationWrite, SecretsRead or SecretsWrite.". None of these has an `ErrorCode`. A machine with a `Secrets.*` scope needs `ContributorWithSecrets` on the project, and one with a management scope `Administrator`, or `403 AccessDenied` with "No Administrator access to 'acme.billing'."; any other machine needs `Contributor` (see [Scopes of machines](#scopes-of-machines)). `MachineAccessCreate.CredentialKind` picks the kind; without it the project default is used. A kind the project does not enable fails with `400` `MachineAccessNotSupported`. `MachineAccessCreate.UseSharedCertificate` creates a `CertificateAndApiKey` machine with no certificate of its own: it gets only its API key, `UsesSharedCertificate` is set, and it signs in with one of the project's shared certificates and that key. Any other kind with `UseSharedCertificate` fails with `400` `MachineAccessNotSupported`. `MachineAccessCreate.FederationRules` is required for a `Federated` machine and fails with `400` on any other kind (see [Federation rules](#federation-rules)). A machine with a certificate of its own gets `MachineAccessCreate.CertificateLifetimeDays`, or else the project's default lifetime, clamped to the deployment's minimum and maximum. The machine keeps its kind and its lifetime: reset and delete follow the kind, and a certificate renewal issues the new certificate with the same lifetime. Machines created before the lifetime was stored renew with `MachineAuth:CertificateLifetimeDays`.
 
 **Every machine call** is accepted only when the machine presents what its own kind requires, and the project still enables that kind. A `CertificateAndApiKey` machine that sends only its API key is rejected, even if the project also enables `ApiKey`. Likewise one that sends only its certificate is rejected, even if the project also enables `Certificate`: a machine certificate carries its machine's kind (`mcert.` documents stored before the kind was kept take it from the machine access document), and a machine certificate whose kind is unknown is refused. The scopes the credentials carry come from the same record as the kind: the machine access document for an API key, alone or with a shared certificate, and the `mcert.` document for a machine certificate. A record without scopes is refused with `401`. Each operation then checks its scopes against the machine document (see [Scopes of machines](#scopes-of-machines)). A `Federated` machine sends a Storyteller token, and each call reads the machine to check its stored kind (see [Storyteller tokens](#storyteller-tokens)). Disabling a kind stops every machine of that kind at once (up to the 60-second cache of the policy); enable it again and they work again. To move a machine to another kind, create a new machine and delete the old one.
+
+## The machine certificate authority
+
+The API signs the certificates of machines, and the shared certificates, with a certificate authority (CA) of its own, one for the whole deployment. A client certificate signs in only when it chains to it. **Whoever has the CA's private key can issue a certificate**, so `MachineAuth:Authority:Kind` decides where that key is:
+
+| Kind | The private key | Where |
+|---|---|---|
+| `KeyVault` | In Azure Key Vault, which signs with it. It is an RSA key of 4,096 bits that can't be exported. The database holds only the certificate and the identifier of the key version. | Every deployment that uses certificates |
+| `Cosmos` (default), `Configuration` | In the database, in a PKCS#12 without a password. Anybody who reads the database or a backup has it. | Development only |
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `MachineAuth:Authority:KeyVault:VaultName` | `default` | The name of the vault: its address is `AzureKeyVaults:{VaultName}`. |
+| `MachineAuth:Authority:KeyVault:KeyName` | `storyteller-machine-ca` | The key in that vault. |
+| `MachineAuth:Authority:IsAutoBootstrapEnabled` | `true` | Whether the API may create the CA. When it is `false` and there is none, issuing a certificate fails. |
+| `MachineAuth:Authority:RefreshInterval` | `01:00:00` | How long an instance keeps the CA and the trusted certificates before it reads them again. |
+| `MachineAuth:CaLifetimeYears` | `20` | The lifetime of a new CA. |
+
+The API signs in to the vault as it does for [key/value pairs](key-values.md): in production with the managed identity of `AZURE_CLIENT_ID`, and with `KeyValues:Protection:Emulator` it uses Lowkey Vault, which production refuses. The identity needs to create a key, to sign with it and to update its properties (`Key Vault Crypto Officer` has all three).
+
+**The checks at the start.** The API doesn't start:
+
+* with an unknown kind, or with `KeyVault` when `AzureKeyVaults:{VaultName}` isn't an `https` address;
+* outside `Development`, while `Certificate` or `CertificateAndApiKey` is on, when the kind isn't `KeyVault`;
+* outside `Development`, while one of them is on, when `MachineAuth:IsCertificateHeaderFromClientAllowed` is `false`: no machine could sign in with its certificate.
+
+Both kinds are on by default. So a deployment without client certificates turns them off with [`MachineAuth:DisabledCredentialKinds`](#machine-authentication-policy), and then it starts with any kind of CA.
+
+**When it is created.** The first certificate that the API issues creates the CA; nothing else does. When two instances create it at the same time, both make a version of the key, but the CA has one id in the database (`cau.kv.1` in the partition `certificates` of `core`), so the first one is stored. The other instance uses it and disables its own key version. A failure in between can leave an unused key version enabled. It is in the log, nothing trusts it, and an operator may disable it after a look at `KeyVaultKeyIdentifier` of `cau.kv.1`.
+
+An instance that found no CA looks again after 30 seconds at the latest. So right after the very first certificate, another instance can refuse it for that long.
+
+**What is trusted.** Only a CA of the configured kind. After a change from `Cosmos` to `KeyVault`, the old CA (`cau.1`) is neither used nor trusted, although it is still stored, and the certificates it signed stop working. They can't be renewed, since a renewal signs in with them: create those machines again, and issue the shared certificates again.
+
+**The public certificate.** `GET v1/access/certificate-authority` is anonymous and answers the CA's certificate as PEM (`sform account ca`, or *Settings*, *Certificate authority* in the admin UI). It only reads. It answers `404` with an `ErrorResponse` (`ErrorCode` `NotFound`) when the deployment turns both certificate kinds off, and when no certificate has been issued yet.
+
+**Before you turn certificates on in a deployment that ran an older version**, look for `cau.1` in the partition `certificates` of the container `core`, and delete it. Until December 2026 (424-438), the endpoint created it on its first call, with a readable private key, even while the certificate kinds were off. Look in the database, since the endpoint doesn't tell. Backups keep the document until they expire, but with the kind `KeyVault` nothing trusts it.
 
 ## Machine access with client credentials
 
