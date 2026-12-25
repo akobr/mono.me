@@ -68,7 +68,7 @@ As planned, and the integration tests run in their own job `queues` of `Crumble.
 
 | Suite | Before | Now |
 |---|---|---|
-| `Actions.Message.AzureStorageQueue.Orleans/test` | 3 | 72 |
+| `Actions.Message.AzureStorageQueue.Orleans/test` | 3 | 74 |
 | `Actions.Message.AzureStorageQueue.Orleans/testint` | none | 7 |
 | `Runtime.Orleans/testint` | 62 | 61 |
 
@@ -127,16 +127,31 @@ This round also measured the stop of a real silo with 20 grains that save when t
 | Poison queue | 2.3 s | 20 |
 | Nothing is wrong, a crumb runs for 5 more seconds | 5.7 s, and its message is deleted | 20 |
 
-**CodeRabbit** had five comments on the pull request, all minor. Three were right and are fixed:
+**CodeRabbit** had five comments on the pull request, all minor. Four were right and are fixed, the last one only after a second look:
 
 - Settings that become invalid while the silo starts could leave a queue without its polling. The pollings are now created in the start itself, so the start fails.
 - After a failed send to the poison queue, the next delivery of a message that expires ran the crumbs again that had succeeded. What is left is saved now, but not when it could not be read before, because that would replace a correct record.
 - `events.md` did not say what happens to a message that expires.
+- When it could not be read which crumbs are left, the record of a message in the poison queue was not cleared. It was first refused, because the storage would not answer the next call either. A probe on an Orleans cluster showed that this is wrong: its storage failed for only two reads, and the record stayed for good. Now the record is cleared.
 
-Two are not done:
+One is not done:
 
-- **Clear the record when it could not be read.** The storage does not answer at that moment, so this call would fail too.
-- **Merge what two deliveries of a message save at the same time**, instead of keeping the last one. This happens only when crumbs run longer than the `VisibilityTimeout`, and the price is a crumb that runs again. A merge has a worse one: while a deployment adds a crumb, two silos know different crumbs, and what both have left can be nothing, although the new crumb has failed.
+- **Merge what two deliveries of a message save at the same time**, instead of keeping the last one. This happens only when a delivery takes longer than the `VisibilityTimeout`. Then its crumbs already run twice at the same time, and a merge would only save one more run. To merge only the crumbs that are left would even lose one: while a deployment adds a crumb, two silos know different crumbs, and what both have left can be nothing, although the new crumb has failed. A right merge needs the crumbs that have succeeded in the record too, which is too much for settings that the silo warns about.
+
+**Grok Bot** reviewed the same commit as CodeRabbit: nothing that blocks, six points and eight small ones. Each was checked against the code. Fixed:
+
+- When only the record could not be cleared, the log had an error that the message comes again, although it was deleted. It is a warning about the record now.
+- `events.md` did not name `DeleteStateOnClear`. The default is off in Redis, Azure Table storage, Cosmos DB, DynamoDB and ADO.NET, and on in Azure Blob storage.
+- `architecture.md` now also says that the poison queue can get a message twice, that the two seconds after the stop are for each call, and what a long `PoolingMaxInterval` does to messages that expire.
+
+Not changed:
+
+- An empty record that comes back when another silo has finished the message: the known rest below.
+- One limit for all calls after the stop. Crumbs can run much longer than two seconds after it, and their message could then not be deleted.
+- The first read of the settings without a `catch`: that is on purpose, because the start of the silo must fail.
+- The warning about the `VisibilityTimeout` after a changed setting: the log names it when a message really was visible too early.
+- `ActivityKind.Consumer`: right for a queue, but all three triggers use `Producer`, so they should change together.
+- The source of the stop token that is not disposed, the `QueueServiceClient` that a silo without message crumbs needs too, a shorter call in `StoppingCalls`, the static state of the test crumbs, and the attribute's name in `events.md` (424-199): no effect on a user, or already documented.
 
 **A known rest:** when the crumbs of a message run longer than its `VisibilityTimeout`, an empty record can stay in the grain storage. The silo warns about such settings when it starts.
 
