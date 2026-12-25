@@ -50,6 +50,7 @@ public class CertificatesHttp
     [OpenApiResponseWithoutBody(HttpStatusCode.BadRequest, Description = "Not in renewal window.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = "Machine identity mismatch or missing certificate.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.NotFound, Description = "Machine access not found.")]
+    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The machine was changed concurrently, so nothing was renewed and the presented certificate is still the current one (Conflict); retry.")]
     public async Task<IActionResult> PostRenewCertificate(
         [HttpTrigger(AuthorizationLevel.Anonymous, Definitions.Methods.Post, Route = Definitions.Routes.Access.V1.MachineCertificateRenew)]
         HttpRequestData request,
@@ -86,7 +87,7 @@ public class CertificatesHttp
             return new StatusCodeResult((int)HttpStatusCode.NotImplemented);
         }
 
-        var result = await _renewalService.RenewAsync(organization, project, id, presentingThumbprint);
+        var result = await _renewalService.RenewAsync(organization, project, id, presentingThumbprint, request.GetAccessCaller());
 
         // The body is the CertificateRenewalResult the OpenAPI document declares (Outcome, Pkcs12 in base64, Password,
         // Thumbprint, LastRenewalAt, Message), which the SDKs read; nulls are left out. A refusal is an ErrorResponse
