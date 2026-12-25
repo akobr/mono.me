@@ -392,6 +392,7 @@ npm run player -- --store blob:<container URL> [--prefix <prefix>]    # an Azure
 
 - No Testiny key: `No Testiny API key: set TESTINY_API_KEY, or Reporting:Testiny:ApiKey in the user secrets of --secrets-project.`
 - A Testiny key that may not read every project of the account. Testiny refuses it the list of projects, so the panel offers only the projects that the helper was told of: with `--project` or `TESTINY_PROJECT_ID`, or else `Reporting:Testiny:ProjectId` of the suite. When the key can read none of them, the panel says so in place of its search: `The Testiny key may not list the projects, and …. Give the key the right to read projects, or start the helper with --project <id>, a project that the key may read.`
+- An option that the helper never got. Some versions of npm in PowerShell take the `--` away and pass on only the option's value, so the helper stops: `An argument belongs to no option. …`. Quote the separator: `npm run player '--' --project <id>`.
 - A folder that is not there. The path is relative to the directory the command runs in, and `npm run player` keeps it: `The folder of --store, <path>, is not there.`
 - A source in another form: `--store takes folder:<path> or blob:<container URL>.` A container URL takes no query, so a SAS is never on a command line.
 - A set without its video in a store. The panel lists only the complete sets, so it does not offer it.

@@ -7,6 +7,9 @@
 //   node tools/recording-player-server.mjs --store folder:<path> [--prefix <prefix>] [--port 4180]
 //   node tools/recording-player-server.mjs --store blob:<container URL> [--prefix <prefix>] [--port 4180]
 //
+// Any other argument, and an option without its value, stops the helper: some npm in PowerShell takes the bare -- of
+// `npm run player -- --project 2` away and passes on only the 2, and the helper would start without the option.
+//
 // Testiny, without --store: the key comes from TESTINY_API_KEY, or else from Reporting:Testiny:ApiKey in the .NET user
 // secrets of the project (src/Platform/UI.Admin.AutomationTests/src by default, through `dotnet user-secrets list`).
 //
@@ -51,6 +54,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
 const Api = 'https://app.testiny.io/api/v1/'
+const Options = ['--port', '--secrets-project', '--project', '--store', '--prefix']
 const Types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -819,27 +823,43 @@ export function createHelper({ root, source }) {
   })
 }
 
-function argument(name, fallback) {
-  const index = process.argv.indexOf(name)
-  return index >= 0 && process.argv[index + 1] ? process.argv[index + 1] : fallback
+// The options of the command line by their names; an empty value is as if the option was not given. An error names an
+// option, but never quotes a value: a container's URL may hold a SAS by mistake.
+export function optionsOf(args) {
+  const options = {}
+  for (let index = 0; index < args.length; index += 2) {
+    const [name, value] = [args[index], args[index + 1]]
+    if (!Options.includes(name)) {
+      const what = name.startsWith('--') ? `${name.split('=')[0]} is not an option in the form <name> <value>.` : 'An argument belongs to no option.'
+      throw new Error(`${what} The options are ${Options.join(', ')}. In PowerShell, quote the separator of npm: npm run player '--' --project <id>.`)
+    }
+
+    if (value === undefined || value.startsWith('--')) {
+      throw new Error(`${name} needs a value.`)
+    }
+
+    options[name] ??= value || undefined
+  }
+
+  return options
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const site = resolve(dirname(fileURLToPath(import.meta.url)), '..')
   const root = join(site, 'public')
-  const port = Number(argument('--port', '4180'))
-  const storeText = argument('--store', null)
+  let options
   let source
   try {
-    if (storeText) {
+    options = optionsOf(process.argv.slice(2))
+    if (options['--store']) {
       // npm runs a script in the package's folder; INIT_CWD is where it was run.
-      const store = storeOf(storeText, { prefix: argument('--prefix', ''), cwd: process.env.INIT_CWD || process.cwd() })
+      const store = storeOf(options['--store'], { prefix: options['--prefix'] ?? '', cwd: process.env.INIT_CWD || process.cwd() })
       await store.check()
       source = { kind: 'store', store }
     } else {
-      const folder = argument('--secrets-project', resolve(site, '../../src/Platform/UI.Admin.AutomationTests/src'))
+      const folder = options['--secrets-project'] ?? resolve(site, '../../src/Platform/UI.Admin.AutomationTests/src')
       const secrets = userSecrets(folder)
-      const projects = await projectsOf({ option: argument('--project', null), secrets, folder })
+      const projects = await projectsOf({ option: options['--project'] ?? null, secrets, folder })
       const key = keyOf({ secrets })
       if (!key) {
         throw new Error('No Testiny API key: set TESTINY_API_KEY, or Reporting:Testiny:ApiKey in the user secrets of --secrets-project.')
@@ -853,6 +873,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
 
   const named = source.kind === 'testiny' ? 'Testiny' : `the ${source.store.kind === 'folder' ? 'folder' : 'container'} ${source.store.name}`
+  const port = Number(options['--port'] ?? '4180')
   createHelper({ root, source }).listen(port, '127.0.0.1', () => {
     console.log(`The recording player with ${named}: http://localhost:${port}/tools/recording-player/`)
   })

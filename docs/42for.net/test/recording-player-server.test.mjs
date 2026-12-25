@@ -21,6 +21,7 @@ import {
   isLocalHost,
   keyOf,
   listingOf,
+  optionsOf,
   prefixOf,
   projectIdsOf,
   projectsOf,
@@ -673,6 +674,27 @@ describe('the settings of Testiny', () => {
     assert.equal(run.status, 1)
     assert.match(run.stderr, /^--project takes project ids, positive whole numbers separated by commas/)
     assert.equal(run.stdout, '')
+
+    // What some npm in PowerShell makes of `npm run player -- --project 2`.
+    const lost = spawnSync(process.execPath, [helper, '2'], { encoding: 'utf8', timeout: 20_000, env: { ...process.env, TESTINY_API_KEY: 'fake' } })
+    assert.equal(lost.status, 1)
+    assert.match(lost.stderr, /^An argument belongs to no option\. .* npm run player '--' --project <id>\./)
+    assert.equal(lost.stdout, '')
+  })
+
+  it('takes its options, and refuses an argument that belongs to none and an option without its value', () => {
+    assert.deepEqual(optionsOf([]), {})
+    assert.deepEqual(optionsOf(['--port', '4181', '--project', '1,3']), { '--port': '4181', '--project': '1,3' })
+    assert.equal(optionsOf(['--store', 'folder:recordings', '--prefix', ''])['--prefix'], undefined)
+
+    assert.throws(() => optionsOf(['--project', '1', '3']), /^Error: An argument belongs to no option\./)
+    assert.throws(() => optionsOf(['--project=1']), /^Error: --project is not an option in the form <name> <value>\./)
+    assert.throws(() => optionsOf(['--projects', '1']), /^Error: --projects is not an option/)
+    assert.throws(() => optionsOf(['--project']), /^Error: --project needs a value\./)
+    assert.throws(() => optionsOf(['--project', '--port', '4181']), /^Error: --project needs a value\./)
+
+    // A container's URL without its option may hold a SAS: no error quotes a value.
+    assert.throws(() => optionsOf(['blob:https://account.blob.core.windows.net/c?sig=abc123']), error => !error.message.includes('abc123'))
   })
 
   it('reads the key and the project from one run of the user secrets, and none when the variables have both', async () => {
