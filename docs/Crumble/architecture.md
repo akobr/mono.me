@@ -44,6 +44,7 @@ flowchart TB
 
     Silo --> Examples
     Silo --> AT
+    Silo --> AM
     Dev --> Examples
     Examples --> RO
     Gen -. "generates code into" .-> Examples

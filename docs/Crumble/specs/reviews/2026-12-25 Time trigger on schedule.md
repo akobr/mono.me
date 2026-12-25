@@ -4,7 +4,7 @@
 
 This review covers [the plan](../2026-12-25%20Make%20the%20time%20trigger%20run%20crumbs%20on%20schedule.md) for issue 424-194, step 3 of milestone 3 in [planning.md](../../planning.md). A crumb with `[TimeAction]` now runs in an application that calls `AddTimeActions()`: at the first tick after its due time, in its time zone with daylight saving, and without waiting for other crumbs. What was due while the cluster was down is skipped. The code follows the plan, with four additions that came out of the reviews (sections 1 and 3).
 
-The message and volume triggers did not change. Nothing starts them yet (424-195 and 424-196).
+The volume trigger did not change, and nothing starts it yet (424-196). The message trigger got its own change at the same time (424-195). It was merged first, so this one was rebased onto it.
 
 ## What Was Done
 
@@ -48,17 +48,19 @@ As planned. Checked by hand under Aspire with three silos, an interval of one mi
 
 After the fixes of the code review the Playground ran again for some minutes, without killing a silo: one run for each minute.
 
+After the rebase onto the message trigger it ran for three minutes with both triggers: one run for each minute, and a message that always fails went to its poison queue after three deliveries.
+
 ### 7. Tests
 
 | Suite | Before | Now |
 |---|---|---|
 | `Actions.Time.Orleans/test` | 2 | 64 |
-| `Runtime.Orleans/testint` | 62 | 67 |
+| `Runtime.Orleans/testint` | 61 | 66 |
 | `SourceGenerator.Orleans/test` | 217 | 220 |
 
 - `TestScheduler` runs the grain with mocks around it, and the test sends the ticks. `SchedulerTickTests` has the table of the plan, `TimeZoneTests` the daylight saving of New York and Stockholm, `SchedulerStartTests` the start and the interval, `SchedulerTriggerTests` the triggers that are wrong or fail.
 - `SchedulerCluster` runs two silos with nothing but `AddCrumble().AddCrumbs().AddTimeActions()`, and moves the clock of the reminders. Its reminders and states outlive the cluster. `ScheduleTests` has the cases of the plan, with New York on the day when daylight saving starts.
-- The suites of the runtime (82), the message (3) and volume (2) triggers and the journal (4) pass without a change.
+- The suites of the runtime (82), the message (74, and 7 on Azurite) and volume (2) triggers and the journal (4) pass without a change.
 - The cluster suite passed twelve times in a row, three at a time, some of them with two processors or Danish settings.
 - The code was broken on purpose in 37 ways, in copies. Tests failed for 36 of them. The other one sets the remembered time after the crumbs instead of before, which makes no difference, because a failed start never leaves its trigger.
 
@@ -108,7 +110,7 @@ CodeRabbit and a bot with Grok reviewed the pull request. For each group of find
 
 ## Open
 
-- **Silos with different libraries.** There is one scheduler in the cluster, and it reads the trigger registry of its silo. The same goes for the other two triggers. The documents now say that all silos need the same libraries. To support different ones, or at least to report it, is a decision for 424-201, which defines the contract between triggers and hosts.
+- **Silos with different libraries.** There is one scheduler in the cluster, and it reads the trigger registry of its silo. The same goes for the volume trigger. For messages, each silo polls the queues of its own crumbs. The documents now say that all silos need the same libraries. To support different ones, or at least to report it, is a decision for 424-201, which defines the contract between triggers and hosts.
 - **A wrong CRON expression or time zone** is a warning at each tick. The generator could report the expression in the build.
 
 ## Not checked
