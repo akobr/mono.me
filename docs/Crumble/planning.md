@@ -77,7 +77,7 @@ The time and message triggers work, see [architecture.md](architecture.md#trigge
 | `crumble.actions` has the blob path as a tag, so each blob is a time series of its own | Volume | Read |
 | A trigger attribute written through an alias, such as `using Msg = _42.Crumble.MessageActionAttribute`, registers no trigger, and nothing reports it. The `[Crumb]` attribute itself is checked, with `CRUMB0001` | All | Run |
 | The CRON expression and the time zone of a trigger are checked only when the scheduler ticks. A wrong one is a warning in the log at each tick, not an error in the build | Time | Run |
-| A trigger grain knows only the triggers of the silo it runs on. When the silos register different libraries, the triggers of the others do not run, and nothing reports it. The same goes for a silo that references the package of a trigger and registers nothing | All | Run, with the time trigger |
+| A trigger grain knows only the triggers of the silo it runs on. When the silos register different libraries, the triggers of the others do not run, and nothing reports it. The same goes for a silo that references the package of a trigger and registers nothing. For messages, each silo polls the queues of its own crumbs | Time, Volume | Run, with the time trigger |
 
 ### Volume and journal
 
