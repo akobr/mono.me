@@ -16,6 +16,8 @@ internal sealed class QueueInMemory(string name, List<string> events) : QueueCli
 
     public static readonly RequestFailedException MessageNotFound = new(404, "gone", QueueErrorCode.MessageNotFound.ToString(), null);
 
+    public static readonly RequestFailedException ReceiptMismatch = new(400, "old", QueueErrorCode.PopReceiptMismatch.ToString(), null);
+
     private static readonly DateTimeOffset Now = new(2026, 12, 25, 12, 0, 0, TimeSpan.Zero);
 
     private readonly List<Entry> _entries = [];

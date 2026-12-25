@@ -330,7 +330,7 @@ Each silo polls the queues of the crumbs in its own registry, from its start unt
 - **A message is deleted when all its crumbs succeeded.** When some fail, it comes again after `VisibilityTimeout`, and only those run again. `MessageProgressGrain` keeps which ones are left, with the key `{queue}:{message id}`. A message whose crumbs all succeed at once never touches the grain storage.
 - **After `MaxDequeueCount` deliveries it goes to the queue `{queue}-poison`**, with its original body and without an end. A message that could expire before the next poll goes there after its first failure. The trigger reckons with the longest pause and one response timeout, but not with a backlog in the queue.
 - **Delivery is at least once.** A crumb can run again when a silo crashes, when the storage or the queue cannot be reached, and when it takes longer than the response timeout.
-- **A silo that stops** receives no more messages and waits for the crumbs that run, as long as its shutdown allows. A storage that does not answer gets two seconds.
+- **A silo that stops** receives no more messages and waits for the crumbs that run, as long as its shutdown allows. It waits only two seconds for a queue or a grain storage that does not answer, so that the other grains get their time too. A grain storage that hangs keeps the silo until the end of its shutdown all the same, because Orleans waits for the grain that writes.
 
 | Setting | Default | Meaning |
 |---|---|---|

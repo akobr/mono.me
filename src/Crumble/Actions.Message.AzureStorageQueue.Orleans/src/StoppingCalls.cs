@@ -16,7 +16,7 @@ internal static class StoppingCalls
         return await call(cut.Token);
     }
 
-    /// <summary>Limits a call to a grain. The grain goes on, but nobody waits for it.</summary>
+    /// <summary>Limits the wait for a call to a grain. The grain goes on, and Orleans waits for it when it deactivates the grains.</summary>
     public static async Task Limit(this CancellationToken stop, Task call)
     {
         using var cut = new CancellationTokenSource();
