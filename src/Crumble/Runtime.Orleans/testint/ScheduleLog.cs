@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using Shouldly;
 
 namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 
@@ -8,9 +9,15 @@ namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 public sealed class ScheduleLog
 {
     private readonly ConcurrentQueue<(string Crumb, string Occurrence)> _runs = new();
+    private TaskCompletionSource? _gate;
 
-    /// <summary>Gets or sets what <see cref="ScheduledCrumbs.Slow"/> waits for.</summary>
-    public Task Gate { get; set; } = Task.CompletedTask;
+    /// <summary>Gets what <see cref="ScheduledCrumbs.Slow"/> waits for.</summary>
+    public Task Gate => _gate?.Task ?? Task.CompletedTask;
+
+    /// <summary>Makes <see cref="ScheduledCrumbs.Slow"/> wait until <see cref="ReleaseSlow"/>.</summary>
+    public void HoldSlow() => _gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void ReleaseSlow() => _gate?.TrySetResult();
 
     public void Add(string crumb, DateTime occurrence)
     {
@@ -18,22 +25,22 @@ public sealed class ScheduleLog
     }
 
     /// <summary>
-    /// Waits until <paramref name="crumb"/> has run for <paramref name="last"/>: a crumb can still be running after the
-    /// tick that has started it.
+    /// Checks the due times of all runs of <paramref name="crumb"/>. It waits for them, because the crumbs can still run
+    /// after the tick that has started them, and end in any order.
     /// </summary>
     /// <param name="crumb">The method of the crumb.</param>
-    /// <param name="last">The due time of the run to wait for.</param>
-    /// <returns>The due times of all runs of the crumb, in their order.</returns>
-    public async Task<IEnumerable<string>> RunsUntil(string crumb, string last)
+    /// <param name="occurrences">The expected due times, in their order.</param>
+    /// <returns>A task that fails when the crumb has not run for exactly these times.</returns>
+    public async Task ShouldHaveRunAsync(string crumb, params string[] occurrences)
     {
         var waiting = Stopwatch.StartNew();
 
-        while (!_runs.Contains((crumb, last)) && waiting.Elapsed < Rendezvous.Timeout)
+        while (RunsOf(crumb).Count() < occurrences.Length && waiting.Elapsed < Rendezvous.Timeout)
         {
             await Task.Delay(10);
         }
 
-        return RunsOf(crumb);
+        RunsOf(crumb).ShouldBe(occurrences);
     }
 
     public IEnumerable<string> RunsOf(string crumb)

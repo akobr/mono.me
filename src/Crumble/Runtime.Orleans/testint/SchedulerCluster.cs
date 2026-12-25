@@ -92,6 +92,8 @@ internal sealed class SchedulerCluster : IObserver<ReminderEvents.ReminderEvent>
 
     public async ValueTask DisposeAsync()
     {
+        // a silo waits for its running crumbs, so a test that fails before it releases this one would never end
+        Log.ReleaseSlow();
         await StopAsync();
         _subscription.Dispose();
     }

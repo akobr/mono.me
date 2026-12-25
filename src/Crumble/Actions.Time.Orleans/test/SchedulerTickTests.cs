@@ -23,6 +23,19 @@ public class SchedulerTickTests
         scheduler.Log.Entries.ShouldBeEmpty();
     }
 
+    /// <summary>The ticks come a second after the full minutes, unless something else has registered the reminder.</summary>
+    [Fact]
+    public async Task What_is_due_exactly_at_a_tick_belongs_to_this_tick_only()
+    {
+        var scheduler = new TestScheduler(EveryFiveMinutes);
+
+        await scheduler.TickAsync("2026-12-24 12:00:00");
+        scheduler.Started.ShouldBe(["12-24 11:55", "12-24 12:00"]);
+
+        await scheduler.TickAsync("2026-12-24 12:10:00");
+        scheduler.Started.ShouldBe(["12-24 11:55", "12-24 12:00", "12-24 12:05", "12-24 12:10"]);
+    }
+
     [Fact]
     public async Task A_tick_that_is_sent_twice_starts_nothing_the_second_time()
     {
@@ -33,6 +46,29 @@ public class SchedulerTickTests
 
         scheduler.Started.ShouldBe(["12-24 11:55", "12-24 12:00"]);
         scheduler.LastTick.ShouldBe(TestScheduler.Utc("2026-12-24 12:00:01"));
+    }
+
+    [Fact]
+    public async Task A_tick_before_the_last_one_starts_nothing_and_changes_nothing()
+    {
+        var scheduler = new TestScheduler(EveryFiveMinutes) { LastTick = TestScheduler.Utc("2026-12-24 12:10:01") };
+
+        await scheduler.TickAsync("2026-12-24 12:05:01");
+
+        scheduler.Started.ShouldBeEmpty();
+        scheduler.LastTick.ShouldBe(TestScheduler.Utc("2026-12-24 12:10:01"));
+        scheduler.Log.Entries.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_last_tick_that_the_storage_returns_without_its_kind_is_utc()
+    {
+        var lastTick = DateTime.SpecifyKind(TestScheduler.Utc("2026-12-24 12:00:01"), DateTimeKind.Unspecified);
+        var scheduler = new TestScheduler(EveryFiveMinutes) { LastTick = lastTick };
+
+        await scheduler.TickAsync("2026-12-24 12:10:01");
+
+        scheduler.Started.ShouldBe(["12-24 12:05", "12-24 12:10"]);
     }
 
     [Fact]
