@@ -135,7 +135,8 @@ public class CertificateAuthorityEntryPointTests
 
         try
         {
-            _ = services.GetRequiredService<IOptions<MachineAuthenticationOptions>>().Value;
+            // What the host calls when it starts; it checks only options with ValidateOnStart.
+            services.GetRequiredService<IStartupValidator>().Validate();
             return [];
         }
         catch (OptionsValidationException exception)

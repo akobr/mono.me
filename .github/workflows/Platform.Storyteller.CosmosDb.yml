@@ -9,15 +9,16 @@ name: Platform.Storyteller.CosmosDb
 # enforces the indexing policy like Azure, so an ORDER BY on an excluded path or a costlier query fails here. Spec:
 # docs/Platform/Storyteller/specs/2026-11-09 Shared Organization Container.md, sections 8 and 10. On a pull request the
 # classic job runs only the Emulator=Classic tests (Backend.CosmosDb has them, the integration suites none); by
-# hand or called, the whole suites. The vNext job also runs the unit tests of DbCreator and of the certificate authority in
-# Key Vault (no emulator): no other workflow runs them, and the integration suites build on them (the API's unit tests
-# run in Platform.Storyteller.Api.Functions.UnitTests.yml). By hand, vnext_runs runs the vNext
-# job several times at once on the same commit, a check that it is steady (424-310), and classic: false leaves out the
+# hand or called, the whole suites. The vNext job also runs the unit tests of DbCreator, of the machine certificates and
+# of the certificate authority in Key Vault (no emulator): no other workflow runs them, and the integration suites build
+# on them (the API's unit tests run in Platform.Storyteller.Api.Functions.UnitTests.yml). By hand, vnext_runs runs the
+# vNext job several times at once on the same commit, a check that it is steady (424-310), and classic: false leaves out the
 # classic job.
 on:
   pull_request:
     paths:
       - src/Platform/Storyteller/**
+      - src/Libraries/Utils/Async/**
       - src/Platform/version.json
       - src/.stylecop/**
       - Directory.Build.props
@@ -62,6 +63,7 @@ env:
   STORYTELLER_TESTS_USE_CONTAINER: 'true'
   BACKEND_TESTS: src/Platform/Storyteller/Backend.CosmosDb/test/Backend.CosmosDb.UnitTests.csproj
   CERTIFICATE_TESTS: src/Platform/Storyteller/Access.Certificates/testint/Access.Certificates.IntegrationTests.csproj
+  CERTIFICATE_UNIT_TESTS: src/Platform/Storyteller/Access.Certificates/test/Access.Certificates.UnitTests.csproj
   KEYVAULT_CERTIFICATE_TESTS: src/Platform/Storyteller/Access.Certificates.Azure.KeyVault/testint/Access.Certificates.Azure.KeyVault.IntegrationTests.csproj
   KEYVAULT_CERTIFICATE_UNIT_TESTS: src/Platform/Storyteller/Access.Certificates.Azure.KeyVault/test/Access.Certificates.Azure.KeyVault.UnitTests.csproj
   DBCREATOR_TESTS: src/Platform/Storyteller/DbCreator/testint/DbCreator.IntegrationTests.csproj
@@ -114,7 +116,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: dotnet test --project "$DBCREATOR_UNIT_TESTS" --report-trx --results-directory TestResults/dbcreator-unit
 
-      # No emulator either: the authority over a fake vault, its wiring and the checks at the start. No other workflow runs it.
+      # No emulator either: the certificates of machines, the local authority and the cache both authorities read through.
+      - name: Access.Certificates unit
+        if: ${{ !cancelled() }}
+        run: dotnet test --project "$CERTIFICATE_UNIT_TESTS" --report-trx --results-directory TestResults/certificates-unit
+
+      # And the authority over a fake vault, its wiring and the checks at the start.
       - name: Access.Certificates.Azure.KeyVault unit
         if: ${{ !cancelled() }}
         run: dotnet test --project "$KEYVAULT_CERTIFICATE_UNIT_TESTS" --report-trx --results-directory TestResults/certificates-keyvault-unit
