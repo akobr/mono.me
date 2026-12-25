@@ -2,7 +2,7 @@
 
 ## What you will learn
 
-How one test method runs a family of cases, with its variants kept as data in a JSON file next to the class. What the file holds, the data its variants share, how `JsonModels` turns it into TUnit's data rows, and how each variant gets an id and a case of its own. How a model names the keys a test generates, and how the test fills them in. When a family of tests should become one method, and when it should not.
+How one test method runs a family of cases, with its variants kept as data in a JSON file next to the class. What the file holds, the data its variants share, how `JsonModels` turns it into TUnit's data rows, and how each variant gets an id and a case of its own. How a model names the keys a test generates, and how the test fills them in. What a single long test gains from a model. When a family of tests should become one method, and when it should not.
 
 ## A test as data plus steps
 
@@ -314,6 +314,54 @@ Each run of `sform` goes into the output model of its step by itself, named by i
 
 **Reference.** [Placeholders and `Fill`](../readme.md#placeholders-and-fill) and [Observations](../readme.md#observations) in the reference.
 
+## One case with a model
+
+**The problem.** A long test hides its data. The keys it creates, the documents it pastes and the values it expects back are built between its clicks, so a reader has to work them out from the code. Its recording shows the page, and its **Model** tab only the names that the run generated.
+
+**The concept.** A model is not only for a family of cases. A method with one variant keeps the steps in the code and the data in the file, and the data reads on its own. The rules are the same, with three habits:
+
+- **The method keeps its `[TestCase]`.** The variant has no `$case`, so the link stays where every other test of the suite has it. A later variant with a case of its own names it with `$case`.
+- **The model speaks the language of the case.** The case says `uxe.<s>.<r>.<c1>.<u>`, so the test names its generated parts `s`, `r`, `c1` and `u`, and the model writes the key like the case. The outputs of the recording then read like the case, too, because each value becomes its name again.
+- **What follows from the data is computed from it.** A count of the created annotations or the value of a pair comes from the model. A text of the product, such as `Schema deleted`, stays literal in the step.
+
+It is worth it when the data has a shape of its own: a tree of keys, two versions of a document, the files of an import. A test that needs one generated key gains nothing from a file.
+
+**Example.** The admin suite's test of an annotation's lineage creates a unit of execution and five executions, and the platform creates their ancestors. The model shows them at a glance:
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Tests/Annotations/AnnotationDetailTests.json#$.AnnotationDetail_Lineage_LinksAncestorsAndDescendants -->
+```json
+[
+  {
+    "$name": "six-executions",
+    "unitOfExecution": "uxe.<s>.<r>.<c1>.<u>",
+    "executions": ["exe.<s>.<r>.<c2>", "exe.<s>.<r>.<c3>", "exe.<s>.<r>.<c4>", "exe.<s>.<r>.<c5>", "exe.<s>.<r>.<c6>"]
+  }
+]
+```
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Tests/Annotations/AnnotationLineageModel.cs#AnnotationLineageModel -->
+```csharp
+public sealed record AnnotationLineageModel(string UnitOfExecution, string[] Executions);
+```
+
+The schema test's model holds the two versions it saves, and the test looks for the maximum of each version in the editor:
+
+<!-- excerpt: src/Platform/UI.Admin.AutomationTests/src/Tests/Modeling/ModelingSchemaTests.json#$.Schemas_VersionsAndDelete_KeepHistoryToRestore[0].schemas -->
+```json
+{
+  "v1": { "type": "object", "properties": { "limit": { "type": "integer", "maximum": 5 } } },
+  "v2": { "type": "object", "properties": { "limit": { "type": "integer", "maximum": 9 } } }
+}
+```
+
+**What goes wrong.**
+
+- A test that moves to a model gets a new name, `<Method>(<name>)`, and with it a new id, seed and artifact folder. Its recording set gets the variant's name, so its first recording has no base, and the output diff says `new`.
+- The case snapshot still names the method without its variant. The narration check says so; read the snapshot again ([16 Troubleshooting](16-troubleshooting.md#the-checks-of-the-sources)).
+- An expectation in the model, such as the text of a message. The step then no longer says what the product must show, and a change of the product gets fixed as a change of data. Keep it in the step.
+
+**Reference.** [Placeholders and `Fill`](../readme.md#placeholders-and-fill), and [Write a test](../../../../Platform/UI.Admin.AutomationTests/automation-tests.md#write-a-test) in the admin suite.
+
 ## When a family of tests becomes one method
 
 **The problem.** Not every pair of similar tests is a family. A merge of tests that differ in a role, a mode of the catalogue or a step moves their differences into conditions inside one method. The method then reads as none of its cases, and its recording as none of them either.
@@ -329,7 +377,7 @@ Keep tests apart when they differ in anything else. The admin suite's most simil
 Each suite has its own rules:
 
 - **The CLI suite.** Every variant has a `$case`, and the method has no `[TestCase]`: one row of the catalogue is one case. The rows stay under the headings of their kinds in `test-cases.md`, and their Test cells name the method's class: `SchemaRestoreTests.Schema_Restore(type)`. `CatalogueTests.EveryAutomatedCase_MatchesItsRow` checks each variant against its row, without a target.
-- **The admin suite.** A variant links its `$case`, or else the method's `[TestCase]`. Its four tools read the variants as tests: the narration checks hold the method's steps to each variant's case, the case snapshot names `<Class>.<Method>(<variant>)` (or `<Class>.<Method>` for a case that several variants share), and the recording selector and the freshness check take each variant with its model's hash ([09, The recording selector](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)). `ScenarioModelsCheck` (the test `ScenarioModelsTests.TheModelsOfTheAssembly_MatchTheirTests`, category `Checks`, no target) holds every embedded model file to its test: a key is a public `[Test]` method with `[MethodDataSource]` that takes its model as its only parameter, each variant binds to that model, no `$labels` is a category of the suite (`PlatformCategories`), and every data source that returns `TestDataRow<…>` reads without an error. No admin test has variants yet.
+- **The admin suite.** A variant links its `$case`, or else the method's `[TestCase]`. Its four tools read the variants as tests: the narration checks hold the method's steps to each variant's case, the case snapshot names `<Class>.<Method>(<variant>)` (or `<Class>.<Method>` for a case that several variants share), and the recording selector and the freshness check take each variant with its model's hash ([09, The recording selector](09-recordings.md#the-recording-selector-the-freshness-check-and-record-testsps1)). `ScenarioModelsCheck` (the test `ScenarioModelsTests.TheModelsOfTheAssembly_MatchTheirTests`, category `Checks`, no target) holds every embedded model file to its test: a key is a public `[Test]` method with `[MethodDataSource]` that takes its model as its only parameter, each variant binds to that model, no `$labels` is a category of the suite (`PlatformCategories`), and every data source that returns `TestDataRow<…>` reads without an error. Three admin tests have a model with one variant ([One case with a model](#one-case-with-a-model)); none has a family yet.
 
 **Example.** What `sform` names per kind and the model does not hold, computed in one place from its kind:
 

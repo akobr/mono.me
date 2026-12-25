@@ -13,6 +13,10 @@ namespace _42.Platform.UI.Admin.AutomationTests.Tests.Annotations;
 [Area(Area.Annotations)]
 public sealed partial class AnnotationDetailTests : PlatformTest
 {
+    // The model of AnnotationDetail_Lineage_LinksAncestorsAndDescendants (JsonModels).
+    public static IEnumerable<TestDataRow<AnnotationLineageModel>> Lineages()
+        => JsonModels.Read<AnnotationLineageModel>(typeof(AnnotationDetailTests), nameof(AnnotationDetail_Lineage_LinksAncestorsAndDescendants));
+
     // ANN-DET-01: Open an annotation from the list and close it back to the filtered list.
     // A row of the filtered list opens the detail with the list's query kept: an overlay on a wide screen, full screen
     // on a phone, named by the annotation's Name. The header shows a new subject as active, with its key, More actions,
@@ -192,13 +196,28 @@ public sealed partial class AnnotationDetailTests : PlatformTest
     // A unit of execution's breadcrumb follows the tree's perspective (by subject, or by responsibility), Lineage lists
     // its six ancestors by level in merge order, and Relations links every ancestor of the record. Its subject, reached
     // through Relations, has no Lineage and counts its descendants by type (the Execution group previews 5 of its 6), and
-    // "Show all 6" lists exactly them.
+    // "Show all 6" lists exactly them. The keys come from the JSON model (AnnotationDetailTests.json), whose parts the test
+    // generates and names as the case does; the counts follow from the number of its executions.
     [Test]
+    [MethodDataSource(nameof(Lineages))]
     [TestCase(177)]
     [UserRole(Role.Editor)]
-    public async Task AnnotationDetail_Lineage_LinksAncestorsAndDescendants()
+    public async Task AnnotationDetail_Lineage_LinksAncestorsAndDescendants(AnnotationLineageModel declared)
     {
-        var unitOfExecution = PlatformData.AnnotationKey(PlatformData.UnitOfExecution);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        // The model's executions and the unit of execution's own, each with a context of its own.
+        var executions = declared.Executions.Length + 1;
+        Placeholders.Set("s", PlatformData.AnnotationPart());
+        Placeholders.Set("r", PlatformData.AnnotationPart());
+        Placeholders.Set("u", PlatformData.AnnotationPart());
+        for (var number = 1; number <= executions; number++)
+        {
+            Placeholders.Set($"c{number}", PlatformData.AnnotationPart());
+        }
+
+        var model = Fill(declared);
+        var unitOfExecution = model.UnitOfExecution;
         var parts = unitOfExecution.Split('.');
         var (s, r, c1, u) = (parts[1], parts[2], parts[3], parts[4]);
         var subject = PlatformData.AncestorKey(unitOfExecution, PlatformData.Subject);
@@ -207,11 +226,10 @@ public sealed partial class AnnotationDetailTests : PlatformTest
         var usage = PlatformData.AncestorKey(unitOfExecution, PlatformData.Usage);
         var context = PlatformData.AncestorKey(unitOfExecution, PlatformData.Context);
         var execution = PlatformData.AncestorKey(unitOfExecution, PlatformData.Execution);
-        var executions = Enumerable.Range(2, 5).Select(_ => PlatformData.AnnotationKey(PlatformData.Execution, s, r)).ToArray();
         var annotations = new AnnotationsPage(App, Routes);
         var detail = new AnnotationDetail(App, Routes);
         await annotations.OpenAsync();
-        await annotations.BulkCreateAsync([unitOfExecution, .. executions]);
+        await annotations.BulkCreateAsync([unitOfExecution, .. model.Executions]);
         await annotations.WaitForCatalogAsync();
 
         await Step(1, "Open the unit of execution");
@@ -264,7 +282,7 @@ public sealed partial class AnnotationDetailTests : PlatformTest
         await Expect(detail.AncestorLineageButton).ToBeDisabledAsync();
 
         await Step(6, "Look at \"Descendants\"");
-        (string Label, int Count)[] groups = [("Usage", 1), ("Context", 6), ("Execution", 6), ("Unit of execution", 1)];
+        (string Label, int Count)[] groups = [("Usage", 1), ("Context", executions), ("Execution", executions), ("Unit of execution", 1)];
         await Expect(detail.DescendantGroups).ToHaveCountAsync(groups.Length);
         for (var index = 0; index < groups.Length; index++)
         {
@@ -272,20 +290,20 @@ public sealed partial class AnnotationDetailTests : PlatformTest
             await Expect(detail.DescendantGroups.Nth(index)).ToHaveTextAsync(new Regex($@"^{label}\s*{count}(?!\d)"));
         }
 
-        await Expect(detail.RelationsBlock.GetByRole(AriaRole.Link, new() { Name = "All descendants (14)", Exact = true })).ToBeVisibleAsync();
+        await Expect(detail.RelationsBlock.GetByRole(AriaRole.Link, new() { Name = $"All descendants ({groups.Sum(group => group.Count)})", Exact = true })).ToBeVisibleAsync();
         var executionGroup = detail.DescendantGroup("Execution");
         await Expect(executionGroup.GetByRole(AriaRole.Link, new() { NameRegex = ExecutionKey() })).ToHaveCountAsync(5);
-        var showAll = executionGroup.GetByRole(AriaRole.Link, new() { Name = "Show all 6", Exact = true });
+        var showAll = executionGroup.GetByRole(AriaRole.Link, new() { Name = $"Show all {executions}", Exact = true });
         await Expect(showAll).ToBeVisibleAsync();
 
-        await Step(7, "Click \"Show all 6\" in the Execution group");
+        await Step(7, $"Click \"Show all {executions}\" in the Execution group");
         await showAll.ClickAsync();
         var query = $"ancestor:{subject} type:exe";
         await App.ExpectAtAsync(Routes.Annotations);
         await App.ExpectQueryAsync("q", query);
         await Expect(annotations.Filter).ToHaveValueAsync(query);
-        await Because("the filter finds the 6 executions");
-        await Expect(annotations.FilterCount).ToHaveTextAsync(new Regex(@"^6 of [\d,]+$"));
+        await Because($"the filter finds the {executions} executions");
+        await Expect(annotations.FilterCount).ToHaveTextAsync(new Regex($@"^{executions} of [\d,]+$"));
     }
 
     // ANN-DET-05: History lists the creation, the update and the ancestor cause.

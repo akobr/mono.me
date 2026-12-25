@@ -247,7 +247,7 @@ The cases of the onboarding wizard (ACC-SGN-06 to ACC-SGN-13, and ACC-SGN-15 and
 | ANN-DET-01 | 152 | Open an annotation from the list and close it back to the filtered list | High | Editor | B | `AnnotationDetail_OpenFromList_ClosesBackToTheFilter` |
 | ANN-DET-02 | 154 | Keyboard: J and K move, Enter opens, Escape closes, / focuses the filter | Medium | Editor | B,D | `AnnotationDetail_Keyboard_MovesOpensAndCloses` |
 | ANN-DET-03 | 176 | More actions copy the link and the key, and the header links lead to the graph and the configuration | Medium | Editor | B | `AnnotationDetail_MoreActions_CopyAndShowInGraph` |
-| ANN-DET-04 | 177 | Breadcrumb, Lineage and Relations lead through ancestors and descendants | Medium | Editor | B | `AnnotationDetail_Lineage_LinksAncestorsAndDescendants` |
+| ANN-DET-04 | 177 | Breadcrumb, Lineage and Relations lead through ancestors and descendants | Medium | Editor | B | `AnnotationDetail_Lineage_LinksAncestorsAndDescendants(six-executions)` |
 | ANN-DET-05 | 178 | History lists the creation, the update and the ancestor cause | Medium | Editor | B | `AnnotationHistory_CreateAndUpdate_ListsEntries` |
 | ANN-DET-06 | 180 | Old annotation tab URLs open the configuration tabs | Low | Any | B | `AnnotationDetail_OldTabUrls_Redirect` |
 
@@ -372,7 +372,7 @@ The cases of the onboarding wizard (ACC-SGN-06 to ACC-SGN-13, and ACC-SGN-15 and
 | MOD-SCH-04 | 99 | Meta-schema and syntax errors block saving a schema, and Revert restores it | High | Editor | B | `Schemas_InvalidDocument_BlocksSaveUntilFixed` |
 | MOD-SCH-05 | 101 | A schema that breaks a configuration lists it, and Save anyway forces it | High | Editor | B | `Schemas_BreakingChange_SaveAnywayForcesIt` |
 | MOD-SCH-06 | 103 | The form preview renders the schema and keeps sample data | Medium | Editor | B | `Schemas_FormPreview_RendersObjectSchema` |
-| MOD-SCH-07 | 105 | Schema versions show the history and a comparison, and a typed delete keeps them restorable | Medium | Editor | B | `Schemas_VersionsAndDelete_KeepHistoryToRestore` |
+| MOD-SCH-07 | 105 | Schema versions show the history and a comparison, and a typed delete keeps them restorable | Medium | Editor | B | `Schemas_VersionsAndDelete_KeepHistoryToRestore(maximum-raised)` |
 
 ### Templates (`ModelingTemplateTests`)
 
@@ -526,7 +526,7 @@ The cases of the onboarding wizard (ACC-SGN-06 to ACC-SGN-13, and ACC-SGN-15 and
 | KV-IEX-01 | 189 | Import .env lines and mark the password key as a secret | High | Secrets | B | `KeyValues_ImportDotEnv_MarksPasswordAsSecret` |
 | KV-IEX-02 | 190 | Import a key/value document from a file, then a flat JSON plan of create, update and unchanged | Medium | Secrets | B | `KeyValues_ImportDocumentThenFlat_PlansEachAction` |
 | KV-IEX-03 | 191 | Import refuses unreadable text and invalid keys | Medium | Editor | B | `KeyValues_ImportUnreadableText_StaysOnSource` |
-| KV-IEX-04 | 193 | Replace under a prefix deletes the unlisted keys; Undo deletes restores them | Medium | Owner | B,P | `KeyValues_ImportReplaceUnderPrefix_UndoRestores` |
+| KV-IEX-04 | 193 | Replace under a prefix deletes the unlisted keys; Undo deletes restores them | Medium | Owner | B,P | `KeyValues_ImportReplaceUnderPrefix_UndoRestores(one-kept-one-dropped)` |
 | KV-IEX-05 | 194 | Export .env, flat JSON and the key/value document without secret values | High | Secrets | B | `KeyValues_ExportWithoutSecrets_LeavesSecretsOut` |
 | KV-IEX-06 | 195 | Export with secret values on request | Medium | Owner | B,P | `KeyValues_ExportWithSecrets_IncludesValues` |
 

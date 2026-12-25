@@ -26,7 +26,8 @@ public sealed class ScenarioModelsTests
         return [new TestDataRow<FixtureModel>(new FixtureModel(FixtureKind.One, 1))];
     }
 
-    // No admin test takes JSON models yet, so the assembly embeds no model file; the check holds once one does.
+    // The model files of the assembly: AnnotationDetailTests.json, KeyValueImportExportTests.json, ModelingSchemaTests.json
+    // and every one added after them.
     [Test]
     public async Task TheModelsOfTheAssembly_MatchTheirTests()
     {

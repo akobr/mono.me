@@ -27,6 +27,10 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
     // A download of a whole format can take a while on a live view with many keys.
     private const int DownloadTimeoutMs = 30_000;
 
+    // The model of KeyValues_ImportReplaceUnderPrefix_UndoRestores (JsonModels).
+    public static IEnumerable<TestDataRow<KeyValueReplaceModel>> Replaces()
+        => JsonModels.Read<KeyValueReplaceModel>(typeof(KeyValueImportExportTests), nameof(KeyValues_ImportReplaceUnderPrefix_UndoRestores));
+
     // KV-IEX-01: Import .env lines and mark the password key as a secret.
     // .env lines become keys ('__' is '.', lower case) that all start Public; Mark keys matching "*password*" gives the
     // password the Standard level and masks its value. The dry run plans two creates, Import writes version 1 of each,
@@ -250,41 +254,40 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
     // KV-IEX-04: Replace under a prefix deletes the unlisted keys; Undo deletes restores them.
     // In a disposable project, a nested JSON creates two keys under a prefix; a Replace "Only under prefix" with one of
     // them plans that one as unchanged and deletes only the other (never the key outside the prefix), after the typed
-    // confirmation; Undo deletes restores it with its value.
+    // confirmation; Undo deletes restores it with its value. The pairs, the two documents and the prefix come from the JSON
+    // model (KeyValueImportExportTests.json).
     [Test]
+    [MethodDataSource(nameof(Replaces))]
     [TestCase(193)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task KeyValues_ImportReplaceUnderPrefix_UndoRestores()
+    public async Task KeyValues_ImportReplaceUnderPrefix_UndoRestores(KeyValueReplaceModel declared)
     {
-        var prefix = PlatformData.KeyValuePrefix();
+        ArgumentNullException.ThrowIfNull(declared);
+
+        var prefix = Placeholders.Set("prefix", PlatformData.KeyValuePrefix());
         var dot = prefix.IndexOf('.', StringComparison.Ordinal);
-        var (root, name) = (prefix[..dot], prefix[(dot + 1)..]);
-        var keep = $"{prefix}.keep";
-        var drop = $"{prefix}.drop";
-        var outside = PlatformData.KeyValueKey();
-        var nested = JsonSerializer.Serialize(new Dictionary<string, object>(StringComparer.Ordinal)
-        {
-            [root] = new Dictionary<string, object>(StringComparer.Ordinal)
-            {
-                [name] = new Dictionary<string, string>(StringComparer.Ordinal) { ["keep"] = "1", ["drop"] = "2" },
-            },
-        });
+        Placeholders.Set("root", prefix[..dot]);
+        Placeholders.Set("name", prefix[(dot + 1)..]);
+        Placeholders.Set("outside", PlatformData.KeyValueKey());
+        Placeholders.Set("outside-value", PlatformData.Slug("value"));
+        var model = Fill(declared);
+        var (outside, kept, dropped) = (model.Outside, model.Kept, model.Dropped);
         var project = await CreateDisposableProjectAsync();
 
         var keyValues = new KeyValuesPage(App, project);
         await keyValues.OpenAsync();
-        await keyValues.CreateAsync(outside, PlatformData.Slug("value"));
-        await new KeyValueDetail(App, project, outside).CloseAsync();
+        await keyValues.CreateAsync(outside.Key, outside.Value);
+        await new KeyValueDetail(App, project, outside.Key).CloseAsync();
 
         await Step(1, "Click \"Import\", paste a nested JSON object, click \"Next\"");
         var import = new KeyValueImportDialog(App);
         await import.OpenAsync();
-        await import.PasteAndReviewAsync(nested);
+        await import.PasteAndReviewAsync(model.Nested.ToJsonString());
         await Expect(import.Label("Nested JSON")).ToBeVisibleAsync();
         await Expect(import.Label("2 row(s)")).ToBeVisibleAsync();
-        await Expect(import.RowValue(keep)).ToHaveTextAsync("1");
-        await Expect(import.RowValue(drop)).ToHaveTextAsync("2");
+        await Expect(import.RowValue(kept.Key)).ToHaveTextAsync(kept.Value);
+        await Expect(import.RowValue(dropped.Key)).ToHaveTextAsync(dropped.Value);
 
         await Step(2, "Click \"Check\", \"Import\" and \"Done\"");
         await import.CheckAsync();
@@ -294,11 +297,11 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
 
         await Step(3, "Click \"Import\", paste a flat JSON object, click \"Next\", pick the Replace mode and fill \"Only under prefix\"");
         await import.OpenAsync();
-        await import.PasteAndReviewAsync(JsonSerializer.Serialize(new Dictionary<string, string>(StringComparer.Ordinal) { [keep] = "1" }));
+        await import.PasteAndReviewAsync(model.Flat.ToJsonString());
         await Expect(import.Label("Flat JSON")).ToBeVisibleAsync();
         await App.PickOptionAsync(import.Mode, KeyValueImportDialog.ReplaceMode);
-        await import.Prefix.FillAsync($"{prefix}.");
-        await Expect(import.Prefix).ToHaveValueAsync($"{prefix}.");
+        await import.Prefix.FillAsync(model.OnlyUnderPrefix);
+        await Expect(import.Prefix).ToHaveValueAsync(model.OnlyUnderPrefix);
 
         await Step(4, "Click \"Check\"");
 
@@ -307,9 +310,9 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
         await Expect(import.Plan).ToContainTextAsync("1 unchanged");
         await Expect(import.Plan).ToContainTextAsync("1 delete");
         await Expect(import.Lines("Delete")).ToHaveCountAsync(1);
-        await Expect(import.Line("Delete", drop)).ToBeVisibleAsync();
-        await Expect(import.Line("Unchanged", keep)).ToBeVisibleAsync();
-        await Expect(import.LinesOf(outside)).ToHaveCountAsync(0);
+        await Expect(import.Line("Delete", dropped.Key)).ToBeVisibleAsync();
+        await Expect(import.Line("Unchanged", kept.Key)).ToBeVisibleAsync();
+        await Expect(import.LinesOf(outside.Key)).ToHaveCountAsync(0);
 
         await Step(5, "Click \"Import\" in the dialog");
         await import.ImportButton.ClickAsync();
@@ -335,12 +338,12 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
 
         await Step(8, "Click \"Done\", open the dropped key and the key outside the prefix by URL");
         await import.DoneAsync();
-        var dropped = new KeyValueDetail(App, project, drop);
-        await dropped.OpenAsync();
-        await Expect(dropped.Value).ToHaveValueAsync("2");
-        await Expect(dropped.DeletedBadge).ToHaveCountAsync(0);
+        var restored = new KeyValueDetail(App, project, dropped.Key);
+        await restored.OpenAsync();
+        await Expect(restored.Value).ToHaveValueAsync(dropped.Value);
+        await Expect(restored.DeletedBadge).ToHaveCountAsync(0);
 
-        var other = new KeyValueDetail(App, project, outside);
+        var other = new KeyValueDetail(App, project, outside.Key);
         await other.OpenAsync();
         await Expect(other.Version).ToHaveTextAsync("v1");
     }
