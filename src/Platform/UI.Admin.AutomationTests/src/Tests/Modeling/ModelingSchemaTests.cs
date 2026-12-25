@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using _42.Platform.UI.Admin.Automation.Data;
 using _42.Platform.UI.Admin.Automation.Pages;
@@ -18,6 +19,10 @@ public sealed partial class ModelingSchemaTests : PlatformTest
 {
     // An object schema with one titled string property, which the form preview renders as the field "Ticket".
     private const string TicketSchema = """{"type":"object","properties":{"ticket":{"type":"string","title":"Ticket"}}}""";
+
+    // The model of Schemas_VersionsAndDelete_KeepHistoryToRestore (JsonModels).
+    public static IEnumerable<TestDataRow<SchemaHistoryModel>> Histories()
+        => JsonModels.Read<SchemaHistoryModel>(typeof(ModelingSchemaTests), nameof(Schemas_VersionsAndDelete_KeepHistoryToRestore));
 
     // MOD-SCH-01: Create an annotation schema for a new annotation.
     // The schema of a new responsibility does not exist yet: its editor names the annotation, applies to none of the
@@ -378,21 +383,27 @@ public sealed partial class ModelingSchemaTests : PlatformTest
     // compared with v1 differs in one line. The typed delete stays disabled until "delete" is typed and confirms with
     // Enter. The deleted schema keeps its versions (424-221): its history says "The schema is deleted" and lists v2 above
     // v1, neither current, each with Restore; "Annotation schemas" has no row for it. The editor of the deleted schema
-    // holds the unchanged starter document, so leaving it asks nothing (LeaveDeletedSchemaAsync).
+    // holds the unchanged starter document, so leaving it asks nothing (LeaveDeletedSchemaAsync). The two versions come
+    // from the JSON model (ModelingSchemaTests.json).
     [Test]
+    [MethodDataSource(nameof(Histories))]
     [TestCase(105)]
     [UserRole(Role.Editor)]
-    public async Task Schemas_VersionsAndDelete_KeepHistoryToRestore()
+    public async Task Schemas_VersionsAndDelete_KeepHistoryToRestore(SchemaHistoryModel declared)
     {
-        var key = PlatformData.AnnotationKey(PlatformData.Responsibility);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        Placeholders.Set("rst", PlatformData.AnnotationKey(PlatformData.Responsibility));
+        var model = Fill(declared);
+        var key = model.Annotation;
         var annotations = new AnnotationsPage(App, Routes);
         await annotations.OpenAsync();
         await annotations.BulkCreateAsync(key);
 
         var schema = new ModelingSchemaPage(App, Routes);
         await schema.OpenAnnotationAsync(key);
-        await schema.CreateAsync(LimitSchema(5));
-        await schema.SetDocumentAsync(LimitSchema(9));
+        await schema.CreateAsync(model.Schemas.V1.ToJsonString());
+        await schema.SetDocumentAsync(model.Schemas.V2.ToJsonString());
         await schema.SaveAsync(2);
 
         var versions = schema.Versions;
@@ -409,7 +420,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Step(2, "Click \"View\" on v1");
         var first = await versions.ViewAsync(1);
         await Expect(schema.Panel.Root.GetByText("Version v1", new() { Exact = true })).ToBeVisibleAsync();
-        await Expect(first.Content).ToContainTextAsync(Maximum(5));
+        await Expect(first.Content).ToContainTextAsync(MaximumOf(model.Schemas.V1));
         await Expect(first.Content).ToHaveAttributeAsync("contenteditable", "false");
         await Expect(versions.BackToHistoryButton).ToBeVisibleAsync();
 
@@ -424,7 +435,7 @@ public sealed partial class ModelingSchemaTests : PlatformTest
         await Step(4, "Click the tab \"Edit\"");
         await schema.EditTab.ClickAsync();
         await App.ExpectQueryAsync("tab", null);
-        await Expect(schema.Document.Content).ToContainTextAsync(Maximum(9));
+        await Expect(schema.Document.Content).ToContainTextAsync(MaximumOf(model.Schemas.V2));
 
         await Step(5, "Click \"Delete\" and type delet");
 
@@ -476,6 +487,12 @@ public sealed partial class ModelingSchemaTests : PlatformTest
     private static Regex Maximum(int maximum)
     {
         return new Regex($"\"maximum\":\\s*{maximum}\\b");
+    }
+
+    // The maximum of the schema's property limit, as the editor shows it.
+    private static Regex MaximumOf(JsonObject schema)
+    {
+        return Maximum(schema["properties"]!["limit"]!["maximum"]!.GetValue<int>());
     }
 
     // A deleted schema's editor holds the starter document, unchanged (424-158): the editor is clean, and leaving

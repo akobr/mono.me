@@ -1,0 +1,11 @@
+{
+  // ANN-DET-04 of docs/Platform/UI.Admin.AutomationTests/test-cases.md. The keys have the names of the case for the parts
+  // the test generates: <s> the subject, <r> the responsibility, <u> the unit, <c1>, <c2>, … the contexts.
+  "AnnotationDetail_Lineage_LinksAncestorsAndDescendants": [
+    {
+      "$name": "six-executions",
+      "unitOfExecution": "uxe.<s>.<r>.<c1>.<u>",
+      "executions": ["exe.<s>.<r>.<c2>", "exe.<s>.<r>.<c3>", "exe.<s>.<r>.<c4>", "exe.<s>.<r>.<c5>", "exe.<s>.<r>.<c6>"]
+    }
+  ]
+}
