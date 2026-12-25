@@ -7,9 +7,7 @@
       "outside": { "key": "<outside>", "value": "<outside-value>" },
       "nested": { "<root>": { "<name>": { "keep": "1", "drop": "2" } } },
       "flat": { "<prefix>.keep": "1" },
-      "onlyUnderPrefix": "<prefix>.",
-      "kept": { "key": "<prefix>.keep", "value": "1" },
-      "dropped": { "key": "<prefix>.drop", "value": "2" }
+      "onlyUnderPrefix": "<prefix>."
     }
   ]
 }
