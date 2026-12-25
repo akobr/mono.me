@@ -602,18 +602,32 @@ public class AccessHttp
     [Function(nameof(GetCertificateAuthority))]
     [OpenApiOperation(Definitions.RouteIds.Access.GetCertificateAuthority, Definitions.Tags.Access)]
     [OpenApiResponseWithBody(HttpStatusCode.OK, "application/x-pem-file", typeof(string), Description = "The CA public certificate in PEM format.")]
+    [OpenApiResponseWithBody(HttpStatusCode.NotFound, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The deployment has no certificate authority: it turns client certificates off, or it hasn't issued one yet.")]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
     public async Task<IActionResult> GetCertificateAuthority(
         [HttpTrigger(AuthorizationLevel.Anonymous, Definitions.Methods.Get, Route = Definitions.Routes.Access.V1.CertificateAuthority)]
         HttpRequestData request)
     {
-        // This endpoint is unauthenticated — the CA public certificate is not a secret.
-        if (_caProvider is null)
+        // This endpoint is unauthenticated — the CA public certificate is not a secret. So it only reads: issuing the
+        // first certificate creates the authority, never this call.
+        if (_caProvider is null || !_machineOptions.AllowsCertificates())
         {
-            return new NotFoundResult();
+            return new NotFoundObjectResult(new ErrorResponse("This deployment doesn't use client certificates, so it has no certificate authority.")
+            {
+                ErrorCode = ErrorCodes.NotFound,
+            });
         }
 
-        var material = await _caProvider.GetActiveAsync();
+        var material = await _caProvider.FindActiveAsync();
+
+        if (material is null)
+        {
+            return new NotFoundObjectResult(new ErrorResponse("The certificate authority doesn't exist yet. Issuing the first certificate of a machine creates it.")
+            {
+                ErrorCode = ErrorCodes.NotFound,
+            });
+        }
+
         var pem = material.Certificate.ExportCertificatePem();
         return new ContentResult { Content = pem, ContentType = "application/x-pem-file", StatusCode = 200 };
     }
