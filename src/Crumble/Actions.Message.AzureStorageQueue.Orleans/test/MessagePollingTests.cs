@@ -89,11 +89,17 @@ public class MessagePollingTests
         _polling.Log.Errors.ShouldHaveSingleItem().ShouldContain("QueueClientOptions.MessageDecodingFailed");
     }
 
-    [Fact]
-    public async Task Changed_settings_that_are_not_valid_leave_the_last_valid_ones()
+    [Theory]
+    [InlineData(typeof(OptionsValidationException))]
+    [InlineData(typeof(InvalidOperationException))]
+    public async Task Changed_settings_that_are_not_valid_leave_the_last_valid_ones(Type failure)
     {
         await _polling.Poll();
-        _polling.SettingsFailure = new OptionsValidationException(string.Empty, typeof(MessagePoolingSettings), ["BatchSize"]);
+
+        // a number out of its limits, or a text that the configuration cannot convert into one
+        _polling.SettingsFailure = failure == typeof(OptionsValidationException)
+            ? new OptionsValidationException(string.Empty, typeof(MessagePoolingSettings), ["BatchSize"])
+            : new InvalidOperationException("Failed to convert configuration value 'three'");
         _polling.Queue.Put("text");
 
         await _polling.Poll();
@@ -126,6 +132,38 @@ public class MessagePollingTests
         await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         _polling.Events.ShouldBe(["orders-1 deleted"]);
         _polling.Queue.Bodies.ShouldHaveSingleItem()!.ToString().ShouldBe("too late");
+        _polling.Queue.Polls.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task The_messages_of_a_receive_that_the_stop_meets_still_run()
+    {
+        // the queue has hidden them already, so they would come again only after their visibility timeout
+        var answer = new TaskCompletionSource();
+        _polling.Queue.Answer = answer.Task;
+        _polling.Queue.Put("text");
+        using var stop = new CancellationTokenSource();
+        var run = _polling.Run(stop.Token);
+
+        await stop.CancelAsync();
+        answer.SetResult();
+
+        await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        _polling.Events.ShouldBe(["orders-1 deleted"]);
+    }
+
+    [Fact]
+    public async Task A_queue_that_does_not_answer_does_not_keep_the_silo_from_stopping()
+    {
+        _polling.Queue.Answer = new TaskCompletionSource().Task;
+        using var stop = new CancellationTokenSource();
+        var run = _polling.Run(stop.Token);
+
+        await stop.CancelAsync();
+
+        await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        _polling.Queue.Polls.ShouldHaveSingleItem();
+        _polling.Log.Entries.ShouldBeEmpty();
     }
 
     [Fact]

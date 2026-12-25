@@ -4,8 +4,8 @@ namespace _42.Crumble;
 public class MessagePoolingSettings
 {
     /// <summary>
-    /// The longest pause between two polls of a queue. The pause doubles with each poll that finds nothing, so a message
-    /// waits about as long as its queue was quiet, and never longer than this.
+    /// The longest pause between two polls of a queue on a silo. The pause doubles with each poll that finds nothing, up to
+    /// this. It begins when all crumbs of the last poll have ended, so a message can wait longer while one of them runs.
     /// </summary>
     public TimeSpan PoolingMaxInterval { get; set; } = TimeSpan.FromMinutes(1);
 

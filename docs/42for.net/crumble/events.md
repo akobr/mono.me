@@ -33,7 +33,7 @@ public void MessagedWithModel(MessageModel message)
 }
 ```
 
-A crumb can receive a message in two different ways. The first is the example above, with a parameter of type `MessageModel`, which wraps the message ID and the body. The second option is just a string parameter that will contain the raw message.
+For now the attribute has the name `[MessageAction]` in the code. A crumb can receive a message in two different ways. The first is the example above, with a parameter of type `MessageModel`, which wraps the message ID and the body. The second option is just a string parameter that will contain the raw message.
 
 On Orleans, the messages come from Azure Storage queues. The key is the name of the queue: 3 to 56 lower-case letters, digits and single hyphens. Without a key it is the queue `messages`. Turn the trigger on in each silo, next to a `QueueServiceClient` and a default grain storage:
 
@@ -50,7 +50,7 @@ What happens to a message:
 - When a crumb fails, the message comes again after 15 minutes (`VisibilityTimeout`). Only the crumbs that failed run again.
 - After 5 deliveries (`MaxDequeueCount`) it goes to the queue `my-queue-poison`, where it stays until you take care of it.
 - A crumb can get the same message twice, for example when a silo crashes. Write it so that a second run does no harm.
-- A crumb has 30 seconds, the response timeout of Orleans. For longer work, raise `SiloMessagingOptions.ResponseTimeout`. A crumb that takes longer counts as failed and runs again.
+- A crumb has 30 seconds, the response timeout of Orleans. A crumb that takes longer counts as failed and runs again. For longer work, raise `SiloMessagingOptions.ResponseTimeout`, but mind that a silo receives the next messages of a queue only when the crumbs of the last ones have ended.
 
 ## Volume event
 
