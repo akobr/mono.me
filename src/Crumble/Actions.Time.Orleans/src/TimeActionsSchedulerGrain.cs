@@ -1,6 +1,9 @@
 ﻿using System.Diagnostics;
 using Cronos;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Orleans.Reminders;
 using Orleans.Timers;
 
 namespace _42.Crumble;
@@ -9,96 +12,202 @@ namespace _42.Crumble;
 public record SchedulerState(
     [property: Id(0)] DateTime? LastSchedulingAt);
 
+/// <summary>
+/// Starts the crumbs of the time triggers. At each tick of its reminder it starts what was due since the last tick, and
+/// does not wait for the crumbs. After an outage of the cluster it goes on with the last interval.
+/// </summary>
 public class TimeActionsSchedulerGrain(
     IActionRegistry registry,
     IReminderRegistry reminders,
     [PersistentState("scheduling")] IPersistentState<SchedulerState> persistence,
     IGrainContext context,
+    IGrainFactory grains,
     IServiceProvider serviceProvider,
+    IOptionsMonitor<TimeActionsSettings> settings,
+    [FromKeyedServices(ReminderTimeProviderNames.Reminders)] TimeProvider clock,
     ILogger<TimeActionsSchedulerGrain> logger)
     : IGrainBase, ITimeActionsSchedulerGrain, IRemindable
 {
+    private const string ReminderName = "TimeActionsScheduling";
+
+    /// <summary>
+    /// How long after a full interval the reminder ticks. The clocks of two silos differ a little, and a tick just before
+    /// the full interval would leave what is due then to the next one.
+    /// </summary>
+    private static readonly TimeSpan TickOffset = TimeSpan.FromSeconds(1);
+
     public IGrainContext GrainContext { get; } = context;
 
-    public Task StartScheduling()
+    public async Task StartScheduling()
     {
-        return reminders.RegisterOrUpdateReminder(GrainContext.GrainId, "TimeActionsScheduling", TimeSpan.Zero, TimeSpan.FromMinutes(10));
+        // before the reminder, so that a start that fails halfway does not run what was due before the first start
+        if (persistence.State.LastSchedulingAt is null)
+        {
+            persistence.State = new SchedulerState(clock.GetUtcNow().UtcDateTime);
+            await persistence.WriteStateAsync();
+        }
+
+        // registering it again would move the next tick, and each silo that starts comes here
+        if (await reminders.GetReminder(GrainContext.GrainId, ReminderName) is null)
+        {
+            await RegisterReminderAsync();
+        }
     }
 
     public async Task ReceiveReminder(string reminderName, TickStatus status)
     {
-        var lastSchedulingAt = persistence.State.LastSchedulingAt ?? status.CurrentTickTime.Add(-status.Period);
-        var definitions = registry
-            .GetActions<TimeActionAttribute, DateTime>()
-            .GroupBy(d => d.Action.TimeZone ?? "UTC");
-        var tasks = new List<Task>();
+        var tick = GetPlannedTime(status);
+        var start = await GetStartOfTickAsync(tick, status.Period);
 
-        foreach (var zoneGroup in definitions)
+        if (start >= tick)
         {
-            if (!TimeZoneInfo.TryFindSystemTimeZoneById(zoneGroup.Key, out var zone))
-            {
-                logger.LogWarning("Unable to find time zone {TimeZoneId}", zoneGroup.Key);
-                continue;
-            }
-
-            var startTimeUtc = lastSchedulingAt.ToUniversalTime().Add(zone.BaseUtcOffset);
-            var endTimeUtc = status.CurrentTickTime.ToUniversalTime().Add(zone.BaseUtcOffset);
-
-            foreach (var model in zoneGroup)
-            {
-                if (!CronExpression.TryParse(model.Action.Cron, CronFormat.Standard, out var cron))
-                {
-                    logger.LogWarning("Unable to parse cron expression '{Cron}' for crumb of key '{CrumbKey}'.", model.Action.Cron, model.CrumbKey);
-                    continue;
-                }
-
-                var occurrences = cron.GetOccurrences(startTimeUtc, endTimeUtc, true, false);
-                tasks.Add(ExecuteOccurrencesSynchronously(occurrences, model));
-            }
+            // another silo has already sent this tick
+            return;
         }
 
-        try
+        persistence.State = new SchedulerState(tick);
+        await StartCrumbsAsync(start, tick);
+        await persistence.WriteStateAsync();
+
+        if (status.Period != settings.CurrentValue.SchedulingInterval)
         {
-            // TODO: [P1] this need to be just async trigger
-            await Task.WhenAll(tasks);
-        }
-        finally
-        {
-            persistence.State = persistence.State with { LastSchedulingAt = status.CurrentTickTime };
-            await persistence.WriteStateAsync();
+            await RegisterReminderAsync();
         }
     }
 
-    private async Task ExecuteOccurrencesSynchronously(
-        IEnumerable<DateTime> occurrences,
-        ActionModel<TimeActionAttribute, DateTime> model)
+    /// <summary>
+    /// When the tick should have come. It is a whole second, because the reminder can be a few milliseconds off after it
+    /// was registered again.
+    /// </summary>
+    private static DateTime GetPlannedTime(TickStatus status)
     {
-        foreach (var occurrenceUtc in occurrences)
+        var sinceFirst = status.CurrentTickTime - status.FirstTickTime;
+        var planned = status.CurrentTickTime.AddTicks(-(sinceFirst.Ticks % status.Period.Ticks));
+
+        return new DateTime(planned.Ticks - (planned.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
+    }
+
+    /// <summary>
+    /// The time since which a tick starts the crumbs: usually the last tick. What was due during an outage of the cluster
+    /// is skipped, while one tick that was lost although the cluster was up is made up for.
+    /// </summary>
+    private async Task<DateTime> GetStartOfTickAsync(DateTime tick, TimeSpan period)
+    {
+        var previousTick = tick - period;
+
+        if (persistence.State.LastSchedulingAt is not { } lastSchedulingAt)
         {
-            using var activity = Telemetry.ActivitySource.StartActivity("crumble.action", ActivityKind.Producer);
-
-            if (activity is not null)
-            {
-                activity.AddTag("actionType", "time");
-                activity.AddTag("triggerTimeUtc", occurrenceUtc);
-            }
-
-            try
-            {
-                await model.Executor(serviceProvider, occurrenceUtc);
-                Telemetry.Actions.Add(
-                    1,
-                    new KeyValuePair<string, object?>("outcome", "success"),
-                    new KeyValuePair<string, object?>("actionType", "time"));
-            }
-            catch (Exception)
-            {
-                Telemetry.Actions.Add(
-                    1,
-                    new KeyValuePair<string, object?>("outcome", "failure"),
-                    new KeyValuePair<string, object?>("actionType", "time"));
-                throw;
-            }
+            return previousTick;
         }
+
+        // Cronos refuses a time that is not marked as UTC, and a storage may lose the mark
+        var last = DateTime.SpecifyKind(lastSchedulingAt, DateTimeKind.Utc);
+
+        if (last > tick + period)
+        {
+            logger.LogWarning("The last tick of the time triggers was at {LastTick:u}, which is after the one of {Tick:u}. A clock was wrong.", last, tick);
+            return previousTick;
+        }
+
+        if (last >= previousTick)
+        {
+            return last;
+        }
+
+        var limit = await WasClusterUpAsync(previousTick) ? previousTick - period : previousTick;
+
+        if (last >= limit)
+        {
+            return last;
+        }
+
+        logger.LogWarning("Time triggers that were due after {LastTick:u} and not after {Start:u} are skipped, because the scheduler did not tick.", last, limit);
+        return limit;
+    }
+
+    /// <summary>Whether a silo that is active now was already running at <paramref name="time"/>.</summary>
+    private async Task<bool> WasClusterUpAsync(DateTime time)
+    {
+        try
+        {
+            var silos = await grains.GetGrain<IManagementGrain>(0).GetDetailedHosts(onlyActive: true);
+            return silos.Any(silo => silo.StartTime <= time);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Unable to find out since when the cluster is up.");
+            return false;
+        }
+    }
+
+    private Task StartCrumbsAsync(DateTime start, DateTime end)
+    {
+        var triggers = registry.GetActions<TimeActionAttribute, DateTime>();
+        return Task.WhenAll(triggers.Select(trigger => StartOccurrencesAsync(trigger, start, end)));
+    }
+
+    private async Task StartOccurrencesAsync(ActionModel<TimeActionAttribute, DateTime> trigger, DateTime start, DateTime end)
+    {
+        foreach (var occurrence in GetOccurrences(trigger, start, end))
+        {
+            await StartCrumbAsync(trigger, occurrence);
+        }
+    }
+
+    private IEnumerable<DateTime> GetOccurrences(ActionModel<TimeActionAttribute, DateTime> trigger, DateTime start, DateTime end)
+    {
+        var timeZoneId = trigger.Action.TimeZone ?? "UTC";
+
+        if (!TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var timeZone))
+        {
+            logger.LogWarning("Unable to find time zone '{TimeZoneId}' for crumb of key '{CrumbKey}'.", timeZoneId, trigger.CrumbKey);
+            return [];
+        }
+
+        if (!CronExpression.TryParse(trigger.Action.Cron, CronFormat.Standard, out var cron))
+        {
+            logger.LogWarning("Unable to parse cron expression '{Cron}' for crumb of key '{CrumbKey}'.", trigger.Action.Cron, trigger.CrumbKey);
+            return [];
+        }
+
+        return cron.GetOccurrences(start, end, timeZone, fromInclusive: false, toInclusive: true);
+    }
+
+    private async Task StartCrumbAsync(ActionModel<TimeActionAttribute, DateTime> trigger, DateTime occurrenceUtc)
+    {
+        using var activity = Telemetry.ActivitySource.StartActivity("crumble.action", ActivityKind.Producer);
+
+        if (activity is not null)
+        {
+            activity.AddTag("actionType", "time");
+            activity.AddTag("triggerTimeUtc", occurrenceUtc);
+        }
+
+        string outcome;
+
+        try
+        {
+            await trigger.Executor(serviceProvider, occurrenceUtc);
+            outcome = "success";
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Unable to start crumb of key '{CrumbKey}' that is due at {Occurrence:u}.", trigger.CrumbKey, occurrenceUtc);
+            outcome = "failure";
+        }
+
+        Telemetry.Actions.Add(
+            1,
+            new KeyValuePair<string, object?>("outcome", outcome),
+            new KeyValuePair<string, object?>("actionType", "time"));
+    }
+
+    /// <summary>The first tick comes at the next full interval, so that a crumb that is due then starts at once.</summary>
+    private Task RegisterReminderAsync()
+    {
+        var interval = settings.CurrentValue.SchedulingInterval;
+        var sinceTick = TimeSpan.FromTicks((clock.GetUtcNow() - TickOffset).UtcTicks % interval.Ticks);
+
+        return reminders.RegisterOrUpdateReminder(GrainContext.GrainId, ReminderName, interval - sinceTick, interval);
     }
 }

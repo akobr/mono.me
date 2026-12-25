@@ -1,0 +1,99 @@
+using Shouldly;
+using Xunit;
+
+namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
+
+/// <summary>Crumbs run from their schedule in a cluster that is set up with nothing but <c>AddTimeActions()</c>.</summary>
+public class ScheduleTests
+{
+    [Fact]
+    public async Task A_crumb_runs_once_for_each_time_it_is_due()
+    {
+        await using var cluster = new SchedulerCluster("2026-07-01 11:52");
+        await cluster.StartAsync();
+
+        await cluster.TickAsync("2026-07-01 12:00:01");
+        await cluster.TickAsync("2026-07-01 12:10:02");
+        await cluster.TickAsync("2026-07-01 12:20:01");
+
+        (await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.EveryFiveMinutes), "2026-07-01 12:20"))
+            .ShouldBe(["2026-07-01 11:55", "2026-07-01 12:00", "2026-07-01 12:05", "2026-07-01 12:10", "2026-07-01 12:15", "2026-07-01 12:20"]);
+
+        // each of the two silos has started the scheduler
+        cluster.Reminders.ShouldHaveSingleItem().Period.ShouldBe(TimeSpan.FromMinutes(10));
+    }
+
+    /// <summary>The crumb is due at 02:30 in New York. On this day the clocks go from 02:00 to 03:00, which is 07:00 UTC.</summary>
+    [Fact]
+    public async Task A_crumb_runs_in_its_time_zone_when_daylight_saving_starts()
+    {
+        await using var cluster = new SchedulerCluster("2026-03-08 06:45");
+        await cluster.StartAsync();
+
+        await cluster.TickAsync("2026-03-08 06:50:01");
+        await cluster.TickAsync("2026-03-08 07:00:01");
+        await cluster.TickAsync("2026-03-08 07:10:01");
+
+        (await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.NightlyInNewYork), "2026-03-08 07:00")).ShouldBe(["2026-03-08 07:00"]);
+    }
+
+    [Fact]
+    public async Task A_slow_crumb_holds_up_neither_the_others_nor_the_next_tick()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var cluster = new SchedulerCluster("2026-07-01 11:58");
+        cluster.Log.Gate = gate.Task;
+        await cluster.StartAsync();
+
+        await cluster.TickAsync("2026-07-01 12:00:01");
+        (await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.EveryFiveMinutes), "2026-07-01 12:00")).ShouldBe(["2026-07-01 12:00"]);
+        await cluster.TickAsync("2026-07-01 12:10:01");
+        (await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.EveryFiveMinutes), "2026-07-01 12:10"))
+            .ShouldBe(["2026-07-01 12:00", "2026-07-01 12:05", "2026-07-01 12:10"]);
+        cluster.Log.RunsOf(nameof(ScheduledCrumbs.Slow)).ShouldBeEmpty();
+
+        gate.SetResult();
+        (await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.Slow), "2026-07-01 12:00")).ShouldBe(["2026-07-01 12:00"]);
+    }
+
+    /// <summary>
+    /// The clock of the reminders is far after the start of the silos, so that they were already there at the lost tick.
+    /// A clock that jumps over a tick loses it, as a silo that crashes at that moment does.
+    /// </summary>
+    [Fact]
+    public async Task A_tick_that_is_lost_while_the_silos_run_is_made_up_for()
+    {
+        await using var cluster = new SchedulerCluster("2100-07-01 11:58");
+        await cluster.StartAsync();
+
+        await cluster.TickAsync("2100-07-01 12:00:01");
+        await cluster.TickAsync("2100-07-01 12:20:01");
+
+        (await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.EveryFiveMinutes), "2100-07-01 12:20"))
+            .ShouldBe(["2100-07-01 12:00", "2100-07-01 12:05", "2100-07-01 12:10", "2100-07-01 12:15", "2100-07-01 12:20"]);
+    }
+
+    /// <summary>
+    /// The first tick of the new cluster comes at 12:10:01. What was due since the tick before it, at 12:00:01, would have
+    /// run in this one without the outage too.
+    /// </summary>
+    [Fact]
+    public async Task What_was_missed_while_no_silo_ran_is_skipped()
+    {
+        await using var cluster = new SchedulerCluster("2026-07-01 11:58");
+        await cluster.StartAsync();
+        await cluster.TickAsync("2026-07-01 12:00:01");
+        await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.Slow), "2026-07-01 12:00");
+        await cluster.StopAsync();
+
+        cluster.MoveClockTo("2026-07-02 12:07");
+        await cluster.StartAsync();
+        await cluster.TickAsync("2026-07-02 12:10:01");
+        await cluster.TickAsync("2026-07-02 12:20:01");
+
+        (await cluster.Log.RunsUntil(nameof(ScheduledCrumbs.EveryFiveMinutes), "2026-07-02 12:20"))
+            .ShouldBe(["2026-07-01 12:00", "2026-07-02 12:05", "2026-07-02 12:10", "2026-07-02 12:15", "2026-07-02 12:20"]);
+        cluster.Log.RunsOf(nameof(ScheduledCrumbs.Slow)).ShouldBe(["2026-07-01 12:00"]);
+        cluster.Log.RunsOf(nameof(ScheduledCrumbs.NightlyInNewYork)).ShouldBeEmpty();
+    }
+}

@@ -58,6 +58,7 @@ public class CrumbClusterFixture : IAsyncLifetime
                 .AddSingleton<ICrumbTracerFactory, BreakableTracerFactory>()
                 .AddSingleton<IJournalClient, BreakableJournal>()
                 .AddScoped<UndisposableCrumbs.Service>()
+                .AddSingleton<ScheduleLog>()
                 .AddCrumble()
                 .AddCrumbs());
         }

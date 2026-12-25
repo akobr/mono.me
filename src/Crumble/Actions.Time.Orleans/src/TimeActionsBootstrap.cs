@@ -1,10 +1,19 @@
 ﻿namespace _42.Crumble;
 
-public class TimeActionsBootstrap(IGrainFactory factory) : IStartupTask
+/// <summary>
+/// Starts the scheduler when the silo is active. When that fails, the silo does not start. Orleans finds this in the
+/// container, while it ignores an <see cref="IStartupTask"/> there.
+/// </summary>
+/// <param name="factory">The grain factory of the silo.</param>
+public class TimeActionsBootstrap(IGrainFactory factory) : ILifecycleParticipant<ISiloLifecycle>
 {
-    public Task Execute(CancellationToken cancellationToken)
+    public void Participate(ISiloLifecycle lifecycle)
     {
-        var scheduler = factory.GetGrain<ITimeActionsSchedulerGrain>("default");
-        return scheduler.StartScheduling();
+        lifecycle.Subscribe<TimeActionsBootstrap>(ServiceLifecycleStage.Active, _ => StartAsync());
+    }
+
+    private Task StartAsync()
+    {
+        return factory.GetGrain<ITimeActionsSchedulerGrain>("default").StartScheduling();
     }
 }
