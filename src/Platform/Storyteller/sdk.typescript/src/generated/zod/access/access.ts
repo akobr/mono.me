@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.65.44797
+ * OpenAPI spec version: 0.10.78.16291
  */
 import * as zod from "zod";
 
@@ -29,7 +29,7 @@ export const GetAccessAuditQueryParams = zod.object({
     .string()
     .optional()
     .describe(
-      "Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked).",
+      "Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked, MachineCertificateRenewed).",
     ),
   target: zod
     .string()
@@ -81,6 +81,7 @@ export const GetAccessAuditResponse = zod.object({
             "FederatedIssuerDeleted",
             "SharedCertificateIssued",
             "SharedCertificateRevoked",
+            "MachineCertificateRenewed",
           ])
           .default(getAccessAuditResponseItemsItemActionDefault),
         Actor: zod

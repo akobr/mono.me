@@ -147,6 +147,22 @@ public partial class TransfersApiClient
         => SdkRequestHelper.ApplyAuthorization(_configuration, request);
 }
 
+public partial class HealthApiClient
+{
+    private ISdkConfiguration? _configuration;
+
+    [ActivatorUtilitiesConstructor]
+    public HealthApiClient(HttpClient httpClient, ISdkConfiguration configuration)
+        : this(httpClient)
+    {
+        _configuration = configuration;
+        BaseUrl = configuration.BaseUrl;
+    }
+
+    partial void PrepareRequest(HttpClient client, HttpRequestMessage request, string url)
+        => SdkRequestHelper.ApplyAuthorization(_configuration, request);
+}
+
 internal static class SdkRequestHelper
 {
     internal static void ApplyAuthorization(ISdkConfiguration? configuration, HttpRequestMessage request)
