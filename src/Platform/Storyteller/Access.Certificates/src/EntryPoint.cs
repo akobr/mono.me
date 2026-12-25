@@ -47,7 +47,7 @@ public static class CertificateEntryPoint
         services.TryAddSingleton<IApiKeyValidator>(
             p => p.GetRequiredService<ApiKeyMachineAccessService>());
 
-        // Register the local CA provider by default (can be overridden by AddKeyVaultCertificateAuthority).
+        // The local authority by default; AddCertificateAuthority picks it by MachineAuth:Authority:Kind.
         services.TryAddSingleton<ICertificateAuthorityProvider, LocalCertificateAuthorityProvider>();
 
         services.AddSingleton<SharedCertificateService>();

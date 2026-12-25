@@ -341,6 +341,17 @@ public class MachineAuthenticationPoliciesTests
             .ShouldBe("MachineAuth:DisabledCredentialKinds names 99, which is not a machine credential kind.");
     }
 
+    [Fact]
+    public void AllowsCertificates_WhileOneKindWithACertificateIsOn()
+    {
+        _options.AllowsCertificates().ShouldBeTrue();
+        CertificatesTurnedOff().AllowsCertificates().ShouldBeFalse();
+
+        new MachineAuthenticationOptions { DisabledCredentialKinds = [MachineCredentialKind.Certificate] }.AllowsCertificates().ShouldBeTrue();
+        new MachineAuthenticationOptions { DisabledCredentialKinds = [MachineCredentialKind.CertificateAndApiKey] }.AllowsCertificates().ShouldBeTrue();
+        new MachineAuthenticationOptions { DisabledCredentialKinds = [MachineCredentialKind.ApiKey] }.AllowsCertificates().ShouldBeTrue();
+    }
+
     private MachineAuthenticationOptions CertificatesTurnedOff()
     {
         return new MachineAuthenticationOptions

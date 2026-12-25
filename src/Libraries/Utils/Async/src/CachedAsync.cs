@@ -8,24 +8,30 @@ public class CachedAsync<T>
     where T : class
 {
     private readonly Func<Task<T>> _factory;
-    private readonly TimeSpan _ttl;
+    private readonly Func<T, TimeSpan> _getTtl;
     private readonly Action<Exception>? _onRefreshError;
     private readonly SemaphoreSlim _semaphore = new(1, 1);
-    private T? _value;
-    private DateTime _expiresAtUtc = DateTime.MinValue;
+    private volatile Entry? _entry;
+    private int _generation;
 
     public CachedAsync(Func<Task<T>> factory, TimeSpan ttl, Action<Exception>? onRefreshError = null)
+        : this(factory, _ => ttl, onRefreshError)
+    {
+    }
+
+    // How long a value is kept depends on the value, e.g. a short time for "there is none yet".
+    public CachedAsync(Func<Task<T>> factory, Func<T, TimeSpan> getTtl, Action<Exception>? onRefreshError = null)
     {
         _factory = factory ?? throw new ArgumentNullException(nameof(factory));
-        _ttl = ttl;
+        _getTtl = getTtl ?? throw new ArgumentNullException(nameof(getTtl));
         _onRefreshError = onRefreshError;
     }
 
     public async Task<T> GetValueAsync()
     {
-        if (_value is not null && DateTime.UtcNow < _expiresAtUtc)
+        if (_entry is { } cached && IsFresh(cached))
         {
-            return _value;
+            return cached.Value;
         }
 
         await _semaphore.WaitAsync().ConfigureAwait(false);
@@ -33,24 +39,27 @@ public class CachedAsync<T>
         try
         {
             // Double-check after acquiring the lock.
-            if (_value is not null && DateTime.UtcNow < _expiresAtUtc)
+            var previous = _entry;
+
+            if (previous is not null && IsFresh(previous))
             {
-                return _value;
+                return previous.Value;
             }
+
+            // Read before the load: a value whose load was running when Invalidate was called is stale at once.
+            var generation = Volatile.Read(ref _generation);
 
             try
             {
                 var newValue = await _factory().ConfigureAwait(false);
-                _value = newValue;
-                _expiresAtUtc = DateTime.UtcNow.Add(_ttl);
+                _entry = new Entry(newValue, DateTime.UtcNow.Add(_getTtl(newValue)), generation);
                 return newValue;
             }
-            catch (Exception ex) when (_value is not null)
+            catch (Exception ex) when (previous is not null)
             {
-                // On refresh failure, keep the previous value and retry next time.
+                // On refresh failure, keep the previous value, which stays stale: the next access tries again.
                 _onRefreshError?.Invoke(ex);
-                _expiresAtUtc = DateTime.UtcNow; // Retry on next access.
-                return _value;
+                return previous.Value;
             }
         }
         finally
@@ -59,8 +68,30 @@ public class CachedAsync<T>
         }
     }
 
+    // The next access loads the value again, also when a load is running now.
     public void Invalidate()
     {
-        _expiresAtUtc = DateTime.MinValue;
+        Interlocked.Increment(ref _generation);
+    }
+
+    private bool IsFresh(Entry entry)
+    {
+        return entry.Generation == Volatile.Read(ref _generation) && DateTime.UtcNow < entry.ExpiresAtUtc;
+    }
+
+    private sealed class Entry
+    {
+        public Entry(T value, DateTime expiresAtUtc, int generation)
+        {
+            Value = value;
+            ExpiresAtUtc = expiresAtUtc;
+            Generation = generation;
+        }
+
+        public T Value { get; }
+
+        public DateTime ExpiresAtUtc { get; }
+
+        public int Generation { get; }
     }
 }

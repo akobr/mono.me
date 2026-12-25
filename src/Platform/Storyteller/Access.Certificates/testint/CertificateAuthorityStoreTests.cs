@@ -27,7 +27,7 @@ public class CertificateAuthorityStoreTests(CosmosFixture fixture)
         await caProvider.GetActiveAsync();
 
         var store = fixture.Services.GetRequiredService<ICertificateAuthorityStore>();
-        var record = await store.GetActiveRecordAsync();
+        var record = await store.GetActiveRecordAsync(CertificateAuthorityKind.Cosmos);
 
         record.ShouldNotBeNull();
         record!.CertificateData.ShouldNotBeEmpty();
@@ -42,7 +42,7 @@ public class CertificateAuthorityStoreTests(CosmosFixture fixture)
         await caProvider.GetActiveAsync();
 
         var store = fixture.Services.GetRequiredService<ICertificateAuthorityStore>();
-        var certificates = await store.GetAllCertificatesAsync();
+        var certificates = await store.GetAllCertificatesAsync(CertificateAuthorityKind.Cosmos);
 
         certificates.Count.ShouldBeGreaterThan(0);
     }
@@ -68,5 +68,9 @@ public class CertificateAuthorityStoreTests(CosmosFixture fixture)
 
         // Attempt to store a certificate with the same version — should not throw (conflict swallowed).
         await store.StoreCertificateAsync(material.Certificate.RawData, "1", null);
+
+        // The stored authority stays as it was.
+        var record = await store.GetActiveRecordAsync(CertificateAuthorityKind.Cosmos);
+        record.ShouldNotBeNull().Pkcs12Data.ShouldNotBeNull();
     }
 }
