@@ -18,17 +18,18 @@ internal sealed class MessageProcessor(
     ActionModel<MessageActionAttribute, MessageModel>[] receivers,
     IGrainFactory grains,
     IServiceProvider services,
+    TimeSpan responseTimeout,
     ILogger logger)
 {
     private readonly QueueClient _queue = client.GetQueueClient(queueKey);
     private readonly QueueClient _poisonQueue = client.GetQueueClient(MessageQueues.GetPoisonQueue(queueKey));
 
     /// <summary>Never fails: a message that cannot be settled stays in the queue and does not touch the others.</summary>
-    public async Task Process(QueueMessage message, MessagePoolingSettings settings)
+    public async Task Process(QueueMessage message, MessagePoolingSettings settings, CancellationToken stop)
     {
         try
         {
-            await RunAndSettle(message, settings);
+            await RunAndSettle(message, settings, stop);
         }
         catch (Exception exception)
         {
@@ -41,15 +42,16 @@ internal sealed class MessageProcessor(
         }
     }
 
-    private async Task RunAndSettle(QueueMessage message, MessagePoolingSettings settings)
+    private async Task RunAndSettle(QueueMessage message, MessagePoolingSettings settings, CancellationToken stop)
     {
+        var received = Stopwatch.GetTimestamp();
         var progress = grains.GetGrain<IMessageProgressGrain>($"{queueKey}:{message.MessageId}");
 
         // the delivery before was the last one, and it never ended, for example because the silo crashed
         var isTooLate = message.DequeueCount > settings.MaxDequeueCount;
 
-        // it expires while it is hidden, or before the next poll that is sure to find it
-        var isExpiring = message.ExpiresOn - message.NextVisibleOn <= settings.PoolingMaxInterval;
+        // it expires while it is hidden, or can expire before the next poll: a pause, and a crumb that holds up the poll
+        var isExpiring = message.ExpiresOn - message.NextVisibleOn <= settings.PoolingMaxInterval + responseTimeout;
 
         var canRun = !isTooLate;
         string[]? saved = null;
@@ -59,7 +61,7 @@ internal sealed class MessageProcessor(
         {
             try
             {
-                saved = await progress.GetCrumbsLeft();
+                saved = await stop.Limit(cut => progress.GetCrumbsLeft().WaitAsync(cut));
             }
             catch (Exception exception) when (isTooLate || isExpiring)
             {
@@ -83,7 +85,7 @@ internal sealed class MessageProcessor(
             {
                 if (left.Length != saved?.Length)
                 {
-                    await progress.SaveCrumbsLeft(left);
+                    await stop.Limit(progress.SaveCrumbsLeft(left));
                 }
 
                 return;
@@ -92,14 +94,16 @@ internal sealed class MessageProcessor(
 
         if (left.Length > 0)
         {
-            await SendToPoisonQueue(message, left);
+            await SendToPoisonQueue(message, left, stop);
         }
 
-        await Delete(message, progress);
+        // until then no other silo can have received it
+        var isHidden = () => Stopwatch.GetElapsedTime(received) < settings.VisibilityTimeout;
+        await Delete(message, progress, isHidden, stop);
 
         if (saved is not null)
         {
-            await progress.Clear();
+            await stop.Limit(progress.Clear());
         }
     }
 
@@ -172,7 +176,7 @@ internal sealed class MessageProcessor(
             new KeyValuePair<string, object?>("queueKey", queueKey));
     }
 
-    private async Task SendToPoisonQueue(QueueMessage message, string[] crumbsLeft)
+    private async Task SendToPoisonQueue(QueueMessage message, string[] crumbsLeft, CancellationToken stop)
     {
         try
         {
@@ -181,7 +185,7 @@ internal sealed class MessageProcessor(
         catch (RequestFailedException exception) when (exception.ErrorCode == QueueErrorCode.QueueNotFound)
         {
             // only now: creating it needs a right that sending does not, also when the queue exists
-            await _poisonQueue.CreateIfNotExistsAsync();
+            await stop.Limit(cut => _poisonQueue.CreateIfNotExistsAsync(cancellationToken: cut));
             await Send();
         }
 
@@ -194,32 +198,34 @@ internal sealed class MessageProcessor(
             string.Join(", ", crumbsLeft));
 
         // the body, not the text, which is not the same for bytes; and without an end, because nothing else has the message
-        Task Send() => _poisonQueue.SendMessageAsync(
+        Task Send() => stop.Limit(cut => _poisonQueue.SendMessageAsync(
             message.Body ?? BinaryData.Empty,
             visibilityTimeout: null,
-            timeToLive: TimeSpan.FromSeconds(-1));
+            timeToLive: TimeSpan.FromSeconds(-1),
+            cut));
     }
 
     /// <summary>
     /// Deletes a message that needs nothing else. When that fails, it is saved that no crumb is left, so that the next
     /// delivery only deletes it.
     /// </summary>
-    private async Task Delete(QueueMessage message, IMessageProgressGrain progress)
+    private async Task Delete(QueueMessage message, IMessageProgressGrain progress, Func<bool> isHidden, CancellationToken stop)
     {
         try
         {
-            await _queue.DeleteMessageAsync(message.MessageId, message.PopReceipt);
+            await stop.Limit(cut => _queue.DeleteMessageAsync(message.MessageId, message.PopReceipt, cut));
         }
-        catch (RequestFailedException exception) when (exception.ErrorCode == QueueErrorCode.MessageNotFound)
+        catch (RequestFailedException exception) when (exception.ErrorCode == QueueErrorCode.MessageNotFound && isHidden())
         {
+            // later the same answer can mean that another silo has it, and that one needs what is saved
             logger.LogWarning(
-                "The message '{MessageId}' from the queue '{QueueKey}' was gone before it could be deleted. It has expired, somebody else has deleted it, or it was hidden for less time than its crumbs ran.",
+                "The message '{MessageId}' from the queue '{QueueKey}' was gone before it could be deleted. It has expired, or somebody else has deleted it.",
                 message.MessageId,
                 queueKey);
         }
         catch
         {
-            await progress.SaveCrumbsLeft([]);
+            await stop.Limit(progress.SaveCrumbsLeft([]));
             throw;
         }
     }

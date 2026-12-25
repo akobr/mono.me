@@ -140,7 +140,7 @@ public class MessagePollingTests
     {
         // the queue has hidden them already, so they would come again only after their visibility timeout
         var answer = new TaskCompletionSource();
-        _polling.Queue.Answer = answer.Task;
+        _polling.Queue.ReceiveAnswer = answer.Task;
         _polling.Queue.Put("text");
         using var stop = new CancellationTokenSource();
         var run = _polling.Run(stop.Token);
@@ -155,7 +155,7 @@ public class MessagePollingTests
     [Fact]
     public async Task A_queue_that_does_not_answer_does_not_keep_the_silo_from_stopping()
     {
-        _polling.Queue.Answer = new TaskCompletionSource().Task;
+        _polling.Queue.ReceiveAnswer = new TaskCompletionSource().Task;
         using var stop = new CancellationTokenSource();
         var run = _polling.Run(stop.Token);
 
@@ -164,6 +164,32 @@ public class MessagePollingTests
         await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         _polling.Queue.Polls.ShouldHaveSingleItem();
         _polling.Log.Entries.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Messages_that_cannot_be_settled_do_not_keep_the_silo_from_stopping(bool hasPoisonQueue)
+    {
+        var never = new TaskCompletionSource().Task;
+        _polling.PoisonQueue.IsCreated = hasPoisonQueue;
+        _polling.Queue.SettleAnswer = _polling.PoisonQueue.SettleAnswer = never;
+        _polling.With("other", static message => message.MessageText == "good" ? Task.CompletedTask : throw new InvalidOperationException("bad"));
+        var good = _polling.Queue.Put("good");
+        _polling.Queue.Put("poison", deliveries: 2);
+        _polling.ProgressOf(_polling.Queue.Put("save")).Answer = never;
+        _polling.ProgressOf(_polling.Queue.Put("read", deliveries: 1)).Answer = never;
+        using var stop = new CancellationTokenSource();
+        var run = _polling.Run(stop.Token);
+
+        await stop.CancelAsync();
+
+        await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        _polling.Queue.Bodies.Count().ShouldBe(4);
+        _polling.Log.Errors.Count(static text => text.Contains("could not be settled", StringComparison.Ordinal)).ShouldBe(4);
+
+        // only the deletion is missing, and the next silo does nothing else
+        _polling.ProgressOf(good).Left.ShouldBe([]);
     }
 
     [Fact]

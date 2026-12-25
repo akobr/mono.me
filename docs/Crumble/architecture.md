@@ -328,9 +328,9 @@ builder.Services.AddCrumble().AddCrumbs().AddMessageActions(settings => settings
 Each silo polls the queues of the crumbs in its own registry, from its start until it stops. A crumb without a `QueueKey` listens to the queue `messages`. The trigger does not create queues, only a missing poison queue.
 
 - **A message is deleted when all its crumbs succeeded.** When some fail, it comes again after `VisibilityTimeout`, and only those run again. `MessageProgressGrain` keeps which ones are left, with the key `{queue}:{message id}`. A message whose crumbs all succeed at once never touches the grain storage.
-- **After `MaxDequeueCount` deliveries it goes to the queue `{queue}-poison`**, with its original body and without an end. A message that would expire before a silo is sure to receive it again goes there after its first failure.
+- **After `MaxDequeueCount` deliveries it goes to the queue `{queue}-poison`**, with its original body and without an end. A message that could expire before the next poll goes there after its first failure. The trigger reckons with the longest pause and one response timeout, but not with a backlog in the queue.
 - **Delivery is at least once.** A crumb can run again when a silo crashes, when the storage or the queue cannot be reached, and when it takes longer than the response timeout.
-- **A silo that stops** receives no more messages and waits for the crumbs that run, as long as its shutdown allows.
+- **A silo that stops** receives no more messages and waits for the crumbs that run, as long as its shutdown allows. A storage that does not answer gets two seconds.
 
 | Setting | Default | Meaning |
 |---|---|---|

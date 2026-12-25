@@ -9,23 +9,27 @@ internal sealed class ProgressInMemory : IMessageProgressGrain
 
     public Exception? ReadFailure { get; set; }
 
-    public Task<string[]?> GetCrumbsLeft()
+    /// <summary>Gets or sets what each call waits for.</summary>
+    public Task Answer { get; set; } = Task.CompletedTask;
+
+    public async Task<string[]?> GetCrumbsLeft()
     {
         Calls.Add("read");
-        return ReadFailure is null ? Task.FromResult(Left) : Task.FromException<string[]?>(ReadFailure);
+        await Answer;
+        return ReadFailure is null ? Left : throw ReadFailure;
     }
 
-    public Task SaveCrumbsLeft(string[] crumbKeys)
+    public async Task SaveCrumbsLeft(string[] crumbKeys)
     {
         Calls.Add("save");
+        await Answer;
         Left = crumbKeys;
-        return Task.CompletedTask;
     }
 
-    public Task Clear()
+    public async Task Clear()
     {
         Calls.Add("clear");
+        await Answer;
         Left = null;
-        return Task.CompletedTask;
     }
 }

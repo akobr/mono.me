@@ -86,7 +86,7 @@ internal sealed class MessageActionsBootstrap(
 
     private Task Poll(string queueKey, ActionModel<MessageActionAttribute, MessageModel>[] receivers)
     {
-        var processor = new MessageProcessor(queueKey, client, receivers, grains, services, logger);
+        var processor = new MessageProcessor(queueKey, client, receivers, grains, services, messaging.Value.ResponseTimeout, logger);
         return new MessageQueuePolling(queueKey, client, processor, settings, logger).Run(_stop.Token);
     }
 }

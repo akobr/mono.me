@@ -173,8 +173,8 @@ public class MessageDeliveryTests
     [Fact]
     public async Task A_message_that_would_expire_before_it_comes_again_goes_to_the_poison_queue_after_its_first_failure()
     {
-        // it is visible after its timeout, but received only by the next poll
-        var nextPoll = _polling.Settings.VisibilityTimeout + _polling.Settings.PoolingMaxInterval;
+        // it is visible after its timeout, but the next poll can be a pause and the longest run of another crumb away
+        var nextPoll = _polling.Settings.VisibilityTimeout + _polling.Settings.PoolingMaxInterval + Polling.ResponseTimeout;
         _polling.With("bad", static _ => throw new InvalidOperationException("bad"));
         _polling.Queue.Put("long", timeToLive: nextPoll + TimeSpan.FromSeconds(1));
         _polling.Queue.Put("short", timeToLive: nextPoll);
@@ -270,6 +270,23 @@ public class MessageDeliveryTests
         _polling.Runs.ShouldBe(["one:text", "two:text"]);
         _polling.Events.ShouldBe([$"{id} deleted"]);
         _polling.ProgressOf(id).Left.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_message_that_another_silo_can_have_received_leaves_what_that_silo_needs()
+    {
+        // the crumb took longer than its message was hidden, and the service calls a receipt that is too old not found
+        _polling.Settings.VisibilityTimeout = TimeSpan.Zero;
+        _polling.With("good").With("weak");
+        _polling.Queue.DeleteFailure = QueueInMemory.MessageNotFound;
+        var id = _polling.Queue.Put("text", deliveries: 1);
+        await _polling.ProgressOf(id).SaveCrumbsLeft(["weak"]);
+
+        await _polling.Poll();
+
+        // all crumbs have succeeded here, so the other silo does not have to run one again
+        _polling.Runs.ShouldBe(["weak:text"]);
+        _polling.ProgressOf(id).Left.ShouldBe([]);
     }
 
     [Fact]
