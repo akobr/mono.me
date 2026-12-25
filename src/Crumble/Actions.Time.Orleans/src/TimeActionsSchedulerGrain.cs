@@ -37,6 +37,12 @@ public class TimeActionsSchedulerGrain(
     /// </summary>
     private static readonly TimeSpan TickOffset = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// How long a silo can need from its start until it is active. After a crash of all silos it is some twenty seconds,
+    /// because the new one first has to find out that the others are gone.
+    /// </summary>
+    private static readonly TimeSpan JoinTime = TimeSpan.FromMinutes(1);
+
     public IGrainContext GrainContext { get; } = context;
 
     public async Task StartScheduling()
@@ -77,11 +83,36 @@ public class TimeActionsSchedulerGrain(
 
         persistence.State = new SchedulerState(tick);
         await StartCrumbsAsync(start, tick);
-        await persistence.WriteStateAsync();
+        await WriteLastTickAsync(tick);
 
         if (status.Period != settings.CurrentValue.SchedulingInterval)
         {
             await RegisterReminderAsync();
+        }
+    }
+
+    /// <summary>
+    /// The crumbs of the tick have started. If the storage kept an older tick, they would start again once the scheduler
+    /// moves to another silo, so a write that fails is tried once more.
+    /// </summary>
+    private async Task WriteLastTickAsync(DateTime tick)
+    {
+        try
+        {
+            await persistence.WriteStateAsync();
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Unable to write the last tick of the time triggers, trying it once more.");
+
+            // the write can have succeeded without an answer, and the next one needs the version of what is stored
+            await persistence.ReadStateAsync();
+
+            if (persistence.State.LastSchedulingAt is not { } stored || stored < tick)
+            {
+                persistence.State = new SchedulerState(tick);
+                await persistence.WriteStateAsync();
+            }
         }
     }
 
@@ -135,13 +166,13 @@ public class TimeActionsSchedulerGrain(
         return limit;
     }
 
-    /// <summary>Whether a silo that is active now was already running at <paramref name="time"/>.</summary>
+    /// <summary>Whether a silo that is active now was already active at <paramref name="time"/>.</summary>
     private async Task<bool> WasClusterUpAsync(DateTime time)
     {
         try
         {
             var silos = await grains.GetGrain<IManagementGrain>(0).GetDetailedHosts(onlyActive: true);
-            return silos.Any(silo => silo.StartTime <= time);
+            return silos.Any(silo => silo.StartTime <= time - JoinTime);
         }
         catch (Exception exception)
         {
