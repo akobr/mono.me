@@ -3,12 +3,23 @@
 // API answers browsers only on its own origin (app.testiny.io), and a store needs the file system or a credential, so a
 // page elsewhere cannot read them itself.
 //
-//   node tools/recording-player-server.mjs [--port 4180] [--secrets-project <path to a .csproj folder>]
+//   node tools/recording-player-server.mjs [--port 4180] [--secrets-project <path to a .csproj folder>] [--project <id>[,<id>…]]
 //   node tools/recording-player-server.mjs --store folder:<path> [--prefix <prefix>] [--port 4180]
 //   node tools/recording-player-server.mjs --store blob:<container URL> [--prefix <prefix>] [--port 4180]
 //
 // Testiny, without --store: the key comes from TESTINY_API_KEY, or else from Reporting:Testiny:ApiKey in the .NET user
 // secrets of the project (src/Platform/UI.Admin.AutomationTests/src by default, through `dotnet user-secrets list`).
+//
+// The page offers every project of the account. Testiny refuses that list (403) to a key that may not read all of them;
+// then the helper reads the projects it was told of, one by one, and offers those that the key may read. They are the
+// ids of the first of these that names any:
+//   1. --project <id>[,<id>…];
+//   2. TESTINY_PROJECT_ID, in the same form;
+//   3. Reporting:Testiny:ProjectId in the user secrets of --secrets-project;
+//   4. the same setting in the testsettings*.json files of that folder: testsettings.json first, then the others by
+//      their names. A profile may report to a project of its own, so files that name different projects add up.
+// An id is a positive whole number. Anything else in --project or TESTINY_PROJECT_ID stops the helper; in the user
+// secrets and the settings it names no project, such as the 0 of a setting that is not set.
 //
 // A recording store (Recording:Store of the tests): the sets of a case are the files
 // <prefix>/<case id>/case-<id>-<yyyyMMdd>-<commit7>[-<variant>].<suffix>, a set per variant of a data-driven test, and
@@ -23,7 +34,7 @@
 // a Content Security Policy that lets it connect to this server and nowhere else. No dependencies: Node 22 or later.
 //
 //   GET /source                                   { kind: "testiny" } or { kind: "folder" | "blob", name } of the store
-//   GET /testiny/status                           { ok, projects: [{ id, key, name }] }
+//   GET /testiny/status                           { ok, projects: [{ id, key, name }] }, with named: true when these are only the projects it was told of
 //   GET /testiny/cases?project=<id>&q=<text|id>   [{ id, title }] (a number or "TC-12" is a case id, else a title search)
 //   GET /testiny/sets?project=<id>&case=<id>      [{ base, date, commit, variant, title, files: [{ id, blobId, name }] }], newest first
 //   GET /testiny/raw/<id>/<blobId>                the file's content, as an inert download
@@ -462,32 +473,170 @@ export function storeOf(text, { prefix = '', cwd = process.cwd(), env = process.
   return blobStore(match[2], { prefix, sas: sas || null, token: sas ? null : (token ?? azureCliToken()), fetch: get })
 }
 
-function keyFrom(secretsProject) {
-  if (process.env.TESTINY_API_KEY) {
-    return process.env.TESTINY_API_KEY.trim()
-  }
+function listSecrets(project) {
+  return execFileSync('dotnet', ['user-secrets', 'list', '--project', project], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+}
 
-  try {
-    const prefix = 'Reporting:Testiny:ApiKey = '
-    const listed = execFileSync('dotnet', ['user-secrets', 'list', '--project', secretsProject], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
-    const line = listed.split(/\r?\n/).find(item => item.startsWith(prefix))
-    return line ? line.slice(prefix.length).trim() : null
-  } catch {
-    return null
+// The user secrets of a project, as `dotnet user-secrets list` prints them; empty when it fails, such as without the .NET
+// SDK. It takes a second or two, so it runs only when a value is needed, and once for all of them.
+export function userSecrets(project, list = listSecrets) {
+  let listed = null
+  return () => {
+    if (listed === null) {
+      try {
+        listed = list(project)
+      } catch {
+        listed = ''
+      }
+    }
+
+    return listed
   }
 }
 
-async function testiny(key, method, path, body) {
-  const response = await fetch(Api + path, {
-    method,
-    headers: { 'X-Api-Key': key, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  })
+// The value of a secret among the lines "<name> = <value>" of the list, its name in any case as .NET reads it; null
+// without one.
+function secretOf(listed, name) {
+  const prefix = `${name} = `.toLowerCase()
+  const line = listed.split(/\r?\n/).find(item => item.toLowerCase().startsWith(prefix))
+  return line?.slice(prefix.length).trim() || null
+}
+
+// The key of Testiny's API: TESTINY_API_KEY, or else the user secrets' (userSecrets); null without one.
+export function keyOf({ env = process.env, secrets }) {
+  return env.TESTINY_API_KEY?.trim() || secretOf(secrets(), 'Reporting:Testiny:ApiKey')
+}
+
+// The project ids of "1" or "1, 3", each once; null when any part of it is not a positive whole number.
+export function projectIdsOf(value) {
+  const ids = String(value ?? '').split(',').map(part => /^\s*\d+\s*$/.test(part) ? Number(part) : 0)
+  return ids.every(id => id > 0 && Number.isSafeInteger(id)) ? [...new Set(ids)] : null
+}
+
+// The value of a JSON with comments and trailing commas, as .NET reads a settings file. A string is matched first, as a
+// whole, so the // of a URL and a comma or a bracket of a text stay.
+export function settingsJsonOf(text) {
+  const keepStrings = replacement => token => token.startsWith('"') ? token : replacement
+  return JSON.parse(String(text)
+    .replace(/^\uFEFF/, '')
+    .replace(/"(?:[^"\\]|\\.)*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, keepStrings(' '))
+    .replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g, keepStrings('')))
+}
+
+// The value of a setting such as A:B:C, its names in any case as .NET reads them; undefined without one.
+function settingOf(settings, name) {
+  return name.toLowerCase().split(':').reduce((value, part) => {
+    const key = Object.keys(value ?? {}).find(item => item.toLowerCase() === part)
+    return key === undefined ? undefined : value[key]
+  }, settings)
+}
+
+// The projects that the testsettings*.json files of a folder name, each once: testsettings.json first, then the others by
+// their names. A file that is no JSON names none; the tests report what is wrong with it.
+export async function settingsProjects(folder) {
+  const main = 'testsettings.json'
+  const names = (await entriesOf(folder))
+    .filter(entry => entry.isFile() && /^testsettings(\..+)?\.json$/.test(entry.name))
+    .map(entry => entry.name)
+    .sort((left, right) => (right === main) - (left === main) || left.localeCompare(right, 'en'))
+  const ids = []
+  for (const name of names) {
+    try {
+      ids.push(...(projectIdsOf(settingOf(settingsJsonOf(await readFile(join(folder, name), 'utf8')), 'Reporting:Testiny:ProjectId')) ?? []))
+    } catch {
+      // no JSON
+    }
+  }
+
+  return [...new Set(ids)]
+}
+
+// The projects the helper was told of, from the first source that names any: --project (option), TESTINY_PROJECT_ID, the
+// user secrets (userSecrets) and the settings files of the folder. The first two are typed for the helper, so a mistake
+// in them is an error.
+export async function projectsOf({ option = null, env = process.env, secrets, folder }) {
+  for (const [name, value] of [['--project', option], ['TESTINY_PROJECT_ID', env.TESTINY_PROJECT_ID]]) {
+    if (value?.trim()) {
+      const ids = projectIdsOf(value)
+      if (!ids) {
+        throw new Error(`${name} takes project ids, positive whole numbers separated by commas, such as 1 or 1,3.`)
+      }
+
+      return ids
+    }
+  }
+
+  return projectIdsOf(secretOf(secrets(), 'Reporting:Testiny:ProjectId')) ?? settingsProjects(folder)
+}
+
+// An answer of Testiny's API. A refusal is an error with its status and without its text, which may quote the key.
+async function testiny({ key, fetch: get = fetch }, method, path, body) {
+  let response
+  try {
+    response = await get(Api + path, {
+      method,
+      headers: { 'X-Api-Key': key, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  } catch (error) {
+    throw new Error(`Testiny gave no answer to ${method} ${path} (${error.cause?.code ?? error.message})`)
+  }
+
   if (!response.ok) {
-    throw new Error(`Testiny answered ${response.status} to ${method} ${path.split('?')[0]}`)
+    throw Object.assign(new Error(`Testiny answered ${response.status} to ${method} ${path}`), { status: response.status })
   }
 
   return response
+}
+
+// The JSON of an answer. The error of a parser quotes the text it could not read, so it is not passed on.
+async function testinyJson(source, method, path, body) {
+  const response = await testiny(source, method, path, body)
+  try {
+    return await response.json()
+  } catch {
+    throw new Error(`Testiny gave no JSON to ${method} ${path}`)
+  }
+}
+
+// What the page is told of the projects: every one of the account, or, when Testiny refuses that list to the key (403),
+// those the helper was told of that the key may read, in their order.
+async function testinyStatus(source) {
+  // The page shows an error's text, so an answer without the projects is an error that says so.
+  const shown = (items, asked) => {
+    if (!Array.isArray(items) || !items.every(item => Number.isInteger(item?.id))) {
+      throw new Error(`Testiny gave no projects to ${asked}`)
+    }
+
+    return items.map(item => ({ id: item.id, key: item.project_key, name: item.name }))
+  }
+
+  try {
+    return { ok: true, projects: shown((await testinyJson(source, 'POST', 'project/find', {}))?.data, 'POST project/find') }
+  } catch (error) {
+    if (error.status !== 403) {
+      throw error
+    }
+  }
+
+  const ids = [...new Set(source.projects ?? [])]
+  const projects = []
+  for (const id of ids) {
+    try {
+      projects.push(...shown([await testinyJson(source, 'GET', `project/${id}`)], `GET project/${id}`))
+    } catch (error) {
+      // 403: the key may not read this project; 404: there is no such project.
+      if (error.status !== 403 && error.status !== 404) {
+        throw error
+      }
+    }
+  }
+
+  if (projects.length === 0) {
+    throw new Error(`The Testiny key may not list the projects, and ${ids.length > 0 ? `it can read none of those the helper was told of (${ids.join(', ')})` : 'the helper was told of none'}. Give the key the right to read projects, or start the helper with --project <id>, a project that the key may read.`)
+  }
+
+  return { ok: true, named: true, projects }
 }
 
 // The headers of a recording's file, of Testiny or of a store: a download of bytes, never a document of the helper's
@@ -507,18 +656,19 @@ function send(response, status, type, body) {
 
 const json = (response, value, status = 200) => send(response, status, 'application/json; charset=utf-8', JSON.stringify(value))
 
-async function serveTestiny(key, url, response) {
+async function serveTestiny(source, url, response) {
   const project = Number(url.searchParams.get('project'))
   if (url.pathname === '/testiny/status') {
-    const projects = await (await testiny(key, 'POST', 'project/find', {})).json()
-    return json(response, { ok: true, projects: projects.data.map(item => ({ id: item.id, key: item.project_key, name: item.name })) })
+    return json(response, await testinyStatus(source))
   }
 
   const raw = /^\/testiny\/raw\/(\d+)\/([A-Za-z0-9_-]+)$/.exec(url.pathname)
   if (raw) {
-    const file = await testiny(key, 'GET', `blob/raw/${raw[1]}/${raw[2]}`)
+    const file = await testiny(source, 'GET', `blob/raw/${raw[1]}/${raw[2]}`)
+    // Read before the answer starts: an error after its head could not be answered and would end the helper.
+    const body = Buffer.from(await file.arrayBuffer())
     response.writeHead(200, RawHeaders)
-    return response.end(Buffer.from(await file.arrayBuffer()))
+    return response.end(body)
   }
 
   if (!Number.isInteger(project) || project < 1) {
@@ -529,7 +679,7 @@ async function serveTestiny(key, url, response) {
     const id = caseIdOf(url.searchParams.get('q'))
     const text = (url.searchParams.get('q') ?? '').trim()
     const filter = id ? { project_id: project } : { project_id: project, ...(text ? { title: { op: 'like', value: `%${text}%` } } : {}) }
-    const found = await (await testiny(key, 'POST', 'testcase/find', { ...(id ? { ids: [id] } : {}), filter, pagination: { limit: 50 } })).json()
+    const found = await testinyJson(source, 'POST', 'testcase/find', { ...(id ? { ids: [id] } : {}), filter, pagination: { limit: 50 } })
     return json(response, found.data.map(item => ({ id: item.id, title: item.title })))
   }
 
@@ -539,11 +689,11 @@ async function serveTestiny(key, url, response) {
       return json(response, { error: 'case is not a case id' }, 400)
     }
 
-    const blobs = await everyPage(async (offset, limit) => (await (await testiny(key, 'POST', 'blob/find', {
+    const blobs = await everyPage(async (offset, limit) => (await testinyJson(source, 'POST', 'blob/find', {
       filter: { project_id: project, filename: { op: 'like', value: `case-${id}-%` } },
       order: [{ column: 'id', order: 'desc' }],
       pagination: { offset, limit },
-    })).json()).data)
+    })).data)
     return json(response, setsOf(blobs))
   }
 
@@ -622,9 +772,9 @@ export function sourceAnswer(source) {
   return source.kind === 'testiny' ? { kind: 'testiny' } : { kind: source.store.kind, name: source.store.name }
 }
 
-// The helper's server: the page from root, and the reads of its source, { kind: 'testiny', key } or { kind: 'store',
-// store } (folderStore, blobStore). It answers only GET, and only to a Host of localhost or 127.0.0.1 on the port it
-// listens on.
+// The helper's server: the page from root, and the reads of its source, { kind: 'testiny', key, projects, fetch }, where
+// projects are the ids the helper was told of (none by default), or { kind: 'store', store } (folderStore, blobStore). It
+// answers only GET, and only to a Host of localhost or 127.0.0.1 on the port it listens on.
 export function createHelper({ root, source }) {
   return createServer(async (request, response) => {
     const port = request.socket.localPort
@@ -654,12 +804,17 @@ export function createHelper({ root, source }) {
           return json(response, { error: 'not the source of this helper' }, 404)
         }
 
-        return testinyPath ? await serveTestiny(source.key, url, response) : await serveStore(source.store, url, response)
+        return testinyPath ? await serveTestiny(source, url, response) : await serveStore(source.store, url, response)
       }
 
       return await serveFile(root, url, response)
     } catch (error) {
-      return error.code === 'ENOENT' ? json(response, { error: 'not found' }, 404) : json(response, { error: error.message }, 502)
+      if (error.code === 'ENOENT') {
+        return json(response, { error: 'not found' }, 404)
+      }
+
+      // An error may quote the key, such as fetch's about a key that no header can hold.
+      return json(response, { error: source.key ? error.message.replaceAll(source.key, '<key>') : error.message }, 502)
     }
   })
 }
@@ -675,25 +830,26 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const port = Number(argument('--port', '4180'))
   const storeText = argument('--store', null)
   let source
-  if (storeText) {
-    try {
+  try {
+    if (storeText) {
       // npm runs a script in the package's folder; INIT_CWD is where it was run.
       const store = storeOf(storeText, { prefix: argument('--prefix', ''), cwd: process.env.INIT_CWD || process.cwd() })
       await store.check()
       source = { kind: 'store', store }
-    } catch (error) {
-      console.error(error.message)
-      process.exit(1)
-    }
-  } else {
-    const secretsProject = argument('--secrets-project', resolve(site, '../../src/Platform/UI.Admin.AutomationTests/src'))
-    const key = keyFrom(secretsProject)
-    if (!key) {
-      console.error('No Testiny API key: set TESTINY_API_KEY, or Reporting:Testiny:ApiKey in the user secrets of --secrets-project.')
-      process.exit(1)
-    }
+    } else {
+      const folder = argument('--secrets-project', resolve(site, '../../src/Platform/UI.Admin.AutomationTests/src'))
+      const secrets = userSecrets(folder)
+      const projects = await projectsOf({ option: argument('--project', null), secrets, folder })
+      const key = keyOf({ secrets })
+      if (!key) {
+        throw new Error('No Testiny API key: set TESTINY_API_KEY, or Reporting:Testiny:ApiKey in the user secrets of --secrets-project.')
+      }
 
-    source = { kind: 'testiny', key }
+      source = { kind: 'testiny', key, projects }
+    }
+  } catch (error) {
+    console.error(error.message)
+    process.exit(1)
   }
 
   const named = source.kind === 'testiny' ? 'Testiny' : `the ${source.store.kind === 'folder' ? 'folder' : 'container'} ${source.store.name}`

@@ -1,6 +1,8 @@
-// The logic of the recording player (public/tools/recording-player/recording-set.js): npm test (node --test "test/*.test.mjs")
+// The logic of the recording player (public/tools/recording-player/recording-set.js), and the start of its page (player.js)
+// with and without the local helper: npm test (node --test "test/*.test.mjs")
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { readFile } from 'node:fs/promises'
+import { afterEach, describe, it } from 'node:test'
 import {
   caseLabel,
   chaptersOf,
@@ -444,5 +446,177 @@ describe('the source of the local helper', () => {
   it('knows no other source', () => {
     assert.equal(sourceOf({ kind: 'testrail' }), null)
     assert.equal(sourceOf(null), null)
+  })
+})
+
+describe('the panel of the local helper', () => {
+  // As much of a document as the page needs to start: the elements of index.html with an id, hidden as they are there.
+  class FakeNode {
+    constructor(tag, text = '') {
+      Object.assign(this, { tag, hidden: false, textContent: text, children: [], attributes: {}, listeners: {} })
+    }
+
+    get value() {
+      return this.typed ?? this.children[0]?.attributes.value ?? ''
+    }
+
+    set value(text) {
+      this.typed = text
+    }
+
+    append(...nodes) {
+      this.children.push(...nodes)
+      this.textContent += nodes.map(node => node.textContent).join('')
+    }
+
+    replaceChildren(...nodes) {
+      Object.assign(this, { children: [], textContent: '' })
+      this.append(...nodes)
+    }
+
+    setAttribute(name, value) {
+      this.attributes[name] = value
+    }
+
+    addEventListener(name, listener) {
+      this.listeners[name] = listener
+    }
+  }
+
+  const before = Object.fromEntries(['document', 'window', 'location', 'Node', 'fetch'].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]))
+  const page = new URL('../public/tools/recording-player/', import.meta.url)
+  let opened = 0
+
+  afterEach(() => {
+    for (const [name, descriptor] of Object.entries(before)) {
+      delete globalThis[name]
+      if (descriptor) {
+        Object.defineProperty(globalThis, name, descriptor)
+      }
+    }
+  })
+
+  // Opens the page as the helper serves it (connect-src 'self'), or as another server does, with the answers of the
+  // helper by their paths: [status, body]. A path without an answer is a failed connection.
+  async function openPage(answers, { connect = 'self' } = {}) {
+    const html = (await readFile(new URL('index.html', page), 'utf8')).replace("connect-src 'none'", `connect-src '${connect}'`)
+    const elements = new Map()
+    for (const [open, tag] of html.matchAll(/<([a-z][a-z0-9]*)\b[^>]*>/g)) {
+      const id = / id="([^"]+)"/.exec(open)?.[1]
+      if (id) {
+        elements.set(id, Object.assign(new FakeNode(tag), { hidden: / hidden[ >]/.test(open) }))
+      }
+    }
+
+    const asked = []
+    const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html)[1]
+    const globals = {
+      Node: FakeNode,
+      window: new FakeNode('window'),
+      location: { hostname: 'localhost' },
+      document: Object.assign(new FakeNode('document'), {
+        getElementById: id => elements.get(id) ?? null,
+        querySelector: () => ({ getAttribute: () => policy }),
+        createElement: tag => new FakeNode(tag),
+        createTextNode: text => new FakeNode('#text', text),
+      }),
+      fetch: async path => {
+        asked.push(path)
+        if (!answers[path]) {
+          throw new TypeError('Failed to fetch')
+        }
+
+        const [status, body] = answers[path]
+        return { ok: status === 200, status, json: async () => body }
+      },
+    }
+    for (const [name, value] of Object.entries(globals)) {
+      Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+    }
+
+    // A new address each time, so that the module starts again.
+    await import(new URL(`player.js?${++opened}`, page))
+    await settled()
+    return {
+      asked,
+      byId: id => elements.get(id),
+      search: async () => {
+        elements.get('source-search').listeners.submit({ preventDefault() {} })
+        await settled()
+      },
+    }
+  }
+
+  // The answers above come within the microtasks of one turn.
+  const settled = () => new Promise(done => setImmediate(done))
+
+  const testiny = [200, { kind: 'testiny' }]
+  const projects = [{ id: 1, key: '2SP', name: 'Admin UI' }, { id: 4, key: 'DEMO', name: 'Demo' }]
+
+  it('lists the projects of Testiny and finds a case in the chosen one', async () => {
+    const { asked, byId, search } = await openPage({
+      '/source': testiny,
+      '/testiny/status': [200, { ok: true, projects }],
+      '/testiny/cases?project=1&q=TC-2': [200, [{ id: 2, title: 'Create annotations' }]],
+    })
+    assert.equal(byId('source').hidden, false)
+    assert.equal(byId('source-search').hidden, false)
+    assert.equal(byId('source-title').textContent, 'Open from Testiny')
+    assert.deepEqual(byId('source-project').children.map(option => [option.attributes.value, option.textContent]), [['1', '2SP · Admin UI'], ['4', 'DEMO · Demo']])
+    assert.equal(byId('source-status').textContent, '')
+
+    byId('source-query').value = 'TC-2'
+    await search()
+    assert.deepEqual(asked, ['/source', '/testiny/status', '/testiny/cases?project=1&q=TC-2'])
+    assert.equal(byId('source-cases').textContent, 'TC-2Create annotations')
+  })
+
+  it('says that there may be more projects than those the helper was told of', async () => {
+    const { byId } = await openPage({ '/source': testiny, '/testiny/status': [200, { ok: true, named: true, projects }] })
+    assert.equal(byId('source').hidden, false)
+    assert.equal(byId('source-search').hidden, false)
+    assert.match(byId('source-status').textContent, /may not list every project.*--project/)
+  })
+
+  it('names a project without a name by its key, and takes a name as text', async () => {
+    const { byId } = await openPage({ '/source': testiny, '/testiny/status': [200, { ok: true, named: true, projects: [{ id: 1, key: '2SP' }, { id: 4, key: 'DEMO', name: '<img src=x>' }] }] })
+    assert.deepEqual(byId('source-project').children.map(option => option.textContent), ['2SP', 'DEMO · <img src=x>'])
+    assert.deepEqual(byId('source-project').children[1].children.map(child => child.tag), ['#text'])
+  })
+
+  it('shows why Testiny cannot be read, without a search', async () => {
+    const { asked, byId, search } = await openPage({ '/source': testiny, '/testiny/status': [502, { error: 'Give the key the right to read projects.' }] })
+    assert.equal(byId('source').hidden, false)
+    assert.equal(byId('source-title').textContent, 'Open from Testiny')
+    assert.equal(byId('source-status').textContent, 'Give the key the right to read projects.')
+    assert.equal(byId('source-search').hidden, true)
+
+    await search()
+    assert.deepEqual(asked, ['/source', '/testiny/status'])
+    assert.equal(byId('source-status').textContent, 'Give the key the right to read projects.')
+  })
+
+  it('opens a recording store without asking for projects', async () => {
+    const { asked, byId } = await openPage({ '/source': [200, { kind: 'folder', name: 'recordings' }] })
+    assert.equal(byId('source').hidden, false)
+    assert.equal(byId('source-search').hidden, false)
+    assert.equal(byId('source-project-field').hidden, true)
+    assert.equal(byId('source-title').textContent, 'Open from the folder recordings')
+    assert.equal(byId('to-source').textContent, 'Open from the folder recordings')
+    assert.match(byId('source-privacy').textContent, /recording store in the folder/)
+    assert.match(byId('source-query').placeholder, /^SCH-TYP-06/)
+    assert.deepEqual(asked, ['/source'])
+  })
+
+  it('stays hidden without a helper', async () => {
+    for (const answers of [{}, { '/source': [404, {}] }, { '/source': [200, { kind: 'another' }] }]) {
+      const { asked, byId } = await openPage(answers)
+      assert.equal(byId('source').hidden, true)
+      assert.deepEqual(asked, ['/source'])
+    }
+
+    const site = await openPage({ '/source': testiny }, { connect: 'none' })
+    assert.equal(site.byId('source').hidden, true)
+    assert.deepEqual(site.asked, [])
   })
 })
