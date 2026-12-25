@@ -254,8 +254,8 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
     // KV-IEX-04: Replace under a prefix deletes the unlisted keys; Undo deletes restores them.
     // In a disposable project, a nested JSON creates two keys under a prefix; a Replace "Only under prefix" with one of
     // them plans that one as unchanged and deletes only the other (never the key outside the prefix), after the typed
-    // confirmation; Undo deletes restores it with its value. The pairs, the two documents and the prefix come from the JSON
-    // model (KeyValueImportExportTests.json).
+    // confirmation; Undo deletes restores it with its value. The pair outside the prefix, the two documents and the prefix
+    // come from the JSON model (KeyValueImportExportTests.json).
     [Test]
     [MethodDataSource(nameof(Replaces))]
     [TestCase(193)]
@@ -267,12 +267,17 @@ public sealed partial class KeyValueImportExportTests : PlatformTest
 
         var prefix = Placeholders.Set("prefix", PlatformData.KeyValuePrefix());
         var dot = prefix.IndexOf('.', StringComparison.Ordinal);
-        Placeholders.Set("root", prefix[..dot]);
-        Placeholders.Set("name", prefix[(dot + 1)..]);
+        var root = Placeholders.Set("root", prefix[..dot]);
+        var name = Placeholders.Set("name", prefix[(dot + 1)..]);
         Placeholders.Set("outside", PlatformData.KeyValueKey());
         Placeholders.Set("outside-value", PlatformData.Slug("value"));
         var model = Fill(declared);
-        var (outside, kept, dropped) = (model.Outside, model.Kept, model.Dropped);
+        var outside = model.Outside;
+
+        // The two pairs of the nested document with their whole keys: the flat document keeps one and drops the other.
+        var pairs = model.Nested[root]![name]!.AsObject().Select(pair => new KeyValueEntry($"{prefix}.{pair.Key}", pair.Value!.GetValue<string>())).ToList();
+        var kept = pairs.Single(pair => model.Flat.ContainsKey(pair.Key));
+        var dropped = pairs.Single(pair => !model.Flat.ContainsKey(pair.Key));
         var project = await CreateDisposableProjectAsync();
 
         var keyValues = new KeyValuesPage(App, project);
