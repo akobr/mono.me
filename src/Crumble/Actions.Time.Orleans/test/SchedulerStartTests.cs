@@ -1,5 +1,6 @@
 using Moq;
 using Orleans.Runtime;
+using Orleans.Storage;
 using Shouldly;
 using Xunit;
 
@@ -74,6 +75,31 @@ public class SchedulerStartTests
 
         scheduler.LastTick.ShouldBe(TestScheduler.Utc("2026-12-24 12:03:20"));
         scheduler.Calls.ShouldBe(["write", "register"]);
+    }
+
+    /// <summary>Orleans can have two activations of a grain for a moment while silos join the cluster.</summary>
+    [Fact]
+    public async Task Two_silos_that_start_for_the_first_time_together_both_start()
+    {
+        var scheduler = CreateScheduler("12:03:20.300");
+        scheduler.StoredTick = TestScheduler.Utc("2026-12-24 12:03:20.200");
+        scheduler.OnWrite = static () => throw new InconsistentStateException("The other silo was first.");
+
+        await scheduler.StartAsync();
+
+        scheduler.LastTick.ShouldBe(scheduler.StoredTick);
+        scheduler.Calls.ShouldBe(["write", "read", "register"]);
+    }
+
+    [Fact]
+    public async Task The_start_fails_when_the_state_cannot_be_written()
+    {
+        var failure = new IOException("storage");
+        var scheduler = CreateScheduler("12:03:20");
+        scheduler.OnWrite = () => throw failure;
+
+        (await Should.ThrowAsync<IOException>(scheduler.StartAsync)).ShouldBeSameAs(failure);
+        scheduler.Calls.ShouldBe(["write"]);
     }
 
     [Fact]
