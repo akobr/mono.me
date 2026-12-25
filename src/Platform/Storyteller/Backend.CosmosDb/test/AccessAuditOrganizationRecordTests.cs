@@ -274,12 +274,7 @@ public class AccessAuditOrganizationRecordTests(Startup startup)
         var machines = Machines(Repositories);
         var machine = await machines.CreateMachineAccessAsync(ApiKeyMachine(project), Admin);
         await SharedCertificates().StoreAsync(Organization, project, NewCertificate("edge"), Admin);
-        await new CosmosClientCertificateStore(
-                Repositories,
-                Context.Services.GetRequiredService<IOptions<Newtonsoft.Json.JsonSerializerSettings>>(),
-                SerializerOptions,
-                new MemoryCache(new MemoryCacheOptions()))
-            .StoreAsync(Organization, project, new CertificateRecord(machine.Id, NewThumbprint(), null, null, "serial", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(30), false, Scopes, null, null));
+        await RetiredCertificateRecords.StoreAsync(Repositories.GetOrganizationContainer(Organization), project, machine.Id, NewThumbprint());
 
         var listed = await machines.GetMachineAccessesAsync(Organization, project);
 

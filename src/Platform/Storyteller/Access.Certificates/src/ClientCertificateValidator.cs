@@ -114,7 +114,7 @@ public class ClientCertificateValidator : IClientCertificateValidator
 
         if (record is null)
         {
-            _logger.LogWarning("No certificate record found for machine {MachineAccessId}", identity.MachineAccessId);
+            _logger.LogWarning("Machine {MachineAccessId} does not exist or has no certificate of its own", identity.MachineAccessId);
             return null;
         }
 

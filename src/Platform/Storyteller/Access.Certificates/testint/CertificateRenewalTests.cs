@@ -136,13 +136,6 @@ public class CertificateRenewalTests(CosmosFixture fixture)
 
         await repository.Container.UpsertItemAsync(entity, partitionKey);
 
-        // Also store a certificate record so the validator can find it.
-        var certStore = fixture.Services.GetRequiredService<IClientCertificateStore>();
-        await certStore.StoreAsync(Organization, Project, new CertificateRecord(
-            machineId, issued.Thumbprint, null, null, issued.SerialNumber,
-            entity.NotBefore.Value, entity.NotAfter.Value, false,
-            [MachineScope.AnnotationRead, MachineScope.ConfigurationRead], null, null));
-
         return (machineId, issued.Thumbprint);
     }
 

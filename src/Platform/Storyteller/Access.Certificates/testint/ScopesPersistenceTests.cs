@@ -7,7 +7,7 @@ namespace _42.Platform.Storyteller.Access.Certificates.IntegrationTests;
 
 /// <summary>
 /// The scopes of a machine through CosmosAccessService and real storage: the machine document, the API key read back
-/// from it, and the certificate record.
+/// from it, and the certificate that signs in with it.
 /// </summary>
 [Collection(IntegrationTestCollection.Name)]
 public class ScopesPersistenceTests(CosmosFixture fixture)
@@ -52,7 +52,7 @@ public class ScopesPersistenceTests(CosmosFixture fixture)
     }
 
     [Fact]
-    public async Task CertificateMachine_KeepsItsScopes_InTheMachineAndTheCertificateRecord()
+    public async Task CertificateMachine_KeepsItsScopes_InTheMachineAndItsCertificate()
     {
         var accessService = await PrepareAsync(MachineCredentialKind.Certificate);
 

@@ -24,7 +24,6 @@ public class CosmosFixture : IAsyncLifetime
     {
         var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         var containerTask = Emulator.StartAsync(cancellation.Token);
-        var services = new ServiceCollection();
         var configBuilder = new ConfigurationBuilder();
 
         await containerTask;
@@ -51,6 +50,24 @@ public class CosmosFixture : IAsyncLifetime
         });
 
         Configuration = configBuilder.Build();
+        Services = CreateInstance();
+
+        // Clean and recreate databases.
+        await CleanupDatabaseAsync();
+        var dbBuilder = Services.GetRequiredService<CoreDbStructureBuilder>();
+        await dbBuilder.BuildAsync();
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        return ValueTask.CompletedTask;
+    }
+
+    // The services of one instance of the API over the same database. A test that needs another instance, with caches of
+    // its own, creates and disposes it.
+    public ServiceProvider CreateInstance()
+    {
+        var services = new ServiceCollection();
 
         services.AddLogging(b => b.AddConsole().SetMinimumLevel(LogLevel.Warning));
 
@@ -71,17 +88,7 @@ public class CosmosFixture : IAsyncLifetime
         // the structure builder with what it seeds (the set core), as the tool registers it
         services.AddDbCreator(Configuration);
 
-        Services = services.BuildServiceProvider();
-
-        // Clean and recreate databases.
-        await CleanupDatabaseAsync();
-        var dbBuilder = Services.GetRequiredService<CoreDbStructureBuilder>();
-        await dbBuilder.BuildAsync();
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        return ValueTask.CompletedTask;
+        return services.BuildServiceProvider();
     }
 
     private async Task CleanupDatabaseAsync()

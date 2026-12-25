@@ -52,9 +52,9 @@ public static class CertificateEntryPoint
 
         services.AddSingleton<SharedCertificateService>();
 
-        // Default to in-memory CA store (for tests); CosmosDb registration replaces this.
+        // Default to in-memory CA store (for tests); CosmosDb registration replaces this. IClientCertificateStore has no
+        // default: it reads the machines, so it comes with their storage (AddCosmosDbAnnotations).
         services.TryAddSingleton<ICertificateAuthorityStore, ConfigurationCertificateAuthorityStore>();
-        services.TryAddSingleton<IClientCertificateStore, InMemoryClientCertificateStore>();
 
         return services;
     }

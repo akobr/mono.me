@@ -8,7 +8,7 @@ namespace _42.Platform.Storyteller;
 
 public class PolicyAwareMachineAccessService : IMachineAccessService
 {
-    public const string CertificateResetNotSupportedMessage = "A Certificate machine has no key to reset: it renews its certificate itself over mTLS, and deleting the machine requests the revocation of its certificate.";
+    public const string CertificateResetNotSupportedMessage = "A Certificate machine has no key to reset: it renews its certificate itself over mTLS, and deleting the machine revokes its certificate.";
 
     private readonly ApiKeyMachineAccessService _apiKeyService;
     private readonly CertificateMachineAccessService _certificateService;
@@ -96,10 +96,10 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
         return await _apiKeyService.ResetMachineAccessAsync(objectId, organization, project);
     }
 
-    // The kind is not known here, so both halves go.
     public async Task<bool> DeleteMachineAccessAsync(string objectId, string organization, string project)
     {
-        return await DeleteApiKeyAndCertificateAsync(objectId, organization, project);
+        // Delete delegates to the API key service for the key portion; the certificate ends with the machine document.
+        return await _apiKeyService.DeleteMachineAccessAsync(objectId, organization, project);
     }
 
     // Routed by the kind the access was created with: the project policy may have changed since.
@@ -116,48 +116,20 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
         };
     }
 
-    // Routed by the kind too. Whatever cannot be removed throws: the caller then keeps the machine, so its delete can be
-    // repeated. A machine deleted with its certificate still valid could not be found again to revoke it.
-    // A shared certificate belongs to the project, so it stays. A Federated machine has nothing outside its document, so
-    // it can be deleted even after federation was switched off.
+    // What a machine has outside its document. A Certificate machine has nothing: its certificate signs in only while the
+    // document says so. A Federated machine has nothing either, so it can be deleted even after federation was switched
+    // off. A failure here reaches the caller, who still finds the machine and can delete it again.
     public async Task<bool> DeleteMachineAccessAsync(MachineAccess existingAccess, string organization, string project)
     {
         return existingAccess.CredentialKind switch
         {
-            MachineCredentialKind.ApiKey => await _apiKeyService.DeleteMachineAccessAsync(existingAccess.Id, organization, project),
-            MachineCredentialKind.Certificate => await RevokeCertificateAsync(existingAccess.Id, organization, project),
-            MachineCredentialKind.CertificateAndApiKey when existingAccess.UsesSharedCertificate => await _apiKeyService.DeleteMachineAccessAsync(existingAccess.Id, organization, project),
-            MachineCredentialKind.CertificateAndApiKey => await DeleteApiKeyAndCertificateAsync(existingAccess.Id, organization, project),
             MachineCredentialKind.ClientCredentials => await RequireIdentityProviderService().DeleteMachineAccessAsync(existingAccess, organization, project),
             MachineCredentialKind.Federated => _federatedService is null
                 || await _federatedService.DeleteMachineAccessAsync(existingAccess, organization, project),
+            MachineCredentialKind.Certificate => true,
+            MachineCredentialKind.ApiKey or MachineCredentialKind.CertificateAndApiKey => await DeleteMachineAccessAsync(existingAccess.ObjectId, organization, project),
             _ => throw new InvalidOperationException($"Unknown credential kind: {existingAccess.CredentialKind}"),
         };
-    }
-
-    // The key first: a reset relies on it, and a machine without its key can no longer sign in, whatever happens to its
-    // certificate. The certificate is revoked even when the key was already gone, so a repeated delete finishes.
-    private async Task<bool> DeleteApiKeyAndCertificateAsync(string id, string organization, string project)
-    {
-        var apiKeyDeleted = await _apiKeyService.DeleteMachineAccessAsync(id, organization, project);
-        await RevokeCertificateAsync(id, organization, project);
-        return apiKeyDeleted;
-    }
-
-    // Logged here as well as thrown: the cleanup of a failed creation swallows the exception. A machine without a
-    // certificate record is no failure.
-    private async Task<bool> RevokeCertificateAsync(string id, string organization, string project)
-    {
-        try
-        {
-            await _certificateService.RevokeCertificateAsync(organization, project, id);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to revoke certificate for {ObjectId}", id);
-            throw;
-        }
     }
 
     private IIdentityProviderMachineAccessService RequireIdentityProviderService()
