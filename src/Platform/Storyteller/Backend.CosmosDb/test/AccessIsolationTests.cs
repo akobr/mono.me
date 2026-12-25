@@ -240,43 +240,28 @@ public class AccessIsolationTests(Startup startup)
     public async Task MachineCertificates_OfTheSameMachineAndThumbprint_StayInTheirOrganization()
     {
         const string project = "workers";
-        var partition = AccessPartition(project);
         var machine = NewId();
         var onlyB = NewId();
         var thumbprint = NewThumbprint();
-        var thumbprintOfOnlyB = NewThumbprint();
-
-        // The records have no kind, so the store takes it from the machine document: A's machine and B's differ in it.
         await CreateMachineAsync(OrgA, project, machine, "a", MachineCredentialKind.Certificate, thumbprint);
         await CreateMachineAsync(OrgB, project, machine, "b", MachineCredentialKind.CertificateAndApiKey, thumbprint);
-        await ClientCertificates().StoreAsync(OrgA, project, NewRecord(machine, thumbprint, "a"));
-        await ClientCertificates().StoreAsync(OrgB, project, NewRecord(machine, thumbprint, "b"));
-        await ClientCertificates().StoreAsync(OrgB, project, NewRecord(onlyB, thumbprintOfOnlyB, "b"));
+        await CreateMachineAsync(OrgB, project, onlyB, "b", MachineCredentialKind.Certificate, NewThumbprint());
 
-        var ofA = (await ClientCertificates().GetByThumbprintAsync(OrgA, project, thumbprint))!;
+        var ofA = (await ClientCertificates().GetByMachineAccessIdAsync(OrgA, project, machine))!;
         ofA.SerialNumber.Should().Be("a-serial");
         ofA.AnnotationKey.Should().Be("a-unit");
         ofA.CredentialKind.Should().Be(MachineCredentialKind.Certificate);
-        var ofB = (await ClientCertificates().GetByThumbprintAsync(OrgB, project, thumbprint))!;
+        var ofB = (await ClientCertificates().GetByMachineAccessIdAsync(OrgB, project, machine))!;
         ofB.SerialNumber.Should().Be("b-serial");
         ofB.AnnotationKey.Should().Be("b-unit");
         ofB.CredentialKind.Should().Be(MachineCredentialKind.CertificateAndApiKey);
-        (await ClientCertificates().GetByMachineAccessIdAsync(OrgA, project, machine))!.SerialNumber.Should().Be("a-serial");
+        (await ClientCertificates().GetByMachineAccessIdAsync(OrgA, project, onlyB)).Should().BeNull("B's machine is no machine of A");
+
+        // The delete of A's machine ends A's certificate only.
+        (await AccessService(new TaggedMachineAccessService(HashStore, "a")).DeleteMachineAccessAsync(OrgA, project, machine, AccessCaller.System)).Should().BeTrue();
+
+        (await ClientCertificates().GetByMachineAccessIdAsync(OrgA, project, machine)).Should().BeNull();
         (await ClientCertificates().GetByMachineAccessIdAsync(OrgB, project, machine))!.SerialNumber.Should().Be("b-serial");
-        (await ClientCertificates().GetByMachineAccessIdAsync(OrgA, project, onlyB)).Should().BeNull();
-        (await ClientCertificates().GetByThumbprintAsync(OrgA, project, thumbprintOfOnlyB)).Should().BeNull();
-
-        var recordOfB = await ETagAsync(OrgB, partition, MachineCertificateEntity.GetId(thumbprint));
-        var onlyOfB = await ETagAsync(OrgB, partition, MachineCertificateEntity.GetId(thumbprintOfOnlyB));
-
-        await ClientCertificates().RevokeAsync(OrgA, project, machine);
-        await ClientCertificates().RevokeAsync(OrgA, project, onlyB);
-
-        (await ClientCertificates().GetByMachineAccessIdAsync(OrgA, project, machine))!.IsRevoked.Should().BeTrue();
-        (await ClientCertificates().GetByThumbprintAsync(OrgB, project, thumbprint))!.IsRevoked.Should().BeFalse();
-        (await ClientCertificates().GetByMachineAccessIdAsync(OrgB, project, onlyB))!.IsRevoked.Should().BeFalse();
-        (await ETagAsync(OrgB, partition, MachineCertificateEntity.GetId(thumbprint))).Should().Be(recordOfB, "nothing done through A writes B's record");
-        (await ETagAsync(OrgB, partition, MachineCertificateEntity.GetId(thumbprintOfOnlyB))).Should().Be(onlyOfB, "nothing done through A writes B's record");
     }
 
     [Fact]
@@ -317,7 +302,7 @@ public class AccessIsolationTests(Startup startup)
 
     private static string NewThumbprint() => Guid.NewGuid().ToString("N").ToUpperInvariant();
 
-    // The partition of machines, machine certificates and shared certificates of a project.
+    // The partition of machines and shared certificates of a project.
     private static string AccessPartition(string project) => $"{project}.access";
 
     // The id CosmosSharedCertificateStore gives a shared certificate.
@@ -345,20 +330,6 @@ public class AccessIsolationTests(Startup startup)
         NotAfter = new DateTimeOffset(year, 1, 1, 0, 0, 0, TimeSpan.Zero),
     };
 
-    // A record without the kind of its machine, as stored before the kind was kept on it.
-    private static CertificateRecord NewRecord(string machineId, string thumbprint, string tag) => new(
-        machineId,
-        thumbprint,
-        null,
-        null,
-        $"{tag}-serial",
-        DateTimeOffset.UtcNow.AddMinutes(-1),
-        DateTimeOffset.UtcNow.AddDays(90),
-        false,
-        Granted,
-        $"{tag}-unit",
-        null);
-
     private CosmosAccessService AccessService(IMachineAccessService? machineAccessService = null) => new(
         Repositories,
         SerializerOptions,
@@ -375,11 +346,7 @@ public class AccessIsolationTests(Startup startup)
         SerializerOptions,
         new MemoryCache(new MemoryCacheOptions()));
 
-    private CosmosClientCertificateStore ClientCertificates() => new(
-        Repositories,
-        Context.Services.GetRequiredService<IOptions<Newtonsoft.Json.JsonSerializerSettings>>(),
-        SerializerOptions,
-        new MemoryCache(new MemoryCacheOptions()));
+    private CosmosClientCertificateStore ClientCertificates() => new(Repositories, SerializerOptions);
 
     private CosmosCertificateRenewalService Renewal(IClientCertificateAuthority authority) => new(
         Repositories,
@@ -409,6 +376,7 @@ public class AccessIsolationTests(Startup startup)
             AnnotationKey = $"{tag}-unit",
             CredentialKind = kind,
             CertificateThumbprint = thumbprint,
+            CertificateSerialNumber = thumbprint is null ? null : $"{tag}-serial",
             CertificateLifetimeDays = thumbprint is null ? null : 90,
             CertificateNotAfter = thumbprint is null ? null : DateTimeOffset.UtcNow.AddDays(10),
             FederationRules = rules,

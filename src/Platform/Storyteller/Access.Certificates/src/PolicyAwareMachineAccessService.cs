@@ -8,7 +8,7 @@ namespace _42.Platform.Storyteller;
 
 public class PolicyAwareMachineAccessService : IMachineAccessService
 {
-    public const string CertificateResetNotSupportedMessage = "A Certificate machine has no key to reset: it renews its certificate itself over mTLS, and deleting the machine requests the revocation of its certificate.";
+    public const string CertificateResetNotSupportedMessage = "A Certificate machine has no key to reset: it renews its certificate itself over mTLS, and deleting the machine revokes its certificate.";
 
     private readonly ApiKeyMachineAccessService _apiKeyService;
     private readonly CertificateMachineAccessService _certificateService;
@@ -98,19 +98,8 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
 
     public async Task<bool> DeleteMachineAccessAsync(string objectId, string organization, string project)
     {
-        // Delete from both — best effort for each.
-        var apiKeyDeleted = await _apiKeyService.DeleteMachineAccessAsync(objectId, organization, project);
-
-        try
-        {
-            await _certificateService.RevokeCertificateAsync(organization, project, objectId);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to revoke certificate for {ObjectId} — may not have had one", objectId);
-        }
-
-        return apiKeyDeleted;
+        // Delete delegates to the API key service for the key portion; the certificate ends with the machine document.
+        return await _apiKeyService.DeleteMachineAccessAsync(objectId, organization, project);
     }
 
     // Routed by the kind the access was created with: the project policy may have changed since.
@@ -127,7 +116,9 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
         };
     }
 
-    // A Federated machine has nothing outside its document, so it can be deleted even after federation was switched off.
+    // What a machine has outside its document. A Certificate machine has nothing: its certificate signs in only while the
+    // document says so. A Federated machine has nothing either, so it can be deleted even after federation was switched
+    // off. A failure here reaches the caller, who still finds the machine and can delete it again.
     public async Task<bool> DeleteMachineAccessAsync(MachineAccess existingAccess, string organization, string project)
     {
         return existingAccess.CredentialKind switch
@@ -135,6 +126,7 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
             MachineCredentialKind.ClientCredentials => await RequireIdentityProviderService().DeleteMachineAccessAsync(existingAccess, organization, project),
             MachineCredentialKind.Federated => _federatedService is null
                 || await _federatedService.DeleteMachineAccessAsync(existingAccess, organization, project),
+            MachineCredentialKind.Certificate => true,
             _ => await DeleteMachineAccessAsync(existingAccess.ObjectId, organization, project),
         };
     }

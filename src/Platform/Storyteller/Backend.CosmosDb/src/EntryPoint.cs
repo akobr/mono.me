@@ -173,7 +173,7 @@ public static class EntryPoint
         services.AddSingleton<IKeyValueUsageStore, CosmosKeyValueUsageStore>();
         services.AddSingleton<IKeyValueUsageService, CosmosKeyValueUsageService>();
 
-        // Machine certificates in Cosmos, so every instance recognizes them (AddCertificateMachineAccess keeps this one).
+        // The certificates of the machines, from the machine documents, so every instance recognizes them.
         services.AddSingleton<IClientCertificateStore, CosmosClientCertificateStore>();
         // Export and import jobs. The service is added by AddViewTransfers, the archives and the queue
         // by Backend.AzureStorage.

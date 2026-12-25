@@ -14,8 +14,6 @@ public class PolicyAwareCredentialKindTests
     private readonly Mock<IMachineAuthenticationPolicyStore> _policyStore = new();
     private readonly Mock<IApiKeyHashStore> _hashStore = new();
     private readonly Mock<IClientCertificateAuthority> _authority = new();
-    private readonly Mock<IClientCertificateStore> _certificateStore = new();
-    private readonly List<CertificateRecord> _records = [];
     private readonly List<int> _lifetimes = [];
 
     public PolicyAwareCredentialKindTests()
@@ -24,10 +22,6 @@ public class PolicyAwareCredentialKindTests
             .Setup(authority => authority.IssueCertificateAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
             .Callback((string _, string _, string _, int days) => _lifetimes.Add(days))
             .ReturnsAsync(new IssuedCertificate([1, 2, 3], "password", "THUMBPRINT", "01", NotAfter.AddDays(-90), NotAfter));
-        _certificateStore
-            .Setup(store => store.StoreAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CertificateRecord>()))
-            .Callback((string _, string _, CertificateRecord record) => _records.Add(record))
-            .Returns(Task.CompletedTask);
         SetPolicy(new MachineAuthenticationPolicy
         {
             EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.Certificate, MachineCredentialKind.CertificateAndApiKey],
@@ -45,7 +39,36 @@ public class PolicyAwareCredentialKindTests
         access.CertificateLifetimeDays.ShouldBe(90);
         access.CertificateNotAfter.ShouldBe(NotAfter);
         _lifetimes.ShouldBe([90]);
-        _records.ShouldHaveSingleItem().CredentialKind.ShouldBe(MachineCredentialKind.Certificate);
+    }
+
+    // The access service writes the machine document from what the router returns, and nothing else keeps the certificate.
+    [Theory]
+    [InlineData(MachineCredentialKind.Certificate)]
+    [InlineData(MachineCredentialKind.CertificateAndApiKey)]
+    public async Task Create_WithACertificate_ReturnsWhatTheMachineDocumentKeepsOfIt(MachineCredentialKind kind)
+    {
+        var access = await CreateService().CreateMachineAccessAsync(Model(kind));
+
+        access.CertificateThumbprint.ShouldBe("THUMBPRINT");
+        access.CertificateSerialNumber.ShouldBe("01");
+        access.CertificateNotBefore.ShouldBe(NotAfter.AddDays(-90));
+        access.CertificateNotAfter.ShouldBe(NotAfter);
+        access.Certificate.ShouldBe(Convert.ToBase64String([1, 2, 3]));
+        access.CertificatePassword.ShouldBe("password");
+    }
+
+    // Both serializers of the API: the serial number and the start of the validity are only on their way to the document.
+    [Fact]
+    public async Task TheAnswerOfACreate_HasNeitherTheSerialNumberNorTheStartOfTheValidity()
+    {
+        var access = await CreateService().CreateMachineAccessAsync(Model());
+
+        foreach (var json in new[] { System.Text.Json.JsonSerializer.Serialize(access), Newtonsoft.Json.JsonConvert.SerializeObject(access) })
+        {
+            json.ShouldContain(nameof(MachineAccess.CertificateThumbprint));
+            json.ShouldNotContain(nameof(MachineAccess.CertificateSerialNumber));
+            json.ShouldNotContain(nameof(MachineAccess.CertificateNotBefore));
+        }
     }
 
     [Fact]
@@ -60,13 +83,12 @@ public class PolicyAwareCredentialKindTests
     }
 
     [Fact]
-    public async Task Create_CertificateAndApiKey_RecordsTheCombinedKind()
+    public async Task Create_CertificateAndApiKey_HasTheCombinedKind()
     {
         var access = await CreateService().CreateMachineAccessAsync(Model(MachineCredentialKind.CertificateAndApiKey));
 
         access.CredentialKind.ShouldBe(MachineCredentialKind.CertificateAndApiKey);
         access.CertificateLifetimeDays.ShouldBe(90);
-        _records.ShouldHaveSingleItem().CredentialKind.ShouldBe(MachineCredentialKind.CertificateAndApiKey);
     }
 
     [Fact]
@@ -133,7 +155,6 @@ public class PolicyAwareCredentialKindTests
         access.CertificateLifetimeDays.ShouldBeNull();
         access.CertificateNotAfter.ShouldBeNull();
         _authority.VerifyNoOtherCalls();
-        _records.ShouldBeEmpty();
     }
 
     [Fact]
@@ -228,7 +249,7 @@ public class PolicyAwareCredentialKindTests
 
         return new PolicyAwareMachineAccessService(
             new ApiKeyMachineAccessService(_hashStore.Object),
-            new CertificateMachineAccessService(_authority.Object, _certificateStore.Object, options, NullLogger<CertificateMachineAccessService>.Instance),
+            new CertificateMachineAccessService(_authority.Object, options),
             _policyStore.Object,
             options,
             NullLogger<PolicyAwareMachineAccessService>.Instance);

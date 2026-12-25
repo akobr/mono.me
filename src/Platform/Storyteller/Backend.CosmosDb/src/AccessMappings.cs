@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Entities.Access;
 
 namespace _42.Platform.Storyteller;
@@ -94,4 +95,28 @@ internal static class AccessMappings
         UsesSharedCertificate = e.UsesSharedCertificate,
         FederationRules = e.FederationRules,
     };
+
+    // The machine's own certificate. Null for a machine without one: its kind has none, it uses a shared certificate of
+    // the project, or its creation has not finished.
+    public static CertificateRecord? ToCertificateRecord(this MachineAccessEntity e)
+    {
+        if (string.IsNullOrEmpty(e.CertificateThumbprint) || !e.CredentialKind.IssuesCertificate() || e.UsesSharedCertificate)
+        {
+            return null;
+        }
+
+        return new CertificateRecord(
+            e.Id,
+            e.CertificateThumbprint,
+            e.PreviousThumbprint,
+            e.PreviousValidUntil,
+            e.CertificateSerialNumber,
+            e.NotBefore,
+            e.NotAfter,
+            e.IsRevoked,
+            e.Scopes ?? [],
+            e.AnnotationKey,
+            e.LastRenewalAt,
+            e.CredentialKind);
+    }
 }
