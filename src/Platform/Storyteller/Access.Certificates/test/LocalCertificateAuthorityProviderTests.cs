@@ -77,4 +77,55 @@ public class LocalCertificateAuthorityProviderTests
         var trusted = await provider.GetTrustedAsync();
         trusted.Count.ShouldBeGreaterThan(0);
     }
+
+    [Fact]
+    public async Task ReadingTheAuthority_CreatesNothing()
+    {
+        var store = new ConfigurationCertificateAuthorityStore();
+        var provider = new LocalCertificateAuthorityProvider(
+            store,
+            Options.Create(_options),
+            NullLogger<LocalCertificateAuthorityProvider>.Instance);
+
+        (await provider.FindActiveAsync()).ShouldBeNull();
+        (await provider.GetTrustedAsync()).ShouldBeEmpty();
+        (await store.GetActiveRecordAsync(CertificateAuthorityKind.Cosmos)).ShouldBeNull();
+    }
+
+    // The answers of before the creation were cached: "no authority" and an empty trust list.
+    [Fact]
+    public async Task TheCreatedAuthority_IsFoundAndTrustedAtOnce()
+    {
+        var provider = new LocalCertificateAuthorityProvider(
+            new ConfigurationCertificateAuthorityStore(),
+            Options.Create(_options),
+            NullLogger<LocalCertificateAuthorityProvider>.Instance);
+        await provider.FindActiveAsync();
+        await provider.GetTrustedAsync();
+
+        var material = await provider.GetActiveAsync();
+
+        (await provider.FindActiveAsync()).ShouldNotBeNull().Certificate.Thumbprint.ShouldBe(material.Certificate.Thumbprint);
+        (await provider.GetTrustedAsync()).ShouldHaveSingleItem().Thumbprint.ShouldBe(material.Certificate.Thumbprint);
+    }
+
+    // Going back from Key Vault to a local kind: the vault's authority isn't trusted either.
+    [Fact]
+    public async Task AnAuthorityOfAVault_IsNeitherUsedNorTrusted()
+    {
+        var store = new ConfigurationCertificateAuthorityStore();
+        var (vaultAuthority, _, key) = TestCertificateHelper.CreateCa();
+        using var _ = key;
+        await store.StoreCertificateAsync(vaultAuthority.RawData, "kv.1", "https://vault.test/keys/ca/1");
+        var provider = new LocalCertificateAuthorityProvider(
+            store,
+            Options.Create(_options),
+            NullLogger<LocalCertificateAuthorityProvider>.Instance);
+
+        (await provider.FindActiveAsync()).ShouldBeNull();
+        var material = await provider.GetActiveAsync();
+
+        material.Certificate.Thumbprint.ShouldNotBe(vaultAuthority.Thumbprint);
+        (await provider.GetTrustedAsync()).ShouldHaveSingleItem().Thumbprint.ShouldBe(material.Certificate.Thumbprint);
+    }
 }

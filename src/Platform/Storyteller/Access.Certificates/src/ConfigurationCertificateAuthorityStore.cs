@@ -4,65 +4,61 @@ using _42.Platform.Storyteller.Accessing.Model;
 
 namespace _42.Platform.Storyteller;
 
+// The store of a host without a database (tests): the authorities of this process, by version.
 public class ConfigurationCertificateAuthorityStore : ICertificateAuthorityStore
 {
-    private byte[]? _pkcs12;
-    private byte[]? _certificateData;
-    private string? _keyVaultKeyIdentifier;
-    private string _version = "1";
+    private readonly Lock _lock = new();
+    private readonly List<CertificateAuthorityRecord> _records = [];
 
-    public Task<byte[]?> GetActivePkcs12Async()
+    public async Task<byte[]?> GetActivePkcs12Async()
     {
-        return Task.FromResult(_pkcs12);
+        var record = await GetActiveRecordAsync(CertificateAuthorityKind.Cosmos);
+        return record?.Pkcs12Data;
     }
 
     public Task StorePkcs12Async(byte[] pkcs12, string version)
     {
-        _pkcs12 = pkcs12;
-        _version = version;
+        using var certificate = X509CertificateLoader.LoadPkcs12(pkcs12, null);
+        Add(new CertificateAuthorityRecord(certificate.RawData, pkcs12, null, version));
         return Task.CompletedTask;
     }
 
-    public Task<CertificateAuthorityRecord?> GetActiveRecordAsync()
+    public Task<CertificateAuthorityRecord?> GetActiveRecordAsync(CertificateAuthorityKind kind)
     {
-        if (_pkcs12 is not null)
+        lock (_lock)
         {
-            using var cert = X509CertificateLoader.LoadPkcs12(_pkcs12, null);
-            return Task.FromResult<CertificateAuthorityRecord?>(
-                new CertificateAuthorityRecord(cert.RawData, _pkcs12, null, _version));
+            return Task.FromResult(_records.LastOrDefault(record => record.BelongsTo(kind)));
         }
-
-        if (_certificateData is not null)
-        {
-            return Task.FromResult<CertificateAuthorityRecord?>(
-                new CertificateAuthorityRecord(_certificateData, null, _keyVaultKeyIdentifier, _version));
-        }
-
-        return Task.FromResult<CertificateAuthorityRecord?>(null);
     }
 
     public Task StoreCertificateAsync(byte[] certificateData, string version, string? keyVaultKeyIdentifier)
     {
-        _certificateData = certificateData;
-        _keyVaultKeyIdentifier = keyVaultKeyIdentifier;
-        _version = version;
+        Add(new CertificateAuthorityRecord(certificateData, null, keyVaultKeyIdentifier, version));
         return Task.CompletedTask;
     }
 
-    public Task<IReadOnlyList<X509Certificate2>> GetAllCertificatesAsync()
+    public Task<IReadOnlyList<X509Certificate2>> GetAllCertificatesAsync(CertificateAuthorityKind kind)
     {
-        if (_pkcs12 is not null)
+        lock (_lock)
         {
-            var cert = X509CertificateLoader.LoadPkcs12(_pkcs12, null);
-            return Task.FromResult<IReadOnlyList<X509Certificate2>>([cert]);
+            IReadOnlyList<X509Certificate2> certificates = _records
+                .Where(record => record.BelongsTo(kind))
+                .Select(record => X509CertificateLoader.LoadCertificate(record.CertificateData))
+                .Where(certificate => certificate.NotAfter.ToUniversalTime() > DateTime.UtcNow)
+                .Reverse()
+                .ToList();
+            return Task.FromResult(certificates);
         }
+    }
 
-        if (_certificateData is not null)
+    private void Add(CertificateAuthorityRecord record)
+    {
+        lock (_lock)
         {
-            var cert = X509CertificateLoader.LoadCertificate(_certificateData);
-            return Task.FromResult<IReadOnlyList<X509Certificate2>>([cert]);
+            if (_records.All(stored => stored.Version != record.Version))
+            {
+                _records.Add(record);
+            }
         }
-
-        return Task.FromResult<IReadOnlyList<X509Certificate2>>([]);
     }
 }
