@@ -67,6 +67,24 @@ public class RenewedCertificateTests(CosmosFixture fixture)
         }
     }
 
+    // These certificates are in the renewal window from the start, so a daily renewal asks again the next day. The first
+    // certificate keeps the overlap that its holders were promised.
+    [Fact]
+    public async Task ASecondRenewalDuringTheOverlap_IsRefused_AndTheFirstCertificateWorksOn()
+    {
+        const MachineCredentialKind kind = MachineCredentialKind.Certificate;
+        var machine = await CreateMachineAsync(kind);
+        using var original = Load(machine.Certificate!, machine.CertificatePassword);
+        using var renewed = await RenewAsync(machine);
+
+        var again = await fixture.Services.GetRequiredService<ICertificateRenewalService>()
+            .RenewAsync(Organization, Project, machine.Id, renewed.Thumbprint, new AccessCaller(AuditActor.Machine(machine.Id)));
+
+        again.Outcome.ShouldBe(CertificateRenewalOutcome.NotInRenewalWindow);
+        ShouldBeOf(await ValidateAsync(fixture.Services, original), machine, kind, original);
+        ShouldBeOf(await ValidateAsync(fixture.Services, renewed), machine, kind, renewed);
+    }
+
     // Before the fix the replaced certificate worked until its own expiry, long after the overlap.
     [Fact]
     public async Task TheReplacedCertificate_IsRefusedAfterTheOverlap_WhileTheRenewedOneWorks()

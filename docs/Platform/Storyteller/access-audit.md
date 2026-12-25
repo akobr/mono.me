@@ -15,7 +15,7 @@ Every change of who can access what writes an **access audit record**: who chang
 | `AccessPointUpdated` | `PUT v1/access/points/{key}` | | the description before → after |
 | `MachineCreated` | `POST …/access/machines` | the machine | → kind, scopes, annotation restriction, shared certificate, thumbprint |
 | `MachineReset` | `PUT …/access/machines/{id}` | the machine | → the kind (`Detail`: the API key or the client secret was replaced) |
-| `MachineCertificateRenewed` | `POST …/access/machines/{id}/certificate/renew`; the machine itself is the actor | the machine | the thumbprint and `NotAfter` before → after (`Detail`: until when the previous certificate works) |
+| `MachineCertificateRenewed` | `POST …/access/machines/{id}/certificate/renew`; the machine itself is the actor | the machine | `CertificateThumbprint` and `CertificateNotAfter` before → after (`Detail`: until when the previous certificate works) |
 | `MachineDeleted` | `DELETE …/access/machines/{id}` | the machine | the kind, scopes, … → none |
 | `MachineFederationRulesChanged` | `PUT …/access/machines/{id}/federation-rules` | the machine | the rules before → after |
 | `MachineAuthenticationPolicyChanged` | `PUT v1/access/points/{key}/machine-authentication` | | the policy before → after |

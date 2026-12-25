@@ -123,7 +123,8 @@ public class CosmosCertificateRenewalServiceTests(Startup startup)
         var renew = () => Renewal(storage, authority).RenewAsync(Organization, project, machine.Id, machine.CertificateThumbprint!, CallerOf(machine));
 
         (await renew.Should().ThrowAsync<ConflictException>()).Which.ErrorCode.Should().Be(ErrorCodes.Conflict);
-        writes.Should().Be(3);
+        storage.Interceptor.Batches.Should().HaveCount(3).And.OnlyContain(batch => batch.StatusCode == HttpStatusCode.PreconditionFailed);
+        writes.Should().Be(4, "the read after the last attempt still decides");
         authority.Issued.Should().ContainSingle("the certificate of the first attempt is kept for the next ones");
         (await ReadAsync(project, machine.Id))!.CertificateThumbprint.Should().Be(machine.CertificateThumbprint);
         (await RecordsAsync(project)).Should().BeEmpty();
@@ -151,6 +152,67 @@ public class CosmosCertificateRenewalServiceTests(Startup startup)
         ShouldBeRenewed(stored, machine, other.Issued.Single());
         result.LastRenewalAt.Should().Be(stored.LastRenewalAt);
         (await RecordsAsync(project)).Should().ContainSingle("one renewal was made");
+    }
+
+    // The write that beats the last attempt is the renewal of another instance: no conflict to retry, the machine has its
+    // new certificate.
+    [Fact]
+    public async Task Renew_WhoseLastAttemptLosesToAnotherRenewal_IsAlreadyRenewed()
+    {
+        var project = NewProject();
+        var machine = await CreateMachineAsync(project);
+        var storage = new InterceptedRepositoryProvider(Repositories);
+        var other = new CountingAuthority();
+        var reads = 0;
+        storage.Interceptor.AfterRead = _ => ++reads switch
+        {
+            1 or 2 => PatchAsync(project, machine.Id, PatchOperation.Set($"/{nameof(MachineAccessEntity.HashedSecret)}", $"hash-{reads}")),
+            3 => Renewal(Repositories, other).RenewAsync(Organization, project, machine.Id, machine.CertificateThumbprint!, CallerOf(machine)),
+            _ => Task.CompletedTask,
+        };
+
+        var result = await Renewal(storage, new CountingAuthority()).RenewAsync(Organization, project, machine.Id, machine.CertificateThumbprint!, CallerOf(machine));
+
+        storage.Interceptor.Batches.Should().HaveCount(3);
+        result.Outcome.Should().Be(CertificateRenewalOutcome.AlreadyRenewed);
+        result.Pkcs12.Should().BeNull();
+        ShouldBeRenewed((await ReadAsync(project, machine.Id))!, machine, other.Issued.Single());
+        (await RecordsAsync(project)).Should().ContainSingle();
+    }
+
+    // A short certificate is in its window from the start. A second renewal would push the first certificate out of the
+    // one place a previous certificate has, while its holders were told that it works.
+    [Fact]
+    public async Task Renew_DuringTheOverlap_Waits_AndKeepsThePreviousCertificate()
+    {
+        var project = NewProject();
+        var machine = await CreateMachineAsync(project, item => item with { CertificateLifetimeDays = 20 });
+        var service = Renewal(Repositories, new CountingAuthority());
+        var first = await service.RenewAsync(Organization, project, machine.Id, machine.CertificateThumbprint!, CallerOf(machine));
+        var renewed = (await ReadAsync(project, machine.Id))!;
+
+        var second = await service.RenewAsync(Organization, project, machine.Id, first.Thumbprint!, CallerOf(machine));
+
+        second.Outcome.Should().Be(CertificateRenewalOutcome.NotInRenewalWindow);
+        second.Message.Should().Contain("renewal window").And.Contain($"{renewed.PreviousValidUntil:O}");
+        (await ReadAsync(project, machine.Id))!.ETag.Should().Be(renewed.ETag);
+
+        // The overlap has ended: the machine renews again.
+        await PatchAsync(project, machine.Id, PatchOperation.Set($"/{nameof(MachineAccessEntity.PreviousValidUntil)}", DateTimeOffset.UtcNow.AddMinutes(-1)));
+        (await service.RenewAsync(Organization, project, machine.Id, first.Thumbprint!, CallerOf(machine))).Outcome.Should().Be(CertificateRenewalOutcome.Success);
+        (await ReadAsync(project, machine.Id))!.PreviousThumbprint.Should().Be(first.Thumbprint);
+    }
+
+    // Else a certificate that lives shorter than the overlap could never be renewed again.
+    [Fact]
+    public async Task Renew_TheOverlap_LeavesHalfOfAShortCertificateForItsRenewal()
+    {
+        var project = NewProject();
+        var machine = await CreateMachineAsync(project, item => item with { CertificateLifetimeDays = 4 });
+
+        await Renewal(Repositories, new CountingAuthority()).RenewAsync(Organization, project, machine.Id, machine.CertificateThumbprint!, CallerOf(machine));
+
+        (await ReadAsync(project, machine.Id))!.PreviousValidUntil.Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(2), TimeSpan.FromMinutes(5));
     }
 
     [Fact]

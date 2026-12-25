@@ -50,7 +50,8 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
         var partitionKeyValue = $"{project}.access";
         var partitionKey = repository.Key(partitionKeyValue);
 
-        // A concurrent write to another field (a reset of the API key) only moves the ETag, so a few retries suffice.
+        // A concurrent write to another field (a reset of the API key) only moves the ETag, so a few retries suffice. The
+        // read after the last one still decides: only a machine that could be renewed now is a conflict.
         const int maxAttempts = 3;
         IssuedCertificate? issued = null;
 
@@ -65,6 +66,11 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
             if (FindRefusal(machine, machineAccessId, presentingThumbprint) is { } refusal)
             {
                 return refusal;
+            }
+
+            if (attempt > maxAttempts)
+            {
+                throw new ConflictException($"The machine access {machineAccessId} was changed concurrently; the presented certificate is still the current one, retry the renewal.");
             }
 
             issued ??= await IssueAsync(organization, project, machine!);
@@ -89,11 +95,6 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
 
             if (response.Failed(HttpStatusCode.PreconditionFailed))
             {
-                if (attempt >= maxAttempts)
-                {
-                    throw new ConflictException($"The machine access {machineAccessId} was changed concurrently; the presented certificate is still the current one, retry the renewal.");
-                }
-
                 _logger.LogInformation("The machine {MachineAccessId} was changed during the renewal of its certificate, reading it again", machineAccessId);
                 continue;
             }
@@ -179,6 +180,18 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
             };
         }
 
+        // The machine has room for one previous certificate. A second renewal during the overlap would end the first
+        // certificate early, for instances that were told it still works.
+        if (DateTimeOffset.UtcNow < machine.PreviousValidUntil)
+        {
+            return new CertificateRenewalResult
+            {
+                Outcome = CertificateRenewalOutcome.NotInRenewalWindow,
+                Message = $"Renewal is not yet permitted. The certificate was renewed at {machine.LastRenewalAt:O} and the previous one still works; "
+                    + $"the renewal window opens when it ends at {machine.PreviousValidUntil:O}.",
+            };
+        }
+
         return null;
     }
 
@@ -194,11 +207,18 @@ public class CosmosCertificateRenewalService : ICertificateRenewalService
         return _authority.IssueCertificateAsync(organization, project, machine.Id, lifetimeDays);
     }
 
-    // The machine with the new certificate; the replaced one works on for the overlap, never longer than its own validity.
+    // The machine with the new certificate. The replaced one works on for the overlap, never longer than its own validity,
+    // nor than half of what the new one has: the next renewal waits for the end of the overlap (see FindRefusal).
     private MachineAccessEntity Renew(MachineAccessEntity machine, IssuedCertificate issued)
     {
         var now = DateTimeOffset.UtcNow;
         var overlapExpiry = now.AddDays(_options.Value.RenewalOverlapDays);
+        var halfOfTheNew = now + ((issued.NotAfter - now) / 2);
+
+        if (halfOfTheNew < overlapExpiry)
+        {
+            overlapExpiry = halfOfTheNew;
+        }
 
         return machine with
         {
