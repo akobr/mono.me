@@ -28,8 +28,8 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
     // Tries of one upload, and requests of one look-up.
     private const int MaxAttempts = 3;
 
-    // Files per look-up: many more than a set has, so the files of another variant that the like takes for this one's
-    // (twoxwords for two_words) do not push the set's own files out of the answer.
+    // Files per look-up of a set: many more than a set has, so the files of another variant that the like takes for this
+    // one's (twoxwords for two_words) do not push the set's own files out of the answer.
     private const int MaxFoundFiles = 100;
 
     // The wait before the second try; it doubles with each further one.
@@ -117,7 +117,12 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
     {
         var baseName = BaseName(caseId, submission.RecordedAt, submission.Commit, submission.Test.Variant);
         var retries = new RetryTime(timeProvider);
-        var existing = await FindSetAsync(baseName, isExpected: null, retries, cancellationToken);
+
+        // The search is a like, where '_' (of a variant's name) may stand for any character: only the files whose name starts
+        // with exactly "<base name>." are of this set.
+        var existing = (await FindFilesAsync($"{baseName}.%", isExpected: null, retries, cancellationToken))
+            .Where(blob => blob.FileName?.StartsWith($"{baseName}.", StringComparison.Ordinal) == true)
+            .ToList();
         if (existing.Any(blob => string.Equals(blob.FileName, baseName + RecordingSetFiles.Video.Suffix, StringComparison.Ordinal)))
         {
             return new RecordingPublication(System, caseId.ToString(CultureInfo.InvariantCulture), title, [.. existing.Select(blob => blob.FileName ?? string.Empty)], AlreadyPublished: true);
@@ -145,7 +150,7 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
 
             try
             {
-                await UploadAsync(caseId, baseName, artifact, $"{title} · {kind.Label}", fileName, retries, cancellationToken);
+                await UploadAsync(caseId, artifact, $"{title} · {kind.Label}", fileName, retries, cancellationToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -159,7 +164,7 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
     }
 
     // Sends one file until Testiny has it, up to MaxAttempts times; throws with what is known of the file when it does not.
-    private async Task UploadAsync(long caseId, string baseName, TestArtifact artifact, string title, string fileName, RetryTime retries, CancellationToken cancellationToken)
+    private async Task UploadAsync(long caseId, TestArtifact artifact, string title, string fileName, RetryTime retries, CancellationToken cancellationToken)
     {
         var length = fileSystem.FileInfo.New(artifact.Path).Length;
         double? storedPart = null;
@@ -186,7 +191,7 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
                 TestinyBlob? stored;
                 try
                 {
-                    stored = await FindUploadedAsync(baseName, fileName, length, retries, cancellationToken);
+                    stored = await FindUploadedAsync(fileName, length, retries, cancellationToken);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
@@ -211,10 +216,11 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
     }
 
     // The file of this name that Testiny holds, or null. Of several the newest, because the readers of a set take the newest
-    // (TestinyRecordingSource and the recording player).
-    private async Task<TestinyBlob?> FindUploadedAsync(string baseName, string fileName, long length, RetryTime retries, CancellationToken cancellationToken)
+    // (TestinyRecordingSource and the recording player). It is asked for by its whole name, so no other file of the case, such
+    // as those that other variants upload meanwhile, can push it out of the answer.
+    private async Task<TestinyBlob?> FindUploadedAsync(string fileName, long length, RetryTime retries, CancellationToken cancellationToken)
     {
-        var files = await FindSetAsync(baseName, files => Newest(files) is { } file && IsComplete(file, length), retries, cancellationToken);
+        var files = await FindFilesAsync(fileName, files => Newest(files) is { } file && IsComplete(file, length), retries, cancellationToken);
         return Newest(files);
 
         TestinyBlob? Newest(IReadOnlyList<TestinyBlob> found)
@@ -223,20 +229,16 @@ public sealed class TestinyRecordingPublisher : ITestRecordingPublisher
         }
     }
 
-    // The files of the set that Testiny holds, newest first, in at most MaxAttempts requests. A look-up only reads, so it is
-    // tried again after a transient failure, and also while its answer is not the expected one: a file whose answer was lost
-    // may still be on its way. Returns the last answer; throws when the last request failed.
-    private async Task<IReadOnlyList<TestinyBlob>> FindSetAsync(string baseName, Func<IReadOnlyList<TestinyBlob>, bool>? isExpected, RetryTime retries, CancellationToken cancellationToken)
+    // The files whose names match the pattern of a like, newest first, in at most MaxAttempts requests. A look-up only
+    // reads, so it is tried again after a transient failure, and also while its answer is not the expected one: a file whose
+    // answer was lost may still be on its way. Returns the last answer; throws when the last request failed.
+    private async Task<IReadOnlyList<TestinyBlob>> FindFilesAsync(string fileNamePattern, Func<IReadOnlyList<TestinyBlob>, bool>? isExpected, RetryTime retries, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                // The search is a like, where '_' (of a variant's name) may stand for any character: only the files whose
-                // name starts with exactly "<base name>." are of this set.
-                var files = (await client.FindBlobsAsync(options.ProjectId, $"{baseName}.%", MaxFoundFiles, cancellationToken))
-                    .Where(blob => blob.FileName?.StartsWith($"{baseName}.", StringComparison.Ordinal) == true)
-                    .ToList();
+                var files = await client.FindBlobsAsync(options.ProjectId, fileNamePattern, MaxFoundFiles, cancellationToken);
                 if (isExpected is null || isExpected(files) || attempt == MaxAttempts || !await retries.WaitAsync(attempt, retryAfter: null, cancellationToken))
                 {
                     return files;
