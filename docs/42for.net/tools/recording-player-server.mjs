@@ -7,8 +7,8 @@
 //   node tools/recording-player-server.mjs --store folder:<path> [--prefix <prefix>] [--port 4180]
 //   node tools/recording-player-server.mjs --store blob:<container URL> [--prefix <prefix>] [--port 4180]
 //
-// Any other argument, and an option without its value, stops the helper: some npm in PowerShell takes the bare -- of
-// `npm run player -- --project 2` away and passes on only the 2, and the helper would start without the option.
+// Any other argument, an option without its value and one given twice stop the helper: some npm in PowerShell takes the
+// bare -- of `npm run player -- --project 2` away and passes on only the 2, and the helper would start without the option.
 //
 // Testiny, without --store: the key comes from TESTINY_API_KEY, or else from Reporting:Testiny:ApiKey in the .NET user
 // secrets of the project (src/Platform/UI.Admin.AutomationTests/src by default, through `dotnet user-secrets list`).
@@ -849,7 +849,11 @@ export function optionsOf(args) {
       throw new Error(`${name} needs a value.`)
     }
 
-    options[name] ??= value || undefined
+    if (name in options) {
+      throw new Error(`${name} is given more than once.`)
+    }
+
+    options[name] = value || undefined
   }
 
   return options

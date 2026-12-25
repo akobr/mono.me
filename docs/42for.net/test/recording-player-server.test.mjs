@@ -694,6 +694,7 @@ describe('the settings of Testiny', () => {
     assert.throws(() => optionsOf(['--projects', '1']), /^Error: --projects is not an option/)
     assert.throws(() => optionsOf(['--project']), /^Error: --project needs a value\./)
     assert.throws(() => optionsOf(['--project', '--port', '4181']), /^Error: --project needs a value\./)
+    assert.throws(() => optionsOf(['--project', '1', '--project', '2']), /^Error: --project is given more than once\./)
 
     // A container's URL without its option may hold a SAS: no error quotes a value.
     assert.throws(() => optionsOf(['blob:https://account.blob.core.windows.net/c?sig=abc123']), error => !error.message.includes('abc123'))

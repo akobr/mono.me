@@ -831,7 +831,7 @@ async function startSource() {
       const status = await helper('/testiny/status')
       listOf('source-project', status.projects.map(project => element('option', { value: project.id }, [project.key, project.name].filter(Boolean).join(' · '))))
       if (status.named) {
-        sourceStatus('The key may not list every project, so these are only the ones the helper was told of (--project).')
+        sourceStatus('The key may not list every project, so these are only the ones the helper knows. For another one, start it with --project <id>.')
       }
     }
 

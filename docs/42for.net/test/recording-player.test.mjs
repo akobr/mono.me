@@ -575,7 +575,7 @@ describe('the panel of the local helper', () => {
     const { byId } = await openPage({ '/source': testiny, '/testiny/status': [200, { ok: true, named: true, projects }] })
     assert.equal(byId('source').hidden, false)
     assert.equal(byId('source-search').hidden, false)
-    assert.match(byId('source-status').textContent, /may not list every project.*--project/)
+    assert.match(byId('source-status').textContent, /may not list every project.* start it with --project <id>\.$/)
   })
 
   it('names a project without a name by its key, and takes a name as text', async () => {
