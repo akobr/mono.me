@@ -287,8 +287,8 @@ public class AccessIsolationTests(Startup startup)
             .ReturnsAsync(new IssuedCertificate([], "a-password", renewed, "a-serial-2", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(90)));
         var renewal = Renewal(authority.Object);
 
-        (await renewal.RenewAsync(OrgA, project, machine, thumbprint)).Outcome.Should().Be(CertificateRenewalOutcome.Success);
-        (await renewal.RenewAsync(OrgA, project, onlyB, thumbprintOfOnlyB)).Outcome.Should().Be(CertificateRenewalOutcome.NotFound);
+        (await renewal.RenewAsync(OrgA, project, machine, thumbprint, new AccessCaller(AuditActor.Machine(machine)))).Outcome.Should().Be(CertificateRenewalOutcome.Success);
+        (await renewal.RenewAsync(OrgA, project, onlyB, thumbprintOfOnlyB, new AccessCaller(AuditActor.Machine(onlyB)))).Outcome.Should().Be(CertificateRenewalOutcome.NotFound);
 
         var access = AccessService();
         (await access.GetMachineAccessAsync(OrgA, project, machine))!.CertificateThumbprint.Should().Be(renewed);
@@ -296,6 +296,8 @@ public class AccessIsolationTests(Startup startup)
         (await ETagAsync(OrgB, partition, machine)).Should().Be(machineOfB, "a renewal through A writes A's machine only");
         (await ETagAsync(OrgB, partition, onlyB)).Should().Be(onlyOfB, "a renewal through A writes A's machine only");
         authority.Verify(ca => ca.IssueCertificateAsync(OrgA, project, machine, It.IsAny<int>()), Times.Once);
+        await ShouldHaveRecordsAsync(OrgA, project, partition, AccessAuditAction.MachineCreated, AccessAuditAction.MachineCertificateRenewed);
+        await ShouldHaveRecordsAsync(OrgB, project, partition, AccessAuditAction.MachineCreated, AccessAuditAction.MachineCreated);
     }
 
     private static string NewId() => Guid.NewGuid().ToString("D");

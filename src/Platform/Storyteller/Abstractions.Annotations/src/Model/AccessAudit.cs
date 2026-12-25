@@ -27,6 +27,9 @@ public enum AccessAuditAction
     FederatedIssuerDeleted,
     SharedCertificateIssued,
     SharedCertificateRevoked,
+
+    // The machine renewed its own certificate over mTLS, so the machine is the actor and the target.
+    MachineCertificateRenewed,
 }
 
 [JsonConverter(typeof(StringEnumConverter))]

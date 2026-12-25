@@ -169,7 +169,7 @@ public class RenewedCertificateTests(CosmosFixture fixture)
     private async Task<X509Certificate2> RenewAsync(MachineAccess machine)
     {
         var result = await fixture.Services.GetRequiredService<ICertificateRenewalService>()
-            .RenewAsync(Organization, Project, machine.Id, machine.CertificateThumbprint!);
+            .RenewAsync(Organization, Project, machine.Id, machine.CertificateThumbprint!, new AccessCaller(AuditActor.Machine(machine.Id)));
 
         result.Outcome.ShouldBe(CertificateRenewalOutcome.Success);
         return X509CertificateLoader.LoadPkcs12(result.Pkcs12!, result.Password);
