@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.65.44797
+ * OpenAPI spec version: 0.10.78.16291
  */
 import type { DiffLineType } from "./diffLineType";
 import type { DiffSegment } from "./diffSegment";

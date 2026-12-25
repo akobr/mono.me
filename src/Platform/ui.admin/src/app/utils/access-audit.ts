@@ -30,6 +30,7 @@ const actionLabels: Record<AccessAuditEntryAction, string> = {
   FederatedIssuerDeleted: 'Trusted issuer deleted',
   SharedCertificateIssued: 'Shared certificate issued',
   SharedCertificateRevoked: 'Shared certificate revoked',
+  MachineCertificateRenewed: 'Machine certificate renewed',
 }
 
 /** The label of an action in the filter; an action the UI does not know yet keeps its name. */
