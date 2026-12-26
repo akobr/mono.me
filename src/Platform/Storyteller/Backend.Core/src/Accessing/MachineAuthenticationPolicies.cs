@@ -4,22 +4,23 @@ namespace _42.Platform.Storyteller.Accessing;
 // A policy stored before that (only CredentialKind) enables just its one kind.
 public static class MachineAuthenticationPolicies
 {
-    // The policy a project applies, with every property filled: the enabled kinds (distinct, in enum order, without
-    // the kinds the deployment turns off), an enabled default kind and the default certificate lifetime within the
-    // deployment's bounds.
+    // The policy a project applies: the enabled kinds (distinct, in enum order, without the kinds the deployment turns
+    // off), an enabled default kind and the default certificate lifetime within the deployment's bounds. A project that
+    // asked for no kind gets the deployment's default. One whose kinds are all turned off gets none, and no default kind:
+    // another kind would let in machines that nobody allowed, such as old API keys in a project of certificates.
     public static MachineAuthenticationPolicy Resolve(MachineAuthenticationPolicy? stored, MachineAuthenticationOptions options)
     {
         var requested = GetRequestedKinds(stored);
-        var enabled = Order(requested.Where(kind => Enum.IsDefined(kind) && !options.IsTurnedOff(kind)));
 
-        if (enabled.Count < 1)
+        if (requested.Count < 1)
         {
-            enabled = [options.DefaultCredentialKind];
+            requested = [options.DefaultCredentialKind];
         }
 
-        var defaultKind = stored?.CredentialKind is { } kind && enabled.Contains(kind)
-            ? kind
-            : requested.FirstOrDefault(enabled.Contains, enabled[0]);
+        var enabled = Order(requested.Where(kind => Enum.IsDefined(kind) && !options.IsTurnedOff(kind)));
+        MachineCredentialKind? defaultKind = enabled.Count < 1 ? null
+            : stored?.CredentialKind is { } kind && enabled.Contains(kind) ? kind
+            : requested.First(enabled.Contains);
 
         return new MachineAuthenticationPolicy
         {

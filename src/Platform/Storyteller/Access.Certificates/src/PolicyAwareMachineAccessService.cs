@@ -43,7 +43,10 @@ public class PolicyAwareMachineAccessService : IMachineAccessService
     public async Task<MachineAccess> CreateMachineAccessAsync(MachineAccessCreate model)
     {
         var policy = await _policyStore.GetEffectiveAsync(model.Organization, model.Project, _options.Value);
-        var credentialKind = model.CredentialKind ?? policy.CredentialKind!.Value;
+
+        // A project whose kinds are all turned off by the deployment has no default kind either.
+        var credentialKind = model.CredentialKind ?? policy.CredentialKind ?? throw new MachineAccessNotSupportedException(
+            $"The project {model.Organization}.{model.Project} enables no machine credential kind that this deployment offers.");
 
         if (!policy.IsEnabled(credentialKind))
         {
