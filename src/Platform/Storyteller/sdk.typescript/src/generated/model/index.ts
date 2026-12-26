@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.80.62243
+ * OpenAPI spec version: 0.10.82.46448
  */
 
 export * from "./accessAuditEntry";
@@ -193,9 +193,11 @@ export * from "./keyValueImportResult";
 export * from "./keyValuePolicy";
 export * from "./keyValuePolicyAllowedProtectionsItem";
 export * from "./keyValuePolicyDefaultSecretProtection";
+export * from "./keyValuePolicySecretDeliveryKindsItem";
 export * from "./keyValuePolicyUpdate";
 export * from "./keyValuePolicyUpdateAllowedProtectionsItem";
 export * from "./keyValuePolicyUpdateDefaultSecretProtection";
+export * from "./keyValuePolicyUpdateSecretDeliveryKindsItem";
 export * from "./keyValueProtection";
 export * from "./keyValueRotateRequest";
 export * from "./keyValueRotateRequestProtection";
@@ -250,6 +252,9 @@ export * from "./rsaJsonWebKey";
 export * from "./schemaValidationErrorDetail";
 export * from "./schemaValidationErrorResponse";
 export * from "./schemaValidationErrorResponseDetails";
+export * from "./secretDeliveryOption";
+export * from "./secretDeliveryOptionAvailability";
+export * from "./secretDeliveryOptionKind";
 export * from "./setAnnotationSchemaBody";
 export * from "./setAnnotationSchemaParams";
 export * from "./setConfigurationBody";
