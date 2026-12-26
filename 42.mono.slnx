@@ -25,6 +25,7 @@
     <Project Path="src/Crumble/Actions.Volume.Abstractions/src/Actions.Volume.Abstractions.csproj" />
     <Project Path="src/Crumble/Actions.Volume.AzureStorageBlobs.Orleans/src/Actions.Volume.AzureStorageBlobs.Orleans.csproj" />
     <Project Path="src/Crumble/Actions.Volume.AzureStorageBlobs.Orleans/test/Actions.Volume.AzureStorageBlobs.Orleans.UnitTests.csproj" />
+    <Project Path="src/Crumble/Actions.Volume.AzureStorageBlobs.Orleans/testint/Actions.Volume.AzureStorageBlobs.Orleans.IntegrationTests.csproj" />
     <Project Path="src/Crumble/Journal.AzureStorageTables/src/Journal.AzureStorageTables.csproj" />
     <Project Path="src/Crumble/Journal.AzureStorageTables/testint/Journal.AzureStorageTables.IntegrationTests.csproj" />
     <Project Path="src/Crumble/OpenTelemetry/src/OpenTelemetry.csproj" />
