@@ -376,6 +376,18 @@ public IReadOnlyList<IRecordingStoreProvider> RecordingStoreProviders { get; } =
 - The input and output models show in a **Model** tab, when the set has them: the variant's model as declared with its resource and hash, the placeholders with their values, the facts of the run, then each step with its observations, each a fold. A step's title seeks the video. A set without steps opens on this tab, and every value is shown as text.
 - The files stay in the browser. The page connects nowhere.
 
+**Compare two recordings.** The player also shows two recordings of one case next to each other: the button **Compare with an older recording**, a link, or the files of two sets dropped together. It pairs the steps by what they do, not by their numbers, and marks each as same, changed, new, removed or moved. For the chosen step it shows the changed title and expected result, the actions and checks that differ, the changed lines of the output, and the two pictures at its end with the share that differs. Both videos play by one clock, so each step starts on both at the same time. `J` and `K` go to the next and the previous change. What differs in every run, such as generated names, is not counted.
+
+**Links.** The address names what is open, so a pull request can link to it. **Copy link** copies the whole form:
+
+```text
+#<project>/<case>                                    the newest recording of a case
+#<project>/<case>/<set>[/<step>]                     one recording, at a step
+#<project>/<case>/compare/<newer>/<older>[/<step>]   two recordings, compared
+```
+
+`<project>` is the Testiny project's key, or `~` for a recording store. Only the helper below reaches a recording: the public page names the command to start it and opens the same link there.
+
 The helper `tools/recording-player-server.mjs` in `docs/42for.net` serves the same page on `http://localhost:4180/tools/recording-player/`, with a panel that finds a case and opens its recordings from one source: Testiny, a folder store or an Azure Blob store. The panel lists each set by its day, commit and variant, as in `2026-12-21 · 3a6b6db · type`, and an opened set names its test with the variant, `SchemaRestoreTests.Schema_Restore(type)`. The keys stay in the helper; the page never sees them. It listens on `127.0.0.1` only and needs Node 22 or later.
 
 **Example.** The helper's three sources:
@@ -396,9 +408,12 @@ npm run player -- --store blob:<container URL> [--prefix <prefix>]    # an Azure
 - A folder that is not there. The path is relative to the directory the command runs in, and `npm run player` keeps it: `The folder of --store, <path>, is not there.`
 - A source in another form: `--store takes folder:<path> or blob:<container URL>.` A container URL takes no query, so a SAS is never on a command line.
 - A set without its video in a store. The panel lists only the complete sets, so it does not offer it.
+- A comparison against the wrong recording. The page takes the newest older one of another commit and another pull request, and says what speaks against it when there is none. Choose another in the select of that side.
+- A step with "no settled picture". Its page still moved when the next step began, or it ended white, so its picture is not compared. Its texts are.
+- Two recordings without their models, from before 2026-12-20. Their steps, transcripts and pictures are compared, and the page says that the output is not.
 - A browser that does not play WebM with VP8. Use Chrome, Edge, Firefox, or Safari 15 and later.
 
-**Reference.** [Recording mode](../readme.md#recording-mode), "Watching".
+**Reference.** [Recording mode](../readme.md#recording-mode), "Watching", and [Comparing two recordings](../readme.md#comparing-two-recordings).
 
 ## The recording selector, the freshness check and `Record-Tests.ps1`
 
@@ -508,26 +523,35 @@ pwsh src/Platform/UI.Admin.AutomationTests/scripts/Record-Tests.ps1 -DirectOnly 
 **The concept.** The output diff compares the `output.json` of each test that passed with its **base**: the newest published set of the same case and variant, with an output model of the same layout, whose commit is in the history of the commit where the branch starts. So a pull request's first recording is never the base of its second. `GitCommitAncestry` asks git, `git merge-base --is-ancestor` and then `git cherry`, because pull requests are merged by rebase and a published set's commit has another id on `main`. When `git cherry` finds no copy, because a line next to the change is another one by now, it looks for a commit with the same author, date and subject that changes the same lines. Git must know that commit, so `Record-Tests.ps1` and the CLI suite's workflow first fetch the heads of the pull requests, which the remote keeps after a merge. Each test gets a status:
 
 - `same`: the base has the same output;
-- `changed`: the steps and observations that differ, each with its path and the lines before and after;
+- `changed`: the steps and observations that differ, each with its path, the lines that went and came, and the lines around them;
 - `new`: no base, such as a test without a recording yet, or with recordings from before the models;
 - `unread` (shown as "not compared"): what could not be read, such as the recordings without the case system's key.
 
 Each suite has the explicit test `OutputDiffUpdate`, which writes `output-diff.json` and `output-diff.md` from the variables `OUTPUT_DIFF_ARTIFACTS`, `OUTPUT_DIFF_HEAD` and `OUTPUT_DIFF_OUTPUT`. `OUTPUT_DIFF_SINCE` is the commit where the branch starts, and `OUTPUT_DIFF_BASE` an artifacts folder of another run as the base, in place of the published sets. `Record-Tests.ps1` runs it after the publishing and adds a column **Output** to its table (`same`, `1 change`, `<n> changes`, `new`, `not compared`, each with `(see note)` when there is one), and below the table the notes and, when a test changed, the section **Changes of the output**. The CLI suite's workflow adds `### Changes of the output` to the job summary of a run with `record`. The diff never fails a run.
 
-**Example.** The start of the one change between two runs of one commit in the admin suite's measurement: a grid without a sort listed two rows in another order.
+**The rules.** The diff compares the two recordings as the player does, by the same rules ([Comparing two recordings](../readme.md#comparing-two-recordings)):
+
+- Steps pair by what they do, so a step put into a test is one change, and the steps after it are none.
+- Generated names, ids and the target's own names are taken out before the texts are compared.
+- A change of a page that stays there is told once, at its first step, with the later steps that show it again.
+- A toast, and generated names in another order, are shown in the player and not counted.
+
+**Example.** One change of a pull request in the admin UI: the page of the secrets policy now ticks a checkbox by default, and six steps of the test show that page.
+
+````markdown
+**Step 1**, also in steps 3 to 7 · `page` · `$.aria`
 
 ```diff
-@@ -127,17 +127,6 @@
-        - gridcell
-        - gridcell "Active"
-        - gridcell "–"
--     - row "Select unt.<part-2>.<part-4> Unit <part-4> unt.<part-2>.<part-4> Active –":
--       - gridcell "Select unt.<part-2>.<part-4>":
--         - checkbox "Select unt.<part-2>.<part-4>"
--       - gridcell "Unit"
+    - checkbox "ClientCredentials"
+    - text: ClientCredentials
+    - paragraph: Client ID and secret of the identity provider, exchanged for a short-lived token.
+-   - checkbox "Federated"
++   - checkbox "Federated" [checked]
+    - text: Federated
 ```
+````
 
-`output-diff.md` begins with the counts, such as `12 outputs compared: 10 same, 2 changed. 3 new (no base), 1 not compared, 2 left out (test did not pass).` It says `No test's output changed.` only when every output was compared and is the same, so not when a test failed. Then it lists the outputs that were not compared, with the reason, the new ones with a note (the case has recordings but none is a base, or the test links no case), and the bases with a note. It heads a change with the test, its case, its layout and its count, `AnnotationCatalogTests.AnnotationTree_Perspectives_ShowEveryPath · case 113 · desktop · 1 change`, then its base and `**Step 5** · page · $.aria`.
+`output-diff.md` begins with the counts, such as `12 outputs compared: 10 same, 2 changed. 3 new (no base), 1 not compared, 2 left out (test did not pass).` It says `No test's output changed.` only when every output was compared and is the same, so not when a test failed. Then it lists the outputs that were not compared, with the reason, the new ones with a note (the case has recordings but none is a base, or the test links no case), and the compared ones with a note. Each changed test is a fold with its case, its layout and its count, `AnnotationCatalogTests.AnnotationTree_Perspectives_ShowEveryPath · case 113 · desktop · 1 change`, then its base and its changes.
 
 **What goes wrong.**
 
@@ -535,6 +559,7 @@ Each suite has the explicit test `OutputDiffUpdate`, which writes `output-diff.j
 - A test with recordings from before the models. Its sets have no output model, so it is `new` until a newer set is published.
 - A set of unknown history: git does not know its commit. A merge rebases a pull request's commits and deletes the branch, so a clone knows them only after `git fetch --no-tags origin '+refs/pull/*/head:refs/output-diff/pull/*'`, which the script and the workflow run; a commit that a force push replaced stays unknown. (In a shallow clone, whose history ends early, an older commit is no ancestor even when git knows it, so the workflows fetch the whole history.) Such a set is the base only when no set is known to be on the branch's history, with the note `the base is not known to be on this branch's history`. When an older set is, that one is the base, and its note names the newer one: `the newer set … was passed over: its commit is not known to be on this branch's history`. The diff may then list changes of pull requests that are already merged.
 - `WARNING: The heads of the pull requests were not fetched, …`. The clone has no remote `origin`, or no network. The diff runs all the same, with more sets of unknown history.
+- `the steps are paired by their numbers: …`. A note: one side has no timeline, or one without steps, such as a test that was not narrated yet. A step put into the case then makes each later step look changed. Record the case again.
 - A missing variable. The test fails with its name: `OUTPUT_DIFF_HEAD is not set: it is the commit of the run.`
 
 **Reference.** [The output diff](../readme.md#the-output-diff) in the reference.

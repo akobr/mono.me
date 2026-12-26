@@ -20,6 +20,7 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
     <PackageReference Include="Moq" />
+    <PackageReference Include="NJsonSchema" />
     <PackageReference Include="Shouldly" />
     <PackageReference Include="TestableIO.System.IO.Abstractions.TestingHelpers" />
     <PackageReference Include="xunit.v3" />
@@ -30,6 +31,8 @@
     <EmbeddedResource Include="Scenarios\Fixtures\*.json" />
     <!-- The plans of the planning tests: plan.json is the example of the reference and the guide. -->
     <EmbeddedResource Include="Planning\Fixtures\*.json" />
+    <!-- The conformance suite of comparing two recordings, shared with the recording player (docs/42for.net). -->
+    <EmbeddedResource Include="..\..\conformance\**\*.json" LogicalName="Conformance/%(RecursiveDir)%(Filename)%(Extension)" Link="Conformance\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

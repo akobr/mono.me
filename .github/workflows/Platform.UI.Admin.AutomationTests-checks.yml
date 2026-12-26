@@ -25,7 +25,9 @@ name: Platform.UI.Admin.AutomationTests-checks
 # among them what keeps a secret out of a message, a report and a recording.
 # 3. The masking of the results of the three automation workflows: the Pester tests of Protect-TestResults.ps1 and of
 # mask-log.sed, which also read those workflows (each secret of a run is masked, and only the masked copy is uploaded),
-# PSScriptAnalyzer on the script, and actionlint on the workflows and on this one.
+# PSScriptAnalyzer on the script, and actionlint on the workflows and on this one. The same job tests and analyzes the
+# recording script of the admin UI's tests: the Pester tests of its links to the recording player (RecordingLinks.psm1),
+# which the player's recording-link.js (with recording-set.js) has to read, so a change of those runs the checks too.
 # No secret is used.
 # Usage: docs/Platform/UI.Admin.AutomationTests/automation-tests.md and docs/Libraries/Testing/UI.Automation/guide/readme.md.
 on:
@@ -45,6 +47,8 @@ on:
       - 'docs/Platform/Journeys.AutomationTests/**'
       - 'docs/github/workflows.md'
       - 'docs/42for.net/public/tools/recording-player/index.html'
+      - 'docs/42for.net/public/tools/recording-player/recording-link.js'
+      - 'docs/42for.net/public/tools/recording-player/recording-set.js'
       - '42.mono.slnx'
       - 'Directory.Build.props'
       - 'Directory.Packages.props'
@@ -74,6 +78,8 @@ on:
       - 'docs/Platform/Journeys.AutomationTests/**'
       - 'docs/github/workflows.md'
       - 'docs/42for.net/public/tools/recording-player/index.html'
+      - 'docs/42for.net/public/tools/recording-player/recording-link.js'
+      - 'docs/42for.net/public/tools/recording-player/recording-set.js'
       - '42.mono.slnx'
       - 'Directory.Build.props'
       - 'Directory.Packages.props'
@@ -180,6 +186,7 @@ jobs:
     timeout-minutes: 10
     env:
       SCRIPTS_DIR: src/Platform/Automation.Shared/scripts
+      RECORDING_SCRIPTS_DIR: src/Platform/UI.Admin.AutomationTests/scripts
     steps:
       - uses: actions/checkout@v4
         with:
@@ -196,7 +203,7 @@ jobs:
 
           Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99.99
           $configuration = New-PesterConfiguration
-          $configuration.Run.Path = "$env:SCRIPTS_DIR/test"
+          $configuration.Run.Path = "$env:SCRIPTS_DIR/test", "$env:RECORDING_SCRIPTS_DIR/test"
           $configuration.Run.Exit = $true
           $configuration.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $configuration
@@ -209,7 +216,9 @@ jobs:
               Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force
           }
 
-          $results = @(Invoke-ScriptAnalyzer -Path $env:SCRIPTS_DIR -Recurse -Severity Warning, Error -ExcludeRule PSAvoidUsingWriteHost)
+          $results = @($env:SCRIPTS_DIR, $env:RECORDING_SCRIPTS_DIR | ForEach-Object {
+                  Invoke-ScriptAnalyzer -Path $_ -Recurse -Severity Warning, Error -ExcludeRule PSAvoidUsingWriteHost
+              })
           $results | Format-Table -AutoSize -Property Severity, RuleName, ScriptName, Line, Message | Out-String -Width 240
           if ($results | Where-Object Severity -eq 'Error') {
               throw "PSScriptAnalyzer found $(@($results | Where-Object Severity -eq 'Error').Count) error(s)."

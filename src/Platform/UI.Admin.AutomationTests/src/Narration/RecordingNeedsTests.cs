@@ -5,7 +5,7 @@ using _42.Testing.UI.Automation.Runtime.TUnit;
 namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 
 // What a recording run needs (RecordingNeeds, for the checks of scripts/Record-Tests.ps1), from settings in memory: the
-// systems that publish, and a recording store with no secret of it in the file.
+// systems that publish, the project of the case system, and a recording store with no secret of it in the file.
 [Category(PlatformCategories.Narration)]
 [Unreported]
 public sealed class RecordingNeedsTests
@@ -19,8 +19,10 @@ public sealed class RecordingNeedsTests
         var without = Needs(new());
 
         await Assert.That(needs.Publishers).IsEquivalentTo(["Testiny"]);
+        await Assert.That(needs.Project).IsEqualTo(1);
         await Assert.That(needs.Store).IsNull();
         await Assert.That(without.Publishers).IsEmpty();
+        await Assert.That(without.Project).IsNull();
     }
 
     [Test]
@@ -57,7 +59,7 @@ public sealed class RecordingNeedsTests
     [Test]
     public async Task TheFile_ReadsBackAsItWasWritten()
     {
-        var needs = new RecordingNeeds("Testiny", ["Testiny", "Repository"], new RecordingNeeds.StoreNeeds("Folder", "/recordings", null, false));
+        var needs = new RecordingNeeds("Testiny", ["Testiny", "Repository"], new RecordingNeeds.StoreNeeds("Folder", "/recordings", null, false), 1);
 
         needs.Write(files, "/recording-needs.json");
         var read = RecordingNeeds.Read(files, "/recording-needs.json");
@@ -65,6 +67,7 @@ public sealed class RecordingNeedsTests
         await Assert.That(read.CaseSystem).IsEqualTo("Testiny");
         await Assert.That(read.Publishers).IsEquivalentTo(["Testiny", "Repository"]);
         await Assert.That(read.Store).IsEqualTo(needs.Store);
+        await Assert.That(read.Project).IsEqualTo(1);
         await Assert.That(files.File.ReadAllText("/recording-needs.json")).Contains("\"azureSignIn\": false");
     }
 

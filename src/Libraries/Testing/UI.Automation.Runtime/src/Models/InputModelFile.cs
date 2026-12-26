@@ -22,6 +22,31 @@ public sealed record InputModelFile(
     [JsonPropertyOrder(-1)]
     public string Schema { get; init; } = SchemaName;
 
+    // A file of this schema, tolerant of properties it does not know; another schema, or a file that is no input model,
+    // is an InvalidDataException. So is a file without the test, the placeholders or the facts of the run. The values of
+    // the target's names (RunFacts.Names) are JsonElements then.
+    public static InputModelFile Read(string json)
+    {
+        var root = ModelTest.ReadSchema(json, SchemaName, FileName);
+        InputModelFile? file;
+        try
+        {
+            file = root.Deserialize<InputModelFile>(ModelTest.ReadOptions);
+        }
+        catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException)
+        {
+            throw new InvalidDataException($"{FileName} is no input model: {exception.Message}", exception);
+        }
+
+        return file switch
+        {
+            null or { Test: null } => throw new InvalidDataException($"{FileName} holds no test."),
+            { Placeholders: null } => throw new InvalidDataException($"{FileName} holds no placeholders."),
+            { Run: null } => throw new InvalidDataException($"{FileName} holds no run."),
+            _ => file,
+        };
+    }
+
     public string Write(Func<string?, string>? redact = null)
     {
         return ModelTest.Write(this, redact);

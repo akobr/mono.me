@@ -34,12 +34,28 @@ public sealed class ModelFilesTests
         step.Observations["page"]!["url"]!.GetValue<string>().ShouldBe("/orgs/<org>");
     }
 
+    // A command that ran for rst.a and then for rst.A, and an answer with "id" and "ID", are two values each.
+    [Fact]
+    public void OutputModel_KeepsNames_ThatDifferOnlyInTheirCase()
+    {
+        var value = new JsonObject { ["kind"] = "value", ["value"] = new JsonObject { ["id"] = 1, ["ID"] = 2 } };
+        var step = new OutputStep(1, 1, "Read", new JsonObject { ["sform story get rst.a"] = value, ["sform story get rst.A"] = value.DeepClone() });
+        var file = new OutputModelFile(ModelTest.Of(TestData.Identity("Read")), 1, null, TestOutcome.Passed, [step]);
+
+        var read = OutputModelFile.Read(file.Write()).Steps.ShouldHaveSingleItem().Observations;
+
+        read.Select(pair => pair.Key).ShouldBe(["sform story get rst.a", "sform story get rst.A"]);
+        read["sform story get rst.A"]!["value"]!.ToJsonString().ShouldBe("""{"id":1,"ID":2}""");
+    }
+
     [Theory]
     [InlineData("""{ "schema": "42.ui-automation.input.v1" }""", "output.json has the schema 42.ui-automation.input.v1, not 42.ui-automation.output.v1.")]
     [InlineData("""{ "steps": [] }""", "output.json has the schema (none), not 42.ui-automation.output.v1.")]
     [InlineData("""[ 1 ]""", "output.json must hold a JSON object.")]
     [InlineData("""{ "schema": """, "output.json is not valid JSON: ")]
     [InlineData("""{ "schema": "42.ui-automation.output.v1", "attempt": "first" }""", "output.json is no output model: ")]
+    [InlineData("""{ "schema": "42.ui-automation.output.v1", "attempt": 1, "attempt": 2 }""", "output.json cannot be read: ")]
+    [InlineData("""{ "schema": "42.ui-automation.output.v1", "outcome": "\ud83d" }""", "output.json is no output model: ")]
     public void OutputModel_RefusesAFileOfAnotherSchema_OrNoModel(string json, string expected)
     {
         Should.Throw<InvalidDataException>(() => OutputModelFile.Read(json)).Message.ShouldStartWith(expected);
@@ -83,5 +99,39 @@ public sealed class ModelFilesTests
         root["run"]!.AsObject().Select(pair => pair.Key).ShouldBe(["runId", "seed", "testSeed", "profile", "target", "user", "org"]);
         json.ShouldContain("\"<org>\": \"acme & co\"");
         json.ShouldNotContain("tok-123456");
+    }
+
+    [Fact]
+    public void InputModel_IsReadBack_AsItWasWritten_IgnoringWhatItDoesNotKnow()
+    {
+        var file = new InputModelFile(
+            ModelTest.Of(TestData.Identity("Bulk")),
+            2,
+            null,
+            new Dictionary<string, string> { ["<run>"] = "20261031-142500-abcd", ["<organization>"] = "acme" },
+            new InputModelFile.RunFacts("20261031-142500-abcd", 7, 11, null, "https://admin.example.test", null) { Names = { ["organization"] = "acme" } });
+        var extended = JsonNode.Parse(file.Write())!.AsObject();
+        extended["later"] = "a field of a newer writer";
+
+        var read = InputModelFile.Read(extended.ToJsonString());
+
+        (read.Test.Method, read.Attempt, read.Model).ShouldBe(("Bulk", 2, null));
+        read.Placeholders.ShouldBe(file.Placeholders);
+        (read.Run.RunId, read.Run.Target).ShouldBe(("20261031-142500-abcd", "https://admin.example.test"));
+        read.Run.Names["organization"].ShouldBeOfType<JsonElement>().GetString().ShouldBe("acme");
+    }
+
+    [Theory]
+    [InlineData("""{ "schema": "42.ui-automation.output.v1" }""", "input.json has the schema 42.ui-automation.output.v1, not 42.ui-automation.input.v1.")]
+    [InlineData("""{ "schema": """, "input.json is not valid JSON: ")]
+    [InlineData("""{ "schema": "42.ui-automation.input.v1", "attempt": "first" }""", "input.json is no input model: ")]
+    [InlineData("""{ "schema": "42.ui-automation.input.v1", "attempt": 1, "attempt": 2 }""", "input.json cannot be read: ")]
+    [InlineData("""{ "schema": "42.ui-automation.input.v1", "test": {}, "placeholders": { "<rst>": "\ud83d" }, "run": {} }""", "input.json is no input model: ")]
+    [InlineData("""{ "schema": "42.ui-automation.input.v1", "placeholders": {}, "run": {} }""", "input.json holds no test.")]
+    [InlineData("""{ "schema": "42.ui-automation.input.v1", "test": {}, "run": {} }""", "input.json holds no placeholders.")]
+    [InlineData("""{ "schema": "42.ui-automation.input.v1", "test": {}, "placeholders": {} }""", "input.json holds no run.")]
+    public void InputModel_RefusesAFileOfAnotherSchema_OrWithoutWhatAReaderNeeds(string json, string expected)
+    {
+        Should.Throw<InvalidDataException>(() => InputModelFile.Read(json)).Message.ShouldStartWith(expected);
     }
 }

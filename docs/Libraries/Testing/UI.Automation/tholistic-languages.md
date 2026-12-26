@@ -21,7 +21,7 @@ AI writes features and refactorings faster than people can read them. tHolistic 
   - compare the recordings before a pull request and after it;
   - link the changed tests from the pull request to a player that jumps from one difference to the next.
 
-  The first prototype of the comparison is the branch `spike/recording-player/compare`.
+  The comparison is in the recording player ([Comparing two recordings](readme.md#comparing-two-recordings)). Its first prototype was the branch `spike/recording-player/compare`, which compared the pictures only.
 - **The surfaces:** web UIs; command-line interfaces (the 2S Platform's `sform`); and journeys that combine API calls by curl, the admin UI and MCP calls in one scenario.
 - **The offering:** a subscription service connected to three sources:
   - a test management tool, such as Testiny;
@@ -44,7 +44,7 @@ AI writes features and refactorings faster than people can read them. tHolistic 
 | Publishing: Testiny, case files, a folder, Azure Blob | The providers | C#, behind contracts |
 | The narration checks | Roslyn, in the admin suite | .NET only |
 | Case links, variants from JSON models, the user pool, seeded data, keyed fixtures (Phase 5), journeys (Phase 6) | `Runtime`, `Runtime.TUnit` | .NET and TUnit |
-| The player, its links and the comparison | [The player](../../../42for.net/public/tools/recording-player/) and [its helper](../../../42for.net/tools/recording-player-server.mjs). The comparison is on `spike/recording-player/compare`, about 3,600 lines: a WebM demuxer, frame signatures, an alignment by dynamic programming, the compare view | No. It is JavaScript over the files of a recording set |
+| The player, its links and the comparison | [The player](../../../42for.net/public/tools/recording-player/) and [its helper](../../../42for.net/tools/recording-player-server.mjs). The comparison pairs the steps of the two timelines, compares the transcripts and the models, and reads both videos (a WebM demuxer, WebCodecs, a grid of cells per picture). Its rules are data with test vectors, the [conformance suite](../../../../src/Libraries/Testing/conformance/README.md), which the .NET output diff follows too | No. It is JavaScript over the files of a recording set |
 
 The recording code is about 2,600 lines (`UI.Automation.Runtime/src/Recording/`). The providers and the reviewer are about 6,000 more.
 
@@ -174,8 +174,8 @@ The costs that are not code:
 
 - **The base.** The recordings of the pull request's merge base on `main`: from a run per merge to `main`, or from the nearest ancestor that was recorded.
 - **Which tests.** Every recorded test is compared with the base and ranked by the size of its difference. Beside them go the tests whose code changed (by the source hash), the new tests and the removed ones. A change of the UI shows in tests whose code did not change, so the tests changed in a pull request are not enough.
-- **The comparison in CI.** The spike decodes in the browser with WebCodecs, and Node has no decoder. A ranking in CI runs the comparison in Playwright's Chromium, or decodes with ffmpeg.
-- **The comment.** A table of the tests with their verdict and number of changes. Each row links to the player's comparison, in the spike's link format (`#<project>/<case>/compare/<newer>/<older>`), extended to tests without a case.
+- **The comparison in CI.** The player decodes in the browser with WebCodecs, and Node has no decoder. A ranking in CI runs the comparison in Playwright's Chromium, or decodes with ffmpeg.
+- **The comment.** A table of the tests with their verdict and number of changes. Each row links to the player's comparison, in the player's link format (`#<project>/<case>/compare/<newer>/<older>`), extended to tests without a case. The table of `Record-Tests.ps1` has these links today.
 - **The standalone player.** Today it is a static page and a local Node helper that holds the keys. As an application, the page stays, and the helper becomes the application's backend on a desktop or the service when it is hosted.
 
 ## Risks and open questions

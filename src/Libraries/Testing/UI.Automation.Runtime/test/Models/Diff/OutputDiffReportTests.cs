@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using _42.Testing.UI.Automation.Runtime.Models;
 using _42.Testing.UI.Automation.Runtime.Models.Diff;
+using _42.Testing.UI.Automation.Runtime.Recording;
 using _42.Testing.UI.Automation.Runtime.Reporting;
 using _42.Testing.UI.Automation.Runtime.Settings;
 using _42.Testing.UI.Automation.Runtime.UnitTests.Fakes;
@@ -13,7 +14,8 @@ using Moq;
 namespace _42.Testing.UI.Automation.Runtime.UnitTests.Models.Diff;
 
 // The output diff of a run: the head's output models, the base of each test (a published set by its variant, layout,
-// commit and ancestry, or an artifacts folder of another run), and the two files it writes.
+// commit and ancestry, or an artifacts folder of another run) with the timeline and the input model of both, and the two
+// files it writes.
 public sealed class OutputDiffReportTests
 {
     private const string HeadCommit = "0123456789abcdef0123456789abcdef01234567";
@@ -22,6 +24,9 @@ public sealed class OutputDiffReportTests
     private static readonly string Root = MockUnixSupport.Path(@"C:\run");
     private static readonly string Artifacts = MockUnixSupport.Path(@"C:\run\artifacts");
     private static readonly string Previous = MockUnixSupport.Path(@"C:\previous\artifacts");
+
+    // The start of every attempt that Write has; its day names the set.
+    private static readonly DateTimeOffset StartedAt = new(2026, 12, 26, 0, 30, 0, TimeSpan.FromHours(1));
 
     private readonly MockFileSystem files = new();
     private readonly MemorySource source = new();
@@ -89,8 +94,9 @@ public sealed class OutputDiffReportTests
         root["leftOut"]!.GetValue<int>().ShouldBe(0);
         root["schema"]!.GetValue<string>().ShouldBe("42.ui-automation.output-diff.v1");
         var changed = root["tests"]![0]!.AsObject();
-        changed.Select(pair => pair.Key).ShouldBe(["test", "variant", "case", "layout", "status", "changes", "base", "note"]);
+        changed.Select(pair => pair.Key).ShouldBe(["test", "variant", "case", "layout", "status", "changes", "base", "older", "newer", "note"]);
         (changed["status"]!.GetValue<string>(), changed["changes"]!.GetValue<int>()).ShouldBe(("changed", 1));
+        (changed["older"]?.GetValue<string>(), changed["newer"]!.GetValue<string>()).ShouldBe((null, "20261226-0123456"));
         root["tests"]![1]!["status"]!.GetValue<string>().ShouldBe("new");
         root["tests"]![1]!["changes"].ShouldBeNull();
 
@@ -211,8 +217,8 @@ public sealed class OutputDiffReportTests
         var entry = (await RunAsync()).Tests.ShouldHaveSingleItem();
 
         (entry.Status, entry.Base, entry.Note, entry.Case).ShouldBe((OutputDiffStatus.Changed, main.BaseName, (string?)null, (string?)"489"));
-        entry.Diff!.Changes.ShouldHaveSingleItem().Before.ShouldBe(["old"]);
-        source.Opened.ShouldBe([main.Find(RecordingSetFiles.Output)!.Locator]);
+        entry.Diff!.Changes.ShouldHaveSingleItem().Removed.ShouldBe(["old"]);
+        source.Opened.ShouldBe([main.Find(RecordingSetFiles.Output)!.Locator, main.Find(RecordingSetFiles.Timeline)!.Locator]);
         ancestry.Asked.ShouldBe([("bbbbbbb", HeadCommit), ("aaaaaaa", HeadCommit)]);
     }
 
@@ -271,7 +277,7 @@ public sealed class OutputDiffReportTests
         (two.Status, two.Base).ShouldBe((OutputDiffStatus.Same, (string?)main.BaseName));
         two.Note.ShouldBe("2 newer sets were passed over, the newest case-489-20261220-ddddddd: their commits are not known to be on this branch's history");
         (none.Base, none.Note).ShouldBe((main.BaseName, null));
-        source.Opened.ShouldAllBe(locator => locator == main.Find(RecordingSetFiles.Output)!.Locator);
+        source.Opened.ShouldAllBe(locator => locator.StartsWith(main.BaseName + ".", StringComparison.Ordinal));
     }
 
     // The phone test is compared first and reads both models; the desktop test then knows that the newer set is of the
@@ -293,7 +299,7 @@ public sealed class OutputDiffReportTests
             (OutputModelFile.DesktopLayout, desktop.BaseName, null),
             (OutputModelFile.PhoneLayout, phone.BaseName, OutputDiffReport.UnknownAncestryNote),
         ]);
-        source.Opened.Count.ShouldBe(2);
+        OpenedModels().Count.ShouldBe(2);
     }
 
     [Fact]
@@ -320,7 +326,8 @@ public sealed class OutputDiffReportTests
 
         (entry.Test, entry.Variant, entry.Layout, entry.Status, entry.Base).ShouldBe(("SampleTests.Schema_Restore", (string?)"annotation", (string?)"desktop", OutputDiffStatus.Changed, (string?)basis.BaseName));
         ancestry.Asked.Select(asked => asked.Commit).ShouldBe(["aaaaaa3", "aaaaaa6"]);
-        source.Opened.Count.ShouldBe(2);
+        OpenedModels().ShouldBe([phone.Find(RecordingSetFiles.Output)!.Locator, basis.Find(RecordingSetFiles.Output)!.Locator]);
+        source.Opened.ShouldNotContain(phone.Find(RecordingSetFiles.Timeline)!.Locator);
     }
 
     [Fact]
@@ -379,6 +386,30 @@ public sealed class OutputDiffReportTests
         report.Tests[1].Note.ShouldBe("the recordings of case 1 cannot be read: Testiny is down.");
     }
 
+    // What a reader lets through and only the comparison reads, as a name that an object has twice.
+    [Fact]
+    public async Task RunAsync_MakesOutputsThatCannotBeCompared_ANoteOfTheirTest()
+    {
+        WriteHead("Tests.A/Broken", Model("Broken", "1", "out"));
+        WriteHead("Tests.A/Listed", Model("Listed", "2", "out"));
+        var broken = Set("1", "aaaaaaa", new DateOnly(2026, 12, 14), Model("Broken", "1", "out"));
+        var output = broken.Find(RecordingSetFiles.Output)!.Locator;
+        source.Contents[output] = source.Contents[output].Replace("\"exitCode\": 0", "\"exitCode\": 0, \"exitCode\": 1", StringComparison.Ordinal);
+        source.Sets["1"] = [broken];
+        source.Sets["2"] = [Set("2", "aaaaaaa", new DateOnly(2026, 12, 14), Model("Listed", "2", "out"))];
+        ancestry.Answers["aaaaaaa"] = CommitAncestry.Ancestor;
+
+        var report = await RunAsync();
+
+        report.Tests.Select(entry => (entry.Test, entry.Status, entry.Base is not null)).ShouldBe(
+        [
+            ("SampleTests.Broken", OutputDiffStatus.Unread, true),
+            ("SampleTests.Listed", OutputDiffStatus.Same, true),
+        ]);
+        report.Tests[0].Note.ShouldStartWith("the outputs cannot be compared: ");
+        report.Tests[0].Diff.ShouldBeNull();
+    }
+
     [Fact]
     public async Task RunAsync_ComparesNoCase_WhenTheCaseSystemCannotBeMade()
     {
@@ -392,6 +423,211 @@ public sealed class OutputDiffReportTests
             ("490", OutputDiffStatus.Unread, "Reporting:Testiny:ApiKey is not set."),
         ]);
         files.File.Exists(files.Path.Combine(Root, OutputDiffReport.JsonFileName)).ShouldBeTrue();
+    }
+
+    // A step that is put into the test is one change, because the report reads the timelines next to the output models: in
+    // the folder of the head, in the set of the base, and in the base's folder in the folder mode.
+    [Fact]
+    public async Task RunAsync_PairsTheSteps_ByTheTimelinesOfBothSides()
+    {
+        var test = TestData.Identity("Restore", new TestCaseLink("489", null));
+        var before = DiffData.Model(test, [.. Steps("Open the keys of the project", "Delete the responsibility again")]);
+        var after = DiffData.Model(test, [.. Steps("Open the keys of the project", "Create a responsibility with a schema", "Delete the responsibility again")]);
+        WriteHead("Tests.A/Restore", after);
+        Write(Previous, "Tests.A/Restore", before);
+        source.Sets["489"] = [Set("489", "aaaaaaa", new DateOnly(2026, 12, 14), before)];
+        ancestry.Answers["aaaaaaa"] = CommitAncestry.Ancestor;
+
+        var recordings = (await RunAsync()).Tests.ShouldHaveSingleItem();
+        variables[OutputDiffReport.BaseVariable] = Previous;
+        var folder = (await RunAsync()).Tests.ShouldHaveSingleItem();
+
+        foreach (var entry in new[] { recordings, folder })
+        {
+            var change = entry.Diff!.Changes.ShouldHaveSingleItem();
+            (change.Kind, change.Step.Label, entry.Note).ShouldBe((OutputChangeKind.StepAdded, "Step 2", null));
+        }
+    }
+
+    // The input models have the values of the placeholders, so the two names of one annotation are no change.
+    [Fact]
+    public async Task RunAsync_ReadsTheInputModelsOfBothSides()
+    {
+        WriteHead("Tests.A/Restore", Model("Restore", "489", "Set <rst>."));
+        AddFile(Artifacts, "Tests.A/Restore", InputOf("<rst>", "rst.common"), InputModelFile.FileName);
+        Write(Previous, "Tests.A/Restore", Model("Restore", "489", "Set <key>."));
+        AddFile(Previous, "Tests.A/Restore", InputOf("<key>", "rst.common"), InputModelFile.FileName);
+        var set = Set("489", "aaaaaaa", new DateOnly(2026, 12, 14), Model("Restore", "489", "Set <key>."));
+        source.Sets["489"] = [With(set, RecordingSetFiles.Input, InputOf("<key>", "rst.common"))];
+        ancestry.Answers["aaaaaaa"] = CommitAncestry.Ancestor;
+
+        var recordings = (await RunAsync()).Tests.ShouldHaveSingleItem();
+        variables[OutputDiffReport.BaseVariable] = Previous;
+        var folder = (await RunAsync()).Tests.ShouldHaveSingleItem();
+
+        (recordings.Status, recordings.Note).ShouldBe((OutputDiffStatus.Same, null));
+        (folder.Status, folder.Note).ShouldBe((OutputDiffStatus.Same, null));
+    }
+
+    // Two tests of one case have the same base: each of its files is downloaded once.
+    [Fact]
+    public async Task RunAsync_DownloadsEachFileOfABase_Once()
+    {
+        WriteHead("Tests.A/One", Model("One", "489", "out"));
+        WriteHead("Tests.A/Two", Model("Two", "489", "out"));
+        var main = With(Set("489", "aaaaaaa", new DateOnly(2026, 12, 14), Model("One", "489", "out")), RecordingSetFiles.Input, InputOf("<rst>", "rst.common"));
+        source.Sets["489"] = [main];
+        ancestry.Answers["aaaaaaa"] = CommitAncestry.Ancestor;
+
+        var report = await RunAsync();
+
+        report.Tests.Select(entry => entry.Status).ShouldBe([OutputDiffStatus.Same, OutputDiffStatus.Same]);
+        source.Opened.ShouldBe(
+        [
+            main.Find(RecordingSetFiles.Output)!.Locator,
+            main.Find(RecordingSetFiles.Timeline)!.Locator,
+            main.Find(RecordingSetFiles.Input)!.Locator,
+        ]);
+    }
+
+    // The output is compared also without these files, and the note says what was missing.
+    [Fact]
+    public async Task RunAsync_ComparesWithoutATimeline_OrAnInputModel_ThatCannotBeRead_WithANote()
+    {
+        WriteHead("Tests.A/Restore", Model("Restore", "489", "out"));
+        AddFile(Artifacts, "Tests.A/Restore", "not JSON", InputModelFile.FileName);
+        var set = Set("489", "ddddddd", new DateOnly(2026, 12, 14), Model("Restore", "489", "out"));
+        source.Contents[set.Find(RecordingSetFiles.Timeline)!.Locator] = """{ "schema": "42.other.v1" }""";
+        source.Sets["489"] = [set];
+
+        var entry = (await RunAsync()).Tests.ShouldHaveSingleItem();
+
+        (entry.Status, entry.Base).ShouldBe((OutputDiffStatus.Same, set.BaseName));
+        var notes = entry.Note.ShouldNotBeNull().Split("; ");
+        notes.Length.ShouldBe(4);
+        notes[0].ShouldBe(OutputDiffReport.UnknownAncestryNote);
+        notes[1].ShouldBe($"{set.BaseName}.timeline.json cannot be read: timeline.json has the schema 42.other.v1, not {RecordingTimeline.SchemaName}.");
+        notes[2].ShouldStartWith("Tests.A/Restore/input.json cannot be read: input.json is not valid JSON: ");
+        notes[3].ShouldBe("the steps are paired by their numbers: no timeline of the base");
+    }
+
+    [Fact]
+    public async Task RunAsync_ComparesByTheNumbersOfTheSteps_WithoutTimelines_WithANote()
+    {
+        variables[OutputDiffReport.BaseVariable] = Previous;
+        AddFile(Artifacts, "Tests.A/Restore", Model("Restore", "489", "new").Write());
+        AddFile(Previous, "Tests.A/Restore", Model("Restore", "489", "old").Write());
+
+        var entry = (await RunAsync()).Tests.ShouldHaveSingleItem();
+
+        (entry.Status, entry.Note, entry.Older, entry.Newer).ShouldBe((OutputDiffStatus.Changed, "the steps are paired by their numbers: no timeline of either", null, null));
+        entry.Diff!.Changes.ShouldHaveSingleItem().Removed.ShouldBe(["old"]);
+    }
+
+    // What does not count makes no test a changed one.
+    [Fact]
+    public async Task RunAsync_IsSame_WhenOnlyAToastDiffers()
+    {
+        var test = TestData.Identity("Restore", new TestCaseLink("489", null));
+        string[] page = ["- heading \"Keys\"", "- region \"Notifications (F8)\":", "  - status: \"Saved\""];
+        variables[OutputDiffReport.BaseVariable] = Previous;
+        WriteHead("Tests.A/Restore", DiffData.Model(test, [DiffData.Step(1, 1, "Save", ("page", DiffData.Page(page)))]));
+        Write(Previous, "Tests.A/Restore", DiffData.Model(test, [DiffData.Step(1, 1, "Save", ("page", DiffData.Page(page[..1])))]));
+
+        var report = await RunAsync();
+
+        var entry = report.Tests.ShouldHaveSingleItem();
+        (entry.Status, entry.Diff!.Count, entry.Diff.Changes.Count).ShouldBe((OutputDiffStatus.Same, 0, 1));
+        JsonNode.Parse(report.ToJson())!["tests"]![0]!["changes"]!.GetValue<int>().ShouldBe(0);
+        files.File.ReadAllText(files.Path.Combine(Root, OutputDiffReport.MarkdownFileName)).ShouldBe("1 output compared: 1 same. No test's output changed.\n");
+    }
+
+    // The two keys of a link of the player. The newer one is the name that the publisher gives the set of the attempt: the
+    // day of its start in the timeline's own offset, its commit ("local" without one) and its variant.
+    [Fact]
+    public async Task RunAsync_NamesBothRecordings_AsALinkOfThePlayerDoes()
+    {
+        var identity = TestData.Identity("Schema_Restore", new TestCaseLink("489", null)) with { Variant = "two-words" };
+        var model = DiffData.Model(identity, [.. Steps("Run")]);
+        var set = Set("489", "e9d67c1", new DateOnly(2026, 12, 25), model, variant: "two-words");
+        source.Sets["489"] = [set];
+        source.Sets["490"] = [Set("490", "3e91e25", new DateOnly(2026, 12, 24), Model("New", "490", "out"))];
+        ancestry.Answers["e9d67c1"] = CommitAncestry.Ancestor;
+        ancestry.Answers["3e91e25"] = CommitAncestry.NotAncestor;
+        WriteHead("Tests.A/Restore", model);
+        WriteHead("Tests.A/New", Model("New", "490", "out"));
+        AddFile(Artifacts, "Tests.A/Local", Model("Unpublished", "491", "out").Write());
+        AddFile(Artifacts, "Tests.A/Local", DiffData.TimelineOf(Model("Unpublished", "491", "out"), StartedAt), TimelineFile.FileName);
+
+        var report = await RunAsync();
+
+        report.Tests.Select(entry => (entry.Test, entry.Older, entry.Newer)).ShouldBe(
+        [
+            ("SampleTests.New", null, "20261226-0123456"),
+            ("SampleTests.Schema_Restore", "20261225-e9d67c1-two_words", "20261226-0123456-two_words"),
+            ("SampleTests.Unpublished", null, "20261226-local"),
+        ]);
+        RecordingSetName.Create("489", StartedAt, HeadCommit, "two-words").ShouldBe("case-489-" + report.Tests[1].Newer);
+        set.BaseName.ShouldBe("case-489-" + report.Tests[1].Older);
+    }
+
+    // The conformance suite has published sets: the name of each that has an output model comes out of its own timeline
+    // and test.
+    [Fact]
+    public async Task RunAsync_NamesTheHead_AsItsSetWasPublished()
+    {
+        const string folder = ComparisonConformanceFiles.RecordingFolder;
+        var published = ComparisonConformanceFiles.Embedded
+            .Where(path => path.StartsWith(folder + RecordingSetName.Prefix, StringComparison.Ordinal) && path.EndsWith(RecordingSetFiles.Output.Suffix, StringComparison.Ordinal))
+            .Select(path => path[folder.Length..].Split('/')[0])
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        published.Count.ShouldBeGreaterThan(5);
+
+        var newer = new List<string>();
+        foreach (var name in published)
+        {
+            var run = files.Path.Combine(Artifacts, name);
+            variables[OutputDiffReport.ArtifactsVariable] = run;
+            foreach (var kind in new[] { RecordingSetFiles.Output, RecordingSetFiles.Timeline })
+            {
+                files.AddFile(files.Path.Combine(run, "Tests.A", "Run", kind.Artifact), new MockFileData(ComparisonConformanceFiles.ReadText($"{folder}{name}/{name}{kind.Suffix}")));
+            }
+
+            var entry = (await RunAsync()).Tests.ShouldHaveSingleItem();
+            newer.Add($"{RecordingSetName.CasePrefix(entry.Case!)}{entry.Newer}");
+        }
+
+        newer.ShouldBe(published);
+    }
+
+    [Theory]
+    [InlineData("case-105-20261224-3e91e25", "20261224-3e91e25")]
+    [InlineData("case-105-20261225-e9d67c1-maximum_raised", "20261225-e9d67c1-maximum_raised")]
+    [InlineData("case-SCH-TYP-06-20261219-3a6b6db", "20261219-3a6b6db")]
+    [InlineData("run-1/Tests.A/Same", null)]
+    [InlineData(null, null)]
+    public void KeyOf_IsTheNameOfASet_WithoutItsCase(string? baseName, string? expected)
+    {
+        OutputDiffReport.KeyOf(baseName).ShouldBe(expected);
+    }
+
+    // Steps that each show a page of their own.
+    private static IEnumerable<OutputStep> Steps(params string[] titles)
+    {
+        return titles.Select((title, index) => DiffData.Step(index + 1, index + 1, title, ("page", DiffData.Page($"- heading \"{title}\""))));
+    }
+
+    private static string InputOf(string placeholder, string value)
+    {
+        var test = JsonNode.Parse(Model("Restore", "489", "out").Write())!["test"]!.DeepClone();
+        return new JsonObject
+        {
+            ["schema"] = InputModelFile.SchemaName,
+            ["test"] = test,
+            ["placeholders"] = new JsonObject { [placeholder] = value },
+            ["run"] = new JsonObject { ["runId"] = "20261226-101500-abcd" },
+        }.ToJsonString();
     }
 
     private static OutputModelFile Model(
@@ -435,17 +671,32 @@ public sealed class OutputDiffReportTests
         Write(Artifacts, folder, model);
     }
 
+    // The output model of an attempt with the timeline of its recording.
     private void Write(string root, string folder, OutputModelFile model)
     {
         AddFile(root, folder, model.Write());
+        AddFile(root, folder, DiffData.TimelineOf(model, StartedAt, HeadCommit), TimelineFile.FileName);
     }
 
-    private void AddFile(string root, string folder, string content)
+    private void AddFile(string root, string folder, string content, string name = OutputModelFile.FileName)
     {
-        files.AddFile(files.Path.Combine([root, .. folder.Split('/'), OutputModelFile.FileName]), new MockFileData(content));
+        files.AddFile(files.Path.Combine([root, .. folder.Split('/'), name]), new MockFileData(content));
     }
 
-    // A published set of the case with a video, and its output model when there is one.
+    private List<string> OpenedModels()
+    {
+        return source.Opened.Where(locator => locator.EndsWith(RecordingSetFiles.Output.Suffix, StringComparison.Ordinal)).ToList();
+    }
+
+    // The set with one more file.
+    private RecordingSet With(RecordingSet set, RecordingSetFileKind kind, string content)
+    {
+        var name = set.BaseName + kind.Suffix;
+        source.Contents[name] = content;
+        return set with { Files = [.. set.Files, new RecordingSetFile(name, kind.Suffix, 1, name)] };
+    }
+
+    // A published set of the case with a video, and its output model with its timeline when there is one.
     private RecordingSet Set(string caseId, string commit, DateOnly date, OutputModelFile? output, string? variant = null, bool complete = true)
     {
         var name = RecordingSetName.Create(caseId, new DateTimeOffset(date, TimeOnly.MinValue, TimeSpan.Zero), commit, variant);
@@ -454,6 +705,8 @@ public sealed class OutputDiffReportTests
         {
             set.Add(new RecordingSetFile($"{name}.output.json", RecordingSetFiles.Output.Suffix, 1, $"{name}.output.json"));
             source.Contents[$"{name}.output.json"] = output.Write();
+            set.Add(new RecordingSetFile($"{name}.timeline.json", RecordingSetFiles.Timeline.Suffix, 1, $"{name}.timeline.json"));
+            source.Contents[$"{name}.timeline.json"] = DiffData.TimelineOf(output);
         }
 
         if (complete)

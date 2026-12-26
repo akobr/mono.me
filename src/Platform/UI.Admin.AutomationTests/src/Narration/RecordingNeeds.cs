@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Abstractions;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -11,11 +12,14 @@ namespace _42.Platform.UI.Admin.AutomationTests.Narration;
 // recording script (scripts/Record-Tests.ps1) before it records. CaseSystem is the system whose cases the run reads
 // (Reporting:CaseSystem); Publishers are the systems that publish its recordings, as Recording:Publish takes them (the
 // providers that keep recordings and whose Reporting:<System> section exists); Store is the recording store of
-// Recording:Store, null without one. No secret is in it: a container's URL without its query.
+// Recording:Store, null without one; Project is the id of the case system's project (Reporting:<System>:ProjectId,
+// Testiny's), null for a system without one: the script's links to the recording player name it when the project's key is
+// not known. No secret is in it: a container's URL without its query.
 public sealed record RecordingNeeds(
     [property: JsonPropertyName("caseSystem")] string CaseSystem,
     [property: JsonPropertyName("publishers")] IReadOnlyList<string> Publishers,
-    [property: JsonPropertyName("store")] RecordingNeeds.StoreNeeds? Store)
+    [property: JsonPropertyName("store")] RecordingNeeds.StoreNeeds? Store,
+    [property: JsonPropertyName("project")] long? Project = null)
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
@@ -30,7 +34,8 @@ public sealed record RecordingNeeds(
             .Select(provider => provider.System)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        return new RecordingNeeds(caseSystem, publishers, StoreOf(settings));
+        long? project = long.TryParse(settings.Configuration[$"Reporting:{caseSystem}:ProjectId"], NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0 ? id : null;
+        return new RecordingNeeds(caseSystem, publishers, StoreOf(settings), project);
     }
 
     public static RecordingNeeds Read(IFileSystem fileSystem, string path)

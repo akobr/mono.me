@@ -10,8 +10,8 @@
     1. Checks: when publishing, the working tree is clean and the commit is pushed.
     2. Selects the tests (the explicit test RecordingSelectionUpdate, see RecordingSelector), which also writes what the
        run needs (recording-needs.json): the case system (Reporting:CaseSystem of the recording profile; by default the
-       one configured system that reads cases, Testiny), the systems that publish the recordings, and the recording store
-       (Recording:Store) when one is configured. The selections:
+       one configured system that reads cases, Testiny) and its project, the systems that publish the recordings, and the
+       recording store (Recording:Store) when one is configured. The selections:
        - Changed (the default): the tests the work since the merge base with -Base changed (a test, a variant of the
          JSON models or its model), and the tests that use changed code: a page object or a helper of
          UI.Admin.Automation, or a step of Automation.Shared, that they reach (their recordings may show the code as it
@@ -43,8 +43,11 @@
        commits of the merged ones. The script prints a Markdown table of the cases (one row per test, variant and case),
        with each review's verdict and each output's change, the notes of the outputs (why one was not compared, or what
        is doubtful about its base), the gaps the reviews found, and the changes of the output, for the pull request's
-       description. It exits non-zero when a selected test did not pass or a recording was not published; the output
-       diff never fails it.
+       description. In the Output column the change of a published recording is a link to its comparison with the base in
+       the recording player (https://42for.net/tools/recording-player/, which names the command of the helper that opens
+       it); without a base, such as "new", the player chooses the two recordings. A preview, a failed test and one that
+       was not published have no link. The script exits non-zero when a selected test did not pass or a recording was not
+       published; the output diff never fails it.
 
     -Preview records without publishing (uncommitted work allowed). -NoContainer runs on this machine against a mock UI
     on 127.0.0.1:4174 (npm run build:e2e and vite preview, or the CI job's): a preview only, never published.
@@ -98,6 +101,9 @@ $DotnetImage = "mcr.microsoft.com/playwright/dotnet:v$PlaywrightVersion-noble"
 $NodeImage = "mcr.microsoft.com/playwright:v$PlaywrightVersion-noble"
 $MockUrl = 'http://127.0.0.1:4174'
 $Assembly = '42.Platform.UI.Admin.AutomationTests.dll'
+
+# The cells of the Output column with their links; loaded here, so a run does not end without its report.
+Import-Module (Join-Path $PSScriptRoot 'RecordingLinks.psm1') -Force
 
 $repository = (git rev-parse --show-toplevel).Trim()
 $project = Join-Path $repository 'src/Platform/UI.Admin.AutomationTests/src'
@@ -519,7 +525,8 @@ finally {
     Restore-CallerEnvironment @('UITESTS_PROFILE', 'UITESTS_Target__BaseUrl', 'OUTPUT_DIFF_ARTIFACTS', 'OUTPUT_DIFF_HEAD', 'OUTPUT_DIFF_OUTPUT', 'OUTPUT_DIFF_SINCE', 'OUTPUT_DIFF_BASE')
 }
 
-# The output diff's tests (test, variant, case, status, changes, note); none when the file is missing or cannot be read.
+# The output diff's tests (test, variant, case, status, changes, older, newer, note); none when the file is missing or
+# cannot be read.
 $outputs = @()
 if (Test-Path $diffFile) {
     try {
@@ -562,20 +569,6 @@ function Format-Review($review) {
     return $text
 }
 
-# An output's cell: "same", "1 change", "3 changes", "new" (no base), or "not compared" (unread), with "(see note)" when
-# it has a note, which the list under the table shows; empty without one.
-function Format-Output($entry) {
-    if (-not $entry) { return '' }
-    $text = switch ($entry.status) {
-        'same' { 'same' }
-        'changed' { "$($entry.changes) change$(if ([int] $entry.changes -ne 1) { 's' })" }
-        'new' { 'new' }
-        default { 'not compared' }
-    }
-    if ($entry.note) { $text += ' (see note)' }
-    return $text
-}
-
 # A note in a code span on one line, at most 300 characters: the message of an exception may hold anything.
 function Format-Note([string] $Note) {
     $text = ($Note -replace '\s+', ' ' -replace '`', "'").Trim()
@@ -585,6 +578,8 @@ function Format-Note([string] $Note) {
 
 # A case as its system shows it: Testiny's TC-<id>, any other system's id as it is.
 $casePrefix = if ($needs.caseSystem -eq 'Testiny') { 'TC-' } else { '' }
+# The project of the links to the recording player: Testiny's, or ~ for the recording store of any other system.
+$linkProject = if ($needs.caseSystem -eq 'Testiny') { Get-TestinyProject -ArtifactsPath (Join-Path $run 'artifacts') -ProjectId $needs.project } else { '~' }
 $gapLines = @()
 # Each note of an output with its cases, in the order of the table: one reason, such as a missing key, has many.
 $outputNotes = [ordered]@{}
@@ -607,7 +602,8 @@ foreach ($test in $selected) {
         if ($outcome -ne 'Passed' -or ($publish -and -not $set)) { $failed = $true }
         $review = $reviews | Where-Object { $_.test -eq $test.test -and $_.variant -eq $test.variant -and $_.case -eq $case } | Select-Object -Last 1
         $diffEntry = $outputs | Where-Object { $_.test -eq $test.test -and $_.variant -eq $test.variant -and $_.case -eq $case } | Select-Object -Last 1
-        $lines += "| ``$(Get-TestName $test)`` | $casePrefix$case | $outcome | $recording | $(Format-Review $review) | $(Format-Output $diffEntry) |"
+        $output = Format-OutputCell -Entry $diffEntry -Set $set -Outcome $outcome -Project $linkProject -Case "$casePrefix$case"
+        $lines += "| ``$(Get-TestName $test)`` | $casePrefix$case | $outcome | $recording | $(Format-Review $review) | $output |"
         if ($diffEntry) { $shownOutputs.Add($diffEntry) }
         if ($diffEntry.note) {
             $note = Format-Note $diffEntry.note

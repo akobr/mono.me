@@ -24,6 +24,10 @@ public sealed record ModelTest(
         Converters = { new JsonStringEnumConverter() },
     };
 
+    // The same for reading, but the names differ by their case: an output that has "id" and "ID", or a command run for
+    // rst.a and then for rst.A, holds two values and not one.
+    internal static JsonSerializerOptions ReadOptions { get; } = new(FileOptions) { PropertyNameCaseInsensitive = false };
+
     public static ModelTest Of(TestIdentity test)
     {
         ArgumentNullException.ThrowIfNull(test);
@@ -63,7 +67,17 @@ public sealed record ModelTest(
             throw new InvalidDataException($"{file} must hold a JSON object.");
         }
 
-        var found = root["schema"] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+        string? found;
+        try
+        {
+            found = root["schema"] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            // A JsonObject finds a name that it has twice, or a text that is no Unicode, only when it is read.
+            throw new InvalidDataException($"{file} cannot be read: {exception.Message}", exception);
+        }
+
         if (!string.Equals(found, schema, StringComparison.Ordinal))
         {
             throw new InvalidDataException($"{file} has the schema {found ?? "(none)"}, not {schema}.");
