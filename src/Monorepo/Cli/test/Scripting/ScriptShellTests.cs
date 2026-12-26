@@ -91,6 +91,23 @@ public class ScriptShellTests
     }
 
     [Theory]
+    [InlineData("using namespace X", true)]
+    [InlineData(" \r\n\tUSING `\n  module X", true)]
+    [InlineData("#requires -Version 7\r# a comment\n\n<# one\n# more #> using assembly X", true)]
+    [InlineData("Write-Output 'using namespace X'", false)]
+    [InlineData("# using namespace X\necho 1", false)]
+    [InlineData("<# a\nusing namespace X #>\necho 1", false)]
+    [InlineData("<# using namespace X", false)]
+    [InlineData("echo 1\nusing namespace X", false)]
+    [InlineData("usingnamespace X", false)]
+    public void PowerShell_CallsAMethodOnlyForAUsingStatement(string script, bool expected)
+    {
+        // Where a policy limits the language, the call would refuse a script that has only the words.
+        ScriptShell.CreateStartInfo(ScriptShell.PWSH, script).ArgumentList[^1]
+            .Contains("[scriptblock]::Create(", StringComparison.Ordinal).ShouldBe(expected);
+    }
+
+    [Theory]
     [MemberData(nameof(PowerShells))]
     public async Task PowerShell_KeepsQuotesAndLines(string shell)
     {

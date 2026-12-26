@@ -165,9 +165,13 @@ runs:
         exit_code=0
         "$MA_MREPO" trigger plan --context=github "--json=$folder/plan.json" "--markdown=$folder/plan.md" --explain || exit_code=$?
 
-        # Also for a plan with problems: the summary says which.
+        # Also for a plan with problems: the summary says which, and the artifact has the whole plan.
         if [ -f "$folder/plan.md" ]; then
           cat "$folder/plan.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        if [ -f "$folder/plan.json" ]; then
+          echo "file=$folder/plan.json" >> "$GITHUB_OUTPUT"
         fi
 
         if [ "$exit_code" -ne 0 ]; then
@@ -183,11 +187,11 @@ runs:
         echo "problems=$problems" >> "$GITHUB_OUTPUT"
 
     - name: Upload the plan
-      if: inputs.command == 'plan'
+      if: ${{ !cancelled() && steps.plan.outputs.file != '' }}
       uses: actions/upload-artifact@v4
       with:
         name: mrepo-plan
-        path: ${{ runner.temp }}/mrepo-plan/plan.json
+        path: ${{ steps.plan.outputs.file }}
         if-no-files-found: error
         overwrite: true
 

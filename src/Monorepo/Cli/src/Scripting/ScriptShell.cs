@@ -15,7 +15,8 @@ namespace _42.Monorepo.Cli.Scripting
         public const string SH = "sh";
         public const string CMD = "cmd";
 
-        [GeneratedRegex(@"\busing[\s`]+(namespace|module|assembly)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+        // Only comments can be before it. The group is atomic, so that no comment is given back and taken for the statement.
+        [GeneratedRegex(@"\A(?>(?:[\s`]|#[^\r\n]*|<#.*?#>)*)using[\s`]+(namespace|module|assembly)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Singleline)]
         private static partial Regex UsingStatementRegex { get; }
 
         // PowerShell takes the curly ones for the straight one too.
@@ -103,8 +104,8 @@ namespace _42.Monorepo.Cli.Scripting
         // - The script is a block of its own, so that 'return' ends only the script, and 'param' is allowed. Its lines are
         //   separate, so that a comment at its end cannot swallow the bracket.
         // - The block is in a loop, because a 'break' outside of a loop would end everything, with the exit code 0.
-        // - A 'using' statement has to be the first one of its script, so a script with one becomes a script of its own. Not every
-        //   script, because it is a call of a method, see the last point.
+        // - A 'using' statement has to be the first one of its script, so a script that starts with one becomes a script of its
+        //   own. Not every script, because it is a call of a method, see the last point.
         // - No 'exit' at the end: it throws away a table that PowerShell has not written yet. Only where a policy of the machine
         //   limits the language, a method cannot be called.
         private static string WrapPowerShellScript(string script)

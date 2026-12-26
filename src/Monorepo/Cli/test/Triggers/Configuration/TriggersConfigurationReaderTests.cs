@@ -139,6 +139,9 @@ public class TriggersConfigurationReaderTests
     [InlineData("""{ "types": {}, "types": {} }""", "types: is defined twice")]
     [InlineData("""{ "triggers": {}, "Triggers": {} }""", "Triggers: is defined twice")]
     [InlineData("""{ "items": [{ "path": "src/A", "events": {}, "scripts": {}, "events": {} }] }""", "items['src/A'].events: is defined twice")]
+    [InlineData("""{ "repo": { "scripts": { "test": "a", "test": "b" } } }""", "repo.scripts.test: is defined twice")]
+    [InlineData("""{ "items": [{ "path": "src/A", "scripts": { "test": "a", "Test": "b" } }] }""", "items['src/A'].scripts.Test: is defined twice")]
+    [InlineData("""{ "types": { "t": { "scripts": { "test": "a", "Test": "b" } } } }""", "types.t.scripts.Test: is defined twice")]
     [InlineData("""{ "items": {} }""", "items: expected an array, found an object")]
     [InlineData("""{ "types": [] }""", "types: expected an object, found an array")]
     public void Read_NamesThePlaceOfAMistake(string json, string expected)

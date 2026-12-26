@@ -1,5 +1,7 @@
 using System;
+using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using _42.Monorepo.Cli.Triggers.Snapshots;
@@ -10,7 +12,7 @@ namespace _42.Monorepo.Cli.Triggers.Dependencies;
 /// Reads the references of all project files, and the files that a project links or imports from outside of its own folder. The
 /// XML is read as it is: this needs no SDK and no restore, but does not know what a property or a list of items contains.
 /// </summary>
-public sealed class MsBuildDependencyProvider : IDependencyProvider
+public sealed partial class MsBuildDependencyProvider : IDependencyProvider
 {
     private const string PROJECT_REFERENCE = "ProjectReference";
     private const string PROPERTY = "$(";
@@ -72,6 +74,9 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
 
     // Their values are always paths; the ones of other items can be names.
     private static readonly string[] FileItems = ["AdditionalFiles", "Compile", "Content", "EmbeddedResource", "None"];
+
+    [GeneratedRegex("%([0-9A-F]{2})", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex EscapeRegex { get; }
 
     public void AddDependencies(DependencySource source, DependencyGraph graph)
     {
@@ -228,7 +233,13 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
 
         return include.Contains(PROPERTY, StringComparison.Ordinal) || include.Contains(ITEMS, StringComparison.Ordinal)
             ? null
-            : RepositoryPath.Combine(RepositoryPath.GetFolder(projectFile), Uri.UnescapeDataString(include));
+            : RepositoryPath.Combine(RepositoryPath.GetFolder(projectFile), Unescape(include));
+    }
+
+    // As MSBuild does it: every escape is one character, so 'caf%E9' is 'café'. In a URI it would be a byte of UTF-8.
+    private static string Unescape(string include)
+    {
+        return EscapeRegex.Replace(include, match => ((char)byte.Parse(match.Groups[1].ValueSpan, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToString());
     }
 
     // The folder of the project file. The first two end with a slash, but many projects write another one after them.

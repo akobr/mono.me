@@ -359,7 +359,7 @@ Keep all three stages, also when you use only one now: an event of a stage witho
 
 An edited title or description of a pull request starts a run too, because GitHub has only one type of event for it and for a changed target branch. All jobs of that run are skipped, so it costs nothing, and the checks of the commit stay as they are.
 
-The summary of the job `plan` shows what started, what did not, and why. The whole plan is the artifact `mrepo-plan`. The jobs run what this file says, so also a job that you run again days later does the same.
+The summary of the job `plan` shows what started, what did not, and why. The whole plan is the artifact `mrepo-plan`, also when the job fails because of a request in a commit that cannot be followed. The jobs run what this file says, so also a job that you run again days later does the same.
 
 The workflow of this repository is [`Monorepo-triggers.yml`](../../.github/workflows/Monorepo-triggers.yml). It packs `mrepo` from its own source instead of using a published version.
 

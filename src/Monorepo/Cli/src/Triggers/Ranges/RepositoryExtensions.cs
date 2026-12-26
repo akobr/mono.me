@@ -17,7 +17,8 @@ internal static class RepositoryExtensions
     /// </summary>
     public static Commit? FindCommit(this IRepository repository, string? revision)
     {
-        if (string.IsNullOrWhiteSpace(revision) || revision.All(character => character == '0'))
+        // GitHub sends the zeros for a commit that does not exist. A shorter name of zeros can be a branch.
+        if (string.IsNullOrWhiteSpace(revision) || revision == ObjectId.Zero.Sha)
         {
             return null;
         }
