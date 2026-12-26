@@ -11,6 +11,7 @@ public class StartContextTests
     public async Task A_crumb_starts_with_the_volume_of_its_path()
     {
         var volumes = new List<string>();
+        var left = new List<int>();
         var polling = new TestPolling(On(null));
         polling.OnStart = () =>
         {
@@ -19,7 +20,7 @@ public class StartContextTests
         };
         polling.OnWrite = () =>
         {
-            GetContext().Properties.ShouldBeEmpty();
+            left.Add(GetContext().Properties.Count);
             return Task.CompletedTask;
         };
         await polling.StartAsync();
@@ -28,6 +29,7 @@ public class StartContextTests
         await polling.PassAndSweepAsync();
 
         volumes.ShouldBe(["documents", "documents"]);
+        left.ShouldBe([0, 0]);
 
         static ICrumbExecutionContext GetContext() => OrleansCrumbExecutionContext.FromRequestContext();
     }
