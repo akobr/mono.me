@@ -182,7 +182,7 @@ The options are the provider's `StorytellerConfigurationOptions`, so one delegat
 | `TimeProvider` | The poll timer, the age of who am I, the status times and the memory cache of the documents |
 | `LoggerFactory` | The logs; the container's `ILoggerFactory` when unset |
 | `FileSystem`, `ConfigurePrimaryHandler`, `GetEnvironmentVariable` | As for the provider |
-| `RefreshInterval`, `Optional`, `CacheDirectory`, `CacheProtector`, `Placement`, `Startup`, `Sections` | Ignored, from code and from the environment |
+| `RefreshInterval`, `Optional`, `CacheDirectory`, `CacheProtector`, `Placement`, `Startup`, `Sections` | Ignored, from code and from the environment. The interval of the subscriptions is their [`PollInterval`](#subscription-options), and that of a watch its argument `pollInterval`; no variable sets either |
 
 - **Read at the call.** The options are read and validated when `AddStoryteller` is called. A missing endpoint or an invalid key throws `StorytellerConfigurationException` there, so a misconfigured process fails at its start.
 - **The first registration wins.** A later `services.AddStoryteller(…)` returns a builder over the first one, without reading its options.
@@ -632,7 +632,7 @@ The execution is checked before the usage. In a watch of a target of `IStorytell
 
 - **The scope.** The organization, project and view come from the options' `Key`, which may be any full key of the view, for example `@house.main.default.rst.invoicing` for a worker. Without a `Key`, the call throws `StorytellerConfigurationException` naming `STORYTELLER_KEY`.
 - **Names.** `responsibility` and `context` are names, one key segment each, compared ordinally. An empty name, or one with a `.`, throws `ArgumentException`. The arguments are checked at the call, not at the first `MoveNextAsync`.
-- **The interval.** `pollInterval` is 30 s when `null`, with a jitter of ±10 % (`interval × (0.9 + 0.2 × r)`) on the options' `TimeProvider`, counted from the end of a poll. `TimeSpan.Zero` polls once; any other interval is 1 s to 45 days, the rule of the subscriptions' [`PollInterval`](#subscription-options), so milliseconds passed for seconds do not poll in a tight loop. An interval outside it throws `ArgumentOutOfRangeException` at the call. The provider's `RefreshInterval` is not used: a worker may poll its tenants less often than its own document.
+- **The interval.** `pollInterval` is 2 minutes when `null`, with a jitter of ±10 % (`interval × (0.9 + 0.2 × r)`) on the options' `TimeProvider`, counted from the end of a poll. `TimeSpan.Zero` polls once; any other interval is 1 s to 45 days, the rule of the subscriptions' [`PollInterval`](#subscription-options), so milliseconds passed for seconds do not poll in a tight loop. An interval outside it throws `ArgumentOutOfRangeException` at the call. The provider's `RefreshInterval` is not used: a worker may poll its tenants less often than its own document.
 - **Each enumeration** runs its own loop and holds its own subscriptions, so it starts with `Added` for every subscription of its first complete poll.
 - **Cancellation** ends the enumeration with `OperationCanceledException`.
 
@@ -649,11 +649,19 @@ The execution is checked before the usage. In a watch of a target of `IStorytell
 6. **Order.** `Removed`, then `Changed`, then `Added`, each by key.
 
 - **Reads** of a poll, the lists, the annotations and the confirmations, run at most 4 at once, or `MaxConcurrentReads` of the [subscriptions](#subscription-options).
-- **A point read that fails** leaves that subscription as it was, without an event, and the next poll diffs it again. A failure other than a `404` logs a warning with the failure's message; for a `403`, it names the restriction or the scope the machine lacks.
-- **A failed poll** emits nothing, keeps what is held, logs a warning with the failure's message, and polls again at the next interval. With a zero interval, the failure of the one poll is thrown.
+- **A point read that fails** leaves that subscription as it was, without an event, and the next poll diffs it again. A failure other than a `404` logs a warning with the failure's message; for a `403`, it names the restriction or the scope the machine lacks. A transient one brings the next poll [sooner](#after-a-failed-poll).
+- **A failed poll** emits nothing, keeps what is held, logs a warning with the failure's message, and polls again, [sooner than the interval](#after-a-failed-poll) when the failure is transient. With a zero interval, the failure of the one poll is thrown.
 - **The wrong context.** A first poll that lists executions of the responsibility, but none in the context, logs one warning that names the contexts it saw, up to ten.
 - **Expiry.** The lists are the platform's view of "active now", so a subscription whose `ExpiresAt` passes leaves at the first poll after it.
 - **What `Changed` sees.** `Modified` moves on a create, an update that changes something, and a restore. It does not move on a configuration write, on a change of `UnitNames`, or on a status that changes because a date passed. The documents of the [subscriptions](#subscriptions) are read on every poll, so they follow configuration writes anyway.
+
+### After a failed poll
+
+The informers follow the provider's schedule (see [After a failed read](configuration-provider.md#after-a-failed-read)): after a transient failure they poll about 15, 30 and 60 seconds after the first failure, then at the interval again, and never before the end of a `Retry-After` that the API answered to any read of Hosting: who am I, the catalogs, the documents and the subscriptions share it. A definitive failure keeps the interval.
+
+- **A part of a poll counts as well.** An annotation, an ancestor or a document of the [subscriptions](#subscriptions) that could not be read for a transient reason brings the next poll sooner, although the poll itself completed.
+- **The steps belong to the loop**, not to what failed. One tenant whose document fails for hours brings one minute of retries, and then polls at the interval, for all tenants; while it lasts, an outage of the platform brings no sooner polls either. The steps are ready again after a poll without a transient failure.
+- **One read goes first.** After its break, the circuit breaker lets one call through and refuses the others while that one is on its way. So after a transient failure, the informer of the subscriptions reads the list of the executions before that of the usages, and the subscriptions read one document before the others: preferably one that did not fail itself.
 
 ## Subscriptions
 
@@ -682,7 +690,7 @@ builder.Services.AddStoryteller()
 
 | Option | Default | Rule |
 | --- | --- | --- |
-| `PollInterval` | 30 s | `0` polls once; otherwise 1 s to 45 days. With a jitter of ±10 %, counted from the end of a poll. Every poll reads the document of every subscription again, so this is also how old a document may get. |
+| `PollInterval` | 2 minutes | `0` polls once; otherwise 1 s to 45 days. With a jitter of ±10 %, counted from the end of a poll. Every poll reads the document of every subscription again, so this is also how old a document may get. |
 | `Mode` | `null` | The read mode of the documents. `null` takes the options' `Mode` (`STORYTELLER_MODE`, `Resolved` when unset). |
 | `MaxConcurrentReads` | 4 | 1 to 64. The reads of one poll at once: the lists and annotations, then the documents. |
 | `WaitUntilReadyOnStart` | `false` | The host's start waits until the subscriptions are ready. |
@@ -702,7 +710,7 @@ The documents are read as [`IStorytellerDocuments`](configuration-provider.md#do
 
 - **Added** when a subscription has its first good document. Until then it is **pending**: no event, not in `GetAll()`, listed in `Status.Pending` with its last error, and a warning per failed read. It is added when a read succeeds.
 - **Changed** when the execution or the usage changed, or the data of the document changed. A `304`, a new `ETag` with the same data, or a new version that changed only the configuration's labels or values raises nothing. A `304` whose secret references resolved to new values raises `Changed`. The held document is always the newest good one, so its `ETag` and `Version` stay current.
-- **A failed read** keeps the last good document, sets `LastError` and `LastErrorAt`, and logs a warning, whatever its class: a transient failure, withheld secrets, a `403` after a policy change, a `422` of a binding. The next poll reads again, and a good read clears the error. The error shows in `GetAll()`, `Find` and `Status`, without an event.
+- **A failed read** keeps the last good document, sets `LastError` and `LastErrorAt`, and logs a warning, whatever its class: a transient failure, withheld secrets, a `403` after a policy change, a `422` of a binding. The next poll reads again, [sooner than the interval](#after-a-failed-poll) after a transient failure, and a good read clears the error. The error shows in `GetAll()`, `Find` and `Status`, without an event.
 - **Removed** when the informer removes the subscription, with its `StorytellerRemoval`. Its document is dropped from the memory cache, so its secrets do not linger. A pending subscription that leaves raises nothing.
 - **Ready** after the first complete poll and one read of the document of every subscription in it, whether the reads succeeded or not, so one broken tenant does not block a worker's start.
 - **A failed poll** keeps every subscription and its document, and counts in the status.
@@ -784,9 +792,11 @@ public sealed class SubscriptionsHealthCheck : IHealthCheck
 }
 ```
 
+Map it with the default status codes of ASP.NET Core, which answer `Degraded` with `200`: the worker serves its tenants from the last good documents. Do not use it as a liveness probe. A restart does not bring the platform back, and it drops the documents that the process holds.
+
 ### Start and stop
 
-- **Start.** The first poll starts with the host. With `WaitUntilReadyOnStart`, the start waits for `WaitUntilReadyAsync` up to `StartTimeout`, on the system clock. A definitive failure of the poll fails the start at once; the timeout fails it with a transient `StorytellerConfigurationException` that names the timeout and, when a poll failed, its failure.
+- **Start.** The first poll starts with the host. With `WaitUntilReadyOnStart`, the start waits for `WaitUntilReadyAsync` up to `StartTimeout`, on the system clock. A definitive failure of the poll fails the start at once; the timeout fails it with a transient `StorytellerConfigurationException` that names the timeout and, when a poll failed, its failure. With the default 60 s the start survives an outage of half a minute, as the first poll is tried again [about 15 and 30 seconds](#after-a-failed-poll) after its failure.
 - **Stop.** Stopping cancels the loop and disposes the document service, which cancels the reads in flight and drops the cached secrets. The watchers end.
 - **A broken informer.** An unexpected exception of the loop is logged as an error. The subscriptions keep what they held, the status reports the failure as `LastPollError`, so it is degraded, and the watchers end with it. No poll follows.
 
@@ -876,7 +886,7 @@ See [Annotation restriction of machines](authentication.md#annotation-restrictio
 
 **Limits:**
 
-- **Polling.** A change reaches the process at the next poll, up to the poll interval and its jitter later. The bulk read of many documents and a watch of change events are follow-ups; the informer polls behind an internal seam that either can replace.
+- **Polling.** A change reaches the process at the next poll, up to the poll interval and its jitter later: with the default of 2 minutes after a minute on average, and after 2 minutes and 12 seconds at the latest. There is no method that polls at once, as the provider's `TryRefreshAsync` does; a worker that needs its changes sooner sets a shorter `PollInterval`. Keep a secret that you replace in a document valid as long as [the provider needs](configuration-provider.md#how-fast-a-change-arrives). The bulk read of many documents and a watch of change events are follow-ups; the informer polls behind an internal seam that either can replace.
 - **The memory cache of documents.** An entry stays for twice `SecretRefreshInterval` (2 hours by default) after its last read. With a poll interval longer than that, every poll reads every document in full. The cache holds 1024 documents; beyond 1024 subscriptions, the documents that were evicted are read in full.
 - **No last-known-good on disk.** A worker restarted during an outage serves no tenant until the API answers.
 - **One responsibility and one context** per container.
