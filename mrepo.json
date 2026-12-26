@@ -34,6 +34,16 @@
     "createReleaseBranch": true,
     "issueUrlTemplate": "https://app.clickup.com/t/{0}"
   },
+  "triggers": {
+    "shared": ["global.json", "nuget.config", "mrepo.json", "src/.stylecop/**"],
+    "ignore": ["**/*.md"],
+    "events": {
+      "verify": {
+        "stage": 1,
+        "on": [{ "pullRequest": {} }, { "push": { "branches": ["main"] } }]
+      }
+    }
+  },
   "types": {
     "dotnet-project": {
       "custom": {
@@ -108,6 +118,13 @@
       "description": "Tooling around mono-repository.",
       "custom": {
         "startupProject": "src/Monorepo/Cli"
+      },
+      "scripts": {
+        "test": "dotnet $(if (Test-Path Directory.Build.proj) { 'build', 'Directory.Build.proj', '-t:Test', '-p:SkipNonexistentTargets=true', '-p:TestInParallel=false' } else { 'test', '--project', 'test' })"
+      },
+      "dependencies": [".github/workflows/Monorepo-triggers.yml"],
+      "events": {
+        "verify": { "script": "test" }
       }
     },
     {
