@@ -1,0 +1,145 @@
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+using Shouldly;
+using Xunit;
+
+namespace _42.Crumble.Runtime.Orleans.UnitTests;
+
+/// <summary>The volume clients that <c>AddCrumble()</c> gives to a crumb.</summary>
+public class VolumeClientTests
+{
+    private static readonly ServiceProviderOptions Strict = new() { ValidateOnBuild = true, ValidateScopes = true };
+
+    /// <summary>With a client that does nothing, a crumb would lose what it writes and miss what is there.</summary>
+    [Fact]
+    public void Without_a_store_no_crumb_gets_a_client()
+    {
+        using var services = new ServiceCollection().AddLogging().AddScoped<Service>().AddCrumble().BuildServiceProvider(Strict);
+        using var scope = services.CreateScope();
+
+        Should.Throw<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<IVolumeClient>()).Message.ShouldContain("AddBlobVolumes()");
+        Should.Throw<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<IVolumeClient<Folder>>()).Message.ShouldContain("AddBlobVolumes()");
+    }
+
+    [Fact]
+    public async Task An_application_can_choose_to_store_nothing()
+    {
+        await using var services = new ServiceCollection().AddCrumble().AddSingleton<IVolumeClientFactory, NullVolumeClientFactory>().BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+        var volume = scope.ServiceProvider.GetRequiredService<IVolumeClient>();
+
+        await volume.WriteModel("a", 42, TestContext.Current.CancellationToken);
+
+        (await volume.GetContent("a", TestContext.Current.CancellationToken)).ShouldBeNull();
+        (await volume.GetModel<int?>("a", TestContext.Current.CancellationToken)).ShouldBeNull();
+        (await volume.GetItems(string.Empty, TestContext.Current.CancellationToken).AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+    }
+
+    /// <summary>It would keep the volume and the folder of the first crumb for all others.</summary>
+    [Fact]
+    public void A_singleton_cannot_take_a_client()
+    {
+        var plain = new ServiceCollection().AddLogging().AddCrumble().AddSingleton<Holder<IVolumeClient>>();
+        var typed = new ServiceCollection().AddLogging().AddCrumble().AddSingleton<Holder<IVolumeClient<Folder>>>();
+
+        Should.Throw<AggregateException>(() => plain.BuildServiceProvider(Strict)).Message.ShouldContain("Cannot consume scoped service");
+        Should.Throw<AggregateException>(() => typed.BuildServiceProvider(Strict)).Message.ShouldContain("Cannot consume scoped service");
+    }
+
+    [Fact]
+    public void A_client_of_the_application_stays()
+    {
+        var own = Mock.Of<IVolumeClient>();
+        using var services = new ServiceCollection().AddSingleton(own).AddCrumble().BuildServiceProvider();
+
+        services.GetRequiredService<IVolumeClient>().ShouldBeSameAs(own);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_context_of_a_volume_uses_the_services_of_the_crumb(bool isRegistered)
+    {
+        var volumes = new List<IVolumeContext?>();
+        var store = new Mock<IVolumeClientFactory>();
+        store.Setup(it => it.CreateClient(It.IsAny<ICrumbExecutionContext>(), Capture.In(volumes))).Returns(Mock.Of<IVolumeClient>());
+        var collection = new ServiceCollection().AddSingleton(store.Object).AddScoped<Service>().AddCrumble();
+
+        if (isRegistered)
+        {
+            collection.AddScoped<Folder>();
+        }
+
+        using var services = collection.BuildServiceProvider(validateScopes: true);
+        using var scope = services.CreateScope();
+
+        scope.ServiceProvider.GetRequiredService<IVolumeClient<Folder>>();
+        scope.ServiceProvider.GetRequiredService<IVolumeClient>();
+
+        volumes.Count.ShouldBe(2);
+        volumes[0].ShouldBeOfType<Folder>().Service.ShouldBeSameAs(scope.ServiceProvider.GetRequiredService<Service>());
+        ReferenceEquals(volumes[0], scope.ServiceProvider.GetService<Folder>()).ShouldBe(isRegistered);
+        volumes[1].ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_typed_client_passes_all_calls_on()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        using var content = new MemoryStream();
+        var items = AsyncEnumerable.Empty<string>();
+        var client = new Mock<IVolumeClient>(MockBehavior.Strict);
+        client.Setup(it => it.GetContent("a", cancellation)).ReturnsAsync(content);
+        client.Setup(it => it.GetModel<int?>("b", cancellation)).ReturnsAsync(1);
+        client.Setup(it => it.WriteContent("c", content, cancellation)).Returns(Task.CompletedTask);
+        client.Setup(it => it.WriteModel("d", 2, cancellation)).Returns(Task.CompletedTask);
+        client.Setup(it => it.GetItems("e", cancellation)).Returns(items);
+        var store = Mock.Of<IVolumeClientFactory>(it => it.CreateClient(It.IsAny<ICrumbExecutionContext>(), It.IsAny<IVolumeContext>()) == client.Object);
+        await using var services = new ServiceCollection().AddSingleton(store).AddScoped<Service>().AddCrumble().BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+        var typed = scope.ServiceProvider.GetRequiredService<IVolumeClient<Folder>>();
+
+        await typed.WriteContent("c", content, cancellation);
+        await typed.WriteModel("d", 2, cancellation);
+
+        (await typed.GetContent("a", cancellation)).ShouldBeSameAs(content);
+        (await typed.GetModel<int?>("b", cancellation)).ShouldBe(1);
+        typed.GetItems("e", cancellation).ShouldBeSameAs(items);
+        client.VerifyAll();
+    }
+
+    [Theory]
+    [InlineData(null, null, "default")]
+    [InlineData(null, "scans", "scans")]
+    [InlineData("invoices", "scans", "invoices")]
+    [InlineData("default", "scans", "default")]
+    [InlineData("invoices", null, "invoices")]
+    public void A_crumb_works_in_the_volume_it_names_or_in_the_one_that_started_its_chain(string? named, string? started, string expected)
+    {
+        var context = new OrleansCrumbExecutionContext();
+
+        if (started is not null)
+        {
+            context.Properties[VolumeKeys.PropertyName] = started;
+        }
+
+        context.GetVolumeKey(Mock.Of<IVolumeContext>(volume => volume.VolumeKey == named)).ShouldBe(expected);
+        context.GetVolumeKey().ShouldBe(started ?? "default");
+    }
+
+    public sealed class Service;
+
+    public sealed class Folder(Service service) : IVolumeContext
+    {
+        public Service Service { get; } = service;
+
+        public string? VolumeKey => null;
+
+        public string? RootPath => null;
+    }
+
+    public sealed class Holder<TClient>(TClient client)
+    {
+        public TClient Client { get; } = client;
+    }
+}
