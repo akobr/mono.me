@@ -1,0 +1,119 @@
+# Choose Which Machines Get Secrets
+
+## Overview
+
+The review of [424-480](https://linear.app/424fun/issue/424-480/change-behavior-behind-project-settings-of-require-mtls-for-secret), which executes the whole plan of [2026-12-26 Choose Which Machines Get Secrets.md](<../2026-12-26 Choose Which Machines Get Secrets.md>). A project now has one setting, **Only these machines get secrets**, with two boxes, machines with a certificate and federated machines. Nothing is ticked by default, so a machine of a new project gets secrets as soon as its scopes allow it. A project whose machine kinds are all turned off no longer accepts API keys again, and an AI assistant can't give secrets to more machines.
+
+The branch was reviewed by independent readers after the implementation, and their confirmed findings are fixed. They are the section "What the review changed".
+
+## What Was Done
+
+### 1. No fallback to a kind nobody asked for
+
+`MachineAuthenticationPolicies.Resolve` (`Backend.Core`) answers an empty `EnabledCredentialKinds` and no `CredentialKind` when the deployment turned off every kind of the project. It falls back to the deployment's default only when the project asked for no kind at all. Creating a machine in such a project fails with a message that says why. `GET machine-authentication` is the one place where a property is now missing, and its description says so.
+
+### 2. The contract
+
+- `SecretDeliveryKind`, `SecretDeliveryAvailability` and `SecretDeliveryOption` in `Abstractions.Annotations`, and `SecretDeliveryKinds` and `SecretDeliveryOptions` on `KeyValuePolicy`. `RequireMtlsForSecretDelivery` is computed.
+- A stored document without the new member is read by the old one, in either order of the members and with both JSON libraries.
+- An unknown kind, or several kinds in one string, answers `400 InvalidSecretDelivery`.
+
+### 3. The rules in one place
+
+`Backend.Core/src/KeyValues/Policy/SecretDelivery.cs` has the table (`Accepts`), `Widens`, `Requested` and `Options`, as planned.
+
+### 4. Enforcement and the reason
+
+`GetSecretRightsAsync` (`Api.Functions/src/Security/HttpRequestDataExtensions.cs`) decides reads and writes by the setting and by what the request proved. The new reason is `federation-required` in the header `X-2S-Secrets-Withheld` and `403 FederationRequired`, with a letter of its own in the ETag.
+
+### 5. Saving the setting
+
+`CosmosKeyValuePolicyService.UpdateAsync` stores every value a person sends, also one that equals the default. A box is checked only when it becomes ticked, else `409 SecretDeliveryKindNotAvailable`. The key/value audit says `machines=…`, and the access audit has `SecretDeliveryKinds` next to the old member.
+
+`IMachineAuthenticationPolicyStore` got `GetCurrentAsync`, which reads past the 60 seconds cache of an instance. The plan did not name it. The settings, the options of the boxes and the checks of an actor need what is stored now.
+
+### 6. An AI assistant can't widen
+
+`SetKeyValuePolicy` and `PutMachineAuthentication` refuse a request through an actor under `NoSecretReveal` that would give secrets to more machines (`403 ActorRestricted`). Both writes are bound to the policy that was compared.
+
+### 7. OpenAPI, the SDKs and the conformance suite
+
+The snapshot is `open.api.v0.10.79.json`, and both SDKs are generated from it. The C# SDK has the helper `SecretDelivery` for `sform` and the MCP server. The conformance suite is version `1.2.0`. `HealthApiClient` in the C# SDK is not part of this change: the operation was added to the API before, and came in with the new snapshot.
+
+### 8. The .NET provider, sform and the MCP server
+
+As planned: `--secrets-for`, the warnings of `machine create` and `machine-auth`, `secretDeliveryKinds` of the MCP tool, and the texts of the reasons. Two details that the plan leaves open:
+
+- `sform story kv policy set` ends with exit code 2 when an older API did not apply or store the choice.
+- `sform account machine machine-auth` prints `none` when no kind is enabled.
+
+### 9. The admin UI
+
+`SecretsPolicyCard.vue` has the group with the two boxes, `SecretDeliveryDialog.vue` the question with three answers, and `SecretDeliveryHint.vue` the hint on **New machine** and on the machine's page. What differs from the plan:
+
+- The save with the three answers is in a composable, `useMachineAuthenticationSave.ts`, so it can be tested without the page.
+- The page sends the setting only when the boxes changed, not with every save. A page that is older than the API can't drop a box it does not know that way.
+- **New machine** says so when the project enables no kind, and can't be sent then.
+- The mock has two projects that give their secrets to federated machines only, `acme/billing` and `fabrikam/finance-cloud`.
+
+### 10. Tests
+
+Every project named in the plan has its tests. The automation suites follow the new setting. The admin UI's case 166 keeps the method name `SecretsPolicy_TurnOffMtls_AsksFirstAndIsKept`, because the snapshot of the cases gives the case to this name. The page object `SecretDeliveryDialog.cs` is ready, but no case uses it yet.
+
+### 11. Documentation and scripts
+
+The pages of the plan, and also `access-audit.md`, the road map, the quick start, the cookbook and the page of the admin UI, because they described the old rule. `Remove-LoadTestResources.ps1` sets no policy any more: no limit is the default, and production refuses the old command.
+
+## What the review changed
+
+Four readers looked for defects in the backend, the .NET clients, the admin UI, and the documentation with the acceptance criteria. Four others tried to refute what they found. The fixes were then checked once more.
+
+**Fixed in the API**
+
+- An assistant's update could be compared with one version of the policy and written over the next one. A version other than the compared one is now refused (`409 PolicyVersionMismatch`).
+- The check for machine kinds had the same gap. `SetAsync` takes the policy that was compared, and answers `409 Conflict` when another one is stored. Without an actor's restriction the last write still wins.
+- `"Certificate, Federated"` in one string was read as `Federated` alone, because the JSON converter ORs such names. `SingleNameEnumJsonConverter<TEnum>` refuses it for the machines that get secrets, the machine kinds, the scopes (it replaces `MachineScopeJsonConverter`) and the roles. The last one is older than this change: `"Reader, Contributor"` gave the role `ContributorWithSecrets`.
+- A stored change could be reported as failed, because the options of the answer were read after the save. They are read before it.
+- Newtonsoft lost a stored `Hsm` level, and the ticked boxes in one order of the members, when DbCreator read a policy. The lists are arrays now.
+- `GET machine-authentication` reads the stored policy, so the page does not show old kinds next to new boxes.
+
+**Fixed in the clients**
+
+- The reason `mtls-required` told a federated machine that it had not called as one, and advised a certificate, which never helps there.
+- An older API stores nothing in a project without a policy when it is asked for `true`, its own default. `sform` and the MCP server said it was saved. They now say that it was not, and fail.
+- The MCP server told an assistant to make a refused change with `sform`. It now says that only the person can do it.
+- The read behind a mere warning of `sform` has a limit of 5 seconds and can't fail a command that is done.
+
+**Fixed in the admin UI**
+
+- **Save** used the boxes as they were after the question, not as they were at the click. A box changed in between could open the secrets without a question about it.
+- The question about the last kind also comes when someone else enabled that kind meanwhile.
+- After a save without an answer, the page reads what is stored, and claims neither that it was saved nor that it was not.
+- A Reader no longer reads that machines get secrets when their kind is not offered.
+
+**Not changed, on purpose**
+
+- A policy that the first secret of a project stored counts as saved, as the issue decides. An Administrator unticks the box there once. `key-values.md` says so.
+- The onboarding text names certificates first, and the machine kinds in the settings don't mark what the deployment turned off. Both are older and belong to issues of their own.
+
+## Verification
+
+- .NET, all passed: Backend.Core, Api.Functions (Debug and Release), Backend.CosmosDb (the whole suite on the classic emulator before the review's fixes, and the classes they touch after them), Access.Certificates (unit and integration), Access.Federation, Access.AuthKit, Access.AzureAd, Access.Keycloak, DbCreator (unit and integration), Binding.JsonE, KeyValues.Azure.KeyVault, Sdk.NSwag, Mcp, Cli, the four Storyteller libraries, the exhibition and the playground.
+- The admin UI: lint, type check, build, unit tests, the Playwright suite on the mock, and the visual suite with new screenshots.
+- The TypeScript SDK: type check, lint, tests and build.
+- The target-free checks of the three automation suites, and on the mock the four changed cases of the admin UI on desktop and phone.
+- The deployment scripts: Pester and PSScriptAnalyzer.
+
+Not verified:
+
+- Nothing ran against a real deployment. Criterion 1, a new project in production whose API-key machine and federated machine get a secret by following only the documentation, was checked by reading. It needs a run after the deployment, with a `sform` packed from the repository, because the one on NuGet does not have these commands yet.
+- An older API is simulated in the unit tests of the clients.
+- The recordings of the changed automation tests were not made. They are published to Testiny cases that still have the old steps.
+
+## Rollout and follow-ups
+
+- **Deploy the API before the admin UI and the MCP server.** A rollback of the API loses the ticked boxes within a day; the runbook says what to note before it ("Rolling back the API").
+- **Testiny.** The cases 166, 188, 32 and 141 of `2SP` and 385, 442, 443, 444, 460 and 462 of `2SC` need their new steps. Then read the snapshot again (`CaseStepsSnapshotUpdate`), rename the method of case 166 and record the changed tests. New cases are missing for the question with three answers, for a box that can't be ticked and for the hint.
+- **The branch `feat/424-274`** (public security pages, in review) describes the old rule in `security.md` and `auth-machine.md`. Whichever branch is merged second has to correct them.
+- **424-461** (certificates in production) assumed that the strict rule is the default. It is not any more.
+- **424-481** (plans) adds a further `SecretDeliveryAvailability`. The admin UI shows an unknown one with a neutral text.
