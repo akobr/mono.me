@@ -19,6 +19,7 @@ All paths are under `src/Platform/Storyteller` unless they say otherwise.
 ### 2. A readable key is refused outside development
 
 - `CertificateAuthorityOptionsValidator` has both rules of the spec, and joins the validation of `MachineAuthenticationOptions` at the start.
+- A third rule came from the code review: outside development the start also refuses the kind `KeyVault` with `KeyValues:Protection:Emulator`, because an emulator lets anybody use its keys.
 - `MachineAuthenticationPolicies.AllowsCertificates(options)` in `Backend.Core` answers whether a certificate kind is on. The endpoint uses it too.
 
 ### 3. One authority, also when two instances start at once
@@ -53,12 +54,24 @@ All paths are under `src/Platform/Storyteller` unless they say otherwise.
 - `CertificateAuthorityEntryPointTests` checks the settings with `IStartupValidator`, as the host does when it starts, so a missing `ValidateOnStart` fails them too.
 - `Platform.Storyteller.CosmosDb.yml` runs the integration suite in both jobs, and in the vNext job the unit tests of the new project and of `Access.Certificates`, which no workflow ran before. A change of `src/Libraries/Utils/Async` starts it too.
 - The two cases that download the certificate have `[CertificateKinds]`. They also need a deployment that has issued a certificate before: until now their own request created the authority. It is a one-time step on a new target, and the documents of both suites say how to do it. The tests don't issue one themselves, because case 158 of the admin UI acts as any member, and its project allows only API keys.
-- Not covered by a test: that an instance looks again after 30 seconds. The clock of `CachedAsync` can't be set.
+- `CachedAsync`, `CertificateAuthorityProvider` and the local provider take an optional clock, so a test covers that an instance looks again after 30 seconds and then trusts the authority of another instance.
 
 ### 9. Documentation
 
 - `authentication.md` has the new section, and `development.md` names the new integration suite among those that delete the local database.
 - The README of `src/Platform/Deployment` said that `MachineAuth__DisabledCredentialKinds__*` had no effect yet. It has, and since this change an API with the settings of production doesn't start without it. The README and the cookbook say so now.
+
+### 10. The code reviews of the pull request
+
+Three points of the reviews of [#282](https://github.com/akobr/mono.me/pull/282) by CodeRabbit and Grok changed the code: the rule for the emulator (section 2), the test of the 30 seconds (section 8), and `CosmosCertificateAuthorityStore`, which now disposes the expired certificates that it leaves out.
+
+These points were checked against the code and not taken:
+
+- **A deactivated `cau.kv.1` makes each new certificate create a key version and fail.** Nothing in the code sets `IsActive` to `false`, so it takes a manual edit of the database, and it fails closed. A rotation of the authority has to solve it.
+- **`LoadFromRecord` could compare the vault of the key with the configured one.** A key that is restored from a backup into another vault keeps its name and versions, and the authority goes on working there. The check would break that.
+- **A signature blocks a thread.** `X509SignatureGenerator` has no asynchronous variant, and it runs only when a certificate is issued.
+- **The caches are invalidated also after a failed read.** That is intended, because a creation can fail after the authority was stored.
+- **The OpenAPI document leaves out `required` for most members.** That is so in the whole document since before this change, and a fix changes most models of both SDKs. It needs a change of its own.
 
 ## For Operators
 
