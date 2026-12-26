@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>42.Crumble.Actions.Volume.AzureStorageBlobs.Orleans.IntegrationTests</AssemblyName>
+    <RootNamespace>_42.Crumble.Actions.Volume.AzureStorageBlobs.Orleans.IntegrationTests</RootNamespace>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- xUnit v3 on Microsoft.Testing.Platform: the tests are an executable, and 'dotnet run' takes the options of 'dotnet test'. -->
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Sdk" />
+    <PackageReference Include="Microsoft.Orleans.TestingHost" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Testcontainers.Azurite" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\Actions.Volume.AzureStorageBlobs.Orleans.csproj" />
+    <ProjectReference Include="..\..\SourceGenerator.Orleans\src\SourceGenerator.Orleans.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" SetTargetFramework="TargetFramework=netstandard2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Runtime.Orleans\testint\KeptReminders.cs" Link="KeptReminders.cs" />
+    <Compile Include="..\..\Runtime.Orleans\testint\KeptStates.cs" Link="KeptStates.cs" />
+  </ItemGroup>
+
+  <!-- A project reference does not bring the build files of a package; the NuGet package imports this by itself. -->
+  <Import Project="..\..\SourceGenerator.Orleans\src\build\42.Crumble.SourceGenerator.Orleans.targets" />
+
+</Project>
