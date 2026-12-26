@@ -478,6 +478,7 @@ public class MachineCreateFederatedTests
             _console.Object,
             _context.Object,
             _accessApi.Object,
+            Mock.Of<IKeyValuesApiClient>(),
             _fileSystem,
             Mock.Of<IAuthenticationConfigurationResolver>(),
             Options.Create(new GeneralOptions { BaseUrl = "https://api.example.test/api", UserAgent = "test" }))

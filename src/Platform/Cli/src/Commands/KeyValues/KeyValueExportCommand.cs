@@ -30,8 +30,8 @@ public class KeyValueExportCommand : KeyValueCommandBase
 
         A Reader exports the pairs; the values of secrets need ContributorWithSecrets.
         A machine needs Configuration.Read and Configuration.Transfer, and for the
-        values of secrets Secrets.Read and its mTLS certificate, unless the project's
-        policy turns the mTLS rule off.
+        values of secrets Secrets.Read, in a project that gives secrets to machines of
+        its kind.
         """;
 
     private readonly IFileSystem _fileSystem;

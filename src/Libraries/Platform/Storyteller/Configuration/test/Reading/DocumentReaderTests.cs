@@ -118,6 +118,9 @@ public sealed class DocumentReaderTests : IDisposable
     // 424-264: every reason names its own remedy, and each fails the read for good, as mTLS does.
     [Theory]
     [InlineData("mtls-required", "STORYTELLER_CLIENT_CERTIFICATE", "Secrets.Read")]
+    [InlineData("mtls-required", "only to machines with a certificate, or to these and federated ones", "read with a machine the project accepts")]
+    [InlineData("federation-required", "only to federated machines", "Read with a federated machine")]
+    [InlineData("federation-required", "let an Administrator change which machines get secrets", "Secrets.Read")]
     [InlineData("actor-restricted", "actor", "NoSecretReveal")]
     [InlineData("step-up-required", "signed in longer ago", "Sign the user in again")]
     [InlineData("something-new", "did not deliver them", "may read secrets")]
@@ -137,11 +140,12 @@ public sealed class DocumentReaderTests : IDisposable
         withheld.Message.ShouldBe(DocumentReader.WithheldMessage(TestDocuments.Key, reason));
     }
 
-    // Only mTLS is about the machine's certificate.
+    // Only mtls-required is about the machine's certificate.
     [Theory]
+    [InlineData("federation-required")]
     [InlineData("actor-restricted")]
     [InlineData("step-up-required")]
-    public void WithheldMessage_OfAUserReason_DoesNotAskForACertificate(string reason)
+    public void WithheldMessage_OfAnotherReason_DoesNotAskForACertificate(string reason)
     {
         DocumentReader.WithheldMessage(TestDocuments.Key, reason).ShouldNotContain("STORYTELLER_CLIENT_CERTIFICATE");
     }

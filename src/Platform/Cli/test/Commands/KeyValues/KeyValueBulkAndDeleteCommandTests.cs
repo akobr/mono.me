@@ -12,6 +12,8 @@ namespace _42.Platform.Cli.UnitTests.Commands.KeyValues;
 
 public class KeyValueBulkAndDeleteCommandTests
 {
+    private const string RefusedMachineHint = "Call as a machine the project accepts, or sign in as a user with the ContributorWithSecrets role. An Administrator changes which machines get secrets with 'sform story kv policy set --secrets-for'.";
+
     private readonly RecordingConsole _console = new();
     private readonly Mock<IKeyValuesApiClient> _api = new();
 
@@ -151,7 +153,7 @@ public class KeyValueBulkAndDeleteCommandTests
     public async Task ApiErrors_BecomeMessagesAndExitCodes()
     {
         _api.Setup(api => api.DeleteKeyValueAsync("org1", "proj1", "default", "s", null, null))
-            .ThrowsAsync(KeyValueTestContext.Error(HttpStatusCode.Forbidden, "Secret values are delivered to machines only over mTLS in this project.", "MtlsRequired"));
+            .ThrowsAsync(KeyValueTestContext.Error(HttpStatusCode.Forbidden, "This project gives its secrets only to machines that present a certificate (mTLS).", "MtlsRequired"));
         _api.Setup(api => api.DeleteKeyValueAsync("org1", "proj1", "default", "v", null, null))
             .ThrowsAsync(KeyValueTestContext.Error(HttpStatusCode.PreconditionFailed, "The key 'v' is at version 2, not 1.", "KeyValueVersionMismatch"));
         _api.Setup(api => api.DeleteKeyValueAsync("org1", "proj1", "default", "x", null, null))
@@ -162,7 +164,8 @@ public class KeyValueBulkAndDeleteCommandTests
         var down = await new KeyValueDeleteCommand(_console.Object, KeyValueTestContext.Create().Object, _api.Object) { Key = "x" }.OnExecuteAsync();
 
         mtls.ShouldBe(ExitCodes.WARNING_UNAUTHORIZED_ACCESS);
-        _console.Lines.ShouldContain(line => line.Contains("machine certificate"));
+        _console.Lines.ShouldContain("! This project gives its secrets only to machines that present a certificate (mTLS).");
+        _console.Lines.ShouldContain(RefusedMachineHint);
         version.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
         _console.Lines.ShouldContain(line => line.Contains("KeyValueVersionMismatch"));
         down.ShouldBe(ExitCodes.ERROR_SERVICE_FAILURE);

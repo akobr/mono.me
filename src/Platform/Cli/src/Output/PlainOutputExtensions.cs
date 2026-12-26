@@ -53,9 +53,9 @@ public static class PlainOutputExtensions
             @this.WriteErrorLine($"Error code: {errorCode}");
         }
 
-        if (string.Equals(errorCode, "MtlsRequired", StringComparison.Ordinal))
+        if (SecretDeliveryConsoleExtensions.IsMachineRefusal(errorCode))
         {
-            @this.WriteErrorLine(KeyValueConsoleExtensions.MtlsRequiredHint);
+            @this.WriteErrorLine(SecretDeliveryConsoleExtensions.RefusedHint);
         }
 
         return KeyValueConsoleExtensions.ExitCodeOf(status);

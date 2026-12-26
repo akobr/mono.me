@@ -55,6 +55,13 @@ internal static class KeyValueTestContext
         Items = items.Select(item => new KeyValueImportItemResult { Key = item.Key, Action = item.Action, Protection = KeyValueImportItemResultProtection.Public }).ToList(),
     };
 
+    // What the API says about the two choices of "Only these machines get secrets".
+    public static ICollection<SecretDeliveryOption> SecretDeliveryOptions(SecretDeliveryOptionAvailability certificate, SecretDeliveryOptionAvailability federated) =>
+    [
+        new SecretDeliveryOption { Kind = SecretDeliveryOptionKind.Certificate, Availability = certificate },
+        new SecretDeliveryOption { Kind = SecretDeliveryOptionKind.Federated, Availability = federated },
+    ];
+
     // A file system with the given text files.
     public static IFileSystem Files(params (string Path, string Content)[] files)
     {
