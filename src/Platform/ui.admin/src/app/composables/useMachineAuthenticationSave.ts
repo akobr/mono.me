@@ -10,8 +10,10 @@ import {
 import SecretDeliveryDialog from '@/components/secrets/SecretDeliveryDialog.vue'
 import { invalidateMachineAuthentication } from '@/queries/invalidation'
 import { useContextStore } from '@/stores/context'
-import { describeError, errorMessage, writeFailureTitle } from '@/utils/errors'
+import { describeError, errorMessage, isUnanswered, writeFailureTitle } from '@/utils/errors'
+import { returnFocus } from '@/utils/focus'
 import {
+  boxesWithoutKind,
   deliveryInWords,
   deliveryKindsOf,
   deliverySentence,
@@ -63,6 +65,7 @@ export function useMachineAuthenticationSave() {
     const closed = left.length > 0 ? 'Nothing opened to other machines.' : 'No machine gets secrets now.'
     const next = `${closed} To change it, untick ${names} in the Secrets section and save.`
     const title = 'The credential kinds were saved, but not which machines get secrets'
+    let sent = false
     try {
       const current = await getKeyValuePolicy(org, project)
       const kinds = deliveryKindsOf(current)
@@ -75,14 +78,21 @@ export function useMachineAuthenticationSave() {
           description: `The credential kinds were saved, and the setting stays as it is now: secrets for ${deliveryInWords(kinds)}. Check "${secretDeliveryTitle}" in the Secrets section.`,
         }
       }
+      sent = true
       const saved = await setKeyValuePolicy(org, project, { ...deliveryUpdate(left), ExpectedVersion: current.Version })
       return sameDelivery(deliveryKindsOf(saved), left)
         ? undefined
         : { title, description: `The API kept the setting as it was. ${next}` }
     } catch (error) {
-      // Without an answer the setting may be changed or not, so the text claims neither.
-      const rest = describeError(error).timedOut ? `Check "${secretDeliveryTitle}" in the Secrets section.` : next
-      return { title: writeFailureTitle(error, title), description: `${errorMessage(error)} ${rest}` }
+      // Without an answer to the change, or after a failure of the API, the setting may be changed or not, so the text
+      // claims neither.
+      const maybeSaved = sent && (isUnanswered(error) || (describeError(error).status ?? 0) >= 500)
+      return maybeSaved
+        ? {
+            title: 'The credential kinds were saved; which machines get secrets may have changed or not',
+            description: `${errorMessage(error)} Check "${secretDeliveryTitle}" in the Secrets section.`,
+          }
+        : { title, description: `${errorMessage(error)} ${next}` }
     }
   }
 
@@ -91,30 +101,43 @@ export function useMachineAuthenticationSave() {
     project: string,
     policy: MachineAuthenticationPolicy,
     before: readonly MachineCredentialKind[],
-  ) {
+    opener: Element | null,
+  ): Promise<boolean> {
     const after = policy.EnabledCredentialKinds ?? []
     let ticked: SecretDeliveryKind[] = []
     let change: LostDelivery | undefined
     let answer: 'untick' | 'keep' = 'keep'
     let result: MachineAuthenticationNotice | undefined
+    const tell = (value: MachineAuthenticationNotice | undefined) => {
+      if (context.projectKey === `${org}.${project}`) {
+        notice.value = value
+      }
+    }
 
-    // The policy is read only when this change could take the last kind of a box, and freshly: what the page holds may
-    // be older than the answer to give.
-    if (lostDelivery(secretDeliveryKinds, before, after)) {
+    // The policy is read whenever a box is left without a kind, and freshly: someone else may have enabled the kind that
+    // this save turns off, and ticked its box, since the page read both.
+    if (boxesWithoutKind(secretDeliveryKinds, after).length > 0) {
       try {
-        ticked = deliveryKindsOf(await getKeyValuePolicy(org, project))
-        change = lostDelivery(ticked, before, after)
+        const current = await getKeyValuePolicy(org, project)
+        ticked = deliveryKindsOf(current)
+        change = lostDelivery(ticked, before, after, current)
       } catch {
-        result = {
-          title: 'Check which machines get secrets',
-          description: `The credential kinds were saved. The secrets policy could not be read, so it was left as it is; machines may have stopped getting secrets. Check "${secretDeliveryTitle}" in the Secrets section.`,
+        // Nearly every save reads the policy, so only one that turns off the last kind the page knew of a box warns.
+        if (lostDelivery(secretDeliveryKinds, before, after)) {
+          result = {
+            title: 'Check which machines get secrets',
+            description: `The credential kinds were saved. The secrets policy could not be read, so it was left as it is; machines may have stopped getting secrets. Check "${secretDeliveryTitle}" in the Secrets section.`,
+          }
         }
       }
     }
     if (change) {
+      // the dialog gives the focus back to the button
+      saving.value = false
+      await returnFocus(opener)
       const picked = await dialog.open({ ticked, change, enabled: [...after] }).result
       if (picked !== 'untick' && picked !== 'keep') {
-        return
+        return true
       }
       answer = picked
     }
@@ -123,16 +146,32 @@ export function useMachineAuthenticationSave() {
     try {
       await setMachineAuthentication(`${org}.${project}`, policy)
     } catch (error) {
-      toast.add({ title: 'The policy was not saved', description: errorMessage(error), color: 'error' })
-      return
+      const unanswered = isUnanswered(error)
+      toast.add({
+        title: writeFailureTitle(
+          error,
+          unanswered ? 'The API gave no answer; the policy may have been saved' : 'The policy was not saved',
+        ),
+        description: errorMessage(error),
+        color: 'error',
+      })
+      if (unanswered) {
+        // The page shows the kinds that are stored now, and says that the answer about the secrets was not used.
+        if (change) {
+          tell({
+            title: 'Check which machines get secrets',
+            description: `The credential kinds may be saved or not, and the setting "${secretDeliveryTitle}" was not changed. Check the enabled kinds here, and the setting in the Secrets section.`,
+          })
+        }
+        await invalidateMachineAuthentication(queryClient, org, project)
+      }
+      return !unanswered
     }
     if (change && answer === 'untick') {
       result = await untick(org, project, ticked, change)
     }
     await invalidateMachineAuthentication(queryClient, org, project)
-    if (context.projectKey === `${org}.${project}`) {
-      notice.value = result
-    }
+    tell(result)
     const kinds = change && answer === 'untick' ? change.left : ticked
     toast.add({
       title: 'Machine policy saved',
@@ -140,18 +179,26 @@ export function useMachineAuthenticationSave() {
       color: 'success',
       icon: 'i-lucide-check',
     })
+    return true
   }
 
-  /** `before` are the kinds that are enabled until this save. */
-  async function save(policy: MachineAuthenticationPolicy, before: readonly MachineCredentialKind[]) {
+  /**
+   * `before` are the enabled kinds as the page knows them until this save. False when the API gave no answer: the kinds
+   * may be saved or not, so the form has to show the stored ones, which were read again.
+   */
+  async function save(
+    policy: MachineAuthenticationPolicy,
+    before: readonly MachineCredentialKind[],
+  ): Promise<boolean> {
     const { org, project } = context
     if (!org || !project || running) {
-      return
+      return true
     }
     running = true
+    saving.value = true
     notice.value = undefined
     try {
-      await run(org, project, policy, before)
+      return await run(org, project, policy, before, document.activeElement)
     } finally {
       running = false
       saving.value = false

@@ -4,7 +4,15 @@ import { groupMemberships, hasOrganization, projectPath, withoutMembership } fro
 import { currentSection, projectTarget, viewLocation, viewTarget } from '@/utils/context-paths'
 import { accessibleContext, buildNavigation, mergeContext, navigationScope } from '@/utils/navigation'
 import { clampDetailWidth, detailMode } from '@/utils/detail-panel'
-import { describeError, errorMessage, formatWindow, stepUpText, writeFailureTitle } from '@/utils/errors'
+import {
+  describeError,
+  errorMessage,
+  formatWindow,
+  isUnanswered,
+  stepUpText,
+  writeFailureTitle,
+} from '@/utils/errors'
+import { returnFocus } from '@/utils/focus'
 import { StorytellerError, type Account } from '@42for.net/2splatform.sdk'
 
 describe('safeReturnTo', () => {
@@ -416,6 +424,36 @@ describe('detail panel', () => {
     expect(clampDetailWidth(42.5)).toBe(42.5)
     expect(clampDetailWidth(90)).toBe(70)
     expect(clampDetailWidth(Number.NaN)).toBe(40)
+  })
+})
+
+describe('isUnanswered', () => {
+  it('is true for a write that the API may have applied: a timeout or a lost connection', () => {
+    expect(isUnanswered(new StorytellerError({ status: 0, message: 'Late', timedOut: true }))).toBe(true)
+    expect(isUnanswered(new StorytellerError({ status: 0, message: 'Not reachable' }))).toBe(true)
+    expect(isUnanswered(new StorytellerError({ status: 409, message: 'Refused' }))).toBe(false)
+    expect(isUnanswered(new Error('x'))).toBe(false)
+  })
+})
+
+describe('returnFocus', () => {
+  it('gives the focus back only when nothing else took it', async () => {
+    document.body.innerHTML = '<button id="save">Save</button><input id="name">'
+    const save = document.getElementById('save')!
+    const name = document.getElementById('name')!
+
+    save.focus()
+    save.blur()
+    await returnFocus(save)
+    expect(document.activeElement).toBe(save)
+
+    name.focus()
+    await returnFocus(save)
+    expect(document.activeElement).toBe(name)
+
+    document.body.innerHTML = ''
+    await returnFocus(null)
+    expect(document.activeElement).toBe(document.body)
   })
 })
 

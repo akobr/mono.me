@@ -71,12 +71,21 @@ export function deliveryKindsOf(
   return (policy?.RequireMtlsForSecretDelivery ?? true) ? ['Certificate'] : []
 }
 
+/**
+ * Whether the policy limits the secrets only to machines that this version does not know (a box of a newer API). Its
+ * boxes read as if nothing were ticked, but the secrets are not open to every machine.
+ */
+export const hasUnknownLimit = (
+  policy?: Pick<DeliveryPolicy, 'SecretDeliveryKinds' | 'RequireMtlsForSecretDelivery'> | null,
+) => policy?.RequireMtlsForSecretDelivery === true && deliveryKindsOf(policy).length === 0
+
 export const sameDelivery = (left: readonly SecretDeliveryKind[], right: readonly SecretDeliveryKind[]) =>
   inOrder(left).join() === inOrder(right).join()
 
 /**
  * The members of a policy update that save these boxes. Both go: an older API reads only the second one, so it keeps
- * the secrets closed instead of ignoring the limit.
+ * the secrets closed instead of ignoring the limit. A save that does not change the boxes sends neither, and the API
+ * keeps what it has, also a box that this version does not know.
  */
 export const deliveryUpdate = (
   kinds: readonly SecretDeliveryKind[],
@@ -115,6 +124,27 @@ const hasEnabledKind = (kind: SecretDeliveryKind, enabled: readonly MachineCrede
 export const boxesWithoutKind = (kinds: readonly SecretDeliveryKind[], enabled: readonly MachineCredentialKind[]) =>
   kinds.filter((kind) => !hasEnabledKind(kind, enabled))
 
+/**
+ * The ticked boxes that a machine can get secrets through now, by the availability that the API answers, else by the
+ * enabled kinds. A box counts while neither says anything about its kinds.
+ */
+export const workingBoxes = (
+  kinds: readonly SecretDeliveryKind[],
+  policy?: DeliveryPolicy | null,
+  enabled?: readonly MachineCredentialKind[] | null,
+) =>
+  kinds.filter((kind) => {
+    switch (deliveryAvailability(kind, policy, enabled)) {
+      case 'Available':
+        return true
+      case 'NotEnabledInProject':
+      case 'NotOffered':
+        return false
+      default:
+        return !enabled || hasEnabledKind(kind, enabled)
+    }
+  })
+
 export interface LostDelivery {
   /** The ticked boxes whose last credential kind goes away. */
   lost: SecretDeliveryKind[]
@@ -126,15 +156,17 @@ export interface LostDelivery {
 
 /**
  * What a change of the enabled kinds does to the ticked boxes; undefined when every box keeps a kind. A box that had no
- * kind before the change does not count: it is shown at the setting, and this change did not cause it.
+ * kind before the change does not count: it is shown at the setting, and this change did not cause it. A policy that was
+ * just read knows better than `before` which boxes had one: the page may hold older kinds.
  */
 export function lostDelivery(
   kinds: readonly SecretDeliveryKind[],
   before: readonly MachineCredentialKind[],
   after: readonly MachineCredentialKind[],
+  policy?: DeliveryPolicy | null,
 ): LostDelivery | undefined {
-  const without = boxesWithoutKind(kinds, before)
-  const lost = boxesWithoutKind(kinds, after).filter((kind) => !without.includes(kind))
+  const working = workingBoxes(kinds, policy, before)
+  const lost = boxesWithoutKind(kinds, after).filter((kind) => working.includes(kind))
   if (lost.length === 0) {
     return undefined
   }
@@ -195,13 +227,18 @@ export const kindsInWords = (kinds: readonly MachineCredentialKind[]) =>
 export const deliveryInWords = (kinds: readonly SecretDeliveryKind[]) =>
   kinds.length === 0 ? 'every machine with a Secrets scope' : `only ${boxesInWords(kinds)}`
 
+/** Who gets secrets while hasUnknownLimit, as deliverySentence says it. */
+export const unknownLimitSentence =
+  'the secrets are limited to machines that this version of the page does not know. Reload the page to see and change the limit.'
+
 /**
  * One sentence about who gets secrets with these boxes, without its first word ("Now …", "After you save, …"). It names
- * the enabled kinds that do not get them, when the enabled kinds are known.
+ * the enabled kinds that do not get them, when the enabled kinds are known. `working` are the boxes that have a kind.
  */
 export function deliverySentence(
   kinds: readonly SecretDeliveryKind[],
   enabled?: readonly MachineCredentialKind[] | null,
+  working: readonly SecretDeliveryKind[] = workingBoxes(kinds, undefined, enabled),
 ): string {
   if (enabled?.length === 0) {
     return 'no machine gets secrets: the project enables no credential kind for its machines.'
@@ -209,10 +246,9 @@ export function deliverySentence(
   if (kinds.length === 0) {
     return 'every machine with a Secrets scope gets secrets.'
   }
-  const working = enabled ? kinds.filter((kind) => hasEnabledKind(kind, enabled)) : kinds
   const excluded = enabled ? candidates(enabled).filter((kind) => !deliversTo(kinds, kind)) : []
   if (working.length === 0) {
-    return `no machine gets secrets: ${kindsInWords(excluded)} are left out.`
+    return `no machine gets secrets${excluded.length > 0 ? `: ${kindsInWords(excluded)} are left out` : ''}.`
   }
   const rest = excluded.length > 0 ? `; ${kindsInWords(excluded)} do not` : ''
   return `only ${boxesInWords(working)} get secrets${rest}.`

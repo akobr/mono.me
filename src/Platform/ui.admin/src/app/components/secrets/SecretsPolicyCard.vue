@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, useId, useTemplateRef, watch, type ComponentPublicInstance } from 'vue'
 import { useRoute } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import {
@@ -7,14 +7,16 @@ import {
   hasErrorCode,
   setKeyValuePolicy,
   type KeyValuePolicy,
+  type KeyValuePolicyUpdate,
   type KeyValueProtection,
   type MachineAccess,
 } from '@42for.net/2splatform.sdk'
 import { useGetMachineAuthentication } from '@42for.net/2splatform.sdk/vue-query'
 import { showSection } from '@/composables/useHashScroll'
-import { invalidateKeyValuePolicy } from '@/queries/invalidation'
+import { invalidateKeyValuePolicy, invalidateMachineAuthentication } from '@/queries/invalidation'
 import { useContextStore } from '@/stores/context'
-import { errorMessage } from '@/utils/errors'
+import { errorMessage, isUnanswered, writeFailureTitle } from '@/utils/errors'
+import { returnFocus } from '@/utils/focus'
 import { isSecretLevel, levelMeta, levels, parseProtectionInUse, type ProtectionInUse } from '@/utils/key-values'
 import {
   deliveryAvailability,
@@ -23,6 +25,7 @@ import {
   deliverySentence,
   deliveryUpdate,
   gainingKinds,
+  hasUnknownLimit,
   kindsInWords,
   losingKinds,
   machinesLosingSecrets,
@@ -33,6 +36,8 @@ import {
   secretsRights,
   shortList,
   startSentence,
+  unknownLimitSentence,
+  workingBoxes,
   type SecretDeliveryKind,
 } from '@/utils/secret-delivery'
 
@@ -43,7 +48,7 @@ import {
  * "Only these machines get secrets" (424-480): with nothing ticked, every machine with a Secrets scope gets them. A box
  * that no enabled credential kind belongs to can't be ticked and says why; a ticked one that lost its kinds stays
  * ticked, keeps the secrets closed, and warns. Save asks first when more machines get secrets, and when machines that
- * have a Secrets scope stop getting them.
+ * have a Secrets scope stop getting them. A limit that only a newer version knows is shown as one, and can't be changed.
  */
 const props = defineProps<{ policy: KeyValuePolicy; editable: boolean }>()
 
@@ -57,15 +62,18 @@ const id = useId()
 const allowed = ref<Set<KeyValueProtection>>(new Set())
 const defaultLevel = ref<KeyValueProtection>('Standard')
 const machines = ref<SecretDeliveryKind[]>([])
-const saving = ref(false)
-/** While Save reads the machines and asks; the button keeps the focus for the dialog to give back. */
-let asking = false
+/** While Save waits for the API, before its question and after it: nothing can be picked. */
+const busy = ref(false)
+/** The whole Save, with its question. */
+let running = false
+const saveButton = useTemplateRef<ComponentPublicInstance>('saveButton')
 const inUse = ref<ProtectionInUse>()
 const failure = ref<string>()
 /** What the API stored instead of the picked machines (an older API does not know them all). */
 const notApplied = ref<{ picked: SecretDeliveryKind[]; stored: SecretDeliveryKind[] }>()
 
 const storedMachines = computed(() => deliveryKindsOf(props.policy))
+const unknownLimit = computed(() => hasUnknownLimit(props.policy))
 
 // The drafts start again when the stored settings change, not with every answer: the options of the machines follow the
 // credential kinds, which another card saves, and must not drop what is picked here.
@@ -135,7 +143,7 @@ const boxes = computed(() =>
       kind,
       label: secretDeliveryLabels[kind],
       ticked,
-      disabled: !props.editable || blocked,
+      disabled: !props.editable || busy.value || blocked || unknownLimit.value,
       // Nobody but an Administrator can tick a box, so only they read why it is off; every reader sees a warning.
       reason: blocked && props.editable ? availability : undefined,
       warning: unavailable && ticked ? availability : undefined,
@@ -148,10 +156,10 @@ function tick(kind: SecretDeliveryKind, on: boolean) {
   machines.value = secretDeliveryKinds.filter((entry) => (entry === kind ? on : machines.value.includes(entry)))
 }
 
-const now = computed(() => `Now ${deliverySentence(storedMachines.value, enabledKinds.value)}`)
-const afterSave = computed(() =>
-  machinesChanged.value ? `After you save, ${deliverySentence(machines.value, enabledKinds.value)}` : undefined,
-)
+const sentence = (kinds: SecretDeliveryKind[]) =>
+  deliverySentence(kinds, enabledKinds.value, workingBoxes(kinds, props.policy, enabledKinds.value))
+const now = computed(() => `Now ${unknownLimit.value ? unknownLimitSentence : sentence(storedMachines.value)}`)
+const afterSave = computed(() => (machinesChanged.value ? `After you save, ${sentence(machines.value)}` : undefined))
 
 // The link to the credential kinds changes the hash, which scrolls (useHashScroll); a second click does not change it.
 const kindsSection = 'machine-authentication'
@@ -162,16 +170,20 @@ function followKindsLink() {
 }
 
 /** Asks before the machines change; true when there is nothing to ask. */
-async function confirmMachines(org: string, project: string): Promise<boolean> {
-  const before = storedMachines.value
-  const after = machines.value
-  const gaining = gainingKinds(before, after, enabledKinds.value)
+async function confirmMachines(
+  org: string,
+  project: string,
+  before: SecretDeliveryKind[],
+  after: SecretDeliveryKind[],
+): Promise<boolean> {
+  const enabled = enabledKinds.value
+  const gaining = gainingKinds(before, after, enabled)
   const wider = gainingKinds(before, after).length > 0
 
   let losing: MachineAccess[] | undefined = []
-  if (losingKinds(before, after, enabledKinds.value).length > 0) {
+  if (losingKinds(before, after, enabled).length > 0) {
     try {
-      losing = machinesLosingSecrets(await getMachineAccesses(org, project), before, after, enabledKinds.value)
+      losing = machinesLosingSecrets(await getMachineAccesses(org, project), before, after, enabled)
     } catch {
       losing = undefined
     }
@@ -188,6 +200,9 @@ async function confirmMachines(org: string, project: string): Promise<boolean> {
     ? `These machines have a Secrets scope and will get no secrets any more: ${shortList(losing.map((machine) => machine.Id ?? 'unknown'))}. Applications that use them stop reading and writing secrets.`
     : 'Machines may stop getting secrets. The list of machines could not be read, so this page can\'t name them.'
 
+  // the dialog gives the focus back to the button
+  busy.value = false
+  await returnFocus(saveButton.value?.$el as Element | null)
   return confirm({
     title:
       wider && narrower
@@ -195,59 +210,92 @@ async function confirmMachines(org: string, project: string): Promise<boolean> {
         : wider
           ? 'Give secrets to more machines?'
           : 'Stop giving secrets to some machines?',
-    description: [wider ? gains : '', narrower ? losses : ''].filter(Boolean).join(' '),
+    description: [
+      // Back in the browser may have shown another project while the machines were read.
+      context.projectKey === `${org}.${project}` ? '' : `This is about ${org}/${project}.`,
+      wider ? gains : '',
+      narrower ? losses : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
     confirmLabel: wider && narrower ? 'Change the machines' : wider ? 'Give them secrets' : 'Limit the secrets',
     color: 'warning',
   })
 }
 
 async function save() {
-  const { org, project } = context
-  if (!org || !project || asking) {
+  const { org, project, projectKey } = context
+  if (!org || !project || running) {
     return
   }
-  if (machinesChanged.value) {
-    asking = true
-    const confirmed = await confirmMachines(org, project).finally(() => (asking = false))
-    if (!confirmed) {
-      machines.value = [...storedMachines.value]
-      return
-    }
+
+  // Everything is taken at the click, so what is saved is what the question names. The card may show another project
+  // before the answer comes (Back in the browser), and then this save leaves the card alone.
+  const isShown = () => context.projectKey === projectKey
+  const picked = [...machines.value]
+  const changed = machinesChanged.value
+  const update: KeyValuePolicyUpdate = {
+    AllowedProtections: levels.filter((level) => allowed.value.has(level)),
+    DefaultSecretProtection: allowed.value.has(defaultLevel.value) ? defaultLevel.value : undefined,
+    ...(changed ? deliveryUpdate(picked) : {}),
+    ExpectedVersion: props.policy.Version,
   }
 
-  saving.value = true
-  inUse.value = undefined
-  failure.value = undefined
-  notApplied.value = undefined
+  running = true
+  busy.value = true
   try {
-    const picked = [...machines.value]
-    const saved = await setKeyValuePolicy(org, project, {
-      AllowedProtections: levels.filter((level) => allowed.value.has(level)),
-      DefaultSecretProtection: allowed.value.has(defaultLevel.value) ? defaultLevel.value : undefined,
-      ...deliveryUpdate(picked),
-      ExpectedVersion: props.policy.Version,
-    })
-    const stored = deliveryKindsOf(saved)
+    if (changed && !(await confirmMachines(org, project, storedMachines.value, picked))) {
+      if (isShown()) {
+        machines.value = [...storedMachines.value]
+      }
+      return
+    }
+
+    busy.value = true
+    if (isShown()) {
+      inUse.value = undefined
+      failure.value = undefined
+      notApplied.value = undefined
+    }
+    const stored = deliveryKindsOf(await setKeyValuePolicy(org, project, update))
     await invalidateKeyValuePolicy(queryClient, org, project)
-    if (sameDelivery(picked, stored)) {
-      toast.add({ title: 'Secrets policy saved', color: 'success', icon: 'i-lucide-check' })
-    } else {
+    if (!changed || sameDelivery(picked, stored)) {
+      toast.add({
+        title: isShown() ? 'Secrets policy saved' : `Secrets policy of ${org}/${project} saved`,
+        color: 'success',
+        icon: 'i-lucide-check',
+      })
+    } else if (isShown()) {
       notApplied.value = { picked, stored }
       machines.value = stored
+    } else {
+      toast.add({ title: `The API did not store the machines you picked for ${org}/${project}`, color: 'warning' })
     }
   } catch (error) {
-    inUse.value = parseProtectionInUse(error)
-    if (!inUse.value) {
-      failure.value = hasErrorCode(error, 'PolicyVersionMismatch')
-        ? 'The policy changed meanwhile; reload the page and try again.'
-        : errorMessage(error)
+    if (isShown()) {
+      inUse.value = parseProtectionInUse(error)
+      if (!inUse.value) {
+        failure.value = hasErrorCode(error, 'PolicyVersionMismatch')
+          ? 'The policy changed meanwhile; reload the page and try again.'
+          : errorMessage(error)
+      }
+    } else {
+      toast.add({
+        title: writeFailureTitle(error, `The secrets policy of ${org}/${project} was not saved`),
+        description: errorMessage(error),
+        color: 'error',
+      })
     }
-    // The credential kinds changed since the page read them: the boxes show what can be ticked now.
     if (hasErrorCode(error, 'SecretDeliveryKindNotAvailable')) {
+      // The credential kinds changed since the page read them: the boxes show what can be ticked now.
+      await invalidateMachineAuthentication(queryClient, org, project)
+    } else if (isUnanswered(error)) {
+      // The change may be stored: the card says who gets secrets by what is stored now.
       await invalidateKeyValuePolicy(queryClient, org, project)
     }
   } finally {
-    saving.value = false
+    running = false
+    busy.value = false
   }
 }
 </script>
@@ -265,7 +313,7 @@ async function save() {
         <li v-for="level in levels" :key="level" class="flex items-start gap-3 py-3">
           <USwitch
             :model-value="allowed.has(level)"
-            :disabled="!editable || level === 'Public'"
+            :disabled="!editable || busy || level === 'Public'"
             :aria-label="`Allow ${levelMeta[level].label}`"
             @update:model-value="(value) => toggle(level, value)"
           />
@@ -281,7 +329,7 @@ async function save() {
       </ul>
 
       <UFormField label="Default secret level" help="What the forms offer when a secret is created." class="sm:max-w-sm">
-        <USelect v-model="defaultLevel" :items="defaultItems" :disabled="!editable" class="w-full" />
+        <USelect v-model="defaultLevel" :items="defaultItems" :disabled="!editable || busy" class="w-full" />
       </UFormField>
 
       <fieldset class="space-y-3" :aria-describedby="`${id}-help`" data-testid="secret-delivery">
@@ -301,20 +349,25 @@ async function save() {
           <!-- outside the checkbox: a disabled one fades everything inside it -->
           <p v-if="box.reason" :id="box.noteId" class="ms-6 text-sm text-muted">
             <template v-if="box.reason === 'NotOffered'">This deployment offers no credential kind for them.</template>
-            <template v-else>
+            <template v-else-if="box.reason === 'NotEnabledInProject'">
               No credential kind for them is enabled. Enable one first in
               <RouterLink :to="{ hash: `#${kindsSection}` }" class="underline" @click="followKindsLink"
                 >Machine authentication</RouterLink
               >.
             </template>
+            <!-- a reason of a newer API -->
+            <template v-else>These machines can't be chosen in this project now.</template>
           </p>
           <p v-if="box.warning" :id="box.noteId" class="ms-6 text-sm text-warning">
             <template v-if="box.warning === 'NotOffered'">
               This deployment offers no credential kind for them, so none of them gets secrets.
             </template>
-            <template v-else>No credential kind for them is enabled, so none of them gets secrets.</template>
+            <template v-else-if="box.warning === 'NotEnabledInProject'">
+              No credential kind for them is enabled, so none of them gets secrets.
+            </template>
+            <template v-else>These machines can't be chosen in this project now.</template>
             <template v-if="editable">
-              You can untick the box<template v-if="box.warning !== 'NotOffered'"
+              You can untick the box<template v-if="box.warning === 'NotEnabledInProject'"
                 >, or enable a kind in
                 <RouterLink :to="{ hash: `#${kindsSection}` }" class="underline" @click="followKindsLink"
                   >Machine authentication</RouterLink
@@ -349,9 +402,17 @@ async function save() {
           </template>
         </template>
       </UAlert>
-      <UAlert v-if="failure" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="failure" />
+      <UAlert
+        v-if="failure"
+        role="alert"
+        color="error"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        :description="failure"
+      />
       <UAlert
         v-if="notApplied"
+        role="alert"
         color="warning"
         variant="subtle"
         icon="i-lucide-triangle-alert"
@@ -360,7 +421,7 @@ async function save() {
       />
 
       <div v-if="editable" class="flex justify-end">
-        <UButton label="Save secrets policy" :disabled="!dirty" :loading="saving" @click="save" />
+        <UButton ref="saveButton" label="Save secrets policy" :disabled="!dirty" :loading="busy" @click="save" />
       </div>
     </div>
   </UCard>

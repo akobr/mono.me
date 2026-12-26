@@ -1,9 +1,15 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from 'vue'
 import { useToast } from '@nuxt/ui/composables'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import type { KeyValuePolicyUpdate, MachineAuthenticationPolicy, MachineCredentialKind } from '@42for.net/2splatform.sdk'
+import {
+  configureStoryteller,
+  getStorytellerConfig,
+  type KeyValuePolicyUpdate,
+  type MachineAuthenticationPolicy,
+  type MachineCredentialKind,
+} from '@42for.net/2splatform.sdk'
 import { mockHandlers } from '@/mock/all-handlers'
 import { createSeed, loadDb, saveDb, type MockDb } from '@/mock/db'
 import { policyOf } from '@/mock/key-values'
@@ -116,6 +122,13 @@ async function click(element: HTMLElement | undefined) {
   await settle(8)
 }
 
+/** The writes run out of time after this many milliseconds, the reads never. */
+const limitWrites = (milliseconds: number) =>
+  configureStoryteller({
+    ...getStorytellerConfig(),
+    timeoutMs: ({ method }) => (method === 'PUT' ? milliseconds : undefined),
+  })
+
 /** Unticks these kinds and saves the machine policy. */
 async function saveWithout(...kinds: MachineCredentialKind[]) {
   for (const kind of kinds) {
@@ -227,6 +240,26 @@ describe('turning off the last kind of the only machines that get secrets', () =
     expect(policyUpdates).toEqual([])
     expect(stored().delivery).toEqual(['Certificate', 'Federated'])
   })
+
+  it('asks also when someone else enabled the kind and ticked its box since the page read them', async () => {
+    arrange(['ApiKey'], [])
+    await mountSettings()
+    change((db) => {
+      db.accessPoints[key]!.MachineAuthentication = {
+        EnabledCredentialKinds: ['ApiKey', 'Federated'],
+        CredentialKind: 'ApiKey',
+      }
+      setDelivery(db, ['Federated'])
+    })
+    await click(kindBox('ClientCredentials'))
+    await click(button('Save machine policy'))
+
+    expect(clean(dialog())).toContain('No kind for federated machines is left')
+    expect(kindUpdates).toEqual([])
+    await click(button('Keep them closed'))
+    await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
+    expect(stored()).toEqual({ kinds: ['ApiKey', 'ClientCredentials'], delivery: ['Federated'] })
+  })
 })
 
 describe('when the second save does not go through', () => {
@@ -242,12 +275,12 @@ describe('when the second save does not go through', () => {
 
   it('says that the secrets stay closed, and what to do', async () => {
     await open(() =>
-      server.use(http.put('*/key-values/policy', () => HttpResponse.json({ Message: 'Down.' }, { status: 503 }))),
+      server.use(http.put('*/key-values/policy', () => HttpResponse.json({ Message: 'Not now.' }, { status: 409 }))),
     )
     await vi.waitFor(() => expect(text()).toContain(failedTitle))
 
     const alert = clean(card().querySelector('[role="alert"]'))
-    expect(alert).toContain('Down.')
+    expect(alert).toContain('Not now.')
     expect(alert).toContain(
       'No machine gets secrets now. To change it, untick "Federated machines" in the Secrets section and save.',
     )
@@ -258,12 +291,41 @@ describe('when the second save does not go through', () => {
     expect(text()).not.toContain(failedTitle)
   })
 
-  it('says the same when the policy can not be read again', async () => {
-    await open(() =>
-      server.use(http.get('*/key-values/policy', () => HttpResponse.json({ Message: 'Down.' }, { status: 503 }))),
-    )
+  it.each([
+    ['the API fails', () => HttpResponse.json({ Message: 'Down.' }, { status: 503 })],
+    ['the connection breaks', () => HttpResponse.error()],
+  ])('says the same when the policy can not be read again because %s', async (_, answer) => {
+    // only the read of the second save fails: the page can still read the policy afterwards
+    await open(() => server.use(http.get('*/key-values/policy', answer, { once: true })))
     await vi.waitFor(() => expect(text()).toContain(failedTitle))
+    expect(clean(card().querySelector('[role="alert"]'))).toContain('No machine gets secrets now.')
     expect(policyUpdates).toEqual([])
+  })
+
+  it.each([
+    ['the API failed', () => HttpResponse.json({ Message: 'Down.' }, { status: 500 }), 'Down.'],
+    ['the connection broke', () => HttpResponse.error(), 'is not reachable'],
+    ['the API was too slow', () => delay('infinite'), 'did not answer within 0.2 s'],
+  ])('claims nothing about the secrets when %s after the change was sent', async (_, answer, message) => {
+    await open(() => {
+      limitWrites(200)
+      server.use(
+        http.put('*/key-values/policy', async () => {
+          change((db) => setDelivery(db, []))
+          return (await answer()) as Response
+        }),
+      )
+    })
+    await vi.waitFor(() =>
+      expect(text()).toContain('The credential kinds were saved; which machines get secrets may have changed or not'),
+    )
+
+    const alert = clean(card().querySelector('[role="alert"]'))
+    expect(alert).toContain(message)
+    expect(alert).toContain('Check "Only these machines get secrets" in the Secrets section.')
+    expect(alert).not.toContain('No machine gets secrets now')
+    // the setting is read again and shows what the API stored
+    await vi.waitFor(() => expect(text()).toContain('Now every machine with a Secrets scope gets secrets.'))
   })
 
   it('leaves a setting alone that someone else changed meanwhile', async () => {
@@ -292,6 +354,69 @@ describe('when the second save does not go through', () => {
 
     expect(policyUpdates).toEqual([])
     expect(stored()).toEqual({ kinds: ['ApiKey', 'Federated'], delivery: ['Federated'] })
+    expect(card().querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it.each([
+    ['is lost', () => HttpResponse.error(), 'The API gave no answer; the policy may have been saved'],
+    ['comes too late', () => delay('infinite'), 'The API did not answer in time; the change may have been saved'],
+  ])('shows the stored kinds and what to check when the answer about the kinds %s', async (_, answer, title) => {
+    await open(() => {
+      limitWrites(200)
+      server.use(
+        http.put('*/machine-authentication', async () => {
+          change((db) => {
+            db.accessPoints[key]!.MachineAuthentication = {
+              EnabledCredentialKinds: ['ApiKey'],
+              CredentialKind: 'ApiKey',
+            }
+          })
+          return (await answer()) as Response
+        }),
+      )
+    })
+    await vi.waitFor(() => expect(text()).toContain(title))
+
+    expect(text()).not.toContain('The policy was not saved')
+    expect(policyUpdates).toEqual([])
+    const alert = clean(card().querySelector('[role="alert"]'))
+    expect(alert).toContain('Check which machines get secrets')
+    expect(alert).toContain('the setting "Only these machines get secrets" was not changed')
+    // both cards show what is stored now
+    await vi.waitFor(() =>
+      expect(text()).toContain('Now no machine gets secrets: machines with an API key are left out.'),
+    )
+    expect(kindBox('Federated').getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('shows the stored kinds also when the save was lost on its way and changed nothing', async () => {
+    await open(() => server.use(http.put('*/machine-authentication', () => HttpResponse.error())))
+    await vi.waitFor(() =>
+      expect(text()).toContain('The API gave no answer; the policy may have been saved'),
+    )
+
+    expect(stored().kinds).toEqual(['ApiKey', 'Federated'])
+    await vi.waitFor(() => expect(kindBox('Federated').getAttribute('aria-checked')).toBe('true'))
+  })
+})
+
+describe('the secrets when the API is gone after a save', () => {
+  it('keeps the card with its message next to the failed read', async () => {
+    arrange(['ApiKey', 'Federated'], ['Federated'])
+    await mountSettings()
+    server.use(
+      http.put('*/key-values/policy', () => HttpResponse.error()),
+      http.get('*/key-values/policy', () => HttpResponse.error()),
+    )
+    const secrets = () => document.getElementById('secrets')!
+    await click(secrets().querySelector<HTMLElement>('[role="checkbox"][aria-checked="true"]') ?? undefined)
+    await click(button('Save secrets policy'))
+    await click(button('Give them secrets'))
+
+    await vi.waitFor(() => expect(button('Retry')).toBeDefined(), { timeout: 5000 })
+    expect(clean(secrets().querySelector('[data-testid="secret-delivery"]'))).toContain('Only these machines get secrets')
+    const alerts = [...secrets().querySelectorAll('[role="alert"]')].map((entry) => clean(entry)).join()
+    expect(alerts).toContain('is not reachable')
   })
 })
 
@@ -327,6 +452,30 @@ describe('without a question', () => {
     expect(kindUpdates).toHaveLength(1)
     expect(policyUpdates).toEqual([])
     expect(stored().delivery).toEqual(['Federated'])
+  })
+
+  it('warns about nothing when the policy can not be read and no box loses a kind the page knew', async () => {
+    arrange(['ApiKey', 'Federated'], ['Federated'])
+    await mountSettings()
+    server.use(http.get('*/key-values/policy', () => HttpResponse.json({ Message: 'Down.' }, { status: 503 }), { once: true }))
+    // the box of certificates has no kind, before and after this save
+    await click(kindBox('ClientCredentials'))
+    await click(button('Save machine policy'))
+    await vi.waitFor(() => expect(text()).toContain('Machine policy saved'))
+
+    expect(requests[0]).toBe('GET policy')
+    expect(kindUpdates).toHaveLength(1)
+    expect(card().querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('has no notice about the secrets when the answer about the kinds is lost and nothing was asked', async () => {
+    arrange(['ApiKey', 'Federated'], [])
+    await mountSettings()
+    server.use(http.put('*/machine-authentication', () => HttpResponse.error()))
+    await saveWithout('Federated')
+    await vi.waitFor(() => expect(text()).toContain('The API gave no answer; the policy may have been saved'))
+
+    expect(card().querySelector('[role="alert"]')).toBeNull()
   })
 
   it('understands an API from before the setting by its old member', async () => {
