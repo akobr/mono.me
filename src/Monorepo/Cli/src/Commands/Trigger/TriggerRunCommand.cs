@@ -76,6 +76,11 @@ public class TriggerRunCommand : BaseTriggerCommand
             return PlanService.CreatePlan(ContextSource, BaseRevision);
         }
 
+        if (BaseRevision is not null || ContextSource is not TriggerContextSource.Auto)
+        {
+            throw new TriggerException("--base and --context choose the commits of a new plan; the one of --plan has them already.");
+        }
+
         var plan = TriggerPlanSerializer.Deserialize(ReadFile(PlanFile));
         PlanService.EnsureCurrent(plan);
         return plan;

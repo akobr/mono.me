@@ -63,6 +63,14 @@ internal static class RepositoryExtensions
         }
     }
 
+    /// <summary>
+    /// Determines whether the remote is known to have a branch.
+    /// </summary>
+    public static bool HasRemoteBranch(this IRepository repository, string name)
+    {
+        return repository.FindCommit(REMOTE_PREFIX + name) is not null;
+    }
+
     public static bool IsAncestor(this IRepository repository, Commit ancestor, Commit commit)
     {
         return repository.ObjectDatabase.FindMergeBase(ancestor, commit)?.Id == ancestor.Id;

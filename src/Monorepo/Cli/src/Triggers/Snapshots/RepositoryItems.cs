@@ -74,10 +74,11 @@ public sealed class RepositoryItems
             AddBelow(folder);
         }
 
+        // Any other folder is an item only when the configuration has an entry for it, also 'src' itself.
         foreach (var (path, _) in configuration.Items)
         {
             if (!items.ContainsKey(path)
-                && !RepositoryPath.IsAtOrBelow(path, Constants.SOURCE_DIRECTORY_NAME)
+                && (path == Constants.SOURCE_DIRECTORY_NAME || !RepositoryPath.IsAtOrBelow(path, Constants.SOURCE_DIRECTORY_NAME))
                 && snapshot.HasFolder(path))
             {
                 Add(path, RecordType.Special);

@@ -43,7 +43,7 @@ public class TriggersConfigurationReaderTests
                   "deploy": {
                     "stage": 3,
                     "on": [
-                      { "pullRequest": { "source": ["feat/**"], "target": ["main"], "commitTypes": ["feat"] } },
+                      { "pullRequest": { "source": ["feat/**"], "target": ["main"], "commitTypes": ["feat", ":bug:"] } },
                       { "push": { "branches": ["main", "release/*"] } },
                       { "push": {} }
                     ]
@@ -80,7 +80,7 @@ public class TriggersConfigurationReaderTests
         var definition = configuration.Events["deploy"];
         definition.Stage.ShouldBe(3);
         definition.Conditions.Select(condition => condition.Kind).ShouldBe([TriggerKind.PullRequest, TriggerKind.Push, TriggerKind.Push]);
-        definition.Conditions[0].CommitTypes.ShouldBe(["feat"]);
+        definition.Conditions[0].CommitTypes.ShouldBe(["feat", ":bug:"]);
         definition.Conditions[2].Branches.ShouldBeNull();
 
         var item = configuration.Items["src/Area"];
@@ -125,6 +125,20 @@ public class TriggersConfigurationReaderTests
     [InlineData("""{ "items": [{ "path": "src/A", "dependencies": "src/B" }] }""", "items['src/A'].dependencies: expected a list of texts")]
     [InlineData("""{ "triggers": { "ignore": ["docs/**", " *.md"] } }""", "triggers.ignore[1]: ' *.md' has white space at its start or end")]
     [InlineData("""{ "triggers": { "events": { "a": { "stage": 1, "on": [{ "push": { "commitTypes": ["feat "] } }] } } } }""", "triggers.events.a.on[0].push.commitTypes[0]: 'feat ' has white space at its start or end")]
+    [InlineData("""{ "triggers": { "events": { "a": { "stage": 1, "on": [{ "push": { "commitTypes": ["feat fix"] } }] } } } }""", "triggers.events.a.on[0].push.commitTypes: 'feat fix' is no type of a commit")]
+    [InlineData("""{ "triggers": { "events": { "a": { "stage": 1, "on": [{ "push": { "commitTypes": ["feat,fix"] } }] } } } }""", "triggers.events.a.on[0].push.commitTypes: 'feat,fix' is no type of a commit")]
+    [InlineData("""{ "repo": { "shell": false } }""", "repo.shell: expected a text, found false")]
+    [InlineData("""{ "items": [{ "path": "src/A", "type": 5 }] }""", "items['src/A'].type: expected a text, found 5")]
+    [InlineData("""{ "items": [{ "path": "src/A", "type": ["web"] }] }""", "items['src/A'].type: expected a text, found an array")]
+    [InlineData("""{ "items": [{ "path": "src/A", "scripts": { "test": ["a", "b"] } }] }""", "items['src/A'].scripts.test: expected a text, found an array")]
+    [InlineData("""{ "types": { "t": { "scripts": { "test": false } } } }""", "types.t.scripts.test: expected a text, found false")]
+    [InlineData("""{ "repo": { "scripts": "x" } }""", "repo.scripts: expected an object, found 'x'")]
+    [InlineData("""{ "types": { "t": {}, "t": {} } }""", "types.t: is defined twice")]
+    [InlineData("""{ "types": { "t": {}, "T": {} } }""", "types.T: is defined twice")]
+    [InlineData("""{ "types": { "t": { "events": {}, "events": {} } } }""", "types.t.events: is defined twice")]
+    [InlineData("""{ "types": {}, "types": {} }""", "types: is defined twice")]
+    [InlineData("""{ "triggers": {}, "Triggers": {} }""", "Triggers: is defined twice")]
+    [InlineData("""{ "items": [{ "path": "src/A", "events": {}, "scripts": {}, "events": {} }] }""", "items['src/A'].events: is defined twice")]
     [InlineData("""{ "items": {} }""", "items: expected an array, found an object")]
     [InlineData("""{ "types": [] }""", "types: expected an object, found an array")]
     public void Read_NamesThePlaceOfAMistake(string json, string expected)
@@ -181,6 +195,7 @@ public class TriggersConfigurationReaderTests
     [Theory]
     [InlineData("""{ "items": null, "types": null, "repo": 1, "release": null }""")]
     [InlineData("""{ "items": [1, null, { "name": "no path" }], "types": { "t": {} } }""")]
+    [InlineData("""{ "items": [{ "path": "src/A", "type": null }], "repo": { "shell": null, "scripts": null }, "custom": { "a": 1, "a": 2 } }""")]
     public void Read_ToleratesTheRestOfTheFile(string json)
     {
         TriggersConfigurationReader.Read(json).Events.ShouldBeEmpty();

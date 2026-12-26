@@ -52,6 +52,26 @@ public class RepositoryItemsTests
         Create("{}", "src/Area/App/src/App.csproj").GetOwner(file).Path.ShouldBe(expected);
     }
 
+    [Fact]
+    public void Create_KnowsTheSourceFolderWhenItIsConfigured()
+    {
+        var items = Create(
+            """{ "items": [{ "path": "src" }, { "path": "src/Area/App/src" }] }""",
+            "src/readme.md",
+            "src/Area/App/src/App.csproj");
+
+        items.All.Select(item => (item.Path, item.Kind)).ShouldBe(
+        [
+            (".", RecordType.Repository),
+            ("src", RecordType.Special),
+            ("src/Area", RecordType.TopWorkstead),
+            ("src/Area/App", RecordType.Project),
+        ]);
+
+        items.GetOwner("src/readme.md").Path.ShouldBe("src");
+        items.GetSelfAndAncestors("src/Area").Select(item => item.Path).ShouldBe(["src/Area", "src", "."]);
+    }
+
     [Theory]
     [InlineData("src/A/A.csproj", true)]
     [InlineData("src/A/A.fsproj", true)]

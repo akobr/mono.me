@@ -71,6 +71,27 @@ public class ScriptShellTests
 
     [Theory]
     [MemberData(nameof(PowerShells))]
+    public async Task PowerShell_RunsAScriptWithUsingStatements(string shell)
+    {
+        // PowerShell allows them only at the start of a script. The rest has to work as without them.
+        const string statement = "using namespace System.Text\n";
+
+        (await RunAsync(shell, "# it's a comment\nUsing  Namespace System.Text; [StringBuilder]::new('it''s').ToString()")).ShouldBe((0, "it's"));
+        (await RunAsync(shell, statement + "param([string] $Name = 'x')\necho $Name")).ShouldBe((0, "x"));
+
+        // PowerShell takes the curly quotes for straight ones: the first text here is 'a', the second one has three letters.
+        (await RunAsync(shell, statement + "(\u2018a\u2019 + \"\u2018b\u2019\").Length")).ShouldBe((0, "4"));
+        (await RunAsync(shell, statement + "exit 7 # the end")).ExitCode.ShouldBe(7);
+        (await RunAsync(shell, statement + "throw 'no'")).ExitCode.ShouldBe(1);
+        (await RunAsync(shell, statement + "Get-Item ./does-not-exist; echo after")).ShouldBe((1, string.Empty));
+        (await RunAsync(shell, statement + NativeFailure + "; return; echo after")).ShouldBe((3, string.Empty));
+        (await RunAsync(shell, statement + $"1..3 | ForEach-Object {{ {NativeFailure}; echo $_; break }}")).ShouldBe((3, "1"));
+        (await RunAsync(shell, statement + "[pscustomobject]@{ Name = 'x'; Size = 42 }")).Output.ShouldContain("42");
+        (await RunAsync(shell, "echo 'it is using namespace X'")).ShouldBe((0, "it is using namespace X"));
+    }
+
+    [Theory]
+    [MemberData(nameof(PowerShells))]
     public async Task PowerShell_KeepsQuotesAndLines(string shell)
     {
         var (exitCode, output) = await RunAsync(shell, "$name = \"a 'b' \"\"c\"\" C:\\d\\\"\necho \"$name\"\necho $(if (Test-Path .) { \"here\" } else { 'nowhere' })");

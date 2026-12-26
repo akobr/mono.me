@@ -1,3 +1,4 @@
+using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using _42.CLI.Toolkit.Output;
 using _42.Monorepo.Cli.Commands.Trigger;
@@ -56,6 +57,17 @@ public class TriggerCommandTests
 
         TriggerPlanSerializer.Deserialize(_fileSystem.File.ReadAllText(PLAN_FILE)).Problems.Count.ShouldBe(1);
         _fileSystem.File.ReadAllText("/plan/plan.md").ShouldContain("### Problems");
+    }
+
+    [Fact]
+    public async Task Plan_IntoTheRootOfADrive_IsAnInputError()
+    {
+        // The real file system, because the one in the memory fails in another way. No file can have this path.
+        SetPlan(CreatePlan(TriggerKind.Push));
+        var command = new TriggerPlanCommand(CreateConsole(), _context.Object, _planService.Object, CreateEnvironment(), new FileSystem()) { JsonFile = "/" };
+
+        (await command.OnExecuteAsync()).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        _error.ToString().ShouldContain("'/' cannot be written");
     }
 
     [Theory]
@@ -125,6 +137,24 @@ public class TriggerCommandTests
         _planService.Setup(service => service.EnsureCurrent(It.IsAny<TriggerPlan>())).Throws(new TriggerException("another commit"));
 
         (await CreateRunCommand("verify", "src/A").OnExecuteAsync()).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        VerifyNothingRan();
+    }
+
+    [Theory]
+    [InlineData("HEAD~1", TriggerContextSource.Auto)]
+    [InlineData(null, TriggerContextSource.GitHub)]
+    public async Task Run_RefusesCommitsForAPlanThatHasThem(string? baseRevision, TriggerContextSource source)
+    {
+        SetItem("src/A");
+        SetPlanFile(CreatePlan(TriggerKind.Push));
+        _scripting.Setup(service => service.FindScript(It.IsAny<IItem>(), It.IsAny<string>())).Returns("do it");
+        var command = CreateRunCommand("verify", "src/A");
+        command.BaseRevision = baseRevision;
+        command.ContextSource = source;
+
+        (await command.OnExecuteAsync()).ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+
+        _error.ToString().ShouldContain("--base and --context");
         VerifyNothingRan();
     }
 

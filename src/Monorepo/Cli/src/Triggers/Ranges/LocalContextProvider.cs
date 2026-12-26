@@ -18,15 +18,30 @@ public sealed class LocalContextProvider : ITriggerContextProvider
             ?? throw new TriggerException("The repository has no commit yet.");
 
         var defaultBranch = repository.FindDefaultBranch();
+        var branch = repository.Info.IsHeadDetached ? "HEAD" : repository.Head.FriendlyName;
+        var isDefaultBranch = branch == defaultBranch?.Name;
+        var notes = GetNotes(repository);
+
+        // The default branch would be HEAD itself, and nothing would run. The first push of it starts everything.
+        if (isDefaultBranch && baseRevision is null && !repository.HasRemoteBranch(branch))
+        {
+            var unknownRange = new CommitRange(null, head.Sha) { UnknownReason = $"there is no 'origin/{branch}' to compare with" };
+            return new TriggerContext(TriggerKind.Push, unknownRange) { Branch = branch, IsLocal = true, Notes = notes };
+        }
+
         var (baseName, baseCommit) = GetBase(repository, baseRevision, defaultBranch);
 
-        var notes = GetNotes(repository);
-        var range = repository.FindRange((baseRevision ?? baseName, baseCommit), head, notes)
-            ?? throw new TriggerException($"HEAD and '{baseRevision ?? baseName}' have no commit in common.");
+        var comparedWith = baseRevision ?? (repository.HasRemoteBranch(baseName) ? $"origin/{baseName}" : baseName);
+        var range = repository.FindRange((comparedWith, baseCommit), head, notes)
+            ?? throw new TriggerException($"HEAD and '{comparedWith}' have no commit in common.");
 
-        var branch = repository.Info.IsHeadDetached ? "HEAD" : repository.Head.FriendlyName;
+        // Git refuses to push this. Mostly a pull comes next, which keeps the range, so everything would be too much here.
+        if (isDefaultBranch && baseRevision is null && !repository.IsAncestor(baseCommit, head))
+        {
+            notes.Add($"'{comparedWith}' has commits that '{branch}' does not have, and they are not in the plan. Pull them to see what a push starts; a forced push starts everything.");
+        }
 
-        return branch == defaultBranch?.Name
+        return isDefaultBranch
             ? new TriggerContext(TriggerKind.Push, range) { Branch = branch, IsLocal = true, Notes = notes }
             : new TriggerContext(TriggerKind.PullRequest, range) { Source = branch, Target = baseName, IsLocal = true, Notes = notes };
     }
@@ -48,21 +63,28 @@ public sealed class LocalContextProvider : ITriggerContextProvider
 
     private static string? FindBranchName(IRepository repository, string revision)
     {
-        if (HasReference($"refs/heads/{revision}"))
+        const string localPrefix = "refs/heads/";
+        const string remotePrefix = "refs/remotes/";
+
+        if (FindReference(localPrefix) is { } localBranch)
         {
-            return revision;
+            return localBranch;
         }
 
-        var remote = repository.Network.Remotes.FirstOrDefault(remote => revision.StartsWith($"{remote.Name}/", StringComparison.Ordinal));
+        return FindReference(remotePrefix) is { } remoteBranch
+            && repository.Network.Remotes.FirstOrDefault(remote => remoteBranch.StartsWith($"{remote.Name}/", StringComparison.Ordinal)) is { } remote
+            && remoteBranch != $"{remote.Name}/HEAD"
+                ? remoteBranch[(remote.Name.Length + 1)..]
+                : null;
 
-        return remote is not null && revision != $"{remote.Name}/HEAD" && HasReference($"refs/remotes/{revision}")
-            ? revision[(remote.Name.Length + 1)..]
-            : null;
-
-        // Asking for a name that cannot be one, such as 'main~1', throws.
-        bool HasReference(string name)
+        // A branch has several names: 'refs/heads/main', 'heads/main' and 'main'.
+        string? FindReference(string prefix)
         {
-            return Reference.IsValidName(name) && repository.Refs[name] is not null;
+            // Asking for a name that cannot be one, such as 'main~1', throws.
+            return new[] { revision, $"refs/{revision}", prefix + revision }
+                .Where(name => name.StartsWith(prefix, StringComparison.Ordinal) && Reference.IsValidName(name) && repository.Refs[name] is not null)
+                .Select(name => name[prefix.Length..])
+                .FirstOrDefault();
         }
     }
 

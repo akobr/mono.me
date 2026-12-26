@@ -165,7 +165,7 @@ An item is covered by the **nearest** declaration: its own one, or the one of th
 
 ### Mistakes
 
-`mrepo trigger plan` checks all of this and names every problem with its place, such as an unknown property, an event that is not defined, a script or a dependency that does not exist. A misspelled trigger would otherwise be a build that never runs. What is allowed but probably wrong, such as an item with an unknown `type`, is a note of the plan.
+`mrepo trigger plan` checks all of this and names every problem with its place, such as an unknown property in `triggers` or `events`, an event that is not defined, a script or a dependency that does not exist. A misspelled trigger would otherwise be a build that never runs. What is allowed but probably wrong, such as an item with an unknown `type`, is a note of the plan.
 
 ## The script
 
@@ -386,4 +386,4 @@ An event with an environment that allows only `main` must not start on pull requ
 - **Deployments have no order.** The runs of two pushes do not know each other, so a slow older one can deploy after a newer one, and a job that you run again deploys its old commit. When this matters, let the script refuse a commit that is older than the deployed one (`git merge-base --is-ancestor`), and ask for a new deployment with a trailer instead of running an old job again.
 - A plan with more than 256 events is an error; that is the most GitHub runs in one matrix. Declare events on worksteads.
 - A generic job runs a script. A marketplace action needs a job of its own in the workflow.
-- `mrepo` reads project files as text, without MSBuild. Conditions are not evaluated: a reference under a condition always counts. A pattern that starts above a git submodule does not reach into it.
+- `mrepo` reads project files as text, without MSBuild. Conditions are not evaluated: a reference under a condition always counts. A pattern that starts above a git submodule does not reach into it. In a project file, start the pattern in the submodule (`..\..\external\lib\**\*.json`); in `dependencies`, name the submodule itself (`external/lib`).

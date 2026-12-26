@@ -1,18 +1,26 @@
 using System;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 
 namespace _42.Monorepo.Cli.Scripting
 {
     /// <summary>
     /// Knows how each shell takes an in-line script, so that the script starts on every system and its exit code comes back.
     /// </summary>
-    internal static class ScriptShell
+    internal static partial class ScriptShell
     {
         public const string POWERSHELL = "powershell";
         public const string PWSH = "pwsh";
         public const string BASH = "bash";
         public const string SH = "sh";
         public const string CMD = "cmd";
+
+        [GeneratedRegex(@"\busing[\s`]+(namespace|module|assembly)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+        private static partial Regex UsingStatementRegex { get; }
+
+        // PowerShell takes the curly ones for the straight one too.
+        [GeneratedRegex(@"['\u2018-\u201B]", RegexOptions.CultureInvariant)]
+        private static partial Regex SingleQuoteRegex { get; }
 
         /// <summary>
         /// Gets the shell to use: the configured one, or Windows PowerShell on Windows and PowerShell 7 elsewhere.
@@ -95,17 +103,21 @@ namespace _42.Monorepo.Cli.Scripting
         // - The script is a block of its own, so that 'return' ends only the script, and 'param' is allowed. Its lines are
         //   separate, so that a comment at its end cannot swallow the bracket.
         // - The block is in a loop, because a 'break' outside of a loop would end everything, with the exit code 0.
+        // - A 'using' statement has to be the first one of its script, so a script with one becomes a script of its own. Not every
+        //   script, because it is a call of a method, see the last point.
         // - No 'exit' at the end: it throws away a table that PowerShell has not written yet. Only where a policy of the machine
         //   limits the language, a method cannot be called.
         private static string WrapPowerShellScript(string script)
         {
+            var block = UsingStatementRegex.IsMatch(script)
+                ? $"([scriptblock]::Create('{SingleQuoteRegex.Replace(script, "$0$0")}'))"
+                : $"{{\n{script}\n}}";
+
             return $$"""
                 $ErrorActionPreference = 'Stop'
                 $global:LASTEXITCODE = 0
                 do {
-                . {
-                {{script}}
-                }
+                . {{block}}
                 } while ($false)
                 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { exit $LASTEXITCODE }
                 $Host.SetShouldExit($LASTEXITCODE)
