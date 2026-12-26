@@ -121,8 +121,10 @@ public class EntryPointTests
     [InlineData(59, 0, nameof(VolumePoolingSettings.PoolingInterval))]
     [InlineData(0, 0, nameof(VolumePoolingSettings.PoolingInterval))]
     [InlineData(-60, 0, nameof(VolumePoolingSettings.PoolingInterval))]
+    [InlineData(900_000_000_000, 0, nameof(VolumePoolingSettings.PoolingInterval))]
     [InlineData(60, -1, nameof(VolumePoolingSettings.SettlingTime))]
-    public void A_wrong_setting_stops_the_start_of_the_silo(int interval, int settling, string setting)
+    [InlineData(60, 900_000_000_000, nameof(VolumePoolingSettings.SettlingTime))]
+    public void A_wrong_setting_stops_the_start_of_the_silo(long interval, long settling, string setting)
     {
         using var services = CreateServices()
             .AddVolumeActions(settings =>
