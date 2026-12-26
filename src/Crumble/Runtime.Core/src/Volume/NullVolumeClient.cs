@@ -1,10 +1,10 @@
-﻿namespace _42.Crumble;
+namespace _42.Crumble;
 
 public class NullVolumeClient : IVolumeClient
 {
-    public Task<Stream> GetContent(string path, CancellationToken cancellationToken = default)
+    public Task<Stream?> GetContent(string path, CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(Stream.Null);
+        return Task.FromResult<Stream?>(null);
     }
 
     public Task WriteContent(string path, Stream content, CancellationToken cancellationToken = default)
@@ -27,6 +27,3 @@ public class NullVolumeClient : IVolumeClient
         return AsyncEnumerable.Empty<string>();
     }
 }
-
-public class NullVolumeClient<TVolumeContext> : NullVolumeClient, IVolumeClient<TVolumeContext>
-    where TVolumeContext : IVolumeContext;

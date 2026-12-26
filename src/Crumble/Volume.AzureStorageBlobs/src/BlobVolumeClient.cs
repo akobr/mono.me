@@ -10,14 +10,14 @@ namespace _42.Crumble;
 public class BlobVolumeClient<TContext>(BlobContainerClient client, IVolumeContext context) : IVolumeClient<TContext>
     where TContext : IVolumeContext
 {
-    public async Task<Stream> GetContent(string path, CancellationToken cancellationToken = default)
+    public async Task<Stream?> GetContent(string path, CancellationToken cancellationToken = default)
     {
         var blobClient = client.GetBlobClient(GetBlobName(path));
         var existsResponse = await blobClient.ExistsAsync(cancellationToken);
 
         if (!existsResponse.Value)
         {
-            return Stream.Null;
+            return null;
         }
 
         return await blobClient.OpenReadAsync(cancellationToken: cancellationToken);
@@ -53,11 +53,6 @@ public class BlobVolumeClient<TContext>(BlobContainerClient client, IVolumeConte
 
     private string GetBlobName(string path)
     {
-        if (path.StartsWith(Path.DirectorySeparatorChar) || path.StartsWith(Path.AltDirectorySeparatorChar))
-        {
-            return $"{context.RootPath}/{path[1..]}";
-        }
-
-        return $"{context.RootPath}/{context.SubPath}/{path}";
+        return $"{context.RootPath}/{path}";
     }
 }

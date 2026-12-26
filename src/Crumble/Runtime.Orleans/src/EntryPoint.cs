@@ -45,15 +45,13 @@ public static class EntryPoint
         @this.TryAddSingleton<IJournalClient, NullJournalClient>();
         @this.TryAddSingleton<JournalGuard>();
 
-        // volume: a client for the context of the running crumb, which a crumb's constructor gets
-        @this.TryAddSingleton<IVolumeClientFactory, NullVolumeClientFactory>();
-        @this.AddTransient<IVolumeClient>(provider =>
-        {
-            var contextProvider = provider.GetRequiredService<ICrumbExecutionContextProvider>();
-            var clientFactory = provider.GetRequiredService<IVolumeClientFactory>();
-            var context = contextProvider.GetExecutionContext();
-            return clientFactory.CreateClient(context);
-        });
+        // volume: clients for the context of the running crumb, which a crumb's constructor gets. Such a client has the volume
+        // and the folder of its crumb, so it is scoped: a singleton that takes one is refused where scopes are validated
+        @this.TryAddSingleton<IVolumeClientFactory, MissingVolumeClientFactory>();
+        @this.TryAddScoped<IVolumeClient>(services => services
+            .GetRequiredService<IVolumeClientFactory>()
+            .CreateClient(services.GetRequiredService<ICrumbExecutionContextProvider>().GetExecutionContext()));
+        @this.TryAddScoped(typeof(IVolumeClient<>), typeof(InjectedVolumeClient<>));
 
         // middlewares
         @this.TryAddSingleton<IMiddlewaresProvider, BlankMiddlewaresProvider>();
