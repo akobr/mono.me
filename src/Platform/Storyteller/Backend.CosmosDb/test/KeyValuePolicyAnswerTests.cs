@@ -115,6 +115,6 @@ public class KeyValuePolicyAnswerTests
                 : Task.FromResult<MachineAuthenticationPolicy?>(new MachineAuthenticationPolicy { CredentialKind = MachineCredentialKind.Certificate });
         }
 
-        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPolicy? expected = null) => throw new NotSupportedException();
+        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPrecondition? expected = null) => throw new NotSupportedException();
     }
 }

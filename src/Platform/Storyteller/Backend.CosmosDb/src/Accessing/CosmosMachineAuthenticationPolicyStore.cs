@@ -1,9 +1,11 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Entities.Access;
+using _42.Platform.Storyteller.KeyValues.Policy;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -54,7 +56,7 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
         return policy;
     }
 
-    public async Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPolicy? expected = null)
+    public async Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPrecondition? expected = null)
     {
         ArgumentNullException.ThrowIfNull(caller);
         var repository = _repositoryProvider.GetCore();
@@ -62,9 +64,9 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
         var partitionKey = new PartitionKey(Partition);
 
         // Replaced with its ETag, so a membership, the settings or a key/value policy saved meanwhile is never overwritten; such a
-        // write only moves the ETag, so one retry suffices. Every attempt compares the policy it read with the expected one, by
-        // their audit values: the content, with the kinds in one order.
-        var expectedValue = expected is null ? null : AccessAuditValues.MachineAuthentication(expected);
+        // write only moves the ETag, so one retry suffices. Every attempt compares what it read with what is expected: the policies
+        // by their audit values (the content, with the kinds in one order), and the machines that get secrets.
+        var expectedValue = expected is null ? null : AccessAuditValues.MachineAuthentication(expected.Policy);
 
         for (var attempt = 1; ; attempt++)
         {
@@ -83,6 +85,11 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
             if (expectedValue is not null && !string.Equals(oldValue, expectedValue, StringComparison.Ordinal))
             {
                 throw new ConflictException($"The machine authentication policy of '{organization}.{project}' was changed concurrently, try again.", ErrorCodes.Conflict);
+            }
+
+            if (expected is not null && !(entity.KeyValues ?? KeyValuePolicyDefaults.Create()).SecretDeliveryKinds.SequenceEqual(expected.SecretDeliveryKinds))
+            {
+                throw new ConflictException($"The machines that get the secrets of '{organization}.{project}' were changed concurrently, try again.", ErrorCodes.Conflict);
             }
 
             var updated = entity with { MachineAuthentication = policy };

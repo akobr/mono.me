@@ -86,11 +86,11 @@ function arrange(
   })
 }
 
-async function mountSettings() {
+async function mountSettings(access = accessMap) {
   const view = await mountScreen(
     SettingsPage,
     {},
-    { path: '/acme/billing/settings', scope: { org: 'acme', project: 'billing', view: 'default' }, accessMap },
+    { path: '/acme/billing/settings', scope: { org: 'acme', project: 'billing', view: 'default' }, accessMap: access },
   )
   mounted.push(view)
   useContextStore().set({ org: 'acme', project: 'billing' })
@@ -291,6 +291,24 @@ describe('when the second save does not go through', () => {
     expect(text()).not.toContain(failedTitle)
   })
 
+  it('claims nothing about the secrets when someone else saved the policy right before the change', async () => {
+    await open(() =>
+      server.use(
+        http.put('*/key-values/policy', () => {
+          change((db) => setDelivery(db, []))
+          return HttpResponse.json({ Message: 'Changed.', ErrorCode: 'PolicyVersionMismatch' }, { status: 409 })
+        }),
+      ),
+    )
+    await vi.waitFor(() => expect(text()).toContain(failedTitle))
+
+    const alert = clean(card().querySelector('[role="alert"]'))
+    expect(alert).toContain('Someone else changed the secrets policy at the same time, so it stays as they saved it.')
+    expect(alert).toContain('Check "Only these machines get secrets" in the Secrets section.')
+    expect(alert).not.toContain('No machine gets secrets now')
+    await vi.waitFor(() => expect(text()).toContain('Now every machine with a Secrets scope gets secrets.'))
+  })
+
   it.each([
     ['the API fails', () => HttpResponse.json({ Message: 'Down.' }, { status: 503 })],
     ['the connection breaks', () => HttpResponse.error()],
@@ -397,6 +415,52 @@ describe('when the second save does not go through', () => {
 
     expect(stored().kinds).toEqual(['ApiKey', 'Federated'])
     await vi.waitFor(() => expect(kindBox('Federated').getAttribute('aria-checked')).toBe('true'))
+  })
+})
+
+describe('a save whose answer is lost', () => {
+  it('leaves the picks of another project alone that is shown meanwhile', async () => {
+    arrange(['ApiKey', 'Federated'], [])
+    change((db) => {
+      db.accessPoints['acme.shipping']!.MachineAuthentication = {
+        EnabledCredentialKinds: ['ApiKey'],
+        CredentialKind: 'ApiKey',
+      }
+    })
+    await mountSettings({ ...accessMap, 'acme.shipping': 'Administrator' })
+    let lose = () => {}
+    const lost = new Promise<void>((resolve) => (lose = resolve))
+    server.use(
+      http.put('*/machine-authentication', async () => {
+        await lost
+        return HttpResponse.error()
+      }),
+    )
+    await saveWithout('Federated')
+    useContextStore().set({ org: 'acme', project: 'shipping' })
+    await settle(10)
+    expect(kindBox('Federated').getAttribute('aria-checked')).toBe('false')
+    await click(kindBox('Federated'))
+
+    lose()
+    await vi.waitFor(() => expect(text()).toContain('The API gave no answer; the policy may have been saved'))
+    await settle(10)
+    expect(kindBox('Federated').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('keeps the form with its notice when the kinds can not be read again', async () => {
+    arrange(['ApiKey', 'Federated'], ['Federated'])
+    await mountSettings()
+    await saveWithout('Federated')
+    server.use(
+      http.put('*/machine-authentication', () => HttpResponse.error()),
+      http.get('*/machine-authentication', () => HttpResponse.error()),
+    )
+    await click(button('Open secrets to every machine'))
+
+    await vi.waitFor(() => expect(button('Retry')).toBeDefined(), { timeout: 5000 })
+    expect(clean(card())).toContain('Check which machines get secrets')
+    expect(button('Save machine policy')).toBeDefined()
   })
 })
 

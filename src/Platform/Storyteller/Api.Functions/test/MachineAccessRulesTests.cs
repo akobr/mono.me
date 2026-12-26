@@ -533,7 +533,7 @@ public class MachineAccessRulesTests
             return Task.FromResult(_policy);
         }
 
-        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPolicy? expected = null)
+        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPrecondition? expected = null)
         {
             throw new NotSupportedException();
         }
