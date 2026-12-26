@@ -38,7 +38,7 @@ The branch was reviewed by independent readers after the implementation, and the
 
 ### 7. OpenAPI, the SDKs and the conformance suite
 
-The snapshot is `open.api.v0.10.79.json`, and both SDKs are generated from it. The C# SDK has the helper `SecretDelivery` for `sform` and the MCP server. The conformance suite is version `1.2.0`. `HealthApiClient` in the C# SDK is not part of this change: the operation was added to the API before, and came in with the new snapshot.
+The snapshot is `open.api.v0.10.82.json`, and both SDKs are generated from it. The branch had `0.10.79` until it was rebased on 424-437 and 424-438, which have documents of their own. The C# SDK has the helper `SecretDelivery` for `sform` and the MCP server. The conformance suite is version `1.2.0`.
 
 ### 8. The .NET provider, sform and the MCP server
 
