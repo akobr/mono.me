@@ -93,6 +93,30 @@ public class CertificateAuthorityEntryPointTests
         failure.ShouldContain("MachineAuth:DisabledCredentialKinds");
     }
 
+    // Production refuses the emulator for every key (TheEmulator_IsRefusedInProduction).
+    [Theory]
+    [InlineData("Staging", 1)]
+    [InlineData("Development", 0)]
+    public void OutsideDevelopment_TheEmulatorStopsTheStart(string environment, int failures)
+    {
+        var settings = new (string Key, string? Value)[]
+        {
+            (Kind, "KeyVault"),
+            (Vault, "https://localhost:8443/"),
+            (AcceptsCertificates, "true"),
+            ("KeyValues:Protection:Emulator", "true"),
+        };
+
+        Validate(environment, settings).Count(failure => failure.Contains("KeyValues:Protection:Emulator")).ShouldBe(failures);
+        Validate(
+            environment,
+            [
+                .. settings,
+                ("MachineAuth:DisabledCredentialKinds:0", "Certificate"),
+                ("MachineAuth:DisabledCredentialKinds:1", "CertificateAndApiKey"),
+            ]).ShouldBeEmpty();
+    }
+
     // One kind with a certificate is enough.
     [Theory]
     [InlineData("Certificate")]

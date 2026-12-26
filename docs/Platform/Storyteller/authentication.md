@@ -1229,7 +1229,7 @@ The API signs in to the vault as it does for [key/value pairs](key-values.md): i
 **The checks at the start.** The API doesn't start:
 
 * with an unknown kind, or with `KeyVault` when `AzureKeyVaults:{VaultName}` isn't an `https` address;
-* outside `Development`, while `Certificate` or `CertificateAndApiKey` is on, when the kind isn't `KeyVault`;
+* outside `Development`, while `Certificate` or `CertificateAndApiKey` is on, when the kind isn't `KeyVault`, or when `KeyValues:Protection:Emulator` is `true`: the emulator lets anybody use the key;
 * outside `Development`, while one of them is on, when `MachineAuth:IsCertificateHeaderFromClientAllowed` is `false`: no machine could sign in with its certificate.
 
 Both kinds are on by default. So a deployment without client certificates turns them off with [`MachineAuth:DisabledCredentialKinds`](#machine-authentication-policy), and then it starts with any kind of CA.

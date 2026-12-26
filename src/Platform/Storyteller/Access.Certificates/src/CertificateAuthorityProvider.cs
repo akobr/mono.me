@@ -25,22 +25,26 @@ public abstract class CertificateAuthorityProvider : ICertificateAuthorityProvid
         CertificateAuthorityKind kind,
         ICertificateAuthorityStore store,
         IOptions<MachineAuthenticationOptions> options,
-        ILogger logger)
+        ILogger logger,
+        TimeProvider? timeProvider = null)
     {
         _options = options;
         _logger = logger;
 
+        var clock = timeProvider ?? TimeProvider.System;
         var refreshInterval = options.Value.Authority.RefreshInterval;
         var missingLifetime = refreshInterval < MissingAuthorityLifetime ? refreshInterval : MissingAuthorityLifetime;
 
         _active = new CachedAsync<Lookup>(
             async () => new Lookup(await LoadAsync()),
             lookup => lookup.Material is null ? missingLifetime : refreshInterval,
-            exception => logger.LogError(exception, "The certificate authority could not be read again; the last answer stays in use"));
+            exception => logger.LogError(exception, "The certificate authority could not be read again; the last answer stays in use"),
+            () => clock.GetUtcNow().UtcDateTime);
         _trusted = new CachedAsync<IReadOnlyList<X509Certificate2>>(
             () => store.GetAllCertificatesAsync(kind),
             certificates => certificates.Count < 1 ? missingLifetime : refreshInterval,
-            exception => logger.LogError(exception, "The trusted certificate authorities could not be read again; the last answer stays in use"));
+            exception => logger.LogError(exception, "The trusted certificate authorities could not be read again; the last answer stays in use"),
+            () => clock.GetUtcNow().UtcDateTime);
     }
 
     protected MachineAuthenticationOptions Options => _options.Value;

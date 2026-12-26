@@ -14,6 +14,7 @@ public static class CertificateAuthorityEntryPoint
 {
     private const string AuthoritySection = $"{MachineAuthenticationOptions.SectionName}:Authority";
     private const string VaultsSection = "AzureKeyVaults";
+    private const string EmulatorSetting = "KeyValues:Protection:Emulator";
 
     /// <summary>
     /// Picks the machine certificate authority by <c>MachineAuth:Authority:Kind</c>, after <c>AddCertificateMachineAccess</c>:
@@ -27,7 +28,7 @@ public static class CertificateAuthorityEntryPoint
         IHostEnvironment environment)
     {
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MachineAuthenticationOptions>>(
-            new CertificateAuthorityOptionsValidator(environment)));
+            new CertificateAuthorityOptionsValidator(environment, configuration.GetValue<bool>(EmulatorSetting))));
 
         var authority = configuration.GetSection(AuthoritySection).Get<CertificateAuthorityOptions>() ?? new();
 
@@ -63,7 +64,7 @@ public static class CertificateAuthorityEntryPoint
         // The emulator (Lowkey Vault) and the identity follow the same settings as the vaults of the key/value pairs.
         var keyClient = KeyVaultClients.CreateKeyClient(
             GetVaultUri(configuration, options),
-            configuration.GetValue<bool>("KeyValues:Protection:Emulator"),
+            configuration.GetValue<bool>(EmulatorSetting),
             environment.IsProduction(),
             configuration[KeyValueProtectionEntryPoint.ManagedIdentityClientIdVariable]);
 
