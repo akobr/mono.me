@@ -79,6 +79,10 @@ test('other test data and what follows from them do not count', () => {
   assert.deepEqual(changesOf(row), ['changed (data)', 'changed (follows)', 'changed (generated)'])
   assert.ok(row.events.every(item => MutedReasons.has(item.why)))
   assert.equal(row.status, 'same')
+
+  // "1" became "2" in the name; that explains the check of the name, and not another row number.
+  const { rows: [numbered] } = compare([[action('fill', 'textbox "Name"', 'press-1'), check('row 1', 'has the text "press-1"')]], [[action('fill', 'textbox "Name"', 'press-2'), check('row 1', 'has the text "press-2"')]])
+  assert.deepEqual(changesOf(numbered), ['changed (data)', 'changed (follows)'])
 })
 
 test('a check of the wrong one of two generated names counts, and another order of them does not', () => {

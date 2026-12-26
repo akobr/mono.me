@@ -186,8 +186,9 @@ export function alignByScore(rows, columns, score, threshold) {
   return pairs
 }
 
-// The replaced runs of words between two texts, [old, new] each.
-export function replacedWords(left, right) {
+// Two texts as the runs of words that they share and those that one replaced by another: { same, older, newer } each,
+// whose texts give the two again.
+export function wordRuns(left, right) {
   const words = text => text.match(/\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? []
   const [a, b] = [words(left), words(right)]
   const runs = []
@@ -195,7 +196,16 @@ export function replacedWords(left, right) {
   let j = 0
   for (const [x, y] of [...lcs(a, b), [a.length, b.length]]) {
     if (x > i || y > j) {
-      runs.push([a.slice(i, x).join(''), b.slice(j, y).join('')])
+      runs.push({ same: false, older: a.slice(i, x).join(''), newer: b.slice(j, y).join('') })
+    }
+
+    if (x < a.length) {
+      if (!runs.at(-1)?.same) {
+        runs.push({ same: true, older: '', newer: '' })
+      }
+
+      runs.at(-1).older += a[x]
+      runs.at(-1).newer += b[y]
     }
 
     i = x + 1
@@ -204,6 +214,9 @@ export function replacedWords(left, right) {
 
   return runs
 }
+
+// The replaced runs of words between two texts, [old, new] each.
+export const replacedWords = (left, right) => wordRuns(left, right).filter(run => !run.same).map(run => [run.older, run.newer])
 
 // Replaces every key of the map in the text by its value, the longest first.
 export function replaceAll(text, map) {

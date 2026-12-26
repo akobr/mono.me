@@ -1,8 +1,11 @@
 // The recording player's page: takes the files of a recording set from a file picker or a drop (files or folders), or
 // from the local helper, plays the video with its captions, lists the steps with their expected results and
-// verifications, shows the QA review of the recording and the models of its test, and follows the video. Its address
-// names a recording of the helper (recording-link.js). Everything stays in the browser: files become blob: URLs, and
-// the page's CSP allows no connection but to the helper that serves it.
+// verifications, shows the QA review of the recording and the models of its test, and follows the video. Two recordings
+// of a case are compared (compare.js). Its address names a recording of the helper, or two (recording-link.js).
+// Everything stays in the browser: files become blob: URLs, and the page's CSP allows no connection but to the helper
+// that serves it.
+import { createComparison } from './compare.js'
+import { entryOf, loadComparison } from './compare-load.js'
 import { byId, element, keepsKey, reveal } from './dom.js'
 import { droppedItems, hasFiles, itemsOf } from './files.js'
 import { createPane } from './pane.js'
@@ -13,7 +16,7 @@ import { fileOf, lengthOf, noticesOf, readRecording } from './recording.js'
 import { createSource } from './source.js'
 import { createTabs } from './tabs.js'
 
-const views = { empty: byId('empty'), chooser: byId('chooser'), player: byId('player') }
+const views = { empty: byId('empty'), chooser: byId('chooser'), player: byId('player'), compare: byId('compare') }
 const list = byId('step-list')
 const strip = byId('strip')
 const picker = byId('files')
@@ -36,10 +39,20 @@ const pane = createPane(byId('video'), {
   },
 })
 
-// The recording on the page: its rows, length and current row, and its place in the helper's source ({ project, caseId,
-// key }, null for files of the viewer), which its link names.
-const Nothing = { rows: [], totalMs: 0, current: -1, playhead: null, place: null }
+// The recording on the page: its rows, length and current row, the entry that it is, and the library that it is from.
+// A library is the recordings that a viewer can go to from it: { place, entries } (compare-load.js), newest first, where
+// place is { project, caseId } of the helper's source, which links name, and null for the files of the viewer.
+const Nothing = { rows: [], totalMs: 0, current: -1, playhead: null, entry: null, library: null }
 let shown = { ...Nothing }
+
+const comparison = createComparison({
+  onPick: keys => compare(shown.library, keys),
+  onAlone(key, step) {
+    const { library } = shown
+    open(library, library.entries.find(entry => entry.key === key), { step })
+  },
+  onMove: () => followAddress(),
+})
 
 // What the viewer chose last: a later choice ends the one before it, with its reads and downloads.
 let choice = new AbortController()
@@ -63,6 +76,7 @@ function show(name) {
 
 function reset() {
   pane.clear()
+  comparison.close()
   shown = { ...Nothing }
 }
 
@@ -94,21 +108,48 @@ async function openFiles(items, signal = begin()) {
     return
   }
 
+  const library = { place: null, entries: sets.map(set => entryOf(set)) }
   if (sets.length === 1) {
-    await play(sets[0], { signal })
+    await play(library, library.entries[0], { signal })
     return
   }
 
   reset()
-  byId('sets').replaceChildren(...sets.map(set => element('li', {},
-    element('button', { type: 'button', class: 'set', onclick: () => play(set, { signal: begin() }) },
-      element('span', { class: 'base' }, set.base),
-      element('span', { class: 'parts' }, partsOf(set))))))
+  byId('sets').replaceChildren(...library.entries.map(entry => element('li', {},
+    element('button', { type: 'button', class: 'set', onclick: () => open(library, entry) },
+      element('span', { class: 'base' }, entry.label),
+      element('span', { class: 'parts' }, partsOf(entry.set))))))
+  offerComparison(library)
   show('chooser')
 }
 
-// Reads a set and shows it, at the step; a set that was overtaken by a later choice is not shown.
-async function play(set, { signal, place = null, step = null }) {
+// Two of the dropped recordings to compare: the newest and the next one of its case, unless the viewer chooses others.
+function offerComparison(library) {
+  const { entries } = library
+  const newer = entries.find(entry => entries.some(other => other !== entry && other.caseId === entry.caseId)) ?? entries[0]
+  const older = entries.find(entry => entry !== newer && entry.caseId === newer.caseId) ?? entries[1]
+  for (const [id, chosen] of [['pick-newer', newer], ['pick-older', older]]) {
+    byId(id).replaceChildren(...entries.map(entry => element('option', { value: entry.key }, entry.label)))
+    byId(id).value = chosen.key
+  }
+
+  byId('pick').onsubmit = event => {
+    event.preventDefault()
+    compare(library, { newer: byId('pick-newer').value, older: byId('pick-older').value })
+  }
+}
+
+// Opens a recording that the viewer chose, and names it in the address.
+async function open(library, entry, { step = null } = {}) {
+  if (await play(library, entry, { signal: begin(), step })) {
+    setAddress(currentLink())
+  }
+}
+
+// Reads a recording and shows it, at the step; one that was overtaken by a later choice is not shown. The notice is what
+// the page has to say about why it shows this one.
+async function play(library, entry, { signal, step = null, notice = null }) {
+  const { set } = entry
   let recording
   let file = null
   try {
@@ -125,7 +166,7 @@ async function play(set, { signal, place = null, step = null }) {
     throw error
   }
 
-  const notices = noticesOf(recording)
+  const notices = [notice, ...noticesOf(recording)].filter(Boolean)
   if (file instanceof Error) {
     notices.push(`${set.video.name}: ${file.message}`)
     file = null
@@ -137,7 +178,7 @@ async function play(set, { signal, place = null, step = null }) {
   }
 
   reset()
-  shown = { ...Nothing, rows: recording.rows, totalMs: lengthOf(recording), place }
+  shown = { ...Nothing, rows: recording.rows, totalMs: lengthOf(recording), entry, library }
   pane.open({ file, captions: recording.captions, chapters: recording.chapters, size: recording.size })
   render(recording)
   notify(notices.join(' '))
@@ -151,6 +192,74 @@ async function play(set, { signal, place = null, step = null }) {
   return true
 }
 
+// Reads two recordings of a library and compares them; keys are { newer, older }, null for the page's own choice. The
+// address follows, unless the comparison comes from it.
+async function compare(library, { newer = null, older = null }, { signal = begin(), step = null, keepAddress = false } = {}) {
+  const say = text => {
+    sourceStatus(text)
+    byId('compare-told').textContent = text
+    byId('player-status').textContent = text
+  }
+  say('Reading the recordings…')
+  let compared
+  try {
+    compared = await loadComparison(library.entries, { newer, older }, { signal })
+  } catch (error) {
+    if (!signal.aborted) {
+      say(`The recordings could not be compared: ${error.message}`)
+    }
+
+    return
+  }
+
+  if (signal.aborted) {
+    return
+  }
+
+  say('')
+  if (compared.problem) {
+    await tellProblem(library, compared, signal)
+    return
+  }
+
+  reset()
+  shown = { ...Nothing, library }
+  show('compare')
+  const videos = comparison.show(compared, { ...library, step, signal })
+  if (!keepAddress) {
+    setAddress(currentLink())
+  }
+
+  await videos
+}
+
+// Two recordings that cannot be compared: one alone is shown by itself, and the rest is said where the viewer is.
+async function tellProblem(library, { problem, key }, signal) {
+  if (problem === 'alone') {
+    const notice = 'This case has nothing older to compare this recording with.'
+    const entry = library.entries.find(item => item.key === key)
+    if (entry === shown.entry) {
+      byId('player-status').textContent = notice
+    } else if (await play(library, entry, { signal, notice })) {
+      setAddress(currentLink(), { replace: true })
+    }
+
+    return
+  }
+
+  const text = {
+    same: 'This is one recording twice: choose two different ones.',
+    missing: `There is no recording ${key}.${library.entries.length > 0 ? ' The recordings that are there are listed below.' : ''}`,
+    empty: 'No test published a recording to this case yet.',
+  }[problem]
+  if (views.empty.hidden) {
+    byId('pick-problem').textContent = text
+    comparison.refuse(text)
+  } else {
+    linked({ title: 'These recordings cannot be compared', text })
+  }
+}
+
 function render(recording) {
   const { timeline, review, model, log } = recording
   const title = titleOf(recording)
@@ -158,7 +267,8 @@ function render(recording) {
   document.title = `${title} · Recording player`
   byId('subtitle').textContent = testNameOf(timeline?.test) ?? ''
   byId('chips').replaceChildren(...chipsOf(timeline))
-  byId('copy-link').hidden = !shown.place
+  byId('copy-link').hidden = !shown.library.place
+  byId('compare-older').hidden = shown.library.entries.length < 2
   byId('copied').textContent = ''
   byId('captions').disabled = !recording.captions
 
@@ -222,9 +332,7 @@ function highlight(ms) {
 // The viewer's own seek, which the address follows.
 function seek(ms) {
   pane.seek(ms)
-  if (shown.place) {
-    setAddress(currentLink(), { replace: true })
-  }
+  followAddress()
 }
 
 // The first row that matches, such as the one that narrates a case step (not one that only shows the same number).
@@ -254,20 +362,26 @@ function setAddress(hash, { replace = false } = {}) {
   }
 }
 
-// The link of the recording shown, at its current step.
+// The link of what is shown, at its current step; the files of the viewer have none.
 function currentLink() {
-  const { project, caseId, key } = shown.place
+  if (!shown.library?.place) {
+    return ''
+  }
+
   const step = shown.rows[shown.current]?.key
-  return linkOf({ project, caseId, mode: 'play', set: key, step: isStepKey(step) ? step : null })
+  return linkOf(comparison.link ?? { ...shown.library.place, mode: 'play', set: shown.entry.key, step: isStepKey(step) ? step : null })
 }
 
-async function copyLink() {
-  setAddress(currentLink(), { replace: true })
+// The viewer went to another step.
+const followAddress = () => setAddress(currentLink(), { replace: true })
+
+async function copyLink(told) {
+  followAddress()
   try {
     await navigator.clipboard.writeText(location.href)
-    byId('copied').textContent = 'Copied.'
+    told.textContent = 'Copied.'
   } catch {
-    byId('copied').textContent = 'The browser did not let the page copy it: the link is in the address bar.'
+    told.textContent = 'The browser did not let the page copy it: the link is in the address bar.'
   }
 }
 
@@ -349,7 +463,7 @@ async function findCases(event) {
   }
 }
 
-// Lists the recordings of a case and gives them, newest first; null when a later search or an error ended it.
+// Lists the recordings of a case and gives { sets, library }, newest first; null when a later search or an error ended it.
 async function findSets(project, testCase) {
   const signal = beginSearch()
   const label = caseLabel(source, testCase.id)
@@ -359,12 +473,19 @@ async function findSets(project, testCase) {
     signal.throwIfAborted()
     const named = testCase.title ? `${label} · ${testCase.title}` : label
     sourceStatus(sets.length === 0 ? `${label} has no recording.` : `${named}: ${sets.length} recording(s), the newest first.`)
-    const place = { project: project?.key ?? StoreProject, caseId: String(testCase.id) }
-    byId('source-sets').replaceChildren(...sets.map(set => element('li', {},
-      element('button', { type: 'button', class: 'set', onclick: () => openSet(place, set) },
+    const caseId = String(testCase.id)
+    const library = {
+      place: { project: project?.key ?? StoreProject, caseId },
+      entries: sets.map(set => entryOf(source.recordingSet(caseId, set), { key: setKeyOf(set.base), label: setLabel(set) })),
+    }
+    byId('source-sets').replaceChildren(...sets.map((set, index) => element('li', {},
+      element('button', { type: 'button', class: 'set', onclick: () => openListed(library, index) },
         element('span', { class: 'base' }, setLabel(set)),
-        element('span', { class: 'parts' }, [`${set.files.length} file(s)`, ...missingOf(set)].join(' · '))))))
-    return sets
+        element('span', { class: 'parts' }, [`${set.files.length} file(s)`, ...missingOf(set)].join(' · '))),
+      index < sets.length - 1
+        ? element('button', { type: 'button', class: 'link-button', 'aria-label': `Compare ${setLabel(set)} with an older recording`, onclick: () => compare(library, { newer: library.entries[index].key }) }, 'Compare with an older one')
+        : null)))
+    return { sets, library }
   } catch (error) {
     if (!signal.aborted) {
       sourceStatus(error.message)
@@ -374,9 +495,10 @@ async function findSets(project, testCase) {
   }
 }
 
-async function openSet(place, listed, { signal = begin(), step = null, keepAddress = false } = {}) {
-  sourceStatus(`Downloading ${listed.base}…`)
-  if (await play(source.recordingSet(place.caseId, listed), { signal, place: { ...place, key: setKeyOf(listed.base) }, step })) {
+async function openListed(library, index, { signal = begin(), step = null, keepAddress = false } = {}) {
+  const entry = library.entries[index]
+  sourceStatus(`Downloading ${entry.set.base}…`)
+  if (await play(library, entry, { signal, step })) {
     sourceStatus('')
     if (!keepAddress) {
       setAddress(currentLink())
@@ -427,8 +549,14 @@ async function openLink(wanted, signal) {
       return
     }
 
-    const sets = await findSets(project, testCase)
-    if (!sets || signal.aborted) {
+    const found = await findSets(project, testCase)
+    if (!found || signal.aborted) {
+      return
+    }
+
+    const { sets, library } = found
+    if (wanted.mode === 'compare' && sets.length > 0) {
+      await compare(library, wanted, { signal, step: wanted.step, keepAddress: true })
       return
     }
 
@@ -440,7 +568,7 @@ async function openLink(wanted, signal) {
       return
     }
 
-    await openSet({ project: project?.key ?? StoreProject, caseId: String(testCase.id) }, listed, { signal, step: wanted.step, keepAddress: true })
+    await openListed(library, sets.indexOf(listed), { signal, step: wanted.step, keepAddress: true })
   } catch (error) {
     if (!signal.aborted) {
       linked({ title: `A recording of ${label}`, text: error.message })
@@ -546,7 +674,9 @@ byId('to-source').addEventListener('click', () => {
   setAddress('')
   showStart()
 })
-byId('copy-link').addEventListener('click', copyLink)
+byId('copy-link').addEventListener('click', () => copyLink(byId('copied')))
+byId('compare-copy').addEventListener('click', () => copyLink(byId('compare-copied')))
+byId('compare-older').addEventListener('click', () => compare(shown.library, { newer: shown.entry.key }))
 
 byId('speed').addEventListener('change', event => {
   pane.rate = Number(event.target.value)
@@ -557,7 +687,19 @@ byId('captions').addEventListener('change', event => {
 byId('actions').addEventListener('change', event => list.classList.toggle('with-actions', event.target.checked))
 
 document.addEventListener('keydown', event => {
-  if (views.player.hidden || event.ctrlKey || event.metaKey || event.altKey || keepsKey(event.target, event.key)) {
+  if (event.ctrlKey || event.metaKey || event.altKey || keepsKey(event.target, event.key)) {
+    return
+  }
+
+  if (!views.compare.hidden) {
+    if (comparison.press(event.key)) {
+      event.preventDefault()
+    }
+
+    return
+  }
+
+  if (views.player.hidden) {
     return
   }
 
