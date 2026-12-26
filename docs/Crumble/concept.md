@@ -88,7 +88,7 @@ Crumble deliberately supports only three kinds of trigger. The claim is that com
 |---|---|---|
 | Time | A CRON schedule is due, optionally in a given time zone | The time it was due, in UTC |
 | Message | A message arrives on a queue | The raw text, or a `MessageModel` with the id and the text |
-| Volume | An entity in a volume matches a path filter | The path of the entity |
+| Volume | A new entity in a volume matches a path filter | The path of the entity |
 
 The published documentation calls these *events* (`[TimeEvent]`, `[MessageEvent]`, `[VolumeEvent]`), while the code calls them *actions* (`[TimeAction]`, `[MessageAction]`, `[VolumeAction]`). This document uses the neutral word *trigger*. Choosing one name is listed in [planning.md](planning.md).
 
@@ -165,7 +165,7 @@ From the point of view of an application developer, the intended experience has 
 builder.Services.AddCrumble().AddCrumbs();
 ```
 
-The application that runs the crumbs also adds the triggers they use, each from its own package. For time this is `AddTimeActions()`, and for messages `AddMessageActions()`. The one for volumes is not ready yet.
+The application that runs the crumbs also adds the triggers they use, each from its own package. For time this is `AddTimeActions()`, for messages `AddMessageActions()`, and for volumes `AddVolumeActions()`.
 
 The third and fourth steps stay the same when the host changes. Only the package references differ, which is what makes swapping the host possible.
 

@@ -35,12 +35,14 @@ It starts at the first check of the schedule after this time, which on Orleans i
 The concept of **volume** and its triggers serves as an abstraction of a data source. **A virtual source of entities.** It is optimized to work with a large number of entities, which can be structured in a tree-shaped folder hierarchy. Sources, such as files, Azure storage, PostgreSQL entities, CosmosDB documents, and similar, can be connected to your crumbs.
 
 ```csharp
-[Crumb, VolumeEvent("folder/entityName")]
+[Crumb, VolumeEvent(PathFilter = "folder/*")]
 public Task DoWorkOnEntity(string path)
 {
     // your business logic lies here
 }
 ```
+
+It starts at one of the next checks of the volume, which on Orleans is checked every 10 minutes by default. See [events](/crumble/events#volume-event).
 
 ### Message event
 

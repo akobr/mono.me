@@ -77,11 +77,11 @@ What happens to a message:
 
 The concept of **volume** and its triggers serves as an abstraction of a data source. **A virtual source of entities.** It is optimized to work with a large number of entities, which can be structured in a tree-shaped folder hierarchy. 
 
-Multiple sources can be registered simultaneously, each with a unique key. The path filter is configurable by the `PathFilter` property.
+Multiple sources can be registered simultaneously, each with a unique key. The path filter is configurable by the `PathFilter` property. Without a filter the crumb runs for every new entity.
 
 ```csharp
 [VolumeEvent(
-    VolumeKey = "MyVolume",
+    VolumeKey = "my-volume",
     PathFilter = "folder/*.json")]
 [Crumb]
 public void Filed(string filePath)
@@ -90,7 +90,27 @@ public void Filed(string filePath)
 }
 ```
 
-A crumb from a volume event must have a single string parameter, the path to the file/entity.
+For now the attribute has the name `[VolumeAction]` in the code. A crumb from a volume event must have a single string parameter, the path to the file/entity.
+
+The filter is a glob over the whole path. `*` is any text without a `/`, and `**` any number of folders: `folder/**/*.json` finds the JSON files in the folder and in all folders below it. A part `*.*` is the same as `*`, so it also finds names without a dot. Upper and lower case differ.
+
+On Orleans, a volume is a container of Azure Blob Storage, and its key is the name of the container: 3 to 63 lower-case letters, digits and single hyphens. Without a key it is the container `default`. Create the container yourself, and turn the trigger on in each silo, next to a `BlobServiceClient`, a default grain storage and a reminder service:
+
+```csharp
+builder.Services
+    .AddCrumble()
+    .AddCrumbs()
+    .AddVolumeActions();
+```
+
+Good to know:
+
+- **A new file starts its crumbs once.** Files that were in the volume before your application first started to check it are not new. Files that come while no silo is running start their crumbs afterwards.
+- **Changed files count only for a synchronised crumb.** Use `[Crumb(IsSingleAndSynchronized = true)]` for a crumb that should also run when a file has changed.
+- **The volume is checked every 10 minutes.** So a crumb starts up to 10 minutes and 30 seconds after its file has been created: a file younger than 30 seconds (`SettlingTime`) waits for the next check. In a very large volume it can be a little later, because the check itself takes time. You can make the interval shorter, down to one minute: `AddVolumeActions(s => s.PoolingInterval = TimeSpan.FromMinutes(1))`.
+- **A crumb that fails is not run again**, and the crumbs that still wait for their turn are lost when their silo crashes or the last silo stops. To lose as little as possible, let the crumb only send a message with the path, and do the work in a crumb with a [message event](#message-event). When no file may ever be lost, the application that stores the file has to send the message itself, and to send it later when it stopped between the two.
+- **A crumb can get the same file twice** in rare cases, for example when a silo crashes. Write it so that a second run does no harm.
+- **Register the same crumbs on every silo.** One silo checks a volume for the whole cluster, and it starts only the crumbs that it knows.
 
 ## Connect it to 2S platform
 
