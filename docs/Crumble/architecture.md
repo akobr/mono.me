@@ -506,12 +506,12 @@ Without a store, a crumb that takes a volume client is not created, and the erro
 | Method | Good to know |
 |---|---|
 | `GetContent` | `null` when the blob does not exist. The stream can seek, and it is of one version: when the blob changes while it is read, the reader gets the rest of the old version or a `RequestFailedException` (412), never a mix |
-| `WriteContent` | From the current position of the stream. It replaces a blob. A stream that can seek and stands at its end is an `ArgumentException`, because it was most likely not set back after it was written |
-| `GetModel` | The default of the type when the blob does not exist, so ask for an `int?` and not for an `int`. A blob that is not JSON, or only the JSON value `null`, is a `JsonException` |
+| `WriteContent` | From the current position of the stream. It replaces a blob. A stream that can seek, is not empty and stands at its end is an `ArgumentException`, because it was most likely not set back after it was written |
+| `GetModel` | The default of the type when the blob does not exist, so ask for an `int?` and not for an `int`. A blob that is not JSON is a `JsonException`, and so is the JSON value `null`, unless the type has a value for it, as `JsonElement` does |
 | `WriteModel` | JSON in one piece: a model that cannot be serialised leaves the old blob as it was |
 | `GetItems` | The paths of all blobs that start with the text, also in the folders below. `in/` is a folder, `in` also finds `inbox/a.txt`, and an empty text finds everything |
 
-`VolumeSettings.SerializerOptions` has the options for models: `AddBlobVolumes(settings => settings.SerializerOptions = MyJson.Default.Options)`. By default the names are in camel case.
+`VolumeSettings.SerializerOptions` has the options for models: `AddBlobVolumes(settings => settings.SerializerOptions = MyJson.Default.Options)`. By default the names are in camel case. Your options replace the defaults, so a `JsonSerializerContext` keeps these names only with `[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]`. Without it, the models that are already stored are read with empty properties, and without an error.
 
 **Which volume a client works in.** The first of these that is there:
 
@@ -559,10 +559,10 @@ What to know before you use it:
   ```
 
 - **Do not take a volume client in a singleton, or in a grain that is not a crumb.** The clients are scoped, because each belongs to one crumb. A singleton would keep the volume and the folder of the first one for all others. As with a scoped context provider, the container refuses it only with scope validation, which is on by default only in the environment Development. A grain that the application wrote itself lives longer than one call too, and nothing refuses a client there: it would work in the wrong volume. Let it call a crumb, or create a client in each call with `IVolumeClientFactory.CreateClient(contextProvider.GetExecutionContext())`.
-- **No part of a `RootPath` can be empty.** `tenants/`, for a tenant without a key, is an `ArgumentException` and not the folder of all tenants. The folder of the key `a/x` is inside the one of `a`, so a key that names a folder must not have a `/`.
+- **No part of a `RootPath` can be empty.** `tenants/`, for a tenant without a key, is an `ArgumentException` and not the folder of all tenants. So is an empty text: only `null` is the whole volume. The folder of the key `a/x` is inside the one of `a`, so a key that names a folder must not have a `/`.
 - **Some paths are refused** with an `ArgumentException`, because the storage or its SDK would open another blob for them: a path with a `\`, or with a part that ends with a `.`, such as `..`. So a context key such as `../b` cannot leave the folder `tenants` above. A name with a `/` at one of its ends needs `BlobClientOptions.TrimBlobNameSlashes = false` in the options of the `BlobServiceClient`. A listing and the trigger can give such a name, for example the blob `in/a/` that some tools create for a folder. An account with a hierarchical namespace takes several slashes in a row for one, so there `in//a.txt` opens `in/a.txt`.
 - **A chain that writes into the volume that started it** starts itself again when the filter of the trigger matches.
-- **Two crumbs that write the same path at the same time** can get an `InvalidBlockList` error when their streams cannot seek. The blob then has the whole content of one of them. Models are not affected.
+- **Two crumbs that write the same path at the same time** can get an `InvalidBlockList` error when their streams cannot seek or have 256 MB or more. The blob then has the whole content of one of them. Models are not affected.
 - **An append blob or a page blob of another program** can be replaced only by content that goes up in one request: a model, or a stream that can seek and is smaller than 256 MB. Other content gets the error `InvalidBlobType`, and the old blob stays.
 - **The client needs the rights** to read, write and list blobs.
 - **An emulator behind a host name** needs its default port 10000. With another one the SDK takes the account for the container, so the client is refused.
