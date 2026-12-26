@@ -98,6 +98,8 @@ A trigger can be declared in code as an attribute on the crumb. The plan is to a
 
 A volume is an abstraction over a source of entities organised like a tree of folders: files, blob storage, or documents in a database. It is designed for large numbers of entities. A crumb reads and writes through `IVolumeClient` without knowing the backing store, and a volume trigger starts crumbs from the entities it finds.
 
+An entity has a path, and a path means the same for every crumb: the one that a trigger gives opens the entity that started the crumb, also in the next crumbs of its chain. A crumb that needs a certain volume, or a folder for each tenant, says so in a volume context, `IVolumeClient<TContext>`. An entity that does not exist is `null`.
+
 ### Execution context
 
 Each execution carries a context: a unique id, a context key, a set of flags and a dictionary of properties. A crumb reads and changes its own context through `ICrumbExecutionContextProvider`. The key, the flags and the properties travel along a chain of crumb calls, while each crumb of the chain gets an id of its own.
@@ -165,7 +167,7 @@ From the point of view of an application developer, the intended experience has 
 builder.Services.AddCrumble().AddCrumbs();
 ```
 
-The application that runs the crumbs also adds the triggers they use, each from its own package. For time this is `AddTimeActions()`, for messages `AddMessageActions()`, and for volumes `AddVolumeActions()`.
+The application that runs the crumbs also adds the triggers they use, each from its own package. For time this is `AddTimeActions()`, for messages `AddMessageActions()`, and for volumes `AddVolumeActions()`. When crumbs read or write entities, it also adds the store of the volumes: `AddBlobVolumes()` for Azure Blob Storage.
 
 The third and fourth steps stay the same when the host changes. Only the package references differ, which is what makes swapping the host possible.
 

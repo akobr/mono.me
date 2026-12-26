@@ -103,13 +103,52 @@ builder.Services
     .AddVolumeActions();
 ```
 
+The crumb gets the path, and an `IVolumeClient` opens the file. It works in the volume of the event:
+
+```csharp
+builder.Services
+    .AddCrumble()
+    .AddCrumbs()
+    .AddVolumeActions()
+    .AddBlobVolumes();
+```
+
+```csharp
+public class FileCrumbs(IVolumeClient volume)
+{
+    [VolumeEvent(VolumeKey = "my-volume", PathFilter = "folder/*.json")]
+    [Crumb]
+    public async Task Filed(string filePath)
+    {
+        var order = await volume.GetModel<Order>(filePath);
+        // null when the file does not exist any more
+    }
+}
+```
+
+`GetContent` and `WriteContent` do the same with a stream, `WriteModel` writes a model as JSON, and `GetItems("folder/")` lists the paths of all files in a folder.
+
+A crumb that should always use the same volume, or a folder of its own, takes an `IVolumeClient<TenantOrders>`. The context says where:
+
+```csharp
+public class TenantOrders(ICrumbExecutionContextProvider crumb) : IVolumeContext
+{
+    public string? VolumeKey => "orders";
+
+    public string? RootPath => $"tenants/{crumb.GetExecutionContext().ContextKey}";
+}
+```
+
+A context key that names a folder must not have a `/`, because the folder `tenants/a/x` is inside `tenants/a`.
+
 Good to know:
 
 - **A new file starts its crumbs once.** Files that were in the volume before your application first started to check it are not new. Files that come while no silo is running start their crumbs afterwards.
 - **Changed files count only for a synchronised crumb.** Use `[Crumb(IsSingleAndSynchronized = true)]` for a crumb that should also run when a file has changed.
 - **The volume is checked every 10 minutes.** So a crumb starts up to 10 minutes and 30 seconds after its file has been created: a file younger than 30 seconds (`SettlingTime`) waits for the next check. In a very large volume it can be a little later, because the check itself takes time. You can make the interval shorter, down to one minute: `AddVolumeActions(s => s.PoolingInterval = TimeSpan.FromMinutes(1))`.
-- **A crumb that fails is not run again**, and the crumbs that still wait for their turn are lost when their silo crashes or the last silo stops. To lose as little as possible, let the crumb only send a message with the path, and do the work in a crumb with a [message event](#message-event). When no file may ever be lost, the application that stores the file has to send the message itself, and to send it later when it stopped between the two.
+- **A crumb that fails is not run again**, and the crumbs that still wait for their turn are lost when their silo crashes or the last silo stops. To lose as little as possible, let the crumb only send a message with the path, and do the work in a crumb with a [message event](#message-event). That crumb takes an `IVolumeClient` with a context that has the `VolumeKey` of the file, because a message has only the path. When no file may ever be lost, the application that stores the file has to send the message itself, and to send it later when it stopped between the two.
 - **A crumb can get the same file twice** in rare cases, for example when a silo crashes. Write it so that a second run does no harm.
+- **Crumbs of all context keys see the same files.** When each tenant should see only its own, use a context with a `RootPath`, as above.
 - **Register the same crumbs on every silo.** One silo checks a volume for the whole cluster, and it starts only the crumbs that it knows.
 
 ## Connect it to 2S platform
