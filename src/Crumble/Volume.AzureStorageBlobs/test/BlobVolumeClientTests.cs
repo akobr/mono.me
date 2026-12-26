@@ -106,9 +106,9 @@ public class BlobVolumeClientTests
         }
     }
 
-    /// <summary>Such a crumb has the only turn of its grain. A client that needs this turn to finish would never do so.</summary>
+    /// <summary>The constructor of a crumb is such a caller. A client that needs this turn to finish would never do so.</summary>
     [Fact]
-    public async Task A_crumb_that_is_not_async_can_wait_for_each_call()
+    public async Task A_caller_that_holds_the_turn_of_its_grain_can_wait_for_each_call()
     {
         var volume = new TestAccount { Names = ["a"] }.Open("invoices");
         using var content = new MemoryStream([1]);
@@ -125,10 +125,10 @@ public class BlobVolumeClientTests
 
         calls.Where((_, index) => !finished[index]).Select(call => call.Name).ShouldBeEmpty();
 
-        static Task<bool> TakeOnlyTurn(Func<bool> crumb)
+        static Task<bool> TakeOnlyTurn(Func<bool> caller)
         {
             var grain = new TaskFactory(new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler);
-            return grain.StartNew(crumb, Cancellation);
+            return grain.StartNew(caller, Cancellation);
         }
 
         // the account finds no blob, so a call can also fail

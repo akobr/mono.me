@@ -239,6 +239,8 @@ A grain has one turn at a time, and Orleans needs it to send a call that the gra
 | A constructor or `Dispose` of the crumb's class, or of a service it gets | It waits forever, for each crumb |
 | An output that is computed when it is read, such as `yield return` or a LINQ query | It waits forever, because Orleans reads the output after the crumb has ended. Return an array or a list |
 
+This is about calls of crumbs and other grains. The [volume clients](#volume-clients) do not need the turn, so blocking for them works in all four places.
+
 **A crumb that calls others should return a task.** One that blocks holds a thread, each level of nested waits holds one more, and the crumb it waits for needs a thread too. One crumb under one context key blocks at most `Environment.ProcessorCount` threads of a silo. Under many keys there is no such limit, and .NET adds threads slowly. While it does, all crumbs of the silo wait, and when this goes on for minutes, the other silos can declare the silo dead. Measured on a silo with 24 processors, with crumbs that all start at once and wait for a call of 50 ms:
 
 | Crumbs | Time until all have ended |
@@ -542,7 +544,7 @@ Without a store, a crumb that takes a volume client is not created, and the erro
 | `WriteModel` | JSON in one piece: a model that cannot be serialised leaves the old blob as it was |
 | `GetItems` | The paths of all blobs that start with the text, also in the folders below. `in/` is a folder, `in` also finds `inbox/a.txt`, and an empty text finds everything |
 
-A crumb that is not `async` can wait for each of these calls. It reads a listing with `ToBlockingEnumerable()`: `ToArrayAsync()` and the like would wait forever there.
+None of these calls needs the turn of a grain. So code that holds the turn can block for them, such as a constructor, where it would wait forever [for a crumb](#waiting-for-a-call). There it reads a listing with `ToBlockingEnumerable()`, because `ToArrayAsync()` and the like need the turn.
 
 `VolumeSettings.SerializerOptions` has the options for models: `AddBlobVolumes(settings => settings.SerializerOptions = MyJson.Default.Options)`. By default the names are in camel case. Your options replace the defaults, so a `JsonSerializerContext` keeps these names only with `[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]`. Without it, the models that are already stored are read with empty properties, and without an error.
 

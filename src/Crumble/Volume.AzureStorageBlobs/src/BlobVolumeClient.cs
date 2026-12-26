@@ -8,8 +8,8 @@ namespace _42.Crumble;
 
 /// <summary>The entities of a volume are the blobs of a container. The client does not create the container.</summary>
 /// <remarks>
-/// No method goes on in the turn of the grain that calls it (<c>ConfigureAwait(false)</c>). A crumb that is not async waits
-/// in this turn, and the two would wait for each other.
+/// No method goes on in the turn of the grain that calls it (<c>ConfigureAwait(false)</c>). Code that blocks
+/// until a method ends can hold this turn, such as the constructor of a crumb, and the two would wait for each other.
 /// </remarks>
 internal sealed class BlobVolumeClient(BlobContainerClient container, VolumePaths paths, JsonSerializerOptions serializerOptions) : IVolumeClient
 {
