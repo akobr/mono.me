@@ -223,7 +223,7 @@ public class ConfigExportCommandTests
         var exitCode = await Execute([Key, .. options]);
 
         exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
-        _error.ToString().ShouldBe("The API withheld the secrets of the configuration (mtls-required): the values of secret bindings are their expressions. Nothing was exported. A machine receives secrets over mTLS with its certificate, or from a project that does not require mTLS for secret delivery.\n");
+        _error.ToString().ShouldBe("The API withheld the secrets of the configuration (mtls-required): the values of secret bindings are their expressions. Nothing was exported. The project gives its secrets only to machines with a certificate, or to these and federated ones: read it as a machine the project accepts, or let an Administrator change that with 'sform story kv policy set --secrets-for'.\n");
         _out.ToString().ShouldBeEmpty();
         _fileSystem.File.ReadAllText(GitHubEnv).ShouldBeEmpty();
         _fileSystem.File.Exists(P(@"C:\work\app.env")).ShouldBeFalse();

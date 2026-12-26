@@ -204,8 +204,8 @@ public partial class RoleNoteTests
     // detail says which role each case needs, and what a machine needs. points create has no note, as a new
     // organization needs no role, but its detail gives the rule.
     [Theory]
-    [InlineData("story kv protect", "A user needs the ContributorWithSecrets role on the project. A machine needs no role but the scopes Configuration.Write, KeyValue.Manage and Secrets.Write, and a certificate (mTLS) when the policy requires it.")]
-    [InlineData("story kv reencrypt", "A user needs the ContributorWithSecrets role on the project. A machine needs no role but the scopes Configuration.Read, Configuration.Write, Secrets.Read and Secrets.Write, and a certificate (mTLS) when the policy requires it.")]
+    [InlineData("story kv protect", "A user needs the ContributorWithSecrets role on the project. A machine needs no role but the scopes Configuration.Write, KeyValue.Manage and Secrets.Write, in a project that gives secrets to machines of its kind.")]
+    [InlineData("story kv reencrypt", "A user needs the ContributorWithSecrets role on the project. A machine needs no role but the scopes Configuration.Read, Configuration.Write, Secrets.Read and Secrets.Write, in a project that gives secrets to machines of its kind.")]
     [InlineData("account points grant", "A user needs the Administrator role on the access point, and the Owner role to grant the Owner role. A machine cannot grant access, whatever its scopes.")]
     [InlineData("account points revoke", "A user needs the Administrator role on the access point, and the Owner role to revoke the Owner role. A machine cannot revoke access, whatever its scopes.")]
     [InlineData("account machine reset", "A user needs the Contributor role on the project; for a machine with a secrets scope the ContributorWithSecrets role, and with a management scope the Administrator role. A machine cannot reset a secret, whatever its scopes.")]
@@ -239,6 +239,7 @@ public partial class RoleNoteTests
     [InlineData("story kv usage", "--from to --to, by default from 30 days before today to today (at most 400 days)", "with the estimated charges when the deployment has prices.")]
     [InlineData("story kv purge", "removed with every version before their retention ends, without a way to restore them.", "-y skips it.")]
     [InlineData("story kv policy set", "Only the members given change; the others keep their value.", "--allow lists every allowed level and replaces the stored list")]
+    [InlineData("story kv policy set", "--secrets-for says which machines get secrets", "It replaces the stored choice.", "People are never affected.", "--require-mtls is the older option for scripts; give only one of the two.")]
     [InlineData("account machine issuer set", "Settings not given are cleared, and the issuer URL (--issuer) of an existing issuer cannot change.", "unless --jwks-uri or --jwks-file gives them.")]
     [InlineData("account machine issuer delete", "The issuer is deleted even while federation rules reference it", "Those rules stop matching within a minute")]
     [InlineData("story kv protect", "move to the server-side level", "(standard, hsm or byok) as a new version each")]

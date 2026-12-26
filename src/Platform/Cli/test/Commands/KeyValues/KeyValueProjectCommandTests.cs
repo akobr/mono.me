@@ -42,6 +42,136 @@ public class KeyValueProjectCommandTests
         _console.Lines.ShouldContain(line => line.Contains("is at version 2"));
     }
 
+    // Both members, so an API that knows only RequireMtlsForSecretDelivery closes the secrets rather than leaving them open.
+    [Theory]
+    [InlineData(new[] { "certificate" }, new[] { SecretDeliveryKinds2.Certificate }, "It gives secrets only to machines with a certificate.")]
+    [InlineData(new[] { "Federated" }, new[] { SecretDeliveryKinds2.Federated }, "It gives secrets only to federated machines.")]
+    [InlineData(new[] { "federated", "certificate", "federated" }, new[] { SecretDeliveryKinds2.Certificate, SecretDeliveryKinds2.Federated }, "It gives secrets only to machines with a certificate and federated machines.")]
+    [InlineData(new[] { "federated, certificate" }, new[] { SecretDeliveryKinds2.Certificate, SecretDeliveryKinds2.Federated }, "It gives secrets only to machines with a certificate and federated machines.")]
+    [InlineData(new[] { "any" }, new SecretDeliveryKinds2[0], "It gives secrets to every machine whose scopes allow it.")]
+    public async Task PolicySet_SecretsFor_SendsBothMembers_AndSaysWhoGetsSecrets(string[] secretsFor, SecretDeliveryKinds2[] expected, string line)
+    {
+        KeyValuePolicyUpdate? sent = null;
+        SetupPolicySet(update => sent = update, update => Policy(4, [.. update.SecretDeliveryKinds.Select(kind => Enum.Parse<SecretDeliveryKinds>(kind.ToString()))]));
+
+        var exitCode = await PolicySet(secretsFor);
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        sent!.SecretDeliveryKinds.ShouldBe(expected);
+        sent.RequireMtlsForSecretDelivery.ShouldBe(expected.Length > 0);
+        sent.AllowedProtections.ShouldBeNull();
+        _console.Lines.ShouldBe(["! The policy of org1.proj1 is at version 4.", line]);
+    }
+
+    [Theory]
+    [InlineData(new[] { "machines" }, null, "! 'machines' is not a value of --secrets-for. Use certificate, federated or any.")]
+    [InlineData(new[] { "0" }, null, "! '0' is not a value of --secrets-for. Use certificate, federated or any.")]
+    [InlineData(new[] { "certificate," }, null, "! '' is not a value of --secrets-for. Use certificate, federated or any.")]
+    [InlineData(new[] { "any", "federated" }, null, "! any stands alone in --secrets-for: it gives secrets to every machine whose scopes allow it.")]
+    [InlineData(new[] { "certificate,any" }, null, "! any stands alone in --secrets-for: it gives secrets to every machine whose scopes allow it.")]
+    [InlineData(new[] { "federated" }, "true", "! Give --secrets-for or the older --require-mtls, not both.")]
+    [InlineData(new[] { "any" }, "false", "! Give --secrets-for or the older --require-mtls, not both.")]
+    public async Task PolicySet_SecretsFor_ThatIsNotClear_IsRefusedBeforeTheApi(string[] secretsFor, string? requireMtls, string message)
+    {
+        var exitCode = await PolicySet(secretsFor, requireMtls);
+
+        exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        _console.Lines.ShouldBe([message]);
+        _api.VerifyNoOtherCalls();
+    }
+
+    // An API from before the option answers only RequireMtlsForSecretDelivery, which then means the machines with a certificate.
+    [Fact]
+    public async Task PolicySet_SecretsFor_ThatAnOlderApiIgnores_FailsAndSaysWhatHoldsNow()
+    {
+        SetupPolicySet(_ => { }, update => new KeyValuePolicy { Version = 5, RequireMtlsForSecretDelivery = update.RequireMtlsForSecretDelivery == true });
+
+        var federated = await PolicySet(["federated"]);
+        var certificate = await PolicySet(["certificate"]);
+        var any = await PolicySet(["any"]);
+
+        federated.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        certificate.ShouldBe(ExitCodes.SUCCESS);
+        any.ShouldBe(ExitCodes.SUCCESS);
+        _console.Lines.ShouldBe(
+        [
+            "! The policy of org1.proj1 is at version 5.",
+            "! --secrets-for was not applied: the API is older than this option. The policy now gives secrets only to machines with a certificate.",
+            "An older API knows only the values certificate and any.",
+            "! The policy of org1.proj1 is at version 5.",
+            "It gives secrets only to machines with a certificate.",
+            "! The policy of org1.proj1 is at version 5.",
+            "It gives secrets to every machine whose scopes allow it.",
+        ]);
+    }
+
+    // The older option alone says nothing about the kinds: the API keeps the machines chosen before.
+    [Fact]
+    public async Task PolicySet_RequireMtls_SendsOnlyTheOlderMember_AndSaysWhoGetsSecrets()
+    {
+        KeyValuePolicyUpdate? sent = null;
+        SetupPolicySet(update => sent = update, _ => Policy(6, SecretDeliveryKinds.Federated));
+
+        var exitCode = await PolicySet(null, requireMtls: "true");
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        sent!.SecretDeliveryKinds.ShouldBeNull();
+        sent.RequireMtlsForSecretDelivery.ShouldBe(true);
+        _console.Lines.ShouldContain("It gives secrets only to federated machines.");
+    }
+
+    // Chosen machines without an enabled credential kind: the secrets stay closed, and the command says so after any change.
+    [Theory]
+    [InlineData(
+        SecretDeliveryOptionAvailability.NotOffered,
+        SecretDeliveryOptionAvailability.Available,
+        "! The secrets stay closed for machines with a certificate: no credential kind of such machines is enabled.",
+        "To open them, an Administrator changes which machines get secrets with 'sform story kv policy set --secrets-for'.")]
+    [InlineData(
+        SecretDeliveryOptionAvailability.Available,
+        SecretDeliveryOptionAvailability.NotEnabledInProject,
+        "! The secrets stay closed for federated machines: no credential kind of such machines is enabled.",
+        "To open them, an Administrator adds Federated to the kinds of 'sform account machine machine-auth -k', or changes which machines get secrets with 'sform story kv policy set --secrets-for'.")]
+    [InlineData(
+        SecretDeliveryOptionAvailability.NotOffered,
+        SecretDeliveryOptionAvailability.NotEnabledInProject,
+        "! No machine gets the secrets of this project: it gives them only to machines with a certificate and federated machines, and no credential kind of such machines is enabled.",
+        "To open them, an Administrator adds Federated to the kinds of 'sform account machine machine-auth -k', or changes which machines get secrets with 'sform story kv policy set --secrets-for'.")]
+    public async Task PolicySet_WithAChoiceNoEnabledKindServes_Warns(SecretDeliveryOptionAvailability certificate, SecretDeliveryOptionAvailability federated, string warning, string remedy)
+    {
+        var policy = Policy(7, SecretDeliveryKinds.Certificate, SecretDeliveryKinds.Federated);
+        policy.SecretDeliveryOptions = KeyValueTestContext.SecretDeliveryOptions(certificate, federated);
+        SetupPolicySet(_ => { }, _ => policy);
+
+        var exitCode = await new KeyValuePolicySetCommand(_console.Object, KeyValueTestContext.Create().Object, _api.Object) { HsmRotationDays = 30 }.OnExecuteAsync();
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        _console.Lines.ShouldBe(["! The policy of org1.proj1 is at version 7.", warning, remedy]);
+    }
+
+    // What nobody chose needs no warning, whatever the deployment offers.
+    [Fact]
+    public async Task PolicySet_WithoutAChoice_DoesNotWarnAboutTheKinds()
+    {
+        var policy = Policy(8);
+        policy.SecretDeliveryOptions = KeyValueTestContext.SecretDeliveryOptions(SecretDeliveryOptionAvailability.NotOffered, SecretDeliveryOptionAvailability.NotEnabledInProject);
+        SetupPolicySet(_ => { }, _ => policy);
+
+        await new KeyValuePolicySetCommand(_console.Object, KeyValueTestContext.Create().Object, _api.Object) { HsmRotationDays = 30 }.OnExecuteAsync();
+
+        _console.Lines.ShouldBe(["! The policy of org1.proj1 is at version 8."]);
+    }
+
+    [Fact]
+    public async Task PolicySet_WithoutAnOption_NamesEveryOption()
+    {
+        var exitCode = await PolicySet(null);
+
+        exitCode.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+        _console.Lines.ShouldBe(["! Nothing to change; give at least one of --allow, --default, --secrets-for, --require-mtls, --byok-key, --byok-tenant or --hsm-rotation-days."]);
+        _api.VerifyNoOtherCalls();
+    }
+
     // "Public is always allowed": the given levels replace the stored ones, and the API refuses a list without public
     // ("Public pairs can not be disabled."), so public is always sent, first, once.
     [Theory]
@@ -210,6 +340,14 @@ public class KeyValueProjectCommandTests
         badDay.ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
     }
 
+    // A policy as the current API answers it: RequireMtlsForSecretDelivery follows from the chosen machines.
+    private static KeyValuePolicy Policy(long version, params SecretDeliveryKinds[] kinds) => new()
+    {
+        Version = version,
+        SecretDeliveryKinds = kinds,
+        RequireMtlsForSecretDelivery = kinds.Length > 0,
+    };
+
     private static KeyValueSummary Summary(string key, KeyValueSummaryProtection protection) => new()
     {
         Key = key,
@@ -217,4 +355,16 @@ public class KeyValueProjectCommandTests
         Version = 1,
         Modified = new AuditStamp { At = DateTimeOffset.UnixEpoch, By = new AuditActor { Kind = AuditActorKind.Account, Id = "a" } },
     };
+
+    private void SetupPolicySet(Action<KeyValuePolicyUpdate> capture, Func<KeyValuePolicyUpdate, KeyValuePolicy> answer)
+    {
+        _api.Setup(api => api.SetKeyValuePolicyAsync("org1", "proj1", It.IsAny<KeyValuePolicyUpdate>()))
+            .Callback<string, string, KeyValuePolicyUpdate, CancellationToken>((_, _, update, _) => capture(update))
+            .ReturnsAsync((string _, string _, KeyValuePolicyUpdate update, CancellationToken _) => answer(update));
+    }
+
+    private Task<int> PolicySet(string[]? secretsFor, string? requireMtls = null)
+    {
+        return new KeyValuePolicySetCommand(_console.Object, KeyValueTestContext.Create().Object, _api.Object) { SecretsFor = secretsFor, RequireMtls = requireMtls }.OnExecuteAsync();
+    }
 }

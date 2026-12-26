@@ -359,9 +359,78 @@ public class KeyValueToolsTests
         sent.AllowedProtections.ShouldBe([Sdk.AllowedProtections2.Public, Sdk.AllowedProtections2.Standard, Sdk.AllowedProtections2.Hsm]);
         sent.HsmRotationInterval.ShouldBe("90.00:00:00");
         sent.DefaultSecretProtection.ShouldBeNull();
+        sent.SecretDeliveryKinds.ShouldBeNull();
         sent.RequireMtlsForSecretDelivery.ShouldBeNull();
         sent.Byok.ShouldBeNull();
         sent.ExpectedVersion.ShouldBe(7);
+    }
+
+    // Both members, so an API that knows only RequireMtlsForSecretDelivery closes the secrets rather than leaving them open.
+    [Theory]
+    [InlineData(new[] { "certificate" }, new[] { Sdk.SecretDeliveryKinds2.Certificate })]
+    [InlineData(new[] { "Federated", "Certificate", "federated" }, new[] { Sdk.SecretDeliveryKinds2.Certificate, Sdk.SecretDeliveryKinds2.Federated })]
+    [InlineData(new string[0], new Sdk.SecretDeliveryKinds2[0])]
+    public async Task SetKeyValuePolicy_SecretDeliveryKinds_SendsBothMembers(string[] kinds, Sdk.SecretDeliveryKinds2[] expected)
+    {
+        Sdk.KeyValuePolicyUpdate? sent = null;
+        SetupPolicy(update => sent = update, update => Policy([.. update.SecretDeliveryKinds.Select(kind => EnumNames.Convert<Sdk.SecretDeliveryKinds>(kind))]));
+
+        var result = await Tools().SetKeyValuePolicy("house", "main", secretDeliveryKinds: kinds);
+
+        result.IsError.ShouldNotBe(true);
+        sent.ShouldNotBeNull();
+        sent.SecretDeliveryKinds.ShouldBe(expected);
+        sent.RequireMtlsForSecretDelivery.ShouldBe(expected.Length > 0);
+        sent.AllowedProtections.ShouldBeNull();
+        result.StructuredContent!.Value.TryGetProperty(SecretDeliveryNotice.PropertyName, out _).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("ApiKey")]
+    [InlineData("1")]
+    [InlineData("")]
+    public async Task SetKeyValuePolicy_UnknownSecretDeliveryKind_IsAnInputError(string kind)
+    {
+        var exception = await Should.ThrowAsync<ToolInputException>(() => Tools().SetKeyValuePolicy("house", "main", secretDeliveryKinds: ["Federated", kind]));
+
+        exception.Message.ShouldBe($"'secretDeliveryKinds' has the unknown value '{kind}'; the values are Certificate or Federated.");
+        _keyValues.VerifyNoOtherCalls();
+    }
+
+    // An API from before the choice of machines answers only RequireMtlsForSecretDelivery: not what was asked for.
+    [Fact]
+    public async Task SetKeyValuePolicy_SecretDeliveryKindsThatAnOlderApiIgnores_IsAnErrorWithThePolicy()
+    {
+        SetupPolicy(_ => { }, update => new Sdk.KeyValuePolicy { Version = 8, RequireMtlsForSecretDelivery = update.RequireMtlsForSecretDelivery == true });
+
+        var ignored = await Tools().SetKeyValuePolicy("house", "main", secretDeliveryKinds: ["Federated"]);
+        var certificate = await Tools().SetKeyValuePolicy("house", "main", secretDeliveryKinds: ["Certificate"]);
+        var any = await Tools().SetKeyValuePolicy("house", "main", secretDeliveryKinds: []);
+
+        ignored.IsError.ShouldBe(true);
+        ignored.Text().ShouldBe("secretDeliveryKinds was not applied: the Storyteller API is older than this setting and knows only Certificate and []. The policy is saved as Version 8 and now gives secrets only to machines with a certificate.");
+        ignored.StructuredContent!.Value.GetProperty("RequireMtlsForSecretDelivery").GetBoolean().ShouldBeTrue();
+        certificate.IsError.ShouldNotBe(true);
+        any.IsError.ShouldNotBe(true);
+    }
+
+    [Fact]
+    public async Task SetKeyValuePolicy_AChoiceNoEnabledKindServes_IsANotice()
+    {
+        var policy = Policy(Sdk.SecretDeliveryKinds.Certificate, Sdk.SecretDeliveryKinds.Federated);
+        policy.SecretDeliveryOptions =
+        [
+            new Sdk.SecretDeliveryOption { Kind = Sdk.SecretDeliveryOptionKind.Certificate, Availability = Sdk.SecretDeliveryOptionAvailability.NotOffered },
+            new Sdk.SecretDeliveryOption { Kind = Sdk.SecretDeliveryOptionKind.Federated, Availability = Sdk.SecretDeliveryOptionAvailability.Available },
+        ];
+        SetupPolicy(_ => { }, _ => policy);
+
+        var result = await Tools().SetKeyValuePolicy("house", "main", hsmRotationDays: 30);
+
+        const string notice = "The secrets stay closed for machines with a certificate: no credential kind of such machines is enabled. To open them, an Administrator changes which machines get secrets, in the admin UI or with sform.";
+        result.IsError.ShouldNotBe(true);
+        result.Text().ShouldStartWith(notice + "\n{");
+        result.StructuredContent!.Value.GetProperty(SecretDeliveryNotice.PropertyName).GetString().ShouldBe(notice);
     }
 
     [Fact]
@@ -449,6 +518,21 @@ public class KeyValueToolsTests
     {
         _keyValues.Verify(api => api.GetKeyValueVersionDiffAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _keyValues.Verify(api => api.GetKeyValueVersionDiffCustomAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // As the current API answers it: RequireMtlsForSecretDelivery follows from the chosen machines.
+    private static Sdk.KeyValuePolicy Policy(params Sdk.SecretDeliveryKinds[] kinds) => new()
+    {
+        Version = 8,
+        SecretDeliveryKinds = kinds,
+        RequireMtlsForSecretDelivery = kinds.Length > 0,
+    };
+
+    private void SetupPolicy(Action<Sdk.KeyValuePolicyUpdate> capture, Func<Sdk.KeyValuePolicyUpdate, Sdk.KeyValuePolicy> answer)
+    {
+        _keyValues.Setup(api => api.SetKeyValuePolicyAsync("house", "main", It.IsAny<Sdk.KeyValuePolicyUpdate>(), It.IsAny<CancellationToken>()))
+            .Callback<string, string, Sdk.KeyValuePolicyUpdate, CancellationToken>((_, _, body, _) => capture(body))
+            .ReturnsAsync((string _, string _, Sdk.KeyValuePolicyUpdate body, CancellationToken _) => answer(body));
     }
 
     private KeyValueTools Tools() => new(_keyValues.Object);

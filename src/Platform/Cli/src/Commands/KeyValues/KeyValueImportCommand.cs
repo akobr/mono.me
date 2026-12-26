@@ -35,8 +35,7 @@ public class KeyValueImportCommand : KeyValueCommandBase
         A Contributor imports public pairs. Secret values, changes to or from a secret
         level, and a replace that deletes a secret need ContributorWithSecrets. A
         machine needs Configuration.Write and Configuration.Transfer, and for secrets
-        Secrets.Write and its mTLS certificate, unless the project's policy turns the
-        mTLS rule off.
+        Secrets.Write, in a project that gives secrets to machines of its kind.
         """;
 
     private readonly IFileSystem _fileSystem;

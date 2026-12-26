@@ -227,6 +227,14 @@
     },
     {
       "command": "storyteller kv policy set",
+      "option": "--secrets-for",
+      "values": [ "certificate", "federated", "any" ],
+      "enum": "_42.Platform.Storyteller.Sdk.SecretDeliveryKinds",
+      "extra": [ "any" ],
+      "source": "KeyValuePolicySetCommand.ParseSecretsFor (KeyValuePolicyCommand.cs): the names certificate and federated in any case, repeated or separated by commas, into SecretDeliveryKinds, and any alone for no limit."
+    },
+    {
+      "command": "storyteller kv policy set",
       "option": "--require-mtls",
       "values": [ "true", "false" ],
       "source": "KeyValuePolicySetCommand.ParseBool: bool.TryParse."

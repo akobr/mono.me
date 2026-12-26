@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using _42.CLI.Toolkit.Output;
+using _42.Platform.Cli.Output;
 using _42.Platform.Storyteller.Sdk;
 using McMaster.Extensions.CommandLineUtils;
 
@@ -29,14 +30,17 @@ public class MachineAuthSetCommand : BaseContextCommand
         """;
 
     private readonly IAccessApiClient _accessApi;
+    private readonly IKeyValuesApiClient _keyValues;
 
     public MachineAuthSetCommand(
         IExtendedConsole console,
         ICommandContext context,
-        IAccessApiClient accessApi)
+        IAccessApiClient accessApi,
+        IKeyValuesApiClient keyValues)
         : base(console, context)
     {
         _accessApi = accessApi;
+        _keyValues = keyValues;
     }
 
     [Option("-k|--credential-kind", CommandOptionType.MultipleValue, Description = "An enabled credential kind (for administrators). One of " + CredentialKinds.Names + "; repeat the option or separate the kinds by commas. The kinds given replace the enabled ones.")]
@@ -101,14 +105,25 @@ public class MachineAuthSetCommand : BaseContextCommand
 
         var result = await _accessApi.SetMachineAuthenticationAsync(accessPointKey, policy);
         WritePolicy(accessPointKey, result);
+
+        // The change stands, whatever comes of the read of the policy.
+        if (await _keyValues.TryGetPolicyAsync(Context.OrganizationName, Context.ProjectName) is { } keyValuePolicy)
+        {
+            var enabledKinds = (result.EnabledCredentialKinds ?? []).Select(kind => kind.ToString());
+            Console.WriteClosedSecrets(keyValuePolicy, SecretDelivery.WithoutCredentialKind(SecretDelivery.Of(keyValuePolicy), enabledKinds));
+        }
+
         return ExitCodes.SUCCESS;
     }
 
     private void WritePolicy(string accessPointKey, MachineAuthenticationPolicy policy)
     {
+        var enabledKinds = policy.EnabledCredentialKinds ?? [];
+
+        // No kind and no default when the deployment turned every kind of the project off.
         Console.WriteImportant($"Machine authentication policy of {accessPointKey}:");
-        Console.WriteLine($"  Enabled kinds:        {string.Join(", ", policy.EnabledCredentialKinds ?? [])}");
-        Console.WriteLine($"  Default kind:         {policy.CredentialKind}");
+        Console.WriteLine($"  Enabled kinds:        {(enabledKinds.Count < 1 ? "none" : string.Join(", ", enabledKinds))}");
+        Console.WriteLine($"  Default kind:         {policy.CredentialKind?.ToString() ?? "none"}");
 
         if (policy.CertificateLifetimeDays.HasValue)
         {

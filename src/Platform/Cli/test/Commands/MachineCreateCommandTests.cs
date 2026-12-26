@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using System.Linq;
+using System.Net.Http;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -11,6 +12,7 @@ using _42.Platform.Cli.Authentication;
 using _42.Platform.Cli.Commands;
 using _42.Platform.Cli.Commands.MachineAccess;
 using _42.Platform.Cli.Configuration;
+using _42.Platform.Cli.UnitTests.Commands.KeyValues;
 using _42.Platform.Storyteller.Sdk;
 using _42.Platform.Storyteller.Sdk.Credentials;
 using McMaster.Extensions.CommandLineUtils;
@@ -29,6 +31,7 @@ public class MachineCreateCommandTests
 
     private readonly RecordingConsole _console = new();
     private readonly Mock<IAccessApiClient> _accessApi = new();
+    private readonly Mock<IKeyValuesApiClient> _keyValues = new();
     private readonly Mock<ICommandContext> _context = new();
     private readonly Mock<IAuthenticationConfigurationResolver> _authentication = new();
 
@@ -665,6 +668,97 @@ public class MachineCreateCommandTests
             .ShouldNotContain("Scopes");
     }
 
+    // "Only these machines get secrets" of the project leaves the kind of the new machine out: the machine exists, and the
+    // command says after its credentials that it gets no secrets, why, and what to do.
+    [Theory]
+    [InlineData(
+        MachineAccessCredentialKind.ApiKey,
+        "secrets.read",
+        new[] { SecretDeliveryKinds.Federated },
+        "! The machine will not get secrets: this project gives them only to federated machines, and this one has the credential kind ApiKey.",
+        "Create a federated machine instead, or an Administrator can change that with 'sform story kv policy set --secrets-for any'.")]
+    [InlineData(
+        MachineAccessCredentialKind.ClientCredentials,
+        "secrets.write",
+        new[] { SecretDeliveryKinds.Certificate, SecretDeliveryKinds.Federated },
+        "! The machine will not get secrets: this project gives them only to machines with a certificate and federated machines, and this one has the credential kind ClientCredentials.",
+        "Create a federated machine instead, or an Administrator can change that with 'sform story kv policy set --secrets-for any'.")]
+    [InlineData(
+        MachineAccessCredentialKind.Federated,
+        "secrets.read",
+        new[] { SecretDeliveryKinds.Certificate },
+        "! The machine will not get secrets: this project gives them only to machines with a certificate, and this one has the credential kind Federated.",
+        "An Administrator can change that with 'sform story kv policy set --secrets-for certificate,federated'.")]
+    public async Task SecretsScopeOfAMachineTheProjectLeavesOut_IsAWarning(MachineAccessCredentialKind kind, string scope, SecretDeliveryKinds[] kinds, string warning, string remedy)
+    {
+        Returns(new MachineAccess { Id = "m1", AccessKey = "secret-value", CredentialKind = kind, TokenEndpoint = "https://auth.example.com/oauth2/token" });
+        SetupKeyValuePolicy(kinds);
+
+        var exitCode = await Execute(scopes: [scope]);
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        _console.Lines.TakeLast(2).ShouldBe([warning, remedy]);
+    }
+
+    [Theory]
+    [InlineData(MachineAccessCredentialKind.Certificate, SecretDeliveryKinds.Certificate)]
+    [InlineData(MachineAccessCredentialKind.CertificateAndApiKey, SecretDeliveryKinds.Certificate)]
+    [InlineData(MachineAccessCredentialKind.Federated, SecretDeliveryKinds.Federated)]
+    [InlineData(MachineAccessCredentialKind.ApiKey)]
+    public async Task SecretsScopeOfAMachineThatGetsSecrets_IsNoWarning(MachineAccessCredentialKind kind, params SecretDeliveryKinds[] kinds)
+    {
+        Returns(new MachineAccess { Id = "m1", AccessKey = "secret-value", CredentialKind = kind });
+        SetupKeyValuePolicy(kinds);
+
+        await Execute(scopes: ["secrets.read", "secrets.write"]);
+
+        _console.Lines.ShouldNotContain(line => line.Contains("will not get secrets"));
+        _keyValues.Verify(api => api.GetKeyValuePolicyAsync("org1", "proj1"), Times.Once);
+    }
+
+    // An API from before the choice of machines: RequireMtlsForSecretDelivery means the machines with a certificate, and it
+    // does not say whether the deployment offers them.
+    [Fact]
+    public async Task SecretsScope_OfAnOlderApi_FollowsRequireMtls()
+    {
+        Returns(new MachineAccess { Id = "m1", CredentialKind = MachineAccessCredentialKind.Federated });
+        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1")).ReturnsAsync(new KeyValuePolicy { RequireMtlsForSecretDelivery = true });
+
+        await Execute(scopes: ["secrets.read"]);
+
+        _console.Lines.TakeLast(2).ShouldBe(
+        [
+            "! The machine will not get secrets: this project gives them only to machines with a certificate, and this one has the credential kind Federated.",
+            "An Administrator can change that with 'sform story kv policy set --secrets-for any'.",
+        ]);
+    }
+
+    [Fact]
+    public async Task MachineWithoutASecretsScope_DoesNotReadTheKeyValuePolicy()
+    {
+        Returns(new MachineAccess { Id = "m1", AccessKey = "secret-value", CredentialKind = MachineAccessCredentialKind.ApiKey });
+
+        await Execute(write: true, managementScopes: ["key-value-manage"]);
+
+        _keyValues.VerifyNoOtherCalls();
+    }
+
+    // The credentials are shown once and the machine exists: a policy that can't be read costs the warning only.
+    [Theory]
+    [InlineData(typeof(ApiException))]
+    [InlineData(typeof(HttpRequestException))]
+    [InlineData(typeof(TaskCanceledException))]
+    public async Task KeyValuePolicyThatCannotBeRead_DoesNotFailTheCommand(Type failure)
+    {
+        Returns(new MachineAccess { Id = "m1", AccessKey = "secret-value", CredentialKind = MachineAccessCredentialKind.ApiKey });
+        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1")).ThrowsAsync(MachineAuthSetCommandTests.Failure(failure));
+
+        var exitCode = await Execute(scopes: ["secrets.read"]);
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        _console.Lines[^1].ShouldBe("  STORYTELLER_API_KEY=<access key above>");
+    }
+
     private static OptionAttribute OptionOf(string property)
     {
         return typeof(MachineCreateCommand).GetProperty(property)!.GetCustomAttribute<OptionAttribute>()!;
@@ -677,6 +771,17 @@ public class MachineCreateCommandTests
             .Skip(1)
             .Select(line => line.Trim())
             .ToList();
+    }
+
+    // The hosted platform's case: no certificates, and federated machines are enabled.
+    private void SetupKeyValuePolicy(params SecretDeliveryKinds[] kinds)
+    {
+        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1")).ReturnsAsync(new KeyValuePolicy
+        {
+            SecretDeliveryKinds = kinds,
+            RequireMtlsForSecretDelivery = kinds.Length > 0,
+            SecretDeliveryOptions = KeyValueTestContext.SecretDeliveryOptions(SecretDeliveryOptionAvailability.NotOffered, SecretDeliveryOptionAvailability.Available),
+        });
     }
 
     private void Returns(MachineAccess machine)
@@ -716,6 +821,7 @@ public class MachineCreateCommandTests
             _console.Object,
             _context.Object,
             _accessApi.Object,
+            _keyValues.Object,
             fileSystem ?? Mock.Of<IFileSystem>(),
             _authentication.Object,
             Options.Create(new GeneralOptions { BaseUrl = ApiUrl, UserAgent = "test" }))
@@ -739,6 +845,7 @@ public class MachineCreateCommandTests
             .AddSingleton(_console.Object)
             .AddSingleton(_context.Object)
             .AddSingleton(_accessApi.Object)
+            .AddSingleton(_keyValues.Object)
             .AddSingleton(Mock.Of<IFileSystem>())
             .AddSingleton(_authentication.Object)
             .AddSingleton(Options.Create(new GeneralOptions { BaseUrl = ApiUrl, UserAgent = "test" }))

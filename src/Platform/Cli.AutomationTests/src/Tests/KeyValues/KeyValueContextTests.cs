@@ -169,14 +169,14 @@ public sealed class KeyValueContextTests : CliTest
 
     // KV-CTX-02: The policy, recipient, audit and usage commands take their project from --projectKey; -v and --view change
     // only the audit.
-    // A secret in <view> of B and one in the view default of B (each audited). Each command runs with --projectKey <B> and
-    // --view <view>, and with -v <view>: kv policy, kv policy set --require-mtls false then true, kv policy byok-setup, kv
-    // policy byok-verify (no customer key: exit 2 and "Error code: ByokNotConfigured"), kv policy rotate --protection
-    // standard, kv recipients add of r1 and r2, kv recipients, kv recipients disable, enable and remove -y of each, kv audit
-    // and kv usage. Each acts on B: its policy changes and its key rotates, the recipients, the audit events and the usage
-    // are B's; the view changes nothing for the policy (both reads are the same version) and the recipients, while kv audit
-    // lists only the events of <view>. A's policy (the mTLS rule, the Standard key's version, the recipients) stays as it
-    // was. byok-setup and byok-verify need the platform's BYOK application (the feature ByokApplication, which Byok
+    // A secret in <view> of B and one in the view default of B (each audited), and B gives its secrets only to federated
+    // machines, which it enables. Each command runs with --projectKey <B> and --view <view>, and with -v <view>: kv policy,
+    // kv policy set --secrets-for any then federated, kv policy byok-setup, kv policy byok-verify (no customer key: exit 2
+    // and "Error code: ByokNotConfigured"), kv policy rotate --protection standard, kv recipients add of r1 and r2, kv
+    // recipients, kv recipients disable, enable and remove -y of each, kv audit and kv usage. Each acts on B: its policy
+    // changes and its key rotates, the recipients, the audit events and the usage are B's; the view changes nothing for
+    // the policy (both reads are the same version) and the recipients, while kv audit lists only the events of <view>. A's
+    // policy (who gets secrets, the Standard key's version, the recipients) stays as it was. byok-setup and byok-verify need the platform's BYOK application (the feature ByokApplication, which Byok
     // implies): without it the API answers both with 501 ProtectionNotConfigured before it looks at the project, so the
     // steps then check exit 2 and "Error code: ProtectionNotConfigured" (the options reached the API). A's Standard key is
     // compared only when A had one at the start: the first Standard secret of a project records its key in the policy,
@@ -186,7 +186,7 @@ public sealed class KeyValueContextTests : CliTest
     [UserRole(Role.Owner)]
     [DisposableProject]
     [Covers("story kv policy", "--projectKey", "-v", "--view")]
-    [Covers("story kv policy set", "--projectKey", "-v", "--view")]
+    [Covers("story kv policy set", "--projectKey", "-v", "--view", "--secrets-for=any", "--secrets-for=federated")]
     [Covers("story kv policy byok-setup", "--projectKey", "-v", "--view")]
     [Covers("story kv policy byok-verify", "--projectKey", "-v", "--view")]
     [Covers("story kv policy rotate", "--projectKey", "-v", "--view")]
@@ -210,6 +210,8 @@ public sealed class KeyValueContextTests : CliTest
         AddSecret(secret2);
         (await Sform(new SformRunOptions { Secrets = [secret1] }, "story", "kv", "set", inView, secret1, "--secret", "-p", projectB, "-v", view)).ShouldSucceed();
         (await Sform(new SformRunOptions { Secrets = [secret2] }, "story", "kv", "set", inDefault, secret2, "--secret", "-p", projectB, "-v", "default")).ShouldSucceed();
+        (await Sform("account", "machine", "machine-auth", "-p", projectB, "-k", "ApiKey,Federated")).ShouldSucceed();
+        (await Sform("story", "kv", "policy", "set", "--secrets-for", "federated", "-p", projectB)).ShouldSucceed();
         string[] Long(params string[] arguments) => [.. arguments, "--projectKey", projectB, "--view", view];
         string[] Short(params string[] arguments) => [.. arguments, "--projectKey", projectB, "-v", view];
 
@@ -218,15 +220,15 @@ public sealed class KeyValueContextTests : CliTest
         var policyShort = (await Sform(Short("story", "kv", "policy"))).ShouldSucceed().JsonNode();
         await Assert.That(policyShort["Version"]?.ToJsonString()).IsEqualTo(policyLong["Version"]?.ToJsonString());
 
-        await Step(2, "Run sform story kv policy set --require-mtls with --projectKey and the view");
-        var mtlsOff = (await Sform(Long("story", "kv", "policy", "set", "--require-mtls", "false")))
+        await Step(2, "Run sform story kv policy set --secrets-for with --projectKey and the view");
+        var anyMachine = (await Sform(Long("story", "kv", "policy", "set", "--secrets-for", "any")))
             .ShouldSucceed()
             .ShouldContain($"The policy of {projectB} is at version ");
-        await Assert.That(mtlsOff.JsonNode()["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsFalse();
-        var mtlsOn = (await Sform(Short("story", "kv", "policy", "set", "--require-mtls", "true")))
+        await Assert.That(anyMachine.JsonNode()["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsFalse();
+        var federatedOnly = (await Sform(Short("story", "kv", "policy", "set", "--secrets-for", "federated")))
             .ShouldSucceed()
             .ShouldContain($"The policy of {projectB} is at version ");
-        await Assert.That(mtlsOn.JsonNode()["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsTrue();
+        await Assert.That(federatedOnly.JsonNode()["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsTrue();
 
         await Step(3, "Run sform story kv policy byok-setup with --projectKey and the view");
         var byokApplication = Target.HasFeature(CliFeatures.ByokApplication);

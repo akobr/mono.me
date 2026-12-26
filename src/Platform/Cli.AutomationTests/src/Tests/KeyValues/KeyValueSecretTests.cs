@@ -10,8 +10,8 @@ namespace _42.Platform.Cli.AutomationTests.Tests.KeyValues;
 [Area(Area.KeyValues)]
 public sealed class KeyValueSecretTests : CliTest
 {
-    // What sform prints after "Error code: MtlsRequired" (KeyValueConsoleExtensions.MtlsRequiredHint of the CLI).
-    private const string MtlsRequiredHint = "This project delivers secrets to machines only over mTLS: call with a machine certificate, or sign in as a user with the ContributorWithSecrets role.";
+    // What sform prints after "Error code: MtlsRequired" (SecretDeliveryConsoleExtensions.RefusedHint of the CLI).
+    private const string RefusedMachineHint = "Call as a machine the project accepts, or sign in as a user with the ContributorWithSecrets role. An Administrator changes which machines get secrets with 'sform story kv policy set --secrets-for'.";
 
     // KV-SEC-01: --secret stores a secret at the project's default level, and get hides its value.
     // As a ContributorWithSecrets, story kv set <key> <secret> --secret stores it at the project's default secret level
@@ -168,13 +168,13 @@ public sealed class KeyValueSecretTests : CliTest
         await Assert.That(KeyValuesSupportA.RowOf(list, key)).Contains("Standard");
     }
 
-    // KV-SEC-06: A machine reads secrets only with Secrets.Read, over mTLS when the policy requires it.
+    // KV-SEC-06: A machine reads secrets only with Secrets.Read, and only when the project gives them to its kind.
     // In a disposable project the Owner enables the ApiKey and Certificate machines (account machine machine-auth -k
-    // ApiKey,Certificate), turns the mTLS rule off (kv policy set --require-mtls false), sets <secret> and creates three
+    // ApiKey,Certificate), gives secrets to any machine (kv policy set --secrets-for any), sets <secret> and creates three
     // machines: an API key machine with -r --scope SecretsRead, one with -r only, and a certificate machine (-k
     // Certificate) with -r --scope SecretsRead (a machine reads a pair with ConfigurationRead, and SecretsRead implies no
     // Configuration scope). story kv get <secret> --reveal: the -r machine is refused (exit 44); the SecretsRead API key
-    // machine gets the value. After kv policy set --require-mtls true the API key machine is refused with exit 44,
+    // machine gets the value. After kv policy set --secrets-for certificate the API key machine is refused with exit 44,
     // "Error code: MtlsRequired" and the hint, and the certificate machine gets the value over mTLS. The API caches the
     // policy for a minute per instance, so the reveals that depend on a change are repeated until it applies.
     [Test]
@@ -182,12 +182,13 @@ public sealed class KeyValueSecretTests : CliTest
     [UserRole(Role.Owner)]
     [DisposableProject]
     [Covers("story kv get", "--reveal")]
+    [Covers("story kv policy set", "--secrets-for", "--secrets-for=certificate", "--secrets-for=any")]
     [CertificateKinds]
     public async Task Kv_MachineSecrets_ScopeAndMtls()
     {
         await CreateDisposableProjectAsync();
         (await Sform("account", "machine", "machine-auth", "-p", ProjectKey, "-k", "ApiKey,Certificate")).ShouldSucceed();
-        (await Sform(InProject("story", "kv", "policy", "set", "--require-mtls", "false"))).ShouldSucceed();
+        (await Sform(InProject("story", "kv", "policy", "set", "--secrets-for", "any"))).ShouldSucceed();
 
         var key = CliData.KeyValueKey();
         var secret = CliData.SecretValue();
@@ -205,18 +206,20 @@ public sealed class KeyValueSecretTests : CliTest
             .ShouldNotContain(secret);
 
         await Step(2, "Reveal the secret as the SecretsRead API key machine");
-        var withoutMtls = await EventuallyAsync(() => Sform(AsMachine(secretsReader.ApiKeyCredentials), reveal), result => result.Succeeded, KeyValuesSupportA.PolicyCacheWait);
-        await Assert.That(withoutMtls.ShouldSucceed().JsonNode()["Value"]?.GetValue<string>()).IsEqualTo(secret);
+        var fromAnyMachine = await EventuallyAsync(() => Sform(AsMachine(secretsReader.ApiKeyCredentials), reveal), result => result.Succeeded, KeyValuesSupportA.PolicyCacheWait);
+        await Assert.That(fromAnyMachine.ShouldSucceed().JsonNode()["Value"]?.GetValue<string>()).IsEqualTo(secret);
 
-        await Step(3, "Run sform story kv policy set --require-mtls true");
-        (await Sform(InProject("story", "kv", "policy", "set", "--require-mtls", "true"))).ShouldSucceed();
+        await Step(3, "Run sform story kv policy set --secrets-for certificate");
+        (await Sform(InProject("story", "kv", "policy", "set", "--secrets-for", "certificate")))
+            .ShouldSucceed()
+            .ShouldContain("It gives secrets only to machines with a certificate.");
 
         await Step(4, "Reveal the secret as the SecretsRead API key machine again");
-        var withMtls = await EventuallyAsync(() => Sform(AsMachine(secretsReader.ApiKeyCredentials), reveal), result => !result.Succeeded, KeyValuesSupportA.PolicyCacheWait);
-        withMtls
+        var fromCertificatesOnly = await EventuallyAsync(() => Sform(AsMachine(secretsReader.ApiKeyCredentials), reveal), result => !result.Succeeded, KeyValuesSupportA.PolicyCacheWait);
+        fromCertificatesOnly
             .ShouldExitWith(CliExit.Unauthorized)
             .ShouldContain("Error code: MtlsRequired")
-            .ShouldContain(MtlsRequiredHint)
+            .ShouldContain(RefusedMachineHint)
             .ShouldNotContain(secret);
 
         await Step(5, "Reveal the secret as the certificate machine");

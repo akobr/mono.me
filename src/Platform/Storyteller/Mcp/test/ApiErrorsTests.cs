@@ -154,6 +154,7 @@ public class ApiErrorsTests
         result.Text().ShouldContain("NoSecretReveal");
         result.Text().ShouldContain("sform");
         result.Text().ShouldContain("creating or resetting a machine with a Secrets scope");
+        result.Text().ShouldContain("give the secrets of a project to more machines");
         result.Text().ShouldNotContain("Read secret values");
     }
 
@@ -161,9 +162,9 @@ public class ApiErrorsTests
     [Fact]
     public void OtherForbidden_KeepsTheApiMessage()
     {
-        var result = ApiErrors.ToResult(Error(403, new Sdk.ErrorResponse { Message = "Secret values are delivered to machines only over mTLS in this project.", ErrorCode = "MtlsRequired" }));
+        var result = ApiErrors.ToResult(Error(403, new Sdk.ErrorResponse { Message = "This project gives its secrets only to federated machines.", ErrorCode = "FederationRequired" }));
 
-        result.Text().ShouldBe("Storyteller API answered 403 MtlsRequired: Secret values are delivered to machines only over mTLS in this project.");
+        result.Text().ShouldBe("Storyteller API answered 403 FederationRequired: This project gives its secrets only to federated machines.");
     }
 
     [Fact]

@@ -160,7 +160,7 @@ public class KeyValueSetAndGetCommandTests
     public async Task Get_Unauthorized_ReachesTheHostAndForbiddenStaysHere()
     {
         _api.Setup(api => api.GetKeyValueAsync("org1", "proj1", "default", "db.host", null, null)).ThrowsAsync(KeyValueTestContext.Error(HttpStatusCode.Unauthorized, string.Empty, null));
-        _api.Setup(api => api.GetKeyValueAsync("org1", "proj1", "default", "db.password", null, null)).ThrowsAsync(KeyValueTestContext.Error(HttpStatusCode.Forbidden, "Secrets need mTLS.", "MtlsRequired"));
+        _api.Setup(api => api.GetKeyValueAsync("org1", "proj1", "default", "db.password", null, null)).ThrowsAsync(KeyValueTestContext.Error(HttpStatusCode.Forbidden, "This project gives its secrets only to federated machines.", "FederationRequired"));
 
         // Program.Main reports a 401 with the hint for a machine sign-in.
         var unauthorized = await Should.ThrowAsync<ApiException>(() => new KeyValueGetCommand(_console.Object, KeyValueTestContext.Create().Object, _api.Object, Mock.Of<IFileSystem>()) { Key = "db.host" }.OnExecuteAsync());
@@ -168,7 +168,9 @@ public class KeyValueSetAndGetCommandTests
 
         unauthorized.StatusCode.ShouldBe(401);
         forbidden.ShouldBe(ExitCodes.WARNING_UNAUTHORIZED_ACCESS);
-        _console.Lines.ShouldContain(line => line.Contains("mTLS"));
+        _console.Lines.ShouldContain("! This project gives its secrets only to federated machines.");
+        _console.Lines.ShouldContain("Error code: FederationRequired");
+        _console.Lines.ShouldContain("Call as a machine the project accepts, or sign in as a user with the ContributorWithSecrets role. An Administrator changes which machines get secrets with 'sform story kv policy set --secrets-for'.");
     }
 
     private static Task<int> Set(KeyValueSetCommand command) => command.OnExecuteAsync();
