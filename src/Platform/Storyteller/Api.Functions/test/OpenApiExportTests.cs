@@ -393,6 +393,19 @@ public class OpenApiExportTests
         schemas.GetProperty("BuildInfo").GetProperty("properties").GetProperty("BuiltAt").GetProperty("format").GetString().ShouldBe("date-time");
     }
 
+    // The public certificate of the authority: a PEM, or the 404 of a deployment without an authority, with its reason.
+    [Fact]
+    public async Task Document_CertificateAuthority_DeclaresThe404OfADeploymentWithoutOne()
+    {
+        using var document = JsonDocument.Parse(await RenderAsync());
+
+        var (path, method, operation) = PathOperation(document, Definitions.RouteIds.Access.GetCertificateAuthority);
+        $"{method.ToUpperInvariant()} {path}".ShouldBe("GET /v1/access/certificate-authority");
+        operation.GetProperty("responses").EnumerateObject().Select(response => response.Name).ShouldBe(["200", "404", "500"], ignoreOrder: true);
+        operation.GetProperty("responses").GetProperty("200").GetProperty("content").TryGetProperty("application/x-pem-file", out _).ShouldBeTrue();
+        Reference(operation, "404").ShouldBe("#/components/schemas/ErrorResponse");
+    }
+
     // The inline constraints of the routes (Definitions.Routes.Constraints) stay out of the paths: the extension's
     // RouteConstraintFilter strips them, so the SDKs keep the plain parameters of the public URLs.
     [Fact]

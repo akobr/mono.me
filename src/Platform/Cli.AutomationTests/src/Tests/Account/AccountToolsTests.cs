@@ -19,11 +19,13 @@ public sealed partial class AccountToolsTests : CliTest
     // In an empty home (no sign-in): sform account ca prints a PEM certificate; sform account ca -o ca.pem and sform account
     // ca --output ca2.pem -p <org>.<project> -v <view> say "CA certificate written to ca.pem" (ca2.pem) and write it; sform
     // account ca --projectKey <org>.<generated> --view <generated> prints it again. Each ends with 0, and each is the same
-    // certificate, an X.509 certificate with the CA flag: the certificate authority belongs to no project.
+    // certificate, an X.509 certificate with the CA flag: the certificate authority belongs to no project. The target has
+    // one once it has issued a certificate.
     [Test]
     [TestCase(312)]
     [UserRole(Role.Any)]
     [FreshSignIn]
+    [CertificateKinds]
     [Covers("account ca", "-o", "--output", "-p", "--projectKey", "-v", "--view")]
     public async Task Ca_Download_WritesPem()
     {

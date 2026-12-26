@@ -76,9 +76,11 @@ public sealed partial class SettingsMachineAuthenticationTests : PlatformTest
 
     // SET-MAC-02: Anyone downloads the CA certificate as PEM.
     // Read-only, for any member: the Certificate authority card explains the CA, and its button downloads
-    // storyteller-ca.pem, a PEM certificate, without the failure toast.
+    // storyteller-ca.pem, a PEM certificate, without the failure toast. The target has one once it has issued a
+    // certificate.
     [Test]
     [TestCase(158)]
+    [CertificateKinds]
     public async Task CertificateAuthority_Download_SavesPem()
     {
         await Step(1, "Open Settings, card \"Certificate authority\"");

@@ -160,6 +160,8 @@
     <Project Path="src/Platform/Storyteller/Access.Certificates/test/Access.Certificates.UnitTests.csproj" />
     <Project Path="src/Platform/Storyteller/Access.Certificates/testint/Access.Certificates.IntegrationTests.csproj" />
     <Project Path="src/Platform/Storyteller/Access.Certificates.Azure.KeyVault/src/Access.Certificates.Azure.KeyVault.csproj" />
+    <Project Path="src/Platform/Storyteller/Access.Certificates.Azure.KeyVault/test/Access.Certificates.Azure.KeyVault.UnitTests.csproj" />
+    <Project Path="src/Platform/Storyteller/Access.Certificates.Azure.KeyVault/testint/Access.Certificates.Azure.KeyVault.IntegrationTests.csproj" />
     <Project Path="src/Platform/Storyteller/Access.AuthKit/src/Access.AuthKit.csproj" />
     <Project Path="src/Platform/Storyteller/Access.AuthKit/test/Access.AuthKit.UnitTests.csproj" />
     <Project Path="src/Platform/Storyteller/Access.AuthKit/testint/Access.AuthKit.IntegrationTests.csproj" />

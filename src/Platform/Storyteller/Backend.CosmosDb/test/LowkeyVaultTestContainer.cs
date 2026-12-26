@@ -7,8 +7,8 @@ using Testcontainers.LowkeyVault;
 namespace _42.Platform.Storyteller.Backend.CosmosDb.UnitTests;
 
 // Lowkey Vault in Docker, the Key Vault of the suites that need one: KeyValueEndToEndTests here, and linked into
-// DbCreator/testint and KeyValues.Azure.KeyVault/testint. One pinned image, and a readiness check that holds for a
-// reused container too.
+// DbCreator/testint, KeyValues.Azure.KeyVault/testint and Access.Certificates.Azure.KeyVault/testint. One pinned image,
+// and a readiness check that holds for a reused container too.
 public static class LowkeyVaultTestContainer
 {
     public const string Image = "nagyesta/lowkey-vault:7.3.112";

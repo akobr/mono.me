@@ -169,8 +169,8 @@ var host = new HostBuilder()
         services.AddApiKeyMachineAccess();
         // Add certificate-based machine authentication (must be after AddApiKeyMachineAccess)
         services.AddCertificateMachineAccess(context.Configuration);
-        // Override to Key Vault CA in production (comment out for local dev)
-        //services.AddKeyVaultCertificateAuthority(context.Configuration);
+        // The certificate authority of MachineAuth:Authority:Kind; outside development only KeyVault while certificates are on
+        services.AddCertificateAuthority(context.Configuration, context.HostingEnvironment);
 
         // Federated machines: trusted issuers, the token exchange and Storyteller tokens (after AddCertificateMachineAccess,
         // whose router sends the Federated kind there; next to any ClientCredentials provider)

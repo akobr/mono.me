@@ -31,22 +31,8 @@ public class CosmosCertificateAuthorityStore : ICertificateAuthorityStore
 
     public async Task<byte[]?> GetActivePkcs12Async()
     {
-        var repository = _repositoryProvider.GetCore();
-        var partitionKey = new PartitionKey(Partition);
-
-        var query = new QueryDefinition("SELECT * FROM c WHERE c.IsActive = true ORDER BY c.CreatedAt DESC");
-        using var iterator = repository.Container.GetItemQueryIterator<CertificateAuthorityEntity>(
-            query,
-            requestOptions: new QueryRequestOptions { PartitionKey = partitionKey, MaxItemCount = 1 });
-
-        if (iterator.HasMoreResults)
-        {
-            var response = await iterator.ReadNextAsync();
-            var entity = response.FirstOrDefault();
-            return entity?.Pkcs12Data;
-        }
-
-        return null;
+        var record = await GetActiveRecordAsync(CertificateAuthorityKind.Cosmos);
+        return record?.Pkcs12Data;
     }
 
     public async Task StorePkcs12Async(byte[] pkcs12, string version)
@@ -77,32 +63,14 @@ public class CosmosCertificateAuthorityStore : ICertificateAuthorityStore
         }
     }
 
-    public async Task<CertificateAuthorityRecord?> GetActiveRecordAsync()
+    public async Task<CertificateAuthorityRecord?> GetActiveRecordAsync(CertificateAuthorityKind kind)
     {
-        var repository = _repositoryProvider.GetCore();
-        var partitionKey = new PartitionKey(Partition);
+        var entities = await ReadNewestFirstAsync();
 
-        var query = new QueryDefinition("SELECT * FROM c WHERE c.IsActive = true ORDER BY c.CreatedAt DESC");
-        using var iterator = repository.Container.GetItemQueryIterator<CertificateAuthorityEntity>(
-            query,
-            requestOptions: new QueryRequestOptions { PartitionKey = partitionKey, MaxItemCount = 1 });
-
-        if (iterator.HasMoreResults)
-        {
-            var response = await iterator.ReadNextAsync();
-            var entity = response.FirstOrDefault();
-
-            if (entity is not null)
-            {
-                return new CertificateAuthorityRecord(
-                    entity.CertificateData,
-                    entity.Pkcs12Data,
-                    entity.KeyVaultKeyIdentifier,
-                    entity.Version);
-            }
-        }
-
-        return null;
+        return entities
+            .Where(entity => entity.IsActive)
+            .Select(ToRecord)
+            .FirstOrDefault(record => record.BelongsTo(kind));
     }
 
     public async Task StoreCertificateAsync(byte[] certificateData, string version, string? keyVaultKeyIdentifier)
@@ -134,31 +102,54 @@ public class CosmosCertificateAuthorityStore : ICertificateAuthorityStore
         }
     }
 
-    public async Task<IReadOnlyList<X509Certificate2>> GetAllCertificatesAsync()
+    public async Task<IReadOnlyList<X509Certificate2>> GetAllCertificatesAsync(CertificateAuthorityKind kind)
     {
-        var repository = _repositoryProvider.GetCore();
-        var partitionKey = new PartitionKey(Partition);
-
-        var query = new QueryDefinition("SELECT * FROM c ORDER BY c.CreatedAt DESC");
-        using var iterator = repository.Container.GetItemQueryIterator<CertificateAuthorityEntity>(
-            query,
-            requestOptions: new QueryRequestOptions { PartitionKey = partitionKey });
-
+        var entities = await ReadNewestFirstAsync();
         var certificates = new List<X509Certificate2>();
 
-        while (iterator.HasMoreResults)
+        foreach (var record in entities.Select(ToRecord).Where(record => record.BelongsTo(kind)))
         {
-            var response = await iterator.ReadNextAsync();
-            foreach (var entity in response)
+            var cert = X509CertificateLoader.LoadCertificate(record.CertificateData);
+
+            if (cert.NotAfter.ToUniversalTime() > DateTime.UtcNow)
             {
-                var cert = X509CertificateLoader.LoadCertificate(entity.CertificateData);
-                if (cert.NotAfter > DateTime.UtcNow)
-                {
-                    certificates.Add(cert);
-                }
+                certificates.Add(cert);
+            }
+            else
+            {
+                cert.Dispose();
             }
         }
 
         return certificates;
+    }
+
+    private static CertificateAuthorityRecord ToRecord(CertificateAuthorityEntity entity)
+    {
+        return new CertificateAuthorityRecord(
+            entity.CertificateData,
+            entity.Pkcs12Data,
+            entity.KeyVaultKeyIdentifier,
+            entity.Version);
+    }
+
+    // The partition holds one authority per generation, a handful of documents, so the kind is filtered here
+    // and no query depends on how a missing value is stored.
+    private async Task<IReadOnlyList<CertificateAuthorityEntity>> ReadNewestFirstAsync()
+    {
+        var repository = _repositoryProvider.GetCore();
+        var query = new QueryDefinition("SELECT * FROM c ORDER BY c.CreatedAt DESC");
+        using var iterator = repository.Container.GetItemQueryIterator<CertificateAuthorityEntity>(
+            query,
+            requestOptions: new QueryRequestOptions { PartitionKey = new PartitionKey(Partition) });
+
+        var entities = new List<CertificateAuthorityEntity>();
+
+        while (iterator.HasMoreResults)
+        {
+            entities.AddRange(await iterator.ReadNextAsync());
+        }
+
+        return entities;
     }
 }
