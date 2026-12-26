@@ -1,14 +1,15 @@
 // The comparison of two recordings on the page: both videos under one clock, the steps with what became of each, what
 // the tests were given, and the differences of the step on the screen, which follows the videos. compare-load.js chooses,
-// reads and compares; this shows it. The page (player.js) owns the address and what else it shows.
+// reads and compares; this shows it, and picture-view.js what differs in the pictures. The page (player.js) owns the address and what else it shows.
 import { createClock, Sides } from './compare-clock.js'
 import { comparisonNotices, guessText } from './compare-load.js'
-import { countsText, detailNodes, givenNodes, isChange, nameOfRow, rowItems, segmentItems, sideChips, statusOf } from './compare-panels.js'
+import { countsText, detailNodes, givenNodes, isChange, nameOfRow, rowItems, segmentItems, sideChips, statusNode, statusOf, updateRow } from './compare-panels.js'
 import { createDuet } from './compare-play.js'
 import { byId, element, link, reveal } from './dom.js'
 import { titleOf } from './panels.js'
+import { createPictureView } from './picture-view.js'
 import { isStepKey } from './recording-link.js'
-import { RepositoryUrl, formatTime, linksOf, testNameOf } from './recording-set.js'
+import { RepositoryUrl, formatTime, linksOf, stepKeyOf, testNameOf } from './recording-set.js'
 import { fileOf, lengthOf } from './recording.js'
 import { createSettings } from './settings.js'
 
@@ -23,12 +24,21 @@ export function createComparison({ onPick, onAlone, onMove }) {
   const list = byId('compare-steps')
   const segments = byId('compare-segments')
   const slider = byId('compare-position')
-  const settings = createSettings('recording-player.compare', { layout: 'side-by-side', together: true, captions: true, changesOnly: false }, { allowed: { layout: Layouts } })
+  const settings = createSettings('recording-player.compare', { layout: 'side-by-side', together: true, captions: true, changesOnly: false, highlight: true, threshold: 1 }, { allowed: { layout: Layouts, threshold: value => value >= 0 && value <= 100 } })
   const duet = createDuet({ older: byId('video-older'), newer: byId('video-newer') }, {
     onPosition: renderPosition,
+    onPicture: (side, ms) => pictures.follow(side, ms),
     onState: renderPlaying,
     onLength: learnLength,
     onError: side => tell(side, 'The video cannot be played in this browser (a WebM with VP8: Chrome, Edge, Firefox or Safari 15 and later).'),
+  })
+
+  const pictures = createPictureView({
+    settings,
+    onChange() {
+      shown.rows.forEach((row, index) => updateRow(list.children[index], row))
+      byId('compare-details').querySelector('h2 .status')?.replaceWith(statusNode(shown.rows[shown.chosen]))
+    },
   })
 
   // The comparison on the page: loadComparison's result with its entries, the clock, the row of the time and the chosen
@@ -125,6 +135,7 @@ export function createComparison({ onPick, onAlone, onMove }) {
     markChosen()
     reveal(byId('compare-list'), list.children[index])
     renderDetails()
+    pictures.showRow(index)
     status(`${nameOfRow(shown.rows[index])}: ${statusOf(shown.rows[index])}`)
   }
 
@@ -137,7 +148,7 @@ export function createComparison({ onPick, onAlone, onMove }) {
     byId('compare-details').replaceChildren(...(chosen < 0 ? [] : detailNodes(rows[chosen], {
       result,
       nameOf,
-      eventsOf: (side, step) => shown[side].recording.rows.find(row => row.key === (step.index === 0 ? 'preparation' : `step-${step.index}`))?.events ?? [],
+      eventsOf: (side, step) => shown[side].recording.rows.find(row => row.key === stepKeyOf(step.index))?.events ?? [],
       onSeek: seekSide,
       onChooseKey: key => go(rows.findIndex(row => row.key === key)),
     })))
@@ -174,6 +185,13 @@ export function createComparison({ onPick, onAlone, onMove }) {
     }
   }
 
+  // The marks over the pictures that stand still.
+  function followPictures() {
+    for (const side of Sides) {
+      pictures.follow(side, duet.panes[side].timeMs)
+    }
+  }
+
   // ---- The page ----
 
   function applySettings() {
@@ -182,6 +200,8 @@ export function createComparison({ onPick, onAlone, onMove }) {
     byId('compare-together').checked = settings.together
     byId('compare-captions').checked = settings.captions
     byId('compare-changes').checked = settings.changesOnly
+    byId('compare-highlight').checked = settings.highlight
+    byId('compare-threshold').value = String(settings.threshold)
     list.classList.toggle('changes-only', settings.changesOnly)
     duet.together = settings.together
     for (const side of Sides) {
@@ -219,8 +239,18 @@ export function createComparison({ onPick, onAlone, onMove }) {
     }
   }
 
-  // The videos come last: everything else is there while they load.
+  // What a terminal showed, as the text of both sides next to each other.
+  function renderLogs() {
+    const logs = Sides.map(side => shown[side].recording.log)
+    byId('compare-logs').hidden = logs.every(log => !log)
+    for (const [index, side] of Sides.entries()) {
+      byId(`log-${side}`).textContent = logs[index] ?? 'This recording has no log.'
+    }
+  }
+
+  // The videos and their pictures come last: everything else is there while they load.
   async function openVideos(signal) {
+    const files = { older: null, newer: null }
     await Promise.all(Sides.map(async side => {
       const { recording } = shown[side]
       const { video, captions, chapters, size } = recording
@@ -236,12 +266,17 @@ export function createComparison({ onPick, onAlone, onMove }) {
         signal.throwIfAborted()
         tell(side, null)
         duet.panes[side].open({ file, captions, chapters, size })
+        files[side] = file
       } catch (error) {
         if (!signal.aborted) {
           tell(side, `${video.name}: ${error.message}`)
         }
       }
     }))
+    if (!signal.aborted) {
+      const { rows, clock, older, newer } = shown
+      await pictures.read({ rows, clock, sides: { older, newer }, files, row: () => shown.chosen, nameOf: index => nameOfRow(rows[index]) }, { signal })
+    }
   }
 
   const comparison = {
@@ -252,6 +287,7 @@ export function createComparison({ onPick, onAlone, onMove }) {
       const { rows } = compared.result
       shown = { ...compared, entries, place, rows, at: -1, chosen: -1, lengths: Object.fromEntries(Sides.map(side => [side, lengthOf(compared[side].recording)])) }
       renderHeading()
+      renderLogs()
       list.replaceChildren(...rowItems(rows, { onChoose: go }))
       applySettings()
       useClock()
@@ -292,6 +328,7 @@ export function createComparison({ onPick, onAlone, onMove }) {
     // Leaves the comparison: its videos and what it reads for them.
     close() {
       shown = null
+      pictures.clear()
       duet.clear()
       renderPlaying()
       for (const side of Sides) {
@@ -318,6 +355,10 @@ export function createComparison({ onPick, onAlone, onMove }) {
     // N and P go from step to step, J and K from change to change, Space plays, "," and "." move by one picture. True for
     // a key that it took.
     press(key) {
+      if (pictures.isLarge) {
+        return pictures.press(key)
+      }
+
       const act = shown && {
         n: () => moveStep(1),
         p: () => moveStep(-1),
@@ -350,17 +391,28 @@ export function createComparison({ onPick, onAlone, onMove }) {
     settings.set('layout', event.target.value)
     applySettings()
   })
-  for (const [id, name] of [['compare-together', 'together'], ['compare-captions', 'captions'], ['compare-changes', 'changesOnly']]) {
+  for (const [id, name] of [['compare-together', 'together'], ['compare-captions', 'captions'], ['compare-changes', 'changesOnly'], ['compare-highlight', 'highlight']]) {
     byId(id).addEventListener('change', event => {
       settings.set(name, event.target.checked)
       applySettings()
+      if (name === 'highlight') {
+        pictures.apply()
+        followPictures()
+      }
     })
   }
+
+  byId('compare-threshold').addEventListener('change', event => {
+    settings.set('threshold', event.target.valueAsNumber)
+    applySettings()
+    pictures.apply()
+    followPictures()
+  })
 
   for (const side of Sides) {
     onClick(`open-${side}`, () => {
       const row = shown.rows[shown.chosen]?.[side]
-      onAlone(shown[side].entry.key, !row || row.index === null ? null : row.index === 0 ? 'preparation' : `step-${row.index}`)
+      onAlone(shown[side].entry.key, !row || row.index === null ? null : stepKeyOf(row.index))
     })
     byId(`choose-${side}`).addEventListener('change', () => {
       onPick({ newer: byId('choose-newer').value, older: byId('choose-older').value })

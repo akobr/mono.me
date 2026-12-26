@@ -17,7 +17,7 @@ const clamp = (value, least, most) => Math.min(most, Math.max(least, value))
 
 // videos are the two elements by their side. onPosition(position) is called on each tick and after each seek, onState()
 // when it starts or stops, onLength() when the length of a video is known, onError(side) for one that cannot be played.
-export function createDuet(videos, { onPosition = () => {}, onState = () => {}, onLength = () => {}, onError = () => {} } = {}) {
+export function createDuet(videos, { onPosition = () => {}, onPicture = () => {}, onState = () => {}, onLength = () => {}, onError = () => {} } = {}) {
   let clock = createClock([], { older: 0, newer: 0 })
   let position = 0
   let playing = false
@@ -31,6 +31,7 @@ export function createDuet(videos, { onPosition = () => {}, onState = () => {}, 
 
   const panes = Object.fromEntries(Sides.map(side => [side, createPane(videos[side], {
     onTime(ms) {
+      onPicture(side, ms)
       if (together || (placed[side] !== null && videos[side].paused && Math.abs(ms - placed[side]) < FrameMs)) {
         return
       }

@@ -1,0 +1,75 @@
+// The reader of WebM files: node --test "test/*.test.mjs".
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import { readWebm } from '../public/tools/recording-player/webm.js'
+import { writeWebm } from './browser/support/webm-writer.mjs'
+
+// An element with its id, its size (null for an unknown one) and its content.
+function element(id, content, { isEndless = false } = {}) {
+  const body = Buffer.concat(content.map(part => Buffer.from(part)))
+  const idBytes = Buffer.from(id.toString(16).padStart(2, '0'), 'hex')
+  const size = isEndless ? [0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff] : [0x40 | (body.length >> 8), body.length & 0xff]
+  return Buffer.concat([idBytes, Buffer.from(size), body])
+}
+
+const uint = (id, value) => element(id, [[value >> 8, value & 0xff]])
+const text = (id, value) => element(id, [Buffer.from(value, 'latin1')])
+const block = (track, time, flags, data) => [[0x80 | track, (time >> 8) & 0xff, time & 0xff, flags], data]
+const Header = element(0x1a45dfa3, [text(0x4282, 'webm')])
+
+// A file as the recorder writes it, whose segment and clusters have no known size: a video and an audio track, simple
+// blocks in the first cluster and groups in the second.
+function recorded({ flags = 0, codec = 'V_VP8', isEndless = true } = {}) {
+  const duration = Buffer.alloc(8)
+  duration.writeDoubleBE(2000)
+  return Buffer.concat([Header, element(0x18538067, [
+    element(0xec, [Buffer.alloc(9)]),
+    element(0x1549a966, [element(0x2ad7b1, [[0x0f, 0x42, 0x40]]), element(0x4489, [duration])]),
+    element(0x1654ae6b, [
+      element(0xae, [uint(0xd7, 2), uint(0x83, 2), text(0x86, 'A_OPUS')]),
+      element(0xae, [uint(0xd7, 1), uint(0x83, 1), text(0x86, codec), element(0xe0, [uint(0xb0, 1280), uint(0xba, 800)])]),
+    ]),
+    element(0x1f43b675, [uint(0xe7, 0), element(0xa3, block(1, 0, 0x80, [1, 2, 3])), element(0xa3, block(2, 10, 0x80, [9])), element(0xa3, block(1, 40, flags, [4, 5]))], { isEndless }),
+    element(0x1f43b675, [uint(0xe7, 1000), element(0xa0, [element(0xa1, block(1, 0, 0, [6])), element(0xfb, [[0xd8]])]), element(0xa0, [element(0xa1, block(1, 40, 0, [7, 8]))])], { isEndless }),
+  ], { isEndless })])
+}
+
+const framesOf = webm => webm.frames.map(({ timeUs, isKey, data }) => [timeUs, isKey, [...data]])
+const Frames = [[0, true, [1, 2, 3]], [40_000, false, [4, 5]], [1_000_000, false, [6]], [1_040_000, true, [7, 8]]]
+
+describe('reading a WebM', () => {
+  it('finds the video track with its codec, size, duration and frames', () => {
+    for (const isEndless of [true, false]) {
+      const webm = readWebm(recorded({ isEndless }))
+      assert.deepEqual({ ...webm, frames: framesOf(webm) }, { codec: 'vp8', width: 1280, height: 800, durationMs: 2000, frames: Frames })
+    }
+  })
+
+  it('takes an ArrayBuffer, as a file gives it', () => {
+    const bytes = recorded()
+    assert.deepEqual(framesOf(readWebm(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length))), Frames)
+  })
+
+  it('reads what the writer of the browser tests writes', () => {
+    const frames = [{ timeMs: 0, key: true, data: Buffer.from([1]) }, { timeMs: 100, key: false, data: Buffer.from([2]) }, { timeMs: 200, key: true, data: Buffer.from([3]) }]
+    const webm = readWebm(writeWebm({ width: 640, height: 400, durationMs: 300, frames }))
+    assert.deepEqual([webm.width, webm.height, webm.durationMs, framesOf(webm)], [640, 400, 300, [[0, true, [1]], [100_000, false, [2]], [200_000, true, [3]]]])
+  })
+
+  it('keeps what came before the end of a file that was cut', () => {
+    const bytes = recorded()
+    assert.deepEqual(framesOf(readWebm(bytes.subarray(0, bytes.length - 3))), Frames.slice(0, 3))
+  })
+
+  it('names no codec that a browser would not know', () => {
+    assert.equal(readWebm(recorded({ codec: 'V_THEORA' })).codec, null)
+  })
+
+  it('refuses what it cannot read', () => {
+    assert.throws(() => readWebm(recorded({ flags: 0x02 })), /laced/)
+    assert.throws(() => readWebm(Buffer.from('not a video')), /no EBML header/)
+    assert.throws(() => readWebm(Buffer.alloc(0)), /no EBML header/)
+    assert.throws(() => readWebm(Buffer.concat([Header, element(0x18538067, [])])), /no video track/)
+    assert.throws(() => readWebm(Buffer.concat([Header, element(0x18538067, [Buffer.alloc(4)])])), /no element at byte/)
+  })
+})

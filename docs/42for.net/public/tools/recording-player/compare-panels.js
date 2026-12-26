@@ -17,7 +17,10 @@ const Statuses = {
   'not-reached': 'Not reached',
 }
 
-export const statusOf = row => (row.status === 'replaced' && row.newer ? 'Replacement' : Statuses[row.status])
+// The picture is the word of a row only when nothing else in it changed.
+const isPictureOnly = row => row.status === 'same' && Boolean(row.picture?.counts)
+
+export const statusOf = row => (isPictureOnly(row) ? 'Picture differs' : row.status === 'replaced' && row.newer ? 'Replacement' : Statuses[row.status])
 
 const numberOf = side => (side ? side.caseStep ?? side.index : null)
 
@@ -52,6 +55,8 @@ export function marksOf(row) {
   ].filter(Boolean)
 }
 
+export const statusNode = row => element('span', { class: `status ${isPictureOnly(row) ? 'picture' : row.status}` }, statusOf(row))
+
 // Whether a row is one of those that "changes only" and the way from change to change show.
 export const isChange = row => row.status !== 'same' || Boolean(row.picture?.counts)
 
@@ -73,12 +78,14 @@ export function rowItems(rows, { onChoose }) {
     element('button', { type: 'button', class: 'head', onclick: () => onChoose(index) },
       element('span', { class: 'number' }, numbersOf(row)),
       element('span', { class: 'name' }, titleOfRow(row)),
-      element('span', { class: `status ${row.status}` }, statusOf(row)),
+      statusNode(row),
       element('span', { class: 'marks' }, markNodes(row)))))
 }
 
-// Replaces the marks of a row that got others, such as those of its picture.
-export function renderMarks(item, row) {
+// Brings the item of a row up to date with its picture, which is known later than the rest.
+export function updateRow(item, row) {
+  item.classList.toggle('picture', isPictureOnly(row))
+  item.querySelector('.status').replaceWith(statusNode(row))
   item.querySelector('.marks').replaceChildren(...markNodes(row))
 }
 
@@ -92,7 +99,7 @@ export function segmentItems(rows, clock, { onChoose }) {
 
     const label = `${nameOfRow(row)}: ${statusOf(row)}`
     const segment = element('button', { type: 'button', class: `compared-segment ${row.status}`, title: label, 'aria-label': `${label}, at ${formatTime(start)}`, 'data-row': index, onclick: () => onChoose(index) },
-      ['older', 'newer'].map(side => element('span', { class: `bar ${row[side] ? '' : 'absent'}` })))
+      ['older', 'newer'].map(side => element('span', { class: `lane ${row[side] ? '' : 'absent'}` })))
     segment.style.left = `${(start / clock.length) * 100}%`
     segment.style.width = `${(clock.lengthOf(index) / clock.length) * 100}%`
     return segment
@@ -329,7 +336,7 @@ export function detailNodes(row, { result, eventsOf, nameOf, onSeek, onChooseKey
   const { older, newer } = row
   const sentence = sentenceOf(row, result, nameOf)
   const nodes = [
-    element('h2', {}, nameOfRow(row), ' ', element('span', { class: `status ${row.status}` }, statusOf(row))),
+    element('h2', {}, nameOfRow(row), ' ', statusNode(row)),
     sentence ? element('p', { class: 'sentence' }, sentence) : null,
   ]
   const section = (title, ...content) => nodes.push(element('section', {}, element('h3', {}, title), ...content))
