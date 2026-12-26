@@ -119,6 +119,7 @@ export default defineConfig({
               { text: 'sform & CI', link: '/platform/documentation/cli' },
               { text: 'AI assistants (MCP)', link: '/platform/documentation/mcp' },
               { text: 'Cheat sheet', link: '/platform/documentation/cheat-sheet' },
+              { text: 'Release notes (.NET)', link: '/platform/documentation/release-notes' },
             ]
           },
           { text: 'Live demo', link: '/platform/live-demo' },

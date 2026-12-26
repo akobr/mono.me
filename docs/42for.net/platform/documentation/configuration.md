@@ -66,7 +66,6 @@ using _42.Platform.Storyteller.Sdk.Configuring;
 builder.Configuration.AddStoryteller(options =>
 {
     options.Key = "@house.main.default.exe.northwind.invoicing.production";
-    options.RefreshInterval = TimeSpan.FromSeconds(30);              // 0 turns polling off
     options.Optional = builder.Environment.IsDevelopment();           // start even if the platform is unreachable
     options.CacheDirectory = "/var/cache/invoicing/storyteller";      // the last-known-good copy on disk
 });
@@ -77,7 +76,7 @@ The most useful knobs:
 | Option | Variable | Default | |
 | --- | --- | --- | --- |
 | `Mode` | `STORYTELLER_MODE` | `resolved` | `resolved` evaluates the `@…` bindings; `effective` leaves them as written |
-| `RefreshInterval` | `STORYTELLER_REFRESH_INTERVAL` | `30s` | How often to poll, with a little jitter so a fleet doesn't poll in lockstep |
+| `RefreshInterval` | `STORYTELLER_REFRESH_INTERVAL` | `2m` | How often to poll, with a little jitter so a fleet doesn't poll in lockstep; `0` turns polling off. See [how fast a change arrives](#how-fast-does-a-change-arrive) |
 | `Optional` | `STORYTELLER_OPTIONAL` | `false` | Start without the platform when it is **unreachable** and nothing is cached |
 | `CacheDirectory` | `STORYTELLER_CACHE_DIR` | none | Keeps the last applied document on disk |
 | `Placement` | – | `BeforeEnvironmentVariables` | `appsettings.json` < Storyteller < environment < command line. `Last` makes Storyteller win over everything |
@@ -85,12 +84,23 @@ The most useful knobs:
 | `Sections` | – | the whole document | Only these top-level members reach your configuration; the rest is left out, and its names are logged |
 | `GetEnvironmentVariable` | – | the environment | Where the `STORYTELLER_*` variables come from; answer `null` to turn one off |
 
+## How fast does a change arrive?
+
+With the default of 2 minutes: after **a minute on average**, and after 2 minutes and 12 seconds at the latest (the interval and its jitter). In a hurry?
+
+- **One app needs it sooner.** Give that app a shorter interval, such as `STORYTELLER_REFRESH_INTERVAL=30s`. Every process polls for itself, so 30 seconds means 2,880 requests a day per process, and 2 minutes means 720.
+- **You need it now.** Call `TryRefreshAsync` in **every** process, see [the refresher](#the-refresher-health-checks-and-buttons). It reads for the process you call it in, and for no other.
+
+::: tip Changing a password?
+Keep the old one valid for about **5 minutes** after you changed the configuration, so every process has time to pick up the new one. Does the configuration point at a [Key Vault secret](key-vault)? Then add an hour: the reference stays the same, and the provider looks behind it only once an hour. A longer interval of your own needs a longer overlap.
+:::
+
 ## When things go wrong (and they will)
 
 | What happens | What your app does |
 | --- | --- |
-| The platform is slow or down during a refresh | Keeps the document it has, logs a warning, tries again |
-| It is down at startup, with a cache entry | Starts from the cache and reports itself degraded |
+| The platform is slow or down during a refresh | Keeps the document it has, logs a warning, and tries again sooner than usual: about 15, 30 and 60 seconds after the first failure, then at the normal interval. Never before the time that the platform asked for (`Retry-After`) |
+| It is down at startup, with a cache entry | Starts from the cache, reports itself degraded, and tries again just as soon |
 | It is down at startup, no cache, `Optional` | Starts empty and degraded, catches up later |
 | It is down at startup, no cache, not optional | Fails to start. On purpose. |
 | Wrong key, refused credential (`404`, `401`, `403`) | Fails to start, also when optional: that's a mistake to fix, not an outage to wait out |
@@ -112,15 +122,28 @@ A caller allowed to read secrets gets every resolved read with `Cache-Control: n
 ```csharp
 using _42.Platform.Storyteller.Sdk.Configuring;
 
+// An app that runs on its last good document is degraded, not broken: 200. Only an app without any is not ready: 503.
 app.MapGet("/health/config", (IStorytellerConfigurationRefresher refresher) =>
-    refresher.Status.IsDegraded ? Results.Problem(refresher.Status.ToString()) : Results.Ok(refresher.Status.ActiveKey));
+{
+    var status = refresher.Status;
 
+    return status.Origin == StorytellerConfigurationOrigin.Empty
+        ? Results.Text("unhealthy", statusCode: StatusCodes.Status503ServiceUnavailable)
+        : Results.Text(status.IsDegraded ? "degraded" : "healthy");
+});
+
+// For people who may do this: needs the authentication and authorization of your app.
 app.MapPost("/config/refresh", async (IStorytellerConfigurationRefresher refresher, CancellationToken cancellationToken) =>
-    await refresher.TryRefreshAsync(cancellationToken) ? Results.Ok() : Results.StatusCode(503));
+    await refresher.TryRefreshAsync(cancellationToken) ? Results.Ok() : Results.StatusCode(503))
+    .RequireAuthorization();
 ```
 
+::: warning Not a liveness probe
+Never let the state of the configuration restart your app. A restart can't bring the platform back, and it throws away the good document that the app still had in memory. Use this check for a dashboard, an alert or a readiness probe.
+:::
+
 - `Status` says where the data came from (`Platform`, `Cache` or `Empty`), when it last succeeded, and how many times it failed in a row. It never contains a value.
-- `TryRefreshAsync` reads now. It never throws for a failed read, it just says `false`.
+- `TryRefreshAsync` reads now. It never throws for a failed read, it just says `false`. It refreshes the process that gets the call: behind a load balancer that's one instance of many, so call each of them.
 - `SwitchKeyAsync("exe.contoso.invoicing.production")` swaps the whole configuration for another key of the same project, at runtime. Handy for a demo, a support tool, or a very indecisive service.
 
 ## Jobs: any document, on demand

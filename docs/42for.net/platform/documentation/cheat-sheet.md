@@ -34,7 +34,7 @@ Two kinds at once is an error that names both. `sform account machine create` pr
 | Variable | Default |
 | --- | --- |
 | `STORYTELLER_MODE` | `resolved` (or `effective`) |
-| `STORYTELLER_REFRESH_INTERVAL` | `30s`; `0` turns polling off |
+| `STORYTELLER_REFRESH_INTERVAL` | `2m`; `0` turns polling off |
 | `STORYTELLER_OPTIONAL` | `false` |
 | `STORYTELLER_CACHE_DIR` | none |
 

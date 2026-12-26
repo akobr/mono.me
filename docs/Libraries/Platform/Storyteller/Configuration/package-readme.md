@@ -36,6 +36,7 @@ STORYTELLER_API_KEY=2s.…
 
 - The options can also be set in code: `builder.Configuration.AddStoryteller(options => { … })`. A value set in code wins over the environment.
 - A required configuration that cannot be read stops the start. `STORYTELLER_OPTIONAL=true` starts without the platform when it is unreachable and nothing is cached.
+- The provider polls every 2 minutes, so a change arrives after a minute on average. `STORYTELLER_REFRESH_INTERVAL=30s` polls more often, `0` never. After a failed read it keeps the last good document, and reads again about 15, 30 and 60 seconds after the failure.
 - `STORYTELLER_CACHE_DIR` turns on the last-known-good cache on disk.
 - Secret references (`kv://…`, Key Vault secret URIs) are resolved by a resolver in `options.ReferenceResolver`, for example the one of `42.Platform.Storyteller.Configuration.KeyVault`.
 

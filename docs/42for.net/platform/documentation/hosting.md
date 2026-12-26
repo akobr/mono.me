@@ -112,7 +112,7 @@ public sealed class InvoicingWorker(IStorytellerSubscriptions subscriptions, IOp
 - A **subscription** is an execution of the responsibility in that context, whose execution and usage are both active. Disable a usage, let it expire, delete it: the worker gets `Removed`, with the reason.
 - `IOptionsMonitor<T>.Get("northwind")` binds Northwind's resolved document. `ConfigureAll<T>` gives defaults that every customer shares.
 - `WaitUntilReadyOnStart` holds the host's start until the first poll and the first documents are in.
-- `subscriptions.Status` has `IsReady` and `IsDegraded`, made for a health check.
+- `subscriptions.Status` has `IsReady` and `IsDegraded`, made for a health check. Degraded still serves everybody from the last good documents, so answer it with `200`, and don't make it a liveness probe.
 
 ::: tip Catch per customer
 An exception that escapes `ExecuteAsync` stops the host, and with it **every** customer. Catch the failures of one customer inside the loop, as above.
@@ -172,7 +172,8 @@ The default scopes (`Annotation.Read` and `Configuration.Read`) cover who am I, 
 
 ## Good to know
 
-- **It polls.** A change reaches you at the next poll, 30 seconds by default for the subscriptions.
+- **It polls**, every 2 minutes by default. So a change of a subscription, of its document or of a watched annotation reaches you after a minute on average, and after 2 minutes and 12 seconds at the latest. Need it sooner? Set `PollInterval` in the options of `AddSubscriptions`, or pass the interval to `WatchAsync` and `WatchExecutionsAsync`. There is no variable for it (`STORYTELLER_REFRESH_INTERVAL` is only the provider's), and no "refresh now".
+- **A failed poll is tried again sooner**: about 15, 30 and 60 seconds after the first failure, then at the normal interval. So a worker that waits with `WaitUntilReadyOnStart` survives a short outage at its start.
 - **Feature flags** come along for free when they're in the document: Microsoft.FeatureManagement reads its `feature_management` section from `IConfiguration`.
 - **Test doubles are easy.** The snapshots have public constructors and `init` members, so a fake `IExecutionContext` is a few lines.
 
