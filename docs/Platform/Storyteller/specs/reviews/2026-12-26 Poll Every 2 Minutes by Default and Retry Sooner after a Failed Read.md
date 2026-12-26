@@ -14,7 +14,7 @@ Paths are below `src/Libraries/Platform/Storyteller/` unless they say otherwise.
 
 - **`Configuration/src/Polling/PollSchedule.cs`** (new, internal) holds the only definition of the default, `DefaultInterval`, which the provider (`SettingsReader`), `StorytellerSubscriptionOptions`, `StorytellerCatalog` and `SubscriptionCatalog` use.
 - `Record(isTransientFailure)` takes the outcome of every run, and `NextDelay(pause)` answers the wait: the interval ± 10 %; 15 s in the first 30 seconds of a failure and 30 s in the next 30, up to 10 % longer; and never later than the interval.
-- **The engine** feeds it under its lock from `RecordSuccess` and `RecordFailure`, so a start from the cache, an empty start, a deferred first read, a poll, `TryRefreshAsync` and a switch all count. `ComputeDelay` is gone.
+- **The engine** feeds it with the outcome of every read, in the order of the reads (under the run gate), so a start from the cache, an empty start, a deferred first read, a poll, `TryRefreshAsync` and a switch all count. `ComputeDelay` is gone.
 - **Hosting**: `PollingSubscriptionSource` and `DescendantPollingSource` have one schedule per enumeration, and wait with its `DelayAsync`.
 
 ### 2. Never before `Retry-After`
@@ -46,7 +46,7 @@ An interval that is set, `0`, `ReadTimeout`, `StartTimeout`, the resilience defa
 - New: `PollScheduleTests`, `RetryAfterPauseTests` and one `RetryTests` each for the engine, the informers and the subscriptions, among them a worker with `WaitUntilReadyOnStart` and default settings whose platform is away for 30 seconds.
 - `EngineFixture`, `SubscriptionsHarness` and `InformerTests` set 30 seconds themselves, so the older tests of the loops do not depend on the default.
 - `ListTests`: a stop while the usages page on after the executions failed cannot happen any more. The test now covers either list that fails as the stop comes.
-- Each of these mutations of the code was caught by a new test: lists read in parallel, no lone document, no preference among the documents, documents or ancestors that do not report their failure, no turns among the failing tenants, a forgotten failure after a refused poll, the shared transport, a circuit of the informer that judges 3 calls, a wait that does not ask for the pause again, no `Postponed`, and a pause rounded down.
+- Each of these mutations of the code was caught by a new test: lists read in parallel, no lone document, no preference among the documents, documents or ancestors that do not report their failure, no turns among the failing tenants, a forgotten failure after a refused poll, the shared transport, a circuit of the informer that judges 3 calls, a wait that does not ask for the pause again, no `Postponed`, a success recorded only after the change callbacks, and a pause rounded down.
 
 ### 7. Documentation and samples
 
@@ -64,9 +64,15 @@ Two rounds of a review by several agents, each finding checked by another agent,
 - **Docs:** the guide told to answer every degraded worker with `200`, also one that is not ready yet. Four pages said that every failed read is tried again sooner, but only temporary failures are. The playground's page called the default a demo value.
 - **Tests:** the `Retry-After` test asserted the wrong behaviour, a failing ancestor had no test, and one test had a `ReadTimeout` of 200 ms, too short for a loaded machine.
 
+**CodeRabbit** left four comments on the pull request (`8d6ccb12e`):
+
+- A run with a slow change callback could end the retries of a newer failure. Fixed, with a test.
+- The readme of the Key Vault package and `hosting.md` did not say that a longer interval, or none, changes how long to keep an old secret. Fixed.
+- The first poll of a watch goes out during a `Retry-After`. That stays: the application asked for that read, as it asks for a `TryRefreshAsync`. `hosting.md` says so now.
+
 ## Checks
 
-- **Tests of every project that uses the packages**, all passed: Hosting 605 (four more runs at once without a failure), Configuration 766 (2 skipped, for Unix only), ConfigurationFormats 616, Configuration.KeyVault 87, Aspire.Hosting 164, Sdk.NSwag 595, Api.Functions 4642, the exhibition's seven projects 1237 and the playground's two 43.
+- **Tests of every project that uses the packages**, all passed: Hosting 605 (four more runs at once without a failure), Configuration 767 (2 skipped, for Unix only), ConfigurationFormats 616, Configuration.KeyVault 87, Aspire.Hosting 164, Sdk.NSwag 595, Api.Functions 4642, the exhibition's seven projects 1237 and the playground's two 43.
 - **One failure that is not from this change:** `StageTests.TheStage_RemembersTheLastFiveRuns_TheNewestFirst` of the exhibition's Director timed out once while five test projects ran at once, and passed in every later run. It waits up to 20 s on the real clock, and its project loads none of the changed packages.
 - **Build:** both Aspire hosts, the exhibition's host and the playground's host build. There is no new warning in the two libraries.
 - **The guide's sample of a health check** ran against a small fake API: `503` without a configuration, `200` with one, and `200` "degraded" when the platform went away after a good read.
