@@ -120,7 +120,7 @@ An Administrator or Owner can [export](admin-ui#export-and-import) at any time, 
 
 Members, roles, machines, project settings, policies and audit logs are in neither, so keep a note of them. Deleted annotations, deleted key/value pairs and older versions of pairs aren't in them either.
 
-Please export everything you can't afford to lose, for example in a nightly pipeline. A pipeline gets the values of secrets only after an Administrator [allowed it](auth-machine#secrets-for-machines).
+Please export everything you can't afford to lose, for example in a nightly pipeline. A pipeline gets the values of secrets only when its machine [may read them](auth-machine#secrets-for-machines).
 
 ### How a new version gets there
 

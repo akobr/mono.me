@@ -115,11 +115,12 @@ jobs:
       - run: sform story config sbt.northwind
 ```
 
-The job reads the configuration now, but every secret in it still shows as a reference. If it needs the values, too, do three things:
+The job reads the configuration now, but every secret in it still shows as a reference. If it needs the values, too, do two things:
 
 - Create the machine with `-r --scope secrets-read` added to the command of step 2. The scopes of a machine can't be changed later, so if you have one already, create a new one and put its id into the workflow.
-- Let the project give secrets to such machines, see [Secrets for machines](#secrets-for-machines).
 - Use [`sform story config export`](/cli/sform#export-to-github-actions) in the job. It fills in the secrets and masks them in the log.
+
+If your project keeps its secrets for some kinds of machines, **Federated machines** has to be one of them, see [Secrets for machines](#secrets-for-machines).
 
 ::: warning The sform on nuget.org is too old for this
 It is from 2024 and knows no machines of this kind. Until we publish a new one, the workflow builds `sform` from our repository first. Copy the first three steps (checkout, .NET and pack) from [Until sform is published](/cli/github-action#until-sform-is-published), and add this one:
@@ -196,28 +197,41 @@ With **mTLS** both sides of a connection show a certificate: the server to the c
 
 ## Secrets for machines
 
-A machine that should receive secrets needs two things:
+A machine reads secrets when it has the scope **`Secrets.Read`**, and changes them when it has **`Secrets.Write`**. Only somebody who may read secrets can create a machine with one of these scopes. In a new project that is all it takes, with an API key as well as with a federated token.
 
-1. **the scope `Secrets.Read`**, which only somebody who may read secrets can give it;
-2. **a sign-in that the project accepts for secrets.** By default, that is only a certificate.
+But whoever copies an API key can act as the machine until somebody replaces the key. So an Administrator can keep the secrets of a project for machines that don't rely on such a key. The setting is called **Only these machines get secrets**. It has two boxes, and nothing is ticked at first:
 
-The second rule exists because a copied key or token is enough to act as the machine, and a certificate can't be copied from a request. But as the hosted platform takes no certificates yet, **no machine of a new hosted project receives a secret until an Administrator turns the rule off**. The API still answers with the configuration, with the references in place of the secrets, and says why in the header `X-2S-Secrets-Withheld: mtls-required`. But a service with our .NET configuration provider doesn't start with such an answer, and a configuration with a secret inside a longer text, such as a connection string, gives an error.
+| Ticked | Who gets the secrets | Hosted platform |
+| --- | --- | --- |
+| Nothing | Every machine with the scope | Yes, the default |
+| **Federated machines** | Only machines that sign in with a token of the system they run on | Yes, once your project [accepts them](#the-rules-of-your-project) |
+| **Machines with a certificate** | Only machines that show their certificate, with or without an API key | Not yet |
+| Both | These two kinds, and no others | Not yet |
 
-Before you turn it off, know what it opens. The rule holds for the whole project, and for changing secrets as well as for reading them. Without it, **every machine with `Secrets.Read` gets secrets, and every machine with `Secrets.Write` can change them**, whether it uses a federated token or an API key. So:
+**We recommend Federated machines**, once everything that reads your secrets is one: a copied API key then reads no secret. Open the project's **Settings**, go to **Secrets**, tick the box under **Only these machines get secrets**, choose **Save secrets policy**, and confirm when it asks. Or run:
+
+```powershell
+# only federated machines get secrets
+sform story kv policy set --secrets-for federated
+
+# every machine with the scope gets them again
+sform story kv policy set --secrets-for any
+```
+
+What to know about the setting:
+
+- **It holds for the whole project**, and for changing secrets as well as for reading them. People aren't affected; their role decides.
+- **A machine that is left out still gets its configuration**, with the references in place of the secrets. The header `X-2S-Secrets-Withheld` says why: `federation-required` when only **Federated machines** is ticked, otherwise `mtls-required`. But a service with our .NET configuration provider doesn't start with such an answer, and a configuration with a secret inside a longer text, such as a connection string, gives an error. So move your services first, and tick the box afterwards.
+- **It never opens by itself.** When your project stops accepting the machines of a ticked box, the secrets stay closed to all the others. An Administrator has to untick the box first.
+- **An older project may still have a limit.** Secrets used to go only to machines with a certificate. If your machines get `mtls-required` although nobody chose that, untick **Machines with a certificate**, or use the second command above.
+
+Whatever you tick, a machine with secrets deserves some care:
 
 - use federated machines for everything that reads secrets, and stop accepting API keys in that project if you can;
 - give `Secrets.Read` only to machines that need it, each restricted to its own part of the catalog;
 - give `Secrets.Write` to as few machines as you can. A machine that changes secrets can't be restricted to a part of the catalog, so it reaches the secrets of the whole project;
 - don't give one machine both `Secrets.Read` and `Configuration.Write`. It could put a reference to any secret of the view into its own configuration and read the value there, even when it is restricted;
 - keep the secrets of different products in different projects.
-
-To turn it off, open the project's **Settings**, go to **Secrets**, switch off **Require mTLS for secret delivery**, choose **Save secrets policy** and confirm. Or run:
-
-```powershell
-sform story kv policy set --require-mtls false
-```
-
-We want to make this simpler; it is on the [road map](road-map).
 
 ## What a machine may do
 

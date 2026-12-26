@@ -22,7 +22,7 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 **Key/value pairs and secrets**
 
 - Pairs on five protection levels: public, and secrets wrapped by a software key in a vault, by a key in a hardware module or by your own key, or encrypted on your side with a key you hold yourself. On the hosted platform, [don't count on the hardware key yet](security#what-isn-t-there-yet).
-- A policy per project, rotation, an [audit trail of secrets](security#audit-logs), and usage meters.
+- A policy per project, which also says [which machines get secrets](auth-machine#secrets-for-machines), rotation, an [audit trail of secrets](security#audit-logs), and usage meters.
 
 **Access**
 
@@ -56,7 +56,6 @@ What the 2S Platform can do today, what comes next, and what is only an idea so 
 - **More security testing.** Automated scanning in the build pipeline, and planned rounds of manual testing. [Security](security#security-testing) says what runs today.
 - **Plans and limits per organization.** Measured first, applied later, and announced well in advance. Pricing will be based on usage, not on seats, with a generous free tier.
 - **A fair share for every organization.** Limits that keep one busy organization from slowing down the others. The [load test](scalability) of December 2026 measured what the platform takes.
-- **Secrets for machines on the hosted platform.** Today an Administrator has to change a project's policy before its machines get secrets; a new project will get there without the detour.
 - **AI apps that you allow to write.** Today we decide which apps may write, for the whole platform. A person will be able to allow an app for a project.
 - **`sform` without .NET.** Standalone builds for Windows, Linux and macOS, an npm package, and `sform run`, which starts your app with its configuration in the environment, without writing it to disk.
 - **A configuration loader for Node.js** that refreshes while the app runs.
