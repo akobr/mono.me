@@ -41,7 +41,7 @@ All paths are under `src/Platform/Storyteller` unless they say otherwise.
 ### 6. The public endpoint only reads
 
 - `AccessHttp.GetCertificateAuthority` calls `FindActiveAsync()`, and answers `404` with an `ErrorResponse` as the spec says.
-- The OpenAPI document is `0.10.79`, and both SDKs are generated from it. They also take over `GetBuild` (`GET v1/health/build`), which 424-395 left for the next generation. So the C# SDK has an eighth typed client, `IHealthApiClient`, and the TypeScript SDK's mocks have `getHealthMock`. The public page of the C# SDK (`docs/42for.net`) still says seven, because it describes the published package; it follows with the next release.
+- The OpenAPI document is `0.10.80`, and both SDKs are generated from it. Against `0.10.78`, the document of [#283](https://github.com/akobr/mono.me/pull/283), only this `404` is new: the C# client reads its `ErrorResponse`, and in the TypeScript SDK only the version changes. This branch had a document of its own (`0.10.79`) until it was rebased on that pull request, and `GET v1/health/build` came to the SDKs with that one too.
 
 ### 7. The signature generator
 
