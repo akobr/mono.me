@@ -89,10 +89,9 @@ public static class StorytellerHostingBuilderExtensions
         var settings = hosting.Settings;
         var subscription = SubscriptionSettings.Create(settings, responsibility, context, configure);
 
-        // By factories, so the container disposes the service, and with it the private documents. The informer has a
-        // transport of its own, as they have: the failures of who am I and of the watches next to it would open its
-        // circuit before its own polls do, and a start that waits for it would run out of StartTimeout.
-        services.AddKeyedSingleton(typeof(SubscriptionsService), (_, _) => new CatalogTransport(settings));
+        // By factories, so the container disposes the service, and with it the private documents, and the transport of the
+        // informer.
+        services.AddKeyedSingleton(typeof(SubscriptionsService), (_, _) => CatalogTransport.ForInformer(settings));
         services.AddSingleton(serviceProvider => new SubscriptionsService(
             subscription,
             settings,

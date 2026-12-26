@@ -124,8 +124,9 @@ internal sealed class PollingSubscriptionSource : ISubscriptionChangeSource
                 await CheckResponsibilityAsync(poll, cancellationToken).ConfigureAwait(false);
             }
 
-            // One after the other, so a failed poll is one failure for the circuit, which then opens at the third poll and
-            // not at the second (PollSchedule), and so the first call after its break, the only one it takes, goes alone.
+            // One after the other, so a poll that finds the platform away is one failure for the circuit, which then opens at
+            // the third poll and not at the second (PollSchedule), and so the first call after its break, the only one it
+            // takes, goes alone.
             // A failure seen after a stop escapes the filter below, and ReadAsync turns it into the stop.
             executions = await ReadListAsync(poll, AnnotationList.Executions, cancellationToken).ConfigureAwait(false);
             usages = await ReadListAsync(poll, AnnotationList.Usages, cancellationToken).ConfigureAwait(false);
