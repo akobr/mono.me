@@ -51,7 +51,7 @@ public class EntryPointTests
     [Fact]
     public void An_address_that_the_SDK_reads_wrongly_is_refused_without_its_secret()
     {
-        var account = new TestAccount("http://storage.example:41000/devstoreaccount1?sig=secret");
+        var account = new TestAccount("http://user:secret@storage.example:41000/devstoreaccount1?sig=secret");
 
         var message = Should.Throw<InvalidOperationException>(() => account.Open("invoices")).Message;
 

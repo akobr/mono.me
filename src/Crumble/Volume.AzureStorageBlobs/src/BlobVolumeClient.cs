@@ -31,9 +31,9 @@ internal sealed class BlobVolumeClient(BlobContainerClient container, VolumePath
         }
     }
 
-    public Task WriteContent(string path, Stream content, CancellationToken cancellationToken = default)
+    public async Task WriteContent(string path, Stream content, CancellationToken cancellationToken = default)
     {
-        return GetBlob(path).UploadAsync(content, overwrite: true, cancellationToken);
+        await GetBlob(path).UploadAsync(content, overwrite: true, cancellationToken);
     }
 
     public async Task<TModel?> GetModel<TModel>(string path, CancellationToken cancellationToken = default)
@@ -61,14 +61,14 @@ internal sealed class BlobVolumeClient(BlobContainerClient container, VolumePath
         }
     }
 
-    public Task WriteModel<TModel>(string path, TModel model, CancellationToken cancellationToken = default)
+    public async Task WriteModel<TModel>(string path, TModel model, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(model);
 
         // in memory first: a model that cannot be serialised must not leave half of itself in the storage
         var content = new BinaryData(JsonSerializer.SerializeToUtf8Bytes(model, serializerOptions));
         var options = new BlobUploadOptions { HttpHeaders = new BlobHttpHeaders { ContentType = "application/json" } };
-        return GetBlob(path).UploadAsync(content, options, cancellationToken);
+        await GetBlob(path).UploadAsync(content, options, cancellationToken);
     }
 
     public IAsyncEnumerable<string> GetItems(string path, CancellationToken cancellationToken = default)

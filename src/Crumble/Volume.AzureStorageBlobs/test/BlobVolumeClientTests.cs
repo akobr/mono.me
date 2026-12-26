@@ -81,6 +81,31 @@ public class BlobVolumeClientTests
             .Message.ShouldContain("TrimBlobNameSlashes");
     }
 
+    /// <summary>
+    /// With an exception out of the call itself, a crumb that writes several entities at the same time would end while the
+    /// other writes go on.
+    /// </summary>
+    [Fact]
+    public async Task A_call_that_is_refused_is_a_failed_task()
+    {
+        var volume = new TestAccount().Open("invoices");
+        using var content = new MemoryStream([1]);
+
+        Task[] calls =
+        [
+            volume.GetContent("../a", Cancellation),
+            volume.GetModel<string>("../a", Cancellation),
+            volume.WriteContent("../a", content, Cancellation),
+            volume.WriteModel("../a", 1, Cancellation),
+            volume.WriteModel<string?>("a", null, Cancellation),
+        ];
+
+        foreach (var call in calls)
+        {
+            await Should.ThrowAsync<ArgumentException>(() => call);
+        }
+    }
+
     [Fact]
     public async Task A_model_that_is_null_is_refused()
     {
