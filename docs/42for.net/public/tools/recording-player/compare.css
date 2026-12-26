@@ -1,0 +1,612 @@
+/* The comparison of two recordings (compare.js), with the colours of player.css and one per status of a step. */
+:root {
+  --changed: #7a4822;
+  --changed-soft: rgba(234, 179, 8, 0.2);
+  --moved: #6f42c1;
+  --moved-soft: rgba(159, 122, 234, 0.2);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --changed: #f9b44e;
+    --changed-soft: rgba(234, 179, 8, 0.24);
+    --moved: #c8abfa;
+    --moved-soft: rgba(159, 122, 234, 0.26);
+  }
+}
+
+main:has(#compare:not([hidden])) {
+  max-width: 1920px;
+}
+
+.link-button {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+}
+
+/* Choosing two: of the files of the viewer, and in the list of the helper */
+.pick {
+  align-items: end;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+  max-width: 720px;
+  padding-top: 1rem;
+}
+
+.pick h2,
+.pick p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.pick label {
+  display: grid;
+  flex: 1;
+  font-size: 0.85rem;
+  gap: 0.2rem;
+  min-width: 14rem;
+}
+
+.pick select,
+.pane select,
+.compare .controls select {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--fg);
+  font: inherit;
+  max-width: 100%;
+  padding: 0.25rem 0.4rem;
+}
+
+.sets li > .link-button {
+  font-size: 0.85rem;
+  margin: 0.15rem 0 0 0.9rem;
+}
+
+/* What the page says about the two */
+.guess {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 0 0 0.75rem;
+}
+
+.given {
+  margin-bottom: 1rem;
+}
+
+.given p {
+  margin: 0 0 0.25rem;
+}
+
+.given summary {
+  cursor: pointer;
+}
+
+.given table {
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  margin: 0.5rem 0;
+}
+
+.given th,
+.given td {
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  padding: 0.2rem 1.25rem 0.2rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.given th {
+  color: var(--muted);
+  font-weight: 600;
+  overflow-wrap: normal;
+}
+
+.given .unknown,
+.given .muted {
+  color: var(--muted);
+}
+
+/* The two videos */
+.pair {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 720px) {
+  .pair.side-by-side {
+    column-gap: 0.75rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 0;
+  }
+
+  /* The videos stand next to each other, however many lines the chips above them need. */
+  .pair.side-by-side .pane {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+  }
+}
+
+.pane {
+  margin: 0;
+  min-width: 0;
+}
+
+.pane figcaption {
+  align-content: start;
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  gap: 0.35rem 0.6rem;
+  margin-bottom: 0.4rem;
+}
+
+.pane figcaption strong {
+  color: var(--fg-strong);
+}
+
+.pane figcaption .chips {
+  flex-basis: 100%;
+}
+
+.frame {
+  background: #000;
+  border-radius: var(--radius);
+  min-height: 6rem;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Half as wide, a video has less room for its captions. */
+.pair video::cue {
+  font-size: 0.75rem;
+}
+
+.pair.stacked .frame video {
+  max-height: 60vh;
+}
+
+.pane.waiting .frame video {
+  opacity: 0.35;
+}
+
+.badge,
+.told {
+  background: rgba(0, 0, 0, 0.8);
+  border-radius: 6px;
+  color: #fff;
+  font-weight: 600;
+  left: 50%;
+  margin: 0;
+  max-width: 90%;
+  overflow-wrap: anywhere;
+  padding: 0.3rem 0.8rem;
+  pointer-events: none;
+  position: absolute;
+  text-align: center;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* The steps on the common clock: a lane for each side, a button per step over both, and the slider below them */
+.compare-track {
+  column-gap: 0.6rem;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  margin-top: 0.75rem;
+}
+
+.lane-names {
+  color: var(--muted);
+  display: grid;
+  font-size: 0.75rem;
+  grid-row: 1;
+  grid-template-rows: 1fr 1fr;
+  line-height: 14px;
+}
+
+.segments {
+  height: 30px;
+  position: relative;
+}
+
+.compared-segment {
+  background: none;
+  border: 0;
+  border-right: 2px solid var(--bg);
+  bottom: 0;
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+  grid-template-rows: 1fr 1fr;
+  min-width: 5px;
+  padding: 0;
+  position: absolute;
+  top: 0;
+}
+
+.compared-segment .bar {
+  background: var(--bg-mute);
+  border-radius: 2px;
+}
+
+.compared-segment.changed .bar {
+  background: var(--changed-soft);
+}
+
+.compared-segment.added .bar,
+.compared-segment.replaced .bar + .bar {
+  background: var(--pass-soft);
+}
+
+.compared-segment.removed .bar,
+.compared-segment.replaced .bar {
+  background: var(--fail-soft);
+}
+
+.compared-segment.moved .bar {
+  background: var(--moved-soft);
+}
+
+.compared-segment .bar.absent {
+  background: repeating-linear-gradient(135deg, var(--border) 0 1px, transparent 1px 5px);
+}
+
+.compared-segment:hover .bar {
+  box-shadow: inset 0 -2px 0 var(--muted);
+}
+
+.compared-segment.current .bar {
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.segments .playhead {
+  z-index: 1;
+}
+
+.compare-track input {
+  accent-color: var(--accent);
+  grid-column: 2;
+  margin: 0.45rem 0 0;
+  width: 100%;
+}
+
+.time {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.compare .controls .button {
+  font-size: 0.85rem;
+  padding: 0.2rem 0.75rem;
+}
+
+/* The list of steps */
+.compare .side {
+  min-width: 0;
+}
+
+.counts {
+  color: var(--fg-strong);
+  font-weight: 600;
+  margin: 0 0 0.25rem;
+}
+
+.filter {
+  align-items: center;
+  display: inline-flex;
+  font-size: 0.9rem;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+}
+
+.changes-only .compared.same:not(.picture) {
+  display: none;
+}
+
+.compared {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 0.4rem;
+}
+
+.compared.changed {
+  border-left-color: var(--changed);
+}
+
+.compared.added {
+  border-left-color: var(--pass);
+}
+
+.compared.removed,
+.compared.replaced {
+  border-left-color: var(--fail);
+}
+
+.compared.moved {
+  border-left-color: var(--moved);
+}
+
+.compared.current {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.compared .head {
+  flex-wrap: wrap;
+  padding: 0.35rem 0.6rem;
+}
+
+.compared .head .name {
+  flex: 1 1 60%;
+  overflow-wrap: anywhere;
+}
+
+.compared.same .head .name {
+  font-weight: 400;
+}
+
+.compared .head .number {
+  min-width: 1.6rem;
+  white-space: nowrap;
+}
+
+.status {
+  background: var(--bg-mute);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.05rem 0.5rem;
+  white-space: nowrap;
+}
+
+.status.changed {
+  background: var(--changed-soft);
+  color: var(--changed);
+}
+
+.status.added {
+  background: var(--pass-soft);
+  color: var(--pass);
+}
+
+.status.removed,
+.status.replaced {
+  background: var(--fail-soft);
+  color: var(--fail);
+}
+
+.status.moved {
+  background: var(--moved-soft);
+  color: var(--moved);
+}
+
+.marks {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  gap: 0 0.75rem;
+  margin-left: 2.1rem;
+}
+
+.marks:empty {
+  display: none;
+}
+
+.difference {
+  color: var(--changed);
+}
+
+.difference.muted {
+  color: var(--muted);
+}
+
+/* The differences of the chosen step */
+.step-details {
+  border-top: 1px solid var(--border);
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+}
+
+.step-details h2 {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 1.15rem;
+  gap: 0.6rem;
+}
+
+.step-details h3 {
+  color: var(--muted);
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  margin: 0.9rem 0 0.25rem;
+  text-transform: uppercase;
+}
+
+.step-details p {
+  margin: 0 0 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.sentence,
+.again,
+.reason,
+.where {
+  color: var(--muted);
+}
+
+.version .sign,
+.event-change .sign,
+.line .sign {
+  display: inline-block;
+  font-weight: 700;
+  min-width: 0.8rem;
+}
+
+.version.removed .sign,
+.event-change.removed > details > summary > .sign,
+.line.removed .sign {
+  color: var(--fail);
+}
+
+.version.added .sign,
+.event-change.added > details > summary > .sign,
+.line.added .sign {
+  color: var(--pass);
+}
+
+.event-change.changed > details > summary > .sign,
+.event-change.moved > details > summary > .sign {
+  color: var(--changed);
+}
+
+del,
+ins {
+  border-radius: 3px;
+  color: inherit;
+  text-decoration: none;
+}
+
+del {
+  background: var(--fail-soft);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+ins {
+  background: var(--pass-soft);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+
+.event-changes,
+.blocks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.event-changes .event-changes {
+  margin-left: 1rem;
+}
+
+.event-change,
+.kept-events {
+  margin-bottom: 0.15rem;
+  overflow-wrap: anywhere;
+}
+
+.event-change summary,
+.kept-events summary {
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 0.05rem 0.25rem;
+}
+
+.event-change > details > summary {
+  align-items: baseline;
+  display: flex;
+  gap: 0.35rem;
+  list-style: none;
+}
+
+.event-change > details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.event-change summary:hover,
+.kept-events summary:hover {
+  background: var(--bg-mute);
+}
+
+.kept-events summary,
+.event-change.muted,
+.block.muted {
+  color: var(--muted);
+}
+
+.event-change .texts p {
+  margin: 0;
+}
+
+.reason {
+  font-size: 0.85rem;
+  margin-left: 0.5rem;
+}
+
+.event-change .failed,
+.reason.failed {
+  color: var(--fail);
+}
+
+.raw {
+  display: grid;
+  font-size: 0.85rem;
+  gap: 0.15rem 0.75rem;
+  grid-template-columns: max-content minmax(0, 1fr);
+  margin: 0.1rem 0 0.4rem 1.4rem;
+}
+
+.raw dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.where {
+  font-size: 0.85rem;
+}
+
+.lines {
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  margin: 0 0 0.6rem;
+  max-height: 28rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 0.4rem 0.6rem;
+  white-space: pre-wrap;
+}
+
+.line.removed {
+  color: var(--fail);
+}
+
+.line.added {
+  color: var(--pass);
+}
+
+.line.kept,
+.line.gap {
+  color: var(--muted);
+}
+
+/* What a screen reader is told when the step changes; the list shows it already */
+.compare-status {
+  clip-path: inset(50%);
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}

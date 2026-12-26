@@ -302,7 +302,10 @@ export const MutedReasons = new Set(['generated', 'data', 'follows', 'order', 'n
 
 // Gives every changed event its parts, and its reason when one is known, over all rows in their order.
 export function explain(rows) {
-  const learned = new Map()
+  // The replaced values as a whole, and their replaced words, which also explain a part of a value. The whole ones come
+  // first, because a word may be as short as "1".
+  const values = new Map()
+  const words = new Map()
   for (const item of rows.flatMap(row => row.events).filter(item => item.change === 'changed')) {
     const { older, newer } = item
     item.parts = partsOf(older, newer)
@@ -310,15 +313,15 @@ export function explain(rows) {
     const alike = soften(older.text) === soften(newer.text) && older.passed === newer.passed
     if (sameCall && older.kind === 'action') {
       item.why = alike ? 'generated' : 'data'
-      learned.set(older.value.trim(), newer.value.trim())
+      values.set(older.value.trim(), newer.value.trim())
       for (const [from, to] of replacedWords(older.value, newer.value)) {
         if (/[\p{L}\p{N}]/u.test(from)) {
-          learned.set(from.trim(), to.trim())
+          words.set(from.trim(), to.trim())
         }
       }
     } else if (alike) {
       item.why = 'generated'
-    } else if (sameCall && replaceAll(older.text, learned) === newer.text) {
+    } else if (sameCall && [values, new Map([...words, ...values])].some(map => replaceAll(older.text, map) === newer.text)) {
       item.why = 'follows'
     }
   }
@@ -338,7 +341,10 @@ function guardNames(rows, names) {
 
 // ---- The whole ----
 
-const isCounted = item => item.change !== 'kept' && !MutedReasons.has(item.why)
+export const isCounted = item => item.change !== 'kept' && !MutedReasons.has(item.why)
+
+// The counted differences of the output of a row: another page that no earlier row has already, and the blocks.
+export const countedOutput = ({ output }) => (output?.page && !output.page.again ? 1 : 0) + (output?.blocks.filter(block => block.counts).length ?? 0)
 
 const sideOf = row => row && {
   index: row.borrowed ? null : row.index,
@@ -419,7 +425,7 @@ export function compareRecordings(older, newer) {
   guardNames(shown, names)
   for (const row of shown) {
     row.output = outputs?.rows.get(row.key) ?? null
-    if (row.status === 'same' && (row.title || row.expected || row.outcome || row.events.some(isCounted) || row.output?.blocks.some(block => block.counts))) {
+    if (row.status === 'same' && (row.title || row.expected || row.outcome || row.events.some(isCounted) || countedOutput(row) > 0)) {
       row.status = 'changed'
     }
   }

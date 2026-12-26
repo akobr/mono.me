@@ -14,7 +14,7 @@ test('a set of a recording store is found and opened', async ({ page, store, sto
   await expect(page.locator('#source')).toBeVisible()
   await page.getByRole('button', { name: 'Find' }).click()
   await page.locator('#source-cases').getByRole('button', { name: /SCH-TYP-06/ }).click()
-  await page.locator('#source-sets').getByRole('button', { name: /3a6b6db/ }).click()
+  await page.locator('#source-sets').getByRole('button', { name: /^2026-12-24 · 3a6b6db/ }).click()
 
   await expect(page.locator('#title')).toHaveText('A type is restored')
   await expect.poll(() => page.locator('#video').evaluate(node => node.videoWidth)).toBe(640)
@@ -33,7 +33,7 @@ test('a recording of a Testiny case is found by its title and opened', async ({ 
   await page.locator('#source-query').fill('12')
   await page.keyboard.press('Enter')
   await page.locator('#source-cases').getByRole('button', { name: /TC-12/ }).click()
-  await page.locator('#source-sets').getByRole('button', { name: /3e91e25/ }).click()
+  await page.locator('#source-sets').getByRole('button', { name: /^2026-12-24 · 3e91e25/ }).click()
   await expect(page.locator('#title')).toHaveText('Machines are listed')
 })
 
