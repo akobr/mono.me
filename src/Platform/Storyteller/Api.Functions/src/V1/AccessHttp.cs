@@ -768,7 +768,8 @@ public class AccessHttp
     // machine nothing is given out, because the actor can't create one either. Not a role check, so it runs in every
     // build, DEV_AUTH included, after the role check. It returns what it compared, for a write that fails when the policy or
     // the choice of the machines that get secrets (SecretDeliveryKinds) is another meanwhile; null without the restriction.
-    // The list of the machines is not part of it: they are stored in another container, so no write can hold to both.
+    // The list of the machines is not part of it: they are stored in another container, so no write can hold to both. A
+    // machine stored meanwhile is no gap: the person who creates it could do so after this change too, with the same result.
     private async Task<MachineAuthenticationPrecondition?> EnsureActorMayEnableMachinesAsync(
         HttpRequestData request,
         string organization,
