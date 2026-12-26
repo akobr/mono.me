@@ -8,11 +8,11 @@ public sealed class VolumePaths
 {
     private readonly string _root;
 
-    /// <param name="rootPath">The folder that all paths are below: <c>tenants/a</c>. Without a text it is the whole volume.</param>
+    /// <param name="rootPath">The folder that all paths are below: <c>tenants/a</c>, or <see langword="null"/> for the whole volume.</param>
     /// <exception cref="ArgumentException">The folder would be somewhere else, or a part of it is empty.</exception>
     public VolumePaths(string? rootPath = null)
     {
-        if (string.IsNullOrEmpty(rootPath))
+        if (rootPath is null)
         {
             _root = string.Empty;
             return;

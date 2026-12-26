@@ -97,12 +97,13 @@ public class VolumeClientTests
         await using var scope = services.CreateAsyncScope();
 
         // on another thread, because the timeout of a test cannot stop a thread that waits
-        var self = await Task.Run(() => Should.Throw<InvalidOperationException>(() => ActivatorUtilities.CreateInstance<SelfFolder>(scope.ServiceProvider)));
-        var store = await Task.Run(() => Should.Throw<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<Store>()));
+        var cancellation = TestContext.Current.CancellationToken;
+        var self = await Task.Run(() => Should.Throw<InvalidOperationException>(() => ActivatorUtilities.CreateInstance<SelfFolder>(scope.ServiceProvider)), cancellation);
+        var store = await Task.Run(() => Should.Throw<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<Store>()), cancellation);
 
         self.Message.ShouldContain("IVolumeClient<SelfFolder>");
         store.Message.ShouldContain("IVolumeClient<StoreFolder>");
-        await Task.Run(() => scope.ServiceProvider.GetRequiredService<IVolumeClient<OtherFolder>>().ShouldNotBeNull());
+        await Task.Run(() => scope.ServiceProvider.GetRequiredService<IVolumeClient<OtherFolder>>().ShouldNotBeNull(), cancellation);
     }
 
     [Fact]
