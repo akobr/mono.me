@@ -422,7 +422,7 @@ Each blob is in the span of one sweep, wherever its name is and however long the
 
 - **The first start** remembers the time. What is in the volume before is not new.
 - **An outage makes the next span longer.** What came while no silo ran starts afterwards. This is different from the time trigger, which skips what was due.
-- **The times are the ones of the storage.** The clock of a silo counts only at the first start. When it was wrong then and ahead of the storage, the first sweep logs a warning and corrects it.
+- **The times are the ones of the storage.** The clock of a silo counts only at the first start. When it was ahead of the storage then, blobs from before that time start nothing. When it was behind, blobs from shortly before the start count as new. Only a time that the storage has not reached at the first sweep is noticed: that sweep logs a warning, and the next one goes on from the time of the storage.
 - **A state that is lost** counts as a first start, with a warning.
 - **A blob that stands for a folder** in an account with a hierarchical namespace is skipped.
 
@@ -433,7 +433,7 @@ Each blob is in the span of one sweep, wherever its name is and however long the
 
 A silo does not start with a setting that cannot work. So a crumb starts at the latest one interval and one settling time after the blob was created, and later when a sweep takes longer than an interval.
 
-**The path filter is a glob** over the whole path of the blob. `*` is any text without a `/`, `**` any number of folders, and upper and lower case differ. A `/` at the beginning is ignored, and one at the end means everything below.
+**The path filter is a glob** over the whole path of the blob. `*` is any text without a `/`, `**` any number of folders, and upper and lower case differ. A part `*.*` is the same as `*`, so it also finds names without a dot. A `/` at the beginning is ignored, and one at the end means everything below.
 
 - No filter, or an empty one, means every blob.
 - The text before the first `*` is the prefix of the listing, so `invoices/2026/**/*.pdf` costs only the calls for that folder. All triggers of a volume share one sweep over their prefixes.
@@ -459,7 +459,7 @@ What to know before you use it:
 - **In an account with blob versioning** an overwritten blob has a new time of creation, so it starts every crumb again.
 - **A blob that comes into the volume with its old times is not found**: a rename in an account with a hierarchical namespace, or an undelete.
 - **Azurite differs from Azure.** It takes a blob that is overwritten in one piece as new, and it does not find an upload in blocks that takes longer than the settling time.
-- **The grain knows only the crumbs of the silo it runs on.** So all silos that reference the package call `AddVolumeActions()`, and `AddCrumbs()` for the same libraries. A silo without the volume, such as one of the old version during an update, logs a warning at its tick and leaves the reminder and the state to the others. When no crumb uses a volume any more, this warning stays, once per interval. When its crumb comes back, the sweep goes on from the last one, as after an outage.
+- **The grain knows only the crumbs of the silo it runs on.** So all silos that reference the package call `AddVolumeActions()`, and `AddCrumbs()` for the same libraries. A silo without the volume or without `AddVolumeActions()`, such as one of the old version during an update, logs a warning at its tick. The grain usually stays there until that silo stops, and the volume is not polled until then. Nothing is lost: the next sweep starts what came in between. When no crumb uses a volume any more, this warning stays, once per interval. When its crumb comes back, the sweep goes on from the last one, as after an outage.
 - **A large volume costs calls.** A sweep over a million blobs has 200 of them. A longer interval or a filter with a prefix makes it cheaper.
 
 ### What a silo with triggers needs
@@ -467,7 +467,7 @@ What to know before you use it:
 - **The registration of the trigger**, next to `AddCrumble()` and `AddCrumbs()`: `AddTimeActions()`, `AddMessageActions()` or `AddVolumeActions()`.
 - **A default grain storage.** The grains below keep their state there, under the names in the table. A silo with triggers does not start without it. For messages, turn on `DeleteStateOnClear` in its options where it is off by default, as in Redis and Azure Table storage. Otherwise an empty record stays for each message that failed once.
 - **Reminders**, for time and volumes. With Redis and Aspire these are `WithReminders(redis)` in the host and the package `Microsoft.Orleans.Reminders.Redis` in the silo. They are needed as much as the storage.
-- **The client of the source**, for messages a `QueueServiceClient` and for volumes a `BlobServiceClient`, in the container of the silo. Without it the silo does not start when it has a crumb with such a trigger. The client of the queues needs the rights to read, process and add messages, and to create a queue when the poison queue does not exist. The one of the volumes needs the right to list blobs.
+- **The client of the source**, for messages a `QueueServiceClient` and for volumes a `BlobServiceClient`, in the container of the silo. Without it the silo does not start when it has a crumb with such a trigger. The client of the queues needs the rights to read, process and add messages, and to create a queue when the poison queue does not exist. The one of the volumes needs the right to list blobs, and no `GeoRedundantSecondaryUri` in its options: the second location is behind the first one, so a listing from there can miss new blobs, and their crumbs would never start.
 
 | Grain | Key | State |
 |---|---|---|

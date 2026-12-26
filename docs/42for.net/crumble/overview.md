@@ -42,7 +42,7 @@ public Task DoWorkOnEntity(string path)
 }
 ```
 
-It starts at the first check of the volume after the entity was created, which on Orleans is every 10 minutes by default. See [events](/crumble/events#volume-event).
+It starts at one of the next checks of the volume, which on Orleans is checked every 10 minutes by default. See [events](/crumble/events#volume-event).
 
 ### Message event
 
