@@ -4,9 +4,10 @@ namespace _42.Crumble;
 public class VolumePoolingSettings
 {
     /// <summary>
-    /// The time between two sweeps of a volume. A crumb starts at most this time and <see cref="SettlingTime"/> after its
-    /// entity was created, or later when a sweep takes longer than the interval: it is finished before the next one starts.
-    /// Orleans takes no interval below <c>ReminderOptions.MinimumReminderPeriod</c>, which is one minute by default.
+    /// The time between two sweeps of a volume. A crumb starts at most this time, <see cref="SettlingTime"/> and the time of
+    /// one sweep after its entity was created, or later when a sweep takes longer than the interval: it is finished before
+    /// the next one starts. Orleans takes no interval below <c>ReminderOptions.MinimumReminderPeriod</c>, which is one
+    /// minute by default.
     /// </summary>
     public TimeSpan PoolingInterval { get; set; } = TimeSpan.FromMinutes(10);
 

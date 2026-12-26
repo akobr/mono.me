@@ -39,8 +39,8 @@ internal sealed class VolumeFilter
     public string Prefix { get; }
 
     /// <remarks>
-    /// The matcher takes <c>in//a</c> and <c>in/./a</c> for <c>in/a</c>. A listing with the prefix has no such names, but one
-    /// for the triggers of other crumbs can, and they must not change what this trigger gets.
+    /// The matcher takes <c>in//2026/a</c> for <c>in/2026/a</c>. A listing with the prefix <c>in/2026/</c> does not have that
+    /// name, but one for the triggers of other crumbs can, and they must not change what this trigger gets.
     /// </remarks>
     public bool Matches(string path)
     {
