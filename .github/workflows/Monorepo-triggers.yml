@@ -1,0 +1,194 @@
+name: Monorepo-triggers
+
+# The parent workflow of the mono-repository: it runs on every pull request and push to main, and mrepo decides by the commits
+# what runs. To add a build, declare an event in mrepo.json; this file does not change.
+# Usage: docs/Monorepo/triggers.md.
+on:
+  # Without a filter of paths or branches. The type edited is the one that a changed target branch sends.
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+# A newer commit cancels the older run of a pull request. On main every run is a group of its own, so none is cancelled.
+concurrency:
+  group: Monorepo-triggers-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      stage1: ${{ steps.plan.outputs.stage1 }}
+      stage2: ${{ steps.plan.outputs.stage2 }}
+      stage3: ${{ steps.plan.outputs.stage3 }}
+      problems: ${{ steps.plan.outputs.problems }}
+      cli-version: ${{ steps.pack.outputs.version }}
+    steps:
+      # The whole history: the plan compares commits, and the versions of all builds are calculated from it.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # mrepo of this commit, so a pull request that changes the tool is planned and built by the changed one.
+      - name: Pack mrepo
+        id: pack
+        run: |
+          dotnet pack src/Monorepo/Cli/src --configuration Release --output "$RUNNER_TEMP/mrepo-tool"
+          packages=("$RUNNER_TEMP"/mrepo-tool/42.Monorepo.Cli.*.nupkg)
+          version=${packages[0]##*/42.Monorepo.Cli.}
+          echo "version=${version%.nupkg}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mrepo-tool
+          path: ${{ runner.temp }}/mrepo-tool/42.Monorepo.Cli.*.nupkg
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Plan
+        id: plan
+        uses: ./src/Monorepo/GitHubAction
+        with:
+          command: plan
+          cli-version: ${{ steps.pack.outputs.version }}
+          cli-source: ${{ runner.temp }}/mrepo-tool
+
+  # The stages are the same but for their conditions: a stage starts when the plan has something for it, and no stage before it
+  # failed. None of them gets a secret; docs/Monorepo/triggers.md shows how to give them to stage 3.
+  stage1:
+    needs: plan
+    if: needs.plan.outputs.stage1 != '' && needs.plan.outputs.stage1 != '[]'
+    name: ${{ matrix.event }} ${{ matrix.item }}
+    runs-on: ${{ matrix.runner }}
+    environment: ${{ matrix.environment }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.stage1) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mrepo-tool
+          path: ${{ runner.temp }}/mrepo-tool
+      - uses: ./src/Monorepo/GitHubAction
+        with:
+          command: run
+          cli-version: ${{ needs.plan.outputs.cli-version }}
+          cli-source: ${{ runner.temp }}/mrepo-tool
+          event: ${{ matrix.event }}
+          item: ${{ matrix.item }}
+          requires: ${{ toJSON(matrix.requires) }}
+
+  stage2:
+    needs: [plan, stage1]
+    # With !cancelled(), because a skipped stage would otherwise skip every later one.
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && needs.plan.outputs.stage2 != '' && needs.plan.outputs.stage2 != '[]'
+    name: ${{ matrix.event }} ${{ matrix.item }}
+    runs-on: ${{ matrix.runner }}
+    environment: ${{ matrix.environment }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.stage2) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mrepo-tool
+          path: ${{ runner.temp }}/mrepo-tool
+      - uses: ./src/Monorepo/GitHubAction
+        with:
+          command: run
+          cli-version: ${{ needs.plan.outputs.cli-version }}
+          cli-source: ${{ runner.temp }}/mrepo-tool
+          event: ${{ matrix.event }}
+          item: ${{ matrix.item }}
+          requires: ${{ toJSON(matrix.requires) }}
+
+  stage3:
+    needs: [plan, stage1, stage2]
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && needs.plan.outputs.stage3 != '' && needs.plan.outputs.stage3 != '[]'
+    name: ${{ matrix.event }} ${{ matrix.item }}
+    runs-on: ${{ matrix.runner }}
+    environment: ${{ matrix.environment }}
+    timeout-minutes: 60
+    # One deployment of an item at a time. A waiting one is not replaced by a newer one, which may not contain the same events.
+    concurrency:
+      group: Monorepo-triggers-${{ matrix.event }}-${{ matrix.item }}
+      queue: max
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.stage3) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mrepo-tool
+          path: ${{ runner.temp }}/mrepo-tool
+      - uses: ./src/Monorepo/GitHubAction
+        with:
+          command: run
+          cli-version: ${{ needs.plan.outputs.cli-version }}
+          cli-source: ${{ runner.temp }}/mrepo-tool
+          event: ${{ matrix.event }}
+          item: ${{ matrix.item }}
+          requires: ${{ toJSON(matrix.requires) }}
+
+  # The one check for all builds. It always runs, because GitHub takes a skipped check as passed.
+  gate:
+    needs: [plan, stage1, stage2, stage3]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the plan and the stages
+        env:
+          PLAN: ${{ needs.plan.result }}
+          PROBLEMS: ${{ needs.plan.outputs.problems }}
+          STAGE1: ${{ needs.stage1.result }}
+          STAGE2: ${{ needs.stage2.result }}
+          STAGE3: ${{ needs.stage3.result }}
+        run: |
+          failed=false
+          fail() { echo "::error::$1"; failed=true; }
+
+          [ "$PLAN" = success ] || fail "The plan ended with '$PLAN'."
+          [ "$PLAN" != success ] || [ "$PROBLEMS" = 0 ] || fail "The plan has problems; its summary says which."
+
+          for result in "stage 1:$STAGE1" "stage 2:$STAGE2" "stage 3:$STAGE3"; do
+            case "${result#*:}" in
+              success|skipped) ;;
+              *) fail "The ${result%%:*} ended with '${result#*:}'." ;;
+            esac
+          done
+
+          [ "$failed" = false ]

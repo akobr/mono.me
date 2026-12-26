@@ -1,0 +1,213 @@
+name: mrepo triggers
+description: Plan by the commits of a pull request or a push which builds to run in a mono-repository, and run one of them.
+author: Ales Kobr
+branding:
+  icon: git-commit
+  color: purple
+
+# A thin wrapper of `mrepo trigger plan` and `mrepo trigger run`: what starts and why is decided by the tool, with its tests.
+# The checkout needs the whole history (fetch-depth: 0) and no other ref than the default one.
+# Usage: docs/Monorepo/triggers.md.
+inputs:
+  command:
+    description: plan (decide what to run) or run (run one event of the plan).
+    required: true
+  cli-version:
+    description: The exact version of the 42.Monorepo.Cli tool (mrepo) to install.
+    required: true
+  cli-source:
+    description: An additional NuGet source of the tool, for example the folder a workflow packed mrepo into; a URL or an absolute path.
+    required: false
+    default: ''
+  event:
+    description: For run, the name of the event.
+    required: false
+    default: ''
+  item:
+    description: For run, the path of the item that declares the event.
+    required: false
+    default: ''
+  requires:
+    description: For run, a JSON array of what to set up for the script, dotnet and node.
+    required: false
+    default: '[]'
+  node-version:
+    description: For run, the version of Node.js when the event requires it.
+    required: false
+    default: 24.x
+  secrets:
+    description: For run, a JSON object with the secrets of the job. The script gets only the ones that its event declares.
+    required: false
+    default: ''
+
+outputs:
+  stage1:
+    description: The events of stage 1 as a JSON array for a matrix; [] when there is none.
+    value: ${{ steps.plan.outputs.stage1 }}
+  stage2:
+    description: The events of stage 2.
+    value: ${{ steps.plan.outputs.stage2 }}
+  stage3:
+    description: The events of stage 3.
+    value: ${{ steps.plan.outputs.stage3 }}
+  problems:
+    description: The number of requests in commits that cannot be followed.
+    value: ${{ steps.plan.outputs.problems }}
+
+runs:
+  using: composite
+  steps:
+    # Before anything is installed, so a wrong use fails in seconds.
+    - name: Check the inputs
+      shell: bash
+      env:
+        MA_COMMAND: ${{ inputs.command }}
+        MA_CLI_VERSION: ${{ inputs.cli-version }}
+        MA_EVENT: ${{ inputs.event }}
+        MA_ITEM: ${{ inputs.item }}
+      run: |
+        failed=false
+        fail() { echo "::error::$1"; failed=true; }
+
+        case "$MA_COMMAND" in
+          plan) ;;
+          run)
+            [ -n "$MA_EVENT" ] || fail "The input event is required to run."
+            [ -n "$MA_ITEM" ] || fail "The input item is required to run."
+            ;;
+          *) fail "The input command must be plan or run." ;;
+        esac
+
+        # An exact version, never a range or a path: it also names the folder the tool is installed into.
+        if ! [[ "$MA_CLI_VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+          fail "The input cli-version must be an exact version of 42.Monorepo.Cli."
+        fi
+
+        [ "$failed" = false ]
+
+    # The SDK of the repository, for a script that builds .NET projects.
+    - name: Set up .NET by global.json
+      if: inputs.command == 'run' && contains(fromJSON(inputs.requires || '[]'), 'dotnet') && hashFiles('global.json') != ''
+      uses: actions/setup-dotnet@v4
+      with:
+        global-json-file: global.json
+
+    # mrepo is a net10.0 tool: an older SDK cannot install it, and a runtime alone installs nothing. From the temporary folder,
+    # where no global.json asks for another SDK.
+    - name: Look for .NET 10
+      id: dotnet
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      run: |
+        sdk=$(dotnet --list-sdks 2>/dev/null | grep '^10\.' | tail -n 1 || true)
+
+        if [ -n "$sdk" ]; then
+          root=${sdk#*\[}
+          root=${root%]*}
+          echo "root=${root%?sdk}" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Set up .NET 10
+      if: steps.dotnet.outputs.root == ''
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Set up Node.js
+      if: inputs.command == 'run' && contains(fromJSON(inputs.requires || '[]'), 'node')
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    # Into a folder of its own and from the runner's temporary folder, so the nuget.config of the repository is not read.
+    - name: Install mrepo
+      id: mrepo
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        MA_CLI_VERSION: ${{ inputs.cli-version }}
+        MA_CLI_SOURCE: ${{ inputs.cli-source }}
+      run: |
+        tool_path="$RUNNER_TEMP/mrepo-action/mrepo-$MA_CLI_VERSION"
+        echo "path=$tool_path/mrepo" >> "$GITHUB_OUTPUT"
+
+        if [ -f "$tool_path/mrepo" ] || [ -f "$tool_path/mrepo.exe" ]; then
+          echo "mrepo $MA_CLI_VERSION is installed in $tool_path."
+          exit 0
+        fi
+
+        args=(tool install 42.Monorepo.Cli --version "$MA_CLI_VERSION" --tool-path "$tool_path")
+
+        if [ -n "$MA_CLI_SOURCE" ]; then
+          args+=(--add-source "$MA_CLI_SOURCE")
+        fi
+
+        dotnet "${args[@]}"
+
+    # The plan goes to the log, the summary of the job and an artifact. The outputs have only what a matrix needs: they have a
+    # size limit, and GitHub drops an output that contains a masked value, which the text of a commit could have.
+    - name: Create the plan
+      id: plan
+      if: inputs.command == 'plan'
+      shell: bash
+      env:
+        MA_MREPO: ${{ steps.mrepo.outputs.path }}
+        MA_DOTNET_ROOT: ${{ steps.dotnet.outputs.root }}
+      run: |
+        # A tool in a folder of its own finds .NET through DOTNET_ROOT, which setup-dotnet sets and a runner image may not.
+        if [ -z "${DOTNET_ROOT:-}" ] && [ -n "$MA_DOTNET_ROOT" ]; then export DOTNET_ROOT="$MA_DOTNET_ROOT"; fi
+
+        folder="$RUNNER_TEMP/mrepo-plan"
+        rm -rf "$folder"
+        exit_code=0
+        "$MA_MREPO" trigger plan --context=github "--json=$folder/plan.json" "--markdown=$folder/plan.md" --explain || exit_code=$?
+
+        # Also for a plan with problems: the summary says which.
+        if [ -f "$folder/plan.md" ]; then
+          cat "$folder/plan.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        if [ "$exit_code" -ne 0 ]; then
+          exit "$exit_code"
+        fi
+
+        for stage in 1 2 3; do
+          matrix=$(jq --compact-output --arg stage "$stage" '[.stages[$stage][] | { event, item, runner, environment, requires }]' "$folder/plan.json")
+          echo "stage$stage=$matrix" >> "$GITHUB_OUTPUT"
+        done
+
+        problems=$(jq '.problems | length' "$folder/plan.json")
+        echo "problems=$problems" >> "$GITHUB_OUTPUT"
+
+    - name: Upload the plan
+      if: inputs.command == 'plan'
+      uses: actions/upload-artifact@v4
+      with:
+        name: mrepo-plan
+        path: ${{ runner.temp }}/mrepo-plan/plan.json
+        if-no-files-found: error
+        overwrite: true
+
+    # The jobs run what the plan says and do not plan again; so also a job that is run again days later does the same.
+    - name: Download the plan
+      if: inputs.command == 'run'
+      uses: actions/download-artifact@v4
+      with:
+        name: mrepo-plan
+        path: ${{ runner.temp }}/mrepo-plan
+
+    # The only step that sees the secrets.
+    - name: Run the event
+      if: inputs.command == 'run'
+      shell: bash
+      env:
+        MA_MREPO: ${{ steps.mrepo.outputs.path }}
+        MA_DOTNET_ROOT: ${{ steps.dotnet.outputs.root }}
+        MA_EVENT: ${{ inputs.event }}
+        MA_ITEM: ${{ inputs.item }}
+        MREPO_SECRETS: ${{ inputs.secrets }}
+      run: |
+        if [ -z "${DOTNET_ROOT:-}" ] && [ -n "$MA_DOTNET_ROOT" ]; then export DOTNET_ROOT="$MA_DOTNET_ROOT"; fi
+
+        # The --option=value form: McMaster expands a separate argument that starts with '@' as a response file.
+        "$MA_MREPO" trigger run "--event=$MA_EVENT" "--item=$MA_ITEM" "--plan=$RUNNER_TEMP/mrepo-plan/plan.json"
