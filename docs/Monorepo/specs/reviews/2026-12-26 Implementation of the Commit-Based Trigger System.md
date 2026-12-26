@@ -51,14 +51,14 @@ The numbers are the ones of the plan. A section without a remark was built as pl
 
 ### 7. Prerequisites in the existing code
 
-- The PowerShell script runs as a block in a loop that runs once, `do { . { … } } while ($false)`, with `$LASTEXITCODE` reset before it and `$Host.SetShouldExit($LASTEXITCODE)` after it. So `return`, `break` and `continue` keep the exit code, `param` works, a table at the end is written, and a profile leaves no exit code behind. The plan had `exit $LASTEXITCODE`, which loses that table. It remains only where a policy such as AppLocker limits the language of PowerShell, because no method can be called there. A script with `using` statements runs as `[scriptblock]::Create('…')` instead of `{ … }`, because PowerShell allows them only at the start of a script; under such a policy it has to be a file.
+- The PowerShell script runs as a block in a loop that runs once, `do { . { … } } while ($false)`, with `$LASTEXITCODE` reset before it and `$Host.SetShouldExit($LASTEXITCODE)` after it. So `return`, `break` and `continue` keep the exit code, `param` works, a table at the end is written, and a profile leaves no exit code behind. The plan had `exit $LASTEXITCODE`, which loses that table. It remains only where a policy such as AppLocker limits the language of PowerShell, because no method can be called there. A script that starts with `using` statements runs as `[scriptblock]::Create('…')` instead of `{ … }`, because PowerShell allows them only at the start of a script; under such a policy it has to be a file.
 - The files in `.mrepo/scripts` are found in any case of the letters, also on Linux.
 - `-NoProfile` and `-NonInteractive` are not used: scripts of existing users can rely on their profile and on questions.
 - `ItemOptionsProvider` normalises the paths of `items`, so `./docs/site/` is the item `docs/site`. A path that is `null` or defined twice is an input error.
 
 ### 8. The GitHub Action
 
-The action has one more input, `secrets`: a JSON object that becomes `MREPO_SECRETS` for the script. It replaces `DOTNET_ROOT` when that is a folder without .NET 10, which only a runner of one's own can have: `mrepo` would not start there.
+The action has one more input, `secrets`: a JSON object that becomes `MREPO_SECRETS` for the script. It uploads the plan also when the plan has problems and the step fails. It replaces `DOTNET_ROOT` when that is a folder without .NET 10, which only a runner of one's own can have: `mrepo` would not start there.
 
 ### 9. The parent workflow
 
@@ -76,7 +76,7 @@ As planned. The guide also has a section "Limits", with the ones that only a rea
 
 ### 12. Tests
 
-`42.Monorepo.Cli.UnitTests` has 449 tests, in the folders of the code. They cover what the plan lists, with one difference: there is no golden file of a fixture repository. `TriggerPlanServiceTests` makes the whole plan of a temporary git repository instead and compares its parts, which says more when it fails.
+`42.Monorepo.Cli.UnitTests` has 462 tests, in the folders of the code. They cover what the plan lists, with one difference: there is no golden file of a fixture repository. `TriggerPlanServiceTests` makes the whole plan of a temporary git repository instead and compares its parts, which says more when it fails.
 
 Three groups are more than the plan asked for: `TriggerCommandTests` run the two commands with their exit codes, `ProgramTests` start the real tool with a broken `mrepo.json`, and `ItemOptionsProviderTests` cover the normalised paths.
 
@@ -84,8 +84,8 @@ Three groups are more than the plan asked for: `TriggerCommandTests` run the two
 
 | Check | Result |
 |---|---|
-| Unit tests on Windows | 449 tests: 446 passed, 3 skipped (they need a POSIX shell), 0 failed |
-| Unit tests in a Linux container (.NET SDK 10), started by `mrepo trigger run` | 443 tests: 442 passed, 1 skipped (it needs `cmd`), 0 failed |
+| Unit tests on Windows | 462 tests: 459 passed, 3 skipped (they need a POSIX shell), 0 failed |
+| Unit tests in a Linux container (.NET SDK 10), started by `mrepo trigger run` | 456 tests: 455 passed, 1 skipped (it needs `cmd`), 0 failed |
 | The jobs of the workflow simulated in that container: the merge commit of a pull request, the real steps of the action, the tool packed from the commit | `verify src/Monorepo` is planned and runs; an event that is not in the plan is refused with 2 |
 | A changed file in each of the 102 projects of this repository, compared with the graph that MSBuild evaluates | 101 equal. The other one, `sdk.typescript`, also reaches the two npm packages that use it, which MSBuild does not know |
 | The last 60 commits of `main`, compared with the path filters of 8 workflows | No build is lost without a good reason. 4 times only the workflow would start, because its filter names more than its tests use. 4 times only the plan would start, because `Directory.Packages.props` also reaches npm items (phase 5) |
@@ -106,6 +106,8 @@ Independent reviewers read the branch three times, and others tried to refute ea
 | 4, by CodeRabbit | 13 | 13 | What `mrepo.json` can have twice or in a wrong kind, the local plan before the first push, in-line scripts with `using` |
 | 5, by Grok | 9 | 7 | A text edit that started the workflow, `DOTNET_ROOT` on a runner of one's own, `--base` with `--plan` |
 | 6, of the fixes for both | 11 | 11 | The wording of a note and of the guide, scripts that are no text, two more names of a branch |
+| 7, by CodeRabbit, of those fixes | 6 | 6 | Rare input: the words `using namespace` in a text, a script defined twice, `%E9` in a path, a branch with the name `0` |
+| 8, of the fixes for them | 2 | 2 | A pattern of the schema that refused letters outside of ASCII, a sentence of the guide |
 
 None of the findings was of high severity. The confirmed ones are fixed, except for these:
 

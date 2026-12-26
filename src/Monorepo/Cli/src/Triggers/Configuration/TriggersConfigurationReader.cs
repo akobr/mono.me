@@ -152,8 +152,16 @@ internal sealed partial class TriggersConfigurationReader
             return scripts;
         }
 
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var script in xScripts.EnumerateObject())
         {
+            if (!names.Add(script.Name))
+            {
+                ReportDuplicate($"{ownerPath}.scripts.{script.Name}");
+                continue;
+            }
+
             switch (script.Value.ValueKind)
             {
                 case JsonValueKind.String:

@@ -56,6 +56,7 @@ public class DependencyProviderTests
                 """<EmbeddedResource Include="..\..\Lib\data\catalog.json" LogicalName="x" />""",
                 """<None Include="../../../../docs/**/*.md" />""",
                 """<None Include="%2E%2E/%2E%2E/Lib/data/escaped%20name.json" />""",
+                """<None Include="../../Lib/data/caf%E9%2.json" />""",
                 """<Compile Include="..\src\Own.cs" />""",
                 """<PackageReference Include="Some.Package" />""",
                 """<Using Include="System.IO" />"""),
@@ -64,6 +65,7 @@ public class DependencyProviderTests
         graph.GetUsersOfFile("src/A/Lib/data/catalog.json").ShouldBe([APP]);
         graph.GetUsersOfFile("docs/a/b.md").ShouldBe([APP]);
         graph.GetUsersOfFile("src/A/Lib/data/escaped name.json").ShouldBe([APP]);
+        graph.GetUsersOfFile("src/A/Lib/data/caf\u00E9%2.json").ShouldBe([APP]);
         graph.GetUsersOfFile("src/A/App/src/Own.cs").ShouldBeEmpty();
         graph.GetUsersOfFile("System.IO").ShouldBeEmpty();
     }

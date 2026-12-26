@@ -123,6 +123,22 @@ public sealed class LocalContextProviderTests : IDisposable
     }
 
     [Fact]
+    public void ABranchCanHaveANameOfZeros()
+    {
+        // Only a whole hash of zeros is no commit.
+        var first = _git.Commit("first", ("a.txt", "1"));
+        _git.Checkout("0", isNew: true);
+        _git.Checkout("feat/top", isNew: true);
+        var head = _git.Commit("feat: top", ("b.txt", "1"));
+
+        var context = _provider.GetContext(_git.Repository, "0");
+
+        context.Target.ShouldBe("0");
+        context.Range.ShouldBe(new CommitRange(first.Sha, head.Sha));
+        Should.Throw<TriggerException>(() => _provider.GetContext(_git.Repository, new string('0', 40)));
+    }
+
+    [Fact]
     public void TheHeadAsTheBaseHasNoChanges()
     {
         var head = _git.Commit("first", ("a.txt", "1"));

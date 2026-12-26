@@ -24,7 +24,7 @@
       "minItems": 1,
       "items": {
         "type": "string",
-        "pattern": "^[^\\s,]+$",
+        "pattern": "^:?[^\\s!(),./:-]+:?$",
         "examples": [
           "feat",
           "release"
