@@ -30,7 +30,7 @@ The two "understanding" tools are the fun ones: they replay the merge, so the as
 
 ## Connect a client
 
-Point your MCP client at the server of your deployment, `https://<the MCP host>/mcp` (Streamable HTTP). The client finds everything else on its own: the server answers an anonymous call with the address of its metadata, the client learns the identity provider from it, and you sign in in your browser.
+Point your MCP client at the server of your deployment, `https://<the MCP host>/mcp` (Streamable HTTP). On the hosted platform that is `https://mcp.2s.42for.net/mcp`. The client finds everything else on its own: the server answers an anonymous call with the address of its metadata, the client learns the identity provider from it, and you sign in in your browser.
 
 - **AuthKit and Keycloak** deployments let clients register themselves: nothing to set up.
 - **Entra ID** deployments need a client id registered in the tenant; ask your administrator for it.
@@ -43,7 +43,7 @@ Every tool call is a call of the Storyteller API with a short-lived token that n
 
 ## Good to know
 
-- **On the hosted platform, your assistant only reads.** Every client app there gets the read tools only and no secret, so make changes in the admin UI or with `sform`. Letting a person allow an app to write is on the [road map](../road-map). A deployment of your own decides which apps may write.
+- **On the hosted platform, most assistants only read.** The Claude connector of claude.ai may also make changes, within your role. Every other client app, Claude Code included, gets the read tools only, so make changes in the admin UI or with `sform`. No app gets the value of a secret. Letting a person allow an app to write is on the [road map](../road-map). A deployment of your own decides which apps may write. More in [Security](../security#ai-assistants).
 - **Secret tools are off** unless the deployment turns them on, and then the API still has to allow the server's actor to read secrets. Read secrets with `sform` or the admin UI.
 - **A value you type into the chat is in the chat.** Writing a secret through `set_key_value` puts it into the model's context; `sform` and the admin UI keep it out.
 - **Not everything is a tool.** View exports and imports, key rotation, client-side encryption, members and invitations stay with `sform` and the admin UI.

@@ -16,7 +16,7 @@ sform account                   # sign in through your browser, or scan the QR c
 sform account set -p house.main # the default project (and -v for a view)
 ```
 
-`--prerelease` gets the newest version; our prereleases are safe to use. Every command has `--help`, and the help says which role a command needs.
+`--prerelease` gets the newest version. Today the newest one on nuget.org is from 2024 and older than this guide, so build `sform` from the source until we publish a new one: [Getting the bits](./#getting-the-bits) shows how. Every command has `--help`, and the help says which role a command needs.
 
 ## Ten commands to start with
 
@@ -50,6 +50,8 @@ Nobody types a code in a pipeline, so a pipeline signs in as a **machine**. Crea
 A **federated** machine trusts the job's own token (GitHub Actions OIDC, Kubernetes service accounts, cloud identities) and stores no secret anywhere. See [Sign in from a pipeline](/cli/sform#sign-in-from-a-pipeline).
 :::
 
+With the scope `Secrets.Read` a machine gets the secrets, unless an Administrator keeps the project's secrets for some kinds of machines. [Secrets for machines](../auth-machine#secrets-for-machines) says how that works, and what to watch out for.
+
 ## The GitHub Action
 
 ```yaml
@@ -70,7 +72,7 @@ A **federated** machine trusts the job's own token (GitHub Actions OIDC, Kuberne
 - `output-file` writes the configuration to a file too, as `env`, `flat`, `properties`, `yaml` or `json`.
 - Pin a commit: the action has no release tags yet.
 
-The whole story, including secrets over mTLS, is on the [GitHub Action page](/cli/github-action).
+The whole story, including [secrets](/cli/github-action#secrets-need-more-than-a-credential) and the setup of a federated machine, is on the [GitHub Action page](/cli/github-action).
 
 ## Exit codes worth knowing
 

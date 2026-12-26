@@ -19,9 +19,18 @@ It starts with one `appsettings.json`. Then a customer needs a longer timeout, s
 
 ## How you use it
 
-Sign up at [app.2s.42for.net](https://app.2s.42for.net). The onboarding creates your organization and its first project. All customer data, configuration, secrets and machine access are stored and processed only in the EU (Sweden), and the [onboarding](admin-ui#signing-in-and-the-first-project) lists every sub-processor. The platform is free to use while we shape its pricing. Or run 2S yourself: the source is [on GitHub](https://github.com/akobr/mono.me).
+Sign up at [app.2s.42for.net](https://app.2s.42for.net). The onboarding creates your organization and its first project. All customer data, configuration, secrets and machine access are stored and processed only in the EU (Sweden). Three things around them are elsewhere: signing in goes through WorkOS in the USA, which gets names, email addresses and sign-in details; error reports and usage analytics go to Germany; and the files of the admin UI, which hold no customer data, come from a global network. [Cloud hosting](cloud) has the details. The platform is free to use while we shape its pricing. Or run 2S yourself: the source is [on GitHub](https://github.com/akobr/mono.me), and [Self-hosting](self-hosting) says what it takes.
 
 Then pick your tools: the [admin UI](admin-ui) in the browser, [`sform`](/cli/sform) in a terminal or a pipeline, the [libraries for .NET and TypeScript](documentation/) in your services, and the [MCP server](documentation/mcp) for your AI assistant.
+
+## Can you trust it?
+
+A fair question before you hand over your configuration and secrets. Four pages answer it in plain words, limits included:
+
+- [Cloud hosting](cloud) — where your data is, who helps us run the platform, and what happens when something breaks
+- [Security](security) — how secrets are protected, who can reach them, and what isn't there yet
+- [Authentication of machines](auth-machine) — how a service or a pipeline proves who it is
+- [Self-hosting](self-hosting) — your own copy in your own Azure subscription
 
 ## See it first
 
