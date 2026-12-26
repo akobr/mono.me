@@ -13,7 +13,16 @@ public class TriggersConfigurationReaderTests
         var configuration = TriggersConfigurationReader.Read("{}");
 
         configuration.Shared.Select(pattern => pattern.Text).ShouldBe(["global.json", "nuget.config", "mrepo.json"]);
-        configuration.Inherited.Select(pattern => pattern.Text).ShouldContain("Directory.Packages.props");
+        configuration.Inherited.Select(pattern => pattern.Text).ShouldBe(
+        [
+            ".editorconfig",
+            ".globalconfig",
+            "Directory.Build.props",
+            "Directory.Build.targets",
+            "Directory.Packages.props",
+            "stylecop.json",
+            "version.json",
+        ]);
         configuration.Ignored.ShouldBeEmpty();
         configuration.Events.ShouldBeEmpty();
     }
@@ -66,7 +75,7 @@ public class TriggersConfigurationReaderTests
 
         configuration.Shared.ShouldBeEmpty();
         configuration.Inherited.Single().Text.ShouldBe("Directory.*.props");
-        configuration.RepositoryScripts.ShouldBe(["lint"]);
+        configuration.RepositoryScripts.Keys.ShouldBe(["lint"]);
 
         var definition = configuration.Events["deploy"];
         definition.Stage.ShouldBe(3);
@@ -114,6 +123,10 @@ public class TriggersConfigurationReaderTests
     [InlineData("""{ "items": [{ "path": "src/A" }, { "path": "src/A/" }] }""", "items['src/A']: is defined twice")]
     [InlineData("""{ "types": { "t": { "events": { "b": false } } } }""", "types.t.events.b: expected an object, found false")]
     [InlineData("""{ "items": [{ "path": "src/A", "dependencies": "src/B" }] }""", "items['src/A'].dependencies: expected a list of texts")]
+    [InlineData("""{ "triggers": { "ignore": ["docs/**", " *.md"] } }""", "triggers.ignore[1]: ' *.md' has white space at its start or end")]
+    [InlineData("""{ "triggers": { "events": { "a": { "stage": 1, "on": [{ "push": { "commitTypes": ["feat "] } }] } } } }""", "triggers.events.a.on[0].push.commitTypes[0]: 'feat ' has white space at its start or end")]
+    [InlineData("""{ "items": {} }""", "items: expected an array, found an object")]
+    [InlineData("""{ "types": [] }""", "types: expected an object, found an array")]
     public void Read_NamesThePlaceOfAMistake(string json, string expected)
     {
         var exception = Should.Throw<TriggerException>(() => TriggersConfigurationReader.Read(json));
@@ -125,6 +138,7 @@ public class TriggersConfigurationReaderTests
     [InlineData("""{ "secrets": ["TOKEN"] }""", "secrets: needs an environment")]
     [InlineData("""{ "environment": "e", "secrets": ["MREPO_EVENT"] }""", "secrets: 'MREPO_EVENT' is no name of a secret")]
     [InlineData("""{ "environment": "e", "secrets": ["A B"] }""", "secrets: 'A B' is no name of a secret")]
+    [InlineData("""{ "script": "build:app" }""", "script: the name 'build:app' cannot have a ':'")]
     [InlineData("""{ "environment": "" }""", "environment: expected a text")]
     [InlineData("""{ "runner": "${{ x }}" }""", "runner: '${{ x }}' is no label of a runner")]
     [InlineData("""{ "requires": ["python"] }""", "requires: 'python' is unknown")]
@@ -165,7 +179,7 @@ public class TriggersConfigurationReaderTests
     }
 
     [Theory]
-    [InlineData("""{ "items": {}, "types": [], "repo": 1, "release": null }""")]
+    [InlineData("""{ "items": null, "types": null, "repo": 1, "release": null }""")]
     [InlineData("""{ "items": [1, null, { "name": "no path" }], "types": { "t": {} } }""")]
     public void Read_ToleratesTheRestOfTheFile(string json)
     {

@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -39,6 +40,12 @@ internal static class TriggerPlanSerializer
         catch (JsonException exception)
         {
             throw new TriggerException($"The plan cannot be read: {exception.Message}");
+        }
+
+        // The serializer does not check the entries of a list.
+        if (plan is not null && plan.Stages.Values.Any(events => events is null || events.Contains(null!)))
+        {
+            throw new TriggerException("The plan cannot be read: a stage has no list of events.");
         }
 
         return plan?.Schema switch

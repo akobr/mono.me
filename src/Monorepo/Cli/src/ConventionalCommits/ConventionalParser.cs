@@ -19,7 +19,8 @@ namespace _42.Monorepo.Cli.ConventionalCommits
 
         public ConventionalParser(string? issueUrlTemplate)
         {
-            regex = new Regex(TEMPLATE, RegexOptions.Compiled);
+            // The time to match stays linear, whatever somebody writes into a commit.
+            regex = new Regex(TEMPLATE, RegexOptions.NonBacktracking);
             issueRegex = new Regex(ISSUE_ID_TEMPLATE, RegexOptions.Compiled);
             urlRegex = new Regex(URL_TEMPLATE, RegexOptions.Compiled);
 

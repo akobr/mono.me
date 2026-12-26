@@ -45,6 +45,18 @@ public class GlobPatternTests
         error.ShouldNotBeNullOrWhiteSpace();
     }
 
+    [Theory]
+    [InlineData("src/A/*.*", "src/a/LICENSE", true)]
+    [InlineData("src/A/**/*.*", "src/A/x/LICENSE", true)]
+    [InlineData("*.*", "LICENSE", true)]
+    [InlineData("src/A/*.*", "src/A/x/LICENSE", false)]
+    [InlineData("src/A/x*.*", "src/A/xy", false)]
+    [InlineData("src/A/*.CS", "src/A/a.cs", true)]
+    public void CreateForMsBuild_FollowsItsRules(string pattern, string value, bool expected)
+    {
+        GlobPattern.CreateForMsBuild(pattern).IsMatch(value).ShouldBe(expected);
+    }
+
     [Fact]
     public void Create_TakesEveryNameOfAFile()
     {

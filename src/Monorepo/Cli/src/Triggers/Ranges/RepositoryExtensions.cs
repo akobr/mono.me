@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using LibGit2Sharp;
 
@@ -65,6 +66,35 @@ internal static class RepositoryExtensions
     public static bool IsAncestor(this IRepository repository, Commit ancestor, Commit commit)
     {
         return repository.ObjectDatabase.FindMergeBase(ancestor, commit)?.Id == ancestor.Id;
+    }
+
+    /// <summary>
+    /// Finds where a commit left a branch, and creates the range from there.
+    /// </summary>
+    /// <param name="repository">The repository.</param>
+    /// <param name="target">The branch.</param>
+    /// <param name="head">The commit.</param>
+    /// <param name="notes">Gets what the plan should say about the range.</param>
+    /// <returns>The range; null when they have no commit in common.</returns>
+    public static CommitRange? FindRange(this IRepository repository, (string Name, Commit Tip) target, Commit head, ICollection<string> notes)
+    {
+        if (repository.ObjectDatabase.FindMergeBase(target.Tip, head) is not { } mergeBase)
+        {
+            return null;
+        }
+
+        // With one merge base, both have the same commits. With more, the target has some that the one found here has not.
+        if (CountCommits(mergeBase) > CountCommits(target.Tip))
+        {
+            notes.Add($"The branch and '{target.Name}' were merged into each other, so there is more than one commit to compare with. The changed files can differ from the ones of a pull request.");
+        }
+
+        return new CommitRange(mergeBase.Sha, head.Sha) { KnownCommit = target.Tip.Sha };
+
+        int CountCommits(Commit excluded)
+        {
+            return repository.Commits.QueryBy(new CommitFilter { IncludeReachableFrom = head, ExcludeReachableFrom = excluded }).Count();
+        }
     }
 
     /// <exception cref="TriggerException">The clone is shallow.</exception>

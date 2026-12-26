@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
+using System.IO;
+using _42.Monorepo.Cli.Triggers;
 using Microsoft.Extensions.Configuration;
 
 namespace _42.Monorepo.Cli.Configuration
@@ -23,19 +24,28 @@ namespace _42.Monorepo.Cli.Configuration
                 return;
             }
 
-            _options = new Dictionary<string, ItemOptions>(
-                items.Select(i => new KeyValuePair<string, ItemOptions>(i.Path, i)),
-                StringComparer.OrdinalIgnoreCase);
+            _options = new Dictionary<string, ItemOptions>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item in items)
+            {
+                // Such as './docs/site/', which is the item 'docs/site'.
+                item.Path = NormalizePath(item.Path);
+
+                if (!_options.TryAdd(item.Path, item))
+                {
+                    throw new InvalidDataException($"{Constants.MONOREPO_CONFIG_JSON}: the item '{item.Path}' is defined twice.");
+                }
+            }
         }
 
         public bool TryGetOptions(string path, [MaybeNullWhen(false)] out ItemOptions? options)
         {
-            return _options.TryGetValue(path, out options);
+            return _options.TryGetValue(NormalizePath(path), out options);
         }
 
         public ItemOptions GetOptions(string path)
         {
-            return _options.TryGetValue(path, out var itemOptions)
+            return _options.TryGetValue(NormalizePath(path), out var itemOptions)
                 ? itemOptions
                 : new ItemOptions { Path = path };
         }
@@ -43,6 +53,11 @@ namespace _42.Monorepo.Cli.Configuration
         public IEnumerable<ItemOptions> GetAllOptions()
         {
             return _options.Values;
+        }
+
+        private static string NormalizePath(string path)
+        {
+            return string.IsNullOrWhiteSpace(path) ? path : RepositoryPath.Normalize(path);
         }
     }
 }

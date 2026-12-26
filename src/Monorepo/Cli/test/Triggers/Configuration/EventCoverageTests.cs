@@ -38,6 +38,14 @@ public class EventCoverageTests
     }
 
     [Fact]
+    public void ADeclarationOnTheTypeOfAWorksteadCoversItsProjects()
+    {
+        var coverage = Create(""" "types": { "dotnet-workstead": { "events": { "verify": {} } } } """);
+
+        Describe(coverage).ShouldBe(["src/Libraries/CLI: src/Libraries/CLI, src/Libraries/CLI/Toolkit"]);
+    }
+
+    [Fact]
     public void AnItemReplacesTheTypesBelowIt()
     {
         var coverage = Create(

@@ -64,14 +64,14 @@ public sealed class NpmDependencyProvider : IDependencyProvider
 
                 var usedPackage = path.Length > 0 ? $"{path}/{PACKAGE_FILE}" : PACKAGE_FILE;
 
-                if (source.Snapshot.HasFile(usedPackage))
+                if (source.Snapshot.FindIgnoringCase(usedPackage) is { } knownPackage)
                 {
-                    graph.AddProjectReference(packageFile, usedPackage);
+                    graph.AddProjectReference(packageFile, knownPackage);
                     continue;
                 }
 
                 // An archive, or a package that is gone.
-                graph.AddInput(packageFile, path);
+                graph.AddInputPath(packageFile, path, source.Snapshot);
                 graph.AddInput(packageFile, usedPackage);
             }
         }

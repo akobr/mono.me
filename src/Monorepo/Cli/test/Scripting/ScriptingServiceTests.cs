@@ -1,5 +1,6 @@
 using System.IO.Abstractions;
 using _42.Monorepo.Cli.Configuration;
+using _42.Monorepo.Cli.Model;
 using _42.Monorepo.Cli.Model.Items;
 using _42.Monorepo.Cli.Model.Records;
 using _42.Monorepo.Cli.Scripting;
@@ -64,6 +65,32 @@ public class ScriptingServiceTests
 
         (await service.ExecuteScriptAsync("exit 0", cancellationToken: TestContext.Current.CancellationToken))
             .ShouldBe(ExitCodes.ERROR_WRONG_INPUT);
+    }
+
+    [Fact]
+    public async Task ExecuteScript_ChangesTheEnvironmentOfTheScript()
+    {
+        const string removed = "MREPO_TEST_REMOVED";
+        var record = new RepositoryRecord(MonorepoDirectoryFunctions.GetMonorepoRootDirectory());
+        var item = new Mock<IItem>();
+        item.SetupGet(i => i.Record).Returns(record);
+        item.Setup(i => i.GetExactVersionsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new ExactVersions());
+
+        Environment.SetEnvironmentVariable(removed, "x");
+
+        try
+        {
+            var context = new ScriptContext(item.Object, script: $"if ($env:{removed} -or $env:MREPO_TEST_ADDED -ne 'a') {{ exit 1 }}; exit 7")
+            {
+                Environment = new Dictionary<string, string?> { [removed] = null, ["MREPO_TEST_ADDED"] = "a" },
+            };
+
+            (await _service.ExecuteScriptAsync(context, TestContext.Current.CancellationToken)).ShouldBe(7);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(removed, null);
+        }
     }
 
     private static IItem BuildProject(string name)

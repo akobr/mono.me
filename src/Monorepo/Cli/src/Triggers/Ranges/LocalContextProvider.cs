@@ -20,12 +20,11 @@ public sealed class LocalContextProvider : ITriggerContextProvider
         var defaultBranch = repository.FindDefaultBranch();
         var (baseName, baseCommit) = GetBase(repository, baseRevision, defaultBranch);
 
-        var mergeBase = repository.ObjectDatabase.FindMergeBase(baseCommit, head)
+        var notes = GetNotes(repository);
+        var range = repository.FindRange((baseRevision ?? baseName, baseCommit), head, notes)
             ?? throw new TriggerException($"HEAD and '{baseRevision ?? baseName}' have no commit in common.");
 
         var branch = repository.Info.IsHeadDetached ? "HEAD" : repository.Head.FriendlyName;
-        var range = new CommitRange(mergeBase.Sha, head.Sha);
-        var notes = GetNotes(repository);
 
         return branch == defaultBranch?.Name
             ? new TriggerContext(TriggerKind.Push, range) { Branch = branch, IsLocal = true, Notes = notes }
@@ -69,7 +68,7 @@ public sealed class LocalContextProvider : ITriggerContextProvider
 
     private static List<string> GetNotes(IRepository repository)
     {
-        var status = repository.RetrieveStatus(new StatusOptions { IncludeUntracked = false, ExcludeSubmodules = true });
+        var status = repository.RetrieveStatus(new StatusOptions { IncludeUntracked = true, IncludeIgnored = false, ExcludeSubmodules = true });
 
         return status.IsDirty
             ? ["There are uncommitted changes. They are not in the plan, which is made of commits only."]

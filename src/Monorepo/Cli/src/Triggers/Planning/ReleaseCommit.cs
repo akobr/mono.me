@@ -11,8 +11,9 @@ internal static partial class ReleaseCommit
 {
     public const string TYPE = "release";
 
-    // The end is the number of the pull request that GitHub adds to a squashed commit.
-    [GeneratedRegex(@"release of (?:(?<name>\S.*)/)?v\.\d\S*(?:\s+\(#\d+\))?\s*\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    // The end is the number of the pull request that GitHub adds to a squashed commit. NonBacktracking: the time to match stays
+    // linear, whatever somebody writes into a commit.
+    [GeneratedRegex(@"release of (?:(?<name>\S.*)/)?v\.\d\S*(?:\s+\(#\d+\))?\s*\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
     private static partial Regex SubjectRegex { get; }
 
     /// <summary>

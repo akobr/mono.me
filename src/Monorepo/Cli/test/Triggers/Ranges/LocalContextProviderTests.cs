@@ -123,6 +123,41 @@ public sealed class LocalContextProviderTests : IDisposable
         _provider.GetContext(_git.Repository, null).Notes.Single().ShouldStartWith("There are uncommitted changes.");
     }
 
+    [Theory]
+    [InlineData("new.txt", true)]
+    [InlineData("new.log", false)]
+    public void ANewFileIsANoteUnlessGitIgnoresIt(string file, bool expected)
+    {
+        _git.Commit("first", (".gitignore", "*.log"));
+        File.WriteAllText(Path.Combine(_git.Path, file), "1");
+
+        (_provider.GetContext(_git.Repository, null).Notes.Count > 0).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void BranchesMergedIntoEachOtherCountOnlyTheirOwnCommits()
+    {
+        _git.Commit("first", ("a.txt", "1"));
+        _git.Checkout("feat/a", isNew: true);
+        _git.Commit("feat: 1", ("b.txt", "1"));
+        _git.Checkout("main");
+        _git.Commit("fix: main", ("c.txt", "1"));
+
+        // Each branch gets the other one as it was before the merge, so both commits are where they left each other.
+        var intoFeature = _git.Merge("main", "feat/a");
+        var intoMain = _git.Merge("feat/a", "main");
+        _git.Repository.Reset(ResetMode.Hard, intoMain);
+        _git.Checkout("feat/a");
+        _git.Repository.Reset(ResetMode.Hard, intoFeature);
+        _git.Commit("feat: 2", ("d.txt", "1"));
+
+        var context = _provider.GetContext(_git.Repository, null);
+        var changes = new ChangeDetector().Detect(_git.Repository, context.Range);
+
+        changes.Commits.Select(commit => commit.Subject.Split(' ')[0]).ShouldBe(["feat:", "Merge"]);
+        context.Notes.Single().ShouldContain("were merged into each other");
+    }
+
     [Fact]
     public void AnEmptyRepositoryIsRefused()
     {

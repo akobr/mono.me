@@ -13,6 +13,12 @@ public sealed record CommitRange(string? Base, string Head)
     public string LastCommit { get; init; } = Head;
 
     /// <summary>
+    /// Gets the commit whose history does not count: the tip of the branch that the range is compared with. When two branches
+    /// were merged into each other, a part of its history is not in the one of the base.
+    /// </summary>
+    public string? KnownCommit { get; init; } = Base;
+
+    /// <summary>
     /// Gets the reason why the base is unknown.
     /// </summary>
     public string? UnknownReason { get; init; }

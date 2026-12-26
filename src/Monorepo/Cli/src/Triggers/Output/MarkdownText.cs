@@ -8,11 +8,12 @@ namespace _42.Monorepo.Cli.Triggers.Output;
 /// </summary>
 internal static class MarkdownText
 {
-    private const string PLAIN_PUNCTUATION = " /.,;-()'";
+    private const string PLAIN_PUNCTUATION = " /,;-()'";
 
     /// <summary>
     /// Writes everything but letters, digits and harmless punctuation as an HTML entity. An entity is shown as its character and
-    /// never read as Markdown or HTML, so there is no list of dangerous characters that could miss one.
+    /// not read as Markdown or HTML, so there is no list of dangerous characters that could miss one. A dot is not harmless:
+    /// GitHub makes a link of every 'www.example.com'.
     /// </summary>
     public static string Escape(string text)
     {

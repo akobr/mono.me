@@ -100,6 +100,109 @@ public class DependencyProviderTests
     }
 
     [Fact]
+    public void MsBuild_IgnoresTheCaseOfAPath()
+    {
+        // It builds on Windows, and Linux is not the place to find out by a build that never starts.
+        var graph = CreateGraph(new()
+        {
+            [APP] = Projects.Containing(
+                """<ProjectReference Include="..\..\lib\src\LIB.csproj" />""",
+                """<ProjectReference Include="..\..\plugins\*\*.CSPROJ" />""",
+                """<None Include="..\..\lib\Data\Catalog.json" />""",
+                """<None Include="..\..\LIB\assets\" />"""),
+            [LIBRARY] = Projects.Referencing(),
+            ["src/A/Plugins/One/One.csproj"] = Projects.Referencing(),
+            ["src/A/Lib/data/catalog.json"] = "{}",
+            ["src/A/Lib/assets/logo.png"] = string.Empty,
+        });
+
+        graph.GetUsersOfProject(LIBRARY).ShouldBe([APP]);
+        graph.GetUsersOfProject("src/A/Plugins/One/One.csproj").ShouldBe([APP]);
+        graph.GetUsersOfFile("src/A/Lib/data/catalog.json").ShouldBe([APP]);
+        graph.GetUsersOfFile("src/A/Lib/assets/new.png").ShouldBe([APP]);
+    }
+
+    [Fact]
+    public void MsBuild_FollowsAReferenceToABuildScript()
+    {
+        var graph = CreateGraph(new()
+        {
+            [APP] = Projects.Containing("""<ProjectReference Include="..\..\..\..\build\generate.proj" />"""),
+            ["build/generate.proj"] = "<Project />",
+        });
+
+        graph.GetUsersOfFile("build/generate.proj").ShouldBe([APP]);
+        graph.Notes.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("""<ProjectReference Include="..\..\..\..\external\lib\src\Lib.csproj" />""")]
+    [InlineData("""<None Include="..\..\..\..\external\lib\data\a.json" />""")]
+    [InlineData("""<None Include="..\..\..\..\external\lib\**\*.json" />""")]
+    [InlineData("""<None Include="..\..\..\..\External\Lib\data\" />""")]
+    public void MsBuild_AFileOfASubmoduleIsTheSubmodule(string item)
+    {
+        // The commit has a submodule as one entry, and its new version changes only this entry.
+        var graph = CreateGraph(new() { [APP] = Projects.Containing(item), ["external/lib"] = string.Empty });
+
+        graph.GetUsersOfFile("external/lib").ShouldBe([APP]);
+    }
+
+    [Theory]
+    [InlineData("""<None Include="$(DataPath)\a.json" />""", @"$(DataPath)\a.json")]
+    [InlineData("""<None Include="$(SolutionDir)/docs/**" />""", "$(SolutionDir)/docs/**")]
+    [InlineData("""<None Include="../$(Name)/a.json" />""", "../$(Name)/a.json")]
+    public void MsBuild_SaysWhichFileItCannotFollow(string item, string expected)
+    {
+        var graph = CreateGraph(new() { [APP] = Projects.Containing(item) });
+
+        graph.Notes.ShouldBe([$"{APP} uses '{expected}', which cannot be followed; add it to the 'dependencies' of the item."]);
+    }
+
+    [Fact]
+    public void MsBuild_SaysWhichImportItCannotFollow()
+    {
+        var graph = CreateGraph(new() { [APP] = """<Project><Import Project="$(RepoRoot)/build/Lib.targets" /></Project>""" });
+
+        graph.Notes.Single().ShouldContain("$(RepoRoot)/build/Lib.targets");
+    }
+
+    [Fact]
+    public void MsBuild_IsQuietAboutWhatIsNoFileOfTheRepository()
+    {
+        var graph = CreateGraph(new()
+        {
+            [APP] = """
+                <Project>
+                  <Import Project="$(MSBuildExtensionsPath)\x.props" />
+                  <Import Project="$(NuGetPackageRoot)x/1.0.0/build/x.props" />
+                  <ItemGroup>
+                    <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
+                    <Compile Include="$(ProjectDir)Own.cs" />
+                    <Compile Include="$(MSBuildProjectDirectory)/Own.cs" />
+                    <None Include="$(OutputPath)$(AssemblyName).dll" />
+                    <None Include="$(OutDir)/x/y.dll" />
+                  </ItemGroup>
+                </Project>
+                """,
+        });
+
+        graph.Notes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Npm_AFileOfASubmoduleIsTheSubmodule()
+    {
+        var graph = CreateGraph(new()
+        {
+            ["src/A/ui/package.json"] = """{ "dependencies": { "sdk": "file:../../../external/sdk/src" } }""",
+            ["external/sdk"] = string.Empty,
+        });
+
+        graph.GetUsersOfFile("external/sdk").ShouldBe(["src/A/ui/package.json"]);
+    }
+
+    [Fact]
     public void Npm_ReadsLocalPackages()
     {
         var graph = CreateGraph(new()

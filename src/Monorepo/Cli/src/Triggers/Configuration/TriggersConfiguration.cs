@@ -36,7 +36,12 @@ public sealed record TriggersConfiguration
     public IReadOnlyDictionary<string, TypeConfiguration> Types { get; init; } = new Dictionary<string, TypeConfiguration>();
 
     /// <summary>
-    /// Gets the names of the scripts that every item has: of <c>repo.scripts</c>.
+    /// Gets the scripts that every item has: the ones of <c>repo.scripts</c>.
     /// </summary>
-    public IReadOnlySet<string> RepositoryScripts { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyDictionary<string, string> RepositoryScripts { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Gets the shell of <c>repo.shell</c>; null for the default one.
+    /// </summary>
+    public string? Shell { get; init; }
 }

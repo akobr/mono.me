@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using System.IO.Abstractions;
 
 namespace _42.Monorepo.Cli.Scripting
 {
@@ -28,13 +27,13 @@ namespace _42.Monorepo.Cli.Scripting
             return OperatingSystem.IsWindows() ? POWERSHELL : PWSH;
         }
 
-        public static bool IsPowerShell(string shell, IPath path)
+        public static bool IsPowerShell(string shell)
         {
-            return GetKind(shell, path) is POWERSHELL or PWSH;
+            return GetKind(shell) is POWERSHELL or PWSH;
         }
 
         /// <exception cref="NotSupportedException">The shell cannot run the script; the message says why.</exception>
-        public static ProcessStartInfo CreateStartInfo(string shell, string script, IPath path)
+        public static ProcessStartInfo CreateStartInfo(string shell, string script)
         {
             ProcessStartInfo startInfo = new(shell)
             {
@@ -42,7 +41,7 @@ namespace _42.Monorepo.Cli.Scripting
                 CreateNoWindow = false,
             };
 
-            switch (GetKind(shell, path))
+            switch (GetKind(shell))
             {
                 case POWERSHELL:
                 case PWSH:
@@ -91,16 +90,20 @@ namespace _42.Monorepo.Cli.Scripting
             }
         }
 
-        // PowerShell alone returns 1 for any failed native command, and 0 when another statement follows a failure. The lines
-        // around the script are separate, so that a comment at its end cannot swallow the last one.
+        // PowerShell alone returns 1 for any failed native command, and 0 when another statement follows a failure. The script is
+        // a block of its own, so that 'return' ends only the script and 'param' is allowed, and its lines are separate, so that
+        // a comment at its end cannot swallow the bracket. The exit code is reset, because a profile can leave one behind.
         private static string WrapPowerShellScript(string script)
         {
-            return $"$ErrorActionPreference = 'Stop'\n{script}\nif (Test-Path -LiteralPath variable:\\LASTEXITCODE) {{ exit $LASTEXITCODE }}";
+            return $"$ErrorActionPreference = 'Stop'\n$global:LASTEXITCODE = 0\n. {{\n{script}\n}}\nexit $LASTEXITCODE";
         }
 
-        private static string GetKind(string shell, IPath path)
+        // The name of the program, by both kinds of slashes: a plan for Windows can be made on Linux.
+        private static string GetKind(string shell)
         {
-            return path.GetFileNameWithoutExtension(shell).ToLowerInvariant();
+            var name = shell[(shell.LastIndexOfAny(['/', '\\']) + 1)..];
+            var extension = name.LastIndexOf('.');
+            return (extension < 0 ? name : name[..extension]).ToLowerInvariant();
         }
     }
 }

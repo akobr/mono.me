@@ -109,6 +109,21 @@ public sealed class GitHubActionsContextProviderTests : IDisposable
     }
 
     [Fact]
+    public void ARewrittenBranchIsComparedWithTheDefaultBranch()
+    {
+        var main = _git.Commit("first", ("a.txt", "1"));
+        _git.Checkout("release/1", isNew: true);
+        var before = _git.Commit("fix: a", ("a.txt", "2"));
+        _git.Repository.Reset(ResetMode.Hard, main);
+        var head = _git.Commit("fix: b", ("a.txt", "3"));
+
+        var context = GitHubRun.Push(before.Sha, head.Sha, "refs/heads/release/1").CreateProvider().GetContext(_git.Repository, null);
+
+        context.Range.ShouldBe(new CommitRange(main.Sha, head.Sha));
+        context.Notes.Single().ShouldBe($"The changes since 'main' count, because the history of 'release/1' was rewritten: {before.Sha[..7]} is not in it any more.");
+    }
+
+    [Fact]
     public void TheFirstPushOfTheDefaultBranchHasAnUnknownRange()
     {
         var head = _git.Commit("first", ("a.txt", "1"));

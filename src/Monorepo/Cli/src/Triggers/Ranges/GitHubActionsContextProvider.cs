@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO.Abstractions;
 using System.Linq;
 using System.Text.Json;
@@ -105,16 +106,14 @@ public sealed class GitHubActionsContextProvider(IFileSystem fileSystem, IProces
 
         var defaultBranch = GetText(Get(payload, "repository"), "default_branch");
 
+        var notes = new List<string> { $"The changes since '{defaultBranch}' count, because {reason}." };
+
         // On the default branch the merge base would be the head itself, and nothing would run.
         if (branch != defaultBranch
             && repository.FindDefaultBranch(defaultBranch) is { } target
-            && repository.ObjectDatabase.FindMergeBase(target.Tip, head) is { } mergeBase)
+            && repository.FindRange(target, head, notes) is { } range)
         {
-            return new TriggerContext(TriggerKind.Push, new CommitRange(mergeBase.Sha, head.Sha))
-            {
-                Branch = branch,
-                Notes = [$"The changes since '{defaultBranch}' count, because {reason}."],
-            };
+            return new TriggerContext(TriggerKind.Push, range) { Branch = branch, Notes = notes };
         }
 
         return new TriggerContext(TriggerKind.Push, new CommitRange(null, head.Sha) { UnknownReason = reason }) { Branch = branch };

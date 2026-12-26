@@ -125,7 +125,7 @@ namespace _42.Monorepo.Cli.Scripting
 
             try
             {
-                startInfo = ScriptShell.CreateStartInfo(_shell, script, _fileSystem.Path);
+                startInfo = ScriptShell.CreateStartInfo(_shell, script);
             }
             catch (NotSupportedException exception)
             {
@@ -194,7 +194,7 @@ namespace _42.Monorepo.Cli.Scripting
         {
             var scriptsFolder = _fileSystem.Path.Combine(repositoryPath, Constants.SCRIPTS_DIRECTORY_REPO_PATH);
 
-            if (!ScriptShell.IsPowerShell(_shell, _fileSystem.Path)
+            if (!ScriptShell.IsPowerShell(_shell)
                 || !_fileSystem.Directory.Exists(scriptsFolder))
             {
                 return;

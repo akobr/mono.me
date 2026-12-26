@@ -266,6 +266,52 @@ public class TriggerPlannerTests
     }
 
     [Fact]
+    public void AnUnknownRangeStillReadsTheLastCommit()
+    {
+        var byType = CreateScenario().WithCommit("fix: x", "src/A/Lib/src/Lib.cs");
+        byType.Context = PlanScenario.Push("main");
+        byType.UnknownRange = "the branch is new";
+        GetEvents(byType.CreatePlan()).ShouldBe(["1 verify src/A", "2 nightly src/A", "3 deploy src/A"]);
+
+        var byTrailer = CreateScenario().WithCommit("docs: x\n\nMrepo-Trigger: nightly src/A", "readme.md");
+        byTrailer.Context = PlanScenario.Push("main");
+        byTrailer.UnknownRange = "the branch is new";
+        GetEvents(byTrailer.CreatePlan()).ShouldBe(["1 verify src/A", "2 nightly src/A", "3 deploy src/A"]);
+    }
+
+    [Fact]
+    public void AReleaseLeavesOutAnItemWithItsOwnVersion()
+    {
+        var scenario = CreateScenario()
+            .WithFiles("src/A/version.json", "src/A/Lib/version.json")
+            .WithCommit("release: release of A/v.1.2.0", "src/A/version.json");
+        scenario.Context = PlanScenario.Push("main");
+
+        scenario.CreatePlan().Stages["2"].Single().Affected.ShouldBe(["src/A", "src/A/App"]);
+    }
+
+    [Fact]
+    public void EachConditionOfAnEventHasItsOwnCommits()
+    {
+        // The first one does not fit the type of the commit, the second one fits everything.
+        var scenario = new PlanScenario(
+            """
+            {
+              "triggers": { "events": { "verify": { "stage": 1, "on": [
+                { "push": { "branches": ["main"], "commitTypes": ["feat"] } },
+                { "push": { "branches": ["main"], "commitTypes": ["fix"] } }
+              ] } } },
+              "items": [{ "path": "src/A", "events": { "verify": {} } }]
+            }
+            """)
+            .WithFile("src/A/App/App.csproj", Projects.Referencing())
+            .WithCommit("fix: x", "src/A/App/App.cs");
+        scenario.Context = PlanScenario.Push("main");
+
+        GetEvents(scenario.CreatePlan()).ShouldBe(["1 verify src/A"]);
+    }
+
+    [Fact]
     public void APlanTooLargeForAMatrixIsRefused()
     {
         var scenario = new PlanScenario(

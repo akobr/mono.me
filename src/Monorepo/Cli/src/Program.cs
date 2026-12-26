@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using _42.Monorepo.Cli.Commands;
 using _42.Monorepo.Cli.Configuration;
@@ -25,9 +28,9 @@ namespace _42.Monorepo.Cli
 
         public static async Task<int> Main(string[] args)
         {
-            if (!InitializeHost(args))
+            if (InitializeHost(args) is { } errorCode)
             {
-                return ExitCodes.ERROR_CRASH;
+                return errorCode;
             }
 
             try
@@ -95,14 +98,25 @@ namespace _42.Monorepo.Cli
             }
         }
 
-        private static bool InitializeHost(string[] args)
+        /// <returns>The exit code when it failed; otherwise null.</returns>
+        private static int? InitializeHost(string[] args)
         {
             try
             {
                 _host = CreateHostBuilder(args).Build();
                 _logger = _host.Services.GetRequiredService<ILogger<Program>>();
                 _loggingOptions = Host.Services.GetService<IOptions<LoggingOptions>>()?.Value;
-                return true;
+                return null;
+            }
+            catch (Exception exception) when (GetCauses(exception).Any(cause => cause is InvalidDataException))
+            {
+                // A mistake in mrepo.json. The outer message names the file, an inner one the place in it.
+                foreach (var message in GetCauses(exception).Where(cause => cause is not TargetInvocationException).Select(cause => cause.Message).Distinct())
+                {
+                    System.Console.Error.WriteLine(message);
+                }
+
+                return ExitCodes.ERROR_WRONG_INPUT;
             }
             catch (Exception exception)
             {
@@ -111,7 +125,15 @@ namespace _42.Monorepo.Cli
                 Console.WriteLine();
                 Console.WriteLine(exception.Message);
                 Console.WriteLine(exception.StackTrace);
-                return false;
+                return ExitCodes.ERROR_CRASH;
+            }
+        }
+
+        private static IEnumerable<Exception> GetCauses(Exception exception)
+        {
+            for (var cause = exception; cause is not null; cause = cause.InnerException)
+            {
+                yield return cause;
             }
         }
 
