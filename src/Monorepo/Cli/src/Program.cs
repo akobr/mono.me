@@ -45,6 +45,12 @@ namespace _42.Monorepo.Cli
                     parsingException.NearestMatches.ToList())));
                 return ExitCodes.ERROR_INPUT_PARSING;
             }
+            catch (CommandParsingException parsingException)
+            {
+                // Such as an option with a value that it does not allow.
+                await System.Console.Error.WriteLineAsync(parsingException.Message);
+                return ExitCodes.ERROR_INPUT_PARSING;
+            }
             catch (OutsideMonorepoException)
             {
                 Console.Write("! ", Color.Magenta);

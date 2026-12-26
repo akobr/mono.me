@@ -31,5 +31,8 @@ namespace _42.Monorepo.Cli.Commands
 
         public const string UPDATE = "update";
         public const string PACKAGE = "package";
+
+        public const string TRIGGER = "trigger";
+        public const string PLAN = "plan";
     }
 }
