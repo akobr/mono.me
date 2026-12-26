@@ -113,7 +113,8 @@ public class EntryPointTests
 
         Should.NotThrow(() => services.GetRequiredService<IStartupValidator>().Validate());
         var settings = services.GetRequiredService<IOptions<VolumePoolingSettings>>().Value;
-        (settings.PoolingInterval, settings.SettlingTime, settings.PageSize).ShouldBe((TimeSpan.FromMinutes(10), TimeSpan.FromSeconds(30), 5_000));
+        (settings.PoolingInterval, settings.SettlingTime, settings.PageSize, settings.IsTurnedOn)
+            .ShouldBe((TimeSpan.FromMinutes(10), TimeSpan.FromSeconds(30), 5_000, true));
     }
 
     [Theory]

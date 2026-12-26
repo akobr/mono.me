@@ -12,7 +12,7 @@ internal sealed class VolumeFilter
     private readonly Matcher? _matcher;
 
     /// <param name="pattern">A glob: <c>*</c> is any text without a <c>/</c>, and <c>**</c> any number of folders.</param>
-    /// <exception cref="ArgumentException">The pattern can match nothing.</exception>
+    /// <exception cref="ArgumentException">The pattern cannot match any entity.</exception>
     public VolumeFilter(string? pattern)
     {
         var normalized = pattern?.Replace('\\', '/').TrimStart('/');
@@ -38,5 +38,13 @@ internal sealed class VolumeFilter
     /// <summary>The text that each matching path starts with.</summary>
     public string Prefix { get; }
 
-    public bool Matches(string path) => _matcher is null || _matcher.Match(Root, $"{Root}/{path}").HasMatches;
+    /// <remarks>
+    /// The matcher takes <c>in//a</c> and <c>in/./a</c> for <c>in/a</c>. A listing with the prefix has no such names, but one
+    /// for the triggers of other crumbs can, and they must not change what this trigger gets.
+    /// </remarks>
+    public bool Matches(string path)
+    {
+        return _matcher is null
+            || (path.StartsWith(Prefix, StringComparison.Ordinal) && _matcher.Match(Root, $"{Root}/{path}").HasMatches);
+    }
 }

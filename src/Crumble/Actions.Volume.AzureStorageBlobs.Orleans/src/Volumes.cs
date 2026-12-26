@@ -9,7 +9,7 @@ internal static partial class Volumes
     public const string DefaultKey = "default";
 
     /// <summary>The crumbs of each volume, by its key.</summary>
-    /// <exception cref="InvalidOperationException">The filter of a trigger can match nothing.</exception>
+    /// <exception cref="InvalidOperationException">The filter of a trigger cannot match any entity.</exception>
     public static ILookup<string, VolumeCrumb> GetVolumes(this IActionRegistry registry)
     {
         return registry

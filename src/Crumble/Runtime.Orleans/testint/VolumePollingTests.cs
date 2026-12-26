@@ -1,0 +1,150 @@
+using _42.Crumble.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Orleans;
+using Orleans.Hosting;
+using Orleans.Runtime;
+using Orleans.Storage;
+using Orleans.TestingHost;
+using Shouldly;
+using Xunit;
+
+namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
+
+/// <summary>
+/// The grain that polls a volume when silos join, stop, or do not have the volume actions. Each test has a cluster of its
+/// own and sends the ticks, and the blobs match no crumb.
+/// </summary>
+public sealed class VolumePollingTests : IAsyncDisposable
+{
+    private readonly KeptReminders _reminders = new();
+    private readonly KeptStates _states = new();
+    private readonly TestVolume _volume = new("invoices", "receipts");
+    private InProcessTestCluster? _cluster;
+
+    private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    /// <summary>
+    /// A silo that joins asks the grain whether the volume is polled. If the grain does not answer during a page, the call
+    /// fails after 30 seconds, which is longer than this test waits.
+    /// </summary>
+    [Fact]
+    public async Task A_silo_joins_while_the_storage_does_not_answer()
+    {
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _volume.OnList = cancellation =>
+        {
+            asked.TrySetResult();
+            return Task.Delay(Timeout.Infinite, cancellation);
+        };
+        var cluster = await StartAsync(silos: 1);
+        await TickAsync(cluster.Client);
+        await asked.Task.WaitAsync(Rendezvous.Timeout, Cancellation);
+
+        await Should.NotThrowAsync(cluster.StartAdditionalSiloAsync().WaitAsync(Rendezvous.Timeout, Cancellation));
+    }
+
+    /// <summary>The grain can be on a silo that only references the trigger. It has to activate there without a client.</summary>
+    [Fact]
+    public async Task A_silo_without_volume_actions_takes_a_tick_and_does_nothing()
+    {
+        var cluster = await StartAsync(silos: 1, hasVolumeActions: false);
+
+        await Should.NotThrowAsync(TickAsync(cluster.Client));
+
+        _reminders.Rows.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// Orleans migrates a grain with a waiting call when its silo stops, and its state comes along from memory. The next
+    /// silo would go on from a position that the storage does not have.
+    /// </summary>
+    [Fact]
+    public async Task A_position_that_was_not_stored_does_not_move_to_another_silo()
+    {
+        var cluster = await StartAsync(silos: 2);
+        _volume.Put("in/1", "in/2", "in/3", "in/4", "in/5");
+        _volume.Clock.Advance(TimeSpan.FromMinutes(10));
+        var writing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failing = new TaskCompletionSource();
+        _states.OnWrite = () =>
+        {
+            writing.TrySetResult();
+            return failing.Task;
+        };
+
+        await TickAsync(cluster.Client);
+        await writing.Task.WaitAsync(Rendezvous.Timeout, Cancellation);
+        cluster.TryGetGrainContext(GetPolling(cluster.Client).GetGrainId(), out var context).ShouldBeTrue();
+        var stopped = cluster.GetSiloForAddress(context.Address.SiloAddress!).ShouldNotBeNull();
+        var other = cluster.GetActiveSilos().Single(silo => silo != stopped).ServiceProvider.GetRequiredService<IGrainFactory>();
+        var waiting = TickAsync(other);
+        await GetPolling(other).IsPooling();
+
+        // the page ends when the silo already waits for its grains
+        var stopping = cluster.StopSiloAsync(stopped);
+        await Task.Delay(TimeSpan.FromSeconds(1), Cancellation);
+        failing.SetException(new InvalidOperationException("storage"));
+        await stopping.WaitAsync(Rendezvous.Timeout, Cancellation);
+        await Task.WhenAny(waiting).WaitAsync(Rendezvous.Timeout, Cancellation);
+        _states.OnWrite = static () => Task.CompletedTask;
+        await TickAsync(other);
+        await WaitForAsync(() => _volume.Pages.Any(static page => page.Token == "in/5"));
+
+        // the last tick can be a sweep of its own
+        _volume.Pages.Select(static page => page.Token).Take(4).ShouldBe([null, null, "in/3", "in/5"]);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_cluster is not null)
+        {
+            await _cluster.StopAllSilosAsync();
+            await _cluster.DisposeAsync();
+        }
+    }
+
+    private static IVolumeActionPoolingGrain GetPolling(IGrainFactory grains) => grains.GetGrain<IVolumeActionPoolingGrain>("VolumePooling:invoices");
+
+    private static Task TickAsync(IGrainFactory grains)
+    {
+        return GetPolling(grains).AsReference<IRemindable>().ReceiveReminder("VolumePooling", new TickStatus(default, TimeSpan.FromMinutes(10), default));
+    }
+
+    private static async Task WaitForAsync(Func<bool> condition)
+    {
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        patience.CancelAfter(Rendezvous.Timeout);
+
+        while (!condition())
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), patience.Token);
+        }
+    }
+
+    private async Task<InProcessTestCluster> StartAsync(short silos, bool hasVolumeActions = true)
+    {
+        _volume.Clock.SetUtcNow(DateTimeOffset.UtcNow);
+        var builder = new InProcessTestClusterBuilder(silos);
+        builder.Options.ConfigureFileLogging = false;
+        builder.ConfigureSilo((_, silo) =>
+        {
+            silo.AddReminders();
+            silo.Services
+                .AddSingleton<IReminderTable>(_reminders)
+                .AddSingleton<IGrainStorage>(_states)
+                .AddCrumble()
+                .AddCrumbs();
+
+            if (hasVolumeActions)
+            {
+                silo.Services
+                    .AddSingleton(_volume.Client)
+                    .AddVolumeActions(static settings => settings.PageSize = 2);
+            }
+        });
+
+        _cluster = builder.Build();
+        await _cluster.DeployAsync();
+        return _cluster;
+    }
+}

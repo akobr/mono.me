@@ -26,11 +26,14 @@ internal sealed class TestPolling
     public TestPolling(params ActionModel<VolumeActionAttribute, string>[] triggers)
     {
         Reminders
+            .Setup(static it => it.GetReminder(It.IsAny<GrainId>(), It.IsAny<string>()))
+            .ReturnsAsync(() => HasReminder ? Mock.Of<IGrainReminder>() : null!);
+        Reminders
             .Setup(static it => it.RegisterOrUpdateReminder(It.IsAny<GrainId>(), It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<TimeSpan>()))
             .Callback((GrainId _, string name, TimeSpan due, TimeSpan period) =>
             {
                 Calls.Enqueue($"register {name} {due} {period}");
-                Reminders.Setup(static it => it.GetReminder(It.IsAny<GrainId>(), It.IsAny<string>())).ReturnsAsync(Mock.Of<IGrainReminder>());
+                HasReminder = true;
             })
             .ReturnsAsync(Mock.Of<IGrainReminder>());
 
@@ -42,11 +45,14 @@ internal sealed class TestPolling
     /// <summary>Gets the clock of the silo.</summary>
     public FakeTimeProvider Clock { get; } = new();
 
-    public VolumePoolingSettings Settings { get; } = new() { SettlingTime = TimeSpan.FromSeconds(30), PageSize = 3 };
+    public VolumePoolingSettings Settings { get; } = new() { SettlingTime = TimeSpan.FromSeconds(30), PageSize = 3, IsTurnedOn = true };
 
     public LogRecorder Log { get; } = new();
 
     public Mock<IReminderRegistry> Reminders { get; } = new();
+
+    /// <summary>Gets or sets a value indicating whether the volume has its reminder.</summary>
+    public bool HasReminder { get; set; }
 
     /// <summary>Gets the writes and reads of the state and the registrations of the reminder, in their order.</summary>
     public ConcurrentQueue<string> Calls { get; } = new();
