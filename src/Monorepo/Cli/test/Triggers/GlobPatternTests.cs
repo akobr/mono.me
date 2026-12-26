@@ -26,6 +26,14 @@ public class GlobPatternTests
     [InlineData("a.b", "axb", false)]
     [InlineData("README.md", "readme.md", false)]
     [InlineData("main", "main\n", false)]
+    [InlineData("a/**/**/b", "a/b", true)]
+    [InlineData("a/**/b/**/c", "a/x/b/b/y/c", true)]
+    [InlineData("a**/b", "ax/y/b", true)]
+    [InlineData("a**/b", "ab", false)]
+    [InlineData("**/", "a/b", false)]
+    [InlineData("*a*b", "xaxbxb", true)]
+    [InlineData("a", "", false)]
+    [InlineData("*", "", true)]
     public void IsMatch_KnowsThreeWildcards(string pattern, string value, bool expected)
     {
         GlobPattern.TryParse(pattern, out var parsed, out _).ShouldBeTrue();
@@ -55,6 +63,15 @@ public class GlobPatternTests
     public void CreateForMsBuild_FollowsItsRules(string pattern, string value, bool expected)
     {
         GlobPattern.CreateForMsBuild(pattern).IsMatch(value).ShouldBe(expected);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task IsMatch_IsQuickForEveryPattern()
+    {
+        // A matcher that goes back and tries again would need years.
+        var pattern = GlobPattern.Create(string.Concat(Enumerable.Repeat("**a*", 200)) + "b");
+
+        (await Task.Run(() => pattern.IsMatch(new string('a', 2_000)), TestContext.Current.CancellationToken)).ShouldBeFalse();
     }
 
     [Fact]

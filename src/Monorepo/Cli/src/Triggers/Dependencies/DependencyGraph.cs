@@ -78,7 +78,8 @@ public sealed class DependencyGraph(RepositoryItems items)
     /// file knows the real one.
     /// </summary>
     /// <remarks>
-    /// No pattern: a repository can name thousands of such files, for example the ones of restored packages.
+    /// No pattern: a repository can name thousands of such files, for example the ones of restored packages, and every changed
+    /// file is matched against every pattern.
     /// </remarks>
     public void AddMissingFile(string user, string file)
     {
