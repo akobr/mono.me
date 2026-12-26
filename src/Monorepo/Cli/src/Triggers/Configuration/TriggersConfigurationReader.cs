@@ -1,0 +1,548 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using _42.Monorepo.Cli.Configuration;
+
+namespace _42.Monorepo.Cli.Triggers.Configuration;
+
+/// <summary>
+/// Reads the triggers, events and dependencies of <c>mrepo.json</c>. It walks through the JSON instead of binding it, because the
+/// binder of <c>Microsoft.Extensions.Configuration</c> drops <c>"verify": false</c>, <c>"push": {}</c> and every misspelled name
+/// without an error, and a trigger that is dropped is a build that silently never runs.
+/// </summary>
+internal sealed partial class TriggersConfigurationReader
+{
+    public const int MINIMUM_STAGE = 1;
+    public const int MAXIMUM_STAGE = 3;
+
+    private static readonly string[] DefaultShared = ["global.json", "nuget.config", Constants.MONOREPO_CONFIG_JSON];
+
+    private static readonly string[] DefaultInherited =
+    [
+        ".editorconfig",
+        ".globalconfig",
+        "Directory.Build.props",
+        "Directory.Build.targets",
+        Constants.PACKAGES_FILE_NAME,
+        "stylecop.json",
+        Constants.VERSION_FILE_NAME,
+    ];
+
+    private readonly List<string> _errors = [];
+
+    private TriggersConfigurationReader()
+    {
+        // no operation
+    }
+
+    [GeneratedRegex(@"\A[a-z][a-z0-9-]*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex EventNameRegex { get; }
+
+    [GeneratedRegex(@"\A[A-Za-z0-9][A-Za-z0-9._-]*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex RunnerRegex { get; }
+
+    [GeneratedRegex(@"\A(?!GITHUB_|MREPO_)[A-Z_][A-Z0-9_]*\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex SecretNameRegex { get; }
+
+    /// <exception cref="TriggerException">The configuration is not valid; the messages name every problem and its place.</exception>
+    public static TriggersConfiguration Read(string json)
+    {
+        JsonDocument document;
+
+        try
+        {
+            document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        }
+        catch (JsonException exception)
+        {
+            throw new TriggerException($"{Constants.MONOREPO_CONFIG_JSON} is no valid JSON: {exception.Message}");
+        }
+
+        using (document)
+        {
+            var reader = new TriggersConfigurationReader();
+            var configuration = reader.ReadRoot(document.RootElement);
+
+            return reader._errors.Count > 0
+                ? throw new TriggerException(reader._errors.Select(error => $"{Constants.MONOREPO_CONFIG_JSON}: {error}").ToList())
+                : configuration;
+        }
+    }
+
+    private static bool TryGet(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind is JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static HashSet<string> ReadScripts(JsonElement element, StringComparer comparer)
+    {
+        var scripts = new HashSet<string>(comparer);
+
+        if (TryGet(element, "scripts", out var xScripts) && xScripts.ValueKind is JsonValueKind.Object)
+        {
+            scripts.UnionWith(xScripts
+                .EnumerateObject()
+                .Where(script => script.Value.ValueKind is JsonValueKind.String && !string.IsNullOrWhiteSpace(script.Value.GetString()))
+                .Select(script => script.Name));
+        }
+
+        return scripts;
+    }
+
+    private static string Describe(JsonElement element)
+    {
+        return element.ValueKind switch
+        {
+            JsonValueKind.Object => "an object",
+            JsonValueKind.Array => "an array",
+            JsonValueKind.String => $"'{element.GetString()}'",
+            _ => element.GetRawText(),
+        };
+    }
+
+    private TriggersConfiguration ReadRoot(JsonElement root)
+    {
+        if (root.ValueKind is not JsonValueKind.Object)
+        {
+            _errors.Add($"expected an object, found {Describe(root)}");
+            return new TriggersConfiguration { Shared = [], Inherited = [], Ignored = [] };
+        }
+
+        var triggers = TryGet(root, ConfigurationSections.TRIGGERS, out var xTriggers)
+            ? ReadMembers(xTriggers, ConfigurationSections.TRIGGERS, "shared", "inherited", "ignore", ConfigurationSections.EVENTS)
+            : [];
+
+        var events = ReadEventDefinitions(triggers);
+
+        return new TriggersConfiguration
+        {
+            Shared = ReadPatterns(triggers, "shared") ?? CreatePatterns(DefaultShared),
+            Inherited = ReadInherited(triggers) ?? CreatePatterns(DefaultInherited),
+            Ignored = ReadPatterns(triggers, "ignore") ?? [],
+            Events = events,
+            Items = ReadItems(root, events),
+            Types = ReadTypes(root, events),
+            RepositoryScripts = TryGet(root, ConfigurationSections.REPO, out var xRepository)
+                ? ReadScripts(xRepository, StringComparer.OrdinalIgnoreCase)
+                : new HashSet<string>(),
+        };
+    }
+
+    private Dictionary<string, EventDefinition> ReadEventDefinitions(Dictionary<string, Member> triggers)
+    {
+        var events = new Dictionary<string, EventDefinition>(StringComparer.Ordinal);
+
+        if (!triggers.TryGetValue(ConfigurationSections.EVENTS, out var section))
+        {
+            return events;
+        }
+
+        foreach (var (name, member) in ReadMembers(section.Value, section.Path))
+        {
+            if (!EventNameRegex.IsMatch(name))
+            {
+                _errors.Add($"{member.Path}: the name of an event has only lower case letters, digits and dashes, and starts with a letter");
+            }
+
+            var members = ReadMembers(member.Value, member.Path, "stage", "on");
+            var conditions = ReadConditions(members) ?? [];
+            var stage = 0;
+
+            if (member.Value.ValueKind is JsonValueKind.Object)
+            {
+                if (!members.TryGetValue("stage", out var xStage))
+                {
+                    _errors.Add($"{member.Path}.stage: is missing; it is a number from {MINIMUM_STAGE} to {MAXIMUM_STAGE}");
+                }
+                else if (xStage.Value.ValueKind is not JsonValueKind.Number
+                    || !xStage.Value.TryGetInt32(out stage)
+                    || stage is < MINIMUM_STAGE or > MAXIMUM_STAGE)
+                {
+                    _errors.Add($"{xStage.Path}: expected a number from {MINIMUM_STAGE} to {MAXIMUM_STAGE}, found {Describe(xStage.Value)}");
+                }
+
+                if (!members.ContainsKey("on"))
+                {
+                    _errors.Add($"{member.Path}.on: is missing; it says when the event starts");
+                }
+            }
+
+            // Also with errors: it is defined, so the items that use it are no additional errors.
+            events[name] = new EventDefinition(name, stage, conditions);
+        }
+
+        return events;
+    }
+
+    private Dictionary<string, ItemConfiguration> ReadItems(JsonElement root, Dictionary<string, EventDefinition> events)
+    {
+        var items = new Dictionary<string, ItemConfiguration>(StringComparer.Ordinal);
+
+        if (!TryGet(root, ConfigurationSections.ITEMS, out var xItems) || xItems.ValueKind is not JsonValueKind.Array)
+        {
+            return items;
+        }
+
+        foreach (var (index, xItem) in xItems.EnumerateArray().Index())
+        {
+            if (!TryGet(xItem, "path", out var xPath)
+                || xPath.ValueKind is not JsonValueKind.String
+                || string.IsNullOrWhiteSpace(xPath.GetString()))
+            {
+                if (TryGet(xItem, ConfigurationSections.EVENTS, out _) || TryGet(xItem, "dependencies", out _))
+                {
+                    _errors.Add($"{ConfigurationSections.ITEMS}[{index}].path: is missing");
+                }
+
+                continue;
+            }
+
+            var path = RepositoryPath.Normalize(xPath.GetString()!);
+            var jsonPath = $"{ConfigurationSections.ITEMS}['{path}']";
+
+            var item = new ItemConfiguration(path, jsonPath)
+            {
+                Type = TryGet(xItem, "type", out var xType) && xType.ValueKind is JsonValueKind.String ? xType.GetString() : null,
+                Dependencies = TryGet(xItem, "dependencies", out var xDependencies)
+                    ? ReadTexts(new Member(xDependencies, $"{jsonPath}.dependencies"))
+                    : [],
+                Scripts = ReadScripts(xItem, StringComparer.OrdinalIgnoreCase),
+                Events = ReadEventDeclarations(xItem, jsonPath, events, canBeOff: true),
+            };
+
+            if (!items.TryAdd(path, item))
+            {
+                _errors.Add($"{jsonPath}: is defined twice");
+            }
+        }
+
+        return items;
+    }
+
+    private Dictionary<string, TypeConfiguration> ReadTypes(JsonElement root, Dictionary<string, EventDefinition> events)
+    {
+        var types = new Dictionary<string, TypeConfiguration>(StringComparer.Ordinal);
+
+        if (!TryGet(root, ConfigurationSections.TYPES, out var xTypes) || xTypes.ValueKind is not JsonValueKind.Object)
+        {
+            return types;
+        }
+
+        foreach (var xType in xTypes.EnumerateObject())
+        {
+            var jsonPath = $"{ConfigurationSections.TYPES}.{xType.Name}";
+
+            types[xType.Name] = new TypeConfiguration(xType.Name, jsonPath)
+            {
+                Scripts = ReadScripts(xType.Value, StringComparer.Ordinal),
+                Events = ReadEventDeclarations(xType.Value, jsonPath, events, canBeOff: false),
+            };
+        }
+
+        return types;
+    }
+
+    private Dictionary<string, EventDeclaration> ReadEventDeclarations(
+        JsonElement owner,
+        string ownerPath,
+        Dictionary<string, EventDefinition> events,
+        bool canBeOff)
+    {
+        var declarations = new Dictionary<string, EventDeclaration>(StringComparer.Ordinal);
+
+        if (!TryGet(owner, ConfigurationSections.EVENTS, out var section))
+        {
+            return declarations;
+        }
+
+        foreach (var (name, member) in ReadMembers(section, $"{ownerPath}.{ConfigurationSections.EVENTS}"))
+        {
+            if (!events.ContainsKey(name))
+            {
+                _errors.Add($"{member.Path}: there is no event '{name}' in {ConfigurationSections.TRIGGERS}.{ConfigurationSections.EVENTS}");
+            }
+
+            if (member.Value.ValueKind is JsonValueKind.False && canBeOff)
+            {
+                declarations[name] = new EventDeclaration(name, member.Path) { IsOff = true };
+                continue;
+            }
+
+            if (member.Value.ValueKind is not JsonValueKind.Object)
+            {
+                _errors.Add($"{member.Path}: expected an object{(canBeOff ? " or false" : string.Empty)}, found {Describe(member.Value)}");
+                continue;
+            }
+
+            declarations[name] = ReadEventDeclaration(name, member);
+        }
+
+        return declarations;
+    }
+
+    private EventDeclaration ReadEventDeclaration(string name, Member declaration)
+    {
+        var members = ReadMembers(declaration.Value, declaration.Path, "script", "on", "environment", "secrets", "runner", "requires");
+        var environment = ReadText(members, "environment");
+        var runner = ReadText(members, "runner");
+        var secrets = members.TryGetValue("secrets", out var xSecrets) ? ReadTexts(xSecrets) : [];
+        var requires = members.TryGetValue("requires", out var xRequires) ? ReadTexts(xRequires) : null;
+
+        if (runner is not null && !RunnerRegex.IsMatch(runner))
+        {
+            _errors.Add($"{declaration.Path}.runner: '{runner}' is no label of a runner");
+        }
+
+        foreach (var secret in secrets.Where(secret => !SecretNameRegex.IsMatch(secret)))
+        {
+            _errors.Add($"{declaration.Path}.secrets: '{secret}' is no name of a secret (letters, digits and '_', and it cannot start with GITHUB_ or MREPO_)");
+        }
+
+        if (secrets.Count > 0 && environment is null)
+        {
+            _errors.Add($"{declaration.Path}.secrets: needs an environment; the environment is what protects the secrets");
+        }
+
+        foreach (var tool in (requires ?? []).Where(tool => tool is not (EventDeclaration.DOTNET or EventDeclaration.NODE)))
+        {
+            _errors.Add($"{declaration.Path}.requires: '{tool}' is unknown; known are {EventDeclaration.DOTNET} and {EventDeclaration.NODE}");
+        }
+
+        return new EventDeclaration(name, declaration.Path)
+        {
+            Script = ReadText(members, "script") ?? name,
+            Conditions = ReadConditions(members),
+            Environment = environment,
+            Secrets = secrets,
+            Runner = runner ?? EventDeclaration.DEFAULT_RUNNER,
+            Requires = requires ?? [EventDeclaration.DOTNET],
+        };
+    }
+
+    private List<TriggerCondition>? ReadConditions(Dictionary<string, Member> owner)
+    {
+        if (!owner.TryGetValue("on", out var on))
+        {
+            return null;
+        }
+
+        var conditions = new List<TriggerCondition>();
+
+        if (on.Value.ValueKind is not JsonValueKind.Array || on.Value.GetArrayLength() < 1)
+        {
+            _errors.Add($"{on.Path}: expected a list of at least one trigger, found {(on.Value.ValueKind is JsonValueKind.Array ? "an empty one" : Describe(on.Value))}");
+            return conditions;
+        }
+
+        foreach (var (index, xEntry) in on.Value.EnumerateArray().Index())
+        {
+            var path = $"{on.Path}[{index}]";
+            var entry = ReadMembers(xEntry, path, "pullRequest", "push");
+
+            if (xEntry.ValueKind is JsonValueKind.Object && entry.Count != 1)
+            {
+                _errors.Add($"{path}: expected exactly one of pullRequest and push");
+                continue;
+            }
+
+            if (entry.TryGetValue("pullRequest", out var pullRequest))
+            {
+                var filters = ReadMembers(pullRequest.Value, pullRequest.Path, "source", "target", "commitTypes");
+                conditions.Add(new TriggerCondition(TriggerKind.PullRequest)
+                {
+                    Source = ReadFilter(filters, "source"),
+                    Target = ReadFilter(filters, "target"),
+                    CommitTypes = ReadCommitTypes(filters),
+                });
+            }
+
+            if (entry.TryGetValue("push", out var push))
+            {
+                var filters = ReadMembers(push.Value, push.Path, "branches", "commitTypes");
+                conditions.Add(new TriggerCondition(TriggerKind.Push)
+                {
+                    Branches = ReadFilter(filters, "branches"),
+                    CommitTypes = ReadCommitTypes(filters),
+                });
+            }
+        }
+
+        return conditions;
+    }
+
+    private IReadOnlyList<GlobPattern>? ReadFilter(Dictionary<string, Member> filters, string name)
+    {
+        var patterns = ReadPatterns(filters, name);
+
+        if (patterns is { Count: < 1 } && filters[name].Value.ValueKind is JsonValueKind.Array)
+        {
+            ReportEmptyFilter(filters[name]);
+        }
+
+        return patterns;
+    }
+
+    private List<string>? ReadCommitTypes(Dictionary<string, Member> filters)
+    {
+        if (!filters.TryGetValue("commitTypes", out var member))
+        {
+            return null;
+        }
+
+        var types = ReadTexts(member);
+
+        if (types.Count < 1 && member.Value.ValueKind is JsonValueKind.Array)
+        {
+            ReportEmptyFilter(member);
+        }
+
+        return types;
+    }
+
+    private void ReportEmptyFilter(Member member)
+    {
+        // A filter with an error in one of its entries is not empty.
+        if (member.Value.GetArrayLength() < 1)
+        {
+            _errors.Add($"{member.Path}: an empty list allows nothing; leave it out to allow everything");
+        }
+    }
+
+    private List<GlobPattern>? ReadInherited(Dictionary<string, Member> triggers)
+    {
+        var patterns = ReadPatterns(triggers, "inherited");
+
+        foreach (var pattern in (patterns ?? []).Where(pattern => pattern.Text.Contains('/', StringComparison.Ordinal)))
+        {
+            _errors.Add($"{triggers["inherited"].Path}: '{pattern.Text}' has to be the name of a file, without a folder");
+        }
+
+        return patterns;
+    }
+
+    private List<GlobPattern>? ReadPatterns(Dictionary<string, Member> owner, string name)
+    {
+        if (!owner.TryGetValue(name, out var member))
+        {
+            return null;
+        }
+
+        var patterns = new List<GlobPattern>();
+
+        foreach (var text in ReadTexts(member))
+        {
+            if (!GlobPattern.TryParse(text, out var pattern, out var error))
+            {
+                _errors.Add($"{member.Path}: {error}");
+                continue;
+            }
+
+            patterns.Add(pattern);
+        }
+
+        return patterns;
+    }
+
+    private static List<GlobPattern> CreatePatterns(string[] texts)
+    {
+        return texts.Select(GlobPattern.Create).ToList();
+    }
+
+    private string? ReadText(Dictionary<string, Member> owner, string name)
+    {
+        if (!owner.TryGetValue(name, out var member))
+        {
+            return null;
+        }
+
+        if (member.Value.ValueKind is JsonValueKind.String && !string.IsNullOrWhiteSpace(member.Value.GetString()))
+        {
+            return member.Value.GetString();
+        }
+
+        _errors.Add($"{member.Path}: expected a text, found {Describe(member.Value)}");
+        return null;
+    }
+
+    private List<string> ReadTexts(Member member)
+    {
+        var texts = new List<string>();
+
+        if (member.Value.ValueKind is not JsonValueKind.Array)
+        {
+            _errors.Add($"{member.Path}: expected a list of texts, found {Describe(member.Value)}");
+            return texts;
+        }
+
+        foreach (var (index, xText) in member.Value.EnumerateArray().Index())
+        {
+            if (xText.ValueKind is not JsonValueKind.String || string.IsNullOrWhiteSpace(xText.GetString()))
+            {
+                _errors.Add($"{member.Path}[{index}]: expected a text, found {Describe(xText)}");
+                continue;
+            }
+
+            texts.Add(xText.GetString()!);
+        }
+
+        return texts;
+    }
+
+    /// <summary>
+    /// Reads the members of an object, and reports the ones that are unknown (when the known ones are given) or defined twice.
+    /// The names are the known ones, or else as they are written.
+    /// </summary>
+    private Dictionary<string, Member> ReadMembers(JsonElement element, string path, params string[] knownNames)
+    {
+        var members = new Dictionary<string, Member>(StringComparer.OrdinalIgnoreCase);
+
+        if (element.ValueKind is not JsonValueKind.Object)
+        {
+            _errors.Add($"{path}: expected an object, found {Describe(element)}");
+            return members;
+        }
+
+        foreach (var property in element.EnumerateObject())
+        {
+            var memberPath = $"{path}.{property.Name}";
+            var name = property.Name;
+
+            if (knownNames.Length > 0)
+            {
+                var knownName = knownNames.FirstOrDefault(known => known.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+                if (knownName is null)
+                {
+                    _errors.Add($"{memberPath}: is unknown; known are {string.Join(", ", knownNames)}");
+                    continue;
+                }
+
+                name = knownName;
+            }
+
+            if (!members.TryAdd(name, new Member(property.Value, memberPath)))
+            {
+                _errors.Add($"{memberPath}: is defined twice (the case of the letters makes no difference)");
+            }
+        }
+
+        return members;
+    }
+
+    private readonly record struct Member(JsonElement Value, string Path);
+}

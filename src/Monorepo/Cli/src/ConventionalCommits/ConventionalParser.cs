@@ -4,7 +4,7 @@ namespace _42.Monorepo.Cli.ConventionalCommits
 {
     public class ConventionalParser
     {
-        private const string TEMPLATE = @"^(?<type>\:?[\w]+\:?)\s*(\((?<scope>[\w\-]+)\))?(?<breaking>!)?\s*:\s*((?<issue>([A-Z]+-|#)[\da-z]+)\s*)?(?<description>.*)";
+        private const string TEMPLATE = @"^(?<type>\:?[\w]+\:?)\s*(\((?<scope>[^()\r\n]+)\))?(?<breaking>!)?\s*:\s*((?<issue>([A-Z]+-|#)[\da-z]+)\s*)?(?<description>.*)";
         private const string ISSUE_ID_TEMPLATE = @"(?<issue>([A-Z]+-|#)[\da-z]+)";
 
         // A link: http(s)://, a host with at least one dot, an optional port, then a path, query or fragment up to white space,
