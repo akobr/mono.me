@@ -1,7 +1,7 @@
 {
   "system": "Testiny",
   "project": 1,
-  "readOn": "2026-12-25",
+  "readOn": "2026-12-26",
   "cases": [
     {
       "id": "1",
@@ -371,12 +371,12 @@
       "id": "32",
       "test": "MonitorAuditTests.MonitorAudit_ProjectSecretChanges_AreRecorded",
       "steps": [
-        { "number": 1, "action": "Open X's Settings#secrets, turn off 'Require mTLS for secret delivery', click 'Save secrets policy', then 'Turn off the mTLS rule' in the dialog 'Deliver secrets to machines without mTLS?'.", "expected": "Toast 'Secrets policy saved'. The switch is off and 'Save secrets policy' is disabled." },
+        { "number": 1, "action": "Open X's Settings#secrets, tick 'Federated machines' in 'Only these machines get secrets' and click 'Save secrets policy'.", "expected": "Toast 'Secrets policy saved'. The box is ticked with 'Now only federated machines get secrets; machines with an API key do not.', and 'Save secrets policy' is disabled." },
         { "number": 2, "action": "Open X's Values store (/{org}/X/default/key-values), click 'New key', fill 'Key*' with K, turn on 'Secret', pick 'Standard' in 'Protection level', fill 'Value' with V and click 'Create'.", "expected": "The detail of K opens with the level badge 'Standard' and the masked value '••••••••'." },
         { "number": 3, "action": "Open Settings#secrets, note the Standard key's 'Current version' in 'Key-encryption keys', click 'Rotate now', then 'Rotate' in the dialog 'Rotate the Standard key now?'.", "expected": "Toast 'Standard key rotated'. 'Current version' shows a new version N, different from the noted one." },
         { "number": 4, "action": "In 'Recipients (HYOK)' click 'Add recipient', fill 'Name*' with the name, 'Id (optional)' with R and 'Public key*' with the PEM, and click 'Add'.", "expected": "Toast 'Recipient R added'. The row of R shows 'RSA 3072 bits' and 'enabled'." },
         { "number": 5, "action": "Open X's Values store, click 'Export', click 'Include secret values', then 'Flat JSON object'.", "expected": "The file {org}-X-default.flat.json is downloaded. Toast 'The file contains secret values' with 'Store it where it belongs, then delete it.'." },
-        { "number": 6, "action": "Open /{org}/X/monitor?tab=audit and pick 'PolicyChange' in 'Operation filter'. On a live target, reload and pick again until the event arrives, for at most 60 s.", "expected": "The counter shows '1 event(s)'. The row's Operation is 'PolicyChange' with the detail 'Allowed: Public, Standard' (mock) or 'default=Standard, mtls=False' (live). Channel is 'User' and the Actor is a link to /{org}/X/members?highlight={account id}." },
+        { "number": 6, "action": "Open /{org}/X/monitor?tab=audit and pick 'PolicyChange' in 'Operation filter'. On a live target, reload and pick again until the event arrives, for at most 60 s.", "expected": "The counter shows '1 event(s)'. The row's Operation is 'PolicyChange' with the detail 'default=Standard, secrets only for federated machines'. Channel is 'User' and the Actor is a link to /{org}/X/members?highlight={account id}." },
         { "number": 7, "action": "Pick 'Rotate', then 'RecipientAdded' (on a live target, poll each as in step 6).", "expected": "Each time the counter shows '1 event(s)'. The 'Rotate' row's detail contains N ('Key version N' on the mock, 'Standard -> N' live). The 'RecipientAdded' row's detail is R. Both Actors are links." },
         { "number": 8, "action": "Pick 'Export' (on a live target, poll as in step 6).", "expected": "The counter shows '1 event(s)'. The row has View 'default', an empty Key, the detail '1 secrets revealed' (mock) or '1 secret value(s)' (live), Channel 'User' and an Actor link." }
       ]
@@ -1666,7 +1666,7 @@
         { "number": 2, "action": "Check 'Secrets.Write'", "expected": "'Secrets.Read' is checked too" },
         { "number": 3, "action": "Click 'Create', tick 'I have stored these credentials' and click 'Done'", "expected": "The row shows 'Annotation.Read', 'Configuration.Read', 'Secrets.Read', 'Secrets.Write' and 'Configuration.Transfer'" },
         { "number": 4, "action": "Click the machine's id link", "expected": "URL /<org>/<project>/machines/<id>; the detail panel with the heading <id>" },
-        { "number": 5, "action": "Read the detail", "expected": "'Runtime scopes' lists 'Secrets.Write' with 'Writes key/value secrets. Needs Configuration.Write as well.'; 'Management scopes' lists 'Configuration.Transfer'; 'Annotation' 'any annotation'; 'Credentials' 'API key'" },
+        { "number": 5, "action": "Read the detail", "expected": "'Runtime scopes' lists 'Secrets.Write' with 'Writes key/value secrets, when the project gives its secrets to this kind of machine. Needs Configuration.Write as well.'; 'Management scopes' lists 'Configuration.Transfer'; 'Annotation' 'any annotation'; 'Credentials' 'API key'" },
         { "number": 6, "action": "Look at the panel's header", "expected": "From 768 px the list stays visible next to the panel and 'Open in full screen' is offered (from 1024 px also 'Pin the detail'); on a phone the detail fills the screen and the list is hidden" },
         { "number": 7, "action": "Click 'Close'", "expected": "URL /<org>/<project>/machines; the list is visible" },
         { "number": 8, "action": "Open /<org>/<project>/machines/<a random GUID>", "expected": "The detail shows 'Not found' with 'Retry'" }
@@ -1946,15 +1946,15 @@
     },
     {
       "id": "166",
-      "test": "SettingsSecretsPolicyTests.SecretsPolicy_TurnOffMtls_AsksFirstAndIsKept",
+      "test": "SettingsSecretsPolicyTests.SecretsPolicy_MoreMachines_AsksFirstAndIsKept",
       "steps": [
-        { "number": 1, "action": "Open the new project's Settings#secrets.", "expected": "Switch 'Require mTLS for secret delivery' is on; 'Save secrets policy' is disabled." },
-        { "number": 2, "action": "Turn the switch off and click 'Save secrets policy'.", "expected": "Dialog 'Deliver secrets to machines without mTLS?' with 'Machines with an API key or a bearer token alone will receive secret values when they hold the Secrets.Read scope.'" },
-        { "number": 3, "action": "Click 'Cancel'.", "expected": "The dialog closes; the switch is on again; 'Save secrets policy' is disabled; no toast." },
-        { "number": 4, "action": "Turn the switch off, click 'Save secrets policy' and then 'Turn off the mTLS rule'.", "expected": "Toast 'Secrets policy saved'; 'Save secrets policy' is disabled." },
-        { "number": 5, "action": "Reload Settings#secrets.", "expected": "The switch is off." },
-        { "number": 6, "action": "Turn the switch on and click 'Save secrets policy'.", "expected": "No dialog; toast 'Secrets policy saved'." },
-        { "number": 7, "action": "Reload Settings#secrets.", "expected": "The switch is on." }
+        { "number": 1, "action": "Open the project's Settings#secrets.", "expected": "'Federated machines' is ticked, with 'Now only federated machines get secrets; machines with an API key do not.'; 'Save secrets policy' is disabled." },
+        { "number": 2, "action": "Untick 'Federated machines' and click 'Save secrets policy'.", "expected": "Before the click the card says 'After you save, every machine with a Secrets scope gets secrets.'; then the dialog 'Give secrets to more machines?' with 'Machines with an API key will read secrets with Secrets.Read and write them with Secrets.Write.'" },
+        { "number": 3, "action": "Click 'Cancel'.", "expected": "The dialog closes; 'Federated machines' is ticked again; 'Save secrets policy' is disabled; no toast." },
+        { "number": 4, "action": "Untick 'Federated machines', click 'Save secrets policy' and then 'Give them secrets'.", "expected": "Toast 'Secrets policy saved'; 'Save secrets policy' is disabled." },
+        { "number": 5, "action": "Reload Settings#secrets.", "expected": "'Federated machines' is not ticked; the card says 'Now every machine with a Secrets scope gets secrets.'" },
+        { "number": 6, "action": "Tick 'Federated machines' and click 'Save secrets policy'.", "expected": "No dialog, because no machine loses its secrets; toast 'Secrets policy saved'." },
+        { "number": 7, "action": "Reload Settings#secrets.", "expected": "'Federated machines' is ticked." }
       ]
     },
     {
@@ -2209,10 +2209,10 @@
       "id": "188",
       "test": "SettingsSecretsPolicyTests.SecretsPolicy_SaveStalePolicy_IsRefused",
       "steps": [
-        { "number": 1, "action": "Open the new project's Settings#secrets.", "expected": "Switch 'Require mTLS for secret delivery' is on; 'No recipients yet.'" },
+        { "number": 1, "action": "Open the new project's Settings#secrets.", "expected": "'Federated machines' of 'Only these machines get secrets' can be ticked and is not ticked; 'No recipients yet.'" },
         { "number": 2, "action": "Another writer (ConcurrentEdit) adds the recipient to the project.", "expected": "The other writer's add succeeds (mock: the in-page call answers 200 with the recipient; live: the second page shows the toast 'Recipient at-<runId>-other added'); the open page still shows 'No recipients yet.'" },
-        { "number": 3, "action": "Turn the mTLS switch off, click 'Save secrets policy' and then 'Turn off the mTLS rule'.", "expected": "Error alert 'The policy changed meanwhile; reload the page and try again.'; no toast 'Secrets policy saved'." },
-        { "number": 4, "action": "Reload Settings#secrets.", "expected": "The other writer's recipient is listed; the mTLS switch is on." }
+        { "number": 3, "action": "Tick 'Federated machines' and click 'Save secrets policy'.", "expected": "Error alert 'The policy changed meanwhile; reload the page and try again.'; no toast 'Secrets policy saved'." },
+        { "number": 4, "action": "Reload Settings#secrets.", "expected": "The other writer's recipient is listed; 'Federated machines' is not ticked." }
       ]
     },
     {
