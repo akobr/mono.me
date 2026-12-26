@@ -171,26 +171,27 @@ public class DependencyProviderTests
         graph.GetUsersOfFile(deletedFile).ShouldBe([APP]);
     }
 
-    [Fact(Timeout = 30_000)]
-    public async Task MsBuild_ThousandsOfMissingFilesTakeNoTime()
+    [Fact]
+    public void MsBuild_ManyFilesOfOtherFoldersTakeLittleMemory()
     {
-        // The files of restored packages, which old project files import. As patterns they took half a minute and 2 GB.
+        // The files of restored packages, which old project files import, and shared code. As regular expressions they took 1 MB
+        // each, so a plan of 500 projects took 28 GB.
         var imports = string.Concat(Enumerable.Range(0, 10).Select(index => $"""<Import Project="..\..\..\packages\Package.{index}\build\net45\Package.{index}.props" />"""));
-        var projects = Enumerable.Range(0, 200).ToDictionary(index => $"src/A/P{index}/P{index}.csproj", _ => $"<Project>{imports}</Project>");
+        var links = string.Concat(Enumerable.Range(0, 10).Select(index => $"""<Compile Include="..\..\..\shared\Library.{index}\**\*.cs" />"""));
+        var projects = Enumerable.Range(0, 20).ToDictionary(
+            index => $"src/A/P{index}/P{index}.csproj",
+            _ => $"<Project>{imports}<ItemGroup>{links}</ItemGroup></Project>");
+        var before = GC.GetAllocatedBytesForCurrentThread();
 
-        await Task.Run(
-            () =>
-            {
-                var graph = CreateGraph(projects);
+        var graph = CreateGraph(projects);
+        var users = graph.GetUsersOfFile("Packages/package.1/build/net45/package.1.props").ToList();
+        var linkUsers = graph.GetUsersOfFile("shared/library.1/a/b.cs").ToList();
+        var otherUsers = graph.GetUsersOfFile("src/A/P1/Code.cs").ToList();
 
-                for (var index = 0; index < 300; index++)
-                {
-                    graph.GetUsersOfFile($"src/A/P{index}/Code.cs").ShouldBeEmpty();
-                }
-
-                graph.GetUsersOfFile("packages/package.1/build/net45/package.1.props").Count().ShouldBe(200);
-            },
-            TestContext.Current.CancellationToken);
+        (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBeLessThan(20_000_000);
+        users.Count.ShouldBe(20);
+        linkUsers.Count.ShouldBe(20);
+        otherUsers.ShouldBeEmpty();
     }
 
     [Theory]
