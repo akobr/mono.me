@@ -18,6 +18,8 @@ sform account set -p house.main
 
 The last line makes `house.main` the default project of every later command, so you don't have to type it again.
 
+This page needs a newer `sform` than the one on NuGet. Until a release has it, install a `sform` packed from the repository, as [Until sform is published](/cli/github-action#until-sform-is-published) shows.
+
 **You now have:** a terminal that talks to your project.
 
 ## 2. Describe one customer using one module
