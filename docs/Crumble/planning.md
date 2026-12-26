@@ -8,7 +8,7 @@ The core works: a crumb runs on Orleans through its generated executor, includin
 
 The time trigger runs crumbs on their schedule, the message trigger for the messages of a queue, and the volume trigger for new blobs, all three in tests and in the Playground.
 
-Some of what else surrounds that core is written but has never run, such as the volume clients. The journal needs a table that nothing creates, and the published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
+Crumbs read and write the entities of a volume in Azure Blob Storage. The journal needs a table that nothing creates, and the published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
 
 **The next thing to do is finish making the core correct** (milestone 2 below), because the journal and what comes after it depend on it.
 
@@ -39,6 +39,7 @@ Some of what else surrounds that core is written but has never run, such as the 
 | The time trigger goes on when the silo of its scheduler is killed, and makes up for the tick that was lost | Run: the Playground. The lost tick also in tests |
 | Messages in an Azure Storage queue run their crumbs on all silos and are then deleted, only the crumb that failed runs again, and a message that keeps failing ends in the poison queue. A silo that stops waits for its crumbs | Run: tests on Azurite, the Playground |
 | New blobs in Azure Blob Storage start their crumbs once, also when all silos are stopped and started again, and what came in between starts too. A changed blob starts only a synchronised crumb. A sweep goes on at its page after the stop of a silo, and the crumbs of at most one page start twice | Run: tests on Azurite, the Playground with three silos, also when the silo of the grain is killed. Not run on Azure itself |
+| A crumb reads, writes and lists blobs and JSON models through an injected `IVolumeClient`, and opens the blob that started it, also in a crumb that it calls under another context key. An `IVolumeClient<TContext>` has a volume and a folder of its own | Run: tests on Azurite, reading also in the Playground. How Azure itself changes names was run with reads only |
 | The grains of the time and volume triggers activate on a silo, register their reminder and keep their state when they activate again | Run: tests |
 | A project outside the repository using the NuGet packages | Run |
 | `dotnet watch`: a crumb body applies by hot reload, a new crumb restarts cleanly | Run |
@@ -82,15 +83,14 @@ All three work, see [architecture.md](architecture.md#triggers), which also has 
 
 | Problem | Evidence |
 |---|---|
-| No real `IVolumeClientFactory` exists, only the null one | Read |
-| `BlobVolumeClient.GetModel` and `WriteModel` throw `NotImplementedException` | Read |
+| All volumes of an application are in one store, Azure Blob Storage | Read |
+| A volume client in a singleton keeps the volume and the folder of the first crumb. The container refuses it only with scope validation. In a grain that is not a crumb nothing refuses it | Run |
 | The journal stores state and duration, but not the inputs and outputs that the documentation promises | Read |
 | The journal does not create its table. Without the table, each crumb logs an error and nothing is recorded | Run |
 
 ### Project and release
 
 - The five packages of the Orleans path can be packed, but nothing has been published, and no release has been made. `Journal`, `OpenTelemetry`, `Volume.AzureStorageBlobs` and the triggers are not packable yet.
-- Nothing tests the volume clients.
 - `Actions.Time.Abstractions`, `Actions.Message.Abstractions` and `Actions.Volume.Abstractions` are unused duplicates.
 - The docs use `[TimeEvent]`, `[MessageEvent]` and `[VolumeEvent]`, while the code has `[TimeAction]`, `[MessageAction]` and `[VolumeAction]`. The docs' time example takes `DateTimeOffset`, but the generator passes `DateTime`.
 - The docs say Crumble "natively integrates" with the 2S platform. There is no such code yet.
@@ -131,7 +131,7 @@ Start with time, because it needs the least infrastructure, then message, then v
 
 ### 4. Finish volume and journal
 
-1. Implement a real volume client factory, and `GetModel` and `WriteModel` on `System.Text.Json`.
+1. Implement a real volume client factory, and `GetModel` and `WriteModel` on `System.Text.Json`: done, see the [review](specs/reviews/2026-12-26%20Blob%20volume%20client.md).
 2. Store inputs and outputs in the journal, with a size limit and a verbosity setting. Consider where sensitive data must be left out.
 3. Create the journal table on startup.
 

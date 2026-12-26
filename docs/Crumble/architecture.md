@@ -59,14 +59,15 @@ flowchart TB
 
     J --> RC
     OT --> RO
-    VB --> VA
+    VB --> RC
+    AV --> VB
 ```
 
 | Project | Responsibility |
 |---|---|
 | `Abstractions` | `CrumbAttribute`, `IFlowClient`, `ActionAttribute` and the three trigger attributes. Also targets `netstandard2.0`. |
 | `Volume.Abstractions` | `IVolumeClient`, `IVolumeClient<TContext>`, `IVolumeContext`. Also targets `netstandard2.0`. |
-| `Runtime.Core` | Host-neutral runtime: execution context, middleware contracts, tracer, journal contract, telemetry, trigger registry, volume client factory. |
+| `Runtime.Core` | Host-neutral runtime: execution context, middleware contracts, tracer, journal contract, telemetry, trigger registry, and what the stores of volumes share: `IVolumeClientFactory`, `VolumeKeys`, `VolumePaths`, `VolumeSettings`. |
 | `Runtime.Orleans` | Orleans runtime: `ICrumbGrain` contracts, `CrumbExecutor`, `OrleansFlowClient`, the rule that finds the grain of a crumb, the launcher of started crumbs, the crumb-to-grain registry, `AddCrumble()`, the Orleans-based context. |
 | `SourceGenerator.Orleans` | `GrainSourceGenerator`, an incremental generator on `netstandard2.0` and Roslyn 5.9, the analyzer `FlowCallAnalyzer`, and the MSBuild targets that pass the sources to the generator and let the compiler take its interceptors. |
 | `Actions.Time.Orleans` | `AddTimeActions()`: a scheduler grain on an Orleans reminder, with CRON expressions and time zones by Cronos. |
@@ -74,7 +75,7 @@ flowchart TB
 | `Actions.Volume.AzureStorageBlobs.Orleans` | `AddVolumeActions()`: a polling grain for each volume that starts the crumbs of new blobs, with a glob filter. |
 | `Journal.AzureStorageTables` | `IJournalClient` that writes execution records to Azure Table Storage. |
 | `OpenTelemetry` | `AddCrumbleMetrics()` and `AddCrumbleTracing()`, which also listens to the Orleans calls between crumbs. |
-| `Volume.AzureStorageBlobs` | `BlobVolumeClient<TContext>`. |
+| `Volume.AzureStorageBlobs` | `AddBlobVolumes()`: the volume clients on Azure Blob Storage. |
 | `Actions.*.Abstractions` | Unused. They redefine trigger attributes that already live in `Abstractions`. |
 | `Playground/*` | Aspire-hosted demo: three silo replicas, Redis for clustering, grain state and reminders, a small web client, and the sample crumbs. |
 
@@ -262,7 +263,7 @@ sequenceDiagram
 
 ### Dependency injection
 
-`AddCrumble()` registers the crumb-to-grain registry, the trigger registry, the executor factory, the Orleans context provider with the outgoing grain call filter of the running context, the tracer, a null journal with the guard that limits the wait for it, a null volume factory with a transient `IVolumeClient` for the running crumb's context, blank middleware, and a transient `IFlowClient`. Most use `TryAdd`, so a provider such as `AddTableJournal()` can replace them. The generated `AddCrumbs()` adds a library's executors and fills the crumb-to-grain and trigger registries through the options pattern.
+`AddCrumble()` registers the crumb-to-grain registry, the trigger registry, the executor factory, the Orleans context provider with the outgoing grain call filter of the running context, the tracer, a null journal with the guard that limits the wait for it, the [volume clients](#volume-clients) `IVolumeClient` and `IVolumeClient<TContext>` for the running crumb's context, which are scoped and need a store, blank middleware, and a transient `IFlowClient`. Most use `TryAdd`, so a provider such as `AddTableJournal()` or `AddBlobVolumes()` can replace them. The generated `AddCrumbs()` adds a library's executors and fills the crumb-to-grain and trigger registries through the options pattern.
 
 An application that only calls crumbs registers `AddCrumble().AddCrumbs()` too, next to its Orleans client. It can put an `ICrumbExecutionContextProvider` of its own first, also a scoped one that gives, for example, the tenant of the web request: the executors and the flow client both use it. With a scoped provider, inject neither into a singleton. The container refuses it only with scope validation, which a host switches on by default only in the environment Development. Without it the singleton keeps the first provider it got, and all its calls run under that one key. All of this is for clients only. In a silo such a provider takes the place of the one that knows the running crumb, and the context would no longer travel along a chain.
 
@@ -409,7 +410,7 @@ What to know before you use it:
 builder.Services.AddCrumble().AddCrumbs().AddVolumeActions(settings => settings.PoolingInterval = TimeSpan.FromMinutes(1));
 ```
 
-A volume is a container of Azure Blob Storage, and its key is the name of the container. A trigger without a `VolumeKey` listens to the container `default`. The trigger creates no container. Until one exists, each tick logs a warning.
+A volume is a container of Azure Blob Storage, and its key is the name of the container. A trigger without a `VolumeKey` listens to the container `default`. The trigger creates no container. Until one exists, each tick logs a warning. The crumb opens the blob with an [`IVolumeClient`](#volume-clients), which works in the volume of the trigger.
 
 **A new blob starts its crumbs once.** One grain for each volume polls it for the whole cluster. A poll is a **sweep** over all blobs, and it has a span of time: from the end of the last sweep to the present, less the settling time. The next one goes on there. A crumb starts for a blob whose time is in the span:
 
@@ -454,7 +455,7 @@ A silo does not start with a setting that cannot work. So a crumb starts at the 
 
 What to know before you use it:
 
-- **Nothing waits for the crumbs or tries them again**, as with the time trigger. The starts wait in the memory of the silo that has the grain until each crumb has its turn, so more silos do not make them faster: 10,000 blobs whose crumb needs 100 ms take 45 seconds on 24 processors. A crash loses the ones that still wait, and so does the stop of the last silo. To lose as little as possible, let the crumb only send a message to a queue. Such crumbs hardly wait, and the [message trigger](#messages) spreads the work over all silos and tries it again. A start that is lost before it has sent its message is still lost. When that must never happen, the application that stores the blob has to send the message itself, and to send it later when it stopped between the two.
+- **Nothing waits for the crumbs or tries them again**, as with the time trigger. The starts wait in the memory of the silo that has the grain until each crumb has its turn, so more silos do not make them faster: 10,000 blobs whose crumb needs 100 ms take 45 seconds on 24 processors. A crash loses the ones that still wait, and so does the stop of the last silo. To lose as little as possible, let the crumb only send a message to a queue. Such crumbs hardly wait, and the [message trigger](#messages) spreads the work over all silos and tries it again. The crumb that gets the message [names the volume](#volume-clients) of the path. A start that is lost before it has sent its message is still lost. When that must never happen, the application that stores the blob has to send the message itself, and to send it later when it stopped between the two.
 - **A blob that is created empty and filled later** can start a default crumb while it is still empty. This is so for append blobs, asynchronous copies, `OpenWriteAsync` of the SDK, and uploads over SFTP or the Data Lake API. A crumb with `IsSingleAndSynchronized` can start for the empty blob too, but it starts again after the last change. So it must cope with an unfinished blob.
 - **A blob that keeps changing** starts a synchronised crumb only at a sweep that finds it unchanged for the settling time. A crumb that changes its own blob starts itself again.
 - **In an account with blob versioning** an overwritten blob has a new time of creation, so it starts every crumb again.
@@ -477,6 +478,94 @@ What to know before you use it:
 | `VolumeActionPoolingGrain` | `VolumePooling:{volume key}` | `pooling`: the end of the last sweep, and the end, prefixes and next page of one that runs |
 
 The polling grain of volumes refuses a key without its prefix. The Playground's silos have the storage and the reminders, both in Redis.
+
+## Volume clients
+
+```csharp
+builder.Services.AddCrumble().AddCrumbs().AddBlobVolumes();
+```
+
+A crumb that takes an `IVolumeClient` reads and writes entities, whatever store is behind it. `AddBlobVolumes()` makes Azure Blob Storage the store of all volumes, with the `BlobServiceClient` of the application. The key of a volume is the name of its container, as for the [trigger](#volumes), and nothing creates the container.
+
+```csharp
+public class ScanCrumbs(IVolumeClient volume)
+{
+    [Crumb, VolumeAction(VolumeKey = "scans", PathFilter = "in/*.json")]
+    public async Task Received(string path)
+    {
+        var scan = await volume.GetModel<Scan>(path); // null when somebody has deleted it
+        …
+    }
+}
+```
+
+Without a store, a crumb that takes a volume client is not created, and the error names the missing call. An application that wants to store nothing registers the `NullVolumeClientFactory`.
+
+**A path is the name of the entity in its volume.** It is taken as it is, so a path from the trigger or from `GetItems` opens its own blob. The context key does not change it: crumbs of all keys see the same entities, and a path that one crumb passes to another stays right.
+
+| Method | Good to know |
+|---|---|
+| `GetContent` | `null` when the blob does not exist. The stream can seek, and it is of one version: when the blob changes while it is read, the reader gets the rest of the old version or a `RequestFailedException` (412), never a mix |
+| `WriteContent` | From the current position of the stream. It replaces a blob. A stream that can seek and stands at its end is an `ArgumentException`, because it was most likely not set back after it was written |
+| `GetModel` | The default of the type when the blob does not exist, so ask for an `int?` and not for an `int`. A blob that is not JSON, or only the JSON value `null`, is a `JsonException` |
+| `WriteModel` | JSON in one piece: a model that cannot be serialised leaves the old blob as it was |
+| `GetItems` | The paths of all blobs that start with the text, also in the folders below. `in/` is a folder, `in` also finds `inbox/a.txt`, and an empty text finds everything |
+
+`VolumeSettings.SerializerOptions` has the options for models: `AddBlobVolumes(settings => settings.SerializerOptions = MyJson.Default.Options)`. By default the names are in camel case.
+
+**Which volume a client works in.** The first of these that is there:
+
+1. the `VolumeKey` of its volume context,
+2. the volume that started the chain of crumbs. The trigger puts its key into the property `#Crumble.Exec.VolumeKey`, which travels along the chain with the other properties,
+3. `default`.
+
+**A crumb that needs a certain volume or folder** takes an `IVolumeClient<TContext>`. This is also how an application keeps the entities of its context keys apart:
+
+```csharp
+public class TenantInvoices(ICrumbExecutionContextProvider crumb) : IVolumeContext
+{
+    public string? VolumeKey => "invoices";
+
+    public string? RootPath => $"tenants/{crumb.GetExecutionContext().ContextKey}";
+}
+
+public class InvoiceCrumbs(IVolumeClient<TenantInvoices> invoices)
+{
+    [Crumb]
+    public Task Save(Invoice invoice) => invoices.WriteModel($"{invoice.Id}.json", invoice);
+}
+```
+
+All paths of this client are below its `RootPath`, and the ones that `GetItems` gives too. The context comes from the services of the crumb, or is created with them when it is not registered. It is read once, when the client is created. It cannot need its own client, also not through one of its services: such a crumb is not created, and the error names the context.
+
+What to know before you use it:
+
+- **A crumb with a file of its own names the volume of it**, also when that is `default`. With a plain client the same crumb writes into the volume `scans` when a trigger of `scans` has started its chain, and into `default` when a timer has.
+- **A path in a message has lost its volume.** A crumb with a message trigger works in `default`, or in the volume of its context. So a volume context goes with the advice to do the work of a [volume trigger](#volumes) in such a crumb:
+
+  ```csharp
+  public class Scans : IVolumeContext
+  {
+      public string? VolumeKey => "scans"; // the volume of the trigger that has sent the path
+
+      public string? RootPath => null; // the path of a trigger starts at the container
+  }
+
+  public class ScanWork(IVolumeClient<Scans> scans)
+  {
+      [Crumb, MessageAction(QueueKey = "received-scans")]
+      public async Task Process(string path) { … }
+  }
+  ```
+
+- **Do not take a volume client in a singleton, or in a grain that is not a crumb.** The clients are scoped, because each belongs to one crumb. A singleton would keep the volume and the folder of the first one for all others. As with a scoped context provider, the container refuses it only with scope validation, which is on by default only in the environment Development. A grain that the application wrote itself lives longer than one call too, and nothing refuses a client there: it would work in the wrong volume. Let it call a crumb, or create a client in each call with `IVolumeClientFactory.CreateClient(contextProvider.GetExecutionContext())`.
+- **No part of a `RootPath` can be empty.** `tenants/`, for a tenant without a key, is an `ArgumentException` and not the folder of all tenants. The folder of the key `a/x` is inside the one of `a`, so a key that names a folder must not have a `/`.
+- **Some paths are refused** with an `ArgumentException`, because the storage or its SDK would open another blob for them: a path with a `\`, or with a part that ends with a `.`, such as `..`. So a context key such as `../b` cannot leave the folder `tenants` above. A name with a `/` at one of its ends needs `BlobClientOptions.TrimBlobNameSlashes = false` in the options of the `BlobServiceClient`. A listing and the trigger can give such a name, for example the blob `in/a/` that some tools create for a folder. An account with a hierarchical namespace takes several slashes in a row for one, so there `in//a.txt` opens `in/a.txt`.
+- **A chain that writes into the volume that started it** starts itself again when the filter of the trigger matches.
+- **Two crumbs that write the same path at the same time** can get an `InvalidBlockList` error when their streams cannot seek. The blob then has the whole content of one of them. Models are not affected.
+- **An append blob or a page blob of another program** can be replaced only by content that goes up in one request: a model, or a stream that can seek and is smaller than 256 MB. Other content gets the error `InvalidBlobType`, and the old blob stays.
+- **The client needs the rights** to read, write and list blobs.
+- **An emulator behind a host name** needs its default port 10000. With another one the SDK takes the account for the container, so the client is refused.
 
 ## Observability
 
@@ -538,7 +627,7 @@ flowchart LR
 - `GET /dev` calls `IChainedCrumbsFirstGrain`, which calls the second crumb through its executor.
 - `POST /dev/messages` sends the body of the request to the queue `messages`, which has two crumbs.
 - `POST /dev/messages/failing` sends it to `failing-messages`. One of its crumbs succeeds and never runs again. The other one always fails, and the message is in the queue `failing-messages-poison` after about a minute.
-- `POST /dev/files/{path}` saves the body as a blob in the container `default`. Its crumb starts within about a minute.
+- `POST /dev/files/{path}` saves the body as a blob in the container `default`. Its crumb starts within about a minute, and prints the content.
 
 ## Extension points
 
@@ -548,7 +637,7 @@ flowchart LR
 | Where execution records go | `IJournalClient` |
 | How long crumbs wait for the journal | `JournalGuard` |
 | How executions are logged | `ICrumbTracerFactory`, `ICrumbTracer` |
-| Which storage a volume uses | `IVolumeClientFactory`, `IVolumeClient` |
+| Which storage a volume uses | `IVolumeClientFactory`, `IVolumeClient`. `VolumeKeys` and `VolumePaths` have the rules for volumes and paths |
 | A new host | A new `Runtime.*` and `SourceGenerator.*` pair, sharing `Runtime.Core` |
 | How often the time trigger ticks | `TimeActionsSettings.SchedulingInterval` |
 | How often the volumes are polled | `VolumePoolingSettings.PoolingInterval` |
