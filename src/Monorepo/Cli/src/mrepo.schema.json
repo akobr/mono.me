@@ -1,5 +1,147 @@
 {
-  "definitions": {},
+  "definitions": {
+    "patterns": {
+      "title": "Patterns",
+      "description": "Patterns of paths or branches: * matches anything but a slash, ** anything, ? one character. Case-sensitive.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[^!{}\\[\\]\\s][^{}\\[\\]]*$"
+      }
+    },
+    "filter": {
+      "title": "Filter",
+      "description": "Leave it out to allow everything.",
+      "allOf": [
+        { "$ref": "#/definitions/patterns" }
+      ],
+      "minItems": 1
+    },
+    "commitTypes": {
+      "title": "Commit types",
+      "description": "Only what commits of these types changed counts. The type release starts what a release commit names.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "examples": [
+          "feat",
+          "release"
+        ],
+        "pattern": "\\S"
+      }
+    },
+    "triggerConditions": {
+      "title": "Conditions",
+      "description": "When the event starts. One matching entry is enough.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "maxProperties": 1,
+        "properties": {
+          "pullRequest": {
+            "title": "Pull request",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "source": { "$ref": "#/definitions/filter" },
+              "target": { "$ref": "#/definitions/filter" },
+              "commitTypes": { "$ref": "#/definitions/commitTypes" }
+            }
+          },
+          "push": {
+            "title": "Push to a branch",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "branches": { "$ref": "#/definitions/filter" },
+              "commitTypes": { "$ref": "#/definitions/commitTypes" }
+            }
+          }
+        }
+      }
+    },
+    "eventDeclaration": {
+      "title": "Declaration of an event",
+      "description": "Runs the event for the item and everything below it that has no nearer declaration.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "script": {
+          "title": "Script",
+          "description": "The name of the script to run; the name of the event by default.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "on": { "$ref": "#/definitions/triggerConditions" },
+        "environment": {
+          "title": "Environment",
+          "description": "The GitHub environment of the job, with its secrets and protection rules.",
+          "type": "string",
+          "examples": [
+            "prod.42.Platform"
+          ],
+          "pattern": "\\S"
+        },
+        "secrets": {
+          "title": "Secrets",
+          "description": "The names of the secrets that the script gets as environment variables. They need an environment.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?![Gg][Ii][Tt][Hh][Uu][Bb]_|[Mm][Rr][Ee][Pp][Oo]_)[A-Za-z_][A-Za-z0-9_]*$"
+          }
+        },
+        "runner": {
+          "title": "Runner",
+          "description": "The label of the runner of the job.",
+          "type": "string",
+          "default": "ubuntu-latest",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+        },
+        "requires": {
+          "title": "Requires",
+          "description": "What to set up before the script.",
+          "type": "array",
+          "default": [
+            "dotnet"
+          ],
+          "items": {
+            "type": "string",
+            "enum": [
+              "dotnet",
+              "node"
+            ]
+          }
+        }
+      },
+      "dependencies": {
+        "secrets": [
+          "environment"
+        ]
+      }
+    },
+    "typeEvents": {
+      "title": "Events",
+      "description": "The events of every item of the type.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/definitions/eventDeclaration" }
+    },
+    "itemEvents": {
+      "title": "Events",
+      "description": "The events of the item, by the names of triggers.events; false turns off an event of the type.",
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/definitions/eventDeclaration" },
+          { "const": false }
+        ]
+      }
+    }
+  },
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://example.com/object1645218559.json",
   "title": "mrepo.json schema",
@@ -61,6 +203,16 @@
             ],
             "pattern": "^.*$"
           }
+        },
+        "shell": {
+          "$id": "#root/repo/shell",
+          "title": "Shell",
+          "description": "The shell of all scripts. The default is powershell on Windows and pwsh elsewhere.",
+          "type": "string",
+          "examples": [
+            "pwsh",
+            "bash"
+          ]
         },
         "scripts": {
           "$id": "#root/repo/scripts",
@@ -231,6 +383,65 @@
         }
       }
     },
+    "triggers": {
+      "$id": "#root/triggers",
+      "title": "Triggers",
+      "description": "Which commits start which builds, see docs/Monorepo/triggers.md.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shared": {
+          "title": "Shared files",
+          "description": "Files that affect every item. The default is global.json, nuget.config and mrepo.json.",
+          "allOf": [
+            { "$ref": "#/definitions/patterns" }
+          ]
+        },
+        "inherited": {
+          "title": "Inherited files",
+          "description": "Names of files that affect every item at or below their folder. The default is .editorconfig, .globalconfig, Directory.Build.props, Directory.Build.targets, Directory.Packages.props, stylecop.json and version.json.",
+          "allOf": [
+            { "$ref": "#/definitions/patterns" }
+          ],
+          "items": {
+            "pattern": "^[^/]*$"
+          }
+        },
+        "ignore": {
+          "title": "Ignored files",
+          "description": "Files that affect nothing, unless a project reads them.",
+          "allOf": [
+            { "$ref": "#/definitions/patterns" }
+          ]
+        },
+        "events": {
+          "title": "Events",
+          "description": "The events that items and types can declare.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*$": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "stage",
+                "on"
+              ],
+              "properties": {
+                "stage": {
+                  "title": "Stage",
+                  "description": "A stage starts after the ones before it, when nothing in them failed.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3
+                },
+                "on": { "$ref": "#/definitions/triggerConditions" }
+              }
+            }
+          }
+        }
+      }
+    },
     "types": {
       "$id": "#root/types",
       "title": "Types",
@@ -239,6 +450,12 @@
         "dotnet-project",
         "nodejs-project"
       ],
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "events": { "$ref": "#/definitions/typeEvents" }
+        }
+      },
       "properties": {
         "dotnet-project": {
           "$id": "#root/types/dotnet-project",
@@ -279,6 +496,7 @@
                 }
               }
             },
+            "events": { "$ref": "#/definitions/typeEvents" },
             "scripts": {
               "$id": "#root/types/dotnet-project/scripts",
               "title": "Scripts",
@@ -365,6 +583,7 @@
             "scripts"
           ],
           "properties": {
+            "events": { "$ref": "#/definitions/typeEvents" },
             "scripts": {
               "$id": "#root/types/nodejs-project/scripts",
               "title": "Scripts",
@@ -435,7 +654,17 @@
               "Tooling around mono-repository."
             ],
             "pattern": "^.*$"
-          }
+          },
+          "dependencies": {
+            "title": "Dependencies",
+            "description": "What the item needs and no project file says: paths of items, files or folders, and patterns of files.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "events": { "$ref": "#/definitions/itemEvents" }
         }
       }
 

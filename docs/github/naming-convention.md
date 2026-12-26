@@ -46,6 +46,7 @@ project uses the project's path, a workflow that spans a whole area uses the are
 | `Docs.42for.net.yml` | the docs site `docs/42for.net` |
 | `Docs.2s.42for.net.yml` | the home page of the 2S Platform, `docs/2s.42for.net` |
 | `Crumble.AllTests.yml` | the tests of Crumble |
+| `Monorepo-triggers.yml` | the whole repository: the builds that the commits ask for, planned by `mrepo` ([triggers](../Monorepo/triggers.md)) |
 | `Platform.UI.Admin.yml` | the admin UI |
 | `Platform.UI.Admin.AutomationTests.yml` | the admin UI automation tests |
 | `Platform.UI.Admin.AutomationTests-checks.yml` | the checks of the admin UI automation tests that need no target, the tests of the automation libraries, and the masking of the automation workflows' results |

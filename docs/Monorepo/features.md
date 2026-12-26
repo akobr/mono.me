@@ -6,6 +6,7 @@ The list of currently supported features:
 - centralized management of dependencies
 - automated releasing and release notes generating
 - machine-friendly builds
+- [CI/CD builds triggered by commits](triggers.md): only what a change affects, with the reason for each build
 - support for StyleCop and Sonar code analyzers
 - unit-testing support (TUnit, xUnit, and NUnit)
 

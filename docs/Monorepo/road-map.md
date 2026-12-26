@@ -2,7 +2,7 @@
 
 ## Version 1.1
 
-- trigger system for CI/CD builds realized as git changes (traceable and transparent)
+- [trigger system for CI/CD builds](triggers.md) realized as git changes (traceable and transparent)
 - native support for infrastructure in [Pulumi](https://www.pulumi.com/)
 - better and detailed documentation, especially for releasing system
 
