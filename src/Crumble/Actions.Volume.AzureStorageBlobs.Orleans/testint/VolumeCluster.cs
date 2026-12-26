@@ -51,6 +51,10 @@ internal sealed class VolumeCluster : IAsyncDisposable
         await _cluster.DeployAsync();
     }
 
+    /// <returns>Whether the storage of the grains has a position that is behind all blobs of the volume from this time.</returns>
+    public bool IsSwept(string volumeKey, DateTimeOffset time) =>
+        _states.Find<VolumeActionPoolingState>($"VolumePooling:{volumeKey}")?.SweptUntil > time;
+
     public async Task StopAsync()
     {
         if (_cluster is not null)

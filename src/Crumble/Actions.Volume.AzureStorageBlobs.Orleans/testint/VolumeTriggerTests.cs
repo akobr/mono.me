@@ -28,7 +28,8 @@ public class VolumeTriggerTests(AzuriteFixture azurite) : IClassFixture<AzuriteF
         await WaitForRunsAsync(nameof(VolumeCrumbs.Texts), 1);
 
         // a crumb can run before the position of its page is stored, and a stop between the two would start it again
-        await WaitForMoreSweepsAsync();
+        var last = (await volume.GetBlobClient("b.json").GetPropertiesAsync(cancellationToken: Cancellation)).Value.CreatedOn;
+        await WaitForAsync(() => cluster.IsSwept("files", last));
         await cluster.StopAsync();
         await UploadAsync(volume, "in/2026/between.txt");
         await cluster.StartAsync(azurite.Blobs);
@@ -134,12 +135,14 @@ public class VolumeTriggerTests(AzuriteFixture azurite) : IClassFixture<AzuriteF
         }
     }
 
-    private static async Task WaitForRunsAsync(string crumb, int count)
+    private static Task WaitForRunsAsync(string crumb, int count) => WaitForAsync(() => RunsOf(crumb).Count() >= count);
+
+    private static async Task WaitForAsync(Func<bool> condition)
     {
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
         patience.CancelAfter(TimeSpan.FromSeconds(30));
 
-        while (RunsOf(crumb).Count() < count)
+        while (!condition())
         {
             await Task.Delay(TimeSpan.FromMilliseconds(50), patience.Token);
         }
