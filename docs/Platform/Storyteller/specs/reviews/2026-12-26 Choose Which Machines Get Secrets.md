@@ -66,7 +66,7 @@ The pages of the plan, and also `access-audit.md`, the road map, the quick start
 
 ## What the review changed
 
-Four readers looked for defects in the backend, the .NET clients, the admin UI, and the documentation with the acceptance criteria. Four others tried to refute what they found. The fixes were then checked once more, and CodeRabbit reviewed the pull request.
+Four readers looked for defects in the backend, the .NET clients, the admin UI, and the documentation with the acceptance criteria. Four others tried to refute what they found. The fixes were then checked once more, and CodeRabbit and Grok reviewed the pull request.
 
 **Fixed in the API**
 
@@ -76,6 +76,7 @@ Four readers looked for defects in the backend, the .NET clients, the admin UI, 
 - A stored change could be reported as failed, because the options of the answer were read after the save. They are read before it.
 - Newtonsoft lost a stored `Hsm` level, and the ticked boxes in one order of the members, when DbCreator read a policy. The lists are arrays now.
 - `GET machine-authentication` reads the stored policy, so the page does not show old kinds next to new boxes.
+- The store of the policy leaves out `SecretDeliveryOptions`, whoever saves it. No code saved them before, but a policy that was answered and then saved would have kept options that other settings decide.
 
 **Fixed in the clients**
 
@@ -95,7 +96,8 @@ Four readers looked for defects in the backend, the .NET clients, the admin UI, 
 
 **Not changed, on purpose**
 
-- One race stays in the check of an assistant that enables a machine kind. A person's create of a machine with a Secrets scope has passed its check, an Administrator turns its kind off, an assistant turns the kind on again, and only then the machine is stored. The assistant's check did not see this machine. The machines and the policy are in two containers of Cosmos DB, so one write can't hold to both. All of it has to happen within one create request, by three different callers, and the machine and its scope are what a person with the rights asked for.
+- The check of an assistant that enables a machine kind does not see a machine that is stored at the same moment. A person's create of a machine with a Secrets scope has passed its check, an Administrator turns its kind off, an assistant turns the kind on again, and only then the machine is stored. The machines and the policy are in two containers of Cosmos DB, so one write can't hold to both. It is no gap: the result is the same as when the person creates the machine after the assistant's change, which the person may do.
+- `RequireMtlsForSecretDelivery` of a policy counts only without `SecretDeliveryKinds`, so `policy with { RequireMtlsForSecretDelivery = false }` changes nothing once kinds are chosen. No code does that; only an update sets it, and `SecretDelivery.Requested` reads that.
 - A policy that the first secret of a project stored counts as saved, as the issue decides. An Administrator unticks the box there once. `key-values.md` says so.
 - The onboarding text names certificates first, and the machine kinds in the settings don't mark what the deployment turned off. Both are older and belong to issues of their own.
 
@@ -117,6 +119,7 @@ Not verified:
 
 - **Deploy the API before the admin UI and the MCP server.** A rollback of the API loses the ticked boxes within a day; the runbook says what to note before it ("Rolling back the API").
 - **Testiny.** The cases 166, 188, 32 and 141 of `2SP` and 385, 442, 443, 444, 460 and 462 of `2SC` need their new steps. Then read the snapshot again (`CaseStepsSnapshotUpdate`), rename the method of case 166 and record the changed tests. New cases are missing for the question with three answers, for a box that can't be ticked and for the hint.
+- **The MCP tool `set_key_value_policy`** takes `secretDeliveryKinds` in place of `requireMtlsForSecretDelivery`. An assistant reads the parameters when it connects. A script that calls the tool with the old name has to change.
 - **The branch `feat/424-274`** (public security pages, in review) describes the old rule in `security.md` and `auth-machine.md`. Whichever branch is merged second has to correct them.
 - **424-461** (certificates in production) assumed that the strict rule is the default. It is not any more.
 - **424-481** (plans) adds a further `SecretDeliveryAvailability`. The admin UI shows an unknown one with a neutral text.

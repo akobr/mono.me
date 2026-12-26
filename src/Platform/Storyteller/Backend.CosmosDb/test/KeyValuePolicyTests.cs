@@ -152,6 +152,21 @@ public class KeyValuePolicyTests(Startup startup)
         });
     }
 
+    // The options follow from the machine policy and the deployment. Saved with an answer, they would be served as they were.
+    [Fact]
+    public async Task AnAnswerThatIsSaved_IsStoredWithoutItsOptions()
+    {
+        var project = await Context.CreateProjectWithAccessPointAsync("answered");
+        var answer = await Policies.GetAsync(Org, project);
+        answer.SecretDeliveryOptions.Should().NotBeNull();
+
+        var saved = await Store.SetAsync(Org, project, answer with { Version = answer.Version + 1 }, AccessCaller.System);
+
+        saved.SecretDeliveryOptions.Should().BeNull();
+        (await Store.GetAsync(Org, project)).SecretDeliveryOptions.Should().BeNull("the cached policy has none either");
+        await ChangeStoredPolicyAsync(project, stored => stored.ContainsKey("SecretDeliveryOptions").Should().BeFalse());
+    }
+
     [Fact]
     public async Task Update_WithoutAnAccessPoint_IsNotFound()
     {
