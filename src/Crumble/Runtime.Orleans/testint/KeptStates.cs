@@ -13,6 +13,13 @@ internal sealed class KeptStates : IGrainStorage
     /// <summary>Gets or sets what happens before a state is written.</summary>
     public Func<Task> OnWrite { get; set; } = static () => Task.CompletedTask;
 
+    /// <returns>The state that is stored for the grain with the key, or <see langword="null"/>.</returns>
+    public T? Find<T>(string grainKey)
+        where T : class
+    {
+        return _states.Where(state => state.Key.Grain.Key.ToString() == grainKey).Select(static state => state.Value).OfType<T>().SingleOrDefault();
+    }
+
     public Task ReadStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
     {
         if (_states.TryGetValue((grainId, stateName), out var state))

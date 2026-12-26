@@ -129,6 +129,7 @@ public sealed class VolumePollingTests : IAsyncDisposable
         }
         while (await Task.WhenAny(question, Task.Delay(TimeSpan.FromMilliseconds(500), patience.Token)) == question);
 
+        patience.Token.ThrowIfCancellationRequested();
         return question;
     }
 
