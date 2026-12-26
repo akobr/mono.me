@@ -369,6 +369,8 @@ git switch main; git pull
 
 **Deploy the admin UI (11.3) together with the API (11.1), or first**, whenever the API brings the [step-up](../Storyteller/authentication.md#rollout-of-the-step-up) for the first time: an admin UI from before it answers the step-up with a plain sign-in redirect, which keeps the old sign-in, so nobody gets through to secrets, roles or machines. If a client cannot satisfy it, `stepUpEnabled = 'false'` in `parameters/prod.bicepparam` and a run of `main.bicep` turn it off (what-if: only `Auth__StepUp__Enabled` in `prod-2s-api-fa/appsettings`: `+` while the setting is absent, `~` from `true` to `false` when production already sets `stepUpEnabled = 'true'`).
 
+**Deploy the API (11.1) before the admin UI (11.3)** when it brings the setting **Only these machines get secrets** ([424-480](https://linear.app/424fun/issue/424-480), [the setting](../Storyteller/key-values.md#only-these-machines-get-secrets)) for the first time. With an API from before it, the new admin UI shows only the old rule, machines with a certificate, and reports what it could not save.
+
 Each build-and-deploy below is **one script block** (`& { … }`): paste it whole. In it, a failing command (`$PSNativeCommandUseErrorActionPreference`, PowerShell 7.4+: a nonzero exit of `dotnet`, `npm` or `az` throws) stops the whole block, so an old or half-built output is never deployed. Lines pasted one by one would not stop: the console runs the next line after an error. A cleanup that can't delete an old output stops the block too; only a missing path is skipped.
 
 ### 11.1 The API
@@ -381,7 +383,7 @@ The workflow **Platform.Storyteller.Api.Functions** ([`.github/workflows/Platfor
 
 #### Before the first run: the smoke check
 
-The smoke configuration has a project of its own, `deploy-check`, in the platform's organization `42dotnet` (from DbCreator, 11.2). The check needs a key/value policy that delivers secrets to API-key machines (production has no mTLS), and that policy applies to every machine and view of its project: keep nothing else in `42dotnet.deploy-check`, and leave the policy of `42dotnet.main` as it is. As the Owner, with a sign-in of the last 10 minutes (the secret and the machine need a [recent sign-in](../../42for.net/cli/sform.md#sign-in); a refresh keeps the old time): sign out in the admin UI, run `sform account logout`, then `sform account`, approve the new code, and run the commands below within 10 minutes:
+The smoke configuration has a project of its own, `deploy-check`, in the platform's organization `42dotnet` (from DbCreator, 11.2). The check reads its secret with an API key, so the project must give its secrets to API-key machines, the default of a new project ([Only these machines get secrets](../Storyteller/key-values.md#only-these-machines-get-secrets)). The setting applies to every machine and view of its project: keep nothing else in `42dotnet.deploy-check`, so that nobody has a reason to limit it, and leave the policy of `42dotnet.main` as it is. As the Owner, with a sign-in of the last 10 minutes (the secret and the machine need a [recent sign-in](../../42for.net/cli/sform.md#sign-in); a refresh keeps the old time): sign out in the admin UI, run `sform account logout`, then `sform account`, approve the new code, and run the commands below within 10 minutes:
 
 1. Create the project `deploy-check` in the organization `42dotnet` in the admin UI.
 2. The policy, the secret, the configuration and the machine:
@@ -389,7 +391,7 @@ The smoke configuration has a project of its own, `deploy-check`, in the platfor
    ```powershell
    $project = '42dotnet.deploy-check'
    $view = 'default'
-   sform story kv policy set --require-mtls false -p $project                    # secrets for API-key machines, in this project only
+   sform story kv policy set --secrets-for any -p $project                       # secrets for every machine with the scope, in this project only
    sform story kv set deploy.check --protection standard -p $project -v $view    # asks for the value: any random text
    sform story set rst.storyteller-api -p $project -v $view
    '{ "secret": "@secret(deploy.check)" }' | Set-Content smoke.json
@@ -589,6 +591,7 @@ A rollback changes the code only. Before you go back past a change, check what i
 - **The app settings** belong to `main.bicep` and stay: the older build ignores a setting it doesn't know, and misses one it needs that the template no longer sets.
 - **The API's own configuration**: a build from before 424-449 refuses `OwnConfiguration__Enabled=true` on Azure, and the exhibition's pins without a project: its start stops. Before such a rollback set `ownConfigurationEnabled = false` and all three exhibition parameters, and run `main.bicep` ([The API's own configuration](#the-apis-own-configuration), "Turning it off").
 - **The MCP server**: a build from before 424-302 ignores the client lists of the token exchange; turn the exchange off first (`mcpEnabled = false`, [runbook of the MCP server](runbook-mcp-server.md#10-rolling-back), "The API rolled back past 424-302").
+- **Which machines get secrets**: a build from before 424-480 knows only `RequireMtlsForSecretDelivery`, so it is stricter, and nothing opens by mistake. Where **Only these machines get secrets** has a box ticked, it gives the secrets only to machines with a certificate, so federated machines get none while it runs. In a project that never stored a key/value policy, no machine in production gets any. The smoke check still passes, because its project stored `--secrets-for any`. A policy that this build saves loses the ticked boxes: after the next upgrade the project is limited to machines with a certificate, or not at all. So change no key/value policy meanwhile, and check the projects with a limit afterwards (`sform story kv policy -p <organization>.<project>`).
 - **The stored data**: a build older than a change of the stored data (such as the shared `organizations` container of 424-230) can't read it.
 
 **A build from before 424-395**, or **when GitHub can't**: `git switch --detach <commit>`, the manual block of phase 11.1, then `git switch main` and the check from there (a commit before 424-395 has no `Test-ApiDeployment.ps1`), with `-ExpectedCommit (git rev-parse <commit>)` (it takes the full commit only), or with `-SkipBuildCheck` instead for a build from before 424-395, which can't report its commit: the check then reads the configuration endpoint and the smoke configuration only. The workflow can't roll back to such a build later either (it reports no commit).

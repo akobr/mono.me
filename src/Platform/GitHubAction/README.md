@@ -11,18 +11,22 @@ A composite GitHub Action that reads the resolved configuration of an annotation
 
 ```yaml
 # The later steps read APP_DB__HOST, APP_DB__PASSWORD, …
-- uses: akobr/mono.me/src/Platform/GitHubAction@<commit>
-  with:
-    key: exe.northwind.invoicing.production
-    export-env: true
-    env-prefix: APP_
-    cli-version: ${{ steps.sform.outputs.version }}   # packed first, see Until sform is published
-    cli-source: ${{ runner.temp }}/sform
-  env:
-    STORYTELLER_ENDPOINT: https://storyteller.example.com/api
-    STORYTELLER_CLIENT_CERTIFICATE: ${{ runner.temp }}/storyteller.pfx   # a certificate machine, see Credentials
-    STORYTELLER_CLIENT_CERTIFICATE_PASSWORD: ${{ secrets.STORYTELLER_CERTIFICATE_PASSWORD }}
-- run: dotnet run --project src/Billing   # AddEnvironmentVariables("APP_")
+environment: production   # the machine's rule names it, see Set up a federated machine
+permissions:
+  id-token: write         # the job signs in with a token of GitHub, without a stored secret
+  contents: read
+steps:
+  - uses: akobr/mono.me/src/Platform/GitHubAction@<commit>
+    with:
+      key: exe.northwind.invoicing.production
+      project: acme.billing
+      endpoint: https://api.2s.42for.net/api
+      client-id: 3f1c2a9e-5b7d-4c11-9e0a-2d4f6b8c1a07   # the id of a federated machine
+      export-env: true
+      env-prefix: APP_
+      cli-version: ${{ steps.sform.outputs.version }}   # packed first, see Until sform is published
+      cli-source: ${{ runner.temp }}/sform
+  - run: dotnet run --project src/Billing   # AddEnvironmentVariables("APP_")
 ```
 
 The action is released into a repository of its own, listed on GitHub Marketplace, with a tag `vX.Y.Z` per release and a major tag `vX` that moves with them (see [Releasing](#releasing)). Once the first release is out, use it from there as `<owner>/<name>@v1`; the owner and the name of that repository are not decided yet. Until then, and for changes that are not released, pin a commit of the monorepo, `akobr/mono.me/src/Platform/GitHubAction@<commit>`, as the examples here do. A workflow of the monorepo uses `./src/Platform/GitHubAction` after `actions/checkout`. No `sform` on NuGet has `story config export` yet, so every example installs the `sform` that the workflow packed in an earlier step (`cli-version` and `cli-source`), see [Until sform is published](#until-sform-is-published).
@@ -59,11 +63,29 @@ Inputs never reach a script through `${{ inputs.* }}`: every step gets them in `
 
 ## Credentials
 
-Credentials are not inputs. `sform` reads them from the environment of the job or of the step, as described in [Sign in from a pipeline](https://42for.net/cli/sform#sign-in-from-a-pipeline): a certificate (`STORYTELLER_CLIENT_CERTIFICATE` and `STORYTELLER_CLIENT_CERTIFICATE_PASSWORD`), a federated machine (`client-id` with `permissions: id-token: write`), `STORYTELLER_API_KEY` or client credentials.
+Credentials are not inputs. `sform` reads them from the environment of the job or of the step, as described in [Sign in from a pipeline](https://42for.net/cli/sform#sign-in-from-a-pipeline): a federated machine (`client-id` with `permissions: id-token: write`), `STORYTELLER_API_KEY`, client credentials, or a certificate (`STORYTELLER_CLIENT_CERTIFICATE` and `STORYTELLER_CLIENT_CERTIFICATE_PASSWORD`).
 
 The job signs in as a machine, so the API's step-up never stops it. The person who creates the machine, resets its key or replaces its federation rules needs a recent sign-in where the API turns its step-up on (by default under AuthKit; the last 10 minutes by default): an older session ends `sform` with exit code `44` and `StepUpRequired`, and [Sign in](https://42for.net/cli/sform#sign-in) says how to sign in again ([Recent sign-in](../../../docs/Platform/Storyteller/authentication.md#recent-sign-in-step-up)).
 
-For a configuration with secrets, a certificate machine over mTLS is the recommendation (see [Secrets need more than a credential](#secrets-need-more-than-a-credential)). The workflow writes its `.pfx` file from a secret under `$RUNNER_TEMP`:
+A **federated machine** is the recommendation, as in the example at the top: GitHub gives the job a short-lived token, so there is no secret to store, to renew or to lose. See [Set up a federated machine](#set-up-a-federated-machine).
+
+An **API-key machine** is the quickest start: the repository keeps its key as a secret. See [Set up an API-key machine](#set-up-an-api-key-machine). This job writes the configuration into a file for the one step that needs it:
+
+```yaml
+steps:
+  - uses: akobr/mono.me/src/Platform/GitHubAction@<commit>
+    with:
+      key: exe.northwind.invoicing.production
+      output-file: ${{ runner.temp }}/billing.env
+      cli-version: ${{ steps.sform.outputs.version }}   # packed first, see Until sform is published
+      cli-source: ${{ runner.temp }}/sform
+    env:
+      STORYTELLER_ENDPOINT: https://api.2s.42for.net/api
+      STORYTELLER_API_KEY: ${{ secrets.STORYTELLER_API_KEY }}
+  - run: docker compose --env-file "$RUNNER_TEMP/billing.env" up --detach
+```
+
+A **certificate machine** works only where your deployment offers that kind; the hosted platform does not yet. See [Set up a certificate machine](#set-up-a-certificate-machine). The workflow writes its `.pfx` file from a secret under `$RUNNER_TEMP`:
 
 ```yaml
 - run: printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/storyteller.pfx"
@@ -82,40 +104,74 @@ For a configuration with secrets, a certificate machine over mTLS is the recomme
     STORYTELLER_CLIENT_CERTIFICATE_PASSWORD: ${{ secrets.STORYTELLER_CERTIFICATE_PASSWORD }}
 ```
 
-A federated machine is possible too, and needs no stored secret. With `Secrets.Read`, it receives secret values only when an Administrator sets `RequireMtlsForSecretDelivery` to `false` for the project, see below. This one has no `Secrets.Read` and reads the configuration of a sandbox, which has no secret bindings:
-
-```yaml
-permissions:
-  id-token: write
-  contents: read
-steps:
-  - uses: akobr/mono.me/src/Platform/GitHubAction@<commit>
-    with:
-      key: exe.northwind.invoicing.sandbox
-      project: acme.billing
-      endpoint: https://storyteller.example.com/api
-      client-id: 3f1c2a9e-5b7d-4c11-9e0a-2d4f6b8c1a07
-      output-file: ${{ runner.temp }}/billing.env
-      cli-version: ${{ steps.sform.outputs.version }}   # packed first, see Until sform is published
-      cli-source: ${{ runner.temp }}/sform
-  - run: docker compose --env-file "$RUNNER_TEMP/billing.env" up --detach
-```
-
 ## Secrets need more than a credential
 
-The machine needs `Secrets.Read` (`sform account machine create -r --scope secrets-read`) and one of these sign-ins:
+A secret is a key/value pair of the view, and the configuration names it. A user with the `ContributorWithSecrets` role, or a higher one, stores the value and writes the name into the configuration:
 
-- **Recommended: a certificate machine over mTLS.** It receives secret values under the default policy of a project, so the project keeps `RequireMtlsForSecretDelivery` on and every machine without a certificate still gets no secret value. The workflow writes the `.pfx` file from a secret under `$RUNNER_TEMP`. The API must sit behind a front end that forwards the client certificate (`MachineAuth:IsCertificateHeaderFromClientAllowed`). See [Set up a certificate machine](#set-up-a-certificate-machine).
-- **Possible: a federated machine** (GitHub OIDC). It needs no stored secret, only `permissions: id-token: write` and the machine id, a GUID, in `client-id`. It receives secret values only when an Administrator sets `RequireMtlsForSecretDelivery` to `false` for the project (`sform story kv policy set --require-mtls false`).
-- **Possible: an API key or client credentials**, under the same change of the policy.
+```bash
+sform story kv set db.password --secret                                                    # asks for the value
+sform story config set exe.northwind.invoicing.production -x "db.password=@db.password"    # the job gets the value here
+```
 
-The policy is per project: turned off, it lets every machine of the project with `Secrets.Read` receive secret values, and every machine with `Secrets.Write` write secrets, without mTLS, with an API key, client credentials or a federated token, not only the machine of the workflow.
+The job gets the value when two things hold:
 
-Without `Secrets.Read` or such a sign-in, the API withholds the secrets (`X-2S-Secrets-Withheld`) or returns the expressions of the secret bindings, and the action fails with exit code `2` and writes nothing. `allow-unresolved: true` exports such expressions as they are; withheld secrets always fail. A machine without `Secrets.Read` can read a configuration without secret bindings.
+- **The machine has the scope `Secrets.Read`.** It gets its scopes when it is created: add `--scope secrets-read`.
+- **The project gives its secrets to this kind of machine.** By default, every machine with the scope gets them. An Administrator can limit that with **Only these machines get secrets**, in the admin UI under **Settings → Secrets** or with `sform story kv policy set --secrets-for`:
+
+| Only these machines get secrets | `--secrets-for` | API key, client credentials | Federated | Certificate |
+|---|---|---|---|---|
+| nothing ticked, the default | `any` | yes | yes | yes |
+| Federated machines | `federated` | no | yes | no |
+| Machines with a certificate | `certificate` | no | no | yes |
+| both | `certificate,federated` | no | yes | yes |
+
+The setting holds for every machine of the project, not only the machine of the job. Once your pipelines and services are federated, `federated` is a good choice: a copied API key then reads no secret.
+
+When the project leaves the machine out, the API withholds the secrets (`X-2S-Secrets-Withheld`), and the action stops with exit code `2` before it exports or writes anything. The message names the reason:
+
+| Reason | What it means | What helps |
+|---|---|---|
+| `federation-required` | The project gives its secrets only to federated machines | Use a federated machine |
+| `mtls-required` | The project gives its secrets only to machines with a certificate, or to these and to federated machines. Older projects may still have this limit | Use a machine the setting names. When your deployment offers no certificates, as the hosted platform, an Administrator changes the setting |
+
+A machine without `Secrets.Read` gets the expressions of the secret bindings, such as `@db.password`, and the action stops the same way. `allow-unresolved: true` exports such expressions as they are; withheld secrets always stop the action. A configuration without secret bindings needs no `Secrets.Read`.
+
+### Set up a federated machine
+
+The project trusts GitHub, and the rule of the machine names the repository and the environment that may sign in. In this example, `acme.billing` is the project of the platform and `acme/billing` the repository on GitHub. Every step also works in the admin UI; the commands need the `sform` of [Until sform is published](#until-sform-is-published).
+
+1. An Administrator enables the kind, as a new project enables API keys only: **Settings → Machine authentication**, or `sform account machine machine-auth`, which prints the policy. With `-k` it sets the whole policy, so name the kinds it printed, the default kind first, and add `-k federated`.
+2. An Administrator adds GitHub as a trusted issuer: **Machines → Add trusted issuer** with the template of GitHub Actions. The claim `repository_owner_id` lets in only the repositories of your own organization or account.
+3. A user with the `ContributorWithSecrets` role creates the machine with its rule: **Machines → New machine** with the preset **Runtime with secrets** and the kind **Federated**. The audience is the token endpoint of the project, exactly and in the same case as the `endpoint` and the `project` of the job. The subject names the environment of the job. This needs a [recent sign-in](https://42for.net/cli/sform#sign-in), of the last 10 minutes.
+4. The job gets the id of the machine as `client-id`, `permissions: id-token: write` and the same `environment`.
+
+```bash
+gh api repos/acme/billing --jq '.owner.id, .id'              # the ids of the owner and the repository, here 65 and 74
+sform account set -p acme.billing
+sform account machine machine-auth                           # the enabled kinds, the default kind and the lifetime
+sform account machine machine-auth -k api-key -k federated   # the kinds it printed, and federated
+sform account machine issuer set github --issuer https://token.actions.githubusercontent.com --require-claim repository_owner_id=65
+sform account machine create -r --scope secrets-read -a exe.northwind.invoicing.production --issuer github \
+  --audience https://api.2s.42for.net/api/v1/acme/billing/access/token \
+  --subject repo:acme@65/billing@74:environment:production --claim repository_id=74
+```
+
+A repository created, renamed or transferred after 15 July 2026 has the two ids in its subject, as here. An older one has the names alone: `repo:acme/billing:environment:production`. When the exchange is refused (exit code `44`), compare the audience, the subject and the two ids with the job first.
+
+### Set up an API-key machine
+
+A new project enables API keys already. A user with the `ContributorWithSecrets` role creates the machine, with a [recent sign-in](https://42for.net/cli/sform#sign-in): **Machines → New machine** in the admin UI, with the preset **Runtime with secrets** and the kind **API key**, or with `sform`. The key is shown once, and the repository keeps it as the secret `STORYTELLER_API_KEY`:
+
+```bash
+sform account machine create -r --scope secrets-read -k api-key -a exe.northwind.invoicing.production
+gh secret set STORYTELLER_API_KEY                            # paste the AccessKey that machine create printed
+```
+
+Whoever has the key can use it until the machine is reset or deleted. `-a` keeps the machine to one execution and what lies below it.
 
 ### Set up a certificate machine
 
-`sform account machine create` without `-k` creates the default kind of the project, which is `ApiKey` unless an Administrator changed it (`MachineAuth:DefaultCredentialKind` for a project without a stored policy). So a certificate machine takes `-k certificate`, and the project enables the kind first. Once:
+This works only where your deployment offers certificates; the hosted platform refuses the kind for now. The API must sit behind a front end that forwards the client certificate (`MachineAuth:IsCertificateHeaderFromClientAllowed`). `sform account machine create` without `-k` creates the default kind of the project, which is `ApiKey` unless an Administrator changed it (`MachineAuth:DefaultCredentialKind` for a project without a stored policy). So a certificate machine takes `-k certificate`, and the project enables the kind first. Once:
 
 1. An Administrator enables `Certificate` for the project. `sform account machine machine-auth` prints the policy. With `-k` it sets the whole policy, so name the kinds it printed, the default kind first, add `-k certificate`, and add `-l` when the project has a certificate lifetime of its own.
 2. A user with the `ContributorWithSecrets` role creates the machine with `Secrets.Read` and writes its certificate to a file. `machine create` prints the password of the certificate once. Where the API turns its step-up on (by default under AuthKit), creating the machine needs a recent sign-in of that user (the last 10 minutes by default): an older session ends with exit code `44` and `StepUpRequired`, and [Sign in](https://42for.net/cli/sform#sign-in) says how to sign in again.
@@ -175,10 +231,11 @@ steps:
       cli-version: ${{ steps.sform.outputs.version }}
       cli-source: ${{ runner.temp }}/sform
     env:
-      STORYTELLER_ENDPOINT: https://storyteller.example.com/api
-      STORYTELLER_CLIENT_CERTIFICATE: ${{ runner.temp }}/storyteller.pfx   # see Credentials
-      STORYTELLER_CLIENT_CERTIFICATE_PASSWORD: ${{ secrets.STORYTELLER_CERTIFICATE_PASSWORD }}
+      STORYTELLER_ENDPOINT: https://api.2s.42for.net/api
+      STORYTELLER_API_KEY: ${{ secrets.STORYTELLER_API_KEY }}   # or a federated machine, see Credentials
 ```
+
+To run the commands of this page on your own machine, clone the repository, pack `sform` in it with `dotnet pack src/Platform/Cli/src -o <folder>`, and install the version in the name of the package: `dotnet tool install 42.Platform.Cli --global --version <version> --add-source <folder>`.
 
 A workflow of the monorepo checks out the monorepo itself (`fetch-depth: 0`), packs `src/Platform/Cli/src` and uses `./src/Platform/GitHubAction`.
 

@@ -37,7 +37,7 @@ Once, in the admin UI (`https://app.2s.42for.net`): **create an organization** `
 ./load-tests/scripts/Initialize-LoadTestData.ps1
 ```
 
-It checks that `sform` reaches `loadtest.perf`, imports `data/` into the view `main` and the key/value pairs (the Standard secrets need a sign-in of the last 10 minutes: `sform login` first), sets the test project's key/value policy to deliver secrets to API-key machines (`--require-mtls false`, so S2 resolves the Standard secrets, the expensive path; `-WithholdSecrets` skips that), and creates the two API-key machines:
+It checks that `sform` reaches `loadtest.perf`, imports `data/` into the view `main` and the key/value pairs (the Standard secrets need a sign-in of the last 10 minutes: `sform login` first), makes sure that the test project gives its secrets to API-key machines (`--secrets-for any`, the default of a new project, so S2 resolves the Standard secrets, the expensive path; `-WithholdSecrets` skips that), and creates the two API-key machines:
 
 | Machine | Scopes | Vault secret |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ locust -f locustfile.py --headless --only-summary
 Remove-Item Env:LOAD_PROFILE, Env:STEP_STAGES, Env:STEP_SECONDS, Env:LOADTEST_READER_KEY, Env:LOADTEST_WRITER_KEY
 ```
 
-Expect 0 failures and the rows `S1_auth_configuration`, `S2_configuration_resolved`, `S3_annotation_get`, `S3_annotation_list`, `S3_descendants` and `S4_annotation_put`. A `401` or `403` is a key or a scope; `403 AnnotationRestricted` or `AccessDenied` on S4 is the writer's scopes. The response header `X-2S-Secrets-Withheld: mtls-required` on S2 means the policy of step 2 is not set (the reads still pass, without the secrets).
+Expect 0 failures and the rows `S1_auth_configuration`, `S2_configuration_resolved`, `S3_annotation_get`, `S3_annotation_list`, `S3_descendants` and `S4_annotation_put`. A `401` or `403` is a key or a scope; `403 AnnotationRestricted` or `AccessDenied` on S4 is the writer's scopes. The response header `X-2S-Secrets-Withheld` on S2 (`mtls-required` or `federation-required`) means that the project gives its secrets only to other machines, so the policy of step 2 is not set (the reads still pass, without the secrets).
 
 Every setting of `locustfile.py` is an environment variable, listed at its top: `SCENARIOS` (with weights, `S2:2,S3:1`), `RPS_PER_USER` (each user sends at most that many requests a second, 1 by default, so users = requests a second while latency stays under a second), `LOAD_PROFILE=step` with `STEP_STAGES` and `STEP_SECONDS`, `THROTTLE_STOP_SECONDS`, `LOAD_TEST_RUN_ID`, `TARGET_ORGANIZATION`/`PROJECT`/`VIEW`.
 
@@ -228,7 +228,7 @@ sform login                                                     # recent sign-in
 ./load-tests/scripts/Set-LoadTestSizing.ps1 -Set A              # when a run left another set
 ```
 
-It deletes the two machines, every key/value pair of `loadtest.perf/main` (deleted and purged) and sets the test project's policy back to secrets over mTLS only, soft-deletes the two vault secrets (purge protection keeps them until the retention ends), removes the identity's role assignments and deletes `prod-2s-api-lt` with its tests and reports. **Left on purpose:** the organization `loadtest` with its annotations and configurations (no route of the API deletes an organization or a project; it is a test organization) and the project's Standard key in the vault. On 7 December the runbook's [The credit period](../../../../docs/Platform/Deployment/runbook-azure-production.md#the-credit-period-until-7-december-2026) sets `functionAlwaysReadyInstances = 0` through a pull request, so production ends at 512 MB, always-ready 0 and at most 10 instances.
+It deletes the two machines and every key/value pair of `loadtest.perf/main` (deleted and purged), soft-deletes the two vault secrets (purge protection keeps them until the retention ends), removes the identity's role assignments and deletes `prod-2s-api-lt` with its tests and reports. **Left on purpose:** the organization `loadtest` with its annotations and configurations (no route of the API deletes an organization or a project; it is a test organization), the project's Standard key in the vault, and the project's key/value policy, which has the default of every project and no machine or secret left to govern. On 7 December the runbook's [The credit period](../../../../docs/Platform/Deployment/runbook-azure-production.md#the-credit-period-until-7-december-2026) sets `functionAlwaysReadyInstances = 0` through a pull request, so production ends at 512 MB, always-ready 0 and at most 10 instances.
 
 ## The data set
 
@@ -252,4 +252,4 @@ Configurations: one of about 2 KB per service (logging, HTTP client, retries, en
 - **The test isn't created: a metric is unknown.** Server metric names differ between regions and plans; list the valid ones (`az monitor metrics list-definitions --resource <resource id> --query "[].name.value" -o tsv`) and fix `config/*.yaml`.
 - **The run fails at once on the secrets.** The role assignments of step 3 take a few minutes to reach Key Vault; or the secrets don't exist yet (step 2), or New-LoadTestResource.ps1 ran before them.
 - **No server metrics in the report.** Monitoring Reader of step 3, a few minutes after the assignment.
-- **S2 is fast but the configurations come back unresolved.** `X-2S-Secrets-Withheld: mtls-required`: the test project's policy (step 2 without `-WithholdSecrets`) or the reader's `SecretsRead`.
+- **S2 is fast but the configurations come back unresolved.** With the header `X-2S-Secrets-Withheld`, the test project gives its secrets only to other machines (step 2 without `-WithholdSecrets` sets that right); without it, the reader has no `SecretsRead`.

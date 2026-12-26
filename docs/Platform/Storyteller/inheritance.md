@@ -337,9 +337,10 @@ A tag is `W/"<kind>.<digest>"`. The digest is 16 bytes of SHA-256, base64url, ov
   With `Version`, `Hash` and `Content` hashed together, the tag follows every field of the body that can change.
 - **`Modified`.** Not hashed in `e`, `r`, `b` and `d`. Past version 0 it changes only with `Version`. A configuration without an item gets `Modified` set to the time of the read, which would defeat every revalidation. The `c` tag hashes the stamps of the merged documents: a stored document's stamp changes only with its version, and a `Missing` one has none.
 - **The full key.** The same document under another key gets another tag, so nobody can make the server compute someone else's tag in their own configuration.
-- **The secret rights.** There are five values:
+- **The secret rights.** There are six values:
   - the caller may read secrets;
-  - secrets are withheld from a machine with `Secrets.Read` that has no mTLS, which also gets `X-2S-Secrets-Withheld: mtls-required`;
+  - secrets are withheld from a machine with `Secrets.Read` because the project [gives them only](key-values.md#only-these-machines-get-secrets) to machines with a certificate, or to these and to federated machines; it also gets `X-2S-Secrets-Withheld: mtls-required`;
+  - the same in a project that gives them only to federated machines; the machine also gets `X-2S-Secrets-Withheld: federation-required`;
   - secrets that the role gives are withheld from a user by the [actor](access.md#actors) the token acts through (`NoSecretReveal`); the user also gets `X-2S-Secrets-Withheld: actor-restricted`;
   - secrets that the role gives are withheld from a user whose sign-in is not recent ([step-up](authentication.md#recent-sign-in-step-up), `Auth:StepUp`); the user also gets `X-2S-Secrets-Withheld: step-up-required`;
   - none of these.
@@ -394,7 +395,7 @@ The headers are the same on a 200 and a 304, and are never sent on a 400, 404 or
 | --- | --- |
 | `ETag` | The tag; a 304 from a manifest sends its weak tag also when the client sent the strong form |
 | `Cache-Control` | `no-store` when the caller may read secrets (resolved read). Otherwise `private, no-cache`: shared caches do not store the response, and a browser revalidates its copy before each use. |
-| `X-2S-Secrets-Withheld` | When secrets were withheld (resolved read), one value: `mtls-required` from a machine without mTLS, `actor-restricted` from a user by the actor the token acts through (`NoSecretReveal`, see [Actors](access.md#actors)), `step-up-required` from a user whose sign-in is older than `Auth:StepUp:MaxAge` (sign in again, see [Recent sign-in](authentication.md#recent-sign-in-step-up)). The actor comes before the step-up, because a new sign-in does not lift its restriction |
+| `X-2S-Secrets-Withheld` | When secrets were withheld (resolved read), one value: `mtls-required` or `federation-required` from a machine of a kind the project gives no secrets (see [Only these machines get secrets](key-values.md#only-these-machines-get-secrets)), `actor-restricted` from a user by the actor the token acts through (`NoSecretReveal`, see [Actors](access.md#actors)), `step-up-required` from a user whose sign-in is older than `Auth:StepUp:MaxAge` (sign in again, see [Recent sign-in](authentication.md#recent-sign-in-step-up)). The actor comes before the step-up, because a new sign-in does not lift its restriction |
 
 The admin UI calls the API cross-origin. It cannot read the `ETag`, but the browser revalidates on its own and turns a 304 back into the stored 200.
 
