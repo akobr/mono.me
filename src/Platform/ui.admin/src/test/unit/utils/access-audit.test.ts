@@ -23,6 +23,10 @@ describe('access audit labels', () => {
     expect(accessAuditActionLabel('MemberSuspended')).toBe('MemberSuspended')
   })
 
+  it('names the renewal that a machine makes itself', () => {
+    expect(accessAuditActionLabel('MachineCertificateRenewed')).toBe('Machine certificate renewed')
+  })
+
   it('names what a created access point is', () => {
     expect(accessAuditEntryLabel({ Action: 'AccessPointCreated', AccessPointKey: 'acme' })).toBe('Organization created')
     expect(accessAuditEntryLabel({ Action: 'AccessPointCreated', AccessPointKey: 'acme.billing' })).toBe(

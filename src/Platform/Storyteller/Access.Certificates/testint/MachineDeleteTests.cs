@@ -7,9 +7,8 @@ namespace _42.Platform.Storyteller.Access.Certificates.IntegrationTests;
 
 /// <summary>
 /// What the delete of a machine means, against real storage: none of its credentials works any more, on the instance that
-/// deleted it and on one that has nothing cached (an instance with a cached certificate has up to five minutes); a delete
-/// that could not remove a credential keeps the machine and records nothing, so it can be repeated; and what the machine
-/// shared with others stays. It says nothing about how a certificate is refused.
+/// deleted it and on any other one; a delete that could not remove a credential keeps the machine and records nothing, so
+/// it can be repeated; and what the machine shared with others stays. It says nothing about how a certificate is refused.
 /// </summary>
 [Collection(IntegrationTestCollection.Name)]
 public class MachineDeleteTests(CosmosFixture fixture)
@@ -34,7 +33,6 @@ public class MachineDeleteTests(CosmosFixture fixture)
 
         (await accessService.DeleteMachineAccessAsync(Organization, Project, machine.Id, Admin)).ShouldBeTrue();
 
-        // The instance that deleted it does not wait for its cache.
         (await ValidateAsync(fixture.Services, certificate)).ShouldBeNull();
         (await ValidateOnAnotherInstanceAsync(certificate)).ShouldBeNull();
         (await accessService.VerifyAccessForMachineAsync(Organization, Project, machine.Id)).ShouldBeFalse();

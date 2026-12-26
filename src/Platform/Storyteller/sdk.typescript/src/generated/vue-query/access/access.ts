@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.65.44797
+ * OpenAPI spec version: 0.10.78.16291
  */
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import type {
@@ -2455,7 +2455,7 @@ export const getRenewMachineCertificateMutationKey = () =>
   ["renewMachineCertificate"] as const;
 
 export const getRenewMachineCertificateMutationOptions = <
-  TError = ErrorType<void>,
+  TError = ErrorType<void | ErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2496,7 +2496,8 @@ export type RenewMachineCertificateMutationResult = NonNullable<
   Awaited<ReturnType<typeof renewMachineCertificate>>
 >;
 
-export type RenewMachineCertificateMutationError = ErrorType<void>;
+export type RenewMachineCertificateMutationError =
+  ErrorType<void | ErrorResponse>;
 export type RenewMachineCertificateMutationVariables = {
   organization: string;
   project: string;
@@ -2504,7 +2505,7 @@ export type RenewMachineCertificateMutationVariables = {
 };
 
 export const useRenewMachineCertificate = <
-  TError = ErrorType<void>,
+  TError = ErrorType<void | ErrorResponse>,
   TContext = unknown,
 >(
   options?: {

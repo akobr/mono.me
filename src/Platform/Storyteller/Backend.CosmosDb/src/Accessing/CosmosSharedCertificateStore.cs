@@ -14,8 +14,9 @@ using Microsoft.Extensions.Options;
 namespace _42.Platform.Storyteller;
 
 // Shared certificates of a project. A call that presents one reads it by thumbprint: hits are cached for 5 minutes,
-// misses for 30 seconds, like machine certificates. The admin list is cached per project, 5 minutes when it has
-// certificates and 30 seconds when it is empty. A revocation is seen by other instances within 5 minutes.
+// misses for 30 seconds; a machine's own certificate is never cached, see CosmosClientCertificateStore. The admin list is
+// cached per project, 5 minutes when it has certificates and 30 seconds when it is empty. A revocation is seen by other
+// instances within 5 minutes.
 public class CosmosSharedCertificateStore : ISharedCertificateStore
 {
     internal const string IdPrefix = "scr.";

@@ -32,6 +32,15 @@ public record class MachineAccess : IMachineAccess
 
     public DateTimeOffset? CertificateNotAfter { get; init; }
 
+    // Of a certificate just issued, on its way to the machine document that keeps them; never in an answer of the API.
+    [Newtonsoft.Json.JsonIgnore]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTimeOffset? CertificateNotBefore { get; init; }
+
+    [Newtonsoft.Json.JsonIgnore]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? CertificateSerialNumber { get; init; }
+
     // CertificateAndApiKey only: the machine has no certificate of its own and presents a shared certificate of the project.
     public bool UsesSharedCertificate { get; init; }
 

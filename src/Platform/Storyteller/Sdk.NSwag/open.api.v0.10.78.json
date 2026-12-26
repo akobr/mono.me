@@ -12,7 +12,7 @@
       "name": "MIT License",
       "url": "https://opensource.org/licenses/MIT"
     },
-    "version": "0.10.65.44797"
+    "version": "0.10.78.16291"
   },
   "servers": [
     {
@@ -48,7 +48,7 @@
           {
             "name": "action",
             "in": "query",
-            "description": "Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked).",
+            "description": "Only this action (MemberGranted, MemberRevoked, MemberRoleChanged, MemberRemoved, MemberJoined, AccessPointCreated, AccessPointUpdated, MachineCreated, MachineReset, MachineDeleted, MachineFederationRulesChanged, MachineAuthenticationPolicyChanged, KeyValuePolicyChanged, FederatedIssuerCreated, FederatedIssuerUpdated, FederatedIssuerDeleted, SharedCertificateIssued, SharedCertificateRevoked, MachineCertificateRenewed).",
             "schema": {
               "type": "string"
             }
@@ -4722,6 +4722,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CertificateRenewalResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The machine was changed concurrently, so nothing was renewed and the presented certificate is still the current one (Conflict); retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -11135,6 +11145,40 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/health/build": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "description": "Anonymous. The build of the running API: its commit, when its package was built, and its Sentry release while errors are reported to Sentry. Never cached (Cache-Control: no-store).",
+        "operationId": "GetBuild",
+        "responses": {
+          "200": {
+            "description": "The build: Commit (40 lower-case hex characters), BuiltAt (from the package's build.json, absent without it) and Release (absent while errors are not reported to Sentry).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuildInfo"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error occurred on the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The build is not known."
           }
         }
       }
@@ -18149,7 +18193,8 @@
               "FederatedIssuerUpdated",
               "FederatedIssuerDeleted",
               "SharedCertificateIssued",
-              "SharedCertificateRevoked"
+              "SharedCertificateRevoked",
+              "MachineCertificateRenewed"
             ],
             "type": "string",
             "default": "MemberGranted"
@@ -19237,6 +19282,22 @@
             "items": {
               "$ref": "#/components/schemas/BindingExample"
             }
+          }
+        }
+      },
+      "BuildInfo": {
+        "type": "object",
+        "properties": {
+          "Commit": {
+            "type": "string"
+          },
+          "BuiltAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "Release": {
+            "type": "string"
           }
         }
       },

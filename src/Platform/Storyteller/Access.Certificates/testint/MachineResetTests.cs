@@ -73,7 +73,7 @@ public class MachineResetTests(CosmosFixture fixture)
 
         if (kind == MachineCredentialKind.CertificateAndApiKey && !useSharedCertificate)
         {
-            // The own certificate is untouched: its record is there, and it still signs in.
+            // The own certificate is untouched: the machine still names it, and it still signs in.
             var record = await fixture.Services.GetRequiredService<IClientCertificateStore>().GetByMachineAccessIdAsync(Organization, Project, machine.Id);
             record.ShouldNotBeNull().Thumbprint.ShouldBe(machine.CertificateThumbprint);
             var certificate = X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(machine.Certificate!), machine.CertificatePassword);
@@ -862,7 +862,7 @@ public class MachineResetTests(CosmosFixture fixture)
     private async Task<string> RenewAsync(MachineAccess machine)
     {
         var result = await fixture.Services.GetRequiredService<ICertificateRenewalService>()
-            .RenewAsync(Organization, Project, machine.Id, machine.CertificateThumbprint!);
+            .RenewAsync(Organization, Project, machine.Id, machine.CertificateThumbprint!, new AccessCaller(AuditActor.Machine(machine.Id)));
 
         result.Outcome.ShouldBe(CertificateRenewalOutcome.Success);
         return result.Thumbprint!;

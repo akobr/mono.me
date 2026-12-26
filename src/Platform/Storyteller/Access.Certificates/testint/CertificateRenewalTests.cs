@@ -20,10 +20,9 @@ public class CertificateRenewalTests(CosmosFixture fixture)
     [Fact]
     public async Task Renew_WithCurrentThumbprint_InWindow_Succeeds()
     {
-        var renewalService = fixture.Services.GetRequiredService<ICertificateRenewalService>();
         var (machineAccessId, thumbprint) = await CreateMachineWithCertificateNearExpiry();
 
-        var result = await renewalService.RenewAsync(Organization, Project, machineAccessId, thumbprint);
+        var result = await RenewAsync(machineAccessId, thumbprint);
 
         result.Outcome.ShouldBe(CertificateRenewalOutcome.Success);
         result.Pkcs12.ShouldNotBeNull();
@@ -36,15 +35,14 @@ public class CertificateRenewalTests(CosmosFixture fixture)
     [Fact]
     public async Task Renew_WithPreviousThumbprint_ReturnsAlreadyRenewed()
     {
-        var renewalService = fixture.Services.GetRequiredService<ICertificateRenewalService>();
         var (machineAccessId, oldThumbprint) = await CreateMachineWithCertificateNearExpiry();
 
         // First renewal — should succeed.
-        var firstResult = await renewalService.RenewAsync(Organization, Project, machineAccessId, oldThumbprint);
+        var firstResult = await RenewAsync(machineAccessId, oldThumbprint);
         firstResult.Outcome.ShouldBe(CertificateRenewalOutcome.Success);
 
         // Second renewal with old thumbprint — should be "already renewed".
-        var secondResult = await renewalService.RenewAsync(Organization, Project, machineAccessId, oldThumbprint);
+        var secondResult = await RenewAsync(machineAccessId, oldThumbprint);
         secondResult.Outcome.ShouldBe(CertificateRenewalOutcome.AlreadyRenewed);
         secondResult.Message.ShouldContain("already renewed");
         secondResult.Pkcs12.ShouldBeNull();
@@ -53,25 +51,22 @@ public class CertificateRenewalTests(CosmosFixture fixture)
     [Fact]
     public async Task Renew_WithNewThumbprint_NotInWindow()
     {
-        var renewalService = fixture.Services.GetRequiredService<ICertificateRenewalService>();
         var (machineAccessId, oldThumbprint) = await CreateMachineWithCertificateNearExpiry();
 
         // Renew once.
-        var renewResult = await renewalService.RenewAsync(Organization, Project, machineAccessId, oldThumbprint);
+        var renewResult = await RenewAsync(machineAccessId, oldThumbprint);
         renewResult.Outcome.ShouldBe(CertificateRenewalOutcome.Success);
 
         // Try renewal with the new thumbprint — window is ~335 days away.
         var newThumbprint = renewResult.Thumbprint!;
-        var thirdResult = await renewalService.RenewAsync(Organization, Project, machineAccessId, newThumbprint);
+        var thirdResult = await RenewAsync(machineAccessId, newThumbprint);
         thirdResult.Outcome.ShouldBe(CertificateRenewalOutcome.NotInRenewalWindow);
     }
 
     [Fact]
     public async Task Renew_NonExistentMachine_ReturnsNotFound()
     {
-        var renewalService = fixture.Services.GetRequiredService<ICertificateRenewalService>();
-
-        var result = await renewalService.RenewAsync(Organization, Project, "nonexistent-id", "FAKE_THUMBPRINT");
+        var result = await RenewAsync("nonexistent-id", "FAKE_THUMBPRINT");
 
         result.Outcome.ShouldBe(CertificateRenewalOutcome.NotFound);
     }
@@ -79,10 +74,9 @@ public class CertificateRenewalTests(CosmosFixture fixture)
     [Fact]
     public async Task Renew_ThumbprintMismatch_ReturnsNotFound()
     {
-        var renewalService = fixture.Services.GetRequiredService<ICertificateRenewalService>();
         var (machineAccessId, _) = await CreateMachineWithCertificateNearExpiry();
 
-        var result = await renewalService.RenewAsync(Organization, Project, machineAccessId, "WRONG_THUMBPRINT");
+        var result = await RenewAsync(machineAccessId, "WRONG_THUMBPRINT");
 
         result.Outcome.ShouldBe(CertificateRenewalOutcome.NotFound);
     }
@@ -90,13 +84,36 @@ public class CertificateRenewalTests(CosmosFixture fixture)
     [Fact]
     public async Task Renew_OutsideWindow_ReturnsNotInWindow()
     {
-        var renewalService = fixture.Services.GetRequiredService<ICertificateRenewalService>();
         var (machineAccessId, thumbprint) = await CreateMachineWithCertificateFarFromExpiry();
 
-        var result = await renewalService.RenewAsync(Organization, Project, machineAccessId, thumbprint);
+        var result = await RenewAsync(machineAccessId, thumbprint);
 
         result.Outcome.ShouldBe(CertificateRenewalOutcome.NotInRenewalWindow);
         result.Message.ShouldContain("renewal window");
+    }
+
+    // Instances that share a certificate renew at the same moment: one gets the new certificate, the others learn of it,
+    // and the trail has the one change that was made.
+    [Fact]
+    public async Task Renew_ByManyInstancesAtOnce_HasOneWinner()
+    {
+        var (machineAccessId, thumbprint) = await CreateMachineWithCertificateNearExpiry();
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => RenewAsync(machineAccessId, thumbprint)));
+
+        var winner = results.Where(result => result.Outcome == CertificateRenewalOutcome.Success).ShouldHaveSingleItem();
+        results.Where(result => result != winner).ShouldAllBe(result => result.Outcome == CertificateRenewalOutcome.AlreadyRenewed && result.Pkcs12 == null);
+        (await fixture.Services.GetRequiredService<IAccessService>().GetMachineAccessAsync(Organization, Project, machineAccessId))!
+            .CertificateThumbprint.ShouldBe(winner.Thumbprint);
+        (await StoredAccessAudit.ReadMachineAsync(fixture.Services, Organization, Project, machineAccessId))
+            .ShouldHaveSingleItem().Record.Action.ShouldBe(AccessAuditAction.MachineCertificateRenewed);
+    }
+
+    // As the API calls it: the machine itself, with the certificate it presented.
+    private Task<CertificateRenewalResult> RenewAsync(string machineAccessId, string presentingThumbprint)
+    {
+        return fixture.Services.GetRequiredService<ICertificateRenewalService>()
+            .RenewAsync(Organization, Project, machineAccessId, presentingThumbprint, new AccessCaller(AuditActor.Machine(machineAccessId)));
     }
 
     /// <summary>
@@ -135,13 +152,6 @@ public class CertificateRenewalTests(CosmosFixture fixture)
         };
 
         await repository.Container.UpsertItemAsync(entity, partitionKey);
-
-        // Also store a certificate record so the validator can find it.
-        var certStore = fixture.Services.GetRequiredService<IClientCertificateStore>();
-        await certStore.StoreAsync(Organization, Project, new CertificateRecord(
-            machineId, issued.Thumbprint, null, null, issued.SerialNumber,
-            entity.NotBefore.Value, entity.NotAfter.Value, false,
-            [MachineScope.AnnotationRead, MachineScope.ConfigurationRead], null, null));
 
         return (machineId, issued.Thumbprint);
     }
