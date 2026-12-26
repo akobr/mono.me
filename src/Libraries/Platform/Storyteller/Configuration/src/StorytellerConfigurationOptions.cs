@@ -19,7 +19,8 @@ public sealed class StorytellerConfigurationOptions
     // STORYTELLER_MODE, resolved or effective; Resolved when unset.
     public StorytellerReadMode? Mode { get; set; }
 
-    // STORYTELLER_REFRESH_INTERVAL; 30 s when unset. Zero disables the refresh; otherwise at least one second.
+    // STORYTELLER_REFRESH_INTERVAL; 2 minutes when unset. Zero disables the refresh; otherwise at least one second. After a
+    // temporary failure the next reads come sooner, about 15, 30 and 60 seconds after it.
     public TimeSpan? RefreshInterval { get; set; }
 
     // STORYTELLER_OPTIONAL: start empty when the platform is unreachable and nothing is cached. A wrong key, a refused

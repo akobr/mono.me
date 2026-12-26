@@ -1,6 +1,7 @@
 using _42.Platform.Storyteller.Sdk.Configuring.Caching;
 using _42.Platform.Storyteller.Sdk.Configuring.Documents;
 using _42.Platform.Storyteller.Sdk.Configuring.Logging;
+using _42.Platform.Storyteller.Sdk.Configuring.Polling;
 using _42.Platform.Storyteller.Sdk.Configuring.Reading;
 using _42.Platform.Storyteller.Sdk.Configuring.References;
 using _42.Platform.Storyteller.Sdk.Configuring.Settings;
@@ -30,9 +31,6 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
     // The category an application filters on; the provider is the public face of the engine.
     private const string LogCategory = "_42.Platform.Storyteller.Sdk.Configuring.StorytellerConfigurationProvider";
 
-    // The longest due time a system timer takes: 0xFFFFFFFE ms, about 49.7 days.
-    private static readonly TimeSpan MaxTimerDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
-
     // Set around the reloads of a pass, of any engine. A run started under it (from a change callback, also through a
     // task the callback started) does not wait for a lane.
     private static readonly AsyncLocal<bool> InNotification = new();
@@ -48,6 +46,9 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
     private readonly Lock _lock = new();
     private readonly Lock _cacheWrite = new();
     private readonly List<StorytellerConfigurationProvider> _providers = [];
+
+    // Guarded by _lock: when the timer fires next, from the outcomes of the runs.
+    private readonly PollSchedule _schedule;
 
     // Guarded by _cacheWrite: per cache identity, the sequence of the newest snapshot whose answer the cache followed.
     // The lane writes in the order of the snapshots, but a 304 deletes under the run gate, so a pass must not write an
@@ -98,6 +99,7 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
             ? new LastKnownGoodCache(directory, settings.FileSystem, settings.CacheProtector, settings.TimeProvider, _loggerFactory.CreateLogger(LogCategory))
             : null;
         _substitution = new ReferenceSubstitution(settings.ReferenceResolver, settings.Mode, settings.SecretRefreshInterval, settings.TimeProvider);
+        _schedule = new PollSchedule(settings.RefreshInterval, settings.TimeProvider, settings.NextRandom);
         _configured = DocumentIdentity.Create(
             settings.Endpoint,
             settings.Key ?? throw new ArgumentException("The provider needs a key.", nameof(settings)),
@@ -282,15 +284,6 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
         {
             _ = TryRefreshAsync();
         }
-    }
-
-    // The delay of the next poll: RefreshInterval × (0.9 + 0.2 × r), so a fleet started together drifts apart. Capped at
-    // the longest due time of a system timer, which validation keeps out of reach; a throw here would come after a
-    // committed startup.
-    internal static TimeSpan ComputeDelay(TimeSpan interval, double random)
-    {
-        var ticks = interval.Ticks * (0.9 + (0.2 * random));
-        return ticks < MaxTimerDelay.Ticks ? TimeSpan.FromTicks((long)ticks) : MaxTimerDelay;
     }
 
     // At the construction of a provider, that is, at Build(). The first attach starts the engine; one after the last
@@ -557,7 +550,8 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
         }
     }
 
-    // One-shot, re-armed after each run under the epoch check, so runs never overlap and a stopped engine never polls.
+    // One-shot, re-armed after each run under the epoch check, so runs never overlap and a stopped engine never polls. The
+    // schedule tells the delay: the interval, or less after a failure that may be over soon.
     //
     // A deferred source polls only after its first read, which the host starts once it has started: a poll before that
     // could apply a document that no IOptionsMonitor rolls back yet, and that ValidateOnStart then refuses. So nothing is
@@ -570,14 +564,14 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
             return;
         }
 
-        var delay = ComputeDelay(_settings.RefreshInterval, _settings.NextRandom());
-
         lock (_lock)
         {
             if (_lifetime != lifetime || !_isLoaded || (IsAwaitingFirstRead && !_isRefreshRequested))
             {
                 return;
             }
+
+            var delay = _schedule.NextDelay(_settings.RetryAfterPause.Remaining);
 
             if (lifetime.Timer is { } timer)
             {
@@ -811,7 +805,7 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
 
                 if (degradation is null)
                 {
-                    _consecutiveFailures = 0;
+                    RecordSuccess();
                 }
                 else
                 {
@@ -1592,7 +1586,7 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
         {
             if (_lifetime == lifetime)
             {
-                _consecutiveFailures = 0;
+                RecordSuccess();
             }
         }
     }
@@ -1609,12 +1603,20 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
     }
 
     // Under _lock.
+    private void RecordSuccess()
+    {
+        _consecutiveFailures = 0;
+        _schedule.Record(isTransientFailure: false);
+    }
+
+    // Under _lock.
     private void RecordFailure(StorytellerConfigurationException error)
     {
         _lastError = error;
         _lastErrorAt = Now();
         _consecutiveFailures++;
         _totalFailures++;
+        _schedule.Record(error.IsTransient);
     }
 
     private readonly record struct RunResult(RunState State, StorytellerConfigurationException? Error = null);

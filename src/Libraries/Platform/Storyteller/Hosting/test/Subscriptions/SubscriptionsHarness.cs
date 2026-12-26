@@ -13,7 +13,7 @@ namespace _42.Platform.Storyteller.Sdk.Hosting.UnitTests.Subscriptions;
 // The subscriptions of the fake catalog's responsibility and context over the fixture, in a container of their own,
 // started as a host starts them. A poll is over when the source armed the timer of the next one, which it does only
 // after the loop read the documents and published, so the clock is advanced only then. The loop must be the only one
-// that makes timers of the clock.
+// that makes timers of the clock. It polls every Interval unless configure sets another one.
 internal sealed class SubscriptionsHarness : IAsyncDisposable
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
@@ -31,11 +31,16 @@ internal sealed class SubscriptionsHarness : IAsyncDisposable
         Func<ISubscriptionChangeSource, ISubscriptionChangeSource>? source = null)
     {
         _fixture = fixture;
+        Action<StorytellerSubscriptionOptions> subscriptions = subscription =>
+        {
+            subscription.PollInterval = Interval;
+            configure?.Invoke(subscription);
+        };
         var collection = new ServiceCollection();
         services?.Invoke(collection);
         var builder = collection
             .AddStoryteller(fixture.Configure(options))
-            .AddSubscriptions(FakeCatalog.Responsibility, FakeCatalog.Context, configure);
+            .AddSubscriptions(FakeCatalog.Responsibility, FakeCatalog.Context, subscriptions);
         hosting?.Invoke(builder);
         Services = fixture.Track(collection.BuildServiceProvider());
 
@@ -46,7 +51,7 @@ internal sealed class SubscriptionsHarness : IAsyncDisposable
         }
 
         var settings = Services.GetRequiredService<HostingSettings>().Settings;
-        var subscription = SubscriptionSettings.Create(settings, FakeCatalog.Responsibility, FakeCatalog.Context, configure);
+        var subscription = SubscriptionSettings.Create(settings, FakeCatalog.Responsibility, FakeCatalog.Context, subscriptions);
         var polling = new PollingSubscriptionSource(
             Services.GetRequiredService<CatalogReader>(),
             subscription.PollInterval,

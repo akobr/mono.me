@@ -674,34 +674,6 @@ public sealed class RefreshTests : IDisposable
     }
 
     [Theory]
-    [InlineData(0.0)]
-    [InlineData(0.25)]
-    [InlineData(0.5)]
-    [InlineData(0.999999)]
-    public void TheJitter_StaysWithinTenPercent(double random)
-    {
-        var delay = StorytellerConfigurationEngine.ComputeDelay(Interval, random);
-
-        delay.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(27));
-        delay.ShouldBeLessThan(TimeSpan.FromSeconds(33));
-    }
-
-    [Theory]
-    [InlineData(45 * 24, 0.999999)]
-    [InlineData(1_000_000, 0.0)]
-    public void TheDelay_StaysWithinWhatASystemTimerTakes(int hours, double random)
-    {
-        var limit = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
-
-        var delay = StorytellerConfigurationEngine.ComputeDelay(TimeSpan.FromHours(hours), random);
-
-        delay.ShouldBeLessThanOrEqualTo(limit);
-        delay.ShouldBeGreaterThan(TimeSpan.FromDays(40));
-        StorytellerConfigurationEngine.ComputeDelay(TimeSpan.MaxValue, random).ShouldBe(limit);
-        using var timer = TimeProvider.System.CreateTimer(_ => { }, null, delay, Timeout.InfiniteTimeSpan);
-    }
-
-    [Theory]
     [InlineData(0.0, 26_999, 27_000)]
     [InlineData(0.999999, 32_999, 33_000)]
     public async Task TheTimer_FiresAfterTheJitteredInterval(double random, int beforeMilliseconds, int afterMilliseconds)

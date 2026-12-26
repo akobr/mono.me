@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using _42.Platform.Storyteller.Sdk.Configuring;
 using _42.Platform.Storyteller.Sdk.Configuring.Documents;
 using _42.Platform.Storyteller.Sdk.Configuring.Logging;
+using _42.Platform.Storyteller.Sdk.Configuring.Reading;
 using _42.Platform.Storyteller.Sdk.Configuring.Settings;
 using _42.Platform.Storyteller.Sdk.Hosting.Catalog;
 using _42.Platform.Storyteller.Sdk.Hosting.Informer;
@@ -371,6 +372,7 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
                 // Static stability: a failure keeps the last good document, whatever its class.
                 tracked.LastError = read!.Failure;
                 tracked.LastErrorAt = now;
+                batch.Failures.Add(read.Failure!);
                 LogFailedRead(tracked, read.Failure!);
             }
 
@@ -464,7 +466,8 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
     }
 
     // The documents of the dirty keys that are held, at most MaxConcurrentReads at once. Failed reads are answers too,
-    // so one failing tenant leaves the others alone; a stop cancels the waits.
+    // so one failing tenant leaves the others alone; a stop cancels the waits. After a temporary failure one document goes
+    // first and alone, as a circuit whose break is over lets one call through and refuses those next to it.
     private async Task<Dictionary<string, DocumentRead>> ReadDocumentsAsync(IReadOnlyCollection<string> dirtyKeys, CancellationToken stoppingToken)
     {
         var targets = dirtyKeys
@@ -474,7 +477,17 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
             .ToList();
 
         using var limiter = new SemaphoreSlim(_subscription.MaxConcurrentReads, _subscription.MaxConcurrentReads);
-        var reads = targets.Select(tracked => (tracked.KeyText, Read: ReadDocumentAsync(tracked.Key, limiter, stoppingToken))).ToList();
+        var reads = new List<(string KeyText, Task<DocumentRead> Read)>();
+
+        if (targets.Any(tracked => tracked.LastError is { IsTransient: true }))
+        {
+            var first = targets.MinBy(FailureRank)!;
+            targets.Remove(first);
+            reads.Add((first.KeyText, ReadDocumentAsync(first.Key, limiter, stoppingToken)));
+            await reads[0].Read.ConfigureAwait(false);
+        }
+
+        reads.AddRange(targets.Select(tracked => (tracked.KeyText, ReadDocumentAsync(tracked.Key, limiter, stoppingToken))));
 
         // Every read ends before a stop is thrown, so none uses the limiter after it is disposed.
         await Task.WhenAll(reads.Select(item => item.Read)).ConfigureAwait(false);
@@ -487,6 +500,18 @@ internal sealed class SubscriptionsService : BackgroundService, IStorytellerSubs
         }
 
         return results;
+    }
+
+    // The document that most likely reads well decides about the circuit: one that did not fail, then one that was only
+    // refused, then one that really failed.
+    private static int FailureRank(Tracked tracked)
+    {
+        return tracked.LastError switch
+        {
+            null => 0,
+            { } refused when ReadFailures.IsRefusedByCircuit(refused) => 1,
+            _ => 2,
+        };
     }
 
     private async Task<DocumentRead> ReadDocumentAsync(FullKey key, SemaphoreSlim limiter, CancellationToken stoppingToken)

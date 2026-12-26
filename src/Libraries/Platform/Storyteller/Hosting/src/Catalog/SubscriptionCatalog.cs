@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using _42.Platform.Storyteller.Sdk.Configuring;
 using _42.Platform.Storyteller.Sdk.Configuring.Logging;
+using _42.Platform.Storyteller.Sdk.Configuring.Polling;
 using _42.Platform.Storyteller.Sdk.Configuring.Settings;
 using _42.Platform.Storyteller.Sdk.Hosting.Informer;
 using _42.Platform.Storyteller.Sdk.Hosting.Reading;
@@ -18,10 +19,6 @@ internal sealed class SubscriptionCatalog : ISubscriptionCatalog
 
     // Reads of one poll at once: lists, confirmations and snapshots.
     private const int MaxConcurrentReads = 4;
-
-    // The study's pull on an interval; the provider's RefreshInterval is not reused, as a worker may poll its tenants
-    // less often than its own document.
-    private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromSeconds(30);
 
     private readonly StorytellerSettings _settings;
     private readonly CatalogReader _reader;
@@ -57,10 +54,11 @@ internal sealed class SubscriptionCatalog : ISubscriptionCatalog
     }
 
     // The arguments are checked at the call, not at the first MoveNextAsync. The interval follows the rule of the
-    // subscriptions' PollInterval, as both drive the same informer.
+    // subscriptions' PollInterval, as both drive the same informer. The provider's RefreshInterval is not reused, only its
+    // default: a worker may poll its tenants less often than its own document.
     public IAsyncEnumerable<StorytellerExecutionChange> WatchExecutionsAsync(string responsibility, string context, TimeSpan? pollInterval = null, CancellationToken cancellationToken = default)
     {
-        var interval = pollInterval ?? DefaultPollInterval;
+        var interval = pollInterval ?? PollSchedule.DefaultInterval;
 
         if (!PollingSubscriptionSource.IsValidPollInterval(interval))
         {
