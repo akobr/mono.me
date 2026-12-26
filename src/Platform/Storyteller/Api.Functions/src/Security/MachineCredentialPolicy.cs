@@ -27,8 +27,9 @@ public static class MachineCredentialPolicy
 
         if (!policy.IsEnabled(kind))
         {
+            var enabled = policy.EnabledCredentialKinds is { Count: > 0 } kinds ? string.Join(", ", kinds) : "none";
             throw new SecurityTokenException(
-                $"The project {organization}.{project} does not enable {Describe(kind)} for machines ({string.Join(", ", policy.EnabledCredentialKinds!)}).");
+                $"The project {organization}.{project} does not enable {Describe(kind)} for machines ({enabled}).");
         }
     }
 

@@ -73,11 +73,12 @@ public class MachineAuthenticationPoliciesTests
     [Fact]
     public void Resolve_UnknownKindsAreDropped()
     {
-        var stored = new MachineAuthenticationPolicy { EnabledCredentialKinds = [(MachineCredentialKind)42] };
+        var stored = new MachineAuthenticationPolicy { EnabledCredentialKinds = [(MachineCredentialKind)42, MachineCredentialKind.Certificate] };
 
         var policy = MachineAuthenticationPolicies.Resolve(stored, _options);
 
-        policy.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey]);
+        policy.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.Certificate]);
+        policy.CredentialKind.ShouldBe(MachineCredentialKind.Certificate);
     }
 
     [Fact]
@@ -299,15 +300,46 @@ public class MachineAuthenticationPoliciesTests
         policy.AllowsSharedCertificates().ShouldBeFalse();
     }
 
+    // The deployment's default would let the old API keys of a project of certificates in again (424-480).
     [Fact]
-    public void Resolve_APolicyWithOnlyTurnedOffKinds_EnablesTheDeploymentDefault()
+    public void Resolve_APolicyWithOnlyTurnedOffKinds_EnablesNoKind()
     {
-        var stored = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.Certificate] };
+        MachineAuthenticationPolicy[] stored =
+        [
+            new() { EnabledCredentialKinds = [MachineCredentialKind.Certificate] },
+            new() { EnabledCredentialKinds = [MachineCredentialKind.Certificate, MachineCredentialKind.CertificateAndApiKey], CredentialKind = MachineCredentialKind.Certificate },
+            new() { CredentialKind = MachineCredentialKind.CertificateAndApiKey },
+        ];
 
-        var policy = MachineAuthenticationPolicies.Resolve(stored, CertificatesTurnedOff());
+        foreach (var policy in stored.Select(policy => MachineAuthenticationPolicies.Resolve(policy, CertificatesTurnedOff())))
+        {
+            policy.EnabledCredentialKinds.ShouldBeEmpty();
+            policy.CredentialKind.ShouldBeNull();
+            policy.CertificateLifetimeDays.ShouldNotBeNull();
+            policy.AllowsSharedCertificates().ShouldBeFalse();
+            Enum.GetValues<MachineCredentialKind>().ShouldAllBe(kind => !policy.IsEnabled(kind));
+        }
+    }
 
-        policy.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey]);
-        policy.CredentialKind.ShouldBe(MachineCredentialKind.ApiKey);
+    [Fact]
+    public void Resolve_APolicyWithOnlyUnknownKinds_EnablesNoKind()
+    {
+        var policy = MachineAuthenticationPolicies.Resolve(new MachineAuthenticationPolicy { EnabledCredentialKinds = [(MachineCredentialKind)99] }, _options);
+
+        policy.EnabledCredentialKinds.ShouldBeEmpty();
+        policy.CredentialKind.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Resolve_WithoutARequestedKind_EnablesTheDeploymentDefault()
+    {
+        foreach (var stored in new[] { null, new MachineAuthenticationPolicy(), new MachineAuthenticationPolicy { EnabledCredentialKinds = [] } })
+        {
+            var policy = MachineAuthenticationPolicies.Resolve(stored, CertificatesTurnedOff());
+
+            policy.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey]);
+            policy.CredentialKind.ShouldBe(MachineCredentialKind.ApiKey);
+        }
     }
 
     [Fact]
