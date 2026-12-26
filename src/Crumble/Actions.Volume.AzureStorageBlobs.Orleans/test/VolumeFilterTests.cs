@@ -42,9 +42,22 @@ public class VolumeFilterTests
     [InlineData("in/a.txt", "in/a.txt.bak", false)]
     [InlineData("**", "in/a.txt", true)]
     [InlineData("**/a.txt", "C:/in/a.txt", true)]
+    [InlineData("in/*.*", "in/README", true)]
+    [InlineData("in/a*.*", "in/abc", false)]
     public void A_filter_is_a_glob_from_the_beginning_of_the_path(string pattern, string path, bool expected)
     {
         new VolumeFilter(pattern).Matches(path).ShouldBe(expected);
+    }
+
+    /// <summary>A listing for this trigger alone has none of these names. One for another trigger of the volume can have them.</summary>
+    [Theory]
+    [InlineData("in//2026/a.txt")]
+    [InlineData("/in/2026/a.txt")]
+    [InlineData("in/./2026/a.txt")]
+    [InlineData("in/b/../2026/a.txt")]
+    public void A_path_that_begins_in_another_way_does_not_match(string path)
+    {
+        new VolumeFilter("in/2026/*.txt").Matches(path).ShouldBeFalse();
     }
 
     [Theory]

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Azure;
@@ -33,7 +34,7 @@ internal sealed class TestVolume
     public FakeTimeProvider Clock { get; } = new();
 
     /// <summary>Gets the prefix and the continuation token of each page that was asked for.</summary>
-    public List<(string? Prefix, string? Token)> Pages { get; } = [];
+    public ConcurrentQueue<(string? Prefix, string? Token)> Pages { get; } = [];
 
     /// <summary>Gets or sets what happens before a page is listed.</summary>
     public Func<CancellationToken, Task> OnList { get; set; } = static _ => Task.CompletedTask;
@@ -93,7 +94,7 @@ internal sealed class TestVolume
         {
             do
             {
-                volume.Pages.Add((options.Prefix, token));
+                volume.Pages.Enqueue((options.Prefix, token));
                 await volume.OnList(cancelled);
                 cancelled.ThrowIfCancellationRequested();
 

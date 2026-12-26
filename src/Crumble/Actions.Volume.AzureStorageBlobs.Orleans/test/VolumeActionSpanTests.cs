@@ -60,6 +60,7 @@ public class VolumeActionSpanTests
 
         polling.Started.ShouldBe(["crumb a", "crumb c"]);
         polling.Log.Entries.First().ShouldBe("Error: Unable to start crumb of key 'crumb' for 'b' of the volume 'documents'.");
+        polling.Log.Entries.ElementAt(1).ShouldEndWith(": 3 entities listed, 3 of them new or changed, 2 crumbs started.");
     }
 
     [Fact]

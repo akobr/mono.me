@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Orleans.Placement;
 using Orleans.Reminders;
 using Orleans.Storage;
 using Orleans.Timers;
@@ -20,7 +21,12 @@ namespace _42.Crumble;
 /// <remarks>
 /// The reminder only starts the timer, and each turn of the timer handles one page. A sweep can take longer than a call
 /// may, and other calls get their turn between two pages.
+/// <para>
+/// The grain does not migrate, which Orleans also does by itself when a silo stops. A migrated grain takes its state from
+/// memory along, and nothing would show that the storage does not have it.
+/// </para>
 /// </remarks>
+[Immovable]
 internal sealed class VolumeActionPoolingGrain(
     IActionRegistry registry,
     IReminderRegistry reminders,
@@ -68,15 +74,31 @@ internal sealed class VolumeActionPoolingGrain(
         // before the reminder, so that a start that fails halfway does not take older entities for new ones
         if (persistence.State.SweptUntil is null)
         {
+            // asked before the write: after it, another activation that starts too can have registered the reminder
+            var isLost = await HasReminderAsync();
+
             try
             {
                 await BeginNowAsync();
+
+                if (isLost)
+                {
+                    LogLostState();
+                }
             }
-            catch (InconsistentStateException)
+            catch (Exception exception)
             {
+                // the storage does not have the time, so the next call begins again
+                persistence.State = new VolumeActionPoolingState(null);
+                _isStored = true;
+
+                if (exception is not InconsistentStateException)
+                {
+                    throw;
+                }
+
                 // silos that start at the same time can have a grain each for a moment, and the other one was first
                 await persistence.ReadStateAsync();
-                _isStored = true;
             }
         }
 
@@ -89,17 +111,17 @@ internal sealed class VolumeActionPoolingGrain(
 
     public async Task ReceiveReminder(string reminderName, TickStatus status)
     {
-        if (client is null || _crumbs.Length == 0)
+        if (client is null || _crumbs.Length == 0 || !settings.CurrentValue.IsTurnedOn)
         {
             // The reminder stays: this can be a silo of the old version during an update, and the ones that know the volume
             // would not register it again.
-            logger.LogWarning("The volume '{VolumeKey}' is not polled, because the silo that has its turn has no crumb for it or no volume actions.", _volumeKey);
+            logger.LogWarning("The volume '{VolumeKey}' is not polled, because its grain is on a silo that has no crumb for it or no volume actions.", _volumeKey);
             return;
         }
 
         if (persistence.State.SweptUntil is null)
         {
-            logger.LogWarning("The state of the volume '{VolumeKey}' is lost. Its crumbs start for the entities from now on.", _volumeKey);
+            LogLostState();
             await BeginNowAsync();
         }
 
@@ -150,7 +172,7 @@ internal sealed class VolumeActionPoolingGrain(
         }
         catch (Exception exception) when (exception is not InconsistentStateException)
         {
-            // Another activation has written the state when it is that one. Orleans then ends this activation.
+            // An InconsistentStateException is not caught: another activation has written the state, and Orleans ends this one.
             logger.LogWarning(exception, "Unable to finish a page of the volume '{VolumeKey}'. The next tick goes on from there.", _volumeKey);
         }
         finally
@@ -212,7 +234,7 @@ internal sealed class VolumeActionPoolingGrain(
 
             if (until <= from)
             {
-                // the settling time is longer than the last sweep is ago
+                // the span of the last sweep ended less than one settling time ago
                 return false;
             }
         }
@@ -282,7 +304,6 @@ internal sealed class VolumeActionPoolingGrain(
                     // the page is given up, because the last silo can write a position when it can no longer start crumbs
                     lifetime.ApplicationStopping.ThrowIfCancellationRequested();
                     await StartCrumbAsync(crumb.Trigger, blob.Name);
-                    _count.Started++;
                 }
             }
         }
@@ -307,6 +328,7 @@ internal sealed class VolumeActionPoolingGrain(
         try
         {
             await trigger.Executor(services, blobPath);
+            _count.Started++;
             outcome = "success";
         }
         catch (Exception exception) when (!lifetime.ApplicationStopping.IsCancellationRequested)
@@ -322,6 +344,12 @@ internal sealed class VolumeActionPoolingGrain(
             new KeyValuePair<string, object?>("outcome", outcome),
             new KeyValuePair<string, object?>("actionType", "volume"),
             new KeyValuePair<string, object?>("volumeKey", _volumeKey));
+    }
+
+    /// <summary>The reminder of a volume comes after its state, so one without the other means that the state is gone.</summary>
+    private void LogLostState()
+    {
+        logger.LogWarning("The state of the volume '{VolumeKey}' is lost. Its crumbs start for the entities from now on.", _volumeKey);
     }
 
     /// <summary>What is in the volume now is not new.</summary>

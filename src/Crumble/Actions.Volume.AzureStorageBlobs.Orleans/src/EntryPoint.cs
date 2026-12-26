@@ -12,11 +12,15 @@ public static class EntryPoint
     /// </summary>
     /// <remarks>
     /// The silo also needs a <c>BlobServiceClient</c> in its services, a reminder service and a default grain storage. The
-    /// trigger does not create the containers.
+    /// client must not have a <c>GeoRedundantSecondaryUri</c>, whose listing can miss new blobs. The trigger does not create
+    /// the containers.
     /// </remarks>
     public static IServiceCollection AddVolumeActions(this IServiceCollection @this, Action<VolumePoolingSettings>? configure = null)
     {
-        var settings = @this.AddOptions<VolumePoolingSettings>().ValidateOnStart();
+        var settings = @this
+            .AddOptions<VolumePoolingSettings>()
+            .Configure(static options => options.IsTurnedOn = true)
+            .ValidateOnStart();
 
         if (configure is not null)
         {

@@ -10,6 +10,9 @@ internal sealed class KeptStates : IGrainStorage
 {
     private readonly ConcurrentDictionary<(GrainId Grain, string StateName), object> _states = new();
 
+    /// <summary>Gets or sets what happens before a state is written.</summary>
+    public Func<Task> OnWrite { get; set; } = static () => Task.CompletedTask;
+
     public Task ReadStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
     {
         if (_states.TryGetValue((grainId, stateName), out var state))
@@ -21,11 +24,11 @@ internal sealed class KeptStates : IGrainStorage
         return Task.CompletedTask;
     }
 
-    public Task WriteStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
+    public async Task WriteStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
     {
+        await OnWrite();
         _states[(grainId, stateName)] = grainState.State!;
         grainState.RecordExists = true;
-        return Task.CompletedTask;
     }
 
     public Task ClearStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState) => throw new NotSupportedException();
