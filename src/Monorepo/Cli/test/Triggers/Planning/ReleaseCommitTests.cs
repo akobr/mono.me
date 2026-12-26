@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using _42.Monorepo.Cli.Triggers.Configuration;
 using _42.Monorepo.Cli.Triggers.Planning;
 using _42.Monorepo.Cli.Triggers.Snapshots;
@@ -32,6 +33,22 @@ public class ReleaseCommitTests
 
         ReleaseCommit.FindItem(subject, items)?.Path.ShouldBe(expected);
         (ReleaseCommit.FindItem(subject, items) is null).ShouldBe(expected is null);
+    }
+
+    [Fact]
+    public void FindItem_TakesNoLongerForACraftedSubject()
+    {
+        var items = RepositoryItems.Create(Snapshot, TriggersConfigurationReader.Read("{}"));
+        var subject = $"release: {Repeat("release of a", 20_000)}{Repeat("/v.1", 20_000)} x";
+
+        var time = Stopwatch.StartNew();
+        ReleaseCommit.FindItem(subject, items).ShouldBeNull();
+        time.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+
+        static string Repeat(string text, int count)
+        {
+            return string.Concat(Enumerable.Repeat(text, count));
+        }
     }
 
     [Theory]

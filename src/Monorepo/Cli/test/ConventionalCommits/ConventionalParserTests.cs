@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using _42.Monorepo.Cli.ConventionalCommits;
 using Shouldly;
 using Xunit;
@@ -19,6 +20,16 @@ public class ConventionalParserTests
         message.Scope.ShouldBe(scope);
         message.IsBreakingChange.ShouldBe(isBreaking);
         message.Description.ShouldBe("x");
+    }
+
+    [Fact]
+    public void TryParse_TakesNoLongerForACraftedSubject()
+    {
+        var subject = $"feat{new string(' ', 500_000)}x";
+
+        var time = Stopwatch.StartNew();
+        new ConventionalParser(null).TryParseCommitMessage(subject, subject, out _).ShouldBeFalse();
+        time.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
     }
 
     [Theory]

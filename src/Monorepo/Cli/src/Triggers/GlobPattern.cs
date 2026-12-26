@@ -51,6 +51,17 @@ public sealed class GlobPattern
         return new GlobPattern(text, BuildRegex(text));
     }
 
+    /// <summary>
+    /// Creates a pattern of a project file, by the rules of MSBuild: it ignores the case of the letters, and <c>*.*</c> also
+    /// matches a file without an extension.
+    /// </summary>
+    public static GlobPattern CreateForMsBuild(string text)
+    {
+        const string anyFile = "*.*";
+        var isAnyFile = text == anyFile || text.EndsWith($"/{anyFile}", StringComparison.Ordinal);
+        return new GlobPattern(text, BuildRegex(isAnyFile ? text[..^2] : text, RegexOptions.IgnoreCase));
+    }
+
     public static bool HasWildcard(string text)
     {
         return text.AsSpan().IndexOfAny('*', '?') >= 0;
@@ -66,7 +77,7 @@ public sealed class GlobPattern
         return Text;
     }
 
-    private static Regex BuildRegex(string text)
+    private static Regex BuildRegex(string text, RegexOptions options = RegexOptions.None)
     {
         var builder = new StringBuilder(@"\A");
 
@@ -104,6 +115,6 @@ public sealed class GlobPattern
 
         // NonBacktracking: the time to match stays linear, whatever pattern a repository has.
         builder.Append(@"\z");
-        return new Regex(builder.ToString(), RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | RegexOptions.Singleline);
+        return new Regex(builder.ToString(), RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | RegexOptions.Singleline | options);
     }
 }

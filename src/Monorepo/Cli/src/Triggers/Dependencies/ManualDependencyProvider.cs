@@ -1,7 +1,5 @@
-using System;
 using System.Linq;
 using _42.Monorepo.Cli.Triggers.Configuration;
-using _42.Monorepo.Cli.Triggers.Snapshots;
 
 namespace _42.Monorepo.Cli.Triggers.Dependencies;
 
@@ -65,15 +63,6 @@ public sealed class ManualDependencyProvider : IDependencyProvider
         }
 
         // A dependency that matches nothing would be a build that silently never runs.
-        graph.AddError($"{item.JsonPath}.dependencies: '{dependency}' is no item and no file of the repository{Suggest(path, source.Snapshot)}");
-    }
-
-    private static string Suggest(string path, ICommitSnapshot snapshot)
-    {
-        var match = snapshot.Files
-            .Select(file => file.Length > path.Length && file[path.Length] == '/' ? file[..path.Length] : file)
-            .FirstOrDefault(candidate => candidate.Equals(path, StringComparison.OrdinalIgnoreCase));
-
-        return match is null ? string.Empty : $"; did you mean '{match}'?";
+        graph.AddError($"{item.JsonPath}.dependencies: '{dependency}' is no item and no file of the repository{(source.Snapshot.FindIgnoringCase(path) is { } match ? $"; did you mean '{match}'?" : string.Empty)}");
     }
 }

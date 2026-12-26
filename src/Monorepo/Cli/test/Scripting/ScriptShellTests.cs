@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.IO.Abstractions;
 using _42.Monorepo.Cli.Scripting;
 using Shouldly;
 using Xunit;
@@ -12,8 +11,6 @@ namespace _42.Monorepo.Cli.UnitTests.Scripting;
 /// </summary>
 public class ScriptShellTests
 {
-    private static readonly IPath Path = new FileSystem().Path;
-
     // A native command that ends with the code 3, in the syntax of each shell.
     private static readonly string NativeFailure = OperatingSystem.IsWindows() ? "cmd /c 'exit 3'" : "sh -c 'exit 3'";
     private static readonly string NativeSuccess = OperatingSystem.IsWindows() ? "cmd /c 'exit 0'" : "sh -c 'exit 0'";
@@ -35,6 +32,8 @@ public class ScriptShellTests
         (await RunAsync(shell, NativeFailure + " # the end")).ExitCode.ShouldBe(3);
         (await RunAsync(shell, NativeFailure + "; echo after")).ShouldBe((3, "after"));
         (await RunAsync(shell, NativeSuccess)).ExitCode.ShouldBe(0);
+        (await RunAsync(shell, NativeFailure + "; return; echo after")).ShouldBe((3, string.Empty));
+        (await RunAsync(shell, "param([string] $Name = 'x')\necho $Name")).ShouldBe((0, "x"));
     }
 
     [Theory]
@@ -90,7 +89,7 @@ public class ScriptShellTests
     public void Cmd_RefusesAScriptOfSeveralLines()
     {
         // It would run the first line, leave out the others and return 0.
-        Should.Throw<NotSupportedException>(() => ScriptShell.CreateStartInfo(ScriptShell.CMD, "echo 1\necho 2", Path));
+        Should.Throw<NotSupportedException>(() => ScriptShell.CreateStartInfo(ScriptShell.CMD, "echo 1\necho 2"));
     }
 
     [Fact]
@@ -105,15 +104,17 @@ public class ScriptShellTests
     [InlineData("pwsh", true)]
     [InlineData("/usr/bin/pwsh", true)]
     [InlineData("PowerShell.exe", true)]
+    [InlineData(@"C:\Program Files\PowerShell\7\pwsh.exe", true)]
+    [InlineData("C:/Program Files/Git/bin/bash.exe", false)]
     [InlineData("bash", false)]
     public void IsPowerShell_KnowsTheShellByItsFileName(string shell, bool expected)
     {
-        ScriptShell.IsPowerShell(shell, Path).ShouldBe(expected);
+        ScriptShell.IsPowerShell(shell).ShouldBe(expected);
     }
 
     private static async Task<(int ExitCode, string Output)> RunAsync(string shell, string script)
     {
-        var startInfo = ScriptShell.CreateStartInfo(shell, script, Path);
+        var startInfo = ScriptShell.CreateStartInfo(shell, script);
         startInfo.RedirectStandardOutput = true;
         startInfo.RedirectStandardError = true;
         startInfo.RedirectStandardInput = true;

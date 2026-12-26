@@ -28,7 +28,7 @@ public sealed class ChangeDetector : IChangeDetector
             .QueryBy(new CommitFilter
             {
                 IncludeReachableFrom = lastCommit,
-                ExcludeReachableFrom = baseCommit,
+                ExcludeReachableFrom = GetCommit(repository, range.KnownCommit ?? range.Base),
                 SortBy = CommitSortStrategies.Topological | CommitSortStrategies.Time,
             })
             .Select(commit => ReadCommit(repository, commit))
@@ -67,10 +67,22 @@ public sealed class ChangeDetector : IChangeDetector
             files.IntersectWith(GetFiles(repository, parent.Tree, commit.Tree));
         }
 
-        var type = _parser.TryParseCommitMessage(commit.MessageShort, commit.Message, out var message)
+        var subject = GetSubject(commit.Message);
+        var type = _parser.TryParseCommitMessage(subject, commit.Message, out var message)
             ? message.Type
             : null;
 
-        return new RangeCommit(commit.Sha, commit.MessageShort, commit.Message, type, files);
+        return new RangeCommit(commit.Sha, subject, commit.Message, type, files);
+    }
+
+    // The first paragraph as one line, as git shows it. LibGit2Sharp finds no end of it in a message with the line ends of Windows.
+    private static string GetSubject(string message)
+    {
+        return string.Join(' ', message
+            .ReplaceLineEndings("\n")
+            .Split('\n')
+            .Select(line => line.Trim())
+            .SkipWhile(line => line.Length < 1)
+            .TakeWhile(line => line.Length > 0));
     }
 }

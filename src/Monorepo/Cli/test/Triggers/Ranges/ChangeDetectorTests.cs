@@ -58,6 +58,22 @@ public sealed class ChangeDetectorTests : IDisposable
         changes.Commits.Single().Subject.ShouldBe("ci: build");
     }
 
+    [Theory]
+    [InlineData("fix: a\r\n\r\nThe text.\r\n", "fix: a")]
+    [InlineData("fix: a\r\nsecond line\r\n\r\nThe text.", "fix: a second line")]
+    [InlineData("\n\n  fix: a \n\nThe text.", "fix: a")]
+    public void TheSubjectIsTheFirstParagraph(string message, string expected)
+    {
+        var before = _git.Commit("first", ("a.txt", "1"));
+        var signature = new Signature("Test", "test@example.com", DateTimeOffset.UnixEpoch);
+        _git.Repository.Commit(message, signature, signature, new CommitOptions { AllowEmptyCommit = true, PrettifyMessage = false });
+
+        var commit = Detect(before).Commits.Single();
+
+        commit.Subject.ShouldBe(expected);
+        commit.Type.ShouldBe("fix");
+    }
+
     [Fact]
     public void AMergeHasOnlyTheFilesItChangedItself()
     {

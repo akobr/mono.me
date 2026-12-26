@@ -89,16 +89,16 @@ internal sealed partial class TriggersConfigurationReader
         return false;
     }
 
-    private static HashSet<string> ReadScripts(JsonElement element, StringComparer comparer)
+    private static Dictionary<string, string> ReadScripts(JsonElement element, StringComparer comparer)
     {
-        var scripts = new HashSet<string>(comparer);
+        var scripts = new Dictionary<string, string>(comparer);
 
         if (TryGet(element, "scripts", out var xScripts) && xScripts.ValueKind is JsonValueKind.Object)
         {
-            scripts.UnionWith(xScripts
-                .EnumerateObject()
-                .Where(script => script.Value.ValueKind is JsonValueKind.String && !string.IsNullOrWhiteSpace(script.Value.GetString()))
-                .Select(script => script.Name));
+            foreach (var script in xScripts.EnumerateObject().Where(script => script.Value.ValueKind is JsonValueKind.String))
+            {
+                scripts[script.Name] = script.Value.GetString()!;
+            }
         }
 
         return scripts;
@@ -128,6 +128,7 @@ internal sealed partial class TriggersConfigurationReader
             : [];
 
         var events = ReadEventDefinitions(triggers);
+        TryGet(root, ConfigurationSections.REPO, out var xRepository);
 
         return new TriggersConfiguration
         {
@@ -137,9 +138,8 @@ internal sealed partial class TriggersConfigurationReader
             Events = events,
             Items = ReadItems(root, events),
             Types = ReadTypes(root, events),
-            RepositoryScripts = TryGet(root, ConfigurationSections.REPO, out var xRepository)
-                ? ReadScripts(xRepository, StringComparer.OrdinalIgnoreCase)
-                : new HashSet<string>(),
+            RepositoryScripts = ReadScripts(xRepository, StringComparer.OrdinalIgnoreCase),
+            Shell = TryGet(xRepository, "shell", out var xShell) && xShell.ValueKind is JsonValueKind.String ? xShell.GetString() : null,
         };
     }
 
@@ -193,8 +193,15 @@ internal sealed partial class TriggersConfigurationReader
     {
         var items = new Dictionary<string, ItemConfiguration>(StringComparer.Ordinal);
 
-        if (!TryGet(root, ConfigurationSections.ITEMS, out var xItems) || xItems.ValueKind is not JsonValueKind.Array)
+        if (!TryGet(root, ConfigurationSections.ITEMS, out var xItems) || xItems.ValueKind is JsonValueKind.Null)
         {
+            return items;
+        }
+
+        // Without this, all of their events would be gone and nobody would see it.
+        if (xItems.ValueKind is not JsonValueKind.Array)
+        {
+            _errors.Add($"{ConfigurationSections.ITEMS}: expected an array, found {Describe(xItems)}");
             return items;
         }
 
@@ -238,8 +245,14 @@ internal sealed partial class TriggersConfigurationReader
     {
         var types = new Dictionary<string, TypeConfiguration>(StringComparer.Ordinal);
 
-        if (!TryGet(root, ConfigurationSections.TYPES, out var xTypes) || xTypes.ValueKind is not JsonValueKind.Object)
+        if (!TryGet(root, ConfigurationSections.TYPES, out var xTypes) || xTypes.ValueKind is JsonValueKind.Null)
         {
+            return types;
+        }
+
+        if (xTypes.ValueKind is not JsonValueKind.Object)
+        {
+            _errors.Add($"{ConfigurationSections.TYPES}: expected an object, found {Describe(xTypes)}");
             return types;
         }
 
@@ -298,10 +311,16 @@ internal sealed partial class TriggersConfigurationReader
     private EventDeclaration ReadEventDeclaration(string name, Member declaration)
     {
         var members = ReadMembers(declaration.Value, declaration.Path, "script", "on", "environment", "secrets", "runner", "requires");
+        var script = ReadText(members, "script") ?? name;
         var environment = ReadText(members, "environment");
         var runner = ReadText(members, "runner");
         var secrets = members.TryGetValue("secrets", out var xSecrets) ? ReadTexts(xSecrets) : [];
         var requires = members.TryGetValue("requires", out var xRequires) ? ReadTexts(xRequires) : null;
+
+        if (script.Contains(':', StringComparison.Ordinal))
+        {
+            _errors.Add($"{declaration.Path}.script: the name '{script}' cannot have a ':', which separates the keys of the configuration");
+        }
 
         if (runner is not null && !RunnerRegex.IsMatch(runner))
         {
@@ -325,7 +344,7 @@ internal sealed partial class TriggersConfigurationReader
 
         return new EventDeclaration(name, declaration.Path)
         {
-            Script = ReadText(members, "script") ?? name,
+            Script = script,
             Conditions = ReadConditions(members),
             Environment = environment,
             Secrets = secrets,
@@ -497,7 +516,16 @@ internal sealed partial class TriggersConfigurationReader
                 continue;
             }
 
-            texts.Add(xText.GetString()!);
+            var text = xText.GetString()!;
+
+            // It would match nothing, and nobody would see why.
+            if (text.Length != text.Trim().Length)
+            {
+                _errors.Add($"{member.Path}[{index}]: '{text}' has white space at its start or end");
+                continue;
+            }
+
+            texts.Add(text);
         }
 
         return texts;

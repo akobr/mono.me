@@ -55,6 +55,37 @@ public class AffectedItemsTests
         plan.Items.ShouldAllBe(item => item.Reasons.Count(reason => reason.Kind == ReasonKind.Inherited) == 1);
     }
 
+    [Fact]
+    public void AnInheritedFileOfTestsAppliesToItsItem()
+    {
+        // The rule for the file comes before the one for the tests. It is broader than needed, and never too narrow.
+        var plan = CreateScenario().WithCommit("test: x", "src/A/Lib/test/Directory.Build.props").CreatePlan();
+
+        GetItems(plan).ShouldBe(["src/A/App", "src/A/Lib"]);
+    }
+
+    [Theory]
+    [InlineData("global.json", "global.json")]
+    [InlineData("**/version.json", "src/A/version.json")]
+    public void AnIgnoredFileIsNeitherSharedNorInherited(string ignored, string file)
+    {
+        var plan = CreateScenario($$"""{ "triggers": { "ignore": ["{{ignored}}"] } }""").WithCommit("build: x", file).CreatePlan();
+
+        GetItems(plan).ShouldBeEmpty();
+        plan.IgnoredFiles.ShouldBe([file]);
+    }
+
+    [Fact]
+    public void AFileThatAnotherProjectReadsAffectsItsOwnerToo()
+    {
+        var plan = CreateScenario()
+            .WithFile("src/B/Tool/Tool.csproj", Projects.Containing("""<EmbeddedResource Include="..\..\A\Core\src\data.json" />"""))
+            .WithCommit("fix: x", "src/A/Core/src/data.json")
+            .CreatePlan();
+
+        GetItems(plan).ShouldBe(["src/A/App", "src/A/Core", "src/A/Lib", "src/B/Tool"]);
+    }
+
     [Theory]
     [InlineData("global.json", ReasonKind.Shared)]
     [InlineData("Directory.Packages.props", ReasonKind.Inherited)]

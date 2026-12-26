@@ -88,7 +88,7 @@ public abstract class BaseTriggerCommand : BaseCommand
         {
             return FileSystem.File.ReadAllText(path);
         }
-        catch (IOException exception)
+        catch (System.Exception exception) when (exception is IOException or System.UnauthorizedAccessException)
         {
             throw new TriggerException($"'{path}' cannot be read: {exception.Message}");
         }

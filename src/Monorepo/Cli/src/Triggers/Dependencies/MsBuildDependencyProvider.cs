@@ -13,6 +13,22 @@ namespace _42.Monorepo.Cli.Triggers.Dependencies;
 public sealed class MsBuildDependencyProvider : IDependencyProvider
 {
     private const string PROJECT_REFERENCE = "ProjectReference";
+    private const string PROPERTY = "$(";
+
+    // The places of the SDK, the packages and the output. What is there is no source of the repository.
+    private static readonly string[] ForeignFolders =
+    [
+        "$(MSBuild",
+        "$(NuGet",
+        "$(Pkg",
+        "$(OutputPath)",
+        "$(OutDir)",
+        "$(TargetDir)",
+        "$(PublishDir)",
+        "$(BaseOutputPath)",
+        "$(IntermediateOutputPath)",
+        "$(BaseIntermediateOutputPath)",
+    ];
 
     public void AddDependencies(DependencySource source, DependencyGraph graph)
     {
@@ -45,30 +61,32 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
         {
             if (Resolve(projectFile, include) is not { } path)
             {
-                graph.AddNote($"{projectFile} references '{include}', which cannot be followed; add it to the 'dependencies' of the item.");
+                AddNote(projectFile, include, graph);
                 continue;
             }
 
             if (GlobPattern.HasWildcard(path))
             {
-                var pattern = GlobPattern.Create(path);
+                var pattern = GlobPattern.CreateForMsBuild(path);
 
                 foreach (var match in snapshot.Files.Where(file => RepositoryItems.IsProjectFile(file) && pattern.IsMatch(file)))
                 {
                     graph.AddProjectReference(projectFile, match);
                 }
 
+                graph.AddInputPattern(projectFile, path, snapshot);
                 continue;
             }
 
-            if (snapshot.HasFile(path))
+            if (snapshot.FindIgnoringCase(path) is { } usedProjectFile && RepositoryItems.IsProjectFile(usedProjectFile))
             {
-                graph.AddProjectReference(projectFile, path);
+                graph.AddProjectReference(projectFile, usedProjectFile);
                 continue;
             }
 
-            // The project is gone, so the build of this one is broken: the deleted file has to affect it.
-            graph.AddInput(projectFile, path);
+            // A build script such as 'generate.proj', which is no project here. Or the project is gone, so the build of this one
+            // is broken: the deleted file has to affect it.
+            graph.AddInputPath(projectFile, path, snapshot);
         }
     }
 
@@ -89,6 +107,12 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
 
         foreach (var include in includes.Concat(imports))
         {
+            if (IsUnknownPath(include))
+            {
+                AddNote(projectFile, include, graph);
+                continue;
+            }
+
             // Only paths that go up can leave the folder; the names of packages, namespaces and so on do not.
             if (!include.Contains("..", StringComparison.Ordinal)
                 || Resolve(projectFile, include) is not { } path
@@ -99,18 +123,29 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
 
             if (GlobPattern.HasWildcard(path))
             {
-                graph.AddInput(projectFile, GlobPattern.Create(path));
+                graph.AddInputPattern(projectFile, path, snapshot);
                 continue;
             }
 
-            graph.AddInput(projectFile, path);
-
-            // Such as <Content Include="..\data\" />.
-            if (snapshot.HasFolder(path))
-            {
-                graph.AddInput(projectFile, GlobPattern.Create(path + "/**"));
-            }
+            graph.AddInputPath(projectFile, path, snapshot);
         }
+    }
+
+    private static void AddNote(string projectFile, string include, DependencyGraph graph)
+    {
+        graph.AddNote($"{projectFile} uses '{include}', which cannot be followed; add it to the 'dependencies' of the item.");
+    }
+
+    /// <summary>
+    /// Determines whether a text is a path with a property whose value is not known here.
+    /// </summary>
+    private static bool IsUnknownPath(string include)
+    {
+        include = ReplaceKnownProperties(include);
+
+        return include.Contains(PROPERTY, StringComparison.Ordinal)
+            && include.AsSpan().IndexOfAny('/', '\\') >= 0
+            && !ForeignFolders.Any(folder => include.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
     }
 
     private static string[] GetIncludes(XElement element)
@@ -120,12 +155,19 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
 
     private static string? Resolve(string projectFile, string include)
     {
-        include = include
-            .Replace("$(MSBuildThisFileDirectory)", string.Empty, StringComparison.OrdinalIgnoreCase)
-            .Replace("$(MSBuildProjectDirectory)", ".", StringComparison.OrdinalIgnoreCase);
+        include = ReplaceKnownProperties(include);
 
-        return include.Contains("$(", StringComparison.Ordinal)
+        return include.Contains(PROPERTY, StringComparison.Ordinal)
             ? null
             : RepositoryPath.Combine(RepositoryPath.GetFolder(projectFile), Uri.UnescapeDataString(include));
+    }
+
+    // The folder of the project file. The first two end with a slash.
+    private static string ReplaceKnownProperties(string include)
+    {
+        return include
+            .Replace("$(MSBuildThisFileDirectory)", string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Replace("$(ProjectDir)", string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Replace("$(MSBuildProjectDirectory)", ".", StringComparison.OrdinalIgnoreCase);
     }
 }

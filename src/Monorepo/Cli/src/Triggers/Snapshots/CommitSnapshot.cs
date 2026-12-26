@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace _42.Monorepo.Cli.Triggers.Snapshots;
 
@@ -10,6 +11,7 @@ public abstract class CommitSnapshot : ICommitSnapshot
 {
     private readonly HashSet<string> _files;
     private readonly HashSet<string> _folders;
+    private readonly Lazy<Dictionary<string, string>> _pathsIgnoringCase;
 
     protected CommitSnapshot(IEnumerable<string> files)
     {
@@ -29,6 +31,8 @@ public abstract class CommitSnapshot : ICommitSnapshot
                 // the folder is added in the condition
             }
         }
+
+        _pathsIgnoringCase = new Lazy<Dictionary<string, string>>(CreatePathsIgnoringCase);
     }
 
     public IReadOnlyList<string> Files { get; }
@@ -43,5 +47,24 @@ public abstract class CommitSnapshot : ICommitSnapshot
         return path == RepositoryPath.ROOT || _folders.Contains(path);
     }
 
+    public string? FindIgnoringCase(string path)
+    {
+        return HasFile(path) || HasFolder(path)
+            ? path
+            : _pathsIgnoringCase.Value.GetValueOrDefault(path);
+    }
+
     public abstract string? ReadText(string path);
+
+    private Dictionary<string, string> CreatePathsIgnoringCase()
+    {
+        var paths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var path in _files.Concat(_folders).Order(StringComparer.Ordinal))
+        {
+            paths.TryAdd(path, path);
+        }
+
+        return paths;
+    }
 }

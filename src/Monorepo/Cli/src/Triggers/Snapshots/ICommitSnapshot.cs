@@ -17,6 +17,13 @@ public interface ICommitSnapshot
     bool HasFolder(string path);
 
     /// <summary>
+    /// Finds the file or folder that a path means on a system that ignores the case of the letters: the exact one, or else the
+    /// first one that differs only in case.
+    /// </summary>
+    /// <returns>Its real path; null when there is none.</returns>
+    string? FindIgnoringCase(string path);
+
+    /// <summary>
     /// Reads a text file.
     /// </summary>
     /// <returns>The text; null when the file does not exist.</returns>

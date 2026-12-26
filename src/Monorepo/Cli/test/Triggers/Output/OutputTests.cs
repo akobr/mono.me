@@ -31,7 +31,8 @@ public class OutputTests
     }
 
     [Theory]
-    [InlineData("src/A/App.csproj", "src/A/App.csproj")]
+    [InlineData("src/A/App.csproj", "src/A/App&#46;csproj")]
+    [InlineData("www.example.com", "www&#46;example&#46;com")]
     [InlineData("a|b", "a&#124;b")]
     [InlineData("<img src=x>", "&#60;img src&#61;x&#62;")]
     [InlineData("[a](javascript:b)", "&#91;a&#93;(javascript&#58;b)")]
@@ -84,7 +85,7 @@ public class OutputTests
 
         markdown.ShouldNotContain("\r");
         markdown.ShouldContain("### Problems\n\n- The trailer 'Mrepo-Trigger&#58; verify src/X'");
-        markdown.ShouldContain("| Stage | Event | Item | Script | Environment | Why |\n| --- | --- | --- | --- | --- | --- |\n| 1 | verify | src/A | verify |  | src/A/Lib&#58; src/A/Lib/Lib.cs changed");
+        markdown.ShouldContain("| Stage | Event | Item | Script | Environment | Why |\n| --- | --- | --- | --- | --- | --- |\n| 1 | verify | src/A | verify |  | src/A/Lib&#58; src/A/Lib/Lib&#46;cs changed");
         markdown.ShouldContain("<details><summary>Affected items (3)</summary>");
     }
 
@@ -128,6 +129,8 @@ public class OutputTests
     [InlineData("x")]
     [InlineData("""{ "schema": 1, "context": { "kind": "push" }, "head": null }""")]
     [InlineData("""{ "schema": 2, "context": { "kind": "push" }, "head": "a" }""")]
+    [InlineData("""{ "schema": 1, "context": { "kind": "push" }, "head": "a", "stages": { "1": null } }""")]
+    [InlineData("""{ "schema": 1, "context": { "kind": "push" }, "head": "a", "stages": { "1": [null] } }""")]
     public void AnotherFileIsNoPlan(string json)
     {
         Should.Throw<TriggerException>(() => TriggerPlanSerializer.Deserialize(json));

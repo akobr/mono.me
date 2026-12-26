@@ -58,8 +58,12 @@ public class TriggerRunCommand : BaseTriggerCommand
             throw new TriggerException($"The item '{planned.Item}' is not in the working tree.");
         }
 
-        var script = _scripting.FindScript(item, planned.Script)
-            ?? throw new TriggerException($"There is no script '{planned.Script}' for '{planned.Item}'.");
+        var script = _scripting.FindScript(item, planned.Script);
+
+        if (string.IsNullOrWhiteSpace(script))
+        {
+            throw new TriggerException($"There is no script '{planned.Script}' for '{planned.Item}'.");
+        }
 
         WriteLine($"{planned.Event} {planned.Item}: {planned.Reason}");
         return _scripting.ExecuteScriptAsync(new ScriptContext(item, script: script) { Environment = environment });
