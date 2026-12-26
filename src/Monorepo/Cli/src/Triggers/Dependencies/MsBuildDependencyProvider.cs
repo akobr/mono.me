@@ -19,7 +19,15 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
     // The places of the SDK, the tools, the packages and the output. What is there is no source of the repository.
     private static readonly string[] ForeignPaths =
     [
-        "$(MSBuild",
+        "$(MSBuildBinPath)",
+        "$(MSBuildExtensionsPath",
+        "$(MSBuildFrameworkToolsPath",
+        "$(MSBuildProgramFiles32)",
+        "$(MSBuildProjectExtensionsPath)",
+        "$(MSBuildSDKExtras",
+        "$(MSBuildSDKsPath)",
+        "$(MSBuildToolsPath",
+        "$(MSBuildUserExtensionsPath)",
         "$(NuGet",
         "$(Pkg",
         "$(OutputPath)",
@@ -36,6 +44,8 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
         "$(BaseIntermediateOutputPath)",
         "$(VSToolsPath)",
         "$(VCTargetsPath)",
+        "$(UserRootDir)",
+        "$(DacPacRootPath)",
         "$(FSharpTargetsPath)",
         "$(SQLDBExtensionsRefPath)",
         "$(WixTargetsPath)",
@@ -45,6 +55,12 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
     private static readonly string[] OwnPaths =
     [
         "$(AssemblyName)",
+        "$(MSBuildProjectFile)",
+        "$(MSBuildProjectFullPath)",
+        "$(MSBuildProjectName)",
+        "$(MSBuildThisFile)",
+        "$(MSBuildThisFileFullPath)",
+        "$(MSBuildThisFileName)",
         "$(PackageIcon)",
         "$(PackageId)",
         "$(PackageLicenseFile)",
@@ -141,10 +157,8 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
                 continue;
             }
 
-            // Only paths that go up can leave the folder; the names of packages, namespaces and so on do not.
-            if (!include.Contains("..", StringComparison.Ordinal)
-                || Resolve(projectFile, include) is not { } path
-                || RepositoryPath.IsAtOrBelow(path, projectFolder))
+            // The names of packages, namespaces and so on are no paths, but they look like files in the folder of the project.
+            if (Resolve(projectFile, include) is not { } path || RepositoryPath.IsAtOrBelow(path, projectFolder))
             {
                 continue;
             }

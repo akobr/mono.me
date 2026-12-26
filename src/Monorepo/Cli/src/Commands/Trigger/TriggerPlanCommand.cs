@@ -69,7 +69,13 @@ public class TriggerPlanCommand : BaseTriggerCommand
         try
         {
             var fullPath = FileSystem.Path.GetFullPath(path);
-            FileSystem.Directory.CreateDirectory(FileSystem.Path.GetDirectoryName(fullPath)!);
+
+            // The root of a drive has none.
+            if (FileSystem.Path.GetDirectoryName(fullPath) is { Length: > 0 } folder)
+            {
+                FileSystem.Directory.CreateDirectory(folder);
+            }
+
             FileSystem.File.WriteAllText(fullPath, content);
         }
         catch (System.Exception exception) when (exception is System.IO.IOException or System.UnauthorizedAccessException)

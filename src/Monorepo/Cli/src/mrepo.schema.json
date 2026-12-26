@@ -24,7 +24,7 @@
       "minItems": 1,
       "items": {
         "type": "string",
-        "pattern": "^\\S(.*\\S)?$",
+        "pattern": "^[^\\s,]+$",
         "examples": [
           "feat",
           "release"
@@ -655,6 +655,14 @@
               "Tooling around mono-repository."
             ],
             "pattern": "^.*$"
+          },
+          "type": {
+            "title": "Type",
+            "description": "The key of an entry in types. The default is dotnet-project for a project, dotnet-workstead for a workstead inside of another one, and special for a folder outside of src. A folder directly in src has none.",
+            "type": "string",
+            "examples": [
+              "dotnet-project"
+            ]
           },
           "dependencies": {
             "title": "Dependencies",

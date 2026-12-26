@@ -55,6 +55,7 @@ public class DependencyProviderTests
             [APP] = Projects.Containing(
                 """<EmbeddedResource Include="..\..\Lib\data\catalog.json" LogicalName="x" />""",
                 """<None Include="../../../../docs/**/*.md" />""",
+                """<None Include="%2E%2E/%2E%2E/Lib/data/escaped%20name.json" />""",
                 """<Compile Include="..\src\Own.cs" />""",
                 """<PackageReference Include="Some.Package" />""",
                 """<Using Include="System.IO" />"""),
@@ -62,6 +63,7 @@ public class DependencyProviderTests
 
         graph.GetUsersOfFile("src/A/Lib/data/catalog.json").ShouldBe([APP]);
         graph.GetUsersOfFile("docs/a/b.md").ShouldBe([APP]);
+        graph.GetUsersOfFile("src/A/Lib/data/escaped name.json").ShouldBe([APP]);
         graph.GetUsersOfFile("src/A/App/src/Own.cs").ShouldBeEmpty();
         graph.GetUsersOfFile("System.IO").ShouldBeEmpty();
     }
@@ -233,6 +235,9 @@ public class DependencyProviderTests
     [InlineData("""<None Include="../$(Name)/a.json" />""", "../$(Name)/a.json")]
     [InlineData("""<Compile Include="$(ProjectDir)\$(Shared)\A.cs" />""", @"$(ProjectDir)\$(Shared)\A.cs")]
     [InlineData("""<None Include="$(MSBuildThisFileDirectory)//$(Shared)/a.json" />""", "$(MSBuildThisFileDirectory)//$(Shared)/a.json")]
+    [InlineData("""<Compile Include="$(MSBuildStartupDirectory)/shared/A.cs" />""", "$(MSBuildStartupDirectory)/shared/A.cs")]
+    [InlineData("""<None Include="$(MSBuildSharedPath)\a.json" />""", @"$(MSBuildSharedPath)\a.json")]
+    [InlineData("""<None Include="$(MSBuildProjectName)/../../a.json" />""", "$(MSBuildProjectName)/../../a.json")]
     [InlineData("""<ProjectReference Include="@(Plugin)" />""", "@(Plugin)")]
     public void MsBuild_SaysWhichFileItCannotFollow(string item, string expected)
     {
@@ -261,6 +266,15 @@ public class DependencyProviderTests
             [APP] = """
                 <Project>
                   <Import Project="$(MSBuildExtensionsPath)\x.props" />
+                  <Import Project="$(MSBuildExtensionsPath32)\x.props" />
+                  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+                  <Import Project="$(MSBuildBinPath)\Microsoft.CSharp.targets" />
+                  <Import Project="$(MSBuildSDKsPath)/X/Sdk/Sdk.props" />
+                  <Import Project="$(MSBuildSdkExtrasTargets)" />
+                  <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" />
+                  <Import Project="$(MSBuildProjectExtensionsPath)x.targets" />
+                  <Import Project="$(MSBuildProjectFullPath).user" />
+                  <Import Project="$(MSBuildThisFileName).targets" />
                   <Import Project="$(NuGetPackageRoot)x/1.0.0/build/x.props" />
                   <Import Project="$(VSToolsPath)\WebApplications\Microsoft.WebApplication.targets" />
                   <Import Project="$(WixTargetsPath)" />
@@ -271,7 +285,12 @@ public class DependencyProviderTests
                     <Compile Include="$(MSBuildProjectDirectory)/Own.cs" />
                     <None Include="$(OutputPath)$(AssemblyName).dll" />
                     <None Include="$(OutDir)/x/y.dll" />
+                    <ArtifactReference Include="$(DacPacRootPath)\Extensions\Microsoft\SQLServer\master.dacpac" />
                     <None Include="$(AssemblyName).nuspec" />
+                    <None Include="$(MSBuildProjectName).nuspec" />
+                    <None Include="$(MSBuildProjectFile)" />
+                    <None Include="$(MSBuildThisFile)" />
+                    <None Include="$(MSBuildThisFileFullPath)" />
                     <None Include="$(TargetPath)" />
                     <None Include="$(DocumentationFile)" />
                     <None Include="$(PackageReadmeFile)" />

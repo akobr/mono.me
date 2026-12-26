@@ -154,8 +154,11 @@ runs:
         MA_MREPO: ${{ steps.mrepo.outputs.path }}
         MA_DOTNET_ROOT: ${{ steps.dotnet.outputs.root }}
       run: |
-        # A tool in a folder of its own finds .NET through DOTNET_ROOT, which setup-dotnet sets and a runner image may not.
-        if [ -z "${DOTNET_ROOT:-}" ] && [ -n "$MA_DOTNET_ROOT" ]; then export DOTNET_ROOT="$MA_DOTNET_ROOT"; fi
+        # A tool in a folder of its own finds .NET through DOTNET_ROOT, which setup-dotnet sets. A runner image may not, and on a
+        # runner of your own it can be the folder of another version, where mrepo would not start.
+        if [ -n "$MA_DOTNET_ROOT" ] && ! ls -d "${DOTNET_ROOT:-}"/shared/Microsoft.NETCore.App/10.* > /dev/null 2>&1; then
+          export DOTNET_ROOT="$MA_DOTNET_ROOT"
+        fi
 
         folder="$RUNNER_TEMP/mrepo-plan"
         rm -rf "$folder"
@@ -207,7 +210,10 @@ runs:
         MA_ITEM: ${{ inputs.item }}
         MREPO_SECRETS: ${{ inputs.secrets }}
       run: |
-        if [ -z "${DOTNET_ROOT:-}" ] && [ -n "$MA_DOTNET_ROOT" ]; then export DOTNET_ROOT="$MA_DOTNET_ROOT"; fi
+        # As in the plan above.
+        if [ -n "$MA_DOTNET_ROOT" ] && ! ls -d "${DOTNET_ROOT:-}"/shared/Microsoft.NETCore.App/10.* > /dev/null 2>&1; then
+          export DOTNET_ROOT="$MA_DOTNET_ROOT"
+        fi
 
         # The --option=value form: McMaster expands a separate argument that starts with '@' as a response file.
         "$MA_MREPO" trigger run "--event=$MA_EVENT" "--item=$MA_ITEM" "--plan=$RUNNER_TEMP/mrepo-plan/plan.json"

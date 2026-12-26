@@ -207,6 +207,7 @@ internal sealed class TriggerPlanner
     /// </summary>
     private AffectedItems GetAffectedByCommitTypes(IReadOnlyList<string> types)
     {
+        // Unique, because the reader refuses a type with white space.
         var key = string.Join(' ', types.Select(type => type.ToLowerInvariant()).Order(StringComparer.Ordinal));
 
         if (_affectedByCommitTypes.TryGetValue(key, out var affected))

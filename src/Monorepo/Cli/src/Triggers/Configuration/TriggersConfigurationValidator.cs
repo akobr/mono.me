@@ -111,9 +111,12 @@ internal static class TriggersConfigurationValidator
                 return repositoryScript;
             }
 
-            return ScriptShell.IsPowerShell(ScriptShell.GetShell(configuration.Shell)) && !script.Contains('/', StringComparison.Ordinal)
-                ? snapshot.FindIgnoringCase($"{Constants.SCRIPTS_DIRECTORY_REPO_PATH}/{script}{SCRIPT_EXTENSION}")
-                : null;
+            return ScriptShell.IsPowerShell(ScriptShell.GetShell(configuration.Shell))
+                && !script.Contains('/', StringComparison.Ordinal)
+                && snapshot.FindIgnoringCase($"{Constants.SCRIPTS_DIRECTORY_REPO_PATH}/{script}{SCRIPT_EXTENSION}") is { } scriptFile
+                && snapshot.HasFile(scriptFile)
+                    ? scriptFile
+                    : null;
         }
     }
 }

@@ -49,6 +49,38 @@ public sealed class LocalContextProviderTests : IDisposable
     }
 
     [Fact]
+    public void TheFirstPushOfTheDefaultBranchStartsEverything()
+    {
+        // The only branch to compare with would be the checked-out one.
+        _git.Commit("first", ("a.txt", "1"));
+        var head = _git.Commit("feat: a", ("a.txt", "2"));
+
+        var context = _provider.GetContext(_git.Repository, null);
+
+        context.Kind.ShouldBe(TriggerKind.Push);
+        context.Branch.ShouldBe("main");
+        context.IsLocal.ShouldBeTrue();
+        context.Range.ShouldBe(new CommitRange(null, head.Sha) { UnknownReason = "there is no 'origin/main' to compare with" });
+    }
+
+    [Fact]
+    public void ADefaultBranchBehindItsRemoteShowsItsOwnCommits()
+    {
+        var common = _git.Commit("first", ("a.txt", "1"));
+        _git.Checkout("other", isNew: true);
+        var pushed = _git.Commit("feat: other", ("b.txt", "1"));
+        _git.Repository.Refs.Add("refs/remotes/origin/main", pushed.Id);
+        _git.Checkout("main");
+        var head = _git.Commit("feat: a", ("a.txt", "2"));
+
+        var context = _provider.GetContext(_git.Repository, null);
+
+        context.Kind.ShouldBe(TriggerKind.Push);
+        context.Range.ShouldBe(new CommitRange(common.Sha, head.Sha) { KnownCommit = pushed.Sha });
+        context.Notes.Single().ShouldStartWith("'origin/main' has commits that 'main' does not have, and they are not in the plan.");
+    }
+
+    [Fact]
     public void TheHeadOfTheRemoteNamesTheDefaultBranch()
     {
         var first = _git.Commit("first", ("a.txt", "1"));
@@ -61,8 +93,12 @@ public sealed class LocalContextProviderTests : IDisposable
 
     [Theory]
     [InlineData("feat/base", "feat/base")]
-    [InlineData("refs/heads/feat/base", "main")]
+    [InlineData("refs/heads/feat/base", "feat/base")]
     [InlineData("origin/feat/base", "feat/base")]
+    [InlineData("refs/remotes/origin/feat/base", "feat/base")]
+    [InlineData("heads/feat/base", "feat/base")]
+    [InlineData("remotes/origin/feat/base", "feat/base")]
+    [InlineData("refs/tags/v1", "main")]
     [InlineData("feat/top~1", "main")]
     [InlineData("v1", "main")]
     [InlineData("HEAD~1", "main")]
@@ -112,6 +148,19 @@ public sealed class LocalContextProviderTests : IDisposable
 
         Should.Throw<TriggerException>(() => _provider.GetContext(_git.Repository, null))
             .Message.ShouldContain("have no commit in common");
+    }
+
+    [Fact]
+    public void AnUnrelatedRemoteIsRefusedByItsName()
+    {
+        // A repository that was created with a readme on GitHub and with 'git init' here.
+        _git.Repository.Refs.UpdateTarget("HEAD", "refs/heads/readme");
+        _git.Repository.Refs.Add("refs/remotes/origin/main", _git.Commit("readme", ("readme.md", "1")).Id);
+        _git.Repository.Refs.UpdateTarget("HEAD", "refs/heads/main");
+        _git.Commit("first", ("a.txt", "1"));
+
+        Should.Throw<TriggerException>(() => _provider.GetContext(_git.Repository, null))
+            .Message.ShouldBe("HEAD and 'origin/main' have no commit in common.");
     }
 
     [Fact]

@@ -43,6 +43,10 @@ internal sealed partial class TriggersConfigurationReader
     [GeneratedRegex(@"\A[A-Za-z0-9][A-Za-z0-9._-]*\z", RegexOptions.CultureInvariant)]
     private static partial Regex RunnerRegex { get; }
 
+    // As ConventionalParser reads the type of a commit.
+    [GeneratedRegex(@"\A:?\w+:?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex CommitTypeRegex { get; }
+
     [GeneratedRegex(@"\A(?!GITHUB_|MREPO_)[A-Z_][A-Z0-9_]*\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex SecretNameRegex { get; }
 
@@ -71,51 +75,6 @@ internal sealed partial class TriggersConfigurationReader
         }
     }
 
-    private static bool TryGet(JsonElement element, string name, out JsonElement value)
-    {
-        if (element.ValueKind is JsonValueKind.Object)
-        {
-            foreach (var property in element.EnumerateObject())
-            {
-                if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                {
-                    value = property.Value;
-                    return true;
-                }
-            }
-        }
-
-        value = default;
-        return false;
-    }
-
-    private static Dictionary<string, string> ReadScripts(JsonElement element, StringComparer comparer)
-    {
-        var scripts = new Dictionary<string, string>(comparer);
-
-        if (TryGet(element, "scripts", out var xScripts) && xScripts.ValueKind is JsonValueKind.Object)
-        {
-            foreach (var script in xScripts.EnumerateObject())
-            {
-                switch (script.Value.ValueKind)
-                {
-                    case JsonValueKind.String:
-                        scripts[script.Name] = script.Value.GetString()!;
-                        break;
-
-                    // The binder makes a script without a text of them, and that hides the one from above.
-                    case JsonValueKind.Null:
-                    case JsonValueKind.Array when script.Value.GetArrayLength() < 1:
-                    case JsonValueKind.Object when script.Value.GetPropertyCount() < 1:
-                        scripts[script.Name] = string.Empty;
-                        break;
-                }
-            }
-        }
-
-        return scripts;
-    }
-
     private static string Describe(JsonElement element)
     {
         return element.ValueKind switch
@@ -127,6 +86,97 @@ internal sealed partial class TriggersConfigurationReader
         };
     }
 
+    /// <summary>
+    /// Finds a member of an object, and reports it when it is defined twice: the binder puts both together, so without an error
+    /// the plan would know only a part of what the tool runs.
+    /// </summary>
+    private bool TryGet(JsonElement owner, string? ownerPath, string name, out JsonElement value)
+    {
+        var isFound = false;
+        value = default;
+
+        if (owner.ValueKind is not JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        foreach (var property in owner.EnumerateObject().Where(property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (isFound)
+            {
+                ReportDuplicate(ownerPath is null ? property.Name : $"{ownerPath}.{property.Name}");
+                continue;
+            }
+
+            isFound = true;
+            value = property.Value;
+        }
+
+        return isFound;
+    }
+
+    private void ReportDuplicate(string path)
+    {
+        _errors.Add($"{path}: is defined twice (the case of the letters makes no difference)");
+    }
+
+    // The binder makes no difference between null and nothing, but a text of a number or false.
+    private string? ReadOptionalText(JsonElement owner, string ownerPath, string name)
+    {
+        if (!TryGet(owner, ownerPath, name, out var value) || value.ValueKind is JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind is JsonValueKind.String)
+        {
+            return value.GetString();
+        }
+
+        _errors.Add($"{ownerPath}.{name}: expected a text, found {Describe(value)}");
+        return null;
+    }
+
+    private Dictionary<string, string> ReadScripts(JsonElement owner, string ownerPath, StringComparer comparer)
+    {
+        var scripts = new Dictionary<string, string>(comparer);
+
+        if (!TryGet(owner, ownerPath, "scripts", out var xScripts) || xScripts.ValueKind is JsonValueKind.Null)
+        {
+            return scripts;
+        }
+
+        if (xScripts.ValueKind is not JsonValueKind.Object)
+        {
+            _errors.Add($"{ownerPath}.scripts: expected an object, found {Describe(xScripts)}");
+            return scripts;
+        }
+
+        foreach (var script in xScripts.EnumerateObject())
+        {
+            switch (script.Value.ValueKind)
+            {
+                case JsonValueKind.String:
+                    scripts[script.Name] = script.Value.GetString()!;
+                    break;
+
+                // The binder makes a script without a text of them, and that hides the one from above.
+                case JsonValueKind.Null:
+                case JsonValueKind.Array when script.Value.GetArrayLength() < 1:
+                case JsonValueKind.Object when script.Value.GetPropertyCount() < 1:
+                    scripts[script.Name] = string.Empty;
+                    break;
+
+                // The one from above would run instead, or a text such as 'False'.
+                default:
+                    _errors.Add($"{ownerPath}.scripts.{script.Name}: expected a text, found {Describe(script.Value)}");
+                    break;
+            }
+        }
+
+        return scripts;
+    }
+
     private TriggersConfiguration ReadRoot(JsonElement root)
     {
         if (root.ValueKind is not JsonValueKind.Object)
@@ -135,12 +185,12 @@ internal sealed partial class TriggersConfigurationReader
             return new TriggersConfiguration { Shared = [], Inherited = [], Ignored = [] };
         }
 
-        var triggers = TryGet(root, ConfigurationSections.TRIGGERS, out var xTriggers)
+        var triggers = TryGet(root, null, ConfigurationSections.TRIGGERS, out var xTriggers)
             ? ReadMembers(xTriggers, ConfigurationSections.TRIGGERS, "shared", "inherited", "ignore", ConfigurationSections.EVENTS)
             : [];
 
         var events = ReadEventDefinitions(triggers);
-        TryGet(root, ConfigurationSections.REPO, out var xRepository);
+        TryGet(root, null, ConfigurationSections.REPO, out var xRepository);
 
         return new TriggersConfiguration
         {
@@ -150,8 +200,8 @@ internal sealed partial class TriggersConfigurationReader
             Events = events,
             Items = ReadItems(root, events),
             Types = ReadTypes(root, events),
-            RepositoryScripts = ReadScripts(xRepository, StringComparer.OrdinalIgnoreCase),
-            Shell = TryGet(xRepository, "shell", out var xShell) && xShell.ValueKind is JsonValueKind.String ? xShell.GetString() : null,
+            RepositoryScripts = ReadScripts(xRepository, ConfigurationSections.REPO, StringComparer.OrdinalIgnoreCase),
+            Shell = ReadOptionalText(xRepository, ConfigurationSections.REPO, "shell"),
         };
     }
 
@@ -205,7 +255,7 @@ internal sealed partial class TriggersConfigurationReader
     {
         var items = new Dictionary<string, ItemConfiguration>(StringComparer.Ordinal);
 
-        if (!TryGet(root, ConfigurationSections.ITEMS, out var xItems) || xItems.ValueKind is JsonValueKind.Null)
+        if (!TryGet(root, null, ConfigurationSections.ITEMS, out var xItems) || xItems.ValueKind is JsonValueKind.Null)
         {
             return items;
         }
@@ -219,13 +269,15 @@ internal sealed partial class TriggersConfigurationReader
 
         foreach (var (index, xItem) in xItems.EnumerateArray().Index())
         {
-            if (!TryGet(xItem, "path", out var xPath)
+            var indexPath = $"{ConfigurationSections.ITEMS}[{index}]";
+
+            if (!TryGet(xItem, indexPath, "path", out var xPath)
                 || xPath.ValueKind is not JsonValueKind.String
                 || string.IsNullOrWhiteSpace(xPath.GetString()))
             {
-                if (TryGet(xItem, ConfigurationSections.EVENTS, out _) || TryGet(xItem, "dependencies", out _))
+                if (TryGet(xItem, indexPath, ConfigurationSections.EVENTS, out _) || TryGet(xItem, indexPath, "dependencies", out _))
                 {
-                    _errors.Add($"{ConfigurationSections.ITEMS}[{index}].path: is missing");
+                    _errors.Add($"{indexPath}.path: is missing");
                 }
 
                 continue;
@@ -236,11 +288,11 @@ internal sealed partial class TriggersConfigurationReader
 
             var item = new ItemConfiguration(path, jsonPath)
             {
-                Type = TryGet(xItem, "type", out var xType) && xType.ValueKind is JsonValueKind.String ? xType.GetString() : null,
-                Dependencies = TryGet(xItem, "dependencies", out var xDependencies)
+                Type = ReadOptionalText(xItem, jsonPath, "type"),
+                Dependencies = TryGet(xItem, jsonPath, "dependencies", out var xDependencies)
                     ? ReadTexts(new Member(xDependencies, $"{jsonPath}.dependencies"))
                     : [],
-                Scripts = ReadScripts(xItem, StringComparer.OrdinalIgnoreCase),
+                Scripts = ReadScripts(xItem, jsonPath, StringComparer.OrdinalIgnoreCase),
                 Events = ReadEventDeclarations(xItem, jsonPath, events, canBeOff: true),
             };
 
@@ -257,25 +309,18 @@ internal sealed partial class TriggersConfigurationReader
     {
         var types = new Dictionary<string, TypeConfiguration>(StringComparer.Ordinal);
 
-        if (!TryGet(root, ConfigurationSections.TYPES, out var xTypes) || xTypes.ValueKind is JsonValueKind.Null)
+        if (!TryGet(root, null, ConfigurationSections.TYPES, out var xTypes) || xTypes.ValueKind is JsonValueKind.Null)
         {
             return types;
         }
 
-        if (xTypes.ValueKind is not JsonValueKind.Object)
+        foreach (var (name, member) in ReadMembers(xTypes, ConfigurationSections.TYPES))
         {
-            _errors.Add($"{ConfigurationSections.TYPES}: expected an object, found {Describe(xTypes)}");
-            return types;
-        }
-
-        foreach (var xType in xTypes.EnumerateObject())
-        {
-            var jsonPath = $"{ConfigurationSections.TYPES}.{xType.Name}";
-
-            types[xType.Name] = new TypeConfiguration(xType.Name, jsonPath)
+            types[name] = new TypeConfiguration(name, member.Path)
             {
-                Scripts = ReadScripts(xType.Value, StringComparer.Ordinal),
-                Events = ReadEventDeclarations(xType.Value, jsonPath, events, canBeOff: false),
+                // With their case, as DictionaryExtensions.MergeLeft and so ScriptingService.FindScript look them up.
+                Scripts = ReadScripts(member.Value, member.Path, StringComparer.Ordinal),
+                Events = ReadEventDeclarations(member.Value, member.Path, events, canBeOff: false),
             };
         }
 
@@ -290,7 +335,7 @@ internal sealed partial class TriggersConfigurationReader
     {
         var declarations = new Dictionary<string, EventDeclaration>(StringComparer.Ordinal);
 
-        if (!TryGet(owner, ConfigurationSections.EVENTS, out var section))
+        if (!TryGet(owner, ownerPath, ConfigurationSections.EVENTS, out var section))
         {
             return declarations;
         }
@@ -442,6 +487,12 @@ internal sealed partial class TriggersConfigurationReader
             ReportEmptyFilter(member);
         }
 
+        // Such as 'feat, fix' in one text. It would match nothing, and nobody would see why.
+        foreach (var type in types.Where(type => !CommitTypeRegex.IsMatch(type)))
+        {
+            _errors.Add($"{member.Path}: '{type}' is no type of a commit, which is one word");
+        }
+
         return types;
     }
 
@@ -577,7 +628,7 @@ internal sealed partial class TriggersConfigurationReader
 
             if (!members.TryAdd(name, new Member(property.Value, memberPath)))
             {
-                _errors.Add($"{memberPath}: is defined twice (the case of the letters makes no difference)");
+                ReportDuplicate(memberPath);
             }
         }
 
