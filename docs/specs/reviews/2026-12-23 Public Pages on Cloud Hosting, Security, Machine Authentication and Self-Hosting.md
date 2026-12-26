@@ -93,7 +93,7 @@ As planned: `.vitepress/config.mjs`, `introduction.md`, `road-map.md`, `document
 Found on the way. None of it was changed.
 
 1. **The wizard and the DPA promise "no long-lived keys" and mTLS.** Production has certificates off, and a new project starts with API keys.
-2. **Secrets for machines** need a change of the policy in every new project (424-333).
+2. **Secrets for machines** need a change of the policy in every new project (424-333). Solved by 424-480, see section 9.
 3. **Security testing.** The wizard and the DPA say that scanning is being rolled out, that manual testing runs, and that findings have defined timelines. No record of any of them was found.
 4. **"Bring your own SSO provider"** for an identity provider only in the EU isn't possible on the hosted platform.
 5. **"Not even us"** holds only for the client-side level. The draft license agreement says the same of a customer's own key, where our server decrypts.
@@ -103,3 +103,13 @@ Found on the way. None of it was changed.
 9. **The session in the browser's storage** was accepted "only while the owner and testers are the only users" (424-247). The pages disclose it to everybody.
 10. **Renewal of certificates** seems broken (section 4), and **a fresh clone's API** needs a user secret to start (section 5). Both are worth an issue.
 11. **A rehearsed restore** isn't recorded anywhere. The page promises no recovery time and doesn't mention a rehearsal.
+
+### 9. Later correction: which machines get secrets (2026-12-26)
+
+[424-480](https://linear.app/424fun/issue/424-480) replaces the rule that the pages described. By default, every machine with a `Secrets.*` scope gets the secrets now, and an Administrator can keep them for federated machines, for machines with a certificate, or for both (**Only these machines get secrets**). So the parts of sections 2, 4 and 6 about "an Administrator allowed it" no longer hold.
+
+- **Rewritten:** "Secrets for machines" and the GitHub Actions steps in `auth-machine.md`. The advice on scopes, restrictions and separate projects stays.
+- **Corrected:** `security.md` (machines, and what an assistant can't do), `cloud.md` (the nightly export), `documentation/cli.md`, and `road-map.md`, where the entry about secrets for machines is gone.
+- **Taken over from the branch `fix/424-480`** (pull request #287, commit `18276afd9`), so that both branches say the same: `cli/github-action.md`, `cli/sform.md`, `documentation/cheat-sheet.md`, `admin-ui.md` and `using-the-platform.md`. This branch adds only its own links and the note about the old `sform` on nuget.org to them.
+- **Order:** the pages describe the new rule, so they are right only once #287 is merged and its API is deployed. This pull request has to come after it.
+- **After #287 is merged,** `road-map.md` needs a merge by hand: both branches change the same two places, and this branch's text is the complete one. `quick-start.md` merges by itself, but then says twice that `sform` on nuget.org is too old; one of the two notes can go.

@@ -67,7 +67,7 @@ A full key puts `@{organization}.{project}.{view}.` in front. The configuration 
 
 ## Scopes of machines
 
-Machines have no role; their scopes decide.
+Machines have no role; their scopes decide. [Authentication of machines](../auth-machine) has the whole story.
 
 | Scope | Lets it | `sform account machine create` |
 | --- | --- | --- |

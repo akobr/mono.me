@@ -58,7 +58,7 @@ The step fails with the exit code of `sform`, `2` when it refuses the configurat
 
 ## Sign-in
 
-Credentials are not inputs: `sform` reads them from the environment of the job or of the step, as in [Sign in from a pipeline](/cli/sform#sign-in-from-a-pipeline). An API key or a certificate names its project; client credentials and federated machines need `project`, or `STORYTELLER_PROJECT` or `STORYTELLER_KEY` in the job.
+Credentials are not inputs: `sform` reads them from the environment of the job or of the step, as in [Sign in from a pipeline](/cli/sform#sign-in-from-a-pipeline). An API key or a certificate names its project; client credentials and federated machines need `project`, or `STORYTELLER_PROJECT` or `STORYTELLER_KEY` in the job. [Authentication of machines](/platform/auth-machine) compares the kinds of machines.
 
 The job signs in as a machine, so the platform's recent sign-in never stops it. The person who creates the machine, resets its key or replaces its federation rules needs one where the platform turns it on (by default under AuthKit): a sign-in of the last 10 minutes by default, see [Sign in](/cli/sform#sign-in).
 

@@ -141,14 +141,14 @@ A **machine** is anything that signs in without a person: a service, a pipeline,
 - **a federated token**, which is what we recommend. The system it runs on, such as GitHub Actions or Kubernetes, vouches for it, and it exchanges that for a 2S token that lives 15 minutes. There is no password to store or to leak;
 - **an API key**, the default of a new project. It is simpler, and it works until you replace or delete it, so treat it as the password it is.
 
-A new project gives secrets to no machine until an Administrator allows it. [Authentication of machines](auth-machine) explains why, and how to set both up.
+A machine gets secrets only when it was created with the scope for them, and only somebody who may read secrets can do that. In a new project this holds for both kinds of machines. An Administrator can [keep the secrets for federated machines](auth-machine#secrets-for-machines), so that a copied API key reads none. [Authentication of machines](auth-machine) says how to set both up.
 
 ## AI assistants
 
 An AI app reaches the platform through our [MCP server](documentation/mcp), and only after you signed in and agreed. Then these rules hold, and our API enforces them, not the app:
 
 - **It acts as you, never as more.** It has your role in each project.
-- **It never gets the value of a stored secret,** whatever your role is. It also can't work around that by giving somebody a role that reads secrets, or by creating a machine that does.
+- **It never gets the value of a stored secret,** whatever your role is. It also can't work around that by giving somebody a role that reads secrets, by creating a machine that does, or by opening a project's secrets to more kinds of machines.
 - **Most apps only read.** One app may also make changes, within your role: the Claude connector of claude.ai, which we trust for the whole platform. Changes to roles, secrets and machines need your recent sign-in there too.
 - **Its changes are marked.** With every change, the platform stores you, the MCP server and the id of the app. The id isn't always a readable name.
 
