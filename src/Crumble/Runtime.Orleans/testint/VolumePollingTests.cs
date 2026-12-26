@@ -84,12 +84,11 @@ public sealed class VolumePollingTests : IAsyncDisposable
         var waiting = TickAsync(other);
         await GetPolling(other).IsPooling();
 
-        // the page ends when the silo already waits for its grains
         var stopping = cluster.StopSiloAsync(stopped);
-        await Task.Delay(TimeSpan.FromSeconds(1), Cancellation);
+        var question = await AskUntilNoAnswerAsync(GetPolling(other));
         storage.SetException(new InvalidOperationException("storage"));
         await stopping.WaitAsync(Rendezvous.Timeout, Cancellation);
-        await Should.NotThrowAsync(waiting.WaitAsync(Rendezvous.Timeout, Cancellation));
+        await Should.NotThrowAsync(Task.WhenAll(waiting, question).WaitAsync(Rendezvous.Timeout, Cancellation));
         await secondWrite.Task.WaitAsync(Rendezvous.Timeout, Cancellation);
         pagesBeforeWrites.ShouldAllBe(static token => token == null);
 
@@ -113,6 +112,24 @@ public sealed class VolumePollingTests : IAsyncDisposable
     private static Task TickAsync(IGrainFactory grains)
     {
         return GetPolling(grains).AsReference<IRemindable>().ReceiveReminder("VolumePooling", new TickStatus(default, TimeSpan.FromMinutes(10), default));
+    }
+
+    /// <summary>The grain answers during a page, until its silo wants to deactivate it and waits for the end of the page.</summary>
+    /// <returns>The question that waits, as the one of a silo that starts now does.</returns>
+    private static async Task<Task> AskUntilNoAnswerAsync(IVolumeActionPoolingGrain polling)
+    {
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        patience.CancelAfter(Rendezvous.Timeout);
+        Task question;
+
+        do
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), patience.Token);
+            question = polling.IsPooling();
+        }
+        while (await Task.WhenAny(question, Task.Delay(TimeSpan.FromMilliseconds(500), patience.Token)) == question);
+
+        return question;
     }
 
     private static async Task WaitForAsync(Func<bool> condition)

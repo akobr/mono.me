@@ -44,6 +44,7 @@ public class VolumeFilterTests
     [InlineData("**/a.txt", "C:/in/a.txt", true)]
     [InlineData("in/*.*", "in/README", true)]
     [InlineData("in/a*.*", "in/abc", false)]
+    [InlineData("in/*.txt", "in//a.txt", true)]
     public void A_filter_is_a_glob_from_the_beginning_of_the_path(string pattern, string path, bool expected)
     {
         new VolumeFilter(pattern).Matches(path).ShouldBe(expected);
