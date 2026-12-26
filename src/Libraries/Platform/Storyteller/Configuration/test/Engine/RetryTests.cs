@@ -133,6 +133,7 @@ public sealed class RetryTests : IDisposable
         _fixture.Http.Otherwise = (_, _) => Task.FromResult(StubHttpHandler.Response(HttpStatusCode.ServiceUnavailable));
 
         (await engine.TryRefreshAsync()).ShouldBeFalse();
+        slow.IsCompleted.ShouldBeFalse();
         release.Release();
         (await slow).ShouldBeTrue();
 
