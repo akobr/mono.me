@@ -184,7 +184,11 @@ test('an Owner creates a machine with a management scope and sees it on its deta
   const detail = page.locator('#machine-detail')
   await expect(detail).toContainText('Runtime scopes')
   await expect(detail.getByText('Secrets.Write', { exact: true })).toBeVisible()
-  await expect(detail.getByText('Writes key/value secrets. Needs Configuration.Write as well.')).toBeVisible()
+  await expect(
+    detail.getByText(
+      'Writes key/value secrets, when the project gives its secrets to this kind of machine. Needs Configuration.Write as well.',
+    ),
+  ).toBeVisible()
   await expect(detail).toContainText('Management scopes')
   await expect(detail.getByText('Configuration.Transfer', { exact: true })).toBeVisible()
   await expect(

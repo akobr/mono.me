@@ -197,7 +197,7 @@ public sealed partial class KeyValueAuditTests : CliTest
     // KV-AUD-05: kv audit --operation filters each of the twenty operations, and an unknown one fails with exit 2.
     // In a disposable project: <rst> with a configuration bound to the secret <s>, read resolved (a binding read); <s>
     // created, updated, revealed, exported with the secrets, deleted and restored; an import of a secret; <s2> deleted and
-    // purged, <s3> removed for good; mTLS turned off (a policy change); the Standard key rotated; a recipient added,
+    // purged, <s3> removed for good; the HSM rotation set (a policy change); the Standard key rotated; a recipient added,
     // disabled and removed. kv audit --operation <op> lists only events of <op> for each of the twenty, the one its step
     // caused among them: the binding read once the API wrote it (within a few minutes), the re-wrap once it ran (the
     // policy's Rewrap is complete); reprotect, byokverify, byokunavailable and projectsettingschange print "No audit
@@ -252,8 +252,8 @@ public sealed partial class KeyValueAuditTests : CliTest
         await Step(10, "Delete a third secret with --permanent -y");
         (await Sform(hidden, InProject("story", "kv", "set", s3, values[4], "--secret"))).ShouldSucceed();
         (await Sform(InProject("story", "kv", "delete", s3, "--permanent", "-y"))).ShouldSucceed();
-        await Step(11, "Run sform story kv policy set --require-mtls false");
-        (await Sform(InProject("story", "kv", "policy", "set", "--require-mtls", "false"))).ShouldSucceed();
+        await Step(11, "Run sform story kv policy set --hsm-rotation-days 30");
+        (await Sform(InProject("story", "kv", "policy", "set", "--hsm-rotation-days", "30"))).ShouldSucceed();
         await Step(12, "Run sform story kv policy rotate --protection standard");
         (await Sform(InProject("story", "kv", "policy", "rotate", "--protection", "standard"))).ShouldSucceed();
         await Step(13, "Add, disable and remove a recipient");

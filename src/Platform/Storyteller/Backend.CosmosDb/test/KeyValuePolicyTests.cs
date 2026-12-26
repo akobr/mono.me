@@ -1,19 +1,24 @@
 #nullable enable
 
 using System;
+using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Audit;
 using _42.Platform.Storyteller.KeyValues.ClientEncryption;
 using _42.Platform.Storyteller.KeyValues.Policy;
 using _42.Platform.Storyteller.KeyValues.Protection;
 using FluentAssertions;
+using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Newtonsoft.Json.Linq;
 using Xunit;
 
 namespace _42.Platform.Storyteller.Backend.CosmosDb.UnitTests;
@@ -31,6 +36,8 @@ public class KeyValuePolicyTests(Startup startup)
 
     private IKeyValuePolicyStore Store => Context.Services.GetRequiredService<IKeyValuePolicyStore>();
 
+    private IMachineAuthenticationPolicyStore MachinePolicies => Context.Services.GetRequiredService<IMachineAuthenticationPolicyStore>();
+
     private IKeyValueService KeyValues => Context.Services.GetRequiredService<IKeyValueService>();
 
     private IKeyValueAuditLog Audit => Context.Services.GetRequiredService<IKeyValueAuditLog>();
@@ -38,15 +45,126 @@ public class KeyValuePolicyTests(Startup startup)
     private FakeKeyEncryptionProvider StandardProvider => Context.Services.GetRequiredService<FakeKeyEncryptionProvider>();
 
     [Fact]
-    public async Task Defaults_PublicAndStandard_WithMtlsRequired()
+    public async Task Defaults_PublicAndStandard_WithSecretsForEveryMachineWithTheScope()
     {
         var policy = await Policies.GetAsync(Org, $"kv-nopolicy-{Guid.NewGuid():N}"[..30]);
 
         policy.AllowedProtections.Should().Equal(KeyValueProtection.Public, KeyValueProtection.Standard);
         policy.DefaultSecretProtection.Should().Be(KeyValueProtection.Standard);
-        policy.RequireMtlsForSecretDelivery.Should().BeTrue();
+        policy.SecretDeliveryKinds.Should().BeEmpty();
+        policy.RequireMtlsForSecretDelivery.Should().BeFalse();
+        policy.SecretDeliveryOptions.Should().Equal(
+            new SecretDeliveryOption { Kind = SecretDeliveryKind.Certificate, Availability = SecretDeliveryAvailability.NotEnabledInProject },
+            new SecretDeliveryOption { Kind = SecretDeliveryKind.Federated, Availability = SecretDeliveryAvailability.NotEnabledInProject });
         policy.Version.Should().Be(0);
         policy.Recipients.Should().BeEmpty();
+    }
+
+    // "Only these machines get secrets" (424-480): machines can be chosen only while the project enables a credential kind
+    // for them. A choice stays when the kind goes away, so secrets never open by themselves, and can always be taken back.
+    [Fact]
+    public async Task Update_OfTheMachinesThatGetSecrets_ChecksOnlyNewChoices()
+    {
+        var project = await Context.CreateProjectWithAccessPointAsync("machines");
+        var chooseFederated = new KeyValuePolicyUpdate { SecretDeliveryKinds = [SecretDeliveryKind.Federated], RequireMtlsForSecretDelivery = true };
+
+        var tooEarly = () => Policies.UpdateAsync(Org, project, chooseFederated, Admin);
+        var refusal = (await tooEarly.Should().ThrowAsync<ConflictException>()).Which;
+        refusal.ErrorCode.Should().Be(ErrorCodes.SecretDeliveryKindNotAvailable);
+        refusal.Message.Should().Be("The secrets can't be limited to federated machines: the project enables no machine credential kind for them.");
+        var byAnOlderClient = () => Policies.UpdateAsync(Org, project, new KeyValuePolicyUpdate { RequireMtlsForSecretDelivery = true }, Admin);
+        (await byAnOlderClient.Should().ThrowAsync<ConflictException>()).Which.ErrorCode.Should().Be(ErrorCodes.SecretDeliveryKindNotAvailable);
+        (await Policies.GetAsync(Org, project)).Version.Should().Be(0, "a refused choice stores nothing");
+
+        await SetMachineKindsAsync(project, MachineCredentialKind.ApiKey, MachineCredentialKind.Federated);
+        var chosen = await Policies.UpdateAsync(Org, project, chooseFederated, Admin);
+        chosen.SecretDeliveryKinds.Should().Equal(SecretDeliveryKind.Federated);
+        chosen.RequireMtlsForSecretDelivery.Should().BeTrue();
+        chosen.SecretDeliveryOptions![1].Availability.Should().Be(SecretDeliveryAvailability.Available);
+        chosen.Version.Should().Be(1);
+
+        await SetMachineKindsAsync(project, MachineCredentialKind.ApiKey);
+        var withoutTheKind = await Policies.GetAsync(Org, project);
+        withoutTheKind.SecretDeliveryKinds.Should().Equal([SecretDeliveryKind.Federated], "the choice stays, and the secrets stay closed");
+        withoutTheKind.SecretDeliveryOptions![1].Availability.Should().Be(SecretDeliveryAvailability.NotEnabledInProject);
+        (await Store.GetAsync(Org, project)).SecretDeliveryOptions.Should().BeNull("the options are never stored");
+
+        var savedWithIt = await Policies.UpdateAsync(Org, project, chooseFederated with { HsmRotationInterval = TimeSpan.FromDays(90) }, Admin);
+        savedWithIt.SecretDeliveryKinds.Should().Equal(SecretDeliveryKind.Federated);
+        savedWithIt.Hsm!.RotationInterval.Should().Be(TimeSpan.FromDays(90));
+
+        var opened = await Policies.UpdateAsync(Org, project, new KeyValuePolicyUpdate { SecretDeliveryKinds = [] }, Admin);
+        opened.SecretDeliveryKinds.Should().BeEmpty();
+        opened.RequireMtlsForSecretDelivery.Should().BeFalse();
+
+        var events = await Audit.QueryAsync(Org, project, new KeyValueAuditQuery { Operation = KeyValueAuditOperation.PolicyChange });
+        events.Items.Select(item => item.Detail).Should().BeEquivalentTo("machines=Federated", "hsmRotation=90.00:00:00", "machines=any");
+    }
+
+    // A deployment that offers no certificates (production) refuses that choice, also when the project once enabled them.
+    [Fact]
+    public async Task Update_OfTheMachinesThatGetSecrets_ToOnesTheDeploymentDoesNotOffer_IsRefused()
+    {
+        var project = await Context.CreateProjectWithAccessPointAsync("offered");
+        await SetMachineKindsAsync(project, MachineCredentialKind.Certificate, MachineCredentialKind.Federated);
+        var policies = new CosmosKeyValuePolicyService(
+            Store,
+            Context.Services.GetServices<IKeyEncryptionProvider>(),
+            Context.Services.GetRequiredService<IContainerRepositoryProvider>(),
+            Context.Services.GetRequiredService<IOptions<KeyValueOptions>>(),
+            MachinePolicies,
+            Options.Create(new MachineAuthenticationOptions { DisabledCredentialKinds = [MachineCredentialKind.Certificate, MachineCredentialKind.CertificateAndApiKey] }));
+
+        var both = () => policies.UpdateAsync(Org, project, new KeyValuePolicyUpdate { SecretDeliveryKinds = [SecretDeliveryKind.Certificate, SecretDeliveryKind.Federated] }, Admin);
+        var federated = await policies.UpdateAsync(Org, project, new KeyValuePolicyUpdate { SecretDeliveryKinds = [SecretDeliveryKind.Federated] }, Admin);
+
+        (await both.Should().ThrowAsync<ConflictException>()).Which.Message.Should().Contain("this deployment offers no machine credential kind");
+        federated.SecretDeliveryKinds.Should().Equal(SecretDeliveryKind.Federated);
+        federated.SecretDeliveryOptions.Should().Equal(
+            new SecretDeliveryOption { Kind = SecretDeliveryKind.Certificate, Availability = SecretDeliveryAvailability.NotOffered },
+            new SecretDeliveryOption { Kind = SecretDeliveryKind.Federated, Availability = SecretDeliveryAvailability.Available });
+    }
+
+    // A policy an older API stored has only RequireMtlsForSecretDelivery. It keeps its meaning, and the next save writes
+    // both members.
+    [Fact]
+    public async Task APolicyOfAnOlderApi_KeepsItsMeaning()
+    {
+        var project = await Context.CreateProjectWithAccessPointAsync("older");
+        await Policies.UpdateAsync(Org, project, new KeyValuePolicyUpdate { HsmRotationInterval = TimeSpan.FromDays(30) }, Admin);
+        await ChangeStoredPolicyAsync(project, stored =>
+        {
+            stored.Remove("SecretDeliveryKinds");
+            stored["RequireMtlsForSecretDelivery"] = true;
+        });
+
+        var policy = await Policies.GetAsync(Org, project);
+        policy.SecretDeliveryKinds.Should().Equal(SecretDeliveryKind.Certificate);
+        policy.RequireMtlsForSecretDelivery.Should().BeTrue();
+
+        await Policies.UpdateAsync(Org, project, new KeyValuePolicyUpdate { HsmRotationInterval = TimeSpan.FromDays(60) }, Admin);
+
+        await ChangeStoredPolicyAsync(project, stored =>
+        {
+            stored["SecretDeliveryKinds"]!.Values<string>().Should().Equal("Certificate");
+            stored["RequireMtlsForSecretDelivery"]!.Value<bool>().Should().BeTrue("an older API reads it after a rollback");
+            stored.ContainsKey("SecretDeliveryOptions").Should().BeFalse();
+        });
+    }
+
+    // The options follow from the machine policy and the deployment. Saved with an answer, they would be served as they were.
+    [Fact]
+    public async Task AnAnswerThatIsSaved_IsStoredWithoutItsOptions()
+    {
+        var project = await Context.CreateProjectWithAccessPointAsync("answered");
+        var answer = await Policies.GetAsync(Org, project);
+        answer.SecretDeliveryOptions.Should().NotBeNull();
+
+        var saved = await Store.SetAsync(Org, project, answer with { Version = answer.Version + 1 }, AccessCaller.System);
+
+        saved.SecretDeliveryOptions.Should().BeNull();
+        (await Store.GetAsync(Org, project)).SecretDeliveryOptions.Should().BeNull("the cached policy has none either");
+        await ChangeStoredPolicyAsync(project, stored => stored.ContainsKey("SecretDeliveryOptions").Should().BeFalse());
     }
 
     [Fact]
@@ -225,9 +343,11 @@ public class KeyValuePolicyTests(Startup startup)
     {
         var project = await Context.CreateProjectWithAccessPointAsync("policy");
 
+        // equal to the default, and stored all the same: the choice of a person never changes with the default (424-480)
         var first = await Policies.UpdateAsync(Org, project, new KeyValuePolicyUpdate { RequireMtlsForSecretDelivery = false }, Admin);
         first.Version.Should().Be(1);
         first.RequireMtlsForSecretDelivery.Should().BeFalse();
+        (await Store.ListAsync()).Should().Contain(entry => entry.Project == project);
 
         var stale = () => Policies.UpdateAsync(Org, project, new KeyValuePolicyUpdate { RequireMtlsForSecretDelivery = true, ExpectedVersion = 0 }, Admin);
         (await stale.Should().ThrowAsync<ConflictException>()).Which.ErrorCode.Should().Be(ErrorCodes.PolicyVersionMismatch);
@@ -370,6 +490,7 @@ public class KeyValuePolicyTests(Startup startup)
     public async Task AnotherInstance_ShowsAndAcceptsTheRecordedPolicy()
     {
         var project = await Context.CreateProjectWithAccessPointAsync("instances");
+        await SetMachineKindsAsync(project, MachineCredentialKind.Certificate);
         using var otherCache = new MemoryCache(new MemoryCacheOptions());
         var repositories = Context.Services.GetRequiredService<IContainerRepositoryProvider>();
         var otherStore = new CosmosKeyValuePolicyStore(repositories, Context.Services.GetRequiredService<IOptions<JsonSerializerOptions>>(), otherCache);
@@ -377,16 +498,18 @@ public class KeyValuePolicyTests(Startup startup)
             otherStore,
             Context.Services.GetServices<IKeyEncryptionProvider>(),
             repositories,
-            Context.Services.GetRequiredService<IOptions<KeyValueOptions>>());
+            Context.Services.GetRequiredService<IOptions<KeyValueOptions>>(),
+            MachinePolicies,
+            Context.Services.GetRequiredService<IOptions<MachineAuthenticationOptions>>());
         (await otherStore.GetAsync(Org, project)).Version.Should().Be(0, "the other instance caches the defaults");
 
         await KeyValues.SetAsync(Org, project, View, "db.password", new KeyValueWrite { Protection = KeyValueProtection.Standard, Value = "s" }, Admin);
         (await otherStore.GetAsync(Org, project)).Standard.Should().BeNull("the other instance's cache is stale now");
 
-        var updated = await otherPolicies.UpdateAsync(Org, project, new KeyValuePolicyUpdate { RequireMtlsForSecretDelivery = false, ExpectedVersion = 1 }, Admin);
+        var updated = await otherPolicies.UpdateAsync(Org, project, new KeyValuePolicyUpdate { SecretDeliveryKinds = [SecretDeliveryKind.Certificate], ExpectedVersion = 1 }, Admin);
 
         updated.Version.Should().Be(2);
-        updated.RequireMtlsForSecretDelivery.Should().BeFalse();
+        updated.SecretDeliveryKinds.Should().Equal(SecretDeliveryKind.Certificate);
         updated.Standard!.KeyId.Should().Be(StandardProvider.KeyId, "the change keeps the recorded key");
 
         var shown = await Policies.GetAsync(Org, project);
@@ -431,5 +554,28 @@ public class KeyValuePolicyTests(Startup startup)
         policy.Standard.Should().BeNull();
         policy.Version.Should().Be(0);
         (await Store.ListAsync()).Should().NotContain(entry => entry.Project == project);
+    }
+
+    private Task SetMachineKindsAsync(string project, params MachineCredentialKind[] kinds)
+    {
+        return MachinePolicies.SetAsync(Org, project, new MachineAuthenticationPolicy { EnabledCredentialKinds = kinds, CredentialKind = kinds[0] }, new AccessCaller(Admin.Actor));
+    }
+
+    // The stored document as it is, past the models; what the change leaves is stored again.
+    private async Task ChangeStoredPolicyAsync(string project, Action<JObject> change)
+    {
+        var container = Context.Services.GetRequiredService<IContainerRepositoryProvider>().GetCore().Container;
+        var id = $"apt.{Org}.{project}";
+        var partitionKey = new PartitionKey("access");
+        using var read = await container.ReadItemStreamAsync(id, partitionKey);
+        read.EnsureSuccessStatusCode();
+        using var reader = new StreamReader(read.Content);
+        var document = JObject.Parse(await reader.ReadToEndAsync());
+
+        change((JObject)document["KeyValues"]!);
+
+        using var content = new MemoryStream(Encoding.UTF8.GetBytes(document.ToString()));
+        using var written = await container.ReplaceItemStreamAsync(content, id, partitionKey);
+        written.EnsureSuccessStatusCode();
     }
 }

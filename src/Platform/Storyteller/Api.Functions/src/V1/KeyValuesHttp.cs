@@ -19,7 +19,7 @@ namespace _42.Platform.Storyteller.Api.V1;
 
 // The key/value pairs of a view. The API decides who the caller is (GetSecretRightsAsync) and the service
 // enforces the secret rights, because only the service knows whether a key is a secret. Domain errors
-// (403 AccessDenied and MtlsRequired, 404, 409, 412, 424, 501, 503) come from the middleware.
+// (403 AccessDenied, MtlsRequired and FederationRequired, 404, 409, 412, 424, 501, 503) come from the middleware.
 public class KeyValuesHttp
 {
     private readonly IKeyValueService _keyValues;
@@ -89,7 +89,7 @@ public class KeyValuesHttp
     [OpenApiParameter(Definitions.Parameters.Project, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.Project)]
     [OpenApiParameter(Definitions.Parameters.View, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.View)]
     [OpenApiParameter(Definitions.Parameters.Key, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.KeyValueKey)]
-    [OpenApiParameter(Definitions.Parameters.Reveal, In = ParameterLocation.Query, Required = false, Type = typeof(bool), Description = "Return the value of a secret (ContributorWithSecrets, or " + Scopes.Secrets.Read + " under the project's mTLS rule).")]
+    [OpenApiParameter(Definitions.Parameters.Reveal, In = ParameterLocation.Query, Required = false, Type = typeof(bool), Description = "Return the value of a secret (ContributorWithSecrets, or " + Scopes.Secrets.Read + ", for the machines the project gives its secrets to).")]
     [OpenApiParameter(Definitions.Parameters.IncludeDeleted, In = ParameterLocation.Query, Required = false, Type = typeof(bool), Description = "Also find a soft-deleted key.")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(KeyValue), Description = "The pair.")]
     [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseBadRequest)]
@@ -117,15 +117,16 @@ public class KeyValuesHttp
 
         var rights = (await request.GetSecretRightsAsync(_access, _policies, organization, project)).AsAmbient();
 
-        // a reveal is refused before the service is asked, also of a public pair: by the actor, then by the mTLS rule
+        // a reveal is refused before the service is asked, also of a public pair: by the actor, then because the project
+        // gives its secrets to other machines
         if (options.Reveal && rights.IsReadWithheldByActor)
         {
             throw KeyValueErrors.ActorRestricted();
         }
 
-        if (options.Reveal && rights.IsReadWithheldByMtls)
+        if (options.Reveal && rights.IsReadWithheldByDelivery)
         {
-            throw KeyValueErrors.MtlsRequired();
+            throw KeyValueErrors.SecretDeliveryRefused(rights.DeliveryKinds);
         }
 
         // the step-up only once the service refused a secret: a public pair needs no new sign-in
@@ -428,9 +429,9 @@ public class KeyValuesHttp
             throw KeyValueErrors.ActorRestricted();
         }
 
-        if (reveal && rights.IsReadWithheldByMtls)
+        if (reveal && rights.IsReadWithheldByDelivery)
         {
-            throw KeyValueErrors.MtlsRequired();
+            throw KeyValueErrors.SecretDeliveryRefused(rights.DeliveryKinds);
         }
 
         // the step-up only once the service refused a secret version: a public one needs no new sign-in
@@ -646,7 +647,7 @@ public class KeyValuesHttp
             request.MarkNoStore();
         }
 
-        // only the diff of a secret is refused for the actor or the mTLS rule: the service asks for secret rights for it alone
+        // only the diff of a secret is refused for the actor or the machine: the service asks for secret rights for it alone
         return await KeyValueAuthorization.UnderSecretReadRuleAsync(
             rights,
             () => _keyValues.GetVersionChangesAsync(organization, project, view, key, fromVersion, toVersion, rights.Caller).ToDiffResponseAsync(request));

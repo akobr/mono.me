@@ -20,6 +20,10 @@ public sealed partial class MonitorAuditTests : PlatformTest
 {
     private const string Standard = "Standard";
 
+    // The detail of a policy change that limits the secrets to federated machines: what the save sends, as the page words
+    // it (the record says machines=Federated).
+    private const string LimitedToFederated = "default=Standard, secrets only for federated machines";
+
     // One attempt on the mock, which answers at once; polling for up to a minute on a deployed target.
     private Eventually AuditPolling => Eventually.On(Target.IsMock);
 
@@ -154,10 +158,11 @@ public sealed partial class MonitorAuditTests : PlatformTest
     }
 
     // MON-AUD-03: Project-wide secret changes and an export with secret values are recorded in the audit trail.
-    // In a disposable project an Owner turns off the mTLS rule, creates a Standard secret, rotates the Standard key,
-    // adds a HYOK recipient and exports the values with secret values; the audit lists each once under its operation:
-    // PolicyChange, Rotate with the new key version, RecipientAdded with the recipient's id and Export of the default
-    // view, each by the user (channel User) with a link to the member.
+    // In a disposable project that enables Federated, an Owner limits the secrets to federated machines, creates a Standard
+    // secret, rotates the Standard key, adds a HYOK recipient and exports the values with secret values; the audit lists
+    // each once under its operation: PolicyChange with the machines that get secrets, Rotate with the new key version,
+    // RecipientAdded with the recipient's id and Export of the default view, each by the user (channel User) with a link to
+    // the member.
     [Test]
     [TestCase(32)]
     [UserRole(Role.Owner)]
@@ -173,18 +178,21 @@ public sealed partial class MonitorAuditTests : PlatformTest
         var project = await CreateDisposableProjectAsync();
         var settings = new ProjectSettingsPage(App, project);
         var levels = new AllowedLevelsCard(App, project);
+        var federated = levels.SecretMachine(AllowedLevelsCard.FederatedMachines);
 
-        await Step(1, "Turn off \"Require mTLS for secret delivery\" in Settings and save the secrets policy");
+        // The box can be ticked only once the project enables the kind. The secret audit does not record this change.
+        await settings.SaveMachinePolicyWithKindAsync("Federated");
+
+        await Step(1, "Tick \"Federated machines\" in Settings and click \"Save secrets policy\"");
 
         // Saved first, while the new project's policy is at its first version: a deployed API caches the policy per
         // instance for up to a minute, and a save with a stale version is refused.
         await settings.OpenAsync("secrets");
-        await Expect(levels.MtlsSwitch).ToBeCheckedAsync();
-        await levels.MtlsSwitch.SetCheckedAsync(false);
-        await levels.SaveButton.ClickAsync();
-        await levels.MtlsDialog.ConfirmAsync("Turn off the mTLS rule");
-        await Expect(App.Toast("Secrets policy saved")).ToBeVisibleAsync();
-        await Expect(levels.MtlsSwitch).Not.ToBeCheckedAsync();
+        await Expect(federated).Not.ToBeCheckedAsync();
+        await federated.SetCheckedAsync(true);
+        await levels.SaveAsync();
+        await Expect(federated).ToBeCheckedAsync();
+        await Expect(levels.WhoGetsSecrets).ToHaveTextAsync(AllowedLevelsCard.FederatedMachinesNow);
         await Expect(levels.SaveButton).ToBeDisabledAsync();
 
         await Step(2, "Create the Standard secret in the Values store");
@@ -219,14 +227,14 @@ public sealed partial class MonitorAuditTests : PlatformTest
 
         await Step(6, "Open Monitor's \"Audit\" tab and pick \"PolicyChange\" in \"Operation filter\"");
 
-        // A new project's audit is empty and each change is made once, so each operation has exactly one event. The
-        // details differ between the mock and the API, so they are matched with one pattern for both.
+        // A new project's audit is empty and each change is made once, so each operation has exactly one event. The detail
+        // of the export differs between the mock and the API, so it is matched with one pattern for both.
         var audit = new AuditTrail(App, project);
         var memberLink = new Regex($"/{Regex.Escape(project.Organization)}/{Regex.Escape(project.Project)}/members\\?highlight=.+");
 
         await audit.WaitForOperationEventsAsync("PolicyChange", 1, AuditPolling);
         var policyChange = audit.Rows.First;
-        await Expect(AuditTrail.Cell(policyChange, AuditTrail.OperationColumn)).ToContainTextAsync(PolicyChangeDetail());
+        await Expect(AuditTrail.Cell(policyChange, AuditTrail.OperationColumn)).ToContainTextAsync(LimitedToFederated);
         await ExpectByUserAsync(policyChange, memberLink);
 
         await Step(7, "Pick \"Rotate\", then \"RecipientAdded\"");
@@ -333,10 +341,6 @@ public sealed partial class MonitorAuditTests : PlatformTest
     {
         return WaitForRequestAsync("/key-values/audit", parameter, pattern);
     }
-
-    // The mock lists the allowed levels, the API the changes of the save.
-    [GeneratedRegex("Allowed: Public, Standard|default=Standard, mtls=False")]
-    private static partial Regex PolicyChangeDetail();
 
     // The mock counts the secrets revealed, the API the secret values.
     [GeneratedRegex(@"1 secrets revealed|1 secret value\(s\)")]

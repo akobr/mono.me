@@ -275,9 +275,11 @@ public sealed class KeyValueTools(Sdk.IKeyValuesApiClient keyValues)
 
     [McpServerTool(Name = "get_key_value_policy", Title = "Get the key/value policy", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
-        "Returns the key/value policy of a project: AllowedProtections, DefaultSecretProtection, RequireMtlsForSecretDelivery "
-        + "(machines receive secret values only over mTLS), the platform keys (Standard, Hsm), the customer key (Byok), the "
-        + "Hyok Recipients, a re-wrap in progress (Rewrap) and Version. Needs Reader on the project.")]
+        "Returns the key/value policy of a project: AllowedProtections, DefaultSecretProtection, SecretDeliveryKinds (the only "
+        + "machines that get secrets: Certificate, Federated or both; empty: every machine whose scopes allow it), "
+        + "SecretDeliveryOptions (whether each of these can be chosen now), the platform keys (Standard, Hsm), the customer "
+        + "key (Byok), the Hyok Recipients, a re-wrap in progress (Rewrap) and Version. RequireMtlsForSecretDelivery is true "
+        + "while SecretDeliveryKinds is not empty, for older clients. Needs Reader on the project.")]
     public async Task<CallToolResult> GetKeyValuePolicy(
         [Description(ToolText.Organization)] string organization,
         [Description(ToolText.Project)] string project,
@@ -291,15 +293,22 @@ public sealed class KeyValueTools(Sdk.IKeyValuesApiClient keyValues)
         "Changes the key/value policy of a project; omitted members keep their values, and the policy keeps no history. "
         + "allowedProtections replaces the list of allowed levels (Public always stays allowed); disabling a level that keys "
         + "still carry is 409 ProtectionInUse. Enabling Hsm creates the project's HSM key, Byok needs a verified customer key "
-        + "and Hyok an enabled recipient (both set up with sform or the admin UI). Turning RequireMtlsForSecretDelivery off "
-        + "lets machines without a certificate receive secrets. Pass expectedVersion (Version from get_key_value_policy); a "
-        + "stale one is 409 PolicyVersionMismatch. Administrator only.")]
+        + "and Hyok an enabled recipient (both set up with sform or the admin UI). secretDeliveryKinds replaces the only "
+        + "machines that get secrets; people are never affected. An assistant that may not reveal secrets can limit them "
+        + "further, but can't give the secrets to more machines (403 ActorRestricted): the person does that in the admin UI "
+        + "or with sform. Pass expectedVersion (Version from get_key_value_policy); a stale one is 409 PolicyVersionMismatch. "
+        + "Administrator only.")]
     public async Task<CallToolResult> SetKeyValuePolicy(
         [Description(ToolText.Organization)] string organization,
         [Description(ToolText.Project)] string project,
         [Description("Every level writes may use: " + KeyValueText.Levels + ". Public is always allowed and added when it is missing.")] string[]? allowedProtections = null,
         [Description("The secret level clients offer as default: Standard, Hsm, Byok or Hyok; it must be allowed.")] string? defaultSecretProtection = null,
-        [Description("true: machines receive and write secret values only with an mTLS certificate.")] bool? requireMtlsForSecretDelivery = null,
+        [Description(
+            "The only machines that read and write secrets, on top of the Secrets scope they need: Certificate (the kinds "
+            + "Certificate and CertificateAndApiKey), Federated, or both; [] for every machine whose scopes allow it. A choice "
+            + "needs a credential kind that the project enables and the deployment offers (SecretDeliveryOptions), otherwise "
+            + "409 SecretDeliveryKindNotAvailable. Omit it to keep the choice.")]
+        string[]? secretDeliveryKinds = null,
         [Description("How often the platform rotates the project's HSM key, in days: 1 to 3,650.")] int? hsmRotationDays = null,
         [Description("Change only when the policy is at this Version (get_key_value_policy).")] long? expectedVersion = null,
         CancellationToken cancellationToken = default)
@@ -315,6 +324,12 @@ public sealed class KeyValueTools(Sdk.IKeyValuesApiClient keyValues)
             throw new ToolInputException("'hsmRotationDays' is 1 to 3,650.");
         }
 
+        var chosenKinds = secretDeliveryKinds?
+            .Select(kind => EnumNames.Parse<Sdk.SecretDeliveryKinds>(kind, nameof(secretDeliveryKinds)))
+            .Distinct()
+            .Order()
+            .ToList();
+
         var body = new Sdk.KeyValuePolicyUpdate
         {
             // The API refuses a list without Public, which always stays allowed.
@@ -324,17 +339,41 @@ public sealed class KeyValueTools(Sdk.IKeyValuesApiClient keyValues)
                 .Distinct()
                 .ToList(),
             DefaultSecretProtection = EnumNames.ParseOptional<Sdk.KeyValuePolicyUpdateDefaultSecretProtection>(defaultSecretProtection, nameof(defaultSecretProtection)),
-            RequireMtlsForSecretDelivery = requireMtlsForSecretDelivery,
+            SecretDeliveryKinds = chosenKinds?.Select(kind => EnumNames.Convert<Sdk.SecretDeliveryKinds2>(kind)).ToList(),
+
+            // Both members: an older API knows only this one, and then closes the secrets rather than leaving them open.
+            RequireMtlsForSecretDelivery = chosenKinds is null ? null : chosenKinds.Count > 0,
             HsmRotationInterval = hsmRotationDays is { } days ? TimeSpan.FromDays(days).ToString("c", CultureInfo.InvariantCulture) : null,
             ExpectedVersion = expectedVersion,
         };
 
-        if (body.AllowedProtections is null && body.DefaultSecretProtection is null && body.RequireMtlsForSecretDelivery is null && body.HsmRotationInterval is null)
+        if (body.AllowedProtections is null && body.DefaultSecretProtection is null && body.SecretDeliveryKinds is null && body.HsmRotationInterval is null)
         {
-            throw new ToolInputException("Nothing to change; give at least one of allowedProtections, defaultSecretProtection, requireMtlsForSecretDelivery or hsmRotationDays.");
+            throw new ToolInputException("Nothing to change; give at least one of allowedProtections, defaultSecretProtection, secretDeliveryKinds or hsmRotationDays.");
         }
 
-        return ToolResults.Json(await keyValues.SetKeyValuePolicyAsync(organization, project, body, cancellationToken));
+        var policy = await keyValues.SetKeyValuePolicyAsync(organization, project, body, cancellationToken);
+
+        // Before the machines are compared: what an older API answers then is its default, not a choice.
+        if (chosenKinds is not null && Sdk.SecretDelivery.IsNotStored(policy))
+        {
+            return ToolResults.Error(
+                "secretDeliveryKinds was not saved: the Storyteller API is older than this setting and did not store the choice. Set it again after the API is upgraded, because a project without a stored policy then gives its secrets to every machine whose scopes allow it.",
+                policy);
+        }
+
+        var applied = Sdk.SecretDelivery.Of(policy);
+
+        // An older API ignores the member it does not know.
+        if (chosenKinds is not null && !applied.ToHashSet().SetEquals(chosenKinds))
+        {
+            return ToolResults.Error(
+                $"secretDeliveryKinds was not applied: the Storyteller API is older than this setting and knows only Certificate and []. The policy is saved as Version {policy.Version} and now gives secrets {(applied.Count < 1 ? "to" : "only to")} {Sdk.SecretDelivery.Describe(applied)}.",
+                policy);
+        }
+
+        var notice = SecretDeliveryNotice.ForPolicy(policy);
+        return ToolResults.Json(SecretDeliveryNotice.AddTo(policy, notice), notice);
     }
 
     [McpServerTool(Name = "get_key_value_audit", Title = "Get the audit trail of secrets", ReadOnly = true, Idempotent = true, OpenWorld = false)]

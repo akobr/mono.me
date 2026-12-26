@@ -98,7 +98,10 @@ internal static class FunctionTestDoubles
     {
         var options = new JsonOptions();
         options.JsonSerializerOptions.PropertyNamingPolicy = new NoChangeNamingPolicy();
-        options.JsonSerializerOptions.Converters.Add(new MachineScopeJsonConverter());
+        options.JsonSerializerOptions.Converters.Add(new SingleNameEnumJsonConverter<AccountRole>());
+        options.JsonSerializerOptions.Converters.Add(new SingleNameEnumJsonConverter<MachineScope>());
+        options.JsonSerializerOptions.Converters.Add(new SingleNameEnumJsonConverter<MachineCredentialKind>());
+        options.JsonSerializerOptions.Converters.Add(new SingleNameEnumJsonConverter<SecretDeliveryKind>());
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
         options.JsonSerializerOptions.Converters.Add(new JObjectConverter());
         options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;

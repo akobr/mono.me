@@ -313,6 +313,23 @@ for (const colorScheme of ['light', 'dark'] as const) {
       })
     }
 
+    // Which machines get secrets (424-480): the question when the last kind of a ticked box goes, then the warning of
+    // the box that stays ticked.
+    test('the question about the machines that get secrets has no serious accessibility violations', async ({
+      page,
+    }) => {
+      await openApp(page, '/acme/billing/settings#secrets')
+      await page.getByRole('checkbox', { name: 'Federated', exact: true }).click()
+      await page.getByRole('button', { name: 'Save machine policy' }).click()
+      await expect(page.getByTestId('secret-delivery-question')).toBeVisible()
+      await expectAccessible(page)
+
+      await page.getByRole('button', { name: 'Keep them closed' }).click()
+      await expect(page.getByTestId('secret-delivery-summary')).toContainText('no machine gets secrets')
+      await expect(page.getByText('Machine policy saved', { exact: true })).toBeVisible()
+      await expectAccessible(page)
+    })
+
     // New configuration (424-42).
     test('the new configuration dialog has no serious accessibility violations', async ({ page }) => {
       await openApp(page, '/acme/billing/default/configurations')

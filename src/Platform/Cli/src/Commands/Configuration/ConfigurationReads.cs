@@ -47,7 +47,10 @@ internal static class ConfigurationReads
     {
         return reason switch
         {
-            SecretsWithheldReasons.MtlsRequired => "A machine receives secrets over mTLS with its certificate, or from a project that does not require mTLS for secret delivery.",
+            SecretsWithheldReasons.MtlsRequired =>
+                $"The project gives its secrets only to machines with a certificate, or to these and federated ones: read it as a machine the project accepts, or let an Administrator change that with '{SecretDeliveryConsoleExtensions.SettingCommand}'.",
+            SecretsWithheldReasons.FederationRequired =>
+                $"The project gives its secrets only to federated machines: read it as one, or let an Administrator change that with '{SecretDeliveryConsoleExtensions.SettingCommand}'.",
             SecretsWithheldReasons.ActorRestricted => "The sign-in acts through an actor that may not reveal secrets (NoSecretReveal), and a new sign-in does not change that: read it with a sign-in of your own.",
             SecretsWithheldReasons.StepUpRequired when storedKey is not null =>
                 $"The configuration is stored. Its secrets need a recent sign-in: {StepUpRefusal.SignInSteps}, and read it with 'sform story config {storedKey} -r'; do not repeat the write.",

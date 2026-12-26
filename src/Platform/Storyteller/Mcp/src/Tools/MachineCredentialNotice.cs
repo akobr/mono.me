@@ -54,16 +54,22 @@ public static class MachineCredentialNotice
             : Compose([$"the new {SecretName(machine)} in AccessKey"]);
     }
 
-    public static CallToolResult Result(Sdk.MachineAccess machine, string? notice)
+    // The warning, that the machine gets no secrets, comes after the notice: the credentials are what gets lost.
+    public static CallToolResult Result(Sdk.MachineAccess machine, string? notice, string? warning = null)
     {
-        if (notice is null)
+        var content = (JObject)ToolResults.ToToken(machine);
+
+        if (warning is not null)
         {
-            return ToolResults.Json(machine);
+            content.AddFirst(new JProperty(SecretDeliveryNotice.PropertyName, warning));
         }
 
-        var content = (JObject)ToolResults.ToToken(machine);
-        content.AddFirst(new JProperty(PropertyName, notice));
-        return ToolResults.Json(content, notice);
+        if (notice is not null)
+        {
+            content.AddFirst(new JProperty(PropertyName, notice));
+        }
+
+        return ToolResults.Json(content, notice is null || warning is null ? notice ?? warning : $"{notice}\n{warning}");
     }
 
     private static string SecretName(Sdk.MachineAccess machine)

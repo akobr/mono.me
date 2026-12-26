@@ -12,7 +12,7 @@ public static class ServicesCollectionExtensions
         Func<ISdkConfiguration>? configurationFactory = null)
         => services.AddStorytellerSdk(configurationFactory, null);
 
-    // configureHttpClient runs for each of the seven typed clients, after the primary handler is set,
+    // configureHttpClient runs for each of the eight typed clients, after the primary handler is set,
     // for example to add a DelegatingHandler.
     public static IServiceCollection AddStorytellerSdk(
         this IServiceCollection services,
@@ -31,6 +31,7 @@ public static class ServicesCollectionExtensions
         ConfigureHttpClient<IAccessApiClient, AccessApiClient>(services, configureHttpClient);
         ConfigureHttpClient<IAnnotationsApiClient, AnnotationsApiClient>(services, configureHttpClient);
         ConfigureHttpClient<IConfigurationsApiClient, ConfigurationsApiClient>(services, configureHttpClient);
+        ConfigureHttpClient<IHealthApiClient, HealthApiClient>(services, configureHttpClient);
         ConfigureHttpClient<ISchemasApiClient, SchemasApiClient>(services, configureHttpClient);
         ConfigureHttpClient<IKeyValuesApiClient, KeyValuesApiClient>(services, configureHttpClient);
         ConfigureHttpClient<ITemplatesApiClient, TemplatesApiClient>(services, configureHttpClient);

@@ -18,16 +18,19 @@ public static class ApiErrors
         + "to the MCP server again. If the person's Storyteller account was removed, register again with sform or the "
         + "admin UI; otherwise an administrator checks the person's account and the API's Auth:TokenExchange settings.";
 
-    // The API's ErrorCode for what it refuses to the actor the token acts through (NoSecretReveal): a secret read, and
+    // The API's ErrorCode for what it refuses to the actor the token acts through (NoSecretReveal): a secret read,
     // giving out credentials that read secrets (creating or resetting a machine with a Secrets scope, or replacing its
-    // federation rules).
+    // federation rules), and giving the secrets of a project to more machines (SecretDeliveryKinds of the key/value policy,
+    // or enabling a credential kind whose machines would then get them).
     public const string ActorRestrictedCode = "ActorRestricted";
 
     public const string ActorRestrictedMessage =
         "The Storyteller API refuses this to the assistant: it acts through the MCP server, whose actor may not reveal "
         + "secrets (NoSecretReveal). The API withholds secret values from it and gives out no credentials that read them "
-        + "(creating or resetting a machine with a Secrets scope, replacing its federation rules). Do this with sform or "
-        + "the admin UI.";
+        + "(creating or resetting a machine with a Secrets scope, replacing its federation rules), and it does not let it "
+        + "give the secrets of a project to more machines (secretDeliveryKinds of the key/value policy, or enabling a "
+        + "credential kind). Only the person can do this, in the admin UI or with sform: tell them what you wanted to do "
+        + "and why, and do not do it for them.";
 
     // The API's ErrorCode for every change through a client app that may only read (the actor's ReadOnly restriction for
     // a client app the API does not trust): no role and no new sign-in lifts it.

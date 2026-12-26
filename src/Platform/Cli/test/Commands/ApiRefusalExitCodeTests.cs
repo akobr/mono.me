@@ -102,6 +102,25 @@ public class ApiRefusalExitCodeTests
     }
 
     // The plain lines of --content-only and the GitHub Action: the same three lines on the error output.
+    // A machine the project does not give its secrets to: the message of the API names the machines, the hint what to do.
+    [Theory]
+    [InlineData("MtlsRequired", "This project gives its secrets only to machines that present a certificate (mTLS) and to federated machines.")]
+    [InlineData("FederationRequired", "This project gives its secrets only to federated machines.")]
+    public void WriteApiErrorLine_OfARefusedMachine_SaysWhatHelps(string errorCode, string message)
+    {
+        var console = new RecordingConsole().UseInnerConsole(redirectedInput: false);
+
+        var exitCode = console.Object.WriteApiErrorLine(KeyValueTestContext.Error(HttpStatusCode.Forbidden, message, errorCode));
+
+        exitCode.ShouldBe(ExitCodes.WARNING_UNAUTHORIZED_ACCESS);
+        console.ErrorLines.ShouldBe(
+        [
+            message,
+            $"Error code: {errorCode}",
+            "Call as a machine the project accepts, or sign in as a user with the ContributorWithSecrets role. An Administrator changes which machines get secrets with 'sform story kv policy set --secrets-for'.",
+        ]);
+    }
+
     [Fact]
     public void WriteApiErrorLine_OfAStepUp_NamesTheWindowAndANewSignIn()
     {

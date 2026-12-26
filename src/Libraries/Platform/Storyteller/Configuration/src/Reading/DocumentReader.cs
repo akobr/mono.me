@@ -96,7 +96,9 @@ internal sealed class DocumentReader
         return reason switch
         {
             SecretsWithheldReasons.MtlsRequired => withheld
-                + ": the machine may read secrets, but it presented no client certificate. Present the machine certificate (STORYTELLER_CLIENT_CERTIFICATE), or remove Secrets.Read from the machine.",
+                + ": the project gives its secrets only to machines with a certificate, and to federated ones when it chose both. A machine with an API key alone or client credentials gets none, and neither does a federated machine when the project chose certificates alone. Read with a machine of a kind the project accepts, let an Administrator change which machines get secrets, or remove Secrets.Read from the machine.",
+            SecretsWithheldReasons.FederationRequired => withheld
+                + ": the project gives its secrets only to federated machines, and this machine is none. Read with a federated machine, let an Administrator change which machines get secrets, or remove Secrets.Read from the machine.",
             SecretsWithheldReasons.ActorRestricted => withheld
                 + ": the user token acts through an actor that may not reveal secrets (NoSecretReveal), and a new sign-in does not change that. Read with a token of the user without the actor, or with a machine.",
             SecretsWithheldReasons.StepUpRequired => withheld

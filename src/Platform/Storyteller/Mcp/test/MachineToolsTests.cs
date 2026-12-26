@@ -10,6 +10,7 @@ namespace _42.Platform.Storyteller.Mcp.UnitTests;
 public class MachineToolsTests
 {
     private readonly Mock<Sdk.IAccessApiClient> _access = new(MockBehavior.Strict);
+    private readonly Mock<Sdk.IKeyValuesApiClient> _keyValues = new(MockBehavior.Strict);
 
     public static TheoryData<Sdk.MachineAccess, string?> NoticePerKind() => new()
     {
@@ -43,6 +44,7 @@ public class MachineToolsTests
     public async Task CreateMachine_FillsTheBody()
     {
         Sdk.MachineAccessCreate? sent = null;
+        SetupKeyValuePolicy();
         _access.Setup(api => api.CreateMachineAccessAsync("house", "main", It.IsAny<Sdk.MachineAccessCreate>(), It.IsAny<CancellationToken>()))
             .Callback<string, string, Sdk.MachineAccessCreate, CancellationToken>((_, _, body, _) => sent = body)
             .ReturnsAsync(new Sdk.MachineAccess { Id = "m-1", CredentialKind = Sdk.MachineAccessCredentialKind.Certificate });
@@ -233,6 +235,7 @@ public class MachineToolsTests
     public async Task MachineAuthenticationPolicy_UsesTheProjectKey()
     {
         Sdk.MachineAuthenticationPolicy? sent = null;
+        SetupKeyValuePolicy();
         _access.Setup(api => api.GetMachineAuthenticationAsync("house.main", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Sdk.MachineAuthenticationPolicy { EnabledCredentialKinds = [Sdk.MachineCredentialKind.ApiKey] });
         _access.Setup(api => api.SetMachineAuthenticationAsync("house.main", It.IsAny<Sdk.MachineAuthenticationPolicy>(), It.IsAny<CancellationToken>()))
@@ -255,6 +258,119 @@ public class MachineToolsTests
         await Should.ThrowAsync<ToolInputException>(() => Tools().SetMachineAuthenticationPolicy("house", "main", []));
 
         _access.VerifyNoOtherCalls();
+    }
+
+    // "Only these machines get secrets" of the project leaves the kind of the new machine out. The notice of the
+    // credentials stays first: they are shown once.
+    [Theory]
+    [InlineData(
+        "SecretsRead",
+        new[] { Sdk.SecretDeliveryKinds.Certificate, Sdk.SecretDeliveryKinds.Federated },
+        "The machine will not get secrets: this project gives them only to machines with a certificate and federated machines, and this one has the credential kind ApiKey. Create a federated machine instead, or an Administrator changes which machines get secrets, in the admin UI or with sform.")]
+    [InlineData(
+        "Secrets.Write",
+        new[] { Sdk.SecretDeliveryKinds.Certificate },
+        "The machine will not get secrets: this project gives them only to machines with a certificate, and this one has the credential kind ApiKey. An Administrator changes which machines get secrets, in the admin UI or with sform.")]
+    public async Task CreateMachine_ThatGetsNoSecrets_AddsTheWarningAfterTheCredentialNotice(string scope, Sdk.SecretDeliveryKinds[] kinds, string warning)
+    {
+        SetupKeyValuePolicy(kinds);
+        SetupCreated(new Sdk.MachineAccess { Id = "m", CredentialKind = Sdk.MachineAccessCredentialKind.ApiKey, AccessKey = "2s.key" });
+
+        var result = await Tools().CreateMachine("house", "main", ["ConfigurationRead", scope]);
+
+        result.IsError.ShouldNotBe(true);
+        var structured = result.StructuredContent.ShouldNotBeNull();
+        structured.EnumerateObject().Select(property => property.Name).Take(2).ShouldBe([MachineCredentialNotice.PropertyName, SecretDeliveryNotice.PropertyName]);
+        structured.GetProperty(SecretDeliveryNotice.PropertyName).GetString().ShouldBe(warning);
+        structured.GetProperty("AccessKey").GetString().ShouldBe("2s.key");
+        result.Text().Split('\n').Take(2).ShouldBe([structured.GetProperty(MachineCredentialNotice.PropertyName).GetString(), warning]);
+    }
+
+    // A federated machine has no credentials to name, so the warning stands alone.
+    [Fact]
+    public async Task CreateMachine_FederatedThatGetsNoSecrets_StartsWithTheWarning()
+    {
+        SetupKeyValuePolicy(Sdk.SecretDeliveryKinds.Certificate);
+        SetupCreated(new Sdk.MachineAccess { Id = "m", CredentialKind = Sdk.MachineAccessCredentialKind.Federated });
+
+        var result = await Tools().CreateMachine("house", "main", ["SecretsRead"]);
+
+        result.Text().ShouldStartWith("The machine will not get secrets: this project gives them only to machines with a certificate, and this one has the credential kind Federated.");
+    }
+
+    [Theory]
+    [InlineData(Sdk.MachineAccessCredentialKind.Federated, new[] { Sdk.SecretDeliveryKinds.Federated })]
+    [InlineData(Sdk.MachineAccessCredentialKind.CertificateAndApiKey, new[] { Sdk.SecretDeliveryKinds.Certificate })]
+    [InlineData(Sdk.MachineAccessCredentialKind.ApiKey, new Sdk.SecretDeliveryKinds[0])]
+    public async Task CreateMachine_ThatGetsSecrets_HasNoWarning(Sdk.MachineAccessCredentialKind kind, Sdk.SecretDeliveryKinds[] kinds)
+    {
+        SetupKeyValuePolicy(kinds);
+        SetupCreated(new Sdk.MachineAccess { Id = "m", CredentialKind = kind });
+
+        var result = await Tools().CreateMachine("house", "main", ["SecretsRead"]);
+
+        result.StructuredContent!.Value.TryGetProperty(SecretDeliveryNotice.PropertyName, out _).ShouldBeFalse();
+    }
+
+    // The credentials exist nowhere else: whatever goes wrong with the read of the policy, the result comes.
+    [Theory]
+    [InlineData(typeof(Sdk.ApiException))]
+    [InlineData(typeof(HttpRequestException))]
+    [InlineData(typeof(OperationCanceledException))]
+    [InlineData(typeof(Polly.Timeout.TimeoutRejectedException))]
+    public async Task KeyValuePolicyThatCannotBeRead_DoesNotFailTheCall(Type failure)
+    {
+        var exception = failure == typeof(Sdk.ApiException)
+            ? new Sdk.ApiException("Refused.", 401, null, new Dictionary<string, IEnumerable<string>>(), null)
+            : (Exception)Activator.CreateInstance(failure)!;
+        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("house", "main", It.IsAny<CancellationToken>())).ThrowsAsync(exception);
+        SetupCreated(new Sdk.MachineAccess { Id = "m", CredentialKind = Sdk.MachineAccessCredentialKind.ApiKey, AccessKey = "2s.key" });
+        _access.Setup(api => api.SetMachineAuthenticationAsync("house.main", It.IsAny<Sdk.MachineAuthenticationPolicy>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, Sdk.MachineAuthenticationPolicy body, CancellationToken _) => body);
+
+        var created = await Tools().CreateMachine("house", "main", ["SecretsRead"]);
+        var policy = await Tools().SetMachineAuthenticationPolicy("house", "main", ["ApiKey"]);
+
+        created.IsError.ShouldNotBe(true);
+        created.StructuredContent!.Value.GetProperty("AccessKey").GetString().ShouldBe("2s.key");
+        created.StructuredContent!.Value.TryGetProperty(SecretDeliveryNotice.PropertyName, out _).ShouldBeFalse();
+        policy.IsError.ShouldNotBe(true);
+        policy.Text().ShouldStartWith("{");
+    }
+
+    // Turning off the last kind of the machines that get secrets never opens the secrets: they stay closed.
+    [Theory]
+    [InlineData(
+        new[] { "ApiKey" },
+        new[] { Sdk.SecretDeliveryKinds.Federated },
+        "No machine gets the secrets of this project: it gives them only to federated machines, and no credential kind of such machines is enabled. To open them, an Administrator enables a kind for them that this deployment offers (Federated) for the project, or changes which machines get secrets, in the admin UI or with sform.")]
+    [InlineData(
+        new[] { "ApiKey", "Federated" },
+        new[] { Sdk.SecretDeliveryKinds.Certificate, Sdk.SecretDeliveryKinds.Federated },
+        "The secrets stay closed for machines with a certificate: no credential kind of such machines is enabled. To open them, an Administrator changes which machines get secrets, in the admin UI or with sform.")]
+    [InlineData(new[] { "ApiKey", "Federated" }, new[] { Sdk.SecretDeliveryKinds.Federated }, null)]
+    [InlineData(new[] { "ApiKey" }, new Sdk.SecretDeliveryKinds[0], null)]
+    public async Task SetMachineAuthenticationPolicy_WithoutAKindForTheChosenMachines_AddsTheNotice(string[] enabled, Sdk.SecretDeliveryKinds[] kinds, string? notice)
+    {
+        SetupKeyValuePolicy(kinds);
+        _access.Setup(api => api.SetMachineAuthenticationAsync("house.main", It.IsAny<Sdk.MachineAuthenticationPolicy>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, Sdk.MachineAuthenticationPolicy body, CancellationToken _) => body);
+
+        var result = await Tools().SetMachineAuthenticationPolicy("house", "main", enabled);
+
+        result.IsError.ShouldNotBe(true);
+        var content = result.StructuredContent!.Value;
+
+        if (notice is null)
+        {
+            content.TryGetProperty(SecretDeliveryNotice.PropertyName, out _).ShouldBeFalse();
+            result.Text().ShouldStartWith("{");
+        }
+        else
+        {
+            content.GetProperty(SecretDeliveryNotice.PropertyName).GetString().ShouldBe(notice);
+            result.Text().ShouldStartWith(notice + "\n{");
+        }
     }
 
     [Fact]
@@ -299,5 +415,26 @@ public class MachineToolsTests
         return document.RootElement.Clone();
     }
 
-    private MachineTools Tools() => new(_access.Object);
+    private void SetupCreated(Sdk.MachineAccess machine)
+    {
+        _access.Setup(api => api.CreateMachineAccessAsync("house", "main", It.IsAny<Sdk.MachineAccessCreate>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(machine);
+    }
+
+    // The hosted platform's case: no certificates, and federated machines are enabled.
+    private void SetupKeyValuePolicy(params Sdk.SecretDeliveryKinds[] kinds)
+    {
+        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("house", "main", It.IsAny<CancellationToken>())).ReturnsAsync(new Sdk.KeyValuePolicy
+        {
+            SecretDeliveryKinds = kinds,
+            RequireMtlsForSecretDelivery = kinds.Length > 0,
+            SecretDeliveryOptions =
+            [
+                new Sdk.SecretDeliveryOption { Kind = Sdk.SecretDeliveryOptionKind.Certificate, Availability = Sdk.SecretDeliveryOptionAvailability.NotOffered },
+                new Sdk.SecretDeliveryOption { Kind = Sdk.SecretDeliveryOptionKind.Federated, Availability = Sdk.SecretDeliveryOptionAvailability.Available },
+            ],
+        });
+    }
+
+    private MachineTools Tools() => new(_access.Object, _keyValues.Object);
 }

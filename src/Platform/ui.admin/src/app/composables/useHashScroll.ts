@@ -1,12 +1,23 @@
 import { nextTick, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { useRoute } from 'vue-router'
 
+/** Scrolls a section into view and focuses it; false when the page does not have it. */
+export function showSection(id: string): boolean {
+  const section = document.getElementById(id)
+  if (!section) {
+    return false
+  }
+  section.scrollIntoView({ block: 'start' })
+  section.focus({ preventScroll: true })
+  return true
+}
+
 /**
  * Scrolls the section the route's hash names into view (424-35): `#invitations` on Members, `#shared-certificates`
- * on Machines and `#secrets` on Settings, opened by links and by the redirects of the pages they replaced. The router
- * does not scroll to anchors, and the scroll container is the panel body, not the window. The section (focusable with
- * `tabindex="-1"`) also gets the focus, so keyboard and screen-reader users continue from it, as after a followed
- * anchor.
+ * on Machines, `#secrets` and `#machine-authentication` on Settings, opened by links and by the redirects of the pages
+ * they replaced. The router does not scroll to anchors, and the scroll container is the panel body, not the window. The
+ * section (focusable with `tabindex="-1"`) also gets the focus, so keyboard and screen-reader users continue from it,
+ * as after a followed anchor.
  *
  * `ready` turns true once the content above the section has loaded, so the section does not move after the scroll.
  * A refetch does not scroll again; another hash does. A hash whose section is not rendered stays pending: the next time
@@ -33,13 +44,9 @@ export function useHashScroll(ready: MaybeRefOrGetter<boolean> = true): void {
         return
       }
       // route.hash is decoded already.
-      const section = document.getElementById(hash.slice(1))
-      if (!section) {
-        return
+      if (showSection(hash.slice(1))) {
+        scrolled = hash
       }
-      scrolled = hash
-      section.scrollIntoView({ block: 'start' })
-      section.focus({ preventScroll: true })
     },
     { immediate: true },
   )

@@ -46,6 +46,8 @@ import {
  * (424-57), bulk and structural operations. A preset replaces the picked scopes and is never sent; every open starts
  * from Runtime reader. A write scope comes with its read scope, as the API stores it. As in the API, management scopes
  * are disabled below Administrator and secrets scopes below ContributorWithSecrets, and so are the presets with one.
+ * A machine with a Secrets scope of a kind the project gives no secrets to gets a hint (424-480), and a project without
+ * an enabled kind gets no machine: the dialog says so instead of sending a kind nobody enabled.
  */
 const props = defineProps<{ policy?: MachineAuthenticationPolicy }>()
 const open = defineModel<boolean>('open', { default: false })
@@ -75,6 +77,9 @@ let followingIssuersLink = false
 const kindItems = computed(() =>
   credentialKinds.filter((value) => props.policy?.EnabledCredentialKinds?.includes(value)),
 )
+
+// The deployment turned off every kind the project enabled.
+const noKinds = computed(() => props.policy?.EnabledCredentialKinds?.length === 0)
 
 const federated = computed(() => isFederated(kind.value))
 // Contributors read the trusted issuers to write rules; only Administrators add them.
@@ -159,6 +164,7 @@ const ownCertificate = computed(() => issuesCertificates(kind.value) && !sharedC
 const noIssuers = computed(() => federated.value && issuers.isSuccess.value && !issuers.data.value?.length)
 const canCreate = computed(
   () =>
+    !noKinds.value &&
     runtime.value.length > 0 &&
     (!federated.value || (!noIssuers.value && rules.value.length > 0 && rules.value.every(isRuleComplete))),
 )
@@ -293,9 +299,25 @@ async function create() {
             virtualize
           />
         </UFormField>
+        <UAlert
+          v-if="noKinds"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          title="No credential kind is enabled"
+          :description="`No machine can be created in this project or sign in to it with any kind. ${
+            canAdmin
+              ? 'Enable a kind in Settings, under Machine authentication.'
+              : 'Ask an Administrator of the project to enable one.'
+          }`"
+        />
         <UFormField v-if="kind" label="Credential kind" :help="credentialKindDescriptions[kind]">
           <USelect v-model="kind" :items="kindItems" :disabled="kindItems.length < 2" class="w-full" />
         </UFormField>
+        <!-- always there, so its text is announced; without one it takes no room -->
+        <div role="status" class="empty:absolute">
+          <SecretDeliveryHint v-if="kind" :scopes="runtime" :kind="kind" />
+        </div>
         <UFormField
           v-if="kind === 'CertificateAndApiKey'"
           :help="

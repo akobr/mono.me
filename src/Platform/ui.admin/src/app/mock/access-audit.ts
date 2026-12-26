@@ -95,12 +95,14 @@ function thumbprint(text: string): string {
 /**
  * The access view of a key/value policy: what decides who gets secrets and how. Key versions, health, verifications
  * and rewraps are left out, so a verification or a rotation records nothing; a recipient's key only as a thumbprint.
+ * A record from before 424-480 has no SecretDeliveryKinds.
  */
 export const keyValuePolicyValue = (policy: KeyValuePolicy) =>
   JSON.stringify({
     AllowedProtections: policy.AllowedProtections,
     DefaultSecretProtection: policy.DefaultSecretProtection,
     RequireMtlsForSecretDelivery: policy.RequireMtlsForSecretDelivery,
+    SecretDeliveryKinds: policy.SecretDeliveryKinds,
     HsmBackend: policy.Hsm?.Backend,
     HsmRotationInterval: policy.Hsm?.RotationInterval,
     ByokKeyUri: policy.Byok?.KeyUri || undefined,
@@ -277,11 +279,13 @@ function seedAcme(db: MockDb): AccessAuditEntry[] {
     allowed: KeyValuePolicy['AllowedProtections'],
     recipients: ClientEncryptionRecipient[],
     hsm = false,
+    machines?: KeyValuePolicy['SecretDeliveryKinds'],
   ) =>
     keyValuePolicyValue({
       AllowedProtections: allowed,
       DefaultSecretProtection: 'Standard',
       RequireMtlsForSecretDelivery: true,
+      SecretDeliveryKinds: machines,
       Hsm: hsm ? { Backend: 'KeyVaultPremium', RotationInterval: '365.00:00:00' } : undefined,
       Recipients: recipients,
     })
@@ -434,8 +438,8 @@ function seedAcme(db: MockDb): AccessAuditEntry[] {
         'acme.billing',
         {
           Action: 'KeyValuePolicyChanged',
-          OldValue: policy(['Public', 'Standard'], [mockRecipient]),
-          NewValue: policy(['Public', 'Standard', 'Hsm', 'Hyok'], [mockRecipient], true),
+          OldValue: policy(['Public', 'Standard'], [mockRecipient], false, ['Certificate']),
+          NewValue: policy(['Public', 'Standard', 'Hsm', 'Hyok'], [mockRecipient], true, ['Federated']),
           // the request of the key/value audit's PolicyChange of that day (key-values.ts)
           CorrelationId: '00000000-0000-4000-8000-000000000020',
         },
@@ -497,11 +501,12 @@ function seedFabrikam(db: MockDb): AccessAuditEntry[] {
   const margaret = accountActor('user_01MOCKMARGARET')
   const authentication = (kinds: MachineAuthenticationPolicy['EnabledCredentialKinds']) =>
     machineAuthenticationValue({ EnabledCredentialKinds: kinds, CredentialKind: 'ApiKey', CertificateLifetimeDays: 90 })
-  const mtls = (required: boolean) =>
+  const secretsFor = (machines: NonNullable<KeyValuePolicy['SecretDeliveryKinds']>) =>
     keyValuePolicyValue({
       AllowedProtections: ['Public', 'Standard'],
       DefaultSecretProtection: 'Standard',
-      RequireMtlsForSecretDelivery: required,
+      RequireMtlsForSecretDelivery: machines.length > 0,
+      SecretDeliveryKinds: machines,
       Recipients: [],
     })
   const pilot = machineValue({ CredentialKind: 'ApiKey', Scopes: ['ConfigurationRead'] })
@@ -613,7 +618,7 @@ function seedFabrikam(db: MockDb): AccessAuditEntry[] {
       [
         10,
         'fabrikam.finance-cloud',
-        { Action: 'KeyValuePolicyChanged', OldValue: mtls(false), NewValue: mtls(true) },
+        { Action: 'KeyValuePolicyChanged', OldValue: secretsFor([]), NewValue: secretsFor(['Federated']) },
         ada,
       ],
       [

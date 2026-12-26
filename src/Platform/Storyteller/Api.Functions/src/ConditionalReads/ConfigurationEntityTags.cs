@@ -105,18 +105,23 @@ public static class ConfigurationEntityTags
         return Finish(hash, CompositionPrefix);
     }
 
-    // s: the caller may read secrets; w: the read right is withheld from a machine without mTLS; a: the read right is
-    // withheld from a user by the actor it acts through (NoSecretReveal); u: the read right is withheld from a user whose
-    // sign-in is not recent (Auth:StepUp); p: none of them. w, a, u and p get the same body, but w, a and u get the
-    // withheld header, each with its own value, so none of them shares a tag either; after a new sign-in, s never matches
-    // the tag of u.
+    // s: the caller may read secrets; w and f: the read right is withheld from a machine, because the project gives its
+    // secrets to machines with a certificate (w) or only to federated ones (f); a: the read right is withheld from a user
+    // by the actor it acts through (NoSecretReveal); u: the read right is withheld from a user whose sign-in is not recent
+    // (Auth:StepUp); p: none of them. w, f, a, u and p get the same body, but all except p get the withheld header, each
+    // with its own value, so none of them shares a tag either; after a new sign-in, s never matches the tag of u.
     private static string RightsCode(SecretRights rights)
     {
-        return rights.CanReadSecrets ? "s"
-            : rights.IsReadWithheldByMtls ? "w"
-            : rights.IsReadWithheldByActor ? "a"
-            : rights.IsReadWithheldByStepUp ? "u"
-            : "p";
+        return rights.CanReadSecrets
+            ? "s"
+            : rights.ReadWithheldReason switch
+            {
+                SecretRights.WithheldByMtls => "w",
+                SecretRights.WithheldByFederation => "f",
+                SecretRights.WithheldByActor => "a",
+                SecretRights.WithheldByStepUp => "u",
+                _ => "p",
+            };
     }
 
     private static EntityTagHeaderValue Create(IncrementalHash hash, string prefix, FullKey key, SecretRights? rights, Configuration configuration, string? representation)

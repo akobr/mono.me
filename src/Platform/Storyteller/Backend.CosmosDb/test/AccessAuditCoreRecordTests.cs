@@ -315,7 +315,7 @@ public class AccessAuditCoreRecordTests(Startup startup)
         var pointKey = await CreateProjectAsync();
         var project = ProjectOf(pointKey);
         var store = Context.Services.GetRequiredService<IKeyValuePolicyStore>();
-        var changed = new KeyValuePolicy { RequireMtlsForSecretDelivery = false, Version = 1 };
+        var changed = new KeyValuePolicy { SecretDeliveryKinds = [SecretDeliveryKind.Federated], Version = 1 };
 
         var added = await AddedAsync(pointKey, async () =>
         {
@@ -337,7 +337,8 @@ public class AccessAuditCoreRecordTests(Startup startup)
             OldValue = AccessAuditValues.KeyValuePolicy(KeyValuePolicyDefaults.Create()),
             NewValue = AccessAuditValues.KeyValuePolicy(changed),
         });
-        added[0].NewValue.Should().Contain("\"RequireMtlsForSecretDelivery\":false");
+        added[0].OldValue.Should().Contain("\"RequireMtlsForSecretDelivery\":false,\"SecretDeliveryKinds\":[]");
+        added[0].NewValue.Should().Contain("\"RequireMtlsForSecretDelivery\":true,\"SecretDeliveryKinds\":[\"Federated\"]");
     }
 
     [Fact]
@@ -362,8 +363,11 @@ public class AccessAuditCoreRecordTests(Startup startup)
         var actor = AuditActor.Account("kv-admin", "Admin") with { Via = "mcp", ViaClient = "client_01JDQ8Z7Y4K3M2N1P0R9S8T7V6" };
         var caller = KeyValueCaller.WithSecrets(actor) with { CorrelationId = "corr-kv" };
 
+        await Context.Services.GetRequiredService<IMachineAuthenticationPolicyStore>()
+            .SetAsync(Organization, ProjectOf(pointKey), new MachineAuthenticationPolicy { CredentialKind = MachineCredentialKind.Certificate }, Owner);
+
         var added = await AddedAsync(pointKey, () => Context.Services.GetRequiredService<IKeyValuePolicyService>()
-            .UpdateAsync(Organization, ProjectOf(pointKey), new KeyValuePolicyUpdate { RequireMtlsForSecretDelivery = false }, caller));
+            .UpdateAsync(Organization, ProjectOf(pointKey), new KeyValuePolicyUpdate { RequireMtlsForSecretDelivery = true }, caller));
 
         var record = added.Should().ContainSingle().Subject;
         record.Action.Should().Be(AccessAuditAction.KeyValuePolicyChanged);

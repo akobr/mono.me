@@ -334,7 +334,7 @@ az functionapp config appsettings set -g "$RG" -n "$FUNC" --settings \
 | `Auth__AuthKit__Audiences__<n>` | not set yet: the audiences of the 2S applications, which replace the single value; set them before WorkOS gets a second application (see "Open points") |
 | `Auth__AuthKit__DefaultUserScopes__0` | every signed-in user gets `User.Impersonation`, and their roles decide the rest; without it (and without a permission map) every user gets `401` |
 | `Auth__TokenExchange__Enabled=false` | no MCP server yet; [step 17a](#17a-the-mcp-server-container-apps-later) turns it on with the server as its actor |
-| `MachineAuth__DisabledCredentialKinds__*` | no mTLS yet: projects can't enable certificate machines or issue shared certificates |
+| `MachineAuth__DisabledCredentialKinds__*` | no mTLS yet: projects can't enable certificate machines, issue shared certificates or limit their secrets to machines with a certificate |
 | `MachineAuth__IsCertificateHeaderFromClientAllowed=false` | the API never reads `X-ARR-ClientCert`, so nobody can fake a certificate with it |
 | `MachineAuth__TrustDomain`, `__Federation__PublicBaseUrl` | the issuer and audience of Storyteller tokens, and the token endpoint that federation rules pin; **final** (decisions 1 and 2) |
 | `AzureKeyVaults__default`, `__premium` | both vault names of the API point at the one Premium vault |

@@ -18,6 +18,8 @@ sform account set -p house.main
 
 The last line makes `house.main` the default project of every later command, so you don't have to type it again.
 
+This page needs a newer `sform` than the one on NuGet. Until a release has it, install a `sform` packed from the repository, as [Until sform is published](/cli/github-action#until-sform-is-published) shows. If you installed the one from NuGet, remove it first: `dotnet tool uninstall 42.Platform.Cli --global`.
+
 **You now have:** a terminal that talks to your project.
 
 ## 2. Describe one customer using one module
@@ -150,7 +152,7 @@ It has a name, a date and a version. Mystery solved, no archaeology needed.
 
 ## Where next
 
-- Secrets in that document? [Key Vault secrets](key-vault).
+- Secrets in that document? Store one with `sform story kv set db.password --secret`, name it with `sform story config set exe.northwind.invoicing.production -x "db.password=@db.password"`, and create the machine with `-r --scope secrets-read` too. Or keep them in your own vault: [Key Vault secrets](key-vault).
 - One worker for **every** customer instead of one service per customer? [Hosting](hosting).
 - Tired of exporting variables by hand? [Aspire](aspire).
 - Something says `401` or `403`? The [cheat sheet](cheat-sheet#when-things-go-sideways).

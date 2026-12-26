@@ -157,7 +157,7 @@ describe('conditional reads', () => {
   })
 
   it('reads every withheld reason of the header, a stale sign-in and the reasons of a newer API too', async () => {
-    const reasons: SecretsWithheldReason[] = ['step-up-required', 'actor-restricted', 'mtls-required', 'some-later-reason']
+    const reasons: SecretsWithheldReason[] = ['step-up-required', 'actor-restricted', 'mtls-required', 'federation-required', 'some-later-reason']
     const { fetch } = fakeFetch(...reasons.map((reason) => json(configuration, 200, { 'cache-control': 'no-store', 'x-2s-secrets-withheld': reason })))
     configure({ fetch })
 

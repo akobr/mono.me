@@ -626,6 +626,15 @@ public static class Definitions
 
         // A role that reads secrets gives a person secret reads, as a machine with a Secrets scope gives them to a machine.
         public const string ResponseForbiddenRoleGrant = ResponseForbiddenUserOnly + " Granting the role ContributorWithSecrets or higher is refused when the token acts through an actor that may not reveal secrets (ErrorCode ActorRestricted).";
+
+        // Nor may such an actor give the secrets to more machines (SecretDelivery): by the policy, or by enabling the
+        // credential kind of machines that have a Secrets scope.
+        public const string ResponseForbiddenKeyValuePolicy = ResponseForbiddenUserOnly + " Giving the secrets to more machines (SecretDeliveryKinds) is refused when the token acts through an actor that may not reveal secrets (ErrorCode ActorRestricted).";
+        public const string ResponseForbiddenMachineAuthentication = ResponseForbiddenUserOnly + " Enabling a credential kind whose machines then get secrets, because the project has one with a Secrets scope, is refused when the token acts through an actor that may not reveal secrets (ErrorCode ActorRestricted).";
+        public const string ResponseBadRequestKeyValuePolicy = ResponseBadRequest + " SecretDeliveryKinds that names an unknown kind or contradicts RequireMtlsForSecretDelivery is refused with ErrorCode InvalidSecretDelivery.";
+        public const string ResponseConflictKeyValuePolicy = "ProtectionInUse (the counts per view in Details), ByokNotConfigured, PolicyVersionMismatch, or SecretDeliveryKindNotAvailable: the project enables no machine credential kind for the chosen machines, or the deployment offers none.";
+        public const string GetKeyValuePolicy = "The key/value policy of the project: the allowed levels, the default secret level, the only machines that get secrets (SecretDeliveryKinds; empty: every machine with the scope), which of these can be chosen now (SecretDeliveryOptions), the keys in use, the customer key, the recipients and a re-wrap in progress. RequireMtlsForSecretDelivery is true while SecretDeliveryKinds is not empty, for older clients.";
+        public const string SetKeyValuePolicy = "Changes the policy; a missing member keeps its value. SecretDeliveryKinds limits secret values, their reads and writes, to machines with a certificate (Certificate), to federated machines (Federated) or to both; empty gives them to every machine with the scope. RequireMtlsForSecretDelivery is for older clients: alone, true keeps the machines that were chosen or chooses Certificate, and false chooses none. Enabling Hsm creates the project's HSM key, Byok needs a verified customer key, Hyok an enabled recipient. Disabling a level that keys still carry fails with 409 ProtectionInUse. Administrator only.";
         public const string ResponseConfigurationNotFound = "The configuration doesn't exist, or the annotation is deleted (ErrorCode AnnotationDeleted).";
         public const string ResponseConcurrentChange = "The annotations changed concurrently three times in a row (Conflict); try again.";
         public const string ResponsePreconditionFailed = "A JSON Patch test operation did not match the stored document (ErrorCode PatchTestFailed). Reload and retry.";
@@ -651,7 +660,7 @@ public static class Definitions
         // policy, which the requirements of an operation cannot say.
         public const string SecureManual = "A bearer token in the Authorization header: a user's token, a client-credentials token of the identity provider, or the Storyteller token a federated machine gets from ExchangeMachineToken.";
         public const string SecureApiKey = "A machine's API key in the Authorization header, the scheme included in the value: 'ApiKey 2s.<base64url(organization:project:machineAccessId)>.<secret>'. The ApiKey and CertificateAndApiKey kinds, when the project's machine authentication policy enables them.";
-        public const string SecureMtls = "The machine's client certificate of the TLS handshake. The platform's front end passes it to the API in X-ARR-ClientCert; a client never sets the header itself, except against a local development host that allows it. The Certificate and CertificateAndApiKey kinds, when the project's machine authentication policy enables them. A shared certificate needs apiKey as well, and the policy can require a certificate for secret reads (ErrorCode MtlsRequired).";
+        public const string SecureMtls = "The machine's client certificate of the TLS handshake. The platform's front end passes it to the API in X-ARR-ClientCert; a client never sets the header itself, except against a local development host that allows it. The Certificate and CertificateAndApiKey kinds, when the project's machine authentication policy enables them. A shared certificate needs apiKey as well, and the key/value policy can give secrets only to machines with a certificate (ErrorCode MtlsRequired).";
 
         public const string Organization = "Target organization name.";
         public const string Project = "Target project name.";
@@ -674,7 +683,7 @@ public static class Definitions
         public const string IfMatchAnnotation = "One or more entity tags of reads of the annotation, or *. The write happens only when the annotation exists (is not deleted) and is at one of these versions, or exists for *; otherwise 412. The comparison is strong. A header that is not * or a valid list of entity tags is a 400 (ErrorCode InvalidPrecondition).";
         public const string IfMatchAnnotationPatch = "One or more entity tags of reads of the annotation, or *. The patch is written only when the annotation is at one of these versions (any version for *); otherwise 412 (ErrorCode AnnotationPreconditionFailed). A missing or deleted annotation answers 404 first (AnnotationNotFound, AnnotationDeleted), whatever the header. The comparison is strong. A header that is not * or a valid list of entity tags is a 400 (ErrorCode InvalidPrecondition).";
         public const string IfNoneMatchAnnotation = "*, so the write only creates: a missing or deleted key; 412 when the annotation exists. A list of entity tags refuses those versions. A header that is not * or a valid list of entity tags is a 400 (ErrorCode InvalidPrecondition).";
-        public const string SecretsWithheld = "Why the caller's right to read secrets was withheld, one value: mtls-required when the project delivers secrets to machines only over mTLS and a machine that may read secrets called without its client certificate; actor-restricted when a user who may read secrets acts through an actor that may not reveal them (NoSecretReveal); step-up-required when a user who may read secrets signed in longer ago than Auth:StepUp:MaxAge, or presents a token without a usable sign-in time (auth_time): a new sign-in whose token carries auth_time helps, a refreshed token does not. The secrets then stay unbound, as their @ expressions. Absent otherwise.";
+        public const string SecretsWithheld = "Why the caller's right to read secrets was withheld, one value: mtls-required when the project gives its secrets only to machines with a certificate, and to federated ones when it chose both, and another machine that may read secrets called: one with an API key alone or client credentials, or a federated one when the project chose certificates alone; federation-required when the project gives them only to federated machines and such a machine is not one; actor-restricted when a user who may read secrets acts through an actor that may not reveal them (NoSecretReveal); step-up-required when a user who may read secrets signed in longer ago than Auth:StepUp:MaxAge, or presents a token without a usable sign-in time (auth_time): a new sign-in whose token carries auth_time helps, a refreshed token does not. The secrets then stay unbound, as their @ expressions. Absent otherwise.";
 
         // The 401 of an operation that needs a recent sign-in of a user: the one of its callers, and the step-up.
         public const string ResponseUnauthorizedStepUp = ResponseUnauthorized + StepUpUnauthorized;
@@ -711,14 +720,14 @@ public static class Definitions
         public const string ResponseFailedDependency = "The customer's key (Byok) is not available: disabled, deleted or the role was removed (ErrorCode CustomerKeyUnavailable).";
         public const string ResponseNotImplemented = "The protection level is not configured in this deployment (ErrorCode ProtectionNotConfigured).";
         public const string ResponseServiceUnavailable = "The key-encryption key is not reachable right now (ErrorCode KeyEncryptionUnavailable); Retry-After says when to try again.";
-        public const string ResponseMtlsRequired = "Secret rights are missing (ErrorCode AccessDenied), the project delivers secrets to machines only over mTLS (ErrorCode MtlsRequired), or the machine is restricted to an annotation (ErrorCode AnnotationRestricted).";
+        public const string ResponseMtlsRequired = "Secret rights are missing (ErrorCode AccessDenied), " + SecretDeliveryRefused + ", or the machine is restricted to an annotation (ErrorCode AnnotationRestricted).";
 
         // The reads of secret values: an actor under NoSecretReveal withholds them from the user it acts for too. Writes
         // are never withheld by an actor, so they keep ResponseMtlsRequired.
-        public const string ResponseMtlsRequiredRead = "Secret rights are missing (ErrorCode AccessDenied), the project delivers secrets to machines only over mTLS (ErrorCode MtlsRequired), the token acts for the user through an actor that may not reveal secrets (ErrorCode ActorRestricted), or the machine is restricted to an annotation (ErrorCode AnnotationRestricted).";
+        public const string ResponseMtlsRequiredRead = "Secret rights are missing (ErrorCode AccessDenied), " + SecretDeliveryRefused + ", the token acts for the user through an actor that may not reveal secrets (ErrorCode ActorRestricted), or the machine is restricted to an annotation (ErrorCode AnnotationRestricted).";
 
-        // The 403 of the key/value routes with secret values: the secret rights, the mTLS rule and the actor's
-        // restriction (reads only), and the machine scopes.
+        // The 403 of the key/value routes with secret values: the secret rights, the only machines that get secrets, the
+        // actor's restriction (reads only), and the machine scopes.
         public const string ResponseMtlsRequiredConfigurationRead = ResponseMtlsRequiredRead + MachineNeedsScope + Scopes.Configuration.Read + ", and " + Scopes.Secrets.Read + " for secret values" + MachineDenied;
         public const string ResponseMtlsRequiredConfigurationWrite = ResponseMtlsRequired + MachineNeedsScope + Scopes.Configuration.Write + ", and " + Scopes.Secrets.Write + " for secret levels" + MachineDenied;
         public const string ResponseMtlsRequiredDeleteKeyValue = ResponseMtlsRequired + MachineNeedsScope + Scopes.Configuration.Write + ", and " + Scopes.Secrets.Write + " for a secret key" + MachineDenied + " A permanent delete is for users with the Administrator role only.";
@@ -738,6 +747,7 @@ public static class Definitions
         public const string FederatedIssuerName = "The name of the trusted issuer: 1 to 63 lower-case letters, digits or hyphens.";
 
         // The parts the 403 descriptions above are built from.
+        private const string SecretDeliveryRefused = "the project gives its secrets only to other machines: those with a certificate, or these and federated ones (ErrorCode MtlsRequired), or only federated ones (ErrorCode FederationRequired)";
         private const string MachineNeedsScope = " A machine needs the scope ";
         private const string MachineNeedsScopes = " A machine needs the scopes ";
         private const string MachineDenied = " (AccessDenied).";

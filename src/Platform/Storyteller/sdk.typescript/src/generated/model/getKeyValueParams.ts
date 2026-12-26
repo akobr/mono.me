@@ -3,12 +3,12 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.65.44797
+ * OpenAPI spec version: 0.10.79.34362
  */
 
 export type GetKeyValueParams = {
   /**
-   * Return the value of a secret (ContributorWithSecrets, or Secrets.Read under the project's mTLS rule).
+   * Return the value of a secret (ContributorWithSecrets, or Secrets.Read, for the machines the project gives its secrets to).
    */
   reveal?: boolean;
   /**

@@ -71,6 +71,8 @@ export interface MockDb {
   invitations?: Invitation[]
   /** Machines per project key. */
   machines?: Record<string, MachineAccess[]>
+  /** The credential kinds the deployment turns off (MachineAuth:DisabledCredentialKinds); none in the datasets. */
+  turnedOffCredentialKinds?: MachineCredentialKind[]
   /** Shared certificates per project key. */
   certificates?: Record<string, SharedCertificate[]>
   /** Trusted issuers of Federated machines per project key (424-46). */

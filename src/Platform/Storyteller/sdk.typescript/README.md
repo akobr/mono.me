@@ -114,7 +114,7 @@ npm run prepare:local  # npm ci and npm run build, each only when its inputs cha
 
 `npm pack` and `npm publish` first run `prepack` (`scripts/copy-license.mjs`), which copies the repository's `LICENSE` (MIT) into `src/`, so the tarball carries the license text. The copy is git-ignored. The published package leaves the script out, so `prepack` skips it there and `npm pack` of an extracted package keeps its `LICENSE`.
 
-To generate from a specific document: `SPEC=../open.api.v0.10.65.json npm run generate` (PowerShell: `$env:SPEC='../open.api.v0.10.65.json'; npm run generate`). The package version follows `info.version` of the document (`0.10.65.44797` → `0.10.65`).
+To generate from a specific document: `SPEC=../open.api.v0.10.79.json npm run generate` (PowerShell: `$env:SPEC='../open.api.v0.10.79.json'; npm run generate`). The package version follows `info.version` of the document (`0.10.79.34362` → `0.10.79`).
 
 After Orval, `npm run generate` runs `scripts/generate-catalog.mjs` (also on its own: `node scripts/generate-catalog.mjs`), which writes `src/generated/catalog/project-settings.ts` from the catalog of the conformance suite (`../conformance/project-settings.json`), formatted by Prettier as Orval formats its output. So a change of the catalog needs `npm run generate` too, and the check that `src/generated` matches a fresh generation guards the catalog module as well.
 
@@ -326,7 +326,7 @@ The effective and the resolved read of a configuration answer with a weak `ETag`
 | `etag` | the `ETag` as sent, weak prefix included; pass it back unchanged |
 | `value` | the body of a `200` |
 | `cacheControl` | `no-store` on a resolved read by a caller that may read secrets, otherwise `private, no-cache` |
-| `secretsWithheld` | why the resolved read left the secret bindings as written (`@…`), whether or not the document has any (`SecretsWithheldReason`): `mtls-required` for a machine with `Secrets.Read` but no mTLS when the project delivers secrets only over mTLS (`RequireMtlsForSecretDelivery`), `actor-restricted` for a user acting through an actor that may not reveal secrets, `step-up-required` for a user whose role reads secrets but whose sign-in is older than the [step-up](#step-up-a-recent-sign-in) window; any other value is a reason of a newer API. Set on a `200` and on a `304`, whose cached document was withheld the same way |
+| `secretsWithheld` | why the resolved read left the secret bindings as written (`@…`), whether or not the document has any (`SecretsWithheldReason`): `mtls-required` for a machine with `Secrets.Read` when the project gives its secrets only to machines with a certificate, and to federated ones when it chose both (`SecretDeliveryKinds`): a machine with an API key alone or client credentials, or a federated one when the project chose certificates alone, `federation-required` for one that is not federated when the project gives them only to federated machines, `actor-restricted` for a user acting through an actor that may not reveal secrets, `step-up-required` for a user whose role reads secrets but whose sign-in is older than the [step-up](#step-up-a-recent-sign-in) window; any other value is a reason of a newer API. Set on a `200` and on a `304`, whose cached document was withheld the same way |
 
 ```ts
 import { getResolvedConfigurationConditional, type Configuration } from '@42for.net/2splatform.sdk'

@@ -137,7 +137,9 @@ public class SecretToolsTests
 
     [Theory]
     [InlineData("actor-restricted", "NoSecretReveal")]
-    [InlineData("mtls-required", "mTLS")]
+    [InlineData("actor-restricted", "Only the person can read it, in the admin UI or with sform: tell them what you wanted to read and why, and do not do it for them.")]
+    [InlineData("mtls-required", "only to machines with a certificate, or to these and federated ones.")]
+    [InlineData("federation-required", "only to federated machines.")]
     [InlineData("something-new", "its value the expression as stored.")]
     public async Task GetResolvedConfiguration_WithOtherReasons_NamesThem(string reason, string expected)
     {

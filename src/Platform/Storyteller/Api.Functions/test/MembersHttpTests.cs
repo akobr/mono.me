@@ -128,6 +128,19 @@ public class MembersHttpTests
         access.Calls.ShouldBe([$"set:acme.billing:user-2:{role}:user-1"]);
     }
 
+    // Read as values ORed, 1 | 2 would be ContributorWithSecrets.
+    [Fact]
+    public async Task SetMemberRole_TwoRolesInOneName_IsABadRequest()
+    {
+        var access = new RecordingAccess();
+        var http = new MembersHttp(access, FunctionTestDoubles.ApiJsonOptions);
+
+        var result = await http.SetMemberRole(UserRequest("""{"Role":"Reader, Contributor"}"""), "acme.billing", "user-2");
+
+        result.ShouldBeOfType<BadRequestObjectResult>();
+        access.Calls.ShouldBeEmpty();
+    }
+
     // A role change and the removal of another member need a recent sign-in (Auth:StepUp), in every build, before the
     // service is asked; leaving (removing oneself) does not (424-264).
     [Fact]

@@ -9,12 +9,16 @@ import { readBody, runRequest, type StorytellerRequestInit } from './fetcher'
  * Why a resolved read left its secret bindings unresolved (X-2S-Secrets-Withheld). The header comes on a 200 and on a
  * 304: a 304 to the ETag of a withheld 200 carries it as well, and the cached document is still the unresolved one, so
  * check secretsWithheld also when notModified is true. It holds one reason:
- * - mtls-required: a machine with Secrets.Read but no mTLS, when the project delivers secrets only over mTLS;
+ * - mtls-required: a machine with Secrets.Read, when the project gives its secrets only to machines with a certificate, and
+ *   to federated ones when it chose both: one with an API key alone or client credentials, or a federated one when the
+ *   project chose certificates alone;
+ * - federation-required: a machine with Secrets.Read that is not federated, when the project gives its secrets only to
+ *   federated machines;
  * - actor-restricted: a user acting through an actor (the MCP server) whose restrictions withhold secret values;
  * - step-up-required: a user whose role reads secrets, but whose last sign-in is older than the API's step-up window.
  * Any other value is a reason of a newer API.
  */
-export type SecretsWithheldReason = 'mtls-required' | 'actor-restricted' | 'step-up-required' | (string & {})
+export type SecretsWithheldReason = 'mtls-required' | 'federation-required' | 'actor-restricted' | 'step-up-required' | (string & {})
 
 export interface ConditionalResult<T> {
   status: 200 | 304

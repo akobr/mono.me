@@ -187,8 +187,8 @@ public partial class ConfigurationHttp
 
         var format = ParseFormat(request);
 
-        // secrets go to machines only over mTLS when the project says so, and never through an actor under NoSecretReveal;
-        // a withheld read says why in a header
+        // secrets go only to the machines the project chose, when it chose any, and never through an actor under
+        // NoSecretReveal; a withheld read says why in a header
         var rights = (await request.GetSecretRightsAsync(_access, _policies, organization, project)).AsAmbient();
         var fullKey = FullKey.Create(annotationKey, organization, project, view);
         var configurationModel = await _configuration.GetRawConfigurationAsync(fullKey);
@@ -856,9 +856,10 @@ public partial class ConfigurationHttp
         return null;
     }
 
-    // The same on the 200 and the 304s. Only the read right counts: mTLS would not let a machine with Secrets.Write alone
-    // read secrets. One reason is sent (SecretRights.ReadWithheldReason): mTLS concerns machines only, and for a user the
-    // actor wins over the step-up, because a new sign-in does not lift NoSecretReveal.
+    // The same on the 200 and the 304s. Only the read right counts: no other credentials would let a machine with
+    // Secrets.Write alone read secrets. One reason is sent (SecretRights.ReadWithheldReason): the limit to some machines
+    // concerns machines only, and for a user the actor wins over the step-up, because a new sign-in does not lift
+    // NoSecretReveal.
     private static void SetResolvedHeaders(HttpRequestData request, SecretRights rights)
     {
         if (rights.ReadWithheldReason is { } reason)

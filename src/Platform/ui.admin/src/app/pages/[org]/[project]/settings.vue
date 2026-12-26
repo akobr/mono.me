@@ -8,7 +8,6 @@ import {
   isStorytellerError,
   projectSettingsEntityTag,
   roleRank,
-  setMachineAuthentication,
   setProjectSettings,
   updateAccessPoint,
   type MachineCredentialKind,
@@ -21,7 +20,9 @@ import {
 } from '@42for.net/2splatform.sdk/vue-query'
 import { descriptionSchema } from '@/forms/names.schema'
 import { useExhibition } from '@/composables/useExhibition'
-import { invalidateAccess, invalidateProject } from '@/queries/invalidation'
+import { showSection } from '@/composables/useHashScroll'
+import { useMachineAuthenticationSave } from '@/composables/useMachineAuthenticationSave'
+import { invalidateProject } from '@/queries/invalidation'
 import { useProjectSettingsQuery } from '@/queries/project-settings'
 import { useProjectSummaries } from '@/queries/projects'
 import { useKeyValuePolicy } from '@/queries/scope'
@@ -48,7 +49,8 @@ import { ownerCount } from '@/utils/roles'
 import { resolveTypeAppearances, type TypeAppearances } from '@/utils/type-appearance'
 
 // Project settings (spec section 13): the machine authentication policy (Administrator: the enabled credential
-// kinds, the default kind and certificate lifetime of new machines, 424-14), the CA certificate download (PEM; the
+// kinds, the default kind and certificate lifetime of new machines, 424-14; its Save asks what happens to the secrets
+// when the last kind of the only machines that get them goes, 424-480), the CA certificate download (PEM; the
 // SDK fetcher returns non-JSON bodies as text) and project information with the description of the project (every
 // member reads it, Administrators change it, 424-78). The default time zone of new annotations (424-12), the date
 // format (424-23) and the names, colors and icons of the annotation types (424-13) are the project's settings on the
@@ -371,7 +373,8 @@ const lastOwner = computed(
 const secretsPolicy = useKeyValuePolicy()
 const recipients = computed(() => secretsPolicy.data.value?.Recipients ?? [])
 
-// #secrets (the old Secrets page and the BYOK banner link here) scrolls once the cards above it have their final size.
+// #secrets (the old Secrets page and the BYOK banner link here) and #machine-authentication (the machines that get
+// secrets link there) scroll once the cards above them have their final size.
 useHashScroll(
   () =>
     !projects.isPending.value &&
@@ -417,29 +420,30 @@ async function saveDescription() {
   }
 }
 
-const enabledKinds = ref<MachineCredentialKind[]>(['ApiKey'])
-const defaultKind = ref<MachineCredentialKind>('ApiKey')
+// Nothing is enabled until the policy says so: a project whose kinds the deployment turned off has none (424-480), and
+// no kind may be saved that nobody picked.
+const enabledKinds = ref<MachineCredentialKind[]>([])
+const defaultKind = ref<MachineCredentialKind>()
 const lifetime = ref(365)
-watch(
-  () => machinePolicy.data.value,
-  (value) => {
-    if (value) {
-      enabledKinds.value = [...(value.EnabledCredentialKinds ?? [])]
-      defaultKind.value = value.CredentialKind ?? enabledKinds.value[0] ?? 'ApiKey'
-      lifetime.value = value.CertificateLifetimeDays ?? lifetime.value
-    }
-  },
-  { immediate: true },
-)
+function showStoredPolicy() {
+  const value = machinePolicy.data.value
+  if (value) {
+    enabledKinds.value = [...(value.EnabledCredentialKinds ?? [])]
+    defaultKind.value = value.CredentialKind ?? enabledKinds.value[0]
+    lifetime.value = value.CertificateLifetimeDays ?? lifetime.value
+  }
+}
+watch(() => machinePolicy.data.value, showStoredPolicy, { immediate: true })
 
 // The default is one of the enabled kinds; unchecking it moves the default to the first enabled kind.
 watch(enabledKinds, (kinds) => {
-  if (kinds.length > 0 && !kinds.includes(defaultKind.value)) {
-    defaultKind.value = credentialKinds.find((kind) => kinds.includes(kind))!
+  if (kinds.length > 0 && (!defaultKind.value || !kinds.includes(defaultKind.value))) {
+    defaultKind.value = credentialKinds.find((kind) => kinds.includes(kind))
   }
 })
+const noSavedKind = computed(() => machinePolicy.data.value?.EnabledCredentialKinds?.length === 0)
 
-const saving = ref(false)
+const { save: saveMachineAuthentication, saving, notice: machineNotice } = useMachineAuthenticationSave()
 const kindItems = credentialKinds.map((kind) => ({
   label: kind,
   value: kind,
@@ -452,19 +456,19 @@ async function savePolicy() {
   if (enabledKinds.value.length === 0) {
     return
   }
-  saving.value = true
-  try {
-    await setMachineAuthentication(context.projectKey!, {
+  const project = context.projectKey
+  const answered = await saveMachineAuthentication(
+    {
       EnabledCredentialKinds: credentialKinds.filter((kind) => enabledKinds.value.includes(kind)),
       CredentialKind: defaultKind.value,
       CertificateLifetimeDays: anyCertificates.value ? lifetime.value : null,
-    })
-    await invalidateAccess(queryClient, context.projectKey!, context.org, context.project)
-    toast.add({ title: 'Machine policy saved', color: 'success', icon: 'i-lucide-check' })
-  } catch (error) {
-    toast.add({ title: 'The policy was not saved', description: errorMessage(error), color: 'error' })
-  } finally {
-    saving.value = false
+    },
+    machinePolicy.data.value?.EnabledCredentialKinds ?? [],
+  )
+  if (!answered && context.projectKey === project) {
+    // When nothing was stored, the policy that was read again equals the old one, and the watch above does not run.
+    // Another project that is shown meanwhile keeps its picks.
+    showStoredPolicy()
   }
 }
 
@@ -778,65 +782,99 @@ async function downloadCa() {
           </div>
         </div>
 
-        <UCard>
-          <template #header>
-            <div class="flex items-center justify-between">
-              <h2 class="font-semibold">Machine authentication</h2>
-              <UBadge
-                v-if="!canAdmin"
-                label="Administrator"
-                icon="i-lucide-lock"
-                color="neutral"
+        <section id="machine-authentication" tabindex="-1" class="scroll-mt-4 outline-none">
+          <UCard>
+            <template #header>
+              <div class="flex items-center justify-between">
+                <h2 class="font-semibold">Machine authentication</h2>
+                <UBadge
+                  v-if="!canAdmin"
+                  label="Administrator"
+                  icon="i-lucide-lock"
+                  color="neutral"
+                  variant="subtle"
+                  size="sm"
+                />
+              </div>
+            </template>
+            <p v-if="!canAdmin" class="text-sm text-muted">The policy is visible and editable for Administrators.</p>
+            <LoadingState v-else-if="machinePolicy.isPending.value" />
+            <ErrorState
+              v-else-if="machinePolicy.isError.value"
+              :error="machinePolicy.error.value"
+              compact
+              @retry="machinePolicy.refetch()"
+            />
+            <!-- The form stays when only a later read failed: its notice may say what became of a save. -->
+            <form
+              v-if="canAdmin && machinePolicy.data.value"
+              class="space-y-4"
+              :class="{ 'mt-4': machinePolicy.isError.value }"
+              @submit.prevent="savePolicy"
+            >
+              <UAlert
+                v-if="noSavedKind"
+                color="warning"
                 variant="subtle"
-                size="sm"
+                icon="i-lucide-triangle-alert"
+                title="No credential kind is enabled"
+                description="No machine can be created in this project or sign in to it with any kind: this deployment does not offer the kinds that the project enabled. Enable another kind to let machines in."
               />
-            </div>
-          </template>
-          <p v-if="!canAdmin" class="text-sm text-muted">The policy is visible and editable for Administrators.</p>
-          <LoadingState v-else-if="machinePolicy.isPending.value" />
-          <ErrorState
-            v-else-if="machinePolicy.isError.value"
-            :error="machinePolicy.error.value"
-            compact
-            @retry="machinePolicy.refetch()"
-          />
-          <form v-else class="space-y-4" @submit.prevent="savePolicy">
-            <UFormField
-              label="Enabled credential kinds"
-              help="Each new machine picks one of these."
-              :error="enabledKinds.length === 0 ? 'Enable at least one kind.' : undefined"
-            >
-              <UCheckboxGroup v-model="enabledKinds" :items="kindItems" />
-            </UFormField>
-            <UFormField label="Default for new machines" help="Preselected when a machine is created.">
-              <USelect
-                v-model="defaultKind"
-                :items="defaultKindItems"
-                :disabled="defaultKindItems.length === 0"
-                class="w-full max-w-sm"
+              <UFormField
+                label="Enabled credential kinds"
+                help="Each new machine picks one of these."
+                :error="enabledKinds.length === 0 ? 'Enable at least one kind.' : undefined"
+              >
+                <UCheckboxGroup v-model="enabledKinds" :items="kindItems" />
+              </UFormField>
+              <UFormField label="Default for new machines" help="Preselected when a machine is created.">
+                <USelect
+                  v-model="defaultKind"
+                  :items="defaultKindItems"
+                  :disabled="defaultKindItems.length === 0"
+                  class="w-full max-w-sm"
+                />
+              </UFormField>
+              <UFormField
+                v-if="anyCertificates"
+                label="Default certificate lifetime (days)"
+                help="Preselected when a machine with a certificate is created; renewals keep the machine's lifetime."
+              >
+                <UInputNumber v-model="lifetime" :min="1" :max="3650" class="w-40" />
+              </UFormField>
+              <p class="text-xs text-muted">
+                Machines keep the kind they were created with. Disabling a kind stops every machine that uses it until the
+                kind is enabled again.
+              </p>
+              <UAlert
+                v-if="machineNotice"
+                role="alert"
+                color="warning"
+                variant="subtle"
+                icon="i-lucide-triangle-alert"
+                :title="machineNotice.title"
+                :description="machineNotice.description"
+                :actions="[
+                  {
+                    label: 'Go to the Secrets section',
+                    to: { hash: '#secrets' },
+                    color: 'neutral',
+                    variant: 'outline',
+                    onClick: () => showSection('secrets'),
+                  },
+                ]"
               />
-            </UFormField>
-            <UFormField
-              v-if="anyCertificates"
-              label="Default certificate lifetime (days)"
-              help="Preselected when a machine with a certificate is created; renewals keep the machine's lifetime."
-            >
-              <UInputNumber v-model="lifetime" :min="1" :max="3650" class="w-40" />
-            </UFormField>
-            <p class="text-xs text-muted">
-              Machines keep the kind they were created with. Disabling a kind stops every machine that uses it until the
-              kind is enabled again.
-            </p>
-            <div class="flex justify-end">
-              <UButton
-                type="submit"
-                label="Save machine policy"
-                :loading="saving"
-                :disabled="enabledKinds.length === 0"
-              />
-            </div>
-          </form>
-        </UCard>
+              <div class="flex justify-end">
+                <UButton
+                  type="submit"
+                  label="Save machine policy"
+                  :loading="saving"
+                  :disabled="enabledKinds.length === 0"
+                />
+              </div>
+            </form>
+          </UCard>
+        </section>
 
         <UCard>
           <template #header><h2 class="font-semibold">Certificate authority</h2></template>
@@ -867,7 +905,8 @@ async function downloadCa() {
             compact
             @retry="secretsPolicy.refetch()"
           />
-          <template v-else-if="secretsPolicy.data.value">
+          <!-- The cards stay when only a later read failed: one of them may say what became of a save. -->
+          <template v-if="secretsPolicy.data.value">
             <SecretsPolicyCard :policy="secretsPolicy.data.value" :editable="canAdmin" />
             <SecretsKeysCard :policy="secretsPolicy.data.value" :editable="canAdmin" />
             <ByokCard :policy="secretsPolicy.data.value" :editable="canAdmin" />

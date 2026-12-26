@@ -202,6 +202,22 @@ public class PolicyAwareCredentialKindTests
         _authority.VerifyNoOtherCalls();
     }
 
+    // No fallback to API keys: the project never enabled them (424-480).
+    [Fact]
+    public async Task Create_WhenEveryEnabledKindIsTurnedOff_IsNotSupported()
+    {
+        SetPolicy(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.Certificate], CredentialKind = MachineCredentialKind.Certificate });
+        var service = CreateService([MachineCredentialKind.Certificate, MachineCredentialKind.CertificateAndApiKey]);
+
+        var withoutKind = await Should.ThrowAsync<MachineAccessNotSupportedException>(() => service.CreateMachineAccessAsync(Model()));
+        var apiKey = await Should.ThrowAsync<MachineAccessNotSupportedException>(() => service.CreateMachineAccessAsync(Model(MachineCredentialKind.ApiKey)));
+
+        withoutKind.Message.ShouldBe("The project org1.proj1 enables no machine credential kind that this deployment offers.");
+        apiKey.Message.ShouldBe("The credential kind ApiKey is not enabled in the project org1.proj1.");
+        _authority.VerifyNoOtherCalls();
+        _hashStore.VerifyNoOtherCalls();
+    }
+
     private static MachineAccessCreate Model(MachineCredentialKind? kind = null, int? lifetimeDays = null, bool? useSharedCertificate = null)
     {
         return new MachineAccessCreate

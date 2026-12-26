@@ -16,7 +16,7 @@ namespace _42.Platform.Cli.Commands.KeyValues;
     typeof(KeyValueByokVerifyCommand),
     typeof(KeyValueRotateCommand))]
 
-[Command(CommandNames.POLICY, Description = "Show the key/value policy of the project: allowed levels, the mTLS rule, the keys, the customer key and the recipients.")]
+[Command(CommandNames.POLICY, Description = "Show the key/value policy of the project: allowed levels, which machines get secrets, the keys, the customer key and the recipients.")]
 public class KeyValuePolicyCommand : KeyValueCommandBase
 {
     public KeyValuePolicyCommand(IExtendedConsole console, ICommandContext context, IKeyValuesApiClient keyValues)
@@ -43,6 +43,13 @@ public class KeyValuePolicySetCommand : KeyValueCommandBase
         every allowed level and replaces the stored list: public is always allowed,
         and a level still in use has to stay listed.
 
+        --secrets-for says which machines get secrets, on top of the Secrets.Read or
+        Secrets.Write scope they need: certificate, federated or both, or any for
+        every machine with the scope. It replaces the stored choice. Certificate and
+        federated machines can be chosen while the project enables a credential kind
+        for them (sform account machine machine-auth). People are never affected.
+        --require-mtls is the older option for scripts; give only one of the two.
+
         A user needs the Administrator role on the project. A machine cannot change
         the policy, whatever its scopes.
         """;
@@ -58,7 +65,10 @@ public class KeyValuePolicySetCommand : KeyValueCommandBase
     [Option("--default", CommandOptionType.SingleValue, Description = "The default secret level clients offer.")]
     public string? Default { get; set; }
 
-    [Option("--require-mtls", CommandOptionType.SingleValue, Description = "true or false: machines receive secrets only over mTLS.")]
+    [Option("--secrets-for", CommandOptionType.MultipleValue, Description = "The only machines that get secrets: certificate, federated, or any for every machine whose scopes allow it. Repeat the option or separate the values by commas; they replace the stored choice.")]
+    public string[]? SecretsFor { get; set; }
+
+    [Option("--require-mtls", CommandOptionType.SingleValue, Description = "For older scripts, use --secrets-for: true keeps the machines chosen there or chooses certificate, false gives secrets to every machine whose scopes allow it.")]
     public string? RequireMtls { get; set; }
 
     [Option("--byok-key", CommandOptionType.SingleValue, Description = "The versionless URI of the customer's key (https://<vault>.vault.azure.net/keys/<name>); an empty value removes the settings.")]
@@ -75,11 +85,23 @@ public class KeyValuePolicySetCommand : KeyValueCommandBase
 
     protected override async Task<int> ExecuteKeyValuesAsync()
     {
+        var secretsFor = ParseSecretsFor(SecretsFor);
+
+        if (secretsFor is not null && RequireMtls is not null)
+        {
+            Console.WriteImportant("Give --secrets-for or the older --require-mtls, not both.");
+            throw new WrongInputException();
+        }
+
         var update = new KeyValuePolicyUpdate
         {
             AllowedProtections = Allow is { Length: > 0 } ? ToAllowedProtections(Allow) : null,
             DefaultSecretProtection = Default is null ? null : KeyValueLevels.To<KeyValuePolicyUpdateDefaultSecretProtection>(KeyValueLevels.Parse(Console, Default)),
-            RequireMtlsForSecretDelivery = ParseBool(RequireMtls),
+            SecretDeliveryKinds = secretsFor?.Select(kind => Enum.Parse<SecretDeliveryKinds2>(kind.ToString())).ToList(),
+
+            // Both members for --secrets-for: an older API knows only this one, and then closes the secrets rather than
+            // leaving them open.
+            RequireMtlsForSecretDelivery = secretsFor is null ? ParseBool(RequireMtls) : secretsFor.Count > 0,
             HsmRotationInterval = HsmRotationDays is null ? null : TimeSpan.FromDays(HsmRotationDays.Value).ToString("c"),
             Byok = ByokKey is null && ByokTenant is null ? null : new ByokSettingsUpdate { KeyUri = ByokKey, TenantId = ByokTenant },
             ExpectedVersion = ExpectedVersion,
@@ -88,14 +110,84 @@ public class KeyValuePolicySetCommand : KeyValueCommandBase
         if (update.AllowedProtections is null && update.DefaultSecretProtection is null && update.RequireMtlsForSecretDelivery is null
             && update.HsmRotationInterval is null && update.Byok is null)
         {
-            Console.WriteImportant("Nothing to change; give at least one of --allow, --default, --require-mtls, --byok-key, --byok-tenant or --hsm-rotation-days.");
+            Console.WriteImportant("Nothing to change; give at least one of --allow, --default, --secrets-for, --require-mtls, --byok-key, --byok-tenant or --hsm-rotation-days.");
             throw new WrongInputException();
         }
 
         var policy = await KeyValues.SetKeyValuePolicyAsync(Context.OrganizationName, Context.ProjectName, update);
+
+        // Before the machines are compared: what an older API answers then is its default, not a choice.
+        if (update.RequireMtlsForSecretDelivery is not null && SecretDelivery.IsNotStored(policy))
+        {
+            Console.WriteImportant($"Which machines get secrets was not saved: the API is older than this setting and did not store the choice for {Context.OrganizationName}.{Context.ProjectName}.");
+            Console.WriteLine("Set it again after the API is upgraded, because a project without a stored policy then gives its secrets to every machine whose scopes allow it.");
+            return ExitCodes.ERROR_WRONG_INPUT;
+        }
+
+        var applied = SecretDelivery.Of(policy);
+        var isApplied = secretsFor is null || applied.ToHashSet().SetEquals(secretsFor);
+
         Console.WriteImportant($"The policy of {Context.OrganizationName}.{Context.ProjectName} is at version {policy.Version}.");
+
+        if (update.RequireMtlsForSecretDelivery is not null && isApplied)
+        {
+            Console.WriteLine($"It gives secrets {(applied.Count < 1 ? "to" : "only to")} {SecretDelivery.Describe(applied)}.");
+        }
+
         Console.WriteJson(policy);
-        return ExitCodes.SUCCESS;
+        Console.WriteClosedSecrets(policy, policy.UnavailableChoices());
+
+        if (isApplied)
+        {
+            return ExitCodes.SUCCESS;
+        }
+
+        Console.WriteImportant($"--secrets-for was not applied: the API is older than this option. The policy now gives secrets {(applied.Count < 1 ? "to" : "only to")} {SecretDelivery.Describe(applied)}.");
+        Console.WriteLine("An older API knows only the values certificate and any.");
+        return ExitCodes.ERROR_WRONG_INPUT;
+    }
+
+    // The machines --secrets-for names, in enum order; empty for any, null without the option.
+    private IReadOnlyList<SecretDeliveryKinds>? ParseSecretsFor(string[]? values)
+    {
+        if (values is not { Length: > 0 })
+        {
+            return null;
+        }
+
+        var names = values
+            .SelectMany(value => value.Split(',', StringSplitOptions.TrimEntries))
+            .Select(name => name.ToLowerInvariant())
+            .Distinct()
+            .ToList();
+        var kinds = new SortedSet<SecretDeliveryKinds>();
+
+        foreach (var name in names)
+        {
+            switch (name)
+            {
+                case "certificate":
+                    kinds.Add(SecretDeliveryKinds.Certificate);
+                    break;
+
+                case "federated":
+                    kinds.Add(SecretDeliveryKinds.Federated);
+                    break;
+
+                case "any" when names.Count == 1:
+                    break;
+
+                case "any":
+                    Console.WriteImportant("any stands alone in --secrets-for: it gives secrets to every machine whose scopes allow it.");
+                    throw new WrongInputException();
+
+                default:
+                    Console.WriteImportant($"'{name}' is not a value of --secrets-for. Use certificate, federated or any.");
+                    throw new WrongInputException();
+            }
+        }
+
+        return [.. kinds];
     }
 
     // The given list replaces the stored one, and the API refuses a list without public ("Public pairs can not be

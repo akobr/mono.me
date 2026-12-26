@@ -67,7 +67,7 @@ public sealed class CatalogReport(IAnnotationsApiClient annotations)
 }
 ```
 
-The clients: `IAccessApiClient`, `IAnnotationsApiClient`, `IConfigurationsApiClient`, `ISchemasApiClient`, `ITemplatesApiClient`, `IKeyValuesApiClient` and `ITransfersApiClient`.
+The clients: `IAccessApiClient`, `IAnnotationsApiClient`, `IConfigurationsApiClient`, `IHealthApiClient`, `ISchemasApiClient`, `ITemplatesApiClient`, `IKeyValuesApiClient` and `ITransfersApiClient`.
 
 ::: tip Optional parameters
 Every operation has one method, with the optional parameters last. Pass what you need by name: `GetConfigurationAsync(organization, project, view, key, cancellationToken: cancellationToken)`.

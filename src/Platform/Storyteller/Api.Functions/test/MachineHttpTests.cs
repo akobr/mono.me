@@ -7,6 +7,7 @@ using _42.Platform.Storyteller.Accessing.Model;
 using _42.Platform.Storyteller.Api.ErrorHandling;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Api.V1;
+using _42.Platform.Storyteller.KeyValues.Policy;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -153,6 +154,24 @@ public class MachineHttpTests
         store.Reads.ShouldBe(["org1.proj1"]);
     }
 
+    // The settings show the kinds next to which machines get secrets, which is read past the cache: an instance's old copy
+    // would say that no machine gets them.
+    [Fact]
+    public async Task GetMachineAuthentication_ReadsTheStoredPolicyPastTheCache()
+    {
+        var store = new PolicyStore
+        {
+            Cached = new MachineAuthenticationPolicy { CredentialKind = MachineCredentialKind.ApiKey },
+            Stored = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.Federated] },
+        };
+        var http = CreateHttp(new RecordingAccess(Machine()), store);
+
+        var result = await http.GetMachineAuthentication(ContributorRequest(), "org1.proj1");
+
+        result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<MachineAuthenticationPolicy>()
+            .EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.Federated]);
+    }
+
     // Setting the policy is for Administrators.
     [Fact]
     public async Task PutMachineAuthentication_StoresTheNormalizedPolicyAndReturnsTheEffectiveOne()
@@ -185,6 +204,134 @@ public class MachineHttpTests
         (await http.PutMachineAuthentication(TestRequests.DelegatedUser(method: "PUT", body: policy), "org1.proj1")).ShouldBeOfType<OkObjectResult>();
 
         store.Caller.ShouldBeUserCaller(via: TestRequests.ActorId);
+    }
+
+    // An actor under NoSecretReveal (an AI assistant) may not enable a credential kind whose machines then get the secrets,
+    // in every build: refused only when the project chose that kind (or none) and has such a machine with a Secrets scope
+    // (424-480).
+    [Theory]
+    [InlineData(new SecretDeliveryKind[0], MachineCredentialKind.ApiKey, MachineScope.SecretsRead, true)]
+    [InlineData(new SecretDeliveryKind[0], MachineCredentialKind.ApiKey, MachineScope.SecretsWrite, true)]
+    [InlineData(new[] { SecretDeliveryKind.Federated }, MachineCredentialKind.Federated, MachineScope.SecretsRead, true)]
+    [InlineData(new[] { SecretDeliveryKind.Federated }, MachineCredentialKind.ApiKey, MachineScope.SecretsRead, false)]
+    [InlineData(new SecretDeliveryKind[0], MachineCredentialKind.ApiKey, MachineScope.ConfigurationRead, false)]
+    public async Task PutMachineAuthentication_ThatLetsMachinesInThatGetSecrets_ThroughARestrictedActor_IsActorRestricted(
+        SecretDeliveryKind[] chosen,
+        MachineCredentialKind enabled,
+        MachineScope scope,
+        bool isRefused)
+    {
+        var access = new RecordingAccess(Machine() with { CredentialKind = enabled, Scopes = [MachineScope.AnnotationRead, scope] }) { Role = AccountRole.Administrator };
+        var store = new PolicyStore { Stored = new MachineAuthenticationPolicy { CredentialKind = MachineCredentialKind.ClientCredentials } };
+        var http = CreateHttp(access, store, FixedKeyValuePolicies.For(chosen));
+        var body = FunctionTestDoubles.ToJsonBody(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ClientCredentials, enabled] });
+
+        if (!isRefused)
+        {
+            (await http.PutMachineAuthentication(RestrictedActorRequest("PUT", body), "org1.proj1")).ShouldBeOfType<OkObjectResult>();
+            return;
+        }
+
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => http.PutMachineAuthentication(RestrictedActorRequest("PUT", body), "org1.proj1"));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.ActorRestricted);
+        exception.Message.ShouldContain("more machines");
+        store.Caller.ShouldBeNull("nothing was stored");
+
+        (await http.PutMachineAuthentication(TestRequests.DelegatedUser([], "PUT", body), "org1.proj1")).ShouldBeOfType<OkObjectResult>("an actor that may reveal secrets");
+    }
+
+    // A person enables what they want, and through a restricted actor a kind that is enabled already, or fewer kinds, pass.
+    [Fact]
+    public async Task PutMachineAuthentication_ThatLetsNoMoreMachinesIn_ThroughARestrictedActor_IsStored()
+    {
+        var access = new RecordingAccess(Machine() with { CredentialKind = MachineCredentialKind.ApiKey, Scopes = [MachineScope.SecretsRead] }) { Role = AccountRole.Administrator };
+        var store = new PolicyStore { Stored = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.ClientCredentials] } };
+        var http = CreateHttp(access, store, FixedKeyValuePolicies.For());
+        var fewer = FunctionTestDoubles.ToJsonBody(new MachineAuthenticationPolicy { CredentialKind = MachineCredentialKind.ApiKey });
+        var more = FunctionTestDoubles.ToJsonBody(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.Federated] });
+
+        (await http.PutMachineAuthentication(RestrictedActorRequest("PUT", fewer), "org1.proj1")).ShouldBeOfType<OkObjectResult>();
+        store.Stored!.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey]);
+        store.Expected.ShouldNotBeNull().Policy.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.ClientCredentials], "the policy that was compared");
+
+        (await http.PutMachineAuthentication(ContributorRequest(more), "org1.proj1")).ShouldBeOfType<OkObjectResult>();
+        store.Stored!.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.Federated]);
+        store.Expected.ShouldBeNull("the last write of a person wins");
+    }
+
+    // Without a stored policy the write is bound to that: an empty policy, not null, which would bind it to nothing.
+    [Fact]
+    public async Task PutMachineAuthentication_WithoutAStoredPolicy_ThroughARestrictedActor_IsBoundToNone()
+    {
+        var store = new PolicyStore();
+        var http = CreateHttp(Administrator(), store, FixedKeyValuePolicies.For());
+        var body = FunctionTestDoubles.ToJsonBody(new MachineAuthenticationPolicy { CredentialKind = MachineCredentialKind.Certificate });
+
+        (await http.PutMachineAuthentication(RestrictedActorRequest("PUT", body), "org1.proj1")).ShouldBeOfType<OkObjectResult>();
+
+        store.Expected.ShouldNotBeNull().Policy.ShouldBe(new MachineAuthenticationPolicy());
+    }
+
+    // A person turns Federated off between the check and the write of an assistant that sends the kinds it read: they must
+    // not come back through the assistant.
+    [Fact]
+    public async Task PutMachineAuthentication_ChangedAfterTheCheck_ThroughARestrictedActor_IsConflict()
+    {
+        var access = new RecordingAccess(Machine() with { CredentialKind = MachineCredentialKind.Federated, Scopes = [MachineScope.SecretsRead] }) { Role = AccountRole.Administrator };
+        var both = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey, MachineCredentialKind.Federated], CredentialKind = MachineCredentialKind.ApiKey };
+        var onlyApiKey = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.ApiKey], CredentialKind = MachineCredentialKind.ApiKey };
+        var store = new PolicyStore { Stored = both };
+        store.BeforeSet = () => store.Stored = onlyApiKey;
+        var http = CreateHttp(access, store, FixedKeyValuePolicies.For());
+        var body = FunctionTestDoubles.ToJsonBody(both with { CertificateLifetimeDays = 90 });
+
+        var exception = await Should.ThrowAsync<ConflictException>(() => http.PutMachineAuthentication(RestrictedActorRequest("PUT", body), "org1.proj1"));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.Conflict);
+        store.Stored.ShouldBe(onlyApiKey);
+    }
+
+    // The check also rests on the machines that get secrets, so the write is bound to these too, not only to the policy.
+    [Fact]
+    public async Task PutMachineAuthentication_ThroughARestrictedActor_IsBoundToTheMachinesThatGetSecrets()
+    {
+        var access = new RecordingAccess(Machine() with { CredentialKind = MachineCredentialKind.ApiKey, Scopes = [MachineScope.SecretsRead] }) { Role = AccountRole.Administrator };
+        var store = new PolicyStore { Stored = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.Federated] } };
+        var http = CreateHttp(access, store, FixedKeyValuePolicies.For(SecretDeliveryKind.Federated));
+        var body = FunctionTestDoubles.ToJsonBody(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.Federated, MachineCredentialKind.ApiKey] });
+
+        (await http.PutMachineAuthentication(RestrictedActorRequest("PUT", body), "org1.proj1")).ShouldBeOfType<OkObjectResult>("machines with an API key get no secrets");
+
+        store.Expected.ShouldNotBeNull().SecretDeliveryKinds.ShouldBe([SecretDeliveryKind.Federated]);
+    }
+
+    // "Certificate, CertificateAndApiKey" would be 1 | 2, ClientCredentials: a kind nobody asked for. A kind is one name.
+    [Theory]
+    [InlineData("""{ "EnabledCredentialKinds": ["Certificate, CertificateAndApiKey"] }""", "$.EnabledCredentialKinds[0]")]
+    [InlineData("""{ "EnabledCredentialKinds": ["ApiKey"], "CredentialKind": "ApiKey,ApiKey" }""", "$.CredentialKind")]
+    public async Task PutMachineAuthentication_KindNamesJoinedByCommas_AreBadRequestAndNotStored(string body, string path)
+    {
+        var store = new PolicyStore();
+        var http = CreateHttp(Administrator(), store);
+
+        var result = await http.PutMachineAuthentication(ContributorRequest(body), "org1.proj1");
+
+        result.ShouldBeOfType<BadRequestObjectResult>().Value.ShouldBeOfType<Models.ErrorResponse>()
+            .Message.ShouldBe($"The request body is not a machine authentication policy (at {path}).");
+        store.Stored.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task PutMachineAuthentication_KindsAsNamesOrIntegers_AreRead()
+    {
+        var store = new PolicyStore();
+        var http = CreateHttp(Administrator(), store);
+
+        (await http.PutMachineAuthentication(ContributorRequest("""{ "EnabledCredentialKinds": ["federated", 0], "CredentialKind": "Federated" }"""), "org1.proj1")).ShouldBeOfType<OkObjectResult>();
+
+        store.Stored!.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.Federated], ignoreOrder: true);
+        store.Stored.CredentialKind.ShouldBe(MachineCredentialKind.Federated);
     }
 
     [Fact]
@@ -907,7 +1054,7 @@ public class MachineHttpTests
         return error;
     }
 
-    private static AccessHttp CreateHttp(RecordingAccess access, IMachineAuthenticationPolicyStore? policyStore = null)
+    private static AccessHttp CreateHttp(RecordingAccess access, IMachineAuthenticationPolicyStore? policyStore = null, IKeyValuePolicyStore? keyValuePolicies = null)
     {
         var options = Options.Create(new MachineAuthenticationOptions
         {
@@ -915,7 +1062,7 @@ public class MachineHttpTests
             CertificateLifetimeDays = 180,
         });
 
-        return new AccessHttp(access, FunctionTestDoubles.ApiJsonOptions, NullLogger<AccessHttp>.Instance, policyStore: policyStore, machineOptions: options);
+        return new AccessHttp(access, FunctionTestDoubles.ApiJsonOptions, NullLogger<AccessHttp>.Instance, policyStore: policyStore, machineOptions: options, keyValuePolicies: keyValuePolicies);
     }
 
     private static RecordingAccess Administrator() => new(Machine()) { Role = AccountRole.Administrator };
@@ -990,19 +1137,43 @@ public class MachineHttpTests
     {
         public MachineAuthenticationPolicy? Stored { get; set; }
 
+        // What a cached read answers instead of the stored policy, when set.
+        public MachineAuthenticationPolicy? Cached { get; init; }
+
         // The caller of the last write; null while nothing was stored.
         public AccessCaller? Caller { get; private set; }
+
+        // What the last write was bound to; null for a write that always wins.
+        public MachineAuthenticationPrecondition? Expected { get; private set; }
+
+        // A change of somebody else right before a write.
+        public Action? BeforeSet { get; set; }
 
         public List<string> Reads { get; } = [];
 
         public Task<MachineAuthenticationPolicy?> GetAsync(string organization, string project)
         {
             Reads.Add($"{organization}.{project}");
+            return Task.FromResult(Cached ?? Stored);
+        }
+
+        public Task<MachineAuthenticationPolicy?> GetCurrentAsync(string organization, string project)
+        {
+            Reads.Add($"{organization}.{project}");
             return Task.FromResult(Stored);
         }
 
-        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller)
+        // The stored policies of the tests are never changed in place, so another one is another reference.
+        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPrecondition? expected = null)
         {
+            BeforeSet?.Invoke();
+
+            if (expected is not null && expected.Policy != (Stored ?? new MachineAuthenticationPolicy()))
+            {
+                return Task.FromException(new ConflictException("The machine authentication policy was changed concurrently."));
+            }
+
+            Expected = expected;
             Stored = policy;
             Caller = caller;
             return Task.CompletedTask;

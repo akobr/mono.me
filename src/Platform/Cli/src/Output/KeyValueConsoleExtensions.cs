@@ -14,8 +14,6 @@ namespace _42.Platform.Cli.Output;
 // Tables and messages of the key/value commands. Secret values are never printed by a listing.
 public static class KeyValueConsoleExtensions
 {
-    internal const string MtlsRequiredHint = "This project delivers secrets to machines only over mTLS: call with a machine certificate, or sign in as a user with the ContributorWithSecrets role.";
-
     public static void WriteKeyValues(this IExtendedConsole @this, KeyValuesResponse response, bool includeValues, bool showDeleted, DateTimeOffset now, ProjectDisplay? display = null)
     {
         var items = response.Items ?? [];
@@ -261,9 +259,9 @@ public static class KeyValueConsoleExtensions
             @this.WriteLine($"Error code: {errorCode}".ThemedLowlight(@this.Theme));
         }
 
-        if (string.Equals(errorCode, "MtlsRequired", StringComparison.Ordinal))
+        if (SecretDeliveryConsoleExtensions.IsMachineRefusal(errorCode))
         {
-            @this.WriteLine(MtlsRequiredHint);
+            @this.WriteLine(SecretDeliveryConsoleExtensions.RefusedHint);
         }
 
         return ExitCodeOf(status);

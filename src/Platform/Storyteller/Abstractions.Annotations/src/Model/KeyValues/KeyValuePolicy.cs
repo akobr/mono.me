@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 
@@ -8,12 +9,39 @@ namespace _42.Platform.Storyteller;
 // What a project allows and uses for its key/value secrets. Stored on the project's access point.
 public record class KeyValuePolicy
 {
-    public IReadOnlyList<KeyValueProtection> AllowedProtections { get; init; } = [KeyValueProtection.Public, KeyValueProtection.Standard];
+    // The lists below are arrays, not collection expressions of IReadOnlyList: Newtonsoft, which reads stored policies too,
+    // sets the stored list in place of an array, but adds to any other list it gets from the property, and the stored values
+    // are then lost. Its JsonProperty attribute (ObjectCreationHandling) would make the members nullable in the OpenAPI document.
+    private readonly SecretDeliveryKind[]? _secretDeliveryKinds;
+    private readonly bool _requireMtls;
+
+    public IReadOnlyList<KeyValueProtection> AllowedProtections { get; init; } = new[] { KeyValueProtection.Public, KeyValueProtection.Standard };
 
     public KeyValueProtection DefaultSecretProtection { get; init; } = KeyValueProtection.Standard;
 
-    // Machines receive secret values only when they authenticate with an mTLS certificate.
-    public bool RequireMtlsForSecretDelivery { get; init; } = true;
+    // The only machines that get secret values and write them, distinct and in enum order; empty: every machine with the
+    // scope. A policy stored before this member existed has only RequireMtlsForSecretDelivery, whose true meant machines
+    // with a certificate.
+    public IReadOnlyList<SecretDeliveryKind> SecretDeliveryKinds
+    {
+        get => _secretDeliveryKinds ?? (_requireMtls ? [SecretDeliveryKind.Certificate] : []);
+        init => _secretDeliveryKinds = value is null ? null : [.. value.Distinct().Order()];
+    }
+
+    // Read-only and never stored: per machine choice above whether it can be made now, and why not. Null outside an
+    // answer of the policy.
+    public IReadOnlyList<SecretDeliveryOption>? SecretDeliveryOptions { get; init; }
+
+    // True while SecretDeliveryKinds is not empty, for older clients and for an older API that reads the stored policy. An
+    // older API then delivers to machines with a certificate, whatever is chosen: for Federated alone these are other
+    // machines, not fewer. Any write of the access point by an older API (a member, the settings) drops SecretDeliveryKinds,
+    // and the choice then reads as Certificate. A given value counts only without SecretDeliveryKinds, in whichever order
+    // the two are read.
+    public bool RequireMtlsForSecretDelivery
+    {
+        get => SecretDeliveryKinds.Count > 0;
+        init => _requireMtls = value;
+    }
 
     // Read-only, set by the platform: recorded by the project's first Standard write, an Administrator allowing the level,
     // a rotation, or the daily check.

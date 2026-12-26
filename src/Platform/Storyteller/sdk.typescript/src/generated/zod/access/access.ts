@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.65.44797
+ * OpenAPI spec version: 0.10.79.34362
  */
 import * as zod from "zod";
 
@@ -1360,7 +1360,7 @@ export const DeleteMachineAccessResponse = zod.unknown();
 export const GetCertificateAuthorityResponse = zod.unknown();
 
 /**
- * The machine credential kinds the project enables, the default kind and the default certificate lifetime of new machines. Every property is filled; without a stored policy the deployment defaults apply.
+ * The machine credential kinds the project enables, the default kind and the default certificate lifetime of new machines. Without a stored policy the deployment defaults apply. Every property is filled, except when the deployment turned off every kind of the project: EnabledCredentialKinds is then empty and CredentialKind is missing.
  */
 export const GetMachineAuthenticationParams = zod.object({
   key: zod

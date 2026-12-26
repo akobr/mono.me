@@ -18,6 +18,7 @@ namespace _42.Platform.Cli.Commands.MachineAccess;
 public class MachineCreateCommand : BaseContextCommand
 {
     private readonly IAccessApiClient _accessApi;
+    private readonly IKeyValuesApiClient _keyValues;
     private readonly IFileSystem _fileSystem;
     private readonly IAuthenticationConfigurationResolver _authenticationConfiguration;
     private readonly GeneralOptions _general;
@@ -26,12 +27,14 @@ public class MachineCreateCommand : BaseContextCommand
         IExtendedConsole console,
         ICommandContext context,
         IAccessApiClient accessApi,
+        IKeyValuesApiClient keyValues,
         IFileSystem fileSystem,
         IAuthenticationConfigurationResolver authenticationConfiguration,
         IOptions<GeneralOptions> generalOptions)
         : base(console, context)
     {
         _accessApi = accessApi;
+        _keyValues = keyValues;
         _fileSystem = fileSystem;
         _authenticationConfiguration = authenticationConfiguration;
         _general = generalOptions.Value;
@@ -272,6 +275,15 @@ public class MachineCreateCommand : BaseContextCommand
         }
 
         WritePipelineVariables(machine, certificatePath, tokenUrl);
+
+        // Last, after the credentials are on the screen: the machine exists, whatever comes of the read of the policy.
+        if (scopes.Contains(MachineScope.SecretsRead) || scopes.Contains(MachineScope.SecretsWrite))
+        {
+            Console.WriteMachineWithoutSecrets(
+                await _keyValues.TryGetPolicyAsync(Context.OrganizationName, Context.ProjectName),
+                machine.CredentialKind);
+        }
+
         return ExitCodes.SUCCESS;
     }
 

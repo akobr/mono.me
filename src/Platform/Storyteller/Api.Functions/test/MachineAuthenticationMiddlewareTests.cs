@@ -31,6 +31,7 @@ public class MachineAuthenticationMiddlewareTests
     private readonly FakePolicyStore _policyStore = new();
     private readonly FakeApiKeyValidator _apiKeyValidator = new();
     private readonly FakeCertificateValidator _certificateValidator = new();
+    private MachineCredentialKind[] _turnedOff = [];
 
     [Theory]
     [InlineData(MachineCredentialKind.ApiKey, true, false)]
@@ -92,6 +93,20 @@ public class MachineAuthenticationMiddlewareTests
         GiveMachine(MachineCredentialKind.ApiKey);
 
         (await InvokeAsync(sendApiKey: true, sendCertificate: false)).Called.ShouldBeFalse();
+    }
+
+    // The deployment turned off the only kind of the project: its old API keys don't come back (424-480).
+    [Fact]
+    public async Task ApiKeyOfAProjectWhoseKindsAreTurnedOff_IsUnauthorized()
+    {
+        _policyStore.Policy = Enable(MachineCredentialKind.Certificate);
+        _turnedOff = [MachineCredentialKind.Certificate, MachineCredentialKind.CertificateAndApiKey];
+        GiveMachine(MachineCredentialKind.ApiKey);
+
+        var (called, _) = await InvokeAsync(sendApiKey: true, sendCertificate: false);
+
+        called.ShouldBeFalse();
+        _middleware.Response!.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Theory]
@@ -413,6 +428,7 @@ public class MachineAuthenticationMiddlewareTests
             {
                 CertificateHeaderName = CertificateHeader,
                 IsCertificateHeaderFromClientAllowed = true,
+                DisabledCredentialKinds = _turnedOff,
             }))
             .AddSingleton<IMachineAuthenticationPolicyStore>(_policyStore)
             .AddSingleton<IApiKeyValidator>(_apiKeyValidator)
@@ -454,7 +470,7 @@ public class MachineAuthenticationMiddlewareTests
             return Task.FromResult(Policy);
         }
 
-        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller)
+        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPrecondition? expected = null)
         {
             throw new NotSupportedException();
         }

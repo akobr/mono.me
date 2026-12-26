@@ -4,6 +4,7 @@ using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.OpenApi;
 using _42.Platform.Storyteller.Api.Security;
+using _42.Platform.Storyteller.KeyValues;
 using _42.Platform.Storyteller.KeyValues.Policy;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
@@ -15,8 +16,8 @@ using Microsoft.OpenApi.Models;
 
 namespace _42.Platform.Storyteller.Api.V1;
 
-// The key/value policy of a project: allowed levels, the mTLS rule, the HSM and customer keys, rotation and the
-// recipients of client-encrypted values. Readers see it, Administrators change it; machines only read.
+// The key/value policy of a project: allowed levels, the only machines that get secrets, the HSM and customer keys,
+// rotation and the recipients of client-encrypted values. Readers see it, Administrators change it; machines only read.
 public class KeyValuePolicyHttp
 {
     private readonly IKeyValuePolicyService _policies;
@@ -33,7 +34,7 @@ public class KeyValuePolicyHttp
     }
 
     [Function(nameof(GetKeyValuePolicy))]
-    [OpenApiOperation(Definitions.RouteIds.KeyValues.GetKeyValuePolicy, Definitions.Tags.KeyValues, Description = "The key/value policy of the project: the allowed levels, the default secret level, the mTLS rule, the keys in use, the customer key, the recipients and a re-wrap in progress.")]
+    [OpenApiOperation(Definitions.RouteIds.KeyValues.GetKeyValuePolicy, Definitions.Tags.KeyValues, Description = Definitions.Descriptions.GetKeyValuePolicy)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
     [OpenApiParameter(Definitions.Parameters.Organization, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.Organization)]
@@ -56,20 +57,20 @@ public class KeyValuePolicyHttp
     }
 
     [Function(nameof(SetKeyValuePolicy))]
-    [OpenApiOperation(Definitions.RouteIds.KeyValues.SetKeyValuePolicy, Definitions.Tags.KeyValues, Description = "Changes the policy; a missing member keeps its value. Enabling Hsm creates the project's HSM key, Byok needs a verified customer key, Hyok an enabled recipient. Disabling a level that keys still carry fails with 409 ProtectionInUse. Administrator only.")]
+    [OpenApiOperation(Definitions.RouteIds.KeyValues.SetKeyValuePolicy, Definitions.Tags.KeyValues, Description = Definitions.Descriptions.SetKeyValuePolicy)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
     [OpenApiParameter(Definitions.Parameters.Organization, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.Organization)]
     [OpenApiParameter(Definitions.Parameters.Project, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.Project)]
     [OpenApiRequestBody(Definitions.ContentTypes.Json, typeof(KeyValuePolicyUpdate), Required = true, Description = "The members to change, and an optional ExpectedVersion.")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(KeyValuePolicy), Description = "The policy after the change.")]
-    [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseBadRequest)]
+    [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseBadRequestKeyValuePolicy)]
     [OpenApiResponseWithBody(HttpStatusCode.NotFound, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The project does not exist.")]
-    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "ProtectionInUse (the counts per view in Details), ByokNotConfigured, or PolicyVersionMismatch.")]
+    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseConflictKeyValuePolicy)]
     [OpenApiResponseWithBody(HttpStatusCode.FailedDependency, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The customer key failed the verification (CustomerKeyInvalid).")]
     [OpenApiResponseWithBody(HttpStatusCode.NotImplemented, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseNotImplemented)]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorizedUserOnly)]
-    [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenUserOnly)]
+    [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenKeyValuePolicy)]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
     public async Task<IActionResult> SetKeyValuePolicy(
         [HttpTrigger(AuthorizationLevel.Anonymous, Definitions.Methods.Put, Route = Definitions.Routes.KeyValues.V1.Policy)]
@@ -78,7 +79,7 @@ public class KeyValuePolicyHttp
         string project)
     {
         await KeyValueAuthorization.CheckAdministratorAsync(request, _access, organization, project);
-        var (update, invalidBody) = await request.ReadJsonBodyAsync<KeyValuePolicyUpdate>(_bodyJsonOptions, "a key/value policy update", RequestBodyLimits.Control);
+        var (update, invalidBody) = await request.ReadJsonBodyAsync<KeyValuePolicyUpdate>(_bodyJsonOptions, "a key/value policy update", RequestBodyLimits.Control, errorCodeAt: ErrorCodeAt);
 
         if (invalidBody is not null)
         {
@@ -90,6 +91,7 @@ public class KeyValuePolicyHttp
             return new BadRequestObjectResult(new ErrorResponse("A body with the policy members to change is required."));
         }
 
+        update = await EnsureActorMayUpdateAsync(request, organization, project, update);
         var caller = await GetCallerAsync(request, organization, project);
         var policy = await _policies.UpdateAsync(organization, project, update, caller, request.FunctionContext.CancellationToken);
         return new OkObjectResult(policy);
@@ -312,7 +314,42 @@ public class KeyValuePolicyHttp
         return new NoContentResult();
     }
 
-    private async Task<KeyValues.KeyValueCaller> GetCallerAsync(HttpRequestData request, string organization, string project)
+    // An actor under NoSecretReveal may not give the secrets to more machines; everything else of the policy, and fewer
+    // machines, stay allowed. Not a role check, so it runs in every build, DEV_AUTH included, after the role check. The
+    // update is then only for the version that was compared, and one sent for another version is refused here: after a
+    // change in between it fails (PolicyVersionMismatch) instead of widening what this check never saw.
+    private async Task<KeyValuePolicyUpdate> EnsureActorMayUpdateAsync(HttpRequestData request, string organization, string project, KeyValuePolicyUpdate update)
+    {
+        if (!request.HasActorRestriction(ActorRestrictions.NoSecretReveal))
+        {
+            return update;
+        }
+
+        var current = await _policyStore.GetCurrentAsync(organization, project, request.FunctionContext.CancellationToken);
+
+        if (SecretDelivery.Requested(current, update) is { } requested && SecretDelivery.Widens(current.SecretDeliveryKinds, requested))
+        {
+            throw KeyValueErrors.ActorMayNotWidenSecretDelivery();
+        }
+
+        if (update.ExpectedVersion is { } expected && expected != current.Version)
+        {
+            throw KeyValueErrors.PolicyVersionMismatch(expected, current.Version);
+        }
+
+        return update with { ExpectedVersion = current.Version };
+    }
+
+    // The machines that get secrets have a code of their own, also when the body names one that does not exist; the other
+    // members have none.
+    private static string? ErrorCodeAt(string path)
+    {
+        return path.StartsWith($"$.{nameof(KeyValuePolicyUpdate.SecretDeliveryKinds)}", StringComparison.OrdinalIgnoreCase)
+            ? ErrorCodes.InvalidSecretDelivery
+            : null;
+    }
+
+    private async Task<KeyValueCaller> GetCallerAsync(HttpRequestData request, string organization, string project)
     {
         var rights = (await request.GetSecretRightsAsync(_access, _policyStore, organization, project)).AsAmbient();
         return rights.Caller;

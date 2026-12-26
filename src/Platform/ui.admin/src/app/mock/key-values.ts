@@ -256,15 +256,26 @@ const keyVersion = (seed: string) => {
   return value.toString(16).padStart(8, '0').slice(0, 8)
 }
 
+/**
+ * The seeded projects that give their secrets only to some machines (424-480), as their audit trails tell it; both
+ * enable Federated. Every other project starts as the API's default: every machine with a Secrets scope.
+ */
+const seededDelivery: Record<string, NonNullable<KeyValuePolicy['SecretDeliveryKinds']>> = {
+  'acme.billing': ['Federated'],
+  'fabrikam.finance-cloud': ['Federated'],
+}
+
 export function policyOf(db: MockDb, projectKey: string): KeyValuePolicy {
   const policies = (db.keyValuePolicies ??= {})
   let policy = policies[projectKey]
   if (!policy) {
     const billing = projectKey === 'acme.billing'
+    const machines = seededDelivery[projectKey] ?? []
     policy = {
       AllowedProtections: billing ? ['Public', 'Standard', 'Hsm', 'Hyok'] : ['Public', 'Standard'],
       DefaultSecretProtection: 'Standard',
-      RequireMtlsForSecretDelivery: true,
+      SecretDeliveryKinds: machines,
+      RequireMtlsForSecretDelivery: machines.length > 0,
       Standard: {
         KeyId: `https://st-keys.vault.azure.net/keys/kek-${keyVersion(projectKey)}${keyVersion(`${projectKey}/x`)}`,
         CurrentKeyVersion: keyVersion(`${projectKey}/standard/1`),
@@ -334,11 +345,12 @@ function seedAudit(): KeyValueAuditEvent[] {
   })
   return [
     entry(27, { Operation: 'Create', View: 'default', Key: 'db.password', Version: 1, Protection: 'Standard' }),
-    entry(20, { Operation: 'PolicyChange', Detail: 'AllowedProtections: Public, Standard, Hsm, Hyok' }),
+    // the last read with a certificate: from the next day on only federated machines get secrets
+    entry(21, { Operation: 'BindingRead', View: 'default', Key: 'db.password', Protection: 'Standard', Actor: { Kind: 'Machine', Id: 'mach-billing-sync' }, Channel: 'MachineMtls', Count: 143 }),
+    entry(20, { Operation: 'PolicyChange', Detail: '+Hsm, +Hyok, machines=Federated' }),
     entry(18, { Operation: 'Create', View: 'default', Key: 'api.token', Version: 1, Protection: 'Hsm' }),
     entry(12, { Operation: 'Update', View: 'default', Key: 'db.password', Version: 2, Protection: 'Standard' }),
     entry(9, { Operation: 'Reveal', View: 'default', Key: 'db.password', Version: 2, Protection: 'Standard', Actor: accountActor('user_01MOCKGRACE') }),
-    entry(6, { Operation: 'BindingRead', View: 'default', Key: 'db.password', Protection: 'Standard', Actor: { Kind: 'Machine', Id: 'mach-billing-sync' }, Channel: 'MachineMtls', Count: 143 }),
     entry(3, { Operation: 'Rotate', Protection: 'Standard', Detail: 'Key version b7c1e0a9', Channel: 'User' }),
     entry(3, { Operation: 'Rewrap', Protection: 'Standard', Detail: '4 envelopes', Actor: { Kind: 'System', Id: 'system' }, Channel: 'System' }),
     entry(1, { Operation: 'Export', View: 'default', Detail: '2 secrets revealed', Actor: accountActor('user_01MOCKGRACE') }),

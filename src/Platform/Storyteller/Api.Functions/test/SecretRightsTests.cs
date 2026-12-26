@@ -7,14 +7,41 @@ using _42.Platform.Storyteller.KeyValues;
 
 namespace _42.Platform.Storyteller.Api.Functions.UnitTests;
 
-// Who may receive key/value secrets: the role of a user, the secrets scopes of a machine, and the mTLS rule of the
-// project. A machine reads secret values with Secrets.Read and writes them with Secrets.Write, each stored on the machine
+// Who may receive key/value secrets: the role of a user, the secrets scopes of a machine, and the machines the project
+// chose. A machine reads secret values with Secrets.Read and writes them with Secrets.Write, each stored on the machine
 // and carried by its credentials, in every build. A user gets both from ContributorWithSecrets and from nothing else; an
 // actor under NoSecretReveal withholds the read right of the user it acts for, in every build.
 public class SecretRightsTests
 {
     private const string Org = "acme";
     private const string Project = "billing";
+
+    // The chosen machines, the machine that asks, and the reason and code when it doesn't get the secrets.
+    public static TheoryData<SecretDeliveryKind[], string, string?, string?> DeliveryTable
+    {
+        get
+        {
+            var table = new TheoryData<SecretDeliveryKind[], string, string?, string?>();
+            SecretDeliveryKind[] certificate = [SecretDeliveryKind.Certificate];
+            SecretDeliveryKind[] federated = [SecretDeliveryKind.Federated];
+            SecretDeliveryKind[] both = [SecretDeliveryKind.Certificate, SecretDeliveryKind.Federated];
+
+            foreach (var machine in new[] { "api key or client credentials", "federated", "certificate" })
+            {
+                table.Add([], machine, null, null);
+                Add(certificate, machine, machine is "certificate", SecretRights.WithheldByMtls, ErrorCodes.MtlsRequired);
+                Add(federated, machine, machine is "federated", SecretRights.WithheldByFederation, ErrorCodes.FederationRequired);
+                Add(both, machine, machine is "certificate" or "federated", SecretRights.WithheldByMtls, ErrorCodes.MtlsRequired);
+            }
+
+            return table;
+
+            void Add(SecretDeliveryKind[] chosen, string machine, bool isAccepted, string reason, string errorCode)
+            {
+                table.Add(chosen, machine, isAccepted ? null : reason, isAccepted ? null : errorCode);
+            }
+        }
+    }
 
     // Debug builds (DEV_AUTH) skip the checks of users, so a Debug user gets secret rights without the role.
     private static bool DevAuth => HttpRequestDataExtensions.IsDevelopmentAuthentication;
@@ -41,8 +68,8 @@ public class SecretRightsTests
         rights.Caller.Channel.ShouldBe(KeyValueChannel.User);
         rights.Caller.Actor.Kind.ShouldBe(AuditActorKind.Account);
         rights.Caller.Actor.Id.ShouldBe(TestRequests.UserId);
-        rights.IsReadWithheldByMtls.ShouldBeFalse();
-        rights.IsWriteWithheldByMtls.ShouldBeFalse();
+        rights.IsReadWithheldByDelivery.ShouldBeFalse();
+        rights.IsWriteWithheldByDelivery.ShouldBeFalse();
         rights.IsReadWithheldByActor.ShouldBeFalse();
         rights.Caller.Actor.Via.ShouldBeNull();
         rights.AsAmbient().ShouldBeSameAs(rights);
@@ -66,8 +93,8 @@ public class SecretRightsTests
 
         rights.CanReadSecrets.ShouldBeFalse();
         rights.CanWriteSecrets.ShouldBeFalse();
-        rights.IsReadWithheldByMtls.ShouldBeFalse();
-        rights.IsWriteWithheldByMtls.ShouldBeFalse();
+        rights.IsReadWithheldByDelivery.ShouldBeFalse();
+        rights.IsWriteWithheldByDelivery.ShouldBeFalse();
     }
 
     // A token that does not act for a user has no account to look up; the access check refused it already.
@@ -102,8 +129,8 @@ public class SecretRightsTests
         rights.CanReadSecrets.ShouldBeFalse();
         rights.CanWriteSecrets.ShouldBeTrue();
         rights.IsReadWithheldByActor.ShouldBeTrue();
-        rights.IsReadWithheldByMtls.ShouldBeFalse();
-        rights.IsWriteWithheldByMtls.ShouldBeFalse();
+        rights.IsReadWithheldByDelivery.ShouldBeFalse();
+        rights.IsWriteWithheldByDelivery.ShouldBeFalse();
         rights.Caller.Channel.ShouldBe(KeyValueChannel.User);
         rights.Caller.Actor.Via.ShouldBe(TestRequests.ActorId);
     }
@@ -124,7 +151,7 @@ public class SecretRightsTests
         rights.IsReadWithheldByStepUp.ShouldBeTrue();
         rights.IsWriteWithheldByStepUp.ShouldBeTrue();
         rights.IsReadWithheldByActor.ShouldBeFalse();
-        rights.IsReadWithheldByMtls.ShouldBeFalse();
+        rights.IsReadWithheldByDelivery.ShouldBeFalse();
         rights.StepUpMaxAge.ShouldBe(TimeSpan.FromMinutes(5));
         rights.ReadWithheldReason.ShouldBe(SecretRights.WithheldByStepUp);
 
@@ -308,8 +335,8 @@ public class SecretRightsTests
 
         rights.CanReadSecrets.ShouldBe(canRead);
         rights.CanWriteSecrets.ShouldBe(canWrite);
-        rights.IsReadWithheldByMtls.ShouldBeFalse();
-        rights.IsWriteWithheldByMtls.ShouldBeFalse();
+        rights.IsReadWithheldByDelivery.ShouldBeFalse();
+        rights.IsWriteWithheldByDelivery.ShouldBeFalse();
         rights.Caller.Channel.ShouldBe(KeyValueChannel.MachineToken);
         rights.Caller.Actor.ShouldBe(AuditActor.Machine(TestRequests.MachineId));
     }
@@ -329,11 +356,53 @@ public class SecretRightsTests
 
         rights.CanReadSecrets.ShouldBe(canRead);
         rights.CanWriteSecrets.ShouldBe(canWrite);
-        rights.IsReadWithheldByMtls.ShouldBe(withheld);
-        rights.IsWriteWithheldByMtls.ShouldBe(withheld);
+        rights.IsReadWithheldByDelivery.ShouldBe(withheld);
+        rights.IsWriteWithheldByDelivery.ShouldBe(withheld);
         rights.IsReadWithheldByActor.ShouldBeFalse();
         rights.Caller.Channel.ShouldBe(presentsCertificate ? KeyValueChannel.MachineMtls : KeyValueChannel.MachineToken);
         rights.Caller.Actor.ShouldBe(AuditActor.Machine(TestRequests.MachineId));
+    }
+
+    // "Only these machines get secrets" (424-480): the whole table, the same for reads and writes. The proof of the request
+    // counts, a validated certificate or the token of a federated machine; client credentials and an API key prove neither.
+    [Theory]
+    [MemberData(nameof(DeliveryTable))]
+    public async Task Machine_GetsSecretsOnlyWhenTheProjectChoseIt(SecretDeliveryKind[] chosen, string machine, string? withheldReason, string? errorCode)
+    {
+        var request = TestRequests.Machine(
+            [MachineScope.ConfigurationRead, MachineScope.SecretsRead, MachineScope.SecretsWrite],
+            credentialKind: machine is "federated" ? MachineCredentialKind.Federated : null,
+            mtls: machine is "certificate");
+
+        var rights = await request.GetSecretRightsAsync(new RoleAccess(AccountRole.None), FixedKeyValuePolicies.For(chosen), Org, Project);
+
+        var accepted = withheldReason is null;
+        rights.CanReadSecrets.ShouldBe(accepted);
+        rights.CanWriteSecrets.ShouldBe(accepted);
+        rights.IsReadWithheldByDelivery.ShouldBe(!accepted);
+        rights.IsWriteWithheldByDelivery.ShouldBe(!accepted);
+        rights.ReadWithheldReason.ShouldBe(withheldReason);
+
+        if (accepted)
+        {
+            KeyValueAuthorization.EnsureSecretReadRights(rights);
+            KeyValueAuthorization.EnsureSecretWriteRights(rights);
+            return;
+        }
+
+        Should.Throw<AccessDeniedException>(() => KeyValueAuthorization.EnsureSecretReadRights(rights)).ErrorCode.ShouldBe(errorCode);
+        Should.Throw<AccessDeniedException>(() => KeyValueAuthorization.EnsureSecretWriteRights(rights)).ErrorCode.ShouldBe(errorCode);
+    }
+
+    // A person is never limited by the machines the project chose.
+    [Fact]
+    public async Task User_IsNotLimitedByTheChosenMachines()
+    {
+        var rights = await TestRequests.User().GetSecretRightsAsync(new RoleAccess(AccountRole.ContributorWithSecrets), FixedKeyValuePolicies.For(SecretDeliveryKind.Federated), Org, Project);
+
+        rights.CanReadSecrets.ShouldBeTrue();
+        rights.CanWriteSecrets.ShouldBeTrue();
+        rights.ReadWithheldReason.ShouldBeNull();
     }
 
     // Either right alone is withheld too, and only that one is reported: mTLS would not give the machine the other.
@@ -348,8 +417,8 @@ public class SecretRightsTests
 
         rights.CanReadSecrets.ShouldBeFalse();
         rights.CanWriteSecrets.ShouldBeFalse();
-        rights.IsReadWithheldByMtls.ShouldBe(readWithheld);
-        rights.IsWriteWithheldByMtls.ShouldBe(writeWithheld);
+        rights.IsReadWithheldByDelivery.ShouldBe(readWithheld);
+        rights.IsWriteWithheldByDelivery.ShouldBe(writeWithheld);
     }
 
     // The refusal of each direction names mTLS only when the machine has that right: a machine with Secrets.Read alone
@@ -382,8 +451,8 @@ public class SecretRightsTests
 
         rights.CanReadSecrets.ShouldBeFalse();
         rights.CanWriteSecrets.ShouldBeFalse();
-        rights.IsReadWithheldByMtls.ShouldBeFalse("there was nothing to withhold");
-        rights.IsWriteWithheldByMtls.ShouldBeFalse("there was nothing to withhold");
+        rights.IsReadWithheldByDelivery.ShouldBeFalse("there was nothing to withhold");
+        rights.IsWriteWithheldByDelivery.ShouldBeFalse("there was nothing to withhold");
     }
 
     // The secret rights reuse the machine of the access check of the request: one point read for both.

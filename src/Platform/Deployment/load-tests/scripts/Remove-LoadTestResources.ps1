@@ -8,8 +8,10 @@
 
     1. deletes the two machines of loadtest.perf (their ids from load-tests/.state/machines.json, or -MachineId);
     2. deletes every key/value pair of loadtest.perf/main (an empty 2s.key-values.v1 imported with --mode replace) and
-       purges them (sform story kv purge --prefix ''), then sets the project's policy back to secrets over mTLS only.
-       The purge of secrets needs the Administrator role and a recent sign-in: sign in again first;
+       purges them (sform story kv purge --prefix ''). The purge of secrets needs the Administrator role and a recent
+       sign-in: sign in again first. The project's key/value policy stays as it is: it gives secrets to every machine
+       whose scopes allow it, the default of every project, and no machine and no secret is left here. Production offers
+       no certificates, so it refuses to limit them to machines with one;
     3. deletes the vault secrets loadtest-reader-key and loadtest-writer-key (a soft delete: purge protection keeps them
        until the retention ends; the machines they belonged to are gone);
     4. removes the role assignments of the load testing identity, then the resource prod-2s-api-lt with its tests and
@@ -63,7 +65,7 @@ if ($machines -and -not $WhatIfPreference) {
     Remove-Item $statePath -ErrorAction SilentlyContinue
 }
 
-# 2. the key/value pairs of the test view, and the policy back to its default
+# 2. the key/value pairs of the test view
 if ($PSCmdlet.ShouldProcess("$project/$view", 'delete and purge every key/value pair')) {
     $empty = Join-Path ([IO.Path]::GetTempPath()) "loadtest-empty-$([guid]::NewGuid().ToString('N')).json"
     try {
@@ -79,10 +81,6 @@ if ($PSCmdlet.ShouldProcess("$project/$view", 'delete and purge every key/value 
         $PSNativeCommandUseErrorActionPreference = $true
         Remove-Item $empty -ErrorAction SilentlyContinue
     }
-}
-
-if ($PSCmdlet.ShouldProcess($project, 'sform story kv policy set --require-mtls true')) {
-    sform story kv policy set --require-mtls true -p $project
 }
 
 # 3. the vault secrets (soft delete)

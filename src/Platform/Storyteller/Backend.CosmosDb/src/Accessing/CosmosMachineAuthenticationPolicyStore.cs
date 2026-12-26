@@ -1,9 +1,11 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Entities.Access;
+using _42.Platform.Storyteller.KeyValues.Policy;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -34,13 +36,13 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
 
     public async Task<MachineAuthenticationPolicy?> GetAsync(string organization, string project)
     {
-        var cacheKey = $"machauth:{organization}.{project}";
+        return _cache.TryGetValue(GetCacheKey(organization, project), out MachineAuthenticationPolicy? cached)
+            ? cached
+            : await GetCurrentAsync(organization, project);
+    }
 
-        if (_cache.TryGetValue(cacheKey, out MachineAuthenticationPolicy? cached))
-        {
-            return cached;
-        }
-
+    public async Task<MachineAuthenticationPolicy?> GetCurrentAsync(string organization, string project)
+    {
         var repository = _repositoryProvider.GetCore();
         var accessPointId = $"apt.{organization}.{project}";
         var entity = await repository.Container.TryReadItemAsync(
@@ -50,11 +52,11 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
 
         var policy = entity?.MachineAuthentication;
 
-        _cache.Set(cacheKey, policy, CacheExpiration);
+        _cache.Set(GetCacheKey(organization, project), policy, CacheExpiration);
         return policy;
     }
 
-    public async Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller)
+    public async Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPrecondition? expected = null)
     {
         ArgumentNullException.ThrowIfNull(caller);
         var repository = _repositoryProvider.GetCore();
@@ -62,7 +64,10 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
         var partitionKey = new PartitionKey(Partition);
 
         // Replaced with its ETag, so a membership, the settings or a key/value policy saved meanwhile is never overwritten; such a
-        // write only moves the ETag, so one retry suffices.
+        // write only moves the ETag, so one retry suffices. Every attempt compares what it read with what is expected: the policies
+        // by their audit values (the content, with the kinds in one order), and the machines that get secrets.
+        var expectedValue = expected is null ? null : AccessAuditValues.MachineAuthentication(expected.Policy);
+
         for (var attempt = 1; ; attempt++)
         {
             var (entity, eTag) = await repository.Container.TryReadItemWithETagAsync(
@@ -75,10 +80,21 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
                 throw new InvalidOperationException($"The access point '{organization}.{project}' doesn't exist.");
             }
 
+            var oldValue = AccessAuditValues.MachineAuthentication(entity.MachineAuthentication);
+
+            if (expectedValue is not null && !string.Equals(oldValue, expectedValue, StringComparison.Ordinal))
+            {
+                throw new ConflictException($"The machine authentication policy of '{organization}.{project}' was changed concurrently, try again.", ErrorCodes.Conflict);
+            }
+
+            if (expected is not null && !(entity.KeyValues ?? KeyValuePolicyDefaults.Create()).SecretDeliveryKinds.SequenceEqual(expected.SecretDeliveryKinds))
+            {
+                throw new ConflictException($"The machines that get the secrets of '{organization}.{project}' were changed concurrently, try again.", ErrorCodes.Conflict);
+            }
+
             var updated = entity with { MachineAuthentication = policy };
             var batch = repository.Container.CreateTransactionalBatch(partitionKey)
                 .ReplaceItem(accessPointId, updated, new TransactionalBatchItemRequestOptions { IfMatchEtag = eTag });
-            var oldValue = AccessAuditValues.MachineAuthentication(entity.MachineAuthentication);
             var newValue = AccessAuditValues.MachineAuthentication(policy);
 
             if (!string.Equals(oldValue, newValue, StringComparison.Ordinal))
@@ -108,7 +124,11 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
             }
         }
 
-        var cacheKey = $"machauth:{organization}.{project}";
-        _cache.Set(cacheKey, policy, CacheExpiration);
+        _cache.Set(GetCacheKey(organization, project), policy, CacheExpiration);
+    }
+
+    private static string GetCacheKey(string organization, string project)
+    {
+        return $"machauth:{organization}.{project}";
     }
 }

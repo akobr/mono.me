@@ -91,8 +91,8 @@ public class KeyValueProtectCommand : KeyValueBulkCommandBase
         hyok need a new value from 'sform story kv set'.
 
         A user needs the ContributorWithSecrets role on the project. A machine needs no
-        role but the scopes Configuration.Write, KeyValue.Manage and Secrets.Write, and
-        a certificate (mTLS) when the policy requires it.
+        role but the scopes Configuration.Write, KeyValue.Manage and Secrets.Write, in
+        a project that gives secrets to machines of its kind.
         """;
 
     public KeyValueProtectCommand(IExtendedConsole console, ICommandContext context, IKeyValuesApiClient keyValues)

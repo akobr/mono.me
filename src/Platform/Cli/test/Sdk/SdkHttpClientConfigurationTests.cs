@@ -10,7 +10,7 @@ namespace _42.Platform.Cli.UnitTests.Sdk;
 public class SdkHttpClientConfigurationTests
 {
     [Fact]
-    public void ConfigureHttpClient_RunsForEachOfTheSevenTypedClients()
+    public void ConfigureHttpClient_RunsForEachOfTheEightTypedClients()
     {
         var clients = new List<string>();
 
@@ -21,6 +21,7 @@ public class SdkHttpClientConfigurationTests
             nameof(IAccessApiClient),
             nameof(IAnnotationsApiClient),
             nameof(IConfigurationsApiClient),
+            nameof(IHealthApiClient),
             nameof(ISchemasApiClient),
             nameof(IKeyValuesApiClient),
             nameof(ITemplatesApiClient),

@@ -1,5 +1,5 @@
 import { setupWorker } from 'msw/browser'
-import type { MachineAccess, ProjectSettingsMergePatch } from '@42for.net/2splatform.sdk'
+import type { MachineAccess, MachineCredentialKind, ProjectSettingsMergePatch } from '@42for.net/2splatform.sdk'
 import { getStorytellerMock } from '@42for.net/2splatform.sdk/msw'
 import { clearCatalogSnapshots } from '@/stores/catalog'
 import { mockAgreements } from './agreements'
@@ -31,6 +31,11 @@ declare global {
       changeConfiguration: (key: string, changes: Record<string, unknown>, scope?: ScopeRef) => void
       /** Adds a machine to a project as its Owner would, for what a lower role may do with it (E2E access flows). */
       addMachine: (projectKey: string, machine: MachineAccess) => void
+      /**
+       * Turns credential kinds off for the whole deployment, as MachineAuth:DisabledCredentialKinds does (424-480); an
+       * empty list offers every kind again. A test opens the page again.
+       */
+      turnOffCredentialKinds: (kinds: MachineCredentialKind[]) => void
       /** Sets the exhibition, or none with null; onboarding asks for it once per page load (E2E onboarding flows). */
       setExhibition: (value: MockExhibition | null) => void
       /**
@@ -87,6 +92,11 @@ export async function startMockApi(): Promise<void> {
     addMachine: (projectKey, machine) => {
       const db = loadDb()
       ;((db.machines ??= {})[projectKey] ??= []).push(machine)
+      saveDb(db)
+    },
+    turnOffCredentialKinds: (kinds) => {
+      const db = loadDb()
+      db.turnedOffCredentialKinds = kinds
       saveDb(db)
     },
     setExhibition: (value) => {

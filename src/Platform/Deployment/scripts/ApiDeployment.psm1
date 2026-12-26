@@ -1059,7 +1059,7 @@ function Test-ApiDeployment {
                 if ($answer.StatusCode -eq 200) {
                     $withheld = $answer.Headers['X-2S-Secrets-Withheld']
                     if ($withheld) {
-                        $check = ConvertTo-Check 'Smoke read' $false "The secrets were withheld (X-2S-Secrets-Withheld: $(Format-Cell $withheld)): the key/value policy of the smoke configuration's project must deliver secrets to API-key machines (sform story kv policy set --require-mtls false)."
+                        $check = ConvertTo-Check 'Smoke read' $false "The secrets were withheld (X-2S-Secrets-Withheld: $(Format-Cell $withheld)): the project of the smoke configuration must give its secrets to API-key machines (sform story kv policy set --secrets-for any)."
                         break
                     }
 

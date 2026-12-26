@@ -88,6 +88,7 @@ public static class AccessAuditValues
             AllowedProtections = policy.AllowedProtections.Distinct().Order().ToList(),
             policy.DefaultSecretProtection,
             policy.RequireMtlsForSecretDelivery,
+            policy.SecretDeliveryKinds,
             HsmBackend = policy.Hsm?.Backend,
             HsmRotationInterval = policy.Hsm?.RotationInterval,
             ByokKeyUri = policy.Byok?.KeyUri,

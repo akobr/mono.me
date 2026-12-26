@@ -123,7 +123,8 @@ public class AccessAuditValuesTests
         {
             ["allowed protections"] = policy with { AllowedProtections = [KeyValueProtection.Public] },
             ["default protection"] = policy with { DefaultSecretProtection = KeyValueProtection.Hsm },
-            ["mTLS for secrets"] = policy with { RequireMtlsForSecretDelivery = false },
+            ["choice of the machines that get secrets"] = policy with { SecretDeliveryKinds = [] },
+            ["other choice of the machines that get secrets"] = policy with { SecretDeliveryKinds = [SecretDeliveryKind.Certificate, SecretDeliveryKind.Federated] },
             ["HSM rotation"] = policy with { Hsm = policy.Hsm! with { RotationInterval = TimeSpan.FromDays(30) } },
             ["customer key"] = policy with { Byok = policy.Byok! with { KeyUri = "https://other.vault.azure.net/keys/kek" } },
             ["customer tenant"] = policy with { Byok = policy.Byok! with { TenantId = "other-tenant" } },
@@ -415,7 +416,7 @@ public class AccessAuditValuesTests
     {
         AllowedProtections = [KeyValueProtection.Public, KeyValueProtection.Standard, KeyValueProtection.Hsm, KeyValueProtection.Byok],
         DefaultSecretProtection = KeyValueProtection.Standard,
-        RequireMtlsForSecretDelivery = true,
+        SecretDeliveryKinds = [SecretDeliveryKind.Certificate],
         Hsm = new HsmSettings { Backend = HsmBackend.KeyVaultPremium, RotationInterval = TimeSpan.FromDays(180) },
         Byok = new ByokSettings { KeyUri = "https://customer.vault.azure.net/keys/kek", TenantId = "customer-tenant" },
         Recipients =

@@ -7,66 +7,79 @@ using static Microsoft.Playwright.Assertions;
 namespace _42.Platform.UI.Admin.AutomationTests.Tests.Settings;
 
 // Secrets Policy: the Allowed levels card of the Secrets section (settings#secrets), always in a disposable project:
-// the mTLS rule and its confirmation, a level that keys still carry, BYOK refused before its customer key is verified,
-// HYOK allowed once a recipient exists (and then protecting its last recipient), and a save of a policy that another
-// writer changed meanwhile. The mock and a deployed API word some refusals differently; each test expects the exact
-// message of its target (a deployed API may add its hint).
+// the machines that get secrets and the confirmation of more machines, a level that keys still carry, BYOK refused before
+// its customer key is verified, HYOK allowed once a recipient exists (and then protecting its last recipient), and a save
+// of a policy that another writer changed meanwhile. The mock and a deployed API word some refusals differently; each test
+// expects the exact message of its target (a deployed API may add its hint). The tests of the machines enable Federated
+// in their project and use the box "Federated machines": a deployment may offer no certificates.
 [Area(Area.Settings)]
 public sealed class SettingsSecretsPolicyTests : PlatformTest
 {
-    // SET-SEC-01: Turning off the mTLS rule asks first; Cancel keeps it and the confirmed change is kept.
-    // A new project requires mTLS for secret delivery. Turning the rule off asks on Save; Cancel puts the switch back
-    // and saves nothing, the confirmation saves it and a reload shows it off, and turning it on again saves without a
-    // question.
+    // SET-SEC-01: Giving secrets to more machines asks first; Cancel keeps the limit and the confirmed change is kept.
+    // The project gives its secrets only to federated machines. Unticking the box gives them to machines with an API key
+    // too, so Save asks; Cancel ticks the box again and saves nothing, the confirmation saves it and a reload shows it
+    // unticked, and ticking it again saves without a question, because no machine of the project loses its secrets.
     [Test]
     [TestCase(166)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task SecretsPolicy_TurnOffMtls_AsksFirstAndIsKept()
+    public async Task SecretsPolicy_MoreMachines_AsksFirstAndIsKept()
     {
         var project = await CreateDisposableProjectAsync();
-        await Step(1, "Open Settings#secrets");
         var settings = new ProjectSettingsPage(App, project);
         var levels = new AllowedLevelsCard(App, project);
-        await settings.OpenAsync("secrets");
-        await Expect(levels.MtlsSwitch).ToBeCheckedAsync();
+        var federated = levels.SecretMachine(AllowedLevelsCard.FederatedMachines);
+
+        // The box can be ticked only once the project enables the kind.
+        await settings.SaveMachinePolicyWithKindAsync("Federated");
+        await federated.SetCheckedAsync(true);
+        await levels.SaveAsync();
+
+        await Step(1, "Open Settings#secrets");
+        await OpenUntilPolicyShowsAsync(
+            () => settings.ReloadAsync("secrets"),
+            async () => await Expect(federated).ToBeCheckedAsync());
+        await Expect(levels.WhoGetsSecrets).ToHaveTextAsync(AllowedLevelsCard.FederatedMachinesNow);
         await Expect(levels.SaveButton).ToBeDisabledAsync();
 
-        await Step(2, "Turn the mTLS switch off and click \"Save secrets policy\"");
-        await levels.MtlsSwitch.SetCheckedAsync(false);
+        await Step(2, "Untick \"Federated machines\" and click \"Save secrets policy\"");
+        await federated.SetCheckedAsync(false);
+        await Expect(levels.WhoGetsSecretsAfterSave).ToHaveTextAsync("After you save, every machine with a Secrets scope gets secrets.");
         await levels.SaveButton.ClickAsync();
-        var dialog = levels.MtlsDialog;
+        var dialog = levels.MoreMachinesDialog;
         await dialog.ExpectOpenAsync();
-        await Expect(dialog.Description).ToHaveTextAsync(AllowedLevelsCard.MtlsDialogDescription);
+        await Expect(dialog.Description).ToHaveTextAsync(AllowedLevelsCard.ApiKeyMachinesGain);
 
         await Step(3, "Click \"Cancel\"");
         await dialog.CancelAsync();
-        await Expect(levels.MtlsSwitch).ToBeCheckedAsync();
+        await Expect(federated).ToBeCheckedAsync();
         await Expect(levels.SaveButton).ToBeDisabledAsync();
         await Expect(App.ShownToasts).ToHaveCountAsync(0);
 
-        await Step(4, "Turn the switch off, click \"Save secrets policy\" and \"Turn off the mTLS rule\"");
-        await levels.MtlsSwitch.SetCheckedAsync(false);
+        await Step(4, "Untick the box, click \"Save secrets policy\" and \"Give them secrets\"");
+        await federated.SetCheckedAsync(false);
         await levels.SaveButton.ClickAsync();
-        await dialog.ConfirmAsync("Turn off the mTLS rule");
+        await dialog.ConfirmAsync(AllowedLevelsCard.GiveSecretsLabel);
         await Expect(App.Toast("Secrets policy saved")).ToBeVisibleAsync();
         await Expect(levels.SaveButton).ToBeDisabledAsync();
 
         await Step(5, "Reload Settings#secrets");
         await OpenUntilPolicyShowsAsync(
             () => settings.ReloadAsync("secrets"),
-            async () => await Expect(levels.MtlsSwitch).Not.ToBeCheckedAsync());
+            async () => await Expect(federated).Not.ToBeCheckedAsync());
+        await Expect(levels.WhoGetsSecrets).ToHaveTextAsync(AllowedLevelsCard.EveryMachineNow);
 
-        await Step(6, "Turn the switch on and click \"Save secrets policy\"");
-        await levels.MtlsSwitch.SetCheckedAsync(true);
+        await Step(6, "Tick the box and click \"Save secrets policy\"");
+        await federated.SetCheckedAsync(true);
         await levels.SaveButton.ClickAsync();
         await Expect(App.Toast("Secrets policy saved")).ToBeVisibleAsync();
         await Expect(dialog.Root).ToHaveCountAsync(0);
+        await Expect(levels.FewerMachinesDialog.Root).ToHaveCountAsync(0);
 
         await Step(7, "Reload Settings#secrets");
         await OpenUntilPolicyShowsAsync(
             () => settings.ReloadAsync("secrets"),
-            async () => await Expect(levels.MtlsSwitch).ToBeCheckedAsync());
+            async () => await Expect(federated).ToBeCheckedAsync());
     }
 
     // SET-SEC-02: Disabling a level that keys still use shows the counts per view.
@@ -263,8 +276,8 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
 
     // SET-SEC-05: Saving a secrets policy that another writer changed meanwhile is refused.
     // While the page shows a new project's policy, another writer adds a recipient (the mock: a request of the same tab,
-    // whose database the mock keeps; a deployed target: a second page). Turning the mTLS rule off is then refused as
-    // changed meanwhile, and a reload shows the other writer's recipient with the rule still on.
+    // whose database the mock keeps; a deployed target: a second page). Limiting the secrets to federated machines is then
+    // refused as changed meanwhile, and a reload shows the other writer's recipient with the box still unticked.
     [Test]
     [TestCase(188)]
     [UserRole(Role.Owner)]
@@ -275,13 +288,18 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         var otherId = $"{PlatformData.RunSlug}-other";
         var otherName = PlatformData.Title();
         var publicKey = PlatformData.RsaPublicKeyPem();
-
-        await Step(1, "Open Settings#secrets");
         var settings = new ProjectSettingsPage(App, project);
         var levels = new AllowedLevelsCard(App, project);
         var recipients = new RecipientsCard(App, project);
-        await settings.OpenAsync("secrets");
-        await Expect(levels.MtlsSwitch).ToBeCheckedAsync();
+        var federated = levels.SecretMachine(AllowedLevelsCard.FederatedMachines);
+
+        // The box can be ticked only once the project enables the kind.
+        await settings.SaveMachinePolicyWithKindAsync("Federated");
+
+        await Step(1, "Open Settings#secrets");
+        await settings.ReloadAsync("secrets");
+        await Expect(federated).ToBeEnabledAsync();
+        await Expect(federated).Not.ToBeCheckedAsync();
         await Expect(recipients.NoRecipients).ToBeVisibleAsync();
 
         await Step(2, "Add a recipient as another writer");
@@ -303,13 +321,9 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
 
         await Expect(recipients.NoRecipients).ToBeVisibleAsync();
 
-        await Step(3, "Turn the mTLS switch off, click \"Save secrets policy\" and \"Turn off the mTLS rule\"");
-
-        // The page still holds the policy with the rule on, so Save asks first.
-        await levels.MtlsSwitch.SetCheckedAsync(false);
+        await Step(3, "Tick \"Federated machines\" and click \"Save secrets policy\"");
+        await federated.SetCheckedAsync(true);
         await levels.SaveButton.ClickAsync();
-        await levels.MtlsDialog.ExpectOpenAsync();
-        await levels.MtlsDialog.ConfirmAsync("Turn off the mTLS rule");
         await Expect(levels.ErrorText).ToHaveTextAsync(AllowedLevelsCard.PolicyChangedMeanwhile);
         await Expect(App.Toast("Secrets policy saved")).ToHaveCountAsync(0);
 
@@ -317,6 +331,6 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
         await OpenUntilPolicyShowsAsync(
             () => settings.ReloadAsync("secrets"),
             async () => await Expect(recipients.Row(otherId)).ToBeVisibleAsync());
-        await Expect(levels.MtlsSwitch).ToBeCheckedAsync();
+        await Expect(federated).Not.ToBeCheckedAsync();
     }
 }

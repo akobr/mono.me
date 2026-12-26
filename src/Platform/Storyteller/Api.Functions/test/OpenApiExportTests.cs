@@ -773,7 +773,37 @@ public class OpenApiExportTests
         }
 
         Definitions.Descriptions.ResponseMtlsRequiredRead.ShouldBe(
-            "Secret rights are missing (ErrorCode AccessDenied), the project delivers secrets to machines only over mTLS (ErrorCode MtlsRequired), the token acts for the user through an actor that may not reveal secrets (ErrorCode ActorRestricted), or the machine is restricted to an annotation (ErrorCode AnnotationRestricted).");
+            "Secret rights are missing (ErrorCode AccessDenied), the project gives its secrets only to other machines: those with a certificate, or these and federated ones (ErrorCode MtlsRequired), or only federated ones (ErrorCode FederationRequired), the token acts for the user through an actor that may not reveal secrets (ErrorCode ActorRestricted), or the machine is restricted to an annotation (ErrorCode AnnotationRestricted).");
+    }
+
+    // An actor under NoSecretReveal may not give the secrets to more machines, by the key/value policy or by a credential
+    // kind of the project: the 403 of both name it, their reads don't (424-480).
+    [Fact]
+    public async Task Document_TheMachinesThatGetSecrets_NameTheActorRestrictionTheConflictAndTheReason()
+    {
+        var json = await RenderAsync();
+        using var document = JsonDocument.Parse(json);
+
+        ResponseDescription(Definitions.RouteIds.KeyValues.SetKeyValuePolicy, "403").ShouldBe(WithReadOnlyRefusal(Definitions.Descriptions.ResponseForbiddenKeyValuePolicy));
+        ResponseDescription(Definitions.RouteIds.Access.SetMachineAuthentication, "403").ShouldBe(WithReadOnlyRefusal(Definitions.Descriptions.ResponseForbiddenMachineAuthentication));
+        ResponseDescription(Definitions.RouteIds.KeyValues.GetKeyValuePolicy, "403").ShouldNotContain(ErrorCodes.ActorRestricted);
+        ResponseDescription(Definitions.RouteIds.Access.GetMachineAuthentication, "403").ShouldNotContain(ErrorCodes.ActorRestricted);
+        ResponseDescription(Definitions.RouteIds.KeyValues.SetKeyValuePolicy, "400").ShouldContain(ErrorCodes.InvalidSecretDelivery);
+        ResponseDescription(Definitions.RouteIds.KeyValues.SetKeyValuePolicy, "409").ShouldContain(ErrorCodes.SecretDeliveryKindNotAvailable);
+        Definitions.Descriptions.SecretsWithheld.ShouldContain(SecretRights.WithheldByMtls);
+        Definitions.Descriptions.SecretsWithheld.ShouldContain(SecretRights.WithheldByFederation);
+
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        var policy = schemas.GetProperty("KeyValuePolicy").GetProperty("properties");
+        policy.TryGetProperty("SecretDeliveryKinds", out _).ShouldBeTrue();
+        policy.TryGetProperty("SecretDeliveryOptions", out _).ShouldBeTrue();
+        policy.TryGetProperty("RequireMtlsForSecretDelivery", out _).ShouldBeTrue("older clients read it");
+        schemas.GetProperty("KeyValuePolicyUpdate").GetProperty("properties").TryGetProperty("SecretDeliveryKinds", out _).ShouldBeTrue();
+
+        string ResponseDescription(string routeId, string status)
+        {
+            return Operation(document, routeId).GetProperty("responses").GetProperty(status).GetProperty("description").GetString()!;
+        }
     }
 
     // Spec 424-302, 2.5: the 403 of every user operation that is not a GET and not in ReadOnlyOperations ends with the
