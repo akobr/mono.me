@@ -41,7 +41,7 @@ As planned. These still wait forever, and the documentation names them:
 
 - `architecture.md` has a new section "Waiting for a call", with a table of what works and the measured cost of blocking.
 - `concept.md`, `planning.md`, `crumbs.md` and `events.md` are updated.
-- PR #289 (424-197) adds to `architecture.md` that `ToArrayAsync()` waits forever in a crumb that is not `async`. This is no longer true with this change. The one of the two that is merged second has to correct the sentence.
+- PR #289 (424-197) was merged meanwhile. It said that `ToArrayAsync()` waits forever in a crumb that is not `async`, which this change makes wrong. The sentence is corrected, and so are the comments of `BlobVolumeClient` and the name of its test: its `ConfigureAwait(false)` is still needed, for a constructor and for a crumb that returns a task and blocks.
 
 ## Code review
 
