@@ -170,11 +170,12 @@ jobs:
           requires: ${{ toJSON(matrix.requires) }}
 
   # The one check for all builds. It always runs, because GitHub takes a skipped check as passed. An edited title or description
-  # skips it too, so it has another name there: a failed gate of the same commit has to stay failed.
+  # skips it too, so it has another name there: a failed gate of the same commit has to stay failed. (GitHub shows the name of a
+  # skipped job as it is written here.)
   gate:
     needs: [plan, stage1, stage2, stage3]
     if: always() && (github.event.action != 'edited' || github.event.changes.base != null)
-    name: ${{ (github.event.action != 'edited' || github.event.changes.base != null) && 'gate' || 'gate (only the text was edited)' }}
+    name: ${{ needs.plan.result == 'skipped' && 'gate (skipped)' || 'gate' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
