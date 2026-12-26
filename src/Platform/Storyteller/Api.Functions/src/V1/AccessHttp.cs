@@ -623,7 +623,7 @@ public class AccessHttp
     }
 
     [Function(nameof(GetMachineAuthentication))]
-    [OpenApiOperation(Definitions.RouteIds.Access.GetMachineAuthentication, Definitions.Tags.Access, Description = "The machine credential kinds the project enables, the default kind and the default certificate lifetime of new machines. Every property is filled; without a stored policy the deployment defaults apply.")]
+    [OpenApiOperation(Definitions.RouteIds.Access.GetMachineAuthentication, Definitions.Tags.Access, Description = "The machine credential kinds the project enables, the default kind and the default certificate lifetime of new machines. Without a stored policy the deployment defaults apply. Every property is filled, except when the deployment turned off every kind of the project: EnabledCredentialKinds is then empty and CredentialKind is missing.")]
     [OpenApiSecurity(Definitions.SecuritySchemas.Manual, SecuritySchemeType.Http, Scheme = OpenApiSecuritySchemeType.Bearer, BearerFormat = Definitions.Others.JWT, Description = Definitions.Descriptions.SecureManual)]
     [OpenApiSecurity(Definitions.SecuritySchemas.Integrated, SecuritySchemeType.OAuth2, Flows = typeof(OAuthFlows))]
     [OpenApiParameter(Definitions.Parameters.Key, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = "The key of the access point (organization.project).")]
@@ -647,7 +647,8 @@ public class AccessHttp
             return badRequestResult;
         }
 
-        var stored = _policyStore is null ? null : await _policyStore.GetAsync(organization, project);
+        // The stored policy, not an instance's cached copy: the settings show it next to which machines get secrets.
+        var stored = _policyStore is null ? null : await _policyStore.GetCurrentAsync(organization, project);
         return new OkObjectResult(MachineAuthenticationPolicies.Resolve(stored, _machineOptions));
     }
 
@@ -661,7 +662,7 @@ public class AccessHttp
     [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "No kind is enabled, a kind doesn't exist, the default kind is not enabled, or the certificate lifetime is out of the deployment's bounds.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorizedUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenMachineAuthentication)]
-    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The project changed concurrently twice in a row (Conflict); try again.")]
+    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The project changed concurrently twice in a row, or this policy changed while a request through an actor that may not reveal secrets was checked (Conflict); try again.")]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
     public async Task<IActionResult> PutMachineAuthentication(
         [HttpTrigger(AuthorizationLevel.Anonymous, Definitions.Methods.Put, Route = Definitions.Routes.Access.V1.MachineAuthentication)]
@@ -695,8 +696,8 @@ public class AccessHttp
 
         // Validate refuses a missing policy, so there is one here.
         var normalized = MachineAuthenticationPolicies.Normalize(policy!);
-        await EnsureActorMayEnableMachinesAsync(request, organization, project, _policyStore, normalized);
-        await _policyStore.SetAsync(organization, project, normalized, request.GetAccessCaller());
+        var compared = await EnsureActorMayEnableMachinesAsync(request, organization, project, _policyStore, normalized);
+        await _policyStore.SetAsync(organization, project, normalized, request.GetAccessCaller(), compared);
         return new OkObjectResult(MachineAuthenticationPolicies.Resolve(normalized, _machineOptions));
     }
 
@@ -765,8 +766,9 @@ public class AccessHttp
     // An actor under NoSecretReveal may not let machines in that get secrets: a credential kind it enables is refused when
     // the project gives secrets to machines of that kind (SecretDelivery) and has one with a Secrets scope. Without such a
     // machine nothing is given out, because the actor can't create one either. Not a role check, so it runs in every
-    // build, DEV_AUTH included, after the role check.
-    private async Task EnsureActorMayEnableMachinesAsync(
+    // build, DEV_AUTH included, after the role check. It returns the policy it compared, for a write that fails when the
+    // stored one is another meanwhile (an empty policy while none is stored); null without the restriction.
+    private async Task<MachineAuthenticationPolicy?> EnsureActorMayEnableMachinesAsync(
         HttpRequestData request,
         string organization,
         string project,
@@ -775,10 +777,11 @@ public class AccessHttp
     {
         if (!request.HasActorRestriction(ActorRestrictions.NoSecretReveal))
         {
-            return;
+            return null;
         }
 
-        var current = MachineAuthenticationPolicies.Resolve(await policyStore.GetCurrentAsync(organization, project), _machineOptions);
+        var stored = await policyStore.GetCurrentAsync(organization, project) ?? new MachineAuthenticationPolicy();
+        var current = MachineAuthenticationPolicies.Resolve(stored, _machineOptions);
         var delivery = _keyValuePolicies is null
             ? []
             : (await _keyValuePolicies.GetCurrentAsync(organization, project, request.FunctionContext.CancellationToken)).SecretDeliveryKinds;
@@ -788,7 +791,7 @@ public class AccessHttp
 
         if (gained.Count < 1)
         {
-            return;
+            return stored;
         }
 
         var machines = await _accessService.GetMachineAccessesAsync(organization, project);
@@ -797,6 +800,8 @@ public class AccessHttp
         {
             throw KeyValueErrors.ActorMayNotWidenSecretDelivery();
         }
+
+        return stored;
     }
 
     // The members of a new account that its acceptance of the agreements reads.

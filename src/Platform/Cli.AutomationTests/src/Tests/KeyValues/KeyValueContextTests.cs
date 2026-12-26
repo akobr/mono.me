@@ -224,11 +224,11 @@ public sealed class KeyValueContextTests : CliTest
         var anyMachine = (await Sform(Long("story", "kv", "policy", "set", "--secrets-for", "any")))
             .ShouldSucceed()
             .ShouldContain($"The policy of {projectB} is at version ");
-        await Assert.That(anyMachine.JsonNode()["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsFalse();
+        await Assert.That(SecretsFor(anyMachine.JsonNode())).IsEqualTo("[]");
         var federatedOnly = (await Sform(Short("story", "kv", "policy", "set", "--secrets-for", "federated")))
             .ShouldSucceed()
             .ShouldContain($"The policy of {projectB} is at version ");
-        await Assert.That(federatedOnly.JsonNode()["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsTrue();
+        await Assert.That(SecretsFor(federatedOnly.JsonNode())).IsEqualTo("""["Federated"]""");
 
         await Step(3, "Run sform story kv policy byok-setup with --projectKey and the view");
         var byokApplication = Target.HasFeature(CliFeatures.ByokApplication);
@@ -303,11 +303,11 @@ public sealed class KeyValueContextTests : CliTest
 
         await Step(13, "Check the policy, the recipients, the audit and the usage of A");
         var policyOfB = await PolicyOfAsync(projectB);
-        await Assert.That(policyOfB["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsTrue();
+        await Assert.That(SecretsFor(policyOfB)).IsEqualTo("""["Federated"]""");
         await Assert.That(RecipientIds(policyOfB)).IsEmpty();
 
         var policyOfAAfter = await PolicyOfAsync(Target.ProjectKey);
-        await Assert.That(policyOfAAfter["RequireMtlsForSecretDelivery"]?.ToJsonString()).IsEqualTo(policyOfA["RequireMtlsForSecretDelivery"]?.ToJsonString());
+        await Assert.That(SecretsFor(policyOfAAfter)).IsEqualTo(SecretsFor(policyOfA));
         if (policyOfA["Standard"]?["CurrentKeyVersion"] is { } standardKeyOfA)
         {
             await Assert.That(policyOfAAfter["Standard"]?["CurrentKeyVersion"]?.ToJsonString()).IsEqualTo(standardKeyOfA.ToJsonString());
@@ -319,6 +319,12 @@ public sealed class KeyValueContextTests : CliTest
     private static string[] Sorted(IEnumerable<string> values)
     {
         return values.Order(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    // The machines a policy gives its secrets to, as JSON; [] is every machine whose scopes allow it.
+    private static string? SecretsFor(JsonNode policy)
+    {
+        return policy["SecretDeliveryKinds"]?.ToJsonString();
     }
 
     private static string[] RecipientIds(JsonNode policy)

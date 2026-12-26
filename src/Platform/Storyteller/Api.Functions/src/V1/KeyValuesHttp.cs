@@ -19,7 +19,7 @@ namespace _42.Platform.Storyteller.Api.V1;
 
 // The key/value pairs of a view. The API decides who the caller is (GetSecretRightsAsync) and the service
 // enforces the secret rights, because only the service knows whether a key is a secret. Domain errors
-// (403 AccessDenied and MtlsRequired, 404, 409, 412, 424, 501, 503) come from the middleware.
+// (403 AccessDenied, MtlsRequired and FederationRequired, 404, 409, 412, 424, 501, 503) come from the middleware.
 public class KeyValuesHttp
 {
     private readonly IKeyValueService _keyValues;
@@ -89,7 +89,7 @@ public class KeyValuesHttp
     [OpenApiParameter(Definitions.Parameters.Project, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.Project)]
     [OpenApiParameter(Definitions.Parameters.View, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.View)]
     [OpenApiParameter(Definitions.Parameters.Key, In = ParameterLocation.Path, Required = true, Type = typeof(string), Description = Definitions.Descriptions.KeyValueKey)]
-    [OpenApiParameter(Definitions.Parameters.Reveal, In = ParameterLocation.Query, Required = false, Type = typeof(bool), Description = "Return the value of a secret (ContributorWithSecrets, or " + Scopes.Secrets.Read + " under the project's mTLS rule).")]
+    [OpenApiParameter(Definitions.Parameters.Reveal, In = ParameterLocation.Query, Required = false, Type = typeof(bool), Description = "Return the value of a secret (ContributorWithSecrets, or " + Scopes.Secrets.Read + ", for the machines the project gives its secrets to).")]
     [OpenApiParameter(Definitions.Parameters.IncludeDeleted, In = ParameterLocation.Query, Required = false, Type = typeof(bool), Description = "Also find a soft-deleted key.")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(KeyValue), Description = "The pair.")]
     [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseBadRequest)]

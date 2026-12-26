@@ -377,7 +377,7 @@ public class CertificatesHttpTests
             return Task.FromResult(true);
         }
 
-        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller) => throw new NotSupportedException();
+        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPolicy? expected = null) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<SharedCertificate>> ListAsync(string organization, string project) => throw new NotSupportedException();
 

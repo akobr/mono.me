@@ -1338,7 +1338,7 @@
         "tags": [
           "Access"
         ],
-        "description": "The machine credential kinds the project enables, the default kind and the default certificate lifetime of new machines. Every property is filled; without a stored policy the deployment defaults apply.",
+        "description": "The machine credential kinds the project enables, the default kind and the default certificate lifetime of new machines. Without a stored policy the deployment defaults apply. Every property is filled, except when the deployment turned off every kind of the project: EnabledCredentialKinds is then empty and CredentialKind is missing.",
         "operationId": "GetMachineAuthentication",
         "parameters": [
           {
@@ -1466,7 +1466,7 @@
             }
           },
           "409": {
-            "description": "The project changed concurrently twice in a row (Conflict); try again.",
+            "description": "The project changed concurrently twice in a row, or this policy changed while a request through an actor that may not reveal secrets was checked (Conflict); try again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5958,7 +5958,7 @@
                 }
               },
               "X-2S-Secrets-Withheld": {
-                "description": "Why the caller's right to read secrets was withheld, one value: mtls-required when the project gives its secrets only to machines with a certificate, or to these and federated ones, and a machine that may read secrets called as neither; federation-required when the project gives them only to federated machines and such a machine is not one; actor-restricted when a user who may read secrets acts through an actor that may not reveal them (NoSecretReveal); step-up-required when a user who may read secrets signed in longer ago than Auth:StepUp:MaxAge, or presents a token without a usable sign-in time (auth_time): a new sign-in whose token carries auth_time helps, a refreshed token does not. The secrets then stay unbound, as their @ expressions. Absent otherwise.",
+                "description": "Why the caller's right to read secrets was withheld, one value: mtls-required when the project gives its secrets only to machines with a certificate, and to federated ones when it chose both, and another machine that may read secrets called: one with an API key alone or client credentials, or a federated one when the project chose certificates alone; federation-required when the project gives them only to federated machines and such a machine is not one; actor-restricted when a user who may read secrets acts through an actor that may not reveal them (NoSecretReveal); step-up-required when a user who may read secrets signed in longer ago than Auth:StepUp:MaxAge, or presents a token without a usable sign-in time (auth_time): a new sign-in whose token carries auth_time helps, a refreshed token does not. The secrets then stay unbound, as their @ expressions. Absent otherwise.",
                 "schema": {
                   "type": "string"
                 }
@@ -6064,7 +6064,7 @@
                 }
               },
               "X-2S-Secrets-Withheld": {
-                "description": "Why the caller's right to read secrets was withheld, one value: mtls-required when the project gives its secrets only to machines with a certificate, or to these and federated ones, and a machine that may read secrets called as neither; federation-required when the project gives them only to federated machines and such a machine is not one; actor-restricted when a user who may read secrets acts through an actor that may not reveal them (NoSecretReveal); step-up-required when a user who may read secrets signed in longer ago than Auth:StepUp:MaxAge, or presents a token without a usable sign-in time (auth_time): a new sign-in whose token carries auth_time helps, a refreshed token does not. The secrets then stay unbound, as their @ expressions. Absent otherwise.",
+                "description": "Why the caller's right to read secrets was withheld, one value: mtls-required when the project gives its secrets only to machines with a certificate, and to federated ones when it chose both, and another machine that may read secrets called: one with an API key alone or client credentials, or a federated one when the project chose certificates alone; federation-required when the project gives them only to federated machines and such a machine is not one; actor-restricted when a user who may read secrets acts through an actor that may not reveal them (NoSecretReveal); step-up-required when a user who may read secrets signed in longer ago than Auth:StepUp:MaxAge, or presents a token without a usable sign-in time (auth_time): a new sign-in whose token carries auth_time helps, a refreshed token does not. The secrets then stay unbound, as their @ expressions. Absent otherwise.",
                 "schema": {
                   "type": "string"
                 }
@@ -12959,7 +12959,7 @@
           {
             "name": "reveal",
             "in": "query",
-            "description": "Return the value of a secret (ContributorWithSecrets, or Secrets.Read under the project's mTLS rule).",
+            "description": "Return the value of a secret (ContributorWithSecrets, or Secrets.Read, for the machines the project gives its secrets to).",
             "schema": {
               "type": "boolean"
             }

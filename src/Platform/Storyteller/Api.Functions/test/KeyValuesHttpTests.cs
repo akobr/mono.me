@@ -5,6 +5,7 @@ using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.Api.V1;
 using _42.Platform.Storyteller.KeyValues;
+using _42.Platform.Storyteller.KeyValues.Policy;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -48,7 +49,7 @@ public class KeyValuesHttpTests
         { [], new KeyValuePolicyUpdate { SecretDeliveryKinds = [] } },
         { [SecretDeliveryKind.Certificate, SecretDeliveryKind.Federated], new KeyValuePolicyUpdate { SecretDeliveryKinds = [SecretDeliveryKind.Certificate] } },
         { [SecretDeliveryKind.Federated], new KeyValuePolicyUpdate { RequireMtlsForSecretDelivery = true } },
-        { [SecretDeliveryKind.Certificate], new KeyValuePolicyUpdate { DefaultSecretProtection = KeyValueProtection.Standard, ExpectedVersion = 2 } },
+        { [SecretDeliveryKind.Certificate], new KeyValuePolicyUpdate { DefaultSecretProtection = KeyValueProtection.Standard, ExpectedVersion = 3 } },
     };
 
     // The handlers a machine calls, with valid bodies; a new one belongs here.
@@ -1289,7 +1290,28 @@ public class KeyValuesHttpTests
         (await http.SetKeyValuePolicy(KeyValueRequests.DelegatedUser("PUT", body: FunctionTestDoubles.ToJsonBody(update)), Org, Project)).ShouldBeOfType<OkObjectResult>();
 
         policies.Calls.ShouldBe(["update"]);
-        policies.LastUpdate!.ExpectedVersion.ShouldBe(update.ExpectedVersion ?? 3u);
+        policies.LastUpdate!.ExpectedVersion.ShouldBe(3u);
+    }
+
+    // The stored policy is at version 3. An update for another version, an older one or the next one that a person may save
+    // meanwhile, is refused before the service: the check compared version 3 only.
+    [Theory]
+    [InlineData(2u)]
+    [InlineData(4u)]
+    public async Task SetKeyValuePolicy_ForAnotherVersionThanTheCompared_ThroughARestrictedActor_IsPolicyVersionMismatch(uint expectedVersion)
+    {
+        var policies = new RecordingPolicyService();
+        var http = new KeyValuePolicyHttp(policies, FixedKeyValuePolicies.For(), new RoleAccess(AccountRole.Administrator), FunctionTestDoubles.ApiJsonOptions);
+        var body = FunctionTestDoubles.ToJsonBody(new KeyValuePolicyUpdate { SecretDeliveryKinds = [SecretDeliveryKind.Federated], ExpectedVersion = expectedVersion });
+
+        var exception = await Should.ThrowAsync<ConflictException>(() => http.SetKeyValuePolicy(KeyValueRequests.DelegatedUser("PUT", body: body), Org, Project));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.PolicyVersionMismatch);
+        exception.Message.ShouldBe($"The policy is at version 3, not {expectedVersion}; reload and retry.");
+        policies.Calls.ShouldBeEmpty();
+
+        (await http.SetKeyValuePolicy(KeyValueRequests.User("PUT", body: body), Org, Project)).ShouldBeOfType<OkObjectResult>("the service compares the version of a person's update");
+        policies.LastUpdate!.ExpectedVersion.ShouldBe(expectedVersion);
     }
 
     [Fact]
@@ -1349,6 +1371,47 @@ public class KeyValuesHttpTests
         error.Message.ShouldBe(message);
         error.ErrorCode.ShouldBeNull();
         policies.Calls.ShouldBeEmpty();
+    }
+
+    // A value that is no kind, two names joined by a comma included (JsonStringEnumConverter reads "Certificate, Federated"
+    // as Federated alone), has the code of the setting; another member that does not fit has none.
+    [Theory]
+    [InlineData("""{ "SecretDeliveryKinds": ["ApiKey"] }""", "$.SecretDeliveryKinds[0]", ErrorCodes.InvalidSecretDelivery)]
+    [InlineData("""{ "SecretDeliveryKinds": ["Certificate, Federated"] }""", "$.SecretDeliveryKinds[0]", ErrorCodes.InvalidSecretDelivery)]
+    [InlineData("""{ "SecretDeliveryKinds": ["Certificate", "Federated,"] }""", "$.SecretDeliveryKinds[1]", ErrorCodes.InvalidSecretDelivery)]
+    [InlineData("""{ "secretDeliveryKinds": "Federated" }""", "$.secretDeliveryKinds", ErrorCodes.InvalidSecretDelivery)]
+    [InlineData("""{ "SecretDeliveryKinds": ["Federated"], "AllowedProtections": ["Secret"] }""", "$.AllowedProtections[0]", null)]
+    [InlineData("""{ "SecretDeliveryKinds": ["Federated"], "ExpectedVersion": "three" }""", "$.ExpectedVersion", null)]
+    public async Task SetKeyValuePolicy_AMemberThatDoesNotFit_IsBadRequest_WithTheCodeOfTheSetting(string body, string path, string? errorCode)
+    {
+        var policies = new RecordingPolicyService();
+        var http = CreatePolicy(policies);
+
+        var result = await http.SetKeyValuePolicy(KeyValueRequests.User("PUT", body: body), Org, Project);
+
+        var error = result.ShouldBeOfType<BadRequestObjectResult>().Value.ShouldBeOfType<ErrorResponse>();
+        error.Message.ShouldBe($"The request body is not a key/value policy update (at {path}).");
+        error.ErrorCode.ShouldBe(errorCode);
+        policies.Calls.ShouldBeEmpty();
+    }
+
+    // One name in any case, or an integer, is read as before; the rules of the setting refuse an undefined one.
+    [Fact]
+    public async Task SetKeyValuePolicy_KindsAsNamesOrIntegers_AreRead()
+    {
+        var policies = new RecordingPolicyService();
+        var http = CreatePolicy(policies);
+
+        await http.SetKeyValuePolicy(KeyValueRequests.User("PUT", body: """{ "SecretDeliveryKinds": ["certificate", 1] }"""), Org, Project);
+        policies.LastUpdate!.SecretDeliveryKinds.ShouldBe([SecretDeliveryKind.Certificate, SecretDeliveryKind.Federated]);
+
+        const string undefined = """{ "SecretDeliveryKinds": [7] }""";
+        await http.SetKeyValuePolicy(KeyValueRequests.User("PUT", body: undefined), Org, Project);
+        policies.LastUpdate!.SecretDeliveryKinds.ShouldBe([(SecretDeliveryKind)7]);
+        Should.Throw<InvalidInputException>(() => SecretDelivery.Requested(new KeyValuePolicy(), policies.LastUpdate)).ErrorCode.ShouldBe(ErrorCodes.InvalidSecretDelivery);
+
+        var byAnActor = await Should.ThrowAsync<InvalidInputException>(() => http.SetKeyValuePolicy(KeyValueRequests.DelegatedUser("PUT", body: undefined), Org, Project));
+        byAnActor.ErrorCode.ShouldBe(ErrorCodes.InvalidSecretDelivery);
     }
 
     // The protection is required, so {} is not a rotation request either.

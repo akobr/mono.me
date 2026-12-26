@@ -150,7 +150,7 @@ namespace _42.Platform.Storyteller.Sdk
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <remarks>
-        /// The machine credential kinds the project enables, the default kind and the default certificate lifetime of new machines. Every property is filled; without a stored policy the deployment defaults apply.
+        /// The machine credential kinds the project enables, the default kind and the default certificate lifetime of new machines. Without a stored policy the deployment defaults apply. Every property is filled, except when the deployment turned off every kind of the project: EnabledCredentialKinds is then empty and CredentialKind is missing.
         /// </remarks>
         /// <param name="key">The key of the access point (organization.project).</param>
         /// <returns>The machine authentication policy of the project.</returns>
@@ -2381,7 +2381,7 @@ namespace _42.Platform.Storyteller.Sdk
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <remarks>
-        /// The machine credential kinds the project enables, the default kind and the default certificate lifetime of new machines. Every property is filled; without a stored policy the deployment defaults apply.
+        /// The machine credential kinds the project enables, the default kind and the default certificate lifetime of new machines. Without a stored policy the deployment defaults apply. Every property is filled, except when the deployment turned off every kind of the project: EnabledCredentialKinds is then empty and CredentialKind is missing.
         /// </remarks>
         /// <param name="key">The key of the access point (organization.project).</param>
         /// <returns>The machine authentication policy of the project.</returns>
@@ -2591,7 +2591,7 @@ namespace _42.Platform.Storyteller.Sdk
                             {
                                 throw new ApiException("Response was null which was not expected.", status_, objectResponse_.Text, headers_, null);
                             }
-                            throw new ApiException<ErrorResponse>("The project changed concurrently twice in a row (Conflict); try again.", status_, objectResponse_.Text, headers_, objectResponse_.Object, null);
+                            throw new ApiException<ErrorResponse>("The project changed concurrently twice in a row, or this policy changed while a request through an actor that may not reveal secrets was checked (Conflict); try again.", status_, objectResponse_.Text, headers_, objectResponse_.Object, null);
                         }
                         else
                         if (status_ == 500)
@@ -17778,7 +17778,7 @@ namespace _42.Platform.Storyteller.Sdk
         /// <param name="project">Target project name.</param>
         /// <param name="view">The target view inside the project.</param>
         /// <param name="key">The key of the pair: dot-separated segments of letters, digits and underscores, case-insensitive, at most 128 characters.</param>
-        /// <param name="reveal">Return the value of a secret (ContributorWithSecrets, or Secrets.Read under the project's mTLS rule).</param>
+        /// <param name="reveal">Return the value of a secret (ContributorWithSecrets, or Secrets.Read, for the machines the project gives its secrets to).</param>
         /// <param name="includeDeleted">Also find a soft-deleted key.</param>
         /// <returns>The pair.</returns>
         /// <exception cref="ApiException">A server side error occurred.</exception>
@@ -19423,7 +19423,7 @@ namespace _42.Platform.Storyteller.Sdk
         /// <param name="project">Target project name.</param>
         /// <param name="view">The target view inside the project.</param>
         /// <param name="key">The key of the pair: dot-separated segments of letters, digits and underscores, case-insensitive, at most 128 characters.</param>
-        /// <param name="reveal">Return the value of a secret (ContributorWithSecrets, or Secrets.Read under the project's mTLS rule).</param>
+        /// <param name="reveal">Return the value of a secret (ContributorWithSecrets, or Secrets.Read, for the machines the project gives its secrets to).</param>
         /// <param name="includeDeleted">Also find a soft-deleted key.</param>
         /// <returns>The pair.</returns>
         /// <exception cref="ApiException">A server side error occurred.</exception>

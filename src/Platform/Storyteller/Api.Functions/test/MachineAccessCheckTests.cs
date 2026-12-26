@@ -801,7 +801,7 @@ public class MachineAccessCheckTests
             return Task.FromResult<MachineAuthenticationPolicy?>(new MachineAuthenticationPolicy { CredentialKind = kind });
         }
 
-        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller)
+        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPolicy? expected = null)
         {
             throw new NotSupportedException();
         }

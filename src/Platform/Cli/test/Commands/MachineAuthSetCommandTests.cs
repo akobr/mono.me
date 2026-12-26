@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using _42.Platform.Cli.Authentication;
 using _42.Platform.Cli.Commands;
 using _42.Platform.Cli.Commands.MachineAccess;
 using _42.Platform.Cli.UnitTests.Commands.KeyValues;
@@ -175,7 +176,7 @@ public class MachineAuthSetCommandTests
         _console.Lines.TakeLast(2).ShouldBe(
         [
             "! No machine gets the secrets of this project: it gives them only to federated machines, and no credential kind of such machines is enabled.",
-            "To open them, an Administrator adds Federated to the kinds of 'sform account machine machine-auth -k', or changes which machines get secrets with 'sform story kv policy set --secrets-for'.",
+            "To open them, an Administrator adds a kind for them that this deployment offers (Federated) to the kinds of 'sform account machine machine-auth -k', or changes which machines get secrets with 'sform story kv policy set --secrets-for'.",
         ]);
     }
 
@@ -189,7 +190,7 @@ public class MachineAuthSetCommandTests
         _console.Lines.TakeLast(2).ShouldBe(
         [
             "! The secrets stay closed for machines with a certificate: no credential kind of such machines is enabled.",
-            "To open them, an Administrator adds Certificate or CertificateAndApiKey to the kinds of 'sform account machine machine-auth -k', or changes which machines get secrets with 'sform story kv policy set --secrets-for'.",
+            "To open them, an Administrator adds a kind for them that this deployment offers (Certificate or CertificateAndApiKey) to the kinds of 'sform account machine machine-auth -k', or changes which machines get secrets with 'sform story kv policy set --secrets-for'.",
         ]);
     }
 
@@ -223,9 +224,10 @@ public class MachineAuthSetCommandTests
     [InlineData(typeof(ApiException))]
     [InlineData(typeof(HttpRequestException))]
     [InlineData(typeof(TaskCanceledException))]
+    [InlineData(typeof(AuthenticationException))]
     public async Task KeyValuePolicyThatCannotBeRead_DoesNotFailTheCommand(Type failure)
     {
-        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1")).ThrowsAsync(Failure(failure));
+        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1", It.IsAny<CancellationToken>())).ThrowsAsync(Failure(failure));
 
         var exitCode = await Execute(["api-key"]);
 
@@ -235,14 +237,14 @@ public class MachineAuthSetCommandTests
 
     internal static Exception Failure(Type type)
     {
-        return type == typeof(ApiException)
-            ? KeyValueTestContext.Error(HttpStatusCode.Unauthorized, "No access.", null)
+        return type == typeof(ApiException) ? KeyValueTestContext.Error(HttpStatusCode.Unauthorized, "No access.", null)
+            : type == typeof(AuthenticationException) ? new AuthenticationException(AuthenticationFailureReason.ServiceError, "The sign-in could not be renewed.")
             : (Exception)Activator.CreateInstance(type)!;
     }
 
     private void SetupKeyValuePolicy(SecretDeliveryOptionAvailability certificate, params SecretDeliveryKinds[] kinds)
     {
-        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1")).ReturnsAsync(new KeyValuePolicy
+        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1", It.IsAny<CancellationToken>())).ReturnsAsync(new KeyValuePolicy
         {
             SecretDeliveryKinds = kinds,
             RequireMtlsForSecretDelivery = kinds.Length > 0,

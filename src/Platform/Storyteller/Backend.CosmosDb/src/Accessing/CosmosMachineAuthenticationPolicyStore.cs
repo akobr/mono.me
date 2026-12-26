@@ -54,7 +54,7 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
         return policy;
     }
 
-    public async Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller)
+    public async Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPolicy? expected = null)
     {
         ArgumentNullException.ThrowIfNull(caller);
         var repository = _repositoryProvider.GetCore();
@@ -62,7 +62,10 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
         var partitionKey = new PartitionKey(Partition);
 
         // Replaced with its ETag, so a membership, the settings or a key/value policy saved meanwhile is never overwritten; such a
-        // write only moves the ETag, so one retry suffices.
+        // write only moves the ETag, so one retry suffices. Every attempt compares the policy it read with the expected one, by
+        // their audit values: the content, with the kinds in one order.
+        var expectedValue = expected is null ? null : AccessAuditValues.MachineAuthentication(expected);
+
         for (var attempt = 1; ; attempt++)
         {
             var (entity, eTag) = await repository.Container.TryReadItemWithETagAsync(
@@ -75,10 +78,16 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
                 throw new InvalidOperationException($"The access point '{organization}.{project}' doesn't exist.");
             }
 
+            var oldValue = AccessAuditValues.MachineAuthentication(entity.MachineAuthentication);
+
+            if (expectedValue is not null && !string.Equals(oldValue, expectedValue, StringComparison.Ordinal))
+            {
+                throw new ConflictException($"The machine authentication policy of '{organization}.{project}' was changed concurrently, try again.", ErrorCodes.Conflict);
+            }
+
             var updated = entity with { MachineAuthentication = policy };
             var batch = repository.Container.CreateTransactionalBatch(partitionKey)
                 .ReplaceItem(accessPointId, updated, new TransactionalBatchItemRequestOptions { IfMatchEtag = eTag });
-            var oldValue = AccessAuditValues.MachineAuthentication(entity.MachineAuthentication);
             var newValue = AccessAuditValues.MachineAuthentication(policy);
 
             if (!string.Equals(oldValue, newValue, StringComparison.Ordinal))

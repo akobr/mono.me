@@ -29,7 +29,8 @@ public static class ApiErrors
         + "secrets (NoSecretReveal). The API withholds secret values from it and gives out no credentials that read them "
         + "(creating or resetting a machine with a Secrets scope, replacing its federation rules), and it does not let it "
         + "give the secrets of a project to more machines (secretDeliveryKinds of the key/value policy, or enabling a "
-        + "credential kind). Do this with sform or the admin UI.";
+        + "credential kind). Only the person can do this, in the admin UI or with sform: tell them what you wanted to do "
+        + "and why, and do not do it for them.";
 
     // The API's ErrorCode for every change through a client app that may only read (the actor's ReadOnly restriction for
     // a client app the API does not trust): no role and no new sign-in lifts it.

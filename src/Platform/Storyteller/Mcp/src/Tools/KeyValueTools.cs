@@ -353,6 +353,15 @@ public sealed class KeyValueTools(Sdk.IKeyValuesApiClient keyValues)
         }
 
         var policy = await keyValues.SetKeyValuePolicyAsync(organization, project, body, cancellationToken);
+
+        // Before the machines are compared: what an older API answers then is its default, not a choice.
+        if (chosenKinds is not null && Sdk.SecretDelivery.IsNotStored(policy))
+        {
+            return ToolResults.Error(
+                "secretDeliveryKinds was not saved: the Storyteller API is older than this setting and did not store the choice. Set it again after the API is upgraded, because a project without a stored policy then gives its secrets to every machine whose scopes allow it.",
+                policy);
+        }
+
         var applied = Sdk.SecretDelivery.Of(policy);
 
         // An older API ignores the member it does not know.

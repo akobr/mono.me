@@ -713,7 +713,7 @@ public class MachineCreateCommandTests
         await Execute(scopes: ["secrets.read", "secrets.write"]);
 
         _console.Lines.ShouldNotContain(line => line.Contains("will not get secrets"));
-        _keyValues.Verify(api => api.GetKeyValuePolicyAsync("org1", "proj1"), Times.Once);
+        _keyValues.Verify(api => api.GetKeyValuePolicyAsync("org1", "proj1", It.Is<CancellationToken>(token => token.CanBeCanceled)), Times.Once, "the read behind a warning has a limit");
     }
 
     // An API from before the choice of machines: RequireMtlsForSecretDelivery means the machines with a certificate, and it
@@ -722,7 +722,7 @@ public class MachineCreateCommandTests
     public async Task SecretsScope_OfAnOlderApi_FollowsRequireMtls()
     {
         Returns(new MachineAccess { Id = "m1", CredentialKind = MachineAccessCredentialKind.Federated });
-        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1")).ReturnsAsync(new KeyValuePolicy { RequireMtlsForSecretDelivery = true });
+        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1", It.IsAny<CancellationToken>())).ReturnsAsync(new KeyValuePolicy { RequireMtlsForSecretDelivery = true });
 
         await Execute(scopes: ["secrets.read"]);
 
@@ -748,10 +748,11 @@ public class MachineCreateCommandTests
     [InlineData(typeof(ApiException))]
     [InlineData(typeof(HttpRequestException))]
     [InlineData(typeof(TaskCanceledException))]
+    [InlineData(typeof(AuthenticationException))]
     public async Task KeyValuePolicyThatCannotBeRead_DoesNotFailTheCommand(Type failure)
     {
         Returns(new MachineAccess { Id = "m1", AccessKey = "secret-value", CredentialKind = MachineAccessCredentialKind.ApiKey });
-        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1")).ThrowsAsync(MachineAuthSetCommandTests.Failure(failure));
+        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1", It.IsAny<CancellationToken>())).ThrowsAsync(MachineAuthSetCommandTests.Failure(failure));
 
         var exitCode = await Execute(scopes: ["secrets.read"]);
 
@@ -776,7 +777,7 @@ public class MachineCreateCommandTests
     // The hosted platform's case: no certificates, and federated machines are enabled.
     private void SetupKeyValuePolicy(params SecretDeliveryKinds[] kinds)
     {
-        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1")).ReturnsAsync(new KeyValuePolicy
+        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1", It.IsAny<CancellationToken>())).ReturnsAsync(new KeyValuePolicy
         {
             SecretDeliveryKinds = kinds,
             RequireMtlsForSecretDelivery = kinds.Length > 0,

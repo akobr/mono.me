@@ -333,8 +333,9 @@ public static class StepUp
 // withheld from a resolved read.
 public static class SecretsWithheldReasons
 {
-    // The project gives its secrets only to machines with a certificate, or to these and federated ones, and a machine that
-    // may read secrets called as neither.
+    // The project gives its secrets only to machines with a certificate, and to federated ones when it chose both, and a
+    // machine it did not choose called with the right to read secrets: one with an API key alone or client credentials, or
+    // a federated one when the project chose certificates alone.
     public const string MtlsRequired = "mtls-required";
 
     // The project gives its secrets only to federated machines, and another machine that may read secrets called.
