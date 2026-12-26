@@ -120,11 +120,11 @@ Not fixed here: a trigger attribute that is written through an alias registers n
 - A comment in `VolumeFilter` had an example that was not true.
 - When a silo without `AddVolumeActions()` has the grain at the very first start, the first tick comes after the default interval. This happens once and loses nothing, so it is only documented.
 
-**CodeRabbit** had seven comments on the pull request, one of them major. Six were right and are fixed:
+**CodeRabbit** had seven comments on the pull request, one of them major, and looked at the fixes again. Six were right and are fixed:
 
-- **Major:** the documentation promised too much for a crumb that only sends a message to a queue ("when every blob counts"). A start that is lost before it has sent its message is still lost. When that must never happen, the application that stores the blob has to send the message.
+- **Major:** the documentation promised too much for a crumb that only sends a message to a queue ("when every blob counts"). A start that is lost before it has sent its message is still lost. When that must never happen, the application that stores the blob has to send the message, and to send it later when it stopped between the two.
 - `events.md` left out the time of the check itself in the longest delay, and `planning.md` said "once" without the page whose crumbs can start twice.
-- The Azurite test of a restart stopped the silos as soon as the crumbs had run. The position is stored a moment later, so a stop between the two would have started them again. It also compared the runs of two crumbs after waiting for only one of them.
+- The Azurite test of a restart stopped the silos as soon as the crumbs had run. The position is stored a moment later, so a stop between the two would have started them again. Now the test waits until the stored position is behind the blobs. It also compared the runs of two crumbs after waiting for only one of them.
 - The cluster test of a position that was not stored waited one second for the silo to begin its stop. Now it asks the grain until it does not answer any more. The five deliberate mistakes in the code that this test is there for still make it fail, in each of four runs.
 
 One is not done:
