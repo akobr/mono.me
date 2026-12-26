@@ -31,6 +31,26 @@ public class KeyValuesHttpTests
     private const string NoSecretRights = "The caller has no rights to the secrets of the project.";
     private const string NoRightsToTheSecret = "The key 'db.password' is a secret; the caller has no rights to secrets.";
 
+    // The machines that get secrets before an update, and the update (424-480).
+    public static TheoryData<SecretDeliveryKind[], KeyValuePolicyUpdate> WideningUpdates => new()
+    {
+        { [SecretDeliveryKind.Certificate], new KeyValuePolicyUpdate { SecretDeliveryKinds = [] } },
+        { [SecretDeliveryKind.Certificate], new KeyValuePolicyUpdate { RequireMtlsForSecretDelivery = false } },
+        { [SecretDeliveryKind.Certificate], new KeyValuePolicyUpdate { SecretDeliveryKinds = [SecretDeliveryKind.Federated] } },
+        { [SecretDeliveryKind.Certificate], new KeyValuePolicyUpdate { SecretDeliveryKinds = [SecretDeliveryKind.Certificate, SecretDeliveryKind.Federated] } },
+        { [SecretDeliveryKind.Certificate, SecretDeliveryKind.Federated], new KeyValuePolicyUpdate { SecretDeliveryKinds = [] } },
+    };
+
+    public static TheoryData<SecretDeliveryKind[], KeyValuePolicyUpdate> NarrowingUpdates => new()
+    {
+        { [], new KeyValuePolicyUpdate { SecretDeliveryKinds = [SecretDeliveryKind.Federated] } },
+        { [], new KeyValuePolicyUpdate { RequireMtlsForSecretDelivery = true } },
+        { [], new KeyValuePolicyUpdate { SecretDeliveryKinds = [] } },
+        { [SecretDeliveryKind.Certificate, SecretDeliveryKind.Federated], new KeyValuePolicyUpdate { SecretDeliveryKinds = [SecretDeliveryKind.Certificate] } },
+        { [SecretDeliveryKind.Federated], new KeyValuePolicyUpdate { RequireMtlsForSecretDelivery = true } },
+        { [SecretDeliveryKind.Certificate], new KeyValuePolicyUpdate { DefaultSecretProtection = KeyValueProtection.Standard, ExpectedVersion = 2 } },
+    };
+
     // The handlers a machine calls, with valid bodies; a new one belongs here.
     private static readonly ScopedHandler[] MachineHandlers =
     [
@@ -99,6 +119,22 @@ public class KeyValuesHttpTests
 
         (await act.ShouldThrowAsync<AccessDeniedException>()).ErrorCode.ShouldBe(ErrorCodes.MtlsRequired);
         service.Calls.ShouldBeEmpty("the rule is decided before the service is asked");
+    }
+
+    // Only federated machines were chosen: the refusal of a read and of a write names them, not a certificate (424-480).
+    [Fact]
+    public async Task Secrets_ByAnotherMachine_WhenOnlyFederatedOnesGetThem_AreFederationRequired()
+    {
+        var service = new RecordingKeyValueService { Pair = RecordingKeyValueService.Secret("db.password", "s3cret") };
+        var http = new KeyValuesHttp(service, new RoleAccess(AccountRole.None), FixedKeyValuePolicies.For(SecretDeliveryKind.Federated), FunctionTestDoubles.ApiJsonOptions, NullLogger<KeyValuesHttp>.Instance);
+
+        var reveal = () => http.GetKeyValue(KeyValueRequests.Machine(mtls: true, query: q => q["reveal"] = "true"), Org, Project, View, "db.password");
+        var version = () => http.GetKeyValueVersion(KeyValueRequests.Machine(mtls: false, query: q => q["reveal"] = "true"), Org, Project, View, "db.password", 1);
+        var write = () => http.SetKeyValue(KeyValueRequests.Machine(mtls: false, "PUT", body: FunctionTestDoubles.ToJsonBody(new KeyValueWrite { Protection = KeyValueProtection.Standard, Value = "s" })), Org, Project, View, "db.password");
+
+        (await reveal.ShouldThrowAsync<AccessDeniedException>()).ErrorCode.ShouldBe(ErrorCodes.FederationRequired);
+        (await version.ShouldThrowAsync<AccessDeniedException>()).ErrorCode.ShouldBe(ErrorCodes.FederationRequired);
+        (await write.ShouldThrowAsync<AccessDeniedException>()).ErrorCode.ShouldBe(ErrorCodes.FederationRequired);
     }
 
     [Theory]
@@ -1218,6 +1254,42 @@ public class KeyValuesHttpTests
         await act.ShouldThrowAsync<AccessDeniedException>();
         policies.Calls.ShouldBe(["get", "get", "update", "byok-setup"]);
         policies.LastCaller!.Actor.Id.ShouldBe("user-1");
+    }
+
+    // An actor under NoSecretReveal (an AI assistant) may not give the secrets to more machines, in every build: opening
+    // them to all, another choice, or one more. An old client's member counts too (424-480).
+    [Theory]
+    [MemberData(nameof(WideningUpdates))]
+    public async Task SetKeyValuePolicy_ThatGivesSecretsToMoreMachines_ThroughARestrictedActor_IsActorRestricted(SecretDeliveryKind[] current, KeyValuePolicyUpdate update)
+    {
+        var policies = new RecordingPolicyService();
+        var http = new KeyValuePolicyHttp(policies, FixedKeyValuePolicies.For(current), new RoleAccess(AccountRole.Administrator), FunctionTestDoubles.ApiJsonOptions);
+        var body = FunctionTestDoubles.ToJsonBody(update);
+
+        var exception = await Should.ThrowAsync<AccessDeniedException>(() => http.SetKeyValuePolicy(KeyValueRequests.DelegatedUser("PUT", body: body), Org, Project));
+
+        exception.ErrorCode.ShouldBe(ErrorCodes.ActorRestricted);
+        exception.Message.ShouldContain("more machines");
+        policies.Calls.ShouldBeEmpty();
+
+        (await http.SetKeyValuePolicy(KeyValueRequests.DelegatedUser("PUT", body: body, restrictions: []), Org, Project)).ShouldBeOfType<OkObjectResult>("an actor that may reveal secrets");
+        (await http.SetKeyValuePolicy(KeyValueRequests.User("PUT", body: body), Org, Project)).ShouldBeOfType<OkObjectResult>("the person");
+        policies.LastUpdate!.ExpectedVersion.ShouldBeNull("only the update of a restricted actor is bound to the compared version");
+    }
+
+    // Everything else passes: fewer machines, the same ones, and the rest of the policy. The update is bound to the version
+    // that was compared, so a change in between can't be turned into a wider policy.
+    [Theory]
+    [MemberData(nameof(NarrowingUpdates))]
+    public async Task SetKeyValuePolicy_ThatGivesSecretsToNoMoreMachines_ThroughARestrictedActor_IsSavedForTheComparedVersion(SecretDeliveryKind[] current, KeyValuePolicyUpdate update)
+    {
+        var policies = new RecordingPolicyService();
+        var http = new KeyValuePolicyHttp(policies, FixedKeyValuePolicies.For(current), new RoleAccess(AccountRole.Administrator), FunctionTestDoubles.ApiJsonOptions);
+
+        (await http.SetKeyValuePolicy(KeyValueRequests.DelegatedUser("PUT", body: FunctionTestDoubles.ToJsonBody(update)), Org, Project)).ShouldBeOfType<OkObjectResult>();
+
+        policies.Calls.ShouldBe(["update"]);
+        policies.LastUpdate!.ExpectedVersion.ShouldBe(update.ExpectedVersion ?? 3u);
     }
 
     [Fact]

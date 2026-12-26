@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 
@@ -8,12 +9,34 @@ namespace _42.Platform.Storyteller;
 // What a project allows and uses for its key/value secrets. Stored on the project's access point.
 public record class KeyValuePolicy
 {
+    private readonly IReadOnlyList<SecretDeliveryKind>? _secretDeliveryKinds;
+    private readonly bool _requireMtls;
+
     public IReadOnlyList<KeyValueProtection> AllowedProtections { get; init; } = [KeyValueProtection.Public, KeyValueProtection.Standard];
 
     public KeyValueProtection DefaultSecretProtection { get; init; } = KeyValueProtection.Standard;
 
-    // Machines receive secret values only when they authenticate with an mTLS certificate.
-    public bool RequireMtlsForSecretDelivery { get; init; } = true;
+    // The only machines that get secret values and write them, distinct and in enum order; empty: every machine with the
+    // scope. A policy stored before this member existed has only RequireMtlsForSecretDelivery, whose true meant machines
+    // with a certificate.
+    public IReadOnlyList<SecretDeliveryKind> SecretDeliveryKinds
+    {
+        get => _secretDeliveryKinds ?? (_requireMtls ? [SecretDeliveryKind.Certificate] : []);
+        init => _secretDeliveryKinds = value is null ? null : [.. value.Distinct().Order()];
+    }
+
+    // Read-only and never stored: per machine choice above whether it can be made now, and why not. Null outside an
+    // answer of the policy.
+    public IReadOnlyList<SecretDeliveryOption>? SecretDeliveryOptions { get; init; }
+
+    // True while SecretDeliveryKinds is not empty, for older clients and for an older API that reads the stored policy:
+    // both then deliver to fewer machines, never to more. A given value counts only without SecretDeliveryKinds, in
+    // whichever order the two are read.
+    public bool RequireMtlsForSecretDelivery
+    {
+        get => SecretDeliveryKinds.Count > 0;
+        init => _requireMtls = value;
+    }
 
     // Read-only, set by the platform: recorded by the project's first Standard write, an Administrator allowing the level,
     // a rotation, or the daily check.

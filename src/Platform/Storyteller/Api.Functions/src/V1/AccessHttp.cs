@@ -10,6 +10,7 @@ using _42.Platform.Storyteller.Api.Models;
 using _42.Platform.Storyteller.Api.OpenApi;
 using _42.Platform.Storyteller.Api.Security;
 using _42.Platform.Storyteller.KeyValues;
+using _42.Platform.Storyteller.KeyValues.Policy;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
@@ -31,6 +32,7 @@ public class AccessHttp
     private readonly FederationOptions _federationOptions;
     private readonly UserAuthenticationOptions _authOptions;
     private readonly IOptionsMonitor<AgreementsOptions>? _agreementsOptions;
+    private readonly IKeyValuePolicyStore? _keyValuePolicies;
     private readonly JsonSerializerOptions _bodyJsonOptions;
     private readonly ILogger<AccessHttp> _logger;
 
@@ -44,7 +46,8 @@ public class AccessHttp
         IOptions<MachineAuthenticationOptions>? machineOptions = null,
         IOptions<FederationOptions>? federationOptions = null,
         IOptions<UserAuthenticationOptions>? authOptions = null,
-        IOptionsMonitor<AgreementsOptions>? agreementsOptions = null)
+        IOptionsMonitor<AgreementsOptions>? agreementsOptions = null,
+        IKeyValuePolicyStore? keyValuePolicies = null)
     {
         _accessService = accessService;
         _bodyJsonOptions = jsonOptions.Value.JsonSerializerOptions;
@@ -56,6 +59,7 @@ public class AccessHttp
         _federationOptions = federationOptions?.Value ?? new FederationOptions();
         _authOptions = authOptions?.Value ?? new UserAuthenticationOptions();
         _agreementsOptions = agreementsOptions;
+        _keyValuePolicies = keyValuePolicies;
     }
 
     // The agreements of the deployment (section Legal), read per request.
@@ -656,7 +660,7 @@ public class AccessHttp
     [OpenApiResponseWithBody(HttpStatusCode.OK, Definitions.ContentTypes.Json, typeof(MachineAuthenticationPolicy), Description = "The updated machine authentication policy, with every property filled.")]
     [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "No kind is enabled, a kind doesn't exist, the default kind is not enabled, or the certificate lifetime is out of the deployment's bounds.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorizedUserOnly)]
-    [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenUserOnly)]
+    [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenMachineAuthentication)]
     [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The project changed concurrently twice in a row (Conflict); try again.")]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
     public async Task<IActionResult> PutMachineAuthentication(
@@ -691,6 +695,7 @@ public class AccessHttp
 
         // Validate refuses a missing policy, so there is one here.
         var normalized = MachineAuthenticationPolicies.Normalize(policy!);
+        await EnsureActorMayEnableMachinesAsync(request, organization, project, _policyStore, normalized);
         await _policyStore.SetAsync(organization, project, normalized, request.GetAccessCaller());
         return new OkObjectResult(MachineAuthenticationPolicies.Resolve(normalized, _machineOptions));
     }
@@ -754,6 +759,43 @@ public class AccessHttp
         if (role > AccountRole.Contributor)
         {
             await request.CheckUserAccessToProjectAsync(accessService, organization, project, role);
+        }
+    }
+
+    // An actor under NoSecretReveal may not let machines in that get secrets: a credential kind it enables is refused when
+    // the project gives secrets to machines of that kind (SecretDelivery) and has one with a Secrets scope. Without such a
+    // machine nothing is given out, because the actor can't create one either. Not a role check, so it runs in every
+    // build, DEV_AUTH included, after the role check.
+    private async Task EnsureActorMayEnableMachinesAsync(
+        HttpRequestData request,
+        string organization,
+        string project,
+        IMachineAuthenticationPolicyStore policyStore,
+        MachineAuthenticationPolicy requested)
+    {
+        if (!request.HasActorRestriction(ActorRestrictions.NoSecretReveal))
+        {
+            return;
+        }
+
+        var current = MachineAuthenticationPolicies.Resolve(await policyStore.GetCurrentAsync(organization, project), _machineOptions);
+        var delivery = _keyValuePolicies is null
+            ? []
+            : (await _keyValuePolicies.GetCurrentAsync(organization, project, request.FunctionContext.CancellationToken)).SecretDeliveryKinds;
+        var gained = MachineAuthenticationPolicies.Resolve(requested, _machineOptions).EnabledCredentialKinds!
+            .Where(kind => !current.IsEnabled(kind) && SecretDelivery.Accepts(delivery, kind))
+            .ToHashSet();
+
+        if (gained.Count < 1)
+        {
+            return;
+        }
+
+        var machines = await _accessService.GetMachineAccessesAsync(organization, project);
+
+        if (machines.Any(machine => gained.Contains(machine.CredentialKind) && machine.Scopes.Any(MachineScopes.IsSecrets)))
+        {
+            throw KeyValueErrors.ActorMayNotWidenSecretDelivery();
         }
     }
 

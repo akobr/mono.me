@@ -10,6 +10,7 @@ using _42.Platform.Storyteller.Binding;
 using _42.Platform.Storyteller.Binding.Language;
 using _42.Platform.Storyteller.Configuring;
 using _42.Platform.Storyteller.KeyValues;
+using _42.Platform.Storyteller.KeyValues.Policy;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -163,6 +164,28 @@ public class ConfigurationConditionalReadTests
         Headers(second).ETag.ToString().ShouldBe(tag);
         Headers(second).CacheControl.ToString().ShouldBe("no-store");
         configurations.Calls.ShouldNotContain(nameof(IConfigurationService.ResolveConfigurationAsync));
+    }
+
+    // The project changed its choice from machines with a certificate to federated ones: the reason changes, so the tag of
+    // the old one is no 304, and the new one repeats its own reason (424-480).
+    [Fact]
+    public async Task GetConfigurationResolved_WithheldSecrets_AfterAnotherChoice_AreNotAnsweredWithTheOldReason()
+    {
+        var (certificates, _) = Create(() => Stored());
+        var (federated, _) = Create(() => Stored(), policies: FixedKeyValuePolicies.For(SecretDeliveryKind.Federated));
+        var first = Machine(mtls: false);
+        await certificates.GetConfigurationResolved(first, Org, Project, View, Key);
+        var second = Machine(mtls: false, ifNoneMatch: Headers(first).ETag.ToString());
+
+        var afterTheChange = await federated.GetConfigurationResolved(second, Org, Project, View, Key);
+        var third = Machine(mtls: false, ifNoneMatch: Headers(second).ETag.ToString());
+        var repeated = await federated.GetConfigurationResolved(third, Org, Project, View, Key);
+
+        afterTheChange.ShouldBeOfType<OkObjectResult>();
+        Headers(first)[SecretRights.WithheldHeader].ToString().ShouldBe(SecretRights.WithheldByMtls);
+        Headers(second)[SecretRights.WithheldHeader].ToString().ShouldBe(SecretRights.WithheldByFederation);
+        repeated.ShouldBeOfType<StatusCodeResult>().StatusCode.ShouldBe(StatusCodes.Status304NotModified);
+        Headers(third)[SecretRights.WithheldHeader].ToString().ShouldBe(SecretRights.WithheldByFederation);
     }
 
     [Fact]
@@ -690,14 +713,15 @@ public class ConfigurationConditionalReadTests
         ConfigurationEntityTags.ForResolved(FullKeyOfTheRead, Stored(), rights).ToString().ShouldNotBe(tag);
     }
 
-    // Reading, withheld by the mTLS rule, withheld by the actor, withheld by the step-up, and neither: each its own variant
-    // of the read.
+    // Reading, withheld from a machine without a certificate, withheld from one that is not federated, withheld by the
+    // actor, withheld by the step-up, and neither: each its own variant of the read.
     [Fact]
-    public void Tags_SplitTheFiveSecretRights()
+    public void Tags_SplitTheSixSecretRights()
     {
         var secret = new byte[32];
         var reading = Rights(canReadSecrets: true, withheld: false);
         var withheld = Rights(canReadSecrets: false, withheld: true);
+        var withheldByFederation = Rights(canReadSecrets: false, withheld: true, deliveredTo: SecretDeliveryKind.Federated);
         var withheldByActor = Rights(canReadSecrets: false, withheld: false, withheldByActor: true);
         var withheldByStepUp = Rights(canReadSecrets: false, withheld: false) with { IsReadWithheldByStepUp = true };
         var neither = Rights(canReadSecrets: false, withheld: false);
@@ -706,6 +730,7 @@ public class ConfigurationConditionalReadTests
         [
             ConfigurationEntityTags.ForResolved(FullKeyOfTheRead, Stored(), reading).ToString(),
             ConfigurationEntityTags.ForResolved(FullKeyOfTheRead, Stored(), withheld).ToString(),
+            ConfigurationEntityTags.ForResolved(FullKeyOfTheRead, Stored(), withheldByFederation).ToString(),
             ConfigurationEntityTags.ForResolved(FullKeyOfTheRead, Stored(), withheldByActor).ToString(),
             ConfigurationEntityTags.ForResolved(FullKeyOfTheRead, Stored(), withheldByStepUp).ToString(),
             ConfigurationEntityTags.ForResolved(FullKeyOfTheRead, Stored(), neither).ToString(),
@@ -714,12 +739,13 @@ public class ConfigurationConditionalReadTests
         [
             ConfigurationEntityTags.ForResolvedBindings(FullKeyOfTheRead, Stored(), reading, secret).ToString(),
             ConfigurationEntityTags.ForResolvedBindings(FullKeyOfTheRead, Stored(), withheld, secret).ToString(),
+            ConfigurationEntityTags.ForResolvedBindings(FullKeyOfTheRead, Stored(), withheldByFederation, secret).ToString(),
             ConfigurationEntityTags.ForResolvedBindings(FullKeyOfTheRead, Stored(), withheldByActor, secret).ToString(),
             ConfigurationEntityTags.ForResolvedBindings(FullKeyOfTheRead, Stored(), withheldByStepUp, secret).ToString(),
             ConfigurationEntityTags.ForResolvedBindings(FullKeyOfTheRead, Stored(), neither, secret).ToString(),
         ];
 
-        resolved.Concat(bound).Distinct().Count().ShouldBe(10);
+        resolved.Concat(bound).Distinct().Count().ShouldBe(12);
         bound.ShouldAllBe(tag => tag.StartsWith("W/\"b.", StringComparison.Ordinal));
     }
 
@@ -783,7 +809,7 @@ public class ConfigurationConditionalReadTests
     [Fact]
     public void DependencyManifests_TellACallerThroughAnActorFromTheSameCallerDirectly()
     {
-        var direct = new SecretRights(new KeyValueCaller(AuditActor.Account("tid:oid"), true, true), IsReadWithheldByMtls: false, IsWriteWithheldByMtls: false);
+        var direct = new SecretRights(new KeyValueCaller(AuditActor.Account("tid:oid"), true, true), IsReadWithheldByDelivery: false, IsWriteWithheldByDelivery: false);
         var throughTheActor = direct with { Caller = direct.Caller with { Actor = direct.Caller.Actor with { Via = "mcp" } } };
 
         DependencyManifests.CallerOf(direct).ShouldBe("Account:tid:oid:User");
@@ -795,7 +821,7 @@ public class ConfigurationConditionalReadTests
     [Fact]
     public void DependencyManifests_TellTheClientAppsOfAnActorApart()
     {
-        var direct = new SecretRights(new KeyValueCaller(AuditActor.Account("tid:oid"), true, true), IsReadWithheldByMtls: false, IsWriteWithheldByMtls: false);
+        var direct = new SecretRights(new KeyValueCaller(AuditActor.Account("tid:oid"), true, true), IsReadWithheldByDelivery: false, IsWriteWithheldByDelivery: false);
         SecretRights Through(string client) => direct with { Caller = direct.Caller with { Actor = direct.Caller.Actor with { Via = "mcp", ViaClient = client } } };
 
         DependencyManifests.CallerOf(Through("https://claude.ai/oauth/mcp-oauth-client-metadata"))
@@ -963,9 +989,10 @@ public class ConfigurationConditionalReadTests
     internal static (ConfigurationHttp Http, ConfigurationProxy Configurations) Create(
         Func<Configuration?> stored,
         Func<Configuration, bool, Configuration>? resolve = null,
-        AccountRole role = AccountRole.Reader)
+        AccountRole role = AccountRole.Reader,
+        IKeyValuePolicyStore? policies = null)
     {
-        return Create(stored, resolve, (proxy, dependencies) => dependencies.Record(new BindingDependency(BindingDependencyKinds.KeyValue, View, "db.host", proxy.Marker)), role);
+        return Create(stored, resolve, (proxy, dependencies) => dependencies.Record(new BindingDependency(BindingDependencyKinds.KeyValue, View, "db.host", proxy.Marker)), role, policies);
     }
 
     // record: what a resolve does with the collector it is given, after a scope carried it; null: it ignores the collector.
@@ -973,7 +1000,8 @@ public class ConfigurationConditionalReadTests
         Func<Configuration?> stored,
         Func<Configuration, bool, Configuration>? resolve,
         Action<ConfigurationProxy, BindingDependencies>? record,
-        AccountRole role = AccountRole.Reader)
+        AccountRole role = AccountRole.Reader,
+        IKeyValuePolicyStore? policies = null)
     {
         var configurations = DispatchProxy.Create<IConfigurationService, ConfigurationProxy>();
         var proxy = (ConfigurationProxy)(object)configurations;
@@ -984,7 +1012,7 @@ public class ConfigurationConditionalReadTests
             configurations,
             DispatchProxy.Create<IAnnotationService, NoDeletedAnnotations>(),
             new RoleAccess(role),
-            new FixedKeyValuePolicies(requireMtls: true),
+            policies ?? new FixedKeyValuePolicies(requireMtls: true),
             NullLogger<ConfigurationHttp>.Instance);
         return (http, proxy);
     }
@@ -1083,11 +1111,16 @@ public class ConfigurationConditionalReadTests
         return ((HttpContext)request.FunctionContext.Items[HttpContextItem]).Response.Headers;
     }
 
-    // withheld: by the mTLS rule; withheldByActor: by an actor under NoSecretReveal, which leaves the write right.
-    internal static SecretRights Rights(bool canReadSecrets, bool withheld, bool withheldByActor = false)
+    // withheld: from a machine, because the project gives its secrets to others, by default to those with a certificate;
+    // withheldByActor: by an actor under NoSecretReveal, which leaves the write right.
+    internal static SecretRights Rights(bool canReadSecrets, bool withheld, bool withheldByActor = false, SecretDeliveryKind deliveredTo = SecretDeliveryKind.Certificate)
     {
         var caller = new KeyValueCaller(AuditActor.System, canReadSecrets, canReadSecrets || withheldByActor);
-        return new SecretRights(caller, IsReadWithheldByMtls: withheld, IsWriteWithheldByMtls: withheld) { IsReadWithheldByActor = withheldByActor };
+        return new SecretRights(caller, IsReadWithheldByDelivery: withheld, IsWriteWithheldByDelivery: withheld)
+        {
+            DeliveryKinds = withheld ? [deliveredTo] : [],
+            IsReadWithheldByActor = withheldByActor,
+        };
     }
 
     internal static Configuration Stored(ulong version = 3, string? hash = "0badc0de", string sender = "billing@example.com", DateTimeOffset? modified = null)

@@ -34,13 +34,13 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
 
     public async Task<MachineAuthenticationPolicy?> GetAsync(string organization, string project)
     {
-        var cacheKey = $"machauth:{organization}.{project}";
+        return _cache.TryGetValue(GetCacheKey(organization, project), out MachineAuthenticationPolicy? cached)
+            ? cached
+            : await GetCurrentAsync(organization, project);
+    }
 
-        if (_cache.TryGetValue(cacheKey, out MachineAuthenticationPolicy? cached))
-        {
-            return cached;
-        }
-
+    public async Task<MachineAuthenticationPolicy?> GetCurrentAsync(string organization, string project)
+    {
         var repository = _repositoryProvider.GetCore();
         var accessPointId = $"apt.{organization}.{project}";
         var entity = await repository.Container.TryReadItemAsync(
@@ -50,7 +50,7 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
 
         var policy = entity?.MachineAuthentication;
 
-        _cache.Set(cacheKey, policy, CacheExpiration);
+        _cache.Set(GetCacheKey(organization, project), policy, CacheExpiration);
         return policy;
     }
 
@@ -108,7 +108,11 @@ public class CosmosMachineAuthenticationPolicyStore : IMachineAuthenticationPoli
             }
         }
 
-        var cacheKey = $"machauth:{organization}.{project}";
-        _cache.Set(cacheKey, policy, CacheExpiration);
+        _cache.Set(GetCacheKey(organization, project), policy, CacheExpiration);
+    }
+
+    private static string GetCacheKey(string organization, string project)
+    {
+        return $"machauth:{organization}.{project}";
     }
 }
