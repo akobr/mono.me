@@ -64,7 +64,7 @@ As planned.
 
 | Suite | Before | Now |
 |---|---|---|
-| `Volume.AzureStorageBlobs/test` | none | 43 |
+| `Volume.AzureStorageBlobs/test` | none | 45 |
 | `Volume.AzureStorageBlobs/testint` (Azurite) | none | 32 |
 | `Runtime.Orleans/test` | 82 | 126 |
 | `Runtime.Orleans/testint` | 69 | 70 |
@@ -109,6 +109,25 @@ Four findings were refuted. Two of them were cheap to take in anyway: the test f
 **CodeRabbit** had three comments on the pull request, all minor. Two were right about the text of the interface, and it is corrected: an empty stream is not refused, and `JsonElement` has a value of its own for the JSON value `null`. One is not done:
 
 - **A listing gives the path `x/`, which the client then refuses to open** unless `TrimBlobNameSlashes` is `false`. The plan names this as a limit. The SDK cuts the slash off, so the client cannot open such a blob. Leaving the path out of the listing would hide an entity without a word, while the exception names the option to set.
+
+**Grok** had two important findings and six small ones, on the commit before the second review. Each was tried out first, and a second agent tried to refute the verdicts. These are fixed:
+
+- **`WriteContent` and `WriteModel` threw out of the call itself** for a refused path or model. So a crumb that writes several entities with `Task.WhenAll` ended while the other writes went on. They give a failed task now, as the reading methods do.
+- The error for an address that the SDK reads wrongly left out a SAS token, but not a user and a password. The SDK never sends these, but they would have been in the log.
+- `VolumePaths.GetPrefix` can end with `..`. That is harmless for a listing in Azure, but would lead out of the folder in a store that opens it. The comment tells authors of stores now.
+
+These are not done:
+
+| Finding | Why not |
+|---|---|
+| **Important:** `GetContent` leaks a stream for a folder, or when the second call fails | There is nothing to leak. This branch is only for a length of 0, and there the stream of the SDK holds an empty array and no connection, and has no finalizer. 1000 calls on Azurite used one connection |
+| **Important:** `//` in a path differs in an account with a hierarchical namespace | True and a documented limit. In other accounts `in//a.txt` is a real name, so refusing it would hide blobs. The documentation now also says what a listing does |
+| The trigger builds a whole context to set one property | It costs less than 1 µs of the 11 to 19 µs that a start takes in the grain |
+| Remove the property in a `finally` | An async method gives its caller the old context back, and `StartContextTests` fails when the property stays |
+| A context that is not registered is not disposed | It is the same for crumb classes. The container disposes a registered one |
+| `WriteModel` has the whole JSON in memory | On purpose: when it is written as a stream, a model that cannot be serialised destroys the old blob |
+
+**The check of these fixes found a mistake that was worse than the findings.** With `await` in the two write methods, a crumb that is not `async` and waits for a write would have waited forever: it has the only turn of its grain, and the method needed this turn to go on. `GetContent`, `GetModel` and `GetItems` had this from the beginning. No method needs the turn now, and `A_crumb_that_is_not_async_can_wait_for_each_call` fails when one does.
 
 ## Not checked
 
