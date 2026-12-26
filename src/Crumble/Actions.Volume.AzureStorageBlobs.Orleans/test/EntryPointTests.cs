@@ -1,0 +1,203 @@
+using Azure.Storage.Blobs;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Moq;
+using Orleans;
+using Orleans.Hosting;
+using Orleans.Runtime;
+using Shouldly;
+using Xunit;
+
+namespace _42.Crumble.Actions.Volume.AzureStorageBlobs.Orleans.UnitTests;
+
+public class EntryPointTests
+{
+    private readonly Dictionary<string, Mock<IVolumeActionPoolingGrain>> _grains = [];
+
+    [Fact]
+    public void A_silo_gets_the_start_of_the_polling_once()
+    {
+        using var services = CreateServices().AddVolumeActions().BuildServiceProvider();
+
+        services.GetServices<ILifecycleParticipant<ISiloLifecycle>>().ShouldHaveSingleItem().ShouldBeOfType<VolumeActionsBootstrap>();
+        services.GetServices<IValidateOptions<VolumePoolingSettings>>().ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Each_volume_of_a_crumb_is_polled_and_the_one_without_a_name_is_the_default()
+    {
+        using var services = CreateServices(("one", "invoices", "*.pdf"), ("two", "invoices", null), ("three", null, null), ("four", "$web", null)).BuildServiceProvider();
+
+        await StartAsync(services);
+
+        _grains.Keys.ShouldBe(["VolumePooling:invoices", "VolumePooling:default", "VolumePooling:$web"], ignoreOrder: true);
+        _grains.Values.ShouldAllBe(static grain => grain.Invocations.Count(static call => call.Method.Name == "StartPooling") == 1);
+    }
+
+    /// <summary>The start waits for the end of a page, which takes too long when the storage hangs.</summary>
+    [Fact]
+    public async Task A_volume_that_is_polled_is_not_started_again()
+    {
+        using var services = CreateServices(("one", "invoices", null)).BuildServiceProvider();
+        GetGrain("VolumePooling:invoices").Setup(static it => it.IsPooling()).ReturnsAsync(true);
+
+        await StartAsync(services);
+
+        _grains["VolumePooling:invoices"].Verify(static it => it.StartPooling(), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("My-Volume")]
+    [InlineData("my_volume")]
+    [InlineData("a--b")]
+    [InlineData("-ab")]
+    [InlineData("ab-")]
+    [InlineData("ab")]
+    [InlineData("")]
+    [InlineData("abc\n")]
+    [InlineData("a234567890123456789012345678901234567890123456789012345678901234")]
+    public async Task A_name_that_no_container_can_have_stops_the_start_of_the_silo(string volume)
+    {
+        using var services = CreateServices(("one", "invoices", null), ("Tests.Crumb", volume, null)).BuildServiceProvider();
+
+        var failure = await Should.ThrowAsync<InvalidOperationException>(StartAsync(services));
+
+        failure.Message.ShouldStartWith($"The crumb 'Tests.Crumb' listens to the volume '{volume}'");
+        _grains.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_filter_that_matches_nothing_stops_the_start_of_the_silo()
+    {
+        using var services = CreateServices(("Tests.Crumb", "invoices", "in//*.pdf")).BuildServiceProvider();
+
+        var failure = await Should.ThrowAsync<InvalidOperationException>(StartAsync(services));
+
+        failure.Message.ShouldStartWith("The volume trigger of the crumb 'Tests.Crumb' cannot be used. The path filter 'in//*.pdf'");
+        _grains.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_silo_without_a_client_does_not_start_when_a_crumb_has_a_volume()
+    {
+        using var services = CreateServices(("one", "invoices", null)).RemoveClient().BuildServiceProvider();
+
+        (await Should.ThrowAsync<InvalidOperationException>(StartAsync(services))).Message.ShouldContain(nameof(BlobServiceClient));
+    }
+
+    [Fact]
+    public async Task A_silo_without_a_volume_needs_no_client()
+    {
+        using var services = CreateServices().RemoveClient().BuildServiceProvider();
+
+        await StartAsync(services);
+
+        _grains.ShouldBeEmpty();
+    }
+
+    /// <summary>A polling that cannot start, for example without a storage of the grains, would otherwise go unnoticed.</summary>
+    [Fact]
+    public async Task A_polling_that_cannot_start_stops_the_start_of_the_silo()
+    {
+        using var services = CreateServices(("one", "invoices", null)).BuildServiceProvider();
+        var failure = new InvalidOperationException("storage");
+        GetGrain("VolumePooling:invoices").Setup(static it => it.StartPooling()).ThrowsAsync(failure);
+
+        (await Should.ThrowAsync<InvalidOperationException>(StartAsync(services))).ShouldBeSameAs(failure);
+    }
+
+    [Fact]
+    public void The_default_settings_are_valid()
+    {
+        using var services = CreateServices().BuildServiceProvider();
+
+        Should.NotThrow(() => services.GetRequiredService<IStartupValidator>().Validate());
+        var settings = services.GetRequiredService<IOptions<VolumePoolingSettings>>().Value;
+        (settings.PoolingInterval, settings.SettlingTime, settings.PageSize).ShouldBe((TimeSpan.FromMinutes(10), TimeSpan.FromSeconds(30), 5_000));
+    }
+
+    [Theory]
+    [InlineData(59, 0, nameof(VolumePoolingSettings.PoolingInterval))]
+    [InlineData(0, 0, nameof(VolumePoolingSettings.PoolingInterval))]
+    [InlineData(-60, 0, nameof(VolumePoolingSettings.PoolingInterval))]
+    [InlineData(60, -1, nameof(VolumePoolingSettings.SettlingTime))]
+    public void A_wrong_setting_stops_the_start_of_the_silo(int interval, int settling, string setting)
+    {
+        using var services = CreateServices()
+            .AddVolumeActions(settings =>
+            {
+                settings.PoolingInterval = TimeSpan.FromSeconds(interval);
+                settings.SettlingTime = TimeSpan.FromSeconds(settling);
+            })
+            .BuildServiceProvider();
+
+        Should.Throw<OptionsValidationException>(() => services.GetRequiredService<IStartupValidator>().Validate())
+            .Message.ShouldContain($"VolumePoolingSettings.{setting}");
+    }
+
+    [Fact]
+    public void The_shortest_interval_is_the_one_of_the_reminders()
+    {
+        using var services = CreateServices()
+            .Configure<ReminderOptions>(static options => options.MinimumReminderPeriod = TimeSpan.FromSeconds(5))
+            .AddVolumeActions(static settings => settings.PoolingInterval = TimeSpan.FromSeconds(5))
+            .BuildServiceProvider();
+
+        Should.NotThrow(() => services.GetRequiredService<IStartupValidator>().Validate());
+    }
+
+    private static async Task StartAsync(IServiceProvider services)
+    {
+        var lifecycle = new Mock<ISiloLifecycle>();
+        ILifecycleObserver? observer = null;
+        lifecycle
+            .Setup(static it => it.Subscribe(It.IsAny<string>(), ServiceLifecycleStage.Active, It.IsAny<ILifecycleObserver>()))
+            .Callback((string _, int _, ILifecycleObserver subscribed) => observer = subscribed);
+
+        services.GetServices<ILifecycleParticipant<ISiloLifecycle>>().ShouldHaveSingleItem().Participate(lifecycle.Object);
+
+        await observer.ShouldNotBeNull().OnStart(TestContext.Current.CancellationToken);
+    }
+
+    private Mock<IVolumeActionPoolingGrain> GetGrain(string key)
+    {
+        if (!_grains.TryGetValue(key, out var grain))
+        {
+            _grains[key] = grain = new Mock<IVolumeActionPoolingGrain>();
+        }
+
+        return grain;
+    }
+
+    private Services CreateServices(params (string Crumb, string? Volume, string? Filter)[] triggers)
+    {
+        var models = triggers
+            .Select(static trigger => new ActionModel<VolumeActionAttribute, string>
+            {
+                CrumbKey = trigger.Crumb,
+                Action = new VolumeActionAttribute { VolumeKey = trigger.Volume, PathFilter = trigger.Filter },
+            })
+            .ToArray();
+        var factory = new Mock<IGrainFactory>();
+        factory
+            .Setup(static it => it.GetGrain<IVolumeActionPoolingGrain>(It.IsAny<string>(), null))
+            .Returns((string key, string? _) => GetGrain(key).Object);
+
+        var services = new Services();
+        services
+            .AddSingleton(factory.Object)
+            .AddSingleton(Mock.Of<BlobServiceClient>())
+            .AddSingleton(Mock.Of<IActionRegistry>(registry => registry.GetActions<VolumeActionAttribute, string>() == models))
+            .AddVolumeActions();
+        return services;
+    }
+
+    private sealed class Services : ServiceCollection
+    {
+        public Services RemoveClient()
+        {
+            Remove(this.Single(static service => service.ServiceType == typeof(BlobServiceClient)));
+            return this;
+        }
+    }
+}

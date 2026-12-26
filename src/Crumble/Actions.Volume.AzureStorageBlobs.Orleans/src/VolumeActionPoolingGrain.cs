@@ -1,218 +1,348 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
+using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
-using Microsoft.Extensions.FileSystemGlobbing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Orleans.Reminders;
+using Orleans.Storage;
 using Orleans.Timers;
 
 namespace _42.Crumble;
 
-[GenerateSerializer]
-public record VolumeActionPoolingState(
-    [property: Id(0)] DateTime? LastPollingAt,
-    [property: Id(1)] TimeSpan? CurrentPoolingInterval,
-    [property: Id(2)] int NumberOfFindings = 0);
-
-public class VolumeActionPoolingGrain : IGrainBase, IVolumeActionPoolingGrain, IRemindable
+/// <summary>
+/// Sweeps over a volume and starts the crumbs of its new entities, without waiting for the crumbs. A sweep has a span of
+/// time that is fixed when it begins, and the next one goes on at its end. So an entity belongs to one sweep by its time,
+/// wherever its name is, and nothing has to be remembered for each entity.
+/// </summary>
+/// <remarks>
+/// The reminder only starts the timer, and each turn of the timer handles one page. A sweep can take longer than a call
+/// may, and other calls get their turn between two pages.
+/// </remarks>
+internal sealed class VolumeActionPoolingGrain(
+    IActionRegistry registry,
+    IReminderRegistry reminders,
+    ITimerRegistry timers,
+    [PersistentState("pooling")] IPersistentState<VolumeActionPoolingState> persistence,
+    IGrainContext context,
+    IServiceProvider services,
+    IOptionsMonitor<VolumePoolingSettings> settings,
+    IHostApplicationLifetime lifetime,
+    [FromKeyedServices(ReminderTimeProviderNames.Reminders)] TimeProvider clock,
+    ILogger<VolumeActionPoolingGrain> logger,
+    BlobServiceClient? client = null)
+    : IGrainBase, IVolumeActionPoolingGrain, IRemindable
 {
     /// <summary>The start of each grain key, before the key of the volume.</summary>
     internal const string KeyPrefix = "VolumePooling:";
 
-    private readonly string _volumeKey;
-    private readonly BlobContainerClient _volume;
+    private const string ReminderName = "VolumePooling";
 
-    private readonly IActionRegistry _registry;
-    private readonly IReminderRegistry _reminders;
-    private readonly ITimerRegistry _timers;
-    private readonly IPersistentState<VolumeActionPoolingState> _persistence;
-    private readonly IOptionsMonitor<VolumePoolingSettings> _optionsMonitor;
-    private readonly IServiceProvider _serviceProvider;
-    private readonly ILogger<VolumeActionPoolingGrain> _logger;
+    /// <summary>The client of Azure would try a storage that does not answer for ten minutes.</summary>
+    private static readonly TimeSpan ListingTimeout = TimeSpan.FromMinutes(1);
 
-    private IGrainReminder? _reminder;
+    private readonly string _volumeKey = GetVolumeKey(context);
+    private readonly VolumeCrumb[] _crumbs = [.. registry.GetVolumes()[GetVolumeKey(context)]];
+
+    /// <summary>Runs as long as a sweep has a next page.</summary>
     private IGrainTimer? _timer;
 
-    public VolumeActionPoolingGrain(
-        IActionRegistry registry,
-        IReminderRegistry reminders,
-        ITimerRegistry timers,
-        BlobServiceClient client,
-        [PersistentState("pooling")] IPersistentState<VolumeActionPoolingState> persistence,
-        IOptionsMonitor<VolumePoolingSettings> optionsMonitor,
-        IGrainContext context,
-        IServiceProvider serviceProvider,
-        ILogger<VolumeActionPoolingGrain> logger)
+    /// <summary>Whether the storage has the position. While it does not, no other page may start its crumbs.</summary>
+    private bool _isStored = true;
+
+    /// <summary>What the pages of the sweep had, for the log. It counts from zero after a restart.</summary>
+    private (int Listed, int Found, int Started) _count;
+
+    public IGrainContext GrainContext { get; } = context;
+
+    /// <remarks>It changes nothing, because it can run in the middle of a page or of <see cref="StartPooling"/>.</remarks>
+    public async Task<bool> IsPooling()
     {
-        _registry = registry;
-        _reminders = reminders;
-        _timers = timers;
-        _persistence = persistence;
-        _optionsMonitor = optionsMonitor;
-        _serviceProvider = serviceProvider;
-        _logger = logger;
-
-        // the key alone: the text of the whole id starts with the type of the grain
-        var grainKey = context.GrainId.Key.ToString();
-
-        if (!grainKey.StartsWith(KeyPrefix, StringComparison.Ordinal) || grainKey.Length == KeyPrefix.Length)
-        {
-            throw new ArgumentException($"The grain key must be '{KeyPrefix}' followed by the key of a volume, but is '{grainKey}'.", nameof(context));
-        }
-
-        _volumeKey = grainKey[KeyPrefix.Length..];
-        _volume = client.GetBlobContainerClient(_volumeKey);
-        GrainContext = context;
-    }
-
-    public IGrainContext GrainContext { get; }
-
-    public Task OnDeactivateAsync(DeactivationReason reason, CancellationToken token)
-    {
-        _timer?.Dispose();
-        return Task.CompletedTask;
+        return persistence.State.SweptUntil is not null && await HasReminderAsync();
     }
 
     public async Task StartPooling()
     {
-        var settings = _optionsMonitor.CurrentValue;
+        // before the reminder, so that a start that fails halfway does not take older entities for new ones
+        if (persistence.State.SweptUntil is null)
+        {
+            try
+            {
+                await BeginNowAsync();
+            }
+            catch (InconsistentStateException)
+            {
+                // silos that start at the same time can have a grain each for a moment, and the other one was first
+                await persistence.ReadStateAsync();
+                _isStored = true;
+            }
+        }
 
-        _reminder = await _reminders.RegisterOrUpdateReminder(
-            GrainContext.GrainId,
-            "VolumePooling",
-            TimeSpan.Zero,
-            settings.PoolingInterval);
+        // registering it again would move the next tick, and each silo that starts comes here
+        if (!await HasReminderAsync())
+        {
+            await RegisterReminderAsync();
+        }
     }
 
     public async Task ReceiveReminder(string reminderName, TickStatus status)
     {
-        var isCancelled = await PullContent(status.CurrentTickTime, CancellationToken.None);
-
-        if (isCancelled)
+        if (client is null || _crumbs.Length == 0)
         {
-            _reminder ??= await _reminders.GetReminder(GrainContext.GrainId, reminderName);
-            if (_reminder is not null)
-            {
-                await _reminders.UnregisterReminder(GrainContext.GrainId, _reminder);
-            }
+            // The reminder stays: this can be a silo of the old version during an update, and the ones that know the volume
+            // would not register it again.
+            logger.LogWarning("The volume '{VolumeKey}' is not polled, because the silo that has its turn has no crumb for it or no volume actions.", _volumeKey);
+            return;
+        }
 
-            GrainContext.Deactivate(new DeactivationReason(DeactivationReasonCode.ActivationIdle, "There is no receiver."));
-            _logger.LogWarning("There is no receiver for content from volume '{VolumeKey}'.", _volumeKey);
+        if (persistence.State.SweptUntil is null)
+        {
+            logger.LogWarning("The state of the volume '{VolumeKey}' is lost. Its crumbs start for the entities from now on.", _volumeKey);
+            await BeginNowAsync();
+        }
+
+        // a sweep that is still running goes on
+        _timer ??= timers.RegisterGrainTimer(
+            GrainContext,
+            static (grain, _) => grain.TakeTurnAsync(),
+            this,
+            new GrainTimerCreationOptions { DueTime = TimeSpan.Zero, Period = Timeout.InfiniteTimeSpan, KeepAlive = true });
+
+        if (status.Period != settings.CurrentValue.PoolingInterval)
+        {
+            await RegisterReminderAsync();
         }
     }
 
-    private async Task<bool> PullContent(DateTime currentTickTime, CancellationToken cancellationToken = default)
+    private static string GetVolumeKey(IGrainContext context)
     {
-        var allGroups = _registry
-            .GetActions<VolumeActionAttribute, string>()
-            .GroupBy(d => d.Action.VolumeKey ?? "default");
+        // the key alone: the text of the whole id starts with the type of the grain
+        var grainKey = context.GrainId.Key.ToString() ?? string.Empty;
 
-        var queueGroup = allGroups.FirstOrDefault(g => g.Key == _volumeKey);
+        return grainKey.StartsWith(KeyPrefix, StringComparison.Ordinal) && grainKey.Length > KeyPrefix.Length
+            ? grainKey[KeyPrefix.Length..]
+            : throw new ArgumentException($"The grain key must be '{KeyPrefix}' followed by the key of a volume, but is '{grainKey}'.", nameof(context));
+    }
 
-        if (queueGroup is null) // no receiver
+    /// <summary>The times of a storage are whole seconds, so an entity can seem to be older than it is by a part of one.</summary>
+    private static DateTimeOffset GetWholeSecond(DateTimeOffset time) => new(time.UtcTicks - (time.UtcTicks % TimeSpan.TicksPerSecond), TimeSpan.Zero);
+
+    /// <summary>A storage with a hierarchical namespace lists its folders too, as empty entities with this mark.</summary>
+    private static bool IsFolder(BlobItem blob)
+    {
+        return blob.Metadata?.Any(static entry => string.Equals(entry.Key, "hdi_isfolder", StringComparison.OrdinalIgnoreCase) && bool.TryParse(entry.Value, out var value) && value) == true;
+    }
+
+    /// <summary>One turn of the timer: a page, and then the next turn when the sweep has another one.</summary>
+    private async Task TakeTurnAsync()
+    {
+        var goesOn = false;
+
+        try
         {
+            goesOn = await HandlePageAsync();
+        }
+        catch (Exception exception) when (lifetime.ApplicationStopping.IsCancellationRequested)
+        {
+            logger.LogInformation(exception, "The silo stops. A page of the volume '{VolumeKey}' is given up, and the next tick lists it again.", _volumeKey);
+        }
+        catch (Exception exception) when (exception is not InconsistentStateException)
+        {
+            // Another activation has written the state when it is that one. Orleans then ends this activation.
+            logger.LogWarning(exception, "Unable to finish a page of the volume '{VolumeKey}'. The next tick goes on from there.", _volumeKey);
+        }
+        finally
+        {
+            if (goesOn)
+            {
+                _timer?.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+            }
+            else
+            {
+                _timer?.Dispose();
+                _timer = null;
+            }
+        }
+    }
+
+    /// <returns>Whether the sweep has another page.</returns>
+    private async Task<bool> HandlePageAsync()
+    {
+        if (!_isStored)
+        {
+            await StoreAsync(persistence.State);
+        }
+
+        var from = persistence.State.SweptUntil!.Value;
+        var sweep = persistence.State.Sweep;
+        var prefixes = sweep?.Prefixes ?? _crumbs.GetPrefixes();
+        Page<BlobItem> page;
+
+        try
+        {
+            page = await ListPageAsync(prefixes[0], sweep?.ContinuationToken);
+        }
+        catch (RequestFailedException exception) when (exception.Status == 400 && sweep?.ContinuationToken is not null)
+        {
+            logger.LogWarning(exception, "The storage refuses to go on with the listing of the volume '{VolumeKey}'. The sweep begins again, and crumbs that it has started start again.", _volumeKey);
+            await StoreAsync(new VolumeActionPoolingState(from));
+            return false;
+        }
+
+        DateTimeOffset until;
+
+        if (sweep is not null)
+        {
+            until = sweep.Until;
+        }
+        else
+        {
+            var now = page.GetRawResponse().Headers.Date ?? clock.GetUtcNow();
+            until = GetWholeSecond(now - settings.CurrentValue.SettlingTime);
+            _count = default;
+
+            if (from > now)
+            {
+                logger.LogWarning("The volume '{VolumeKey}' is swept until {SweptUntil:u}, but its storage has {Now:u}. A clock was wrong.", _volumeKey, from, now);
+                await StoreAsync(new VolumeActionPoolingState(until));
+                return false;
+            }
+
+            if (until <= from)
+            {
+                // the settling time is longer than the last sweep is ago
+                return false;
+            }
+        }
+
+        await StartCrumbsAsync(page.Values, from, until);
+
+        var token = string.IsNullOrEmpty(page.ContinuationToken) ? null : page.ContinuationToken;
+        var left = token is null ? prefixes[1..] : prefixes;
+
+        if (left.Length > 0)
+        {
+            await StoreAsync(new VolumeActionPoolingState(from, new VolumeSweep(until, left, token)));
             return true;
         }
 
-        var receivers = queueGroup.ToArray();
+        await StoreAsync(new VolumeActionPoolingState(until));
 
-        if (receivers.Length > 1) // multiple receivers
-        {
-            _logger.LogInformation("There are multiple receivers for content from volume '{VolumeKey}'.", _volumeKey);
-        }
+        logger.Log(
+            _count.Found > 0 ? LogLevel.Information : LogLevel.Debug,
+            "The volume '{VolumeKey}' is swept until {SweptUntil:u}: {Listed} entities listed, {Found} of them new or changed, {Started} crumbs started.",
+            _volumeKey,
+            until,
+            _count.Listed,
+            _count.Found,
+            _count.Started);
 
-        var numberOfTriggers = 0;
-        var tasks = new List<Task>();
-
-        foreach (var receiver in receivers)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var normalizedFilter = NormalizeFilter(receiver.Action.PathFilter);
-            var literalPrefix = GetLiteralFilterPrefix(normalizedFilter);
-            var matcher = new Matcher(StringComparison.Ordinal);
-            matcher.AddInclude(normalizedFilter);
-
-            var paging = _volume.GetBlobsAsync(
-                new GetBlobsOptions { Prefix = literalPrefix },
-                cancellationToken: cancellationToken);
-
-            await foreach (var blob in paging)
-            {
-                if (!matcher.Match(blob.Name).HasMatches)
-                {
-                    continue;
-                }
-
-                cancellationToken.ThrowIfCancellationRequested();
-                numberOfTriggers++;
-                tasks.Add(ExecuteReceiver(blob.Name, receiver));
-            }
-        }
-
-        var settings = _optionsMonitor.CurrentValue;
-        var newState = _persistence.State with
-        {
-            LastPollingAt = currentTickTime,
-            CurrentPoolingInterval = settings.PoolingInterval,
-            NumberOfFindings = numberOfTriggers,
-        };
-
-        _persistence.State = newState;
-        await _persistence.WriteStateAsync(cancellationToken);
-
-        // TODO: Do we want to await?
-        // await Task.WhenAll(tasks);
         return false;
     }
 
-    private async Task ExecuteReceiver(string blobPath, ActionModel<VolumeActionAttribute, string> receiverModel)
+    private async Task<Page<BlobItem>> ListPageAsync(string prefix, string? continuationToken)
+    {
+        // The token of a timer is not cancelled when the silo stops. A storage that does not answer would take the time of
+        // the shutdown from all other grains.
+        using var timeout = new CancellationTokenSource(ListingTimeout, clock);
+        using var cut = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping, timeout.Token);
+
+        await using var pages = client!
+            .GetBlobContainerClient(_volumeKey)
+            .GetBlobsAsync(new GetBlobsOptions { Prefix = prefix, Traits = BlobTraits.Metadata }, cut.Token)
+            .AsPages(continuationToken, settings.CurrentValue.PageSize)
+            .GetAsyncEnumerator(cut.Token);
+
+        // a listing has at least one page, which can be empty
+        await pages.MoveNextAsync();
+        return pages.Current;
+    }
+
+    private async Task StartCrumbsAsync(IEnumerable<BlobItem> blobs, DateTimeOffset from, DateTimeOffset until)
+    {
+        foreach (var blob in blobs)
+        {
+            _count.Listed++;
+            var isNew = IsInSpan(blob.Properties.CreatedOn);
+            var isNewOrChanged = IsInSpan(blob.Properties.LastModified);
+
+            if ((!isNew && !isNewOrChanged) || IsFolder(blob))
+            {
+                continue;
+            }
+
+            _count.Found++;
+
+            foreach (var crumb in _crumbs)
+            {
+                if ((crumb.Trigger.IsSingleAndSynchronized ? isNewOrChanged : isNew) && crumb.Matches(blob.Name))
+                {
+                    // the page is given up, because the last silo can write a position when it can no longer start crumbs
+                    lifetime.ApplicationStopping.ThrowIfCancellationRequested();
+                    await StartCrumbAsync(crumb.Trigger, blob.Name);
+                    _count.Started++;
+                }
+            }
+        }
+
+        bool IsInSpan(DateTimeOffset? time) => time >= from && time < until;
+    }
+
+    private async Task StartCrumbAsync(ActionModel<VolumeActionAttribute, string> trigger, string blobPath)
     {
         using var activity = Telemetry.ActivitySource.StartActivity("crumble.action", ActivityKind.Producer);
 
         if (activity is not null)
         {
             activity.AddTag("actionType", "volume");
-            activity.AddTag("volumeKey", receiverModel.Action.VolumeKey);
+            activity.AddTag("volumeKey", _volumeKey);
             activity.AddTag("blobPath", blobPath);
+            activity.AddTag("crumbKey", trigger.CrumbKey);
         }
+
+        string outcome;
 
         try
         {
-            await receiverModel.Executor(_serviceProvider, blobPath);
-            Telemetry.Actions.Add(
-                1,
-                new KeyValuePair<string, object?>("outcome", "success"),
-                new KeyValuePair<string, object?>("actionType", "volume"),
-                new KeyValuePair<string, object?>("volumeKey", receiverModel.Action.VolumeKey),
-                new KeyValuePair<string, object?>("blobPath", blobPath));
+            await trigger.Executor(services, blobPath);
+            outcome = "success";
         }
-        catch (Exception)
+        catch (Exception exception) when (!lifetime.ApplicationStopping.IsCancellationRequested)
         {
-            Telemetry.Actions.Add(
-                1,
-                new KeyValuePair<string, object?>("outcome", "failure"),
-                new KeyValuePair<string, object?>("actionType", "volume"),
-                new KeyValuePair<string, object?>("volumeKey", receiverModel.Action.VolumeKey),
-                new KeyValuePair<string, object?>("blobPath", blobPath));
-            throw;
+            logger.LogError(exception, "Unable to start crumb of key '{CrumbKey}' for '{BlobPath}' of the volume '{VolumeKey}'.", trigger.CrumbKey, blobPath, _volumeKey);
+            activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+            outcome = "failure";
         }
+
+        // without the path, which would make a time series of each entity
+        Telemetry.Actions.Add(
+            1,
+            new KeyValuePair<string, object?>("outcome", outcome),
+            new KeyValuePair<string, object?>("actionType", "volume"),
+            new KeyValuePair<string, object?>("volumeKey", _volumeKey));
     }
 
-    private static string NormalizeFilter(string pattern)
+    /// <summary>What is in the volume now is not new.</summary>
+    private Task BeginNowAsync() => StoreAsync(new VolumeActionPoolingState(GetWholeSecond(clock.GetUtcNow())));
+
+    private async Task StoreAsync(VolumeActionPoolingState state)
     {
-        return pattern.TrimStart('/').Replace('\\', '/');
+        persistence.State = state;
+        _isStored = false;
+        await persistence.WriteStateAsync();
+        _isStored = true;
     }
 
-    private static string GetLiteralFilterPrefix(string pattern)
+    private async Task<bool> HasReminderAsync()
     {
-        var metas = new HashSet<char>{ '*', '?' };
-        var i = 0;
+        return await reminders.GetReminder(GrainContext.GrainId, ReminderName) is not null;
+    }
 
-        while (i < pattern.Length && !metas.Contains(pattern[i]))
-        {
-            i++;
-        }
-
-        return pattern[..i];
+    private Task RegisterReminderAsync()
+    {
+        var interval = settings.CurrentValue.PoolingInterval;
+        return reminders.RegisterOrUpdateReminder(GrainContext.GrainId, ReminderName, interval, interval);
     }
 }

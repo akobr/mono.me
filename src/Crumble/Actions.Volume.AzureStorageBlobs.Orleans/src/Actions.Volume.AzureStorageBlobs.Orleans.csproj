@@ -21,4 +21,12 @@
     <ProjectReference Include="..\..\Runtime.Orleans\src\Runtime.Orleans.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="42.Crumble.Actions.Volume.AzureStorageBlobs.Orleans.UnitTests" />
+    <InternalsVisibleTo Include="42.Crumble.Actions.Volume.AzureStorageBlobs.Orleans.IntegrationTests" />
+    <InternalsVisibleTo Include="42.Crumble.Runtime.Orleans.IntegrationTests" />
+    <!-- Moq builds the mocks of internal interfaces in this assembly -->
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+  </ItemGroup>
+
 </Project>
