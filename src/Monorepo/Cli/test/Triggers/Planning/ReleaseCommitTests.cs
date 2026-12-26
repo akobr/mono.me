@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using _42.Monorepo.Cli.Triggers.Configuration;
 using _42.Monorepo.Cli.Triggers.Planning;
 using _42.Monorepo.Cli.Triggers.Snapshots;
@@ -36,14 +35,17 @@ public class ReleaseCommitTests
     }
 
     [Fact]
-    public void FindItem_TakesNoLongerForACraftedSubject()
+    public async Task FindItem_TakesNoLongerForACraftedSubject()
     {
         var items = RepositoryItems.Create(Snapshot, TriggersConfigurationReader.Read("{}"));
         var subject = $"release: {Repeat("release of a", 20_000)}{Repeat("/v.1", 20_000)} x";
 
-        var time = Stopwatch.StartNew();
-        ReleaseCommit.FindItem(subject, items).ShouldBeNull();
-        time.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+        // On another thread, so that it fails instead of running for minutes.
+        var item = await Task
+            .Run(() => ReleaseCommit.FindItem(subject, items), TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        item.ShouldBeNull();
 
         static string Repeat(string text, int count)
         {

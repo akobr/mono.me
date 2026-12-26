@@ -33,6 +33,8 @@ public class ScriptShellTests
         (await RunAsync(shell, NativeFailure + "; echo after")).ShouldBe((3, "after"));
         (await RunAsync(shell, NativeSuccess)).ExitCode.ShouldBe(0);
         (await RunAsync(shell, NativeFailure + "; return; echo after")).ShouldBe((3, string.Empty));
+        (await RunAsync(shell, $"1..3 | ForEach-Object {{ {NativeFailure}; echo $_; break }}")).ShouldBe((3, "1"));
+        (await RunAsync(shell, NativeFailure + "\nif ($LASTEXITCODE -ne 0) { continue }")).ExitCode.ShouldBe(3);
         (await RunAsync(shell, "param([string] $Name = 'x')\necho $Name")).ShouldBe((0, "x"));
     }
 
@@ -43,6 +45,17 @@ public class ScriptShellTests
         (await RunAsync(shell, "Get-Item ./does-not-exist; echo after")).ShouldBe((1, string.Empty));
         (await RunAsync(shell, "throw 'no'")).ExitCode.ShouldBe(1);
         (await RunAsync(shell, "this-command-does-not-exist; echo after")).ShouldBe((1, string.Empty));
+    }
+
+    [Theory]
+    [MemberData(nameof(PowerShells))]
+    public async Task PowerShell_WritesATableAtTheEndOfAScript(string shell)
+    {
+        // It waits for more rows to find the width of the columns, and 'exit' would not write it any more.
+        var (exitCode, output) = await RunAsync(shell, "[pscustomobject]@{ Name = 'x'; Size = 42 }");
+
+        exitCode.ShouldBe(0);
+        output.ShouldContain("42");
     }
 
     [Theory]

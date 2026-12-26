@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Abstractions;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using _42.Monorepo.Cli.Configuration;
@@ -192,15 +193,24 @@ namespace _42.Monorepo.Cli.Scripting
 
         private void InitialiseScriptFiles(Dictionary<string, string> target, string repositoryPath)
         {
-            var scriptsFolder = _fileSystem.Path.Combine(repositoryPath, Constants.SCRIPTS_DIRECTORY_REPO_PATH);
-
-            if (!ScriptShell.IsPowerShell(_shell)
-                || !_fileSystem.Directory.Exists(scriptsFolder))
+            if (!ScriptShell.IsPowerShell(_shell))
             {
                 return;
             }
 
-            foreach (var scriptFilePath in _fileSystem.Directory.GetFiles(scriptsFolder, "*.ps1", SearchOption.TopDirectoryOnly))
+            // In any case of the letters, also on Linux: what works on the machine of a developer should work in a CI job.
+            // Without the attributes, because a name with a dot at its start is hidden there.
+            var options = new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive, AttributesToSkip = 0 };
+
+            var scriptFiles = Constants.SCRIPTS_DIRECTORY_REPO_PATH
+                .Split('/')
+                .Aggregate(
+                    new[] { repositoryPath }.AsEnumerable(),
+                    (folders, name) => folders.SelectMany(folder => _fileSystem.Directory.GetDirectories(folder, name, options)))
+                .SelectMany(folder => _fileSystem.Directory.GetFiles(folder, "*.ps1", options))
+                .Order(StringComparer.Ordinal);
+
+            foreach (var scriptFilePath in scriptFiles)
             {
                 var scriptName = _fileSystem.Path.GetFileNameWithoutExtension(scriptFilePath);
                 var script = $"& '{scriptFilePath.Replace("'", "''")}'";

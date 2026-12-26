@@ -72,7 +72,7 @@ public sealed class NpmDependencyProvider : IDependencyProvider
 
                 // An archive, or a package that is gone.
                 graph.AddInputPath(packageFile, path, source.Snapshot);
-                graph.AddInput(packageFile, usedPackage);
+                graph.AddInputPath(packageFile, usedPackage, source.Snapshot);
             }
         }
     }

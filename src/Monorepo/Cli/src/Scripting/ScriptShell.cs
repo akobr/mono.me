@@ -90,12 +90,24 @@ namespace _42.Monorepo.Cli.Scripting
             }
         }
 
-        // PowerShell alone returns 1 for any failed native command, and 0 when another statement follows a failure. The script is
-        // a block of its own, so that 'return' ends only the script and 'param' is allowed, and its lines are separate, so that
-        // a comment at its end cannot swallow the bracket. The exit code is reset, because a profile can leave one behind.
+        // PowerShell alone returns 1 for any failed native command, and 0 when another statement follows a failure.
+        // - The exit code is reset, because a profile can leave one behind.
+        // - The script is a block of its own, so that 'return' ends only the script, and 'param' is allowed. Its lines are
+        //   separate, so that a comment at its end cannot swallow the bracket.
+        // - The block is in a loop, because a 'break' outside of a loop would end everything, with the exit code 0.
+        // - No 'exit' at the end: it throws away a table that PowerShell has not written yet.
         private static string WrapPowerShellScript(string script)
         {
-            return $"$ErrorActionPreference = 'Stop'\n$global:LASTEXITCODE = 0\n. {{\n{script}\n}}\nexit $LASTEXITCODE";
+            return $$"""
+                $ErrorActionPreference = 'Stop'
+                $global:LASTEXITCODE = 0
+                do {
+                . {
+                {{script}}
+                }
+                } while ($false)
+                $Host.SetShouldExit($LASTEXITCODE)
+                """;
         }
 
         // The name of the program, by both kinds of slashes: a plan for Windows can be made on Linux.

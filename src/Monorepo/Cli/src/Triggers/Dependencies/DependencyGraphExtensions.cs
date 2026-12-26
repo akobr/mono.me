@@ -9,16 +9,22 @@ internal static class DependencyGraphExtensions
     /// </summary>
     public static void AddInputPath(this DependencyGraph graph, string user, string path, ICommitSnapshot snapshot)
     {
-        // A path that does not exist counts too: the file can be the one that was deleted.
-        path = snapshot.FindIgnoringCase(path) ?? path;
-        graph.AddInput(user, path);
-
-        if (snapshot.HasFolder(path))
+        if (snapshot.FindIgnoringCase(path) is { } knownPath)
         {
-            graph.AddInput(user, GlobPattern.Create($"{path}/**"));
+            graph.AddInput(user, knownPath);
+
+            if (snapshot.HasFolder(knownPath))
+            {
+                graph.AddInput(user, GlobPattern.Create($"{knownPath}/**"));
+            }
+
+            return;
         }
 
-        graph.AddSubmodule(user, RepositoryPath.GetFolder(path), snapshot);
+        // The file or the folder can be the one that was deleted, and only the changed files know its real case.
+        graph.AddInput(user, GlobPattern.CreateForMsBuild(path));
+        graph.AddInput(user, GlobPattern.CreateForMsBuild($"{path}/**"));
+        graph.AddMissingFolders(user, RepositoryPath.GetFolder(path), snapshot);
     }
 
     /// <summary>
@@ -35,19 +41,30 @@ internal static class DependencyGraphExtensions
             folder = RepositoryPath.GetFolder(folder);
         }
 
-        graph.AddSubmodule(user, folder, snapshot);
+        graph.AddMissingFolders(user, folder, snapshot);
     }
 
-    // The files of a submodule are not in the commit, only the submodule itself as one file. So a folder that is a file is one.
-    private static void AddSubmodule(this DependencyGraph graph, string user, string folder, ICommitSnapshot snapshot)
+    // The files of a submodule are not in the commit, only the submodule itself as one file. So a folder that is no folder of the
+    // commit can be a submodule: one that is a file there, or one that was removed. Another folder is never a changed file, so
+    // it does no harm here.
+    private static void AddMissingFolders(this DependencyGraph graph, string user, string folder, ICommitSnapshot snapshot)
     {
         for (; folder.Length > 0; folder = RepositoryPath.GetFolder(folder))
         {
-            if (snapshot.FindIgnoringCase(folder) is { } path && snapshot.HasFile(path))
+            var knownPath = snapshot.FindIgnoringCase(folder);
+
+            if (knownPath is null)
             {
-                graph.AddInput(user, path);
-                return;
+                graph.AddInput(user, GlobPattern.CreateForMsBuild(folder));
+                continue;
             }
+
+            if (snapshot.HasFile(knownPath))
+            {
+                graph.AddInput(user, knownPath);
+            }
+
+            return;
         }
     }
 }

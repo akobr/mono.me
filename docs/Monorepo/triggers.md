@@ -50,7 +50,7 @@ The plan is made of commits only. It reads `mrepo.json` and the project files fr
 
 ## Which items are affected
 
-A project that **reads** a changed file is always affected, also when the file is ignored: a project file names it, or an entry in `dependencies` does. For everybody else the first rule that fits the file counts:
+A project that **reads** a changed file from outside of its own folder is always affected, also when the file is ignored: its project file names the file, or an entry in `dependencies` does. For everybody else the first rule that fits the file counts:
 
 | Rule | Who is affected |
 |---|---|
@@ -58,6 +58,8 @@ A project that **reads** a changed file is always affected, also when the file i
 | The file is in `shared` | Every item |
 | The name of the file is in `inherited` | The item with the file, and everything below its folder |
 | Otherwise | The deepest item that contains the file |
+
+An ignored file in the folder of a project stays ignored, also when the project embeds or packs it. Add it to the `dependencies` of the item when it should count.
 
 After that come the items that **use** an affected one, directly or through others. `mrepo` knows them from:
 
@@ -70,7 +72,7 @@ The project files are what depends on each other, not the items. When only the t
 
 In a project file the case of a path makes no difference, as on Windows. A file in a git submodule counts as the submodule, whose new version is the only thing a commit knows of it.
 
-A path with an MSBuild property (`$(SomeFolder)/…`) cannot be followed. The plan has a note about it; add the file or the item to `dependencies`. A `PackageReference` is no such dependency either, also when the package comes from the same repository: a published version does not change.
+A path with an MSBuild property (`$(SomeFolder)/…`) cannot be followed. The plan has a note about it, unless it is a place of the SDK, the packages or the build output; add the file or the item to `dependencies`. A `PackageReference` is no such dependency either, also when the package comes from the same repository: a published version does not change.
 
 ## Configuration
 
@@ -279,7 +281,7 @@ jobs:
     # With !cancelled(), because a skipped stage would otherwise skip every later one.
     if: >-
       !cancelled() && needs.plan.result == 'success'
-      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && (needs.plan.outputs.stage1 == '[]' || needs.stage1.result == 'success')
       && needs.plan.outputs.stage2 != '' && needs.plan.outputs.stage2 != '[]'
     name: ${{ matrix.event }} ${{ matrix.item }}
     runs-on: ${{ matrix.runner }}
@@ -304,7 +306,8 @@ jobs:
     needs: [plan, stage1, stage2]
     if: >-
       !cancelled() && needs.plan.result == 'success'
-      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && (needs.plan.outputs.stage1 == '[]' || needs.stage1.result == 'success')
+      && (needs.plan.outputs.stage2 == '[]' || needs.stage2.result == 'success')
       && needs.plan.outputs.stage3 != '' && needs.plan.outputs.stage3 != '[]'
     name: ${{ matrix.event }} ${{ matrix.item }}
     runs-on: ${{ matrix.runner }}
