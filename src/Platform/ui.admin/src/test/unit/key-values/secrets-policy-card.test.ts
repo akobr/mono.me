@@ -383,6 +383,36 @@ describe('Save', () => {
     )
   })
 
+  it('names the machines of a kind that someone else enabled since the page read the kinds', async () => {
+    arrange(['Federated'], [])
+    addMachines(['mach-app', 'ApiKey', 'SecretsRead'])
+    await mountCard()
+    change((db) => {
+      db.accessPoints[key]!.MachineAuthentication = {
+        EnabledCredentialKinds: ['ApiKey', 'Federated'],
+        CredentialKind: 'ApiKey',
+      }
+    })
+    await click(federated())
+    await save()
+
+    expect(dialog()?.textContent).toContain('Stop giving secrets to some machines?')
+    expect(dialog()?.textContent).toContain('mach-app')
+    expect(updates).toEqual([])
+  })
+
+  it('leaves no machine out of the question when the enabled kinds can not be read', async () => {
+    arrange(['Federated'], [])
+    addMachines(['mach-app', 'ApiKey', 'SecretsRead'])
+    await mountCard()
+    server.use(http.get('*/machine-authentication', () => HttpResponse.json({ Message: 'Down.' }, { status: 503 })))
+    await click(federated())
+    await save()
+
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain('mach-app'))
+    expect(updates).toEqual([])
+  })
+
   it('names both sides when some machines gain and others lose', async () => {
     arrange(['Certificate', 'Federated'], ['Certificate'])
     addMachines(['mach-with-certificate', 'Certificate', 'SecretsWrite'])

@@ -18,7 +18,7 @@ sform account set -p house.main
 
 The last line makes `house.main` the default project of every later command, so you don't have to type it again.
 
-This page needs a newer `sform` than the one on NuGet. Until a release has it, install a `sform` packed from the repository, as [Until sform is published](/cli/github-action#until-sform-is-published) shows.
+This page needs a newer `sform` than the one on NuGet. Until a release has it, install a `sform` packed from the repository, as [Until sform is published](/cli/github-action#until-sform-is-published) shows. If you installed the one from NuGet, remove it first: `dotnet tool uninstall 42.Platform.Cli --global`.
 
 **You now have:** a terminal that talks to your project.
 

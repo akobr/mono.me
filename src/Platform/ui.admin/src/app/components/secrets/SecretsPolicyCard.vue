@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import {
   getMachineAccesses,
+  getMachineAuthentication,
   hasErrorCode,
   setKeyValuePolicy,
   type KeyValuePolicy,
@@ -176,8 +177,13 @@ async function confirmMachines(
   before: SecretDeliveryKind[],
   after: SecretDeliveryKind[],
 ): Promise<boolean> {
-  const enabled = enabledKinds.value
-  const gaining = gainingKinds(before, after, enabled)
+  // Read now: someone else may have enabled a kind since the page read them, and its machines belong in the question.
+  // When the kinds can't be read, every kind may be enabled, so that no machine that loses its secrets is left out.
+  const enabled = await getMachineAuthentication(`${org}.${project}`).then(
+    (policy) => policy.EnabledCredentialKinds ?? undefined,
+    () => undefined,
+  )
+  const gaining = gainingKinds(before, after, enabled ?? enabledKinds.value)
   const wider = gainingKinds(before, after).length > 0
 
   let losing: MachineAccess[] | undefined = []

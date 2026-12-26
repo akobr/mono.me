@@ -66,12 +66,12 @@ The pages of the plan, and also `access-audit.md`, the road map, the quick start
 
 ## What the review changed
 
-Four readers looked for defects in the backend, the .NET clients, the admin UI, and the documentation with the acceptance criteria. Four others tried to refute what they found. The fixes were then checked once more.
+Four readers looked for defects in the backend, the .NET clients, the admin UI, and the documentation with the acceptance criteria. Four others tried to refute what they found. The fixes were then checked once more, and CodeRabbit reviewed the pull request.
 
 **Fixed in the API**
 
 - An assistant's update could be compared with one version of the policy and written over the next one. A version other than the compared one is now refused (`409 PolicyVersionMismatch`).
-- The check for machine kinds had the same gap. `SetAsync` takes the policy that was compared, and answers `409 Conflict` when another one is stored. Without an actor's restriction the last write still wins.
+- The check for machine kinds had the same gap. `SetAsync` takes what was compared (`MachineAuthenticationPrecondition`: the policy and the machines that get secrets), and answers `409 Conflict` when either one is another meanwhile. Without an actor's restriction the last write still wins.
 - `"Certificate, Federated"` in one string was read as `Federated` alone, because the JSON converter ORs such names. `SingleNameEnumJsonConverter<TEnum>` refuses it for the machines that get secrets, the machine kinds, the scopes (it replaces `MachineScopeJsonConverter`) and the roles. The last one is older than this change: `"Reader, Contributor"` gave the role `ContributorWithSecrets`.
 - A stored change could be reported as failed, because the options of the answer were read after the save. They are read before it.
 - Newtonsoft lost a stored `Hsm` level, and the ticked boxes in one order of the members, when DbCreator read a policy. The lists are arrays now.
@@ -87,7 +87,9 @@ Four readers looked for defects in the backend, the .NET clients, the admin UI, 
 **Fixed in the admin UI**
 
 - **Save** used the boxes as they were after the question, not as they were at the click. A box changed in between could open the secrets without a question about it.
-- The question about the last kind also comes when someone else enabled that kind meanwhile.
+- The question about the last kind also comes when someone else enabled that kind meanwhile. The question of the secrets card reads the enabled kinds at the click too, so it leaves out no machine that loses its secrets.
+- The notice after the second save no longer says that no machine gets secrets when someone else saved the policy in between.
+- A save without an answer leaves the picks of another project alone that is shown meanwhile. The form and its notice stay when only a later read of the machine policy failed.
 - After a save without an answer, the page reads what is stored, and claims neither that it was saved nor that it was not.
 - A Reader no longer reads that machines get secrets when their kind is not offered.
 

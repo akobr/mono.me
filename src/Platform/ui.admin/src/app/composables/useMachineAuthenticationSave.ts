@@ -2,6 +2,7 @@ import { ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import {
   getKeyValuePolicy,
+  hasErrorCode,
   setKeyValuePolicy,
   setMachineAuthentication,
   type MachineAuthenticationPolicy,
@@ -84,6 +85,13 @@ export function useMachineAuthenticationSave() {
         ? undefined
         : { title, description: `The API kept the setting as it was. ${next}` }
     } catch (error) {
+      // Someone saved the policy between the read and the change, so nothing is known about the setting as it is now.
+      if (hasErrorCode(error, 'PolicyVersionMismatch')) {
+        return {
+          title,
+          description: `Someone else changed the secrets policy at the same time, so it stays as they saved it. Check "${secretDeliveryTitle}" in the Secrets section.`,
+        }
+      }
       // Without an answer to the change, or after a failure of the API, the setting may be changed or not, so the text
       // claims neither.
       const maybeSaved = sent && (isUnanswered(error) || (describeError(error).status ?? 0) >= 500)
