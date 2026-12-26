@@ -29,6 +29,7 @@ Crumbs read and write the entities of a volume in Azure Blob Storage. The journa
 | A synchronised crumb handles one call at a time | Run: tests |
 | `IFlowClient` injected into an application or a crumb after `AddCrumble()`, by crumb key and by method name, under the context key of its caller | Run: tests |
 | A call by method name that is not a crumb, does not fit it or cannot be replaced fails a build with analyzers, also in a `.razor` file and its code-behind | Run: tests, and consumers of the packages |
+| A crumb that returns no task can block until a call ends, through its executor, `IFlowClient` or a grain. The next crumbs get its context, and its caller gets their failure | Run: tests |
 | `StartCrumbAsync` returns the id of the execution, a failure is logged under it, and starts that wait longer than the response timeout still run | Run: tests |
 | The journal gets the beginning of each run before its end, and its failure is logged and does not fail the crumb. A journal that stops answering holds the crumbs that ask it before the first timeout, and then one crumb after each pause. The Azure Tables provider saves both records, once its table exists | Run: tests, the provider on Azurite |
 | Each run of a crumb and of a trigger is counted once, with its outcome | Run: tests, the triggers with their dependencies mocked |
@@ -62,6 +63,7 @@ Crumbs read and write the entities of a volume in Azure Blob Storage. The journa
 | Two crumbs with the same class and method name in different namespaces compile, but the silo does not start: `An entry with the key samerun is already present`. Orleans names a grain type after its class, without the namespace. A `[GrainType]` with the namespace on each generated grain would fix it, and would change the identity of every crumb grain | Run |
 | A service as a crumb parameter, such as `IFlowClient`, is treated as the crumb's input, not injected, and fails with `CodecNotFoundException`. The build warns about it with `CRUMB0007`. The constructor is the place for it | Run |
 | A started crumb lives in the memory of a silo until it runs. A crash loses it, and so does an orderly stop of the last silo. The journal state `Enqueued` is never written | Run (stop), Read (crash, journal) |
+| A crumb that returns a task and blocks for a call waits forever, and so do a constructor and an output that is computed when it is read. Nothing reports it, see [architecture.md](architecture.md#waiting-for-a-call) | Run |
 | `FuncMiddleware` runs its function and then the next one, so it cannot wrap an execution. Only the blank provider exists | Read |
 
 ### Triggers

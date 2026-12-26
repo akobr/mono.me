@@ -1,6 +1,6 @@
 # Crumbs and how work with them
 
-Crumbs are created by decorating a method with `[Crumb]` attribute. By default, a crumb is designed as a unit of work, with each execution totally isolated and unrelated to the others. Crumbs can be grouped logically by defining them in the same class. Each crumb is asynchronous by design, and they can have input and output.
+Crumbs are created by decorating a method with `[Crumb]` attribute. By default, a crumb is designed as a unit of work, with each execution totally isolated and unrelated to the others. Crumbs can be grouped logically by defining them in the same class. Each crumb is called asynchronously, and it can have an input and an output.
 
 ## Crumb identification (key)
 
@@ -45,6 +45,20 @@ When you have a reference to the class with the crumbs, you can write the name o
 
 ```csharp
 var data = await flow.ExecuteCrumbAsync<List<InputData>>(myCrumbs.Input);
+```
+
+### Waiting for another crumb
+
+A crumb that calls another one should return a `Task` and `await` the call, as above. Never use `.Wait()` or `.Result` in such a crumb, it would wait forever.
+
+A crumb that returns no `Task` can wait by blocking. It holds a thread until the other crumb ends, so do not use it where many crumbs wait at the same time: the silo runs out of threads.
+
+```csharp
+[Crumb]
+public string Greet(string name)
+{
+    return flow.ExecuteCrumbAsync<string, string>(CrumbKeys.MyCrumbs.Translate, name).GetAwaiter().GetResult();
+}
 ```
 
 ### Fire-and-forget
