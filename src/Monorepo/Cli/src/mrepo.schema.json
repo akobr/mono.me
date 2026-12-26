@@ -119,9 +119,12 @@
         }
       },
       "dependencies": {
-        "secrets": [
-          "environment"
-        ]
+        "secrets": {
+          "anyOf": [
+            { "required": [ "environment" ] },
+            { "properties": { "secrets": { "maxItems": 0 } } }
+          ]
+        }
       }
     },
     "typeEvents": {

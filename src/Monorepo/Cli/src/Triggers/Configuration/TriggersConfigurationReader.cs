@@ -30,6 +30,9 @@ internal sealed partial class TriggersConfigurationReader
         Constants.VERSION_FILE_NAME,
     ];
 
+    // What the triggers read of an item, besides its path.
+    private static readonly string[] UsedItemMembers = [ConfigurationSections.EVENTS, "dependencies", "scripts", "type"];
+
     private readonly List<string> _errors = [];
 
     private TriggersConfigurationReader()
@@ -283,7 +286,7 @@ internal sealed partial class TriggersConfigurationReader
                 || xPath.ValueKind is not JsonValueKind.String
                 || string.IsNullOrWhiteSpace(xPath.GetString()))
             {
-                if (TryGet(xItem, indexPath, ConfigurationSections.EVENTS, out _) || TryGet(xItem, indexPath, "dependencies", out _))
+                if (UsedItemMembers.Any(name => TryGet(xItem, indexPath, name, out _)))
                 {
                     _errors.Add($"{indexPath}.path: is missing");
                 }
