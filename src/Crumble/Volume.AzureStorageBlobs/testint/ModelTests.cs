@@ -51,6 +51,7 @@ public partial class ModelTests(AzuriteFixture azurite)
     [Theory]
     [InlineData("")]
     [InlineData("{")]
+    [InlineData("null")]
     [InlineData("""{"total":"many"}""")]
     public async Task Content_that_is_not_the_model_is_an_error(string text)
     {

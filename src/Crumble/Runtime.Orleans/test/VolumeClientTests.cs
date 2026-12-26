@@ -82,6 +82,29 @@ public class VolumeClientTests
         volumes[1].ShouldBeNull();
     }
 
+    /// <summary>The container does not see this cycle. Without a check, the crumb never starts and nobody learns why.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task A_context_that_needs_its_own_client_is_refused()
+    {
+        await using var services = new ServiceCollection()
+            .AddSingleton<IVolumeClientFactory, NullVolumeClientFactory>()
+            .AddLogging()
+            .AddCrumble()
+            .AddScoped<Store>()
+            .AddScoped<StoreFolder>()
+            .AddScoped<Service>()
+            .BuildServiceProvider(Strict);
+        await using var scope = services.CreateAsyncScope();
+
+        // on another thread, because the timeout of a test cannot stop a thread that waits
+        var self = await Task.Run(() => Should.Throw<InvalidOperationException>(() => ActivatorUtilities.CreateInstance<SelfFolder>(scope.ServiceProvider)));
+        var store = await Task.Run(() => Should.Throw<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<Store>()));
+
+        self.Message.ShouldContain("IVolumeClient<SelfFolder>");
+        store.Message.ShouldContain("IVolumeClient<StoreFolder>");
+        await Task.Run(() => scope.ServiceProvider.GetRequiredService<IVolumeClient<OtherFolder>>().ShouldNotBeNull());
+    }
+
     [Fact]
     public async Task A_typed_client_passes_all_calls_on()
     {
@@ -132,6 +155,40 @@ public class VolumeClientTests
     public sealed class Folder(Service service) : IVolumeContext
     {
         public Service Service { get; } = service;
+
+        public string? VolumeKey => null;
+
+        public string? RootPath => null;
+    }
+
+    /// <summary>Looks like <c>ILogger&lt;T&gt;</c>, but the client needs the class first.</summary>
+    public sealed class SelfFolder(IVolumeClient<SelfFolder> volume) : IVolumeContext
+    {
+        public IVolumeClient Volume { get; } = volume;
+
+        public string? VolumeKey => null;
+
+        public string? RootPath => null;
+    }
+
+    public sealed class Store(IVolumeClient<StoreFolder> volume)
+    {
+        public IVolumeClient Volume { get; } = volume;
+    }
+
+    public sealed class StoreFolder(Store store) : IVolumeContext
+    {
+        public Store Store { get; } = store;
+
+        public string? VolumeKey => null;
+
+        public string? RootPath => null;
+    }
+
+    /// <summary>No cycle: it needs the client of another context.</summary>
+    public sealed class OtherFolder(IVolumeClient<Folder> volume) : IVolumeContext
+    {
+        public IVolumeClient Volume { get; } = volume;
 
         public string? VolumeKey => null;
 

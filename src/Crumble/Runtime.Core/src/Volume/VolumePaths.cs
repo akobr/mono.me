@@ -8,16 +8,29 @@ public sealed class VolumePaths
 {
     private readonly string _root;
 
-    /// <param name="rootPath">The folder that all paths are below. A slash at its ends does not matter.</param>
-    /// <exception cref="ArgumentException">The folder would be somewhere else.</exception>
+    /// <param name="rootPath">The folder that all paths are below: <c>tenants/a</c>. Without a text it is the whole volume.</param>
+    /// <exception cref="ArgumentException">The folder would be somewhere else, or a part of it is empty.</exception>
     public VolumePaths(string? rootPath = null)
     {
-        var folder = rootPath?.Trim('/');
-        _root = string.IsNullOrEmpty(folder) ? string.Empty : folder + '/';
+        if (string.IsNullOrEmpty(rootPath))
+        {
+            _root = string.Empty;
+            return;
+        }
+
+        _root = rootPath + '/';
 
         if (LeadsElsewhere(_root))
         {
-            throw CreateException(rootPath!, nameof(rootPath));
+            throw CreateException(rootPath, nameof(rootPath));
+        }
+
+        // a part is often a value, such as the key of a tenant: without it, the folder would be the one of all tenants
+        if (_root.StartsWith('/') || _root.Contains("//", StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                $"The folder '{rootPath}' has an empty part: it must not start or end with a '/', or have two of them in a row.",
+                nameof(rootPath));
         }
     }
 
