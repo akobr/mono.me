@@ -106,7 +106,7 @@ The grain interface derives from one of four contracts in `Runtime.Orleans`, cho
 
 The first two also have the one-way method `StartCrumb`, for [starts](#starting-a-crumb). An output does not matter there, and a grain with an output implements them too.
 
-The grain class is marked `[StatelessWorker]` unless the crumb sets `IsSingleAndSynchronized`.
+The grain class is marked `[StatelessWorker]` unless the crumb sets `IsSingleAndSynchronized`. It awaits a crumb that returns a task, and runs one that returns no task on the thread pool, see [Waiting for a call](#waiting-for-a-call).
 
 ### The second generator
 
@@ -216,7 +216,7 @@ sequenceDiagram
 Some properties follow from this design:
 
 - **Identity.** The grain type identifies the crumb and the grain key is the context key, so an activation is one crumb under one context key.
-- **Concurrency.** `[StatelessWorker]` lets Orleans run several local activations and places them on the calling silo. A synchronised crumb is a normal grain: one activation in the cluster for each context key, with Orleans processing its calls one at a time.
+- **Concurrency.** `[StatelessWorker]` lets Orleans run several local activations and places them on the calling silo. A synchronised crumb is a normal grain: one activation in the cluster for each context key, with Orleans processing its calls one at a time. When a run takes longer than `SiloMessagingOptions.MaxRequestProcessingTime`, 2 hours by default, Orleans takes the grain as stuck, and the next call runs beside it. Raise this option above the longest run of a synchronised crumb.
 - **Scope.** Each execution has its own dependency injection scope, so scoped services behave as they would in a web request.
 - **Serialisation.** Inputs and outputs cross a grain boundary, so their types need Orleans serializers (`[GenerateSerializer]`), even between activations on the same silo, because Orleans copies them.
 - **Context propagation.** `PrepareExecutionContext` builds the context of the call: its key is the grain key, and its flags and properties come from the Orleans `RequestContext`. The executor makes it the running context, in an `AsyncLocal` of the call's asynchronous flow, while it creates the crumb and while it runs the middleware and the crumb. The singleton `OrleansCrumbExecutionContextProvider` gives the running context, so the crumb, its generated executors, an injected volume client, the middleware, the tracer and the journal share one object, and calls running at the same time never see each other's. Outside a crumb the provider has no key (`null`, which a generated executor takes as `"default"`) and gives a new context with the key `"default"` on each call.
@@ -226,7 +226,38 @@ Some properties follow from this design:
   - The chain no longer falls back to `"default"`, so a crumb that calls itself under its own key, directly or through other crumbs, through its executor or through the flow client, calls the same grain:
     - a synchronised crumb waits for its own call until the call times out (30 seconds by default). It can start itself, because nobody waits for a start;
     - a `[StatelessWorker]` crumb has at most `Environment.ProcessorCount` activations on a silo for each key, each running one call at a time, and every call of that crumb under that key on the silo shares them. A call that finds them all busy waits in the queue of a busy one. When the calls that wait for a call of the same crumb under the same key fill them all, through nested calls, the branches of a `Task.WhenAll` or callers running at the same time, they wait for each other until the calls time out, even when the recursion is only one level deep. Recursive or tree-shaped work should call the next level under keys of its own, or recurse inside one crumb.
-  - A task the crumb starts keeps its context after the crumb ends, and the context is not thread-safe: a crumb that changes it from several tasks at once must synchronise them. Code that suppresses the flow of the execution context (`ExecutionContext.SuppressFlow`, the `Unsafe*` scheduling methods) runs outside the crumb.
+  - A task the crumb starts keeps its context after the crumb ends, and the context is not thread-safe: a crumb that changes it from several tasks at once must synchronise them. So must a crumb that returns no task and changes it at the same time as a task that it started. Code that suppresses the flow of the execution context (`ExecutionContext.SuppressFlow`, the `Unsafe*` scheduling methods) runs outside the crumb.
+
+### Waiting for a call
+
+A grain has one turn at a time, and Orleans needs it to send a call that the grain makes and to give the answer back. A crumb that returns a task runs on the turns of its grain, so its parts never run at the same time, and it waits with `await`. A crumb that returns no task can only wait by blocking, with `.Wait()`, `.Result` or `GetAwaiter().GetResult()`. So its grain runs the method with `Task.Run`, where it does not hold the turn:
+
+| What blocks until a call ends | Result |
+|---|---|
+| The method of a crumb that returns no task | It works. A synchronised crumb still handles one call at a time |
+| The method of a crumb that returns a task | It waits forever. A synchronised crumb then holds its grain, and the later calls under its key time out |
+| A constructor or `Dispose` of the crumb's class, or of a service it gets | It waits forever, for each crumb |
+| An output that is computed when it is read, such as `yield return` or a LINQ query | It waits forever, because Orleans reads the output after the crumb has ended. Return an array or a list |
+
+**A crumb that calls others should return a task.** One that blocks holds a thread, each level of nested waits holds one more, and the crumb it waits for needs a thread too. One crumb under one context key blocks at most `Environment.ProcessorCount` threads of a silo. Under many keys there is no such limit, and .NET adds threads slowly. While it does, all crumbs of the silo wait, and when this goes on for minutes, the other silos can declare the silo dead. Measured on a silo with 24 processors, with crumbs that all start at once and wait for a call of 50 ms:
+
+| Crumbs | Time until all have ended |
+|---|---|
+| 500 that `await` | 0.1 seconds |
+| 500 that block, under one key | 1.3 to 1.5 seconds |
+| 50 that block, each under its own key | 0.2 seconds |
+| 200 that block, each under its own key | 6 to 14 seconds |
+| 500 that block, each under its own key | Nearly all time out after 30 seconds |
+
+When such crumbs cannot be avoided, raise the property `ThreadPoolMinThreads` of the silo's project above the number of crumbs that block at once. With a minimum of 1,000 threads the last row took 0.1 seconds.
+
+A crumb that returns no task differs from others in this:
+
+- It does not run on the thread of its middleware and its constructor. What is bound to a thread does not reach it, such as a `TransactionScope` without `TransactionScopeAsyncFlowOption.Enabled`. What flows with the execution context does, such as the running context of the crumb.
+- A task that it starts and does not wait for runs at the same time as the crumb.
+- Orleans does not know its grain. The spans of its calls have no `rpc.orleans.source_id`, an outgoing call filter gets no `SourceId`, and `IGrainContextAccessor` gives the client of the silo. The parent span is right, and `ICrumbExecutionContextProvider` gives the context key.
+
+A middleware has to `await` the crumb. One that blocks waits forever, for each crumb.
 
 ### Loosely coupled calls
 

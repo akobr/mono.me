@@ -30,7 +30,7 @@ Crumble's answer has three parts:
 
 ### Crumb
 
-A crumb is one unit of work: a method marked with `[Crumb]`. Each execution is isolated from the others. A crumb has at most one input and one output, and it can be synchronous or asynchronous. Its class is resolved from dependency injection, or created with its constructor dependencies injected, so it can take services as usual. Crumbs that belong together live in the same class.
+A crumb is one unit of work: a method marked with `[Crumb]`. Each execution is isolated from the others. A crumb has at most one input and one output, and it can be synchronous or asynchronous. An asynchronous crumb, which returns a task, has to `await` the crumbs it calls. A synchronous one can block until they end, but holds a thread meanwhile, so a crumb that calls others is best asynchronous ([why](architecture.md#waiting-for-a-call)). Its class is resolved from dependency injection, or created with its constructor dependencies injected, so it can take services as usual. Crumbs that belong together live in the same class.
 
 ### Crumb key
 
@@ -110,7 +110,7 @@ The first call of a chain chooses the key, for example with an executor created 
 
 ### Synchronised crumbs
 
-By default a crumb can run concurrently and scales out freely. With `[Crumb(IsSingleAndSynchronized = true)]` there is one instance per context key, and its calls are processed one at a time. This gives you a simple form of mutual exclusion with no locks in your code.
+By default a crumb can run concurrently and scales out freely. With `[Crumb(IsSingleAndSynchronized = true)]` there is one instance per context key, and its calls are processed one at a time. This gives you a simple form of mutual exclusion with no locks in your code. A run of more than 2 hours needs [a higher limit in Orleans](architecture.md#runtime-executing-a-crumb).
 
 ### Middleware, tracer and journal
 

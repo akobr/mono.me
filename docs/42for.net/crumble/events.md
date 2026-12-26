@@ -34,7 +34,7 @@ Good to know:
 - **The schedule is checked every 10 minutes.** A crumb that is due at a full 10 minutes, such as 12:00 or 12:10, starts within seconds. Any other crumb starts up to 10 minutes later. You can make the interval shorter, down to one minute: `services.Configure<TimeActionsSettings>(s => s.SchedulingInterval = TimeSpan.FromMinutes(1))`.
 - **Missed times are skipped.** When no silo is running, crumbs that are due are not run later. Only what was due in the last interval before the first check still runs.
 - **Register the same crumbs on every silo.** One silo checks the schedule for the whole cluster, and it starts only the crumbs that it knows.
-- **Runs can overlap.** The next run does not wait for the last one. Use `[Crumb(IsSingleAndSynchronized = true)]` for a crumb that must not run twice at the same time.
+- **Runs can overlap.** The next run does not wait for the last one. Use `[Crumb(IsSingleAndSynchronized = true)]` for a crumb that must not run twice at the same time. If it can run for more than 2 hours, also raise `SiloMessagingOptions.MaxRequestProcessingTime` of Orleans above its longest run.
 
 ## Message event
 
