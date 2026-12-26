@@ -62,6 +62,8 @@ namespace _42.Monorepo.Cli.Operations.Strategies
                     continue;
                 }
 
+                // MSBuild takes both separators on every system, Linux only the forward slash.
+                relativePath = relativePath.Replace('\\', '/');
                 var fullPath = _fileSystem.Path.GetFullPath(_fileSystem.Path.Combine(projectDirectory, relativePath));
                 var projectRepoPath = fullPath.GetRelativePath(repository.Path);
                 var projectName = _fileSystem.Path.GetFileName(projectRepoPath);

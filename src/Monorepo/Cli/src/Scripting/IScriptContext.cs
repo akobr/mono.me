@@ -12,5 +12,10 @@ namespace _42.Monorepo.Cli.Scripting
         IItem Item { get; }
 
         IReadOnlyList<string> Args { get; }
+
+        /// <summary>
+        /// Gets additional environment variables of the script; a variable without a value is removed from the environment.
+        /// </summary>
+        IReadOnlyDictionary<string, string?> Environment { get; }
     }
 }

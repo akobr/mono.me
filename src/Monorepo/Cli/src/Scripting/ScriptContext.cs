@@ -29,5 +29,7 @@ namespace _42.Monorepo.Cli.Scripting
         public IItem Item { get; init; }
 
         public IReadOnlyList<string> Args { get; init; }
+
+        public IReadOnlyDictionary<string, string?> Environment { get; init; } = new Dictionary<string, string?>(0);
     }
 }

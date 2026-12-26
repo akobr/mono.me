@@ -92,6 +92,12 @@ namespace _42.Monorepo.Cli
             }
 
             var relativePath = path.GetRelativePath(repo.Path);
+
+            if (relativePath == Constants.ROOT_REPO_IDENTIFIER)
+            {
+                return repo;
+            }
+
             var segments = relativePath.Split(
                 new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
                 StringSplitOptions.RemoveEmptyEntries);
