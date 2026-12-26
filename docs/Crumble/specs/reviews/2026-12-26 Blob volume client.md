@@ -22,10 +22,10 @@ As planned: on `IVolumeClient` and `IVolumeContext`, and for the stores in `Volu
 
 **From the code review:**
 
-- **A `RootPath` with an empty part is refused.** The plan does not mention it, and the code cut slashes off both ends. So with `tenants/{key}` and the key `/`, the folder was the one of all tenants, although the key `..` was refused.
-- **An entity with the JSON value `null` is a `JsonException`.** It looked like a missing one, which the plan rules out.
-- **The plan says that reading fails when the entity changes before it is read to the end.** That is so only above the 4 MB that the SDK reads ahead. A smaller blob is read to its end, in its old version. What holds for both is that the content is never a mix, and this is what the interface says now.
-- A stream that can seek and stands at its end is refused by the SDK. This stays, because it is mostly a stream that nobody set back, and the interface says it.
+- **A `RootPath` with an empty part is refused.** The plan does not mention it, and the code cut slashes off both ends. So with `tenants/{key}` and the key `/`, the folder was the one of all tenants, although the key `..` was refused. An empty `RootPath` is refused too, and only `null` is the whole volume.
+- **An entity with the JSON value `null` is a `JsonException`.** It looked like a missing one, which the plan rules out. A type that has a value for it, such as `JsonElement`, gets this value.
+- **The plan says that reading fails when the entity changes before it is read to the end.** That is so before the first read, and after it only above the 4 MB that the SDK reads ahead. A smaller blob whose reading has begun is read to its end, in its old version. What holds for both is that the content is never a mix, and this is what the interface says now.
+- A stream that can seek, is not empty and stands at its end is refused by the SDK. This stays, because it is mostly a stream that nobody set back, and the interface says it.
 
 ### 2. The factory
 
@@ -65,7 +65,7 @@ As planned.
 | Suite | Before | Now |
 |---|---|---|
 | `Volume.AzureStorageBlobs/test` | none | 43 |
-| `Volume.AzureStorageBlobs/testint` (Azurite) | none | 31 |
+| `Volume.AzureStorageBlobs/testint` (Azurite) | none | 32 |
 | `Runtime.Orleans/test` | 82 | 126 |
 | `Runtime.Orleans/testint` | 69 | 70 |
 | `Actions.Volume.AzureStorageBlobs.Orleans/test` | 126 | 127 |
@@ -97,6 +97,18 @@ Four agents reviewed the change: the client, the runtime, the interfaces against
 - The last part of the text for `GetItems` can end with a dot. This was only in the plan, and is now on the interface.
 
 Four findings were refuted. Two of them were cheap to take in anyway: the test for the cancellation, and a clearer message for a path with a slash at its end.
+
+**The fixes and the documentation were reviewed the same way**, by two agents and two that checked them. All six findings held, one of them reported by both, and are fixed:
+
+- **Medium:** an empty `RootPath` was still the whole volume, although the fix and its documentation said that no part can be empty. A folder that is only a value, such as `RootPath => tenant`, was then the one of all tenants.
+- **Medium:** `events.md` told the crumb that gets a path in a message to take a context, and the only context on the page has a `RootPath`. With it the crumb looks in another folder, gets `null`, and the file is lost without an error.
+- Options for models replace the defaults. With a plain `JsonSerializerContext`, models that are already stored are read with empty properties. `architecture.md` says how to keep the names.
+- Two writers at the same time get the error `InvalidBlockList` also from streams of 256 MB or more, not only from streams that cannot seek.
+- This document was wrong about when a changed blob is still read to its end (section 1).
+
+**CodeRabbit** had three comments on the pull request, all minor. Two were right about the text of the interface, and it is corrected: an empty stream is not refused, and `JsonElement` has a value of its own for the JSON value `null`. One is not done:
+
+- **A listing gives the path `x/`, which the client then refuses to open** unless `TrimBlobNameSlashes` is `false`. The plan names this as a limit. The SDK cuts the slash off, so the client cannot open such a blob. Leaving the path out of the listing would hide an entity without a word, while the exception names the option to set.
 
 ## Not checked
 
