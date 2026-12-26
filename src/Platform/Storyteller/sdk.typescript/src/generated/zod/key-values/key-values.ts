@@ -3,12 +3,12 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.65.44797
+ * OpenAPI spec version: 0.10.79.34362
  */
 import * as zod from "zod";
 
 /**
- * The key/value policy of the project: the allowed levels, the default secret level, the mTLS rule, the keys in use, the customer key, the recipients and a re-wrap in progress.
+ * The key/value policy of the project: the allowed levels, the default secret level, the only machines that get secrets (SecretDeliveryKinds; empty: every machine with the scope), which of these can be chosen now (SecretDeliveryOptions), the keys in use, the customer key, the recipients and a re-wrap in progress. RequireMtlsForSecretDelivery is true while SecretDeliveryKinds is not empty, for older clients.
  */
 export const GetKeyValuePolicyParams = zod.object({
   organization: zod.string().describe("Target organization name."),
@@ -17,6 +17,9 @@ export const GetKeyValuePolicyParams = zod.object({
 
 export const getKeyValuePolicyResponseAllowedProtectionsItemDefault = `Public`;
 export const getKeyValuePolicyResponseDefaultSecretProtectionDefault = `Public`;
+export const getKeyValuePolicyResponseSecretDeliveryKindsItemDefault = `Certificate`;
+export const getKeyValuePolicyResponseSecretDeliveryOptionsItemKindDefault = `Certificate`;
+export const getKeyValuePolicyResponseSecretDeliveryOptionsItemAvailabilityDefault = `Available`;
 export const getKeyValuePolicyResponseHsmBackendDefault = `KeyVaultPremium`;
 export const getKeyValuePolicyResponseByokHealthDefault = `Unknown`;
 export const getKeyValuePolicyResponseRecipientsItemCreatedByKindDefault = `Account`;
@@ -34,6 +37,29 @@ export const GetKeyValuePolicyResponse = zod.object({
   DefaultSecretProtection: zod
     .enum(["Public", "Standard", "Hsm", "Byok", "Hyok"])
     .default(getKeyValuePolicyResponseDefaultSecretProtectionDefault),
+  SecretDeliveryKinds: zod
+    .array(
+      zod
+        .enum(["Certificate", "Federated"])
+        .default(getKeyValuePolicyResponseSecretDeliveryKindsItemDefault),
+    )
+    .optional(),
+  SecretDeliveryOptions: zod
+    .array(
+      zod.object({
+        Kind: zod
+          .enum(["Certificate", "Federated"])
+          .default(
+            getKeyValuePolicyResponseSecretDeliveryOptionsItemKindDefault,
+          ),
+        Availability: zod
+          .enum(["Available", "NotEnabledInProject", "NotOffered"])
+          .default(
+            getKeyValuePolicyResponseSecretDeliveryOptionsItemAvailabilityDefault,
+          ),
+      }),
+    )
+    .optional(),
   RequireMtlsForSecretDelivery: zod.boolean().optional(),
   Standard: zod
     .object({
@@ -139,7 +165,7 @@ export const GetKeyValuePolicyResponse = zod.object({
 });
 
 /**
- * Changes the policy; a missing member keeps its value. Enabling Hsm creates the project's HSM key, Byok needs a verified customer key, Hyok an enabled recipient. Disabling a level that keys still carry fails with 409 ProtectionInUse. Administrator only.
+ * Changes the policy; a missing member keeps its value. SecretDeliveryKinds limits secret values, their reads and writes, to machines with a certificate (Certificate), to federated machines (Federated) or to both; empty gives them to every machine with the scope. RequireMtlsForSecretDelivery is for older clients: alone, true keeps the machines that were chosen or chooses Certificate, and false chooses none. Enabling Hsm creates the project's HSM key, Byok needs a verified customer key, Hyok an enabled recipient. Disabling a level that keys still carry fails with 409 ProtectionInUse. Administrator only.
  */
 export const SetKeyValuePolicyParams = zod.object({
   organization: zod.string().describe("Target organization name."),
@@ -147,6 +173,7 @@ export const SetKeyValuePolicyParams = zod.object({
 });
 
 export const setKeyValuePolicyBodyAllowedProtectionsItemDefault = `Public`;
+export const setKeyValuePolicyBodySecretDeliveryKindsItemDefault = `Certificate`;
 
 export const SetKeyValuePolicyBody = zod.object({
   AllowedProtections: zod
@@ -166,6 +193,13 @@ export const SetKeyValuePolicyBody = zod.object({
       zod.literal(null),
     ])
     .nullish(),
+  SecretDeliveryKinds: zod
+    .array(
+      zod
+        .enum(["Certificate", "Federated"])
+        .default(setKeyValuePolicyBodySecretDeliveryKindsItemDefault),
+    )
+    .optional(),
   RequireMtlsForSecretDelivery: zod.boolean().nullish(),
   HsmRotationInterval: zod.string().nullish(),
   Byok: zod
@@ -179,6 +213,9 @@ export const SetKeyValuePolicyBody = zod.object({
 
 export const setKeyValuePolicyResponseAllowedProtectionsItemDefault = `Public`;
 export const setKeyValuePolicyResponseDefaultSecretProtectionDefault = `Public`;
+export const setKeyValuePolicyResponseSecretDeliveryKindsItemDefault = `Certificate`;
+export const setKeyValuePolicyResponseSecretDeliveryOptionsItemKindDefault = `Certificate`;
+export const setKeyValuePolicyResponseSecretDeliveryOptionsItemAvailabilityDefault = `Available`;
 export const setKeyValuePolicyResponseHsmBackendDefault = `KeyVaultPremium`;
 export const setKeyValuePolicyResponseByokHealthDefault = `Unknown`;
 export const setKeyValuePolicyResponseRecipientsItemCreatedByKindDefault = `Account`;
@@ -196,6 +233,29 @@ export const SetKeyValuePolicyResponse = zod.object({
   DefaultSecretProtection: zod
     .enum(["Public", "Standard", "Hsm", "Byok", "Hyok"])
     .default(setKeyValuePolicyResponseDefaultSecretProtectionDefault),
+  SecretDeliveryKinds: zod
+    .array(
+      zod
+        .enum(["Certificate", "Federated"])
+        .default(setKeyValuePolicyResponseSecretDeliveryKindsItemDefault),
+    )
+    .optional(),
+  SecretDeliveryOptions: zod
+    .array(
+      zod.object({
+        Kind: zod
+          .enum(["Certificate", "Federated"])
+          .default(
+            setKeyValuePolicyResponseSecretDeliveryOptionsItemKindDefault,
+          ),
+        Availability: zod
+          .enum(["Available", "NotEnabledInProject", "NotOffered"])
+          .default(
+            setKeyValuePolicyResponseSecretDeliveryOptionsItemAvailabilityDefault,
+          ),
+      }),
+    )
+    .optional(),
   RequireMtlsForSecretDelivery: zod.boolean().optional(),
   Standard: zod
     .object({
@@ -324,6 +384,9 @@ export const VerifyByokParams = zod.object({
 
 export const verifyByokResponseAllowedProtectionsItemDefault = `Public`;
 export const verifyByokResponseDefaultSecretProtectionDefault = `Public`;
+export const verifyByokResponseSecretDeliveryKindsItemDefault = `Certificate`;
+export const verifyByokResponseSecretDeliveryOptionsItemKindDefault = `Certificate`;
+export const verifyByokResponseSecretDeliveryOptionsItemAvailabilityDefault = `Available`;
 export const verifyByokResponseHsmBackendDefault = `KeyVaultPremium`;
 export const verifyByokResponseByokHealthDefault = `Unknown`;
 export const verifyByokResponseRecipientsItemCreatedByKindDefault = `Account`;
@@ -341,6 +404,27 @@ export const VerifyByokResponse = zod.object({
   DefaultSecretProtection: zod
     .enum(["Public", "Standard", "Hsm", "Byok", "Hyok"])
     .default(verifyByokResponseDefaultSecretProtectionDefault),
+  SecretDeliveryKinds: zod
+    .array(
+      zod
+        .enum(["Certificate", "Federated"])
+        .default(verifyByokResponseSecretDeliveryKindsItemDefault),
+    )
+    .optional(),
+  SecretDeliveryOptions: zod
+    .array(
+      zod.object({
+        Kind: zod
+          .enum(["Certificate", "Federated"])
+          .default(verifyByokResponseSecretDeliveryOptionsItemKindDefault),
+        Availability: zod
+          .enum(["Available", "NotEnabledInProject", "NotOffered"])
+          .default(
+            verifyByokResponseSecretDeliveryOptionsItemAvailabilityDefault,
+          ),
+      }),
+    )
+    .optional(),
   RequireMtlsForSecretDelivery: zod.boolean().optional(),
   Standard: zod
     .object({
@@ -463,6 +547,9 @@ export const RotateKeyValueKeyBody = zod.object({
 
 export const rotateKeyValueKeyResponseAllowedProtectionsItemDefault = `Public`;
 export const rotateKeyValueKeyResponseDefaultSecretProtectionDefault = `Public`;
+export const rotateKeyValueKeyResponseSecretDeliveryKindsItemDefault = `Certificate`;
+export const rotateKeyValueKeyResponseSecretDeliveryOptionsItemKindDefault = `Certificate`;
+export const rotateKeyValueKeyResponseSecretDeliveryOptionsItemAvailabilityDefault = `Available`;
 export const rotateKeyValueKeyResponseHsmBackendDefault = `KeyVaultPremium`;
 export const rotateKeyValueKeyResponseByokHealthDefault = `Unknown`;
 export const rotateKeyValueKeyResponseRecipientsItemCreatedByKindDefault = `Account`;
@@ -480,6 +567,29 @@ export const RotateKeyValueKeyResponse = zod.object({
   DefaultSecretProtection: zod
     .enum(["Public", "Standard", "Hsm", "Byok", "Hyok"])
     .default(rotateKeyValueKeyResponseDefaultSecretProtectionDefault),
+  SecretDeliveryKinds: zod
+    .array(
+      zod
+        .enum(["Certificate", "Federated"])
+        .default(rotateKeyValueKeyResponseSecretDeliveryKindsItemDefault),
+    )
+    .optional(),
+  SecretDeliveryOptions: zod
+    .array(
+      zod.object({
+        Kind: zod
+          .enum(["Certificate", "Federated"])
+          .default(
+            rotateKeyValueKeyResponseSecretDeliveryOptionsItemKindDefault,
+          ),
+        Availability: zod
+          .enum(["Available", "NotEnabledInProject", "NotOffered"])
+          .default(
+            rotateKeyValueKeyResponseSecretDeliveryOptionsItemAvailabilityDefault,
+          ),
+      }),
+    )
+    .optional(),
   RequireMtlsForSecretDelivery: zod.boolean().optional(),
   Standard: zod
     .object({

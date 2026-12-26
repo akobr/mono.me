@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.65.44797
+ * OpenAPI spec version: 0.10.79.34362
  */
 
 export * from "./accessAuditEntry";
@@ -70,6 +70,7 @@ export * from "./bindingExample";
 export * from "./bindingFunctionDescriptor";
 export * from "./bindingParameterDescription";
 export * from "./bindingSourceDescriptor";
+export * from "./buildInfo";
 export * from "./byokSettings";
 export * from "./byokSettingsHealth";
 export * from "./byokSettingsUpdate";
@@ -192,9 +193,11 @@ export * from "./keyValueImportResult";
 export * from "./keyValuePolicy";
 export * from "./keyValuePolicyAllowedProtectionsItem";
 export * from "./keyValuePolicyDefaultSecretProtection";
+export * from "./keyValuePolicySecretDeliveryKindsItem";
 export * from "./keyValuePolicyUpdate";
 export * from "./keyValuePolicyUpdateAllowedProtectionsItem";
 export * from "./keyValuePolicyUpdateDefaultSecretProtection";
+export * from "./keyValuePolicyUpdateSecretDeliveryKindsItem";
 export * from "./keyValueProtection";
 export * from "./keyValueRotateRequest";
 export * from "./keyValueRotateRequestProtection";
@@ -249,6 +252,9 @@ export * from "./rsaJsonWebKey";
 export * from "./schemaValidationErrorDetail";
 export * from "./schemaValidationErrorResponse";
 export * from "./schemaValidationErrorResponseDetails";
+export * from "./secretDeliveryOption";
+export * from "./secretDeliveryOptionAvailability";
+export * from "./secretDeliveryOptionKind";
 export * from "./setAnnotationSchemaBody";
 export * from "./setAnnotationSchemaParams";
 export * from "./setConfigurationBody";

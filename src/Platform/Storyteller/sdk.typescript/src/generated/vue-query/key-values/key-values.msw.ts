@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.65.44797
+ * OpenAPI spec version: 0.10.79.34362
  */
 import { faker } from "@faker-js/faker";
 
@@ -45,6 +45,24 @@ export const getGetKeyValuePolicyResponseMock = (
     "Byok",
     "Hyok",
   ] as const),
+  SecretDeliveryKinds: faker.helpers.arrayElement([
+    faker.helpers.arrayElements(["Certificate", "Federated"] as const),
+    undefined,
+  ]),
+  SecretDeliveryOptions: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      Kind: faker.helpers.arrayElement(["Certificate", "Federated"] as const),
+      Availability: faker.helpers.arrayElement([
+        "Available",
+        "NotEnabledInProject",
+        "NotOffered",
+      ] as const),
+    })),
+    undefined,
+  ]),
   RequireMtlsForSecretDelivery: faker.helpers.arrayElement([
     faker.datatype.boolean(),
     undefined,
@@ -299,6 +317,24 @@ export const getSetKeyValuePolicyResponseMock = (
     "Byok",
     "Hyok",
   ] as const),
+  SecretDeliveryKinds: faker.helpers.arrayElement([
+    faker.helpers.arrayElements(["Certificate", "Federated"] as const),
+    undefined,
+  ]),
+  SecretDeliveryOptions: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      Kind: faker.helpers.arrayElement(["Certificate", "Federated"] as const),
+      Availability: faker.helpers.arrayElement([
+        "Available",
+        "NotEnabledInProject",
+        "NotOffered",
+      ] as const),
+    })),
+    undefined,
+  ]),
   RequireMtlsForSecretDelivery: faker.helpers.arrayElement([
     faker.datatype.boolean(),
     undefined,
@@ -571,6 +607,24 @@ export const getVerifyByokResponseMock = (
     "Byok",
     "Hyok",
   ] as const),
+  SecretDeliveryKinds: faker.helpers.arrayElement([
+    faker.helpers.arrayElements(["Certificate", "Federated"] as const),
+    undefined,
+  ]),
+  SecretDeliveryOptions: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      Kind: faker.helpers.arrayElement(["Certificate", "Federated"] as const),
+      Availability: faker.helpers.arrayElement([
+        "Available",
+        "NotEnabledInProject",
+        "NotOffered",
+      ] as const),
+    })),
+    undefined,
+  ]),
   RequireMtlsForSecretDelivery: faker.helpers.arrayElement([
     faker.datatype.boolean(),
     undefined,
@@ -825,6 +879,24 @@ export const getRotateKeyValueKeyResponseMock = (
     "Byok",
     "Hyok",
   ] as const),
+  SecretDeliveryKinds: faker.helpers.arrayElement([
+    faker.helpers.arrayElements(["Certificate", "Federated"] as const),
+    undefined,
+  ]),
+  SecretDeliveryOptions: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      Kind: faker.helpers.arrayElement(["Certificate", "Federated"] as const),
+      Availability: faker.helpers.arrayElement([
+        "Available",
+        "NotEnabledInProject",
+        "NotOffered",
+      ] as const),
+    })),
+    undefined,
+  ]),
   RequireMtlsForSecretDelivery: faker.helpers.arrayElement([
     faker.datatype.boolean(),
     undefined,

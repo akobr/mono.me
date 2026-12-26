@@ -71,6 +71,22 @@ public partial class ConfigurationsApiClient
         => SdkRequestHelper.ApplyAuthorization(_configuration, request);
 }
 
+public partial class HealthApiClient
+{
+    private ISdkConfiguration? _configuration;
+
+    [ActivatorUtilitiesConstructor]
+    public HealthApiClient(HttpClient httpClient, ISdkConfiguration configuration)
+        : this(httpClient)
+    {
+        _configuration = configuration;
+        BaseUrl = configuration.BaseUrl;
+    }
+
+    partial void PrepareRequest(HttpClient client, HttpRequestMessage request, string url)
+        => SdkRequestHelper.ApplyAuthorization(_configuration, request);
+}
+
 public partial class SchemasApiClient
 {
     private ISdkConfiguration? _configuration;

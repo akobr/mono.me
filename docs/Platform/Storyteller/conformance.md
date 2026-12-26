@@ -34,7 +34,7 @@ The suite has one SemVer, `version` in `suite.json`, for all its files. A provid
 | A vector, a file, a kind or an optional field is added | Minor |
 | A description or the README changes | Patch |
 
-Version `1.1.0` added the kind `project-settings`.
+Version `1.1.0` added the kind `project-settings`. Version `1.2.0` added the vectors of a project that gives its secrets only to federated machines: `403 FederationRequired`, and a resolved read withheld with `federation-required`.
 
 ## Kinds
 
@@ -118,7 +118,7 @@ How an answer of the platform to a configuration read becomes the failure a prov
 
 The vectors cover:
 
-- the mappings of study section 3.12: `401`, `403 MtlsRequired`, `404 AnnotationInactive`, `422 binding.*` and `503`;
+- the mappings of study section 3.12: `401`, `403 MtlsRequired`, `403 FederationRequired`, `404 AnnotationInactive`, `422 binding.*` and `503`;
 - the rest of the classification. `408`, `424`, `429` and every `5xx` except `501` and `505` are transient; every other status is definitive.
 
 A `3xx` is left out, because HttpClient and `fetch` treat redirects differently before any SDK code runs.

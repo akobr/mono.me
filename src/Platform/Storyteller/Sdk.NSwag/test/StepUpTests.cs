@@ -206,6 +206,7 @@ public class StepUpTests
     public void SecretsWithheldReasons_AreTheValuesOfTheHeader()
     {
         SecretsWithheldReasons.MtlsRequired.ShouldBe("mtls-required");
+        SecretsWithheldReasons.FederationRequired.ShouldBe("federation-required");
         SecretsWithheldReasons.ActorRestricted.ShouldBe("actor-restricted");
         SecretsWithheldReasons.StepUpRequired.ShouldBe("step-up-required");
     }

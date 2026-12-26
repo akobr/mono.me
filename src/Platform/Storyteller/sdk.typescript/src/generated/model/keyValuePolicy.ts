@@ -3,7 +3,7 @@
  * Do not edit manually.
  * 2S-API
  * The 2S-API is a RESTful API for interacting with the 2S Platform.
- * OpenAPI spec version: 0.10.65.44797
+ * OpenAPI spec version: 0.10.79.34362
  */
 import type { AuditStamp } from "./auditStamp";
 import type { ByokSettings } from "./byokSettings";
@@ -11,12 +11,16 @@ import type { ClientEncryptionRecipient } from "./clientEncryptionRecipient";
 import type { HsmSettings } from "./hsmSettings";
 import type { KeyValuePolicyAllowedProtectionsItem } from "./keyValuePolicyAllowedProtectionsItem";
 import type { KeyValuePolicyDefaultSecretProtection } from "./keyValuePolicyDefaultSecretProtection";
+import type { KeyValuePolicySecretDeliveryKindsItem } from "./keyValuePolicySecretDeliveryKindsItem";
 import type { ProtectionKeyInfo } from "./protectionKeyInfo";
 import type { RewrapStatus } from "./rewrapStatus";
+import type { SecretDeliveryOption } from "./secretDeliveryOption";
 
 export interface KeyValuePolicy {
   AllowedProtections?: KeyValuePolicyAllowedProtectionsItem[];
   DefaultSecretProtection?: KeyValuePolicyDefaultSecretProtection;
+  SecretDeliveryKinds?: KeyValuePolicySecretDeliveryKindsItem[];
+  SecretDeliveryOptions?: SecretDeliveryOption[];
   RequireMtlsForSecretDelivery?: boolean;
   Standard?: ProtectionKeyInfo;
   Hsm?: HsmSettings;
