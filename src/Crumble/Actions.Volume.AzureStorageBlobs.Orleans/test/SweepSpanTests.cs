@@ -142,6 +142,28 @@ public class SweepSpanTests
         polling.Log.Entries.Count(static entry => entry.StartsWith("Warning")).ShouldBe(1);
     }
 
+    /// <summary>The first tick comes an interval after the start. So what is too young for its sweep came after the start, and is new.</summary>
+    [Fact]
+    public async Task An_entity_too_young_for_the_sweep_that_corrects_the_start_is_not_lost()
+    {
+        var polling = new TestPolling(On(null));
+        polling.Volume.Put("old");
+        polling.Pass(Second);
+        polling.Clock.AdjustTime(polling.Clock.GetUtcNow().AddHours(5));
+        await polling.StartAsync();
+
+        polling.Pass(polling.Settings.PoolingInterval - polling.Settings.SettlingTime);
+        polling.Volume.Put("a");
+        polling.Pass(polling.Settings.SettlingTime);
+        await polling.SweepAsync();
+        polling.Log.Entries.ShouldHaveSingleItem().ShouldContain("A clock was wrong.");
+        polling.Started.ShouldBeEmpty();
+
+        await polling.PassAndSweepAsync();
+        await polling.PassAndSweepAsync();
+        polling.Started.ShouldBe(["crumb a"]);
+    }
+
     /// <summary>The end of the last sweep never moves back, or the entities between the two would start again.</summary>
     [Fact]
     public async Task A_settling_time_that_is_raised_starts_nothing_again()
