@@ -1,0 +1,132 @@
+using _42.Monorepo.Cli.Triggers;
+using _42.Monorepo.Cli.Triggers.Ranges;
+using _42.Monorepo.Cli.UnitTests.Triggers.Testing;
+using LibGit2Sharp;
+using Shouldly;
+using Xunit;
+
+namespace _42.Monorepo.Cli.UnitTests.Triggers.Ranges;
+
+public sealed class LocalContextProviderTests : IDisposable
+{
+    private readonly GitSandbox _git = new();
+    private readonly LocalContextProvider _provider = new();
+
+    public void Dispose()
+    {
+        _git.Dispose();
+    }
+
+    [Fact]
+    public void ABranchIsPlannedAsAPullRequest()
+    {
+        var main = _git.Commit("first", ("a.txt", "1"));
+        _git.Checkout("feat/a", isNew: true);
+        var head = _git.Commit("feat: a", ("a.txt", "2"));
+
+        var context = _provider.GetContext(_git.Repository, null);
+
+        context.Kind.ShouldBe(TriggerKind.PullRequest);
+        context.Source.ShouldBe("feat/a");
+        context.Target.ShouldBe("main");
+        context.IsLocal.ShouldBeTrue();
+        context.Range.ShouldBe(new CommitRange(main.Sha, head.Sha));
+        context.Notes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void TheDefaultBranchIsPlannedAsAPush()
+    {
+        var pushed = _git.Commit("first", ("a.txt", "1"));
+        _git.Repository.Refs.Add("refs/remotes/origin/main", pushed.Id);
+        var head = _git.Commit("feat: a", ("a.txt", "2"));
+
+        var context = _provider.GetContext(_git.Repository, null);
+
+        context.Kind.ShouldBe(TriggerKind.Push);
+        context.Branch.ShouldBe("main");
+        context.Range.ShouldBe(new CommitRange(pushed.Sha, head.Sha));
+    }
+
+    [Fact]
+    public void TheHeadOfTheRemoteNamesTheDefaultBranch()
+    {
+        var first = _git.Commit("first", ("a.txt", "1"));
+        _git.Repository.Refs.Add("refs/remotes/origin/main", first.Id);
+        _git.Repository.Refs.Add("refs/remotes/origin/develop", first.Id);
+        _git.Repository.Refs.Add("refs/remotes/origin/HEAD", "refs/remotes/origin/develop");
+
+        _provider.GetContext(_git.Repository, null).Target.ShouldBe("develop");
+    }
+
+    [Theory]
+    [InlineData("feat/base", "feat/base")]
+    [InlineData("refs/heads/feat/base", "main")]
+    [InlineData("origin/feat/base", "feat/base")]
+    [InlineData("feat/top~1", "main")]
+    [InlineData("v1", "main")]
+    [InlineData("HEAD~1", "main")]
+    public void ABaseCanBeAnyRevision(string revision, string expectedTarget)
+    {
+        _git.Commit("first", ("a.txt", "1"));
+        _git.Checkout("feat/base", isNew: true);
+        var middle = _git.Commit("feat: base", ("b.txt", "1"));
+
+        _git.Repository.Network.Remotes.Add("origin", "https://example.com/repository.git");
+        _git.Repository.Refs.Add("refs/remotes/origin/feat/base", middle.Id);
+
+        // An annotated tag is an object of its own, and no commit.
+        _git.Repository.Tags.Add("v1", middle, new Signature("Test", "test@example.com", DateTimeOffset.UnixEpoch), "version 1");
+        _git.Checkout("feat/top", isNew: true);
+        var head = _git.Commit("feat: top", ("c.txt", "1"));
+
+        var context = _provider.GetContext(_git.Repository, revision);
+
+        context.Target.ShouldBe(expectedTarget);
+        context.Range.ShouldBe(new CommitRange(middle.Sha, head.Sha));
+    }
+
+    [Fact]
+    public void TheHeadAsTheBaseHasNoChanges()
+    {
+        var head = _git.Commit("first", ("a.txt", "1"));
+
+        _provider.GetContext(_git.Repository, "HEAD").Range.ShouldBe(new CommitRange(head.Sha, head.Sha));
+    }
+
+    [Fact]
+    public void AnUnknownBaseIsRefused()
+    {
+        _git.Commit("first", ("a.txt", "1"));
+
+        Should.Throw<TriggerException>(() => _provider.GetContext(_git.Repository, "no-such-branch"))
+            .Message.ShouldBe("'no-such-branch' is no commit of this repository.");
+    }
+
+    [Fact]
+    public void ABaseWithoutACommonCommitIsRefused()
+    {
+        _git.Commit("first", ("a.txt", "1"));
+        _git.Repository.Refs.UpdateTarget("HEAD", "refs/heads/orphan");
+        _git.Commit("other root", ("a.txt", "2"));
+
+        Should.Throw<TriggerException>(() => _provider.GetContext(_git.Repository, null))
+            .Message.ShouldContain("have no commit in common");
+    }
+
+    [Fact]
+    public void UncommittedChangesAreANote()
+    {
+        _git.Commit("first", ("a.txt", "1"));
+        File.WriteAllText(Path.Combine(_git.Path, "a.txt"), "2");
+
+        _provider.GetContext(_git.Repository, null).Notes.Single().ShouldStartWith("There are uncommitted changes.");
+    }
+
+    [Fact]
+    public void AnEmptyRepositoryIsRefused()
+    {
+        Should.Throw<TriggerException>(() => _provider.GetContext(_git.Repository, null))
+            .Message.ShouldBe("The repository has no commit yet.");
+    }
+}
