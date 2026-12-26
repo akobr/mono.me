@@ -54,9 +54,21 @@ test('an Administrator opens the secrets to every machine and limits them again'
 
   await goto(page, settings)
   await expect(box(page, 'Federated machines')).not.toBeChecked()
+  // Save is disabled while it reads the machines, and still gets the focus back from the question; the level is a
+  // change that stays after Cancel
+  const byok = page.getByRole('switch', { name: 'Allow BYOK' })
+  await byok.click()
   await box(page, 'Federated machines').click()
   await savePolicy(page)
   const narrower = page.getByRole('dialog', { name: 'Stop giving secrets to some machines?' })
+  await expect(narrower).toContainText('mach-nightly-report')
+  await page.keyboard.press('Escape')
+  await expect(narrower).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Save secrets policy' })).toBeFocused()
+  await byok.click()
+
+  await box(page, 'Federated machines').click()
+  await savePolicy(page)
   await expect(narrower).toContainText('mach-nightly-report')
   await narrower.getByRole('button', { name: 'Limit the secrets' }).click()
   await expect(page.getByText('Secrets policy saved', { exact: true })).toBeVisible()

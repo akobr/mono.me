@@ -1,19 +1,22 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { useToast } from '@nuxt/ui/composables'
-import type {
-  KeyValuePolicy,
-  KeyValuePolicyUpdate,
-  MachineCredentialKind,
-  MachineScope,
+import {
+  configureStoryteller,
+  getStorytellerConfig,
+  type KeyValuePolicy,
+  type KeyValuePolicyUpdate,
+  type MachineCredentialKind,
+  type MachineScope,
 } from '@42for.net/2splatform.sdk'
 import SecretsPolicyCard from '@/components/secrets/SecretsPolicyCard.vue'
 import { mockHandlers } from '@/mock/all-handlers'
 import { loadDb, saveDb, type MockDb } from '@/mock/db'
 import { policyOf } from '@/mock/key-values'
 import { useKeyValuePolicy } from '@/queries/scope'
+import { useContextStore } from '@/stores/context'
 import { mountScreen, settle } from '../../helpers'
 
 // "Only these machines get secrets" on the Allowed levels card (424-480), against the mock API: who gets secrets in
@@ -42,6 +45,7 @@ afterEach(() => {
 afterAll(() => server.close())
 
 const key = 'acme.billing'
+const otherKey = 'acme.shipping'
 
 function change(edit: (db: MockDb) => void) {
   const db = loadDb()
@@ -78,7 +82,7 @@ async function mountCard(role = 'Owner') {
           : null
     },
   }
-  const view = await mountScreen(Harness, {}, { path: '/acme/billing/settings', accessMap: { [key]: role } })
+  const view = await mountScreen(Harness, {}, { path: '/acme/billing/settings', accessMap: { [key]: role, [otherKey]: role } })
   mounted.push(view)
   await settle(8)
   return view
@@ -110,6 +114,30 @@ async function click(element: HTMLElement | undefined) {
   await settle(6)
 }
 const save = () => click(button('Save secrets policy'))
+/** The messages that a screen reader announces at once. */
+const alerts = () => [...document.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent?.trim())
+
+/** The policy as the API answers it, with members of a newer API. */
+function answerPolicy(edit: (policy: Record<string, unknown>) => void) {
+  server.use(
+    http.get('*/key-values/policy', () => {
+      const policy: Record<string, unknown> = {
+        AllowedProtections: ['Public', 'Standard', 'Hsm'],
+        DefaultSecretProtection: 'Standard',
+        SecretDeliveryKinds: [],
+        RequireMtlsForSecretDelivery: false,
+        SecretDeliveryOptions: [
+          { Kind: 'Certificate', Availability: 'Available' },
+          { Kind: 'Federated', Availability: 'Available' },
+        ],
+        Recipients: [],
+        Version: 3,
+      }
+      edit(policy)
+      return HttpResponse.json(policy)
+    }),
+  )
+}
 
 describe('the boxes', () => {
   it('are a named group that says who gets secrets now, and after the save', async () => {
@@ -206,6 +234,62 @@ describe('the boxes', () => {
     expect(summary()).toEqual(['Now only federated machines get secrets.'])
     expect(requests.some((url) => url.endsWith('/machine-authentication'))).toBe(false)
     expect(button('Save secrets policy')).toBeUndefined()
+  })
+
+  it('tell a Reader the same as the warning when a ticked box has no kind', async () => {
+    arrange(['ApiKey', 'Federated'], ['Certificate'], ['Certificate', 'CertificateAndApiKey'])
+    await mountCard('Reader')
+
+    expect(note(certificate())).toBe(
+      'This deployment offers no credential kind for them, so none of them gets secrets.',
+    )
+    expect(summary()).toEqual(['Now no machine gets secrets.'])
+  })
+
+  it('leave the box without a kind out of the sentence of a Reader', async () => {
+    arrange(['ApiKey', 'Federated'], ['Certificate', 'Federated'])
+    await mountCard('Reader')
+
+    expect(summary()).toEqual(['Now only federated machines get secrets.'])
+  })
+
+  it('never say that every machine gets secrets for a limit of a newer API, and leave it alone', async () => {
+    answerPolicy((policy) => {
+      policy.SecretDeliveryKinds = ['Passkey']
+      policy.RequireMtlsForSecretDelivery = true
+    })
+    await mountCard()
+
+    expect(summary()).toEqual([
+      'Now the secrets are limited to machines that this version of the page does not know. Reload the page to see and change the limit.',
+    ])
+    expect(certificate().disabled && federated().disabled).toBe(true)
+
+    // another change neither opens the secrets nor asks
+    await click(document.querySelector<HTMLElement>('[aria-label="Allow HSM"]') ?? undefined)
+    await save()
+    expect(dialog()).toBeNull()
+    await vi.waitFor(() => expect(updates).toHaveLength(1))
+    expect(updates[0]).not.toHaveProperty('SecretDeliveryKinds')
+    expect(updates[0]).not.toHaveProperty('RequireMtlsForSecretDelivery')
+  })
+
+  it('give no wrong advice for a reason of a newer API', async () => {
+    answerPolicy((policy) => {
+      policy.SecretDeliveryKinds = ['Federated']
+      policy.RequireMtlsForSecretDelivery = true
+      policy.SecretDeliveryOptions = [
+        { Kind: 'Certificate', Availability: 'NotInPlan' },
+        { Kind: 'Federated', Availability: 'NotInPlan' },
+      ]
+    })
+    await mountCard()
+
+    expect(certificate().disabled).toBe(true)
+    expect(note(certificate())).toBe("These machines can't be chosen in this project now.")
+    expect(federated().disabled).toBe(false)
+    expect(note(federated())).toBe("These machines can't be chosen in this project now. You can untick the box.")
+    expect(group().querySelector('a')).toBeNull()
   })
 })
 
@@ -315,20 +399,163 @@ describe('Save', () => {
     expect(button('Change the machines')).toBeTruthy()
   })
 
-  it('sends the boxes with a change of the levels alone, without a question', async () => {
+  it('saves what was picked at the click: nothing can be picked while it reads the machines', async () => {
+    arrange(['ApiKey', 'Federated'], [])
+    addMachines(['mach-app', 'ApiKey', 'SecretsRead'])
+    let answer = () => {}
+    const machinesRead = new Promise<void>((resolve) => (answer = resolve))
+    server.use(
+      http.get('*/access/machines', async () => {
+        await machinesRead
+        return HttpResponse.json(loadDb().machines![key])
+      }),
+    )
+    await mountCard()
+    await click(federated())
+    await save()
+
+    expect(dialog()).toBeNull()
+    expect(button('Save secrets policy')!.disabled).toBe(true)
+    expect(document.querySelector<HTMLButtonElement>('[aria-label="Allow Standard"]')!.disabled).toBe(true)
+    expect(document.querySelector<HTMLButtonElement>('[role="combobox"]')!.disabled).toBe(true)
+    expect(federated().disabled).toBe(true)
+    // a change of mind meanwhile would not be in the question
+    await click(federated())
+
+    answer()
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain('mach-app'))
+    await click(button('Limit the secrets'))
+    await vi.waitFor(() => expect(updates).toHaveLength(1))
+    expect(updates[0]).toMatchObject({ SecretDeliveryKinds: ['Federated'], RequireMtlsForSecretDelivery: true })
+    await vi.waitFor(() => expect(text()).toContain('Secrets policy saved'))
+    await settle(4)
+    expect(federated().disabled).toBe(false)
+  })
+
+  describe('answered after the card moved to another project', () => {
+    const show = async (project: string) => {
+      useContextStore().set({ org: 'acme', project })
+      await settle(8)
+    }
+
+    /** Both policies are read, so the card stays; the question about billing is open over the card of shipping. */
+    async function askAndMove() {
+      arrange(['ApiKey', 'Federated'], ['Federated'])
+      change((db) => (policyOf(db, otherKey).Version = policyOf(db, key).Version))
+      await mountCard()
+      await show('shipping')
+      await show('billing')
+      await click(federated())
+      await save()
+      expect(dialog()?.textContent).toContain('Give secrets to more machines?')
+      await show('shipping')
+    }
+
+    it('saves to the project of the question, with its own levels', async () => {
+      await askAndMove()
+      await click(button('Give them secrets'))
+      await vi.waitFor(() => expect(updates).toHaveLength(1))
+
+      expect(updates[0]).toMatchObject({
+        AllowedProtections: ['Public', 'Standard', 'Hsm', 'Hyok'],
+        SecretDeliveryKinds: [],
+      })
+      await vi.waitFor(() => expect(policyOf(loadDb(), key).SecretDeliveryKinds).toEqual([]))
+      expect(policyOf(loadDb(), otherKey).AllowedProtections).toEqual(['Public', 'Standard'])
+      await vi.waitFor(() => expect(text()).toContain('Secrets policy of acme/billing saved'))
+    })
+
+    it('reports a refusal with the name of its project, and leaves the card alone', async () => {
+      await askAndMove()
+      change((db) => (policyOf(db, key).Version = 9))
+      await click(button('Give them secrets'))
+      await vi.waitFor(() => expect(text()).toContain('The secrets policy of acme/billing was not saved'))
+
+      expect(alerts().join()).not.toContain('The policy changed meanwhile')
+      expect(text()).not.toContain('The policy changed meanwhile')
+    })
+
+    it('does not touch the picks of the other project on Cancel', async () => {
+      change((db) => {
+        db.accessPoints[otherKey]!.MachineAuthentication = {
+          EnabledCredentialKinds: ['ApiKey', 'Federated'],
+          CredentialKind: 'ApiKey',
+        }
+      })
+      await askAndMove()
+      await click(federated())
+      expect(ticked(federated())).toBe(true)
+      await click(button('Cancel'))
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+
+      expect(ticked(federated())).toBe(true)
+      expect(updates).toEqual([])
+    })
+  })
+
+  it('leaves the machines out of a change of the levels alone, and asks nothing', async () => {
     arrange(['ApiKey'], ['Federated'])
     change((db) => {
-      policyOf(db, key).AllowedProtections = ['Public', 'Standard', 'Hsm', 'Hyok']
+      policyOf(db, key).AllowedProtections = ['Public', 'Standard', 'Hsm']
     })
     await mountCard()
-    // no pair is stored at Hyok in the seed's other views, so the level can go
-    await click(document.querySelector<HTMLElement>('[aria-label^="Allow HYOK"], [aria-label^="Allow Hyok"]') ?? undefined)
+    // the seed has a recipient, so the level can be allowed
+    await click(document.querySelector<HTMLElement>('[aria-label="Allow HYOK"]') ?? undefined)
     await save()
 
     expect(dialog()).toBeNull()
     await vi.waitFor(() => expect(updates).toHaveLength(1))
-    // a box that lost its kind is sent as it is stored
-    expect(updates[0]).toMatchObject({ SecretDeliveryKinds: ['Federated'], RequireMtlsForSecretDelivery: true })
+    expect(updates[0]).toMatchObject({ AllowedProtections: ['Public', 'Standard', 'Hsm', 'Hyok'] })
+    // the API keeps what it has, also for a box that lost its kind
+    expect(updates[0]).not.toHaveProperty('SecretDeliveryKinds')
+    expect(updates[0]).not.toHaveProperty('RequireMtlsForSecretDelivery')
+    await vi.waitFor(() => expect(text()).toContain('Secrets policy saved'))
+    expect(policyOf(loadDb(), key).SecretDeliveryKinds).toEqual(['Federated'])
+  })
+
+  it.each([
+    ['is lost', () => HttpResponse.error(), 'is not reachable'],
+    ['comes too late', () => delay('infinite'), 'did not answer within 0.2 s'],
+  ])('reads the policy again when the answer %s, because the change may be stored', async (_, answer, message) => {
+    configureStoryteller({
+      ...getStorytellerConfig(),
+      timeoutMs: ({ method }) => (method === 'PUT' ? 200 : undefined),
+    })
+    arrange(['ApiKey', 'Federated'], ['Federated'])
+    server.use(
+      http.put('*/key-values/policy', async () => {
+        change((db) => {
+          const policy = policyOf(db, key)
+          policy.SecretDeliveryKinds = []
+          policy.RequireMtlsForSecretDelivery = false
+          policy.Version = policy.Version! + 1
+        })
+        return (await answer()) as Response
+      }),
+    )
+    await mountCard()
+    await click(federated())
+    await save()
+    await click(button('Give them secrets'))
+
+    await vi.waitFor(() => expect(alerts().join()).toContain(message))
+    // what the page says about now is what the API stored; the message stays next to it
+    await vi.waitFor(() => expect(summary()).toEqual(['Now every machine with a Secrets scope gets secrets.']))
+    expect(alerts().join()).toContain(message)
+  })
+
+  it('keeps the picks of a save that the API refused because the policy changed', async () => {
+    arrange(['ApiKey', 'Federated'], [])
+    await mountCard()
+    await click(federated())
+    change((db) => (policyOf(db, key).Version = 9))
+    await save()
+
+    await vi.waitFor(() =>
+      expect(alerts()).toEqual(['The policy changed meanwhile; reload the page and try again.']),
+    )
+    await settle(6)
+    expect(ticked(federated())).toBe(true)
   })
 
   it('shows what an older API stored instead of the picked boxes', async () => {
@@ -362,6 +589,7 @@ describe('Save', () => {
       'You picked only machines with a certificate and federated machines. Stored is only machines with a certificate.',
     )
     expect(text()).not.toContain('Secrets policy saved')
+    expect(alerts().join()).toContain('The API did not store the machines you picked')
     await settle(6)
     expect(ticked(federated())).toBe(false)
   })
@@ -377,8 +605,9 @@ describe('Save', () => {
 
     await vi.waitFor(() => expect(text()).toContain("The secrets can't be limited to federated machines"))
     await settle(6)
-    // the pick stays, with the warning of the fresh options
+    // the pick stays, with the warning of the fresh options and the sentence of the fresh kinds
     expect(note(federated())).toContain('No credential kind for them is enabled')
+    expect(summary()[1]).toBe('After you save, no machine gets secrets: machines with an API key are left out.')
   })
 
   it('keeps the picked boxes when only the options change', async () => {

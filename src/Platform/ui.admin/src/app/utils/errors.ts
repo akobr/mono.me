@@ -93,6 +93,12 @@ export function writeFailureTitle(error: unknown, title: string): string {
     : title
 }
 
+/**
+ * Whether the API gave no answer: it was too slow, or the connection broke. A write may be applied then or not, so the
+ * screen reads the state again and does not say that nothing changed.
+ */
+export const isUnanswered = (error: unknown): boolean => isStorytellerError(error) && error.status === 0
+
 /** The message of an error for a form field or a toast. */
 export function errorMessage(error: unknown): string {
   const description = describeError(error)

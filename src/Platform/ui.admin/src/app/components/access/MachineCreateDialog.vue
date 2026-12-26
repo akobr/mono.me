@@ -314,7 +314,10 @@ async function create() {
         <UFormField v-if="kind" label="Credential kind" :help="credentialKindDescriptions[kind]">
           <USelect v-model="kind" :items="kindItems" :disabled="kindItems.length < 2" class="w-full" />
         </UFormField>
-        <SecretDeliveryHint v-if="kind" :scopes="runtime" :kind="kind" />
+        <!-- always there, so its text is announced; without one it takes no room -->
+        <div role="status" class="empty:absolute">
+          <SecretDeliveryHint v-if="kind" :scopes="runtime" :kind="kind" />
+        </div>
         <UFormField
           v-if="kind === 'CertificateAndApiKey'"
           :help="
