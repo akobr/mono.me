@@ -142,10 +142,14 @@ describe('New machine', () => {
     await openDialog()
     // billing gives its secrets to federated machines, and API keys are its default
     expect(hint()).toBeUndefined()
+    // a screen reader announces only what appears in a region that is there already
+    const region = document.querySelector('[role="dialog"] [role="status"]')
+    expect(region?.textContent).toBe('')
 
     checkbox('Secrets.Read').click()
     await settle(4)
     expect(hint()).toContain('this is a machine with an API key.')
+    expect(region?.textContent).toContain('This machine gets no secrets')
     // the link would drop what is typed
     expect(document.querySelector('a[href="/acme/billing/settings#secrets"]')).toBeNull()
 

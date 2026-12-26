@@ -11,6 +11,7 @@ import {
   deliverySentence,
   deliveryUpdate,
   gainingKinds,
+  hasUnknownLimit,
   kindsInWords,
   losingKinds,
   lostDelivery,
@@ -20,6 +21,7 @@ import {
   policyChangeDetail,
   sameDelivery,
   shortList,
+  workingBoxes,
   type SecretDeliveryKind,
 } from '@/utils/secret-delivery'
 
@@ -43,6 +45,16 @@ describe('the boxes of a policy', () => {
     expect(deliveryKindsOf({ RequireMtlsForSecretDelivery: false })).toEqual([])
     expect(deliveryKindsOf({})).toEqual(['Certificate'])
     expect(deliveryKindsOf(undefined)).toEqual(['Certificate'])
+  })
+
+  it('knows a limit that has no box here from no limit', () => {
+    expect(hasUnknownLimit({ SecretDeliveryKinds: ['Passkey' as never], RequireMtlsForSecretDelivery: true })).toBe(true)
+    expect(hasUnknownLimit({ SecretDeliveryKinds: ['Federated'], RequireMtlsForSecretDelivery: true })).toBe(false)
+    expect(hasUnknownLimit({ SecretDeliveryKinds: [], RequireMtlsForSecretDelivery: false })).toBe(false)
+    // an older API has only the old member
+    expect(hasUnknownLimit({ RequireMtlsForSecretDelivery: true })).toBe(false)
+    expect(hasUnknownLimit({ RequireMtlsForSecretDelivery: false })).toBe(false)
+    expect(hasUnknownLimit(undefined)).toBe(false)
   })
 
   it('sends both members, which never contradict each other', () => {
@@ -154,6 +166,39 @@ describe('the credential kinds behind the boxes', () => {
     expect(lostDelivery([], ['ApiKey', 'Federated'], ['ApiKey'])).toBeUndefined()
   })
 
+  it('takes from a fresh policy which boxes had a kind before, when the page holds older kinds', () => {
+    const options = (availability: string) => ({
+      SecretDeliveryOptions: [{ Kind: 'Federated' as const, Availability: availability as never }],
+    })
+    // someone else enabled the kind meanwhile
+    expect(lostDelivery(['Federated'], ['ApiKey'], ['ApiKey'], options('Available'))?.lost).toEqual(['Federated'])
+    // or turned it off
+    expect(
+      lostDelivery(['Federated'], ['ApiKey', 'Federated'], ['ApiKey'], options('NotEnabledInProject')),
+    ).toBeUndefined()
+    // an older API, and a reason of a newer one, say nothing about it
+    expect(lostDelivery(['Federated'], ['ApiKey', 'Federated'], ['ApiKey'], {})?.lost).toEqual(['Federated'])
+    expect(lostDelivery(['Federated'], ['ApiKey', 'Federated'], ['ApiKey'], options('NotInPlan'))?.lost).toEqual([
+      'Federated',
+    ])
+    expect(lostDelivery(['Federated'], ['ApiKey'], ['ApiKey'], options('NotInPlan'))).toBeUndefined()
+  })
+
+  it('finds the boxes that work by the API, also for a Reader who sees no enabled kinds', () => {
+    const policy = {
+      SecretDeliveryOptions: [
+        { Kind: 'Certificate' as const, Availability: 'NotOffered' as const },
+        { Kind: 'Federated' as const, Availability: 'Available' as const },
+      ],
+    }
+    expect(workingBoxes(both, policy)).toEqual(['Federated'])
+    expect(workingBoxes(['Certificate'], policy)).toEqual([])
+    // the options come with the policy; the enabled kinds may be older ones that the page still holds
+    expect(workingBoxes(both, policy, ['ApiKey'])).toEqual(['Federated'])
+    expect(workingBoxes(both, {}, ['ApiKey', 'Certificate'])).toEqual(['Certificate'])
+    expect(workingBoxes(both)).toEqual(both)
+  })
+
   it('takes the availability from the API, else from the enabled kinds, else leaves it open', () => {
     const policy = { SecretDeliveryOptions: [{ Kind: 'Certificate' as const, Availability: 'NotOffered' as const }] }
     expect(deliveryAvailability('Certificate', policy, ['Certificate'])).toBe('NotOffered')
@@ -185,6 +230,14 @@ describe('the words', () => {
     [[], [], 'no machine gets secrets: the project enables no credential kind for its machines.'],
   ])('%j with the enabled kinds %j', (kinds, enabled, sentence) => {
     expect(deliverySentence(kinds, enabled)).toBe(sentence)
+  })
+
+  it('says that no machine gets secrets when no ticked box works', () => {
+    expect(deliverySentence(['Certificate'], undefined, [])).toBe('no machine gets secrets.')
+    expect(deliverySentence(both, undefined, ['Federated'])).toBe('only federated machines get secrets.')
+    expect(deliverySentence(['Certificate'], ['ApiKey', 'Certificate'], [])).toBe(
+      'no machine gets secrets: machines with an API key are left out.',
+    )
   })
 
   it('names settings, kinds and one machine', () => {

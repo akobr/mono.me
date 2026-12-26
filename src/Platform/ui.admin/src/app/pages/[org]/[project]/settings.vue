@@ -425,17 +425,15 @@ async function saveDescription() {
 const enabledKinds = ref<MachineCredentialKind[]>([])
 const defaultKind = ref<MachineCredentialKind>()
 const lifetime = ref(365)
-watch(
-  () => machinePolicy.data.value,
-  (value) => {
-    if (value) {
-      enabledKinds.value = [...(value.EnabledCredentialKinds ?? [])]
-      defaultKind.value = value.CredentialKind ?? enabledKinds.value[0]
-      lifetime.value = value.CertificateLifetimeDays ?? lifetime.value
-    }
-  },
-  { immediate: true },
-)
+function showStoredPolicy() {
+  const value = machinePolicy.data.value
+  if (value) {
+    enabledKinds.value = [...(value.EnabledCredentialKinds ?? [])]
+    defaultKind.value = value.CredentialKind ?? enabledKinds.value[0]
+    lifetime.value = value.CertificateLifetimeDays ?? lifetime.value
+  }
+}
+watch(() => machinePolicy.data.value, showStoredPolicy, { immediate: true })
 
 // The default is one of the enabled kinds; unchecking it moves the default to the first enabled kind.
 watch(enabledKinds, (kinds) => {
@@ -458,7 +456,7 @@ async function savePolicy() {
   if (enabledKinds.value.length === 0) {
     return
   }
-  await saveMachineAuthentication(
+  const answered = await saveMachineAuthentication(
     {
       EnabledCredentialKinds: credentialKinds.filter((kind) => enabledKinds.value.includes(kind)),
       CredentialKind: defaultKind.value,
@@ -466,6 +464,10 @@ async function savePolicy() {
     },
     machinePolicy.data.value?.EnabledCredentialKinds ?? [],
   )
+  if (!answered) {
+    // When nothing was stored, the policy that was read again equals the old one, and the watch above does not run.
+    showStoredPolicy()
+  }
 }
 
 async function downloadCa() {
@@ -895,7 +897,8 @@ async function downloadCa() {
             compact
             @retry="secretsPolicy.refetch()"
           />
-          <template v-else-if="secretsPolicy.data.value">
+          <!-- The cards stay when only a later read failed: one of them may say what became of a save. -->
+          <template v-if="secretsPolicy.data.value">
             <SecretsPolicyCard :policy="secretsPolicy.data.value" :editable="canAdmin" />
             <SecretsKeysCard :policy="secretsPolicy.data.value" :editable="canAdmin" />
             <ByokCard :policy="secretsPolicy.data.value" :editable="canAdmin" />
