@@ -10,10 +10,11 @@ on:
   push:
     branches: [main]
 
-# A newer commit cancels the older run of a pull request. On main every run is a group of its own, so none is cancelled.
+# A newer commit or a changed target cancels the older run of a pull request; an edited title waits for it. On main every run is
+# a group of its own, so none is cancelled.
 concurrency:
   group: Monorepo-triggers-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event.action != 'edited' || github.event.changes.base != null }}
 
 permissions:
   contents: read
@@ -138,6 +139,7 @@ jobs:
     environment: ${{ matrix.environment }}
     timeout-minutes: 60
     # One deployment of an item at a time. A waiting one is not replaced by a newer one, which may not contain the same events.
+    # The order of the deployments is not guaranteed, see "Limits" in docs/Monorepo/triggers.md.
     concurrency:
       group: Monorepo-triggers-${{ matrix.event }}-${{ matrix.item }}
       queue: max
@@ -171,12 +173,14 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check the plan and the stages
+        # A stage may be skipped only when the plan has nothing for it. An empty output is not nothing: GitHub drops an output that
+        # contains the value of a secret.
         env:
           PLAN: ${{ needs.plan.result }}
           PROBLEMS: ${{ needs.plan.outputs.problems }}
-          STAGE1: ${{ needs.stage1.result }}
-          STAGE2: ${{ needs.stage2.result }}
-          STAGE3: ${{ needs.stage3.result }}
+          STAGE1: ${{ needs.plan.outputs.stage1 == '[]' && 'nothing to run' || needs.stage1.result }}
+          STAGE2: ${{ needs.plan.outputs.stage2 == '[]' && 'nothing to run' || needs.stage2.result }}
+          STAGE3: ${{ needs.plan.outputs.stage3 == '[]' && 'nothing to run' || needs.stage3.result }}
         run: |
           failed=false
           fail() { echo "::error::$1"; failed=true; }
@@ -186,7 +190,7 @@ jobs:
 
           for result in "stage 1:$STAGE1" "stage 2:$STAGE2" "stage 3:$STAGE3"; do
             case "${result#*:}" in
-              success|skipped) ;;
+              success|'nothing to run') ;;
               *) fail "The ${result%%:*} ended with '${result#*:}'." ;;
             esac
           done
