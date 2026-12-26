@@ -2,6 +2,7 @@ using System.Net;
 using _42.Platform.Storyteller.Sdk.Configuring.Engine;
 using _42.Platform.Storyteller.Sdk.Credentials;
 using _42.Platform.Storyteller.Sdk.Resilience;
+using Microsoft.Extensions.Primitives;
 
 namespace _42.Platform.Storyteller.Sdk.Configuring.UnitTests.Engine;
 
@@ -111,6 +112,31 @@ public sealed class RetryTests : IDisposable
         (await engine.TryRefreshAsync()).ShouldBeTrue();
 
         await ShouldReadNextAfterAsync(engine, Normal);
+    }
+
+    // The application is still busy with the document of one read when the next read fails.
+    [Fact]
+    public async Task ASlowChangeCallback_DoesNotEndTheRetriesOfANewerRead()
+    {
+        using var entered = new SemaphoreSlim(0);
+        using var release = new SemaphoreSlim(0);
+        _fixture.RespondDocument("one", EngineFixture.Tag(1));
+        var (root, engine) = _fixture.Build();
+        using var registration = ChangeToken.OnChange(root.GetReloadToken, () =>
+        {
+            entered.Release();
+            release.Wait(EngineFixture.Patience);
+        });
+        _fixture.RespondDocument("two", EngineFixture.Tag(2), version: 4);
+        var slow = engine.TryRefreshAsync();
+        (await entered.WaitAsync(EngineFixture.Patience, TestContext.Current.CancellationToken)).ShouldBeTrue();
+        _fixture.Http.Otherwise = (_, _) => Task.FromResult(StubHttpHandler.Response(HttpStatusCode.ServiceUnavailable));
+
+        (await engine.TryRefreshAsync()).ShouldBeFalse();
+        release.Release();
+        (await slow).ShouldBeTrue();
+
+        await ShouldReadNextAfterAsync(engine, TimeSpan.FromSeconds(15));
     }
 
     [Fact]

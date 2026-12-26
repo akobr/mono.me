@@ -47,7 +47,7 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
     private readonly Lock _cacheWrite = new();
     private readonly List<StorytellerConfigurationProvider> _providers = [];
 
-    // Guarded by _lock: when the timer fires next, from the outcomes of the runs.
+    // Guarded by _lock: when the timer fires next, from the outcomes of the reads.
     private readonly PollSchedule _schedule;
 
     // Guarded by _cacheWrite: per cache identity, the sequence of the newest snapshot whose answer the cache followed.
@@ -806,9 +806,11 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
                     _lastAppliedAt = Now();
                 }
 
+                _schedule.Record(degradation is { IsTransient: true });
+
                 if (degradation is null)
                 {
-                    RecordSuccess();
+                    _consecutiveFailures = 0;
                 }
                 else
                 {
@@ -970,6 +972,16 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
                     catch (OperationCanceledException) when (scope.IsTimedOut)
                     {
                         error = TimedOut(identity, _settings.ReadTimeout);
+                    }
+                }
+
+                // Under the run gate, so in the order of the reads: a run whose change callbacks take long reports its success
+                // only after a newer read may have failed. A document that does not bind was read well.
+                lock (_lock)
+                {
+                    if (_lifetime == lifetime)
+                    {
+                        _schedule.Record(error is { IsTransient: true });
                     }
                 }
 
@@ -1595,7 +1607,7 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
         {
             if (_lifetime == lifetime)
             {
-                RecordSuccess();
+                _consecutiveFailures = 0;
             }
         }
     }
@@ -1612,20 +1624,12 @@ internal sealed class StorytellerConfigurationEngine : IStorytellerConfiguration
     }
 
     // Under _lock.
-    private void RecordSuccess()
-    {
-        _consecutiveFailures = 0;
-        _schedule.Record(isTransientFailure: false);
-    }
-
-    // Under _lock.
     private void RecordFailure(StorytellerConfigurationException error)
     {
         _lastError = error;
         _lastErrorAt = Now();
         _consecutiveFailures++;
         _totalFailures++;
-        _schedule.Record(error.IsTransient);
     }
 
     private readonly record struct RunResult(RunState State, StorytellerConfigurationException? Error = null);

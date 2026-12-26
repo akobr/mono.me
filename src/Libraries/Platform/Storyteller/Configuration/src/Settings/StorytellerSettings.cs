@@ -53,7 +53,8 @@ internal sealed class StorytellerSettings
 
     public required TimeProvider TimeProvider { get; init; }
 
-    // The Retry-After of the platform: every transport over these settings notes it, and every poll over them waits for it.
+    // The Retry-After of the platform: every transport over these settings notes it, and every loop over them waits for it
+    // before its next poll.
     public required RetryAfterPause RetryAfterPause { get; init; }
 
     public required IFileSystem FileSystem { get; init; }
