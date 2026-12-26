@@ -117,7 +117,10 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
         volume.OnList = static _ => Task.CompletedTask;
         await polling.AsReference<IGrainManagementExtension>().DeactivateOnIdle();
         await TickAsync(polling);
-        await WaitFor(() => StateStore.WrittenBy(polling).Count() == 3 && TriggeredCrumbs.Inputs.Contains("in/c.json"));
+
+        // the crumbs are only started, so they run in any order
+        string[] paths = ["in/a.json", "in/b.json", "in/c.json"];
+        await WaitFor(() => StateStore.WrittenBy(polling).Count() == 3 && paths.All(TriggeredCrumbs.Inputs.Contains));
 
         // what the second activation has from the storage
         var state = StateStore.ReadBy(polling).ShouldHaveSingleItem().ShouldBeOfType<VolumeActionPoolingState>();
@@ -127,7 +130,7 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
         sweep.ContinuationToken.ShouldBe("in/c.json");
         StateStore.WrittenBy(polling).Last().ShouldBe(new VolumeActionPoolingState(sweep.Until));
         TriggeredCrumbs.Inputs.OfType<string>().Where(static path => path.EndsWith(".json") && path != "in/1.json")
-            .ShouldBe(["in/a.json", "in/b.json", "in/c.json"], ignoreOrder: true);
+            .ShouldBe(paths, ignoreOrder: true);
     }
 
     private static Task TickAsync(IAddressable grain)

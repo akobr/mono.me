@@ -25,6 +25,7 @@ public class VolumeTriggerTests(AzuriteFixture azurite) : IClassFixture<AzuriteF
         await cluster.StartAsync(azurite.Blobs);
         await UploadAsync(volume, "in/a.txt", "b.json");
         await WaitForRunsAsync(nameof(VolumeCrumbs.All), 2);
+        await WaitForRunsAsync(nameof(VolumeCrumbs.Texts), 1);
 
         await cluster.StopAsync();
         await UploadAsync(volume, "in/2026/between.txt");
