@@ -438,6 +438,7 @@ A silo does not start with a setting that cannot work. So a crumb starts at the 
 - No filter, or an empty one, means every blob.
 - The text before the first `*` is the prefix of the listing, so `invoices/2026/**/*.pdf` costs only the calls for that folder. All triggers of a volume share one sweep over their prefixes.
 - A crumb whose triggers match a blob twice starts once.
+- After the prefix, an empty part in the name of a blob is skipped: `in/*.txt` also finds `in//a.txt`.
 - A filter with an empty part, `.` or `..` stops the start of the silo, and so does a key that cannot be the name of a container. The message names the crumb.
 
 **A sweep goes page by page**, up to 5,000 blobs each. The grain starts the crumbs of a page, stores its position, and lists the next page. When something goes wrong, the next tick goes on from the position:
@@ -453,7 +454,7 @@ A silo does not start with a setting that cannot work. So a crumb starts at the 
 
 What to know before you use it:
 
-- **Nothing waits for the crumbs or tries them again**, as with the time trigger. The starts wait in the memory of the silo that has the grain until each crumb has its turn, so more silos do not make them faster: 10,000 blobs whose crumb needs 100 ms take 45 seconds on 24 processors. A crash loses the ones that still wait, and so does the stop of the last silo. When every blob counts, let the crumb only send a message to a queue: the [message trigger](#messages) spreads the work over all silos and tries it again.
+- **Nothing waits for the crumbs or tries them again**, as with the time trigger. The starts wait in the memory of the silo that has the grain until each crumb has its turn, so more silos do not make them faster: 10,000 blobs whose crumb needs 100 ms take 45 seconds on 24 processors. A crash loses the ones that still wait, and so does the stop of the last silo. To lose as little as possible, let the crumb only send a message to a queue. Such crumbs hardly wait, and the [message trigger](#messages) spreads the work over all silos and tries it again. A start that is lost before it has sent its message is still lost. When that must never happen, let the application that stores the blob send the message.
 - **A blob that is created empty and filled later** can start a default crumb while it is still empty. This is so for append blobs, asynchronous copies, `OpenWriteAsync` of the SDK, and uploads over SFTP or the Data Lake API. A crumb with `IsSingleAndSynchronized` can start for the empty blob too, but it starts again after the last change. So it must cope with an unfinished blob.
 - **A blob that keeps changing** starts a synchronised crumb only at a sweep that finds it unchanged for the settling time. A crumb that changes its own blob starts itself again.
 - **In an account with blob versioning** an overwritten blob has a new time of creation, so it starts every crumb again.
