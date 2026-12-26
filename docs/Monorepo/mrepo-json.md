@@ -14,6 +14,7 @@ All configuration for the monorepo, his behaviour and CLI toolset is done by one
         "packages",
         "build-traversal"
     ],
+    "shell": "pwsh", // optional, the shell of all scripts; the default is powershell on Windows and pwsh elsewhere
     "scripts": { /* add any global scripts here */ }
   },
   "release": {
@@ -28,6 +29,17 @@ All configuration for the monorepo, his behaviour and CLI toolset is done by one
     },
     // url template used for mapping of issue IDs in git history
     "issueUrlTemplate": "https://app.clickup.com/t/{0}"
+  },
+  // which commits start which builds, see triggers.md
+  "triggers": {
+    "shared": [ "global.json", "nuget.config", "mrepo.json" ],
+    "ignore": [ "**/*.md" ],
+    "events": {
+      "verify": {
+        "stage": 1,
+        "on": [ { "pullRequest": {} }, { "push": { "branches": [ "main" ] } } ]
+      }
+    }
   },
   "types": {
     // add custom types of items here (workstead, project)
@@ -52,7 +64,11 @@ All configuration for the monorepo, his behaviour and CLI toolset is done by one
     {
       "path": "src/Monorepo",
       "name": "Monorepo",
-      "description": "Tooling around mono-repository."
+      "description": "Tooling around mono-repository.",
+      // what the item needs and no project file says: items, folders, files or patterns
+      "dependencies": [ "docs/Monorepo/schema.json" ],
+      // run the script "test" when something in the item is affected
+      "events": { "verify": { "script": "test" } }
     },
     {
       "path": "src/Cetris",
@@ -63,3 +79,5 @@ All configuration for the monorepo, his behaviour and CLI toolset is done by one
 }
 
 ```
+
+The sections `triggers`, `events` and `dependencies` are explained in [Triggers](triggers.md#configuration).

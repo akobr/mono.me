@@ -41,6 +41,13 @@ The full list of available commands:
   - `show dependency-tree`: show full dependency tree of current location
 - executing
   - `run`: run any pre-configured command/script
+- [triggering builds in CI/CD](triggers.md)
+  - `trigger plan`: show which events start for the commits, and why; nothing runs
+    - `--base <revision>`: compare with this commit or branch instead of the default branch
+    - `--explain`: also list every affected item with its reasons, and the changed files
+    - `--json <file>`, `--markdown <file>`: write the plan into a file
+  - `trigger run --event <name> --item <path>`: run the script of one event of the plan
+    - `--plan <file>`: use the JSON file of a plan instead of creating it again
 - learning
   - `explain`: display explanation of an item inside a mono-repo
   - `--help`: display list of all available commands

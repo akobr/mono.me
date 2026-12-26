@@ -10,6 +10,7 @@ This project tackles problems around [a mono-repository](https://en.wikipedia.or
 - intelligent versioning based only on git history
 - flexible build system and custom scripting
 - automated releasing and generating release notes
+- CI/CD builds triggered by commits, only for what they affect
 - transparent view and navigation through the codebase
 
 ## Before started
@@ -24,6 +25,7 @@ This project tackles problems around [a mono-repository](https://en.wikipedia.or
 - [Configuration](mrepo-json.md)
 - [Versioning](versioning.md)
 - [Building](building.md)
+- [Triggers for CI/CD](triggers.md)
 - [Releasing](releasing.md)
 - [Good habits](good-habits.md)
 - [Feature list](features.md)

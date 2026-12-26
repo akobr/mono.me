@@ -32,7 +32,7 @@ The command scans the git history and interacts with you about the final version
 
 The commit looks like `release: release of workstead/project/v.1.0`. These commits are essential, and the same as versioning, the releasing is based on git history, which is powerful because everything can be determined just by the git history.
 
-> **The git history is the single point of the truth.** Nothing else is needed to reconstruct anything around your codebase. Reconstructed can be any past version, release, or release notes. I'm also preparing to store all the reasons why something has been published/redeployed due to a change in dependency in the shape of a simple change log. Driving everything from git history will help you have a transparent and straightforward view of the entire lifecycle of your projects. The CI/CD pipelines are safe to be triggered just by changes in the history, as well.
+> **The git history is the single point of the truth.** Nothing else is needed to reconstruct anything around your codebase. Reconstructed can be any past version, release, or release notes. I'm also preparing to store all the reasons why something has been published/redeployed due to a change in dependency in the shape of a simple change log. Driving everything from git history will help you have a transparent and straightforward view of the entire lifecycle of your projects. The CI/CD pipelines are safe to be triggered just by changes in the history, as well: an event can start for a release commit, see [triggers](triggers.md#releases).
 
 ### 2b. Merge release commit
 
