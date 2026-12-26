@@ -73,7 +73,7 @@ All three work, see [architecture.md](architecture.md#triggers), which also has 
 | A message that a Base64 client cannot decode takes its whole poll with it, unless the application sets a handler on the client | Message | Run |
 | Nothing tries a crumb again that a new blob has started, and a start that waits for its turn is lost with its silo. All starts of a volume wait on one silo | Volume | Read |
 | A blob that is renamed into a volume, or undeleted, keeps its old time of creation and is not found. In an account with blob versioning a changed blob counts as new | Volume | Read, in the documentation of Azure |
-| A trigger attribute written through an alias, such as `using Msg = _42.Crumble.MessageActionAttribute`, registers no trigger, and nothing reports it. The `[Crumb]` attribute itself is checked, with `CRUMB0001` | All | Run |
+| A trigger attribute written through an alias, such as `using Msg = _42.Crumble.MessageActionAttribute`, or on another part of a partial method than `[Crumb]`, registers no trigger, and nothing reports it. The `[Crumb]` attribute itself is checked, with `CRUMB0001` | All | Run |
 | The CRON expression and the time zone of a trigger are checked only when the scheduler ticks. A wrong one is a warning in the log at each tick, not an error in the build | Time | Run |
 | A trigger grain knows only the triggers of the silo it runs on. When the silos register different libraries, the triggers of the others do not run, and nothing reports it. The same goes for a silo that references the package of a trigger and registers nothing. For messages, each silo polls the queues of its own crumbs. A volume that the silo of its grain does not know is a warning in the log | Time, Volume | Run, with the time trigger |
 
