@@ -113,13 +113,13 @@ Not verified:
 
 - Nothing ran against a real deployment. Criterion 1, a new project in production whose API-key machine and federated machine get a secret by following only the documentation, was checked by reading. It needs a run after the deployment, with a `sform` packed from the repository, because the one on NuGet does not have these commands yet.
 - An older API is simulated in the unit tests of the clients.
-- The recordings of the changed automation tests were not made. They are published to Testiny cases that still have the old steps.
+- The recordings of the six changed cases of `sform` (385, 442, 443, 444, 460 and 462 in `2SC`) are missing. They need a target whose API has the new rule and the passwords of the CLI's test users, and neither is set up yet. `Platform.Cli.Recordings` makes them once both exist. The four changed tests of the admin UI (141, 32, 166 and 188 in `2SP`) are recorded on the mock; the pull request's description has their table.
 
 ## Rollout and follow-ups
 
 - **Deploy the API before the admin UI and the MCP server.** A rollback of the API loses the ticked boxes within a day; the runbook says what to note before it ("Rolling back the API").
 - **Testiny.** New cases are missing for the question with three answers, for a box that can't be ticked and for the hint.
 - **The MCP tool `set_key_value_policy`** takes `secretDeliveryKinds` in place of `requireMtlsForSecretDelivery`. An assistant reads the parameters when it connects. A script that calls the tool with the old name has to change.
-- **The branch `feat/424-274`** (public security pages, in review) describes the old rule in `security.md` and `auth-machine.md`. Whichever branch is merged second has to correct them.
+- **The branch `feat/424-274`** (public security pages, in review) describes the new rule already, so it waits for this change and its deployment.
 - **424-461** (certificates in production) assumed that the strict rule is the default. It is not any more.
 - **424-481** (plans) adds a further `SecretDeliveryAvailability`. The admin UI shows an unknown one with a neutral text.
