@@ -1,0 +1,159 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "The differences of output models",
+  "description": "A file of kind outputs: two recordings with output models and what they show differently.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [ "description", "vectors" ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "description": { "type": "string", "minLength": 1 },
+    "vectors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "name", "older", "newer", "rows", "count" ],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "older": { "$ref": "#/definitions/side" },
+          "newer": { "$ref": "#/definitions/side" },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [ "step", "blocks" ],
+              "properties": {
+                "step": { "description": "The index of a step, 0 the preparation.", "type": "integer", "minimum": 0 },
+                "page": { "$ref": "#/definitions/page" },
+                "blocks": { "type": "array", "items": { "$ref": "#/definitions/block" } },
+                "again": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [ "from" ],
+                    "properties": {
+                      "from": { "description": "The index of a step, 0 the preparation.", "type": "integer", "minimum": 0 },
+                      "near": { "type": "boolean", "enum": [ true ] }
+                    }
+                  },
+                  "minItems": 1
+                },
+                "cut": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+              }
+            }
+          },
+          "count": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "definitions": {
+    "side": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "output" ],
+      "properties": {
+        "timeline": { "$ref": "#/definitions/timeline" },
+        "input": { "$ref": "#/definitions/input" },
+        "output": {
+          "description": "An output model (42.ui-automation.output.v1): its steps.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "steps" ],
+          "properties": {
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [ "index", "title", "observations" ],
+                "properties": {
+                  "index": { "type": "integer", "minimum": 0 },
+                  "caseStep": { "type": [ "integer", "null" ] },
+                  "title": { "type": "string" },
+                  "observations": { "type": "object" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "input": {
+      "description": "An input model: its run and placeholders.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "run", "placeholders" ],
+      "properties": { "run": { "type": "object" }, "placeholders": { "type": "object", "additionalProperties": { "type": "string" } } }
+    },
+    "timeline": {
+      "description": "A timeline (42.ui-automation.timeline.v1) with the members that matter.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "steps" ],
+      "properties": {
+        "outcome": { "type": "string", "minLength": 1 },
+        "events": { "type": "array", "items": { "$ref": "#/definitions/event" } },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [ "index", "caseStep", "title", "events" ],
+            "properties": {
+              "index": { "type": "integer", "minimum": 1 },
+              "caseStep": { "type": [ "integer", "null" ] },
+              "title": { "type": "string", "minLength": 1 },
+              "expected": { "type": [ "string", "null" ] },
+              "events": { "type": "array", "items": { "$ref": "#/definitions/event" } }
+            }
+          }
+        }
+      }
+    },
+    "event": {
+      "description": "An event of a timeline.",
+      "type": "object",
+      "required": [ "kind", "name", "target", "text" ],
+      "properties": {
+        "kind": { "type": "string", "enum": [ "action", "verification" ] },
+        "name": { "type": "string", "minLength": 1 },
+        "target": { "type": "string" },
+        "text": { "type": "string", "minLength": 1 },
+        "passed": { "type": "boolean" }
+      }
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "older", "newer" ],
+      "properties": {
+        "older": { "type": "string", "minLength": 1 },
+        "newer": { "type": "string", "minLength": 1 },
+        "again": { "description": "The index of a step, 0 the preparation.", "type": "integer", "minimum": 0 }
+      }
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "observation", "removed", "added" ],
+      "properties": {
+        "observation": { "type": "string", "minLength": 1 },
+        "previous": { "description": "The name of the observation in the older recording.", "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "change": { "type": "string", "enum": [ "added", "removed", "kind", "renamed" ] },
+        "why": { "type": "string", "enum": [ "name", "order" ] },
+        "toast": { "type": "boolean", "enum": [ true ] },
+        "counts": { "type": "boolean", "enum": [ false ] },
+        "removed": { "type": "array", "items": { "type": "string" } },
+        "added": { "type": "array", "items": { "type": "string" } },
+        "alsoIn": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 0 } },
+        "nearlyIn": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 0 } }
+      }
+    }
+  }
+}

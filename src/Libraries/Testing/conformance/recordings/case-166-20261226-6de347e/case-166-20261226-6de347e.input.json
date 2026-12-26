@@ -1,0 +1,37 @@
+{
+ "schema": "42.ui-automation.input.v1",
+ "test": {
+  "id": "42.Platform.UI.Admin.AutomationTests/_42.Platform.UI.Admin.AutomationTests.Tests.Settings.SettingsSecretsPolicyTests/SecretsPolicy_MoreMachines_AsksFirstAndIsKept",
+  "class": "_42.Platform.UI.Admin.AutomationTests.Tests.Settings.SettingsSecretsPolicyTests",
+  "method": "SecretsPolicy_MoreMachines_AsksFirstAndIsKept",
+  "displayName": "SecretsPolicy_MoreMachines_AsksFirstAndIsKept",
+  "variant": null,
+  "cases": [
+   {
+    "id": "166",
+    "system": null
+   }
+  ]
+ },
+ "attempt": 1,
+ "model": null,
+ "placeholders": {
+  "<run>": "20261226-123836-8ihq",
+  "<base-url>": "http://127.0.0.1:4174",
+  "<organization>": "acme",
+  "<project>": "billing",
+  "<view>": "default",
+  "<disposable-project>": "at-20261226-123836-8ihq-prj-8907-est-rerum"
+ },
+ "run": {
+  "runId": "20261226-123836-8ihq",
+  "seed": 4711,
+  "testSeed": 680120295,
+  "profile": "mock,recording",
+  "target": "http://127.0.0.1:4174",
+  "user": "u-bf46c3bc",
+  "organization": "acme",
+  "project": "billing",
+  "view": "default"
+ }
+}

@@ -1,0 +1,561 @@
+{
+ "schema": "42.ui-automation.timeline.v1",
+ "test": {
+  "id": "42.Platform.UI.Admin.AutomationTests/_42.Platform.UI.Admin.AutomationTests.Tests.Access.SignInTests/SignIn_LoginPage_HandlesReturnPathAndErrors",
+  "class": "_42.Platform.UI.Admin.AutomationTests.Tests.Access.SignInTests",
+  "method": "SignIn_LoginPage_HandlesReturnPathAndErrors",
+  "displayName": "SignIn_LoginPage_HandlesReturnPathAndErrors",
+  "cases": [
+   {
+    "id": "19",
+    "title": "The login, callback and unsupported pages handle the return path, sign-in errors and the configured state",
+    "url": "https://app.testiny.io/2SP/testcases/tc/19"
+   }
+  ],
+  "sourceHash": "sha256:a41aa0696038a0c5b3c971b8ab6dfc115c077cd553dea2cae829cb3f0b1dc878",
+  "source": {
+   "path": "src/Platform/UI.Admin.AutomationTests/src/Tests/Access/SignInTests.cs",
+   "line": 111
+  }
+ },
+ "run": {
+  "runId": "20261216-144351-qfwz",
+  "commit": "dde519090cdb91083b5a5627bf889f1b6d34f9dc",
+  "branch": "fix/424-420",
+  "pullRequest": "265",
+  "target": "http://127.0.0.1:4174",
+  "profile": "mock,recording",
+  "browser": "chromium",
+  "os": "Ubuntu 24.04.5 LTS",
+  "viewport": {
+   "width": 1440,
+   "height": 900
+  },
+  "startedAt": "2026-12-16T14:43:55.9066229+00:00",
+  "attempt": 1
+ },
+ "video": {
+  "file": "recording.webm",
+  "durationMs": 7957.6,
+  "size": {
+   "width": 1280,
+   "height": 800
+  }
+ },
+ "outcome": "Passed",
+ "steps": [
+  {
+   "index": 1,
+   "caseStep": 1,
+   "title": "Open the Organizations page and read the user's name",
+   "expected": "The organizations are listed",
+   "startMs": 660.3810000000003,
+   "endMs": 1260.2219999999998,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "goto",
+     "target": "the page",
+     "text": "open orgs",
+     "startMs": 662.3469999999998,
+     "endMs": 807.9899999999998,
+     "passed": true,
+     "value": "orgs",
+     "isVerification": false,
+     "caption": "✔ open orgs"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the user menu",
+     "text": "the user menu is visible",
+     "startMs": 1116.656,
+     "endMs": 1223.5919999999996,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the user menu is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "link \"acme\"",
+     "text": "link \"acme\" is visible",
+     "startMs": 1229.371,
+     "endMs": 1237.589,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ link \"acme\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the user menu",
+     "text": "the user menu is visible",
+     "startMs": 1241.2659999999996,
+     "endMs": 1247.509,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the user menu is visible"
+    }
+   ],
+   "label": "Step 1 · Open the Organizations page and read the user's name"
+  },
+  {
+   "index": 2,
+   "caseStep": 2,
+   "title": "Open the login page with a return path to the organization",
+   "expected": "Text 'You are signed in as <name>.' and a link 'Continue' to /<org>; no 'Continue with AuthKit'",
+   "startMs": 1260.9880000000003,
+   "endMs": 1730.6049999999996,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "goto",
+     "target": "the page",
+     "text": "open login",
+     "startMs": 1266.1940000000004,
+     "endMs": 1387.9030000000002,
+     "passed": true,
+     "value": "login",
+     "isVerification": false,
+     "caption": "✔ open login"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "heading \"Sign in to 2S Admin\"",
+     "text": "heading \"Sign in to 2S Admin\" is visible",
+     "startMs": 1691.8220000000001,
+     "endMs": 1711.496,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ heading \"Sign in to 2S Admin\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "text \"You are signed in as\"",
+     "text": "text \"You are signed in as\" has the text \"You are signed in as Ada Lovelace.\"",
+     "startMs": 1716.6130000000003,
+     "endMs": 1719.8959999999997,
+     "passed": true,
+     "expected": "\"You are signed in as Ada Lovelace.\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ text \"You are signed in as\" has the text \"You are signed in as Ada Lovelace.\""
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveAttribute",
+     "target": "link \"Continue\"",
+     "text": "link \"Continue\" has href \"/acme\"",
+     "startMs": 1722.0100000000002,
+     "endMs": 1724.5680000000002,
+     "passed": true,
+     "expected": "\"/acme\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ link \"Continue\" has href \"/acme\""
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveCount",
+     "target": "button \"Continue with AuthKit\"",
+     "text": "button \"Continue with AuthKit\" has no matches",
+     "startMs": 1726.3289999999997,
+     "endMs": 1728.7089999999998,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ button \"Continue with AuthKit\" has no matches"
+    }
+   ],
+   "label": "Step 2 · Open the login page with a return path to the organization"
+  },
+  {
+   "index": 3,
+   "caseStep": 3,
+   "title": "Click \"Continue\"",
+   "expected": "URL /<org>; the organization overview's heading '<org>'",
+   "startMs": 1731.0389999999998,
+   "endMs": 2877.6180000000004,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "link \"Continue\"",
+     "text": "click link \"Continue\"",
+     "startMs": 1732.5389999999998,
+     "endMs": 2555.7029999999995,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click link \"Continue\""
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveURL",
+     "target": "the page",
+     "text": "the page has the URL //acme/?(?:[?#].*)?$/",
+     "startMs": 2862.277,
+     "endMs": 2869.4120000000003,
+     "passed": true,
+     "expected": "//acme/?(?:[?#].*)?$/",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the page has the URL //acme/?(?:[?#].*)?$/"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "heading \"acme\" (level 1)",
+     "text": "heading \"acme\" (level 1) is visible",
+     "startMs": 2872.241,
+     "endMs": 2875.594,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ heading \"acme\" (level 1) is visible"
+    }
+   ],
+   "label": "Step 3 · Click \"Continue\""
+  },
+  {
+   "index": 4,
+   "caseStep": 4,
+   "title": "Open the login page with a protocol-relative return path",
+   "expected": "The link 'Continue' points to '/'",
+   "startMs": 2878.0429999999997,
+   "endMs": 3320.5289999999995,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "goto",
+     "target": "the page",
+     "text": "open login",
+     "startMs": 2878.682,
+     "endMs": 2990.9139999999998,
+     "passed": true,
+     "value": "login",
+     "isVerification": false,
+     "caption": "✔ open login"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "heading \"Sign in to 2S Admin\"",
+     "text": "heading \"Sign in to 2S Admin\" is visible",
+     "startMs": 3293.973,
+     "endMs": 3313.8630000000003,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ heading \"Sign in to 2S Admin\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveAttribute",
+     "target": "link \"Continue\"",
+     "text": "link \"Continue\" has href \"/\"",
+     "startMs": 3316.072,
+     "endMs": 3318.5969999999998,
+     "passed": true,
+     "expected": "\"/\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ link \"Continue\" has href \"/\""
+    }
+   ],
+   "label": "Step 4 · Open the login page with a protocol-relative return path"
+  },
+  {
+   "index": 5,
+   "caseStep": 5,
+   "title": "Open the login page with a return path that normalizes to a protocol-relative one",
+   "expected": "The link 'Continue' points to '/' (the URL parser turns the path into the protocol-relative '//evil.example')",
+   "startMs": 3321.108,
+   "endMs": 3776.0969999999998,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "goto",
+     "target": "the page",
+     "text": "open login",
+     "startMs": 3321.7609999999995,
+     "endMs": 3440.7290000000003,
+     "passed": true,
+     "value": "login",
+     "isVerification": false,
+     "caption": "✔ open login"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "heading \"Sign in to 2S Admin\"",
+     "text": "heading \"Sign in to 2S Admin\" is visible",
+     "startMs": 3746.1719999999996,
+     "endMs": 3767.835,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ heading \"Sign in to 2S Admin\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveAttribute",
+     "target": "link \"Continue\"",
+     "text": "link \"Continue\" has href \"/\"",
+     "startMs": 3770.559,
+     "endMs": 3774.316,
+     "passed": true,
+     "expected": "\"/\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ link \"Continue\" has href \"/\""
+    }
+   ],
+   "label": "Step 5 · Open the login page with a return path that normalizes to a protocol-relative one"
+  },
+  {
+   "index": 6,
+   "caseStep": 6,
+   "title": "Open the login page with an error description",
+   "expected": "A message titled 'Sign-in failed' (a Nuxt UI alert box, without the ARIA role alert) with the description 'Access denied by test'",
+   "startMs": 3776.626,
+   "endMs": 4271.981000000001,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "goto",
+     "target": "the page",
+     "text": "open login",
+     "startMs": 3777.313,
+     "endMs": 3928.8869999999997,
+     "passed": true,
+     "value": "login",
+     "isVerification": false,
+     "caption": "✔ open login"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "heading \"Sign in to 2S Admin\"",
+     "text": "heading \"Sign in to 2S Admin\" is visible",
+     "startMs": 4232.6359999999995,
+     "endMs": 4254.356000000001,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ heading \"Sign in to 2S Admin\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "text \"Sign-in failed\"",
+     "text": "text \"Sign-in failed\" is visible",
+     "startMs": 4261.338000000001,
+     "endMs": 4264.835,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ text \"Sign-in failed\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "text \"Sign-in failed\" › xpath=following-sibling::*[@data-slot='description']",
+     "text": "text \"Sign-in failed\" › xpath=following-sibling::*[@data-slot='description'] has the text \"Access denied by test\"",
+     "startMs": 4267.128,
+     "endMs": 4270.2429999999995,
+     "passed": true,
+     "expected": "\"Access denied by test\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ text \"Sign-in failed\" › xpath=following-sibling::*[@data-slot='description'] has the text \"Access denied by test\""
+    }
+   ],
+   "label": "Step 6 · Open the login page with an error description"
+  },
+  {
+   "index": 7,
+   "caseStep": 7,
+   "title": "Open the callback with an error",
+   "expected": "URL /login?error=access_denied; a message titled 'Sign-in failed' with the description 'access_denied'",
+   "startMs": 4272.562000000001,
+   "endMs": 4813.416,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "goto",
+     "target": "the page",
+     "text": "open callback",
+     "startMs": 4273.392999999999,
+     "endMs": 4406.916,
+     "passed": true,
+     "value": "callback",
+     "isVerification": false,
+     "caption": "✔ open callback"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveURL",
+     "target": "the page",
+     "text": "the page has the URL //login/?(?:[?#].*)?$/",
+     "startMs": 4713.023,
+     "endMs": 4754.155,
+     "passed": true,
+     "expected": "//login/?(?:[?#].*)?$/",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the page has the URL //login/?(?:[?#].*)?$/"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "text \"Sign-in failed\"",
+     "text": "text \"Sign-in failed\" is visible",
+     "startMs": 4803.0960000000005,
+     "endMs": 4806.378,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ text \"Sign-in failed\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "text \"Sign-in failed\" › xpath=following-sibling::*[@data-slot='description']",
+     "text": "text \"Sign-in failed\" › xpath=following-sibling::*[@data-slot='description'] has the text \"access_denied\"",
+     "startMs": 4808.21,
+     "endMs": 4811.682,
+     "passed": true,
+     "expected": "\"access_denied\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ text \"Sign-in failed\" › xpath=following-sibling::*[@data-slot='description'] has the text \"access_denied\""
+    }
+   ],
+   "label": "Step 7 · Open the callback with an error"
+  },
+  {
+   "index": 8,
+   "caseStep": 8,
+   "title": "Open the unsupported page",
+   "expected": "Heading 'Everything is fine', text 'The application is configured.', link 'Open the app'",
+   "startMs": 4814.095,
+   "endMs": 5303.999000000001,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "goto",
+     "target": "the page",
+     "text": "open unsupported",
+     "startMs": 4815.338000000001,
+     "endMs": 4966.37,
+     "passed": true,
+     "value": "unsupported",
+     "isVerification": false,
+     "caption": "✔ open unsupported"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "heading (level 1)",
+     "text": "heading (level 1) is visible",
+     "startMs": 5270.910999999999,
+     "endMs": 5292.4839999999995,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ heading (level 1) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "heading (level 1)",
+     "text": "heading (level 1) has the text \"Everything is fine\"",
+     "startMs": 5294.9890000000005,
+     "endMs": 5297.601,
+     "passed": true,
+     "expected": "\"Everything is fine\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ heading (level 1) has the text \"Everything is fine\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "text \"The application is configured.\"",
+     "text": "text \"The application is configured.\" is visible",
+     "startMs": 5299.574,
+     "endMs": 5302.434,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ text \"The application is configured.\" is visible"
+    }
+   ],
+   "label": "Step 8 · Open the unsupported page"
+  },
+  {
+   "index": 9,
+   "caseStep": 9,
+   "title": "Click \"Open the app\"",
+   "expected": "The app opens with 'User menu for <name>'",
+   "startMs": 5304.4710000000005,
+   "endMs": 7954.994,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "link \"Open the app\"",
+     "text": "click link \"Open the app\"",
+     "startMs": 5305.6140000000005,
+     "endMs": 6134.28,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click link \"Open the app\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the user menu",
+     "text": "the user menu is visible",
+     "startMs": 6437.227,
+     "endMs": 6444.006,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the user menu is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveAccessibleName",
+     "target": "the user menu",
+     "text": "the user menu has the accessible name \"User menu for Ada Lovelace\"",
+     "startMs": 6446.5289999999995,
+     "endMs": 6450.237,
+     "passed": true,
+     "expected": "\"User menu for Ada Lovelace\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the user menu has the accessible name \"User menu for Ada Lovelace\""
+    }
+   ],
+   "label": "Step 9 · Click \"Open the app\""
+  }
+ ],
+ "events": []
+}

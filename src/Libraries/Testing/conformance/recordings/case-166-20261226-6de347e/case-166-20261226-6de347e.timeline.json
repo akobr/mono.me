@@ -1,0 +1,857 @@
+{
+ "schema": "42.ui-automation.timeline.v1",
+ "test": {
+  "id": "42.Platform.UI.Admin.AutomationTests/_42.Platform.UI.Admin.AutomationTests.Tests.Settings.SettingsSecretsPolicyTests/SecretsPolicy_MoreMachines_AsksFirstAndIsKept",
+  "class": "_42.Platform.UI.Admin.AutomationTests.Tests.Settings.SettingsSecretsPolicyTests",
+  "method": "SecretsPolicy_MoreMachines_AsksFirstAndIsKept",
+  "displayName": "SecretsPolicy_MoreMachines_AsksFirstAndIsKept",
+  "cases": [
+   {
+    "id": "166",
+    "title": "Giving secrets to more machines asks first; Cancel keeps the limit and the confirmed change is kept",
+    "url": "https://app.testiny.io/2SP/testcases/tc/166"
+   }
+  ],
+  "sourceHash": "sha256:79eb30347c54cc138c76dcf372b5366bca06eb042dfeb3762d02727257c0b2a3",
+  "source": {
+   "path": "src/Platform/UI.Admin.AutomationTests/src/Tests/Settings/SettingsSecretsPolicyTests.cs",
+   "line": 22
+  }
+ },
+ "run": {
+  "runId": "20261226-123836-8ihq",
+  "commit": "6de347e7b344e2be6d0a140aeb1639e18d364df7",
+  "branch": "fix/424-480",
+  "pullRequest": "287",
+  "target": "http://127.0.0.1:4174",
+  "profile": "mock,recording",
+  "browser": "chromium",
+  "os": "Ubuntu 24.04.5 LTS",
+  "viewport": {
+   "width": 1440,
+   "height": 900
+  },
+  "startedAt": "2026-12-26T12:38:56.5335077+00:00",
+  "attempt": 1
+ },
+ "video": {
+  "file": "recording.webm",
+  "durationMs": 25850.1,
+  "size": {
+   "width": 1280,
+   "height": 800
+  }
+ },
+ "outcome": "Passed",
+ "steps": [
+  {
+   "index": 1,
+   "caseStep": 1,
+   "title": "Open Settings#secrets",
+   "expected": "'Federated machines' is ticked, with 'Now only federated machines get secrets; machines with an API key do not.'; 'Save secrets policy' is disabled.",
+   "startMs": 10453.742999999999,
+   "endMs": 11600.61,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "goto",
+     "target": "the page",
+     "text": "open acme/at-20261226-123836-8ihq-prj-8907-est-rerum/settings",
+     "startMs": 10935.849000000002,
+     "endMs": 11054.093,
+     "passed": true,
+     "value": "acme/at-20261226-123836-8ihq-prj-8907-est-rerum/settings",
+     "isVerification": false,
+     "caption": "✔ open acme/at-20261226-123836-8ihq-prj-8907-est-rerum/settings"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the user menu",
+     "text": "the user menu is visible",
+     "startMs": 11360.7,
+     "endMs": 11429.524000000001,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the user menu is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "heading \"Project\" (level 2)",
+     "text": "heading \"Project\" (level 2) is visible",
+     "startMs": 11436.178,
+     "endMs": 11446.553,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ heading \"Project\" (level 2) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "#secrets",
+     "text": "#secrets is visible",
+     "startMs": 11452.529999999999,
+     "endMs": 11460.746,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ #secrets is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\"",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\" is checked",
+     "startMs": 11468.786,
+     "endMs": 11480.04,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\" is checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › test id \"secret-delivery-summary\" › p (first)",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › test id \"secret-delivery-summary\" › p (first) has the text \"Now only federated machines get secrets; machines with an API key do not.\"",
+     "startMs": 11487.083999999999,
+     "endMs": 11495.82,
+     "passed": true,
+     "expected": "\"Now only federated machines get secrets; machines with an API key do not.\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › test id \"secret-delivery-summary\" › p (first) has the text \"Now only federated machines get secrets; machines with an API key do not.\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeDisabled",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\" is disabled",
+     "startMs": 11501.784,
+     "endMs": 11510.64,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\" is disabled"
+    }
+   ],
+   "label": "Step 1 · Open Settings#secrets"
+  },
+  {
+   "index": 2,
+   "caseStep": 2,
+   "title": "Untick \"Federated machines\" and click \"Save secrets policy\"",
+   "expected": "Before the click the card says 'After you save, every machine with a Secrets scope gets secrets.'; then the dialog 'Give secrets to more machines?' with 'Machines with an API key will read secrets with Secrets.Read and write them with Secrets.Write.'",
+   "startMs": 11601.034,
+   "endMs": 14023.468,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "uncheck",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\"",
+     "text": "uncheck :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\"",
+     "startMs": 11602.564999999999,
+     "endMs": 12471.154999999999,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ uncheck :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\""
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › test id \"secret-delivery-summary\" › p (#2)",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › test id \"secret-delivery-summary\" › p (#2) has the text \"After you save, every machine with a Secrets scope gets secrets.\"",
+     "startMs": 12779.537,
+     "endMs": 12792.740000000002,
+     "passed": true,
+     "expected": "\"After you save, every machine with a Secrets scope gets secrets.\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › test id \"secret-delivery-summary\" › p (#2) has the text \"After you save, every machine with a Secrets scope gets secrets.\""
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "text": "click :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "startMs": 12801.418000000001,
+     "endMs": 13652.006000000001,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "dialog \"Give secrets to more machines?\"",
+     "text": "dialog \"Give secrets to more machines?\" is visible",
+     "startMs": 13959.091999999997,
+     "endMs": 13970.535000000003,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Give secrets to more machines?\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "dialog \"Give secrets to more machines?\" › [data-slot=\"description\"]",
+     "text": "dialog \"Give secrets to more machines?\" › [data-slot=\"description\"] has the text \"Machines with an API key will read secrets with Secrets.Read and write them with Secrets.Write.\"",
+     "startMs": 13976.835,
+     "endMs": 13985.504999999997,
+     "passed": true,
+     "expected": "\"Machines with an API key will read secrets with Secrets.Read and write them with Secrets.Write.\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Give secrets to more machines?\" › [data-slot=\"description\"] has the text \"Machines with an API key will read secrets with Secrets.Read and write them with Secrets.Write.\""
+    }
+   ],
+   "label": "Step 2 · Untick \"Federated machines\" and click \"Save secrets policy\""
+  },
+  {
+   "index": 3,
+   "caseStep": 3,
+   "title": "Click \"Cancel\"",
+   "expected": "The dialog closes; 'Federated machines' is ticked again; 'Save secrets policy' is disabled; no toast.",
+   "startMs": 14023.934999999998,
+   "endMs": 15306.461000000003,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "dialog \"Give secrets to more machines?\" › button \"Cancel\"",
+     "text": "click dialog \"Give secrets to more machines?\" › button \"Cancel\"",
+     "startMs": 14024.879999999997,
+     "endMs": 14878.762999999999,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click dialog \"Give secrets to more machines?\" › button \"Cancel\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeHidden",
+     "target": "dialog \"Give secrets to more machines?\"",
+     "text": "dialog \"Give secrets to more machines?\" is hidden",
+     "startMs": 15186.811999999998,
+     "endMs": 15196.713000000003,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Give secrets to more machines?\" is hidden"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\"",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\" is checked",
+     "startMs": 15202.201999999997,
+     "endMs": 15212.063999999998,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\" is checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeDisabled",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\" is disabled",
+     "startMs": 15224.760999999999,
+     "endMs": 15234.069000000003,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\" is disabled"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveCount",
+     "target": "region \"Notifications (F8)\" › li",
+     "text": "region \"Notifications (F8)\" › li has no matches",
+     "startMs": 15240.642,
+     "endMs": 15249.800000000003,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ region \"Notifications (F8)\" › li has no matches"
+    }
+   ],
+   "label": "Step 3 · Click \"Cancel\""
+  },
+  {
+   "index": 4,
+   "caseStep": 4,
+   "title": "Untick the box, click \"Save secrets policy\" and \"Give them secrets\"",
+   "expected": "Toast 'Secrets policy saved'; 'Save secrets policy' is disabled.",
+   "startMs": 15306.874000000003,
+   "endMs": 19043.521999999997,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "uncheck",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\"",
+     "text": "uncheck :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\"",
+     "startMs": 15308.626000000004,
+     "endMs": 16169.260000000002,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ uncheck :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\""
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "text": "click :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "startMs": 16475.466999999997,
+     "endMs": 17344.485,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeEnabled",
+     "target": "dialog \"Give secrets to more machines?\" › button \"Give them secrets\"",
+     "text": "dialog \"Give secrets to more machines?\" › button \"Give them secrets\" is enabled",
+     "startMs": 17654.192000000003,
+     "endMs": 17665.821000000004,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Give secrets to more machines?\" › button \"Give them secrets\" is enabled"
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "dialog \"Give secrets to more machines?\" › button \"Give them secrets\"",
+     "text": "click dialog \"Give secrets to more machines?\" › button \"Give them secrets\"",
+     "startMs": 17673.569000000003,
+     "endMs": 18547.489999999998,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click dialog \"Give secrets to more machines?\" › button \"Give them secrets\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeHidden",
+     "target": "dialog \"Give secrets to more machines?\"",
+     "text": "dialog \"Give secrets to more machines?\" is hidden",
+     "startMs": 18859.046000000002,
+     "endMs": 18901.455,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Give secrets to more machines?\" is hidden"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "region \"Notifications (F8)\" › text \"Secrets policy saved\" (last)",
+     "text": "region \"Notifications (F8)\" › text \"Secrets policy saved\" (last) is visible",
+     "startMs": 18916.974000000002,
+     "endMs": 18940.981,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ region \"Notifications (F8)\" › text \"Secrets policy saved\" (last) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeDisabled",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\" is disabled",
+     "startMs": 18953.777000000002,
+     "endMs": 18970.785000000003,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\" is disabled"
+    }
+   ],
+   "label": "Step 4 · Untick the box, click \"Save secrets policy\" and \"Give them secrets\""
+  },
+  {
+   "index": 5,
+   "caseStep": 5,
+   "title": "Reload Settings#secrets",
+   "expected": "'Federated machines' is not ticked; the card says 'Now every machine with a Secrets scope gets secrets.'",
+   "startMs": 19043.96,
+   "endMs": 20530.230000000003,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "goto",
+     "target": "the page",
+     "text": "open acme/at-20261226-123836-8ihq-prj-8907-est-rerum/settings",
+     "startMs": 19552.768000000004,
+     "endMs": 19678.301,
+     "passed": true,
+     "value": "acme/at-20261226-123836-8ihq-prj-8907-est-rerum/settings",
+     "isVerification": false,
+     "caption": "✔ open acme/at-20261226-123836-8ihq-prj-8907-est-rerum/settings"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the user menu",
+     "text": "the user menu is visible",
+     "startMs": 20128.559,
+     "endMs": 20256.309,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the user menu is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "heading \"Project\" (level 2)",
+     "text": "heading \"Project\" (level 2) is visible",
+     "startMs": 20269.377999999997,
+     "endMs": 20376.799,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ heading \"Project\" (level 2) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "#secrets",
+     "text": "#secrets is visible",
+     "startMs": 20389.126000000004,
+     "endMs": 20401.207000000002,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ #secrets is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\"",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\" is not checked",
+     "startMs": 20410.193,
+     "endMs": 20420.262000000002,
+     "passed": true,
+     "negated": true,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\" is not checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › test id \"secret-delivery-summary\" › p (first)",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › test id \"secret-delivery-summary\" › p (first) has the text \"Now every machine with a Secrets scope gets secrets.\"",
+     "startMs": 20427.742,
+     "endMs": 20440.903,
+     "passed": true,
+     "expected": "\"Now every machine with a Secrets scope gets secrets.\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › test id \"secret-delivery-summary\" › p (first) has the text \"Now every machine with a Secrets scope gets secrets.\""
+    }
+   ],
+   "label": "Step 5 · Reload Settings#secrets"
+  },
+  {
+   "index": 6,
+   "caseStep": 6,
+   "title": "Tick the box and click \"Save secrets policy\"",
+   "expected": "No dialog, because no machine loses its secrets; toast 'Secrets policy saved'.",
+   "startMs": 20530.581,
+   "endMs": 23000.141000000003,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "check",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\"",
+     "text": "check :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\"",
+     "startMs": 20531.120000000003,
+     "endMs": 21377.338000000003,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ check :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\""
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "text": "click :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "startMs": 21686.123,
+     "endMs": 22565.936999999998,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "region \"Notifications (F8)\" › text \"Secrets policy saved\" (last)",
+     "text": "region \"Notifications (F8)\" › text \"Secrets policy saved\" (last) is visible",
+     "startMs": 22875.292,
+     "endMs": 22896.332000000002,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ region \"Notifications (F8)\" › text \"Secrets policy saved\" (last) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveCount",
+     "target": "dialog \"Give secrets to more machines?\"",
+     "text": "dialog \"Give secrets to more machines?\" has no matches",
+     "startMs": 22906.794,
+     "endMs": 22920.097,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Give secrets to more machines?\" has no matches"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveCount",
+     "target": "dialog \"Stop giving secrets to some machines?\"",
+     "text": "dialog \"Stop giving secrets to some machines?\" has no matches",
+     "startMs": 22930.108,
+     "endMs": 22940.040999999997,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Stop giving secrets to some machines?\" has no matches"
+    }
+   ],
+   "label": "Step 6 · Tick the box and click \"Save secrets policy\""
+  },
+  {
+   "index": 7,
+   "caseStep": 7,
+   "title": "Reload Settings#secrets",
+   "expected": "'Federated machines' is ticked.",
+   "startMs": 23000.754999999997,
+   "endMs": 25849.273999999998,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "goto",
+     "target": "the page",
+     "text": "open acme/at-20261226-123836-8ihq-prj-8907-est-rerum/settings",
+     "startMs": 23507.035000000003,
+     "endMs": 23611.5,
+     "passed": true,
+     "value": "acme/at-20261226-123836-8ihq-prj-8907-est-rerum/settings",
+     "isVerification": false,
+     "caption": "✔ open acme/at-20261226-123836-8ihq-prj-8907-est-rerum/settings"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the user menu",
+     "text": "the user menu is visible",
+     "startMs": 23985,
+     "endMs": 24130.265,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the user menu is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "heading \"Project\" (level 2)",
+     "text": "heading \"Project\" (level 2) is visible",
+     "startMs": 24151.769,
+     "endMs": 24181.851000000002,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ heading \"Project\" (level 2) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "#secrets",
+     "text": "#secrets is visible",
+     "startMs": 24190.498,
+     "endMs": 24201.648,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ #secrets is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\"",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\" is checked",
+     "startMs": 24210.576,
+     "endMs": 24223.83,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\" is checked"
+    }
+   ],
+   "label": "Step 7 · Reload Settings#secrets"
+  }
+ ],
+ "events": [
+  {
+   "kind": "action",
+   "name": "goto",
+   "target": "the page",
+   "text": "open acme",
+   "startMs": 9.007000000001426,
+   "endMs": 205.38400000000183,
+   "passed": true,
+   "value": "acme",
+   "isVerification": false,
+   "caption": "✔ open acme"
+  },
+  {
+   "kind": "verification",
+   "name": "toBeVisible",
+   "target": "the user menu",
+   "text": "the user menu is visible",
+   "startMs": 518.7940000000017,
+   "endMs": 701.5360000000001,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ the user menu is visible"
+  },
+  {
+   "kind": "verification",
+   "name": "toBeVisible",
+   "target": "heading \"acme\" (level 1)",
+   "text": "heading \"acme\" (level 1) is visible",
+   "startMs": 724.635000000002,
+   "endMs": 743.2439999999988,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ heading \"acme\" (level 1) is visible"
+  },
+  {
+   "kind": "action",
+   "name": "click",
+   "target": "button \"New project\"",
+   "text": "click button \"New project\"",
+   "startMs": 747.2439999999988,
+   "endMs": 1617.1239999999998,
+   "passed": true,
+   "isVerification": false,
+   "caption": "✔ click button \"New project\""
+  },
+  {
+   "kind": "verification",
+   "name": "toBeVisible",
+   "target": "dialog \"New project\"",
+   "text": "dialog \"New project\" is visible",
+   "startMs": 1923.2410000000018,
+   "endMs": 1929.5499999999993,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ dialog \"New project\" is visible"
+  },
+  {
+   "kind": "action",
+   "name": "fill",
+   "target": "dialog \"New project\" › textbox /^Project/",
+   "text": "fill dialog \"New project\" › textbox /^Project/ with \"at-20261226-123836-8ihq-prj-8907-est-rerum\"",
+   "startMs": 1936.2669999999998,
+   "endMs": 2750.5390000000007,
+   "passed": true,
+   "value": "at-20261226-123836-8ihq-prj-8907-est-rerum",
+   "isVerification": false,
+   "caption": "✔ fill dialog \"New project\" › textbox /^Project/ with \"at-20261226-123836-8ihq-prj-8907-est-rerum\""
+  },
+  {
+   "kind": "action",
+   "name": "click",
+   "target": "dialog \"New project\" › button \"Create project\"",
+   "text": "click dialog \"New project\" › button \"Create project\"",
+   "startMs": 3054.0190000000002,
+   "endMs": 3947.665000000001,
+   "passed": true,
+   "isVerification": false,
+   "caption": "✔ click dialog \"New project\" › button \"Create project\""
+  },
+  {
+   "kind": "verification",
+   "name": "toBeHidden",
+   "target": "dialog \"New project\"",
+   "text": "dialog \"New project\" is hidden",
+   "startMs": 4250.862000000001,
+   "endMs": 4342.789000000001,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ dialog \"New project\" is hidden"
+  },
+  {
+   "kind": "verification",
+   "name": "toBeVisible",
+   "target": "region \"Notifications (F8)\" › text \"Project at-20261226-123836-8ihq-prj-8907-est-rerum created\" (last)",
+   "text": "region \"Notifications (F8)\" › text \"Project at-20261226-123836-8ihq-prj-8907-est-rerum created\" (last) is visible",
+   "startMs": 4404.753000000001,
+   "endMs": 4415.752,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ region \"Notifications (F8)\" › text \"Project at-20261226-123836-8ihq-prj-8907-est-rerum created\" (last) is visible"
+  },
+  {
+   "kind": "verification",
+   "name": "toHaveURL",
+   "target": "the page",
+   "text": "the page has the URL //acme/at-20261226-123836-8ihq-prj-8907-est-rerum/default/annotations/?(?:[?#].*)?$/",
+   "startMs": 4429.641,
+   "endMs": 4451.109,
+   "passed": true,
+   "expected": "//acme/at-20261226-123836-8ihq-prj-8907-est-rerum/default/annotations/?(?:[?#].*)?$/",
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ the page has the URL //acme/at-20261226-123836-8ihq-prj-8907-est-rerum/default/annotations/?(?:[?#].*)?$/"
+  },
+  {
+   "kind": "verification",
+   "name": "toBeAttached",
+   "target": "the loaded catalog or its error",
+   "text": "the loaded catalog or its error is in the page",
+   "startMs": 4463.375,
+   "endMs": 4481.505000000001,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ the loaded catalog or its error is in the page"
+  },
+  {
+   "kind": "action",
+   "name": "goto",
+   "target": "the page",
+   "text": "open acme/at-20261226-123836-8ihq-prj-8907-est-rerum/settings",
+   "startMs": 4499.099000000002,
+   "endMs": 4642.477999999999,
+   "passed": true,
+   "value": "acme/at-20261226-123836-8ihq-prj-8907-est-rerum/settings",
+   "isVerification": false,
+   "caption": "✔ open acme/at-20261226-123836-8ihq-prj-8907-est-rerum/settings"
+  },
+  {
+   "kind": "verification",
+   "name": "toBeVisible",
+   "target": "the user menu",
+   "text": "the user menu is visible",
+   "startMs": 4946,
+   "endMs": 5404.6860000000015,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ the user menu is visible"
+  },
+  {
+   "kind": "verification",
+   "name": "toBeVisible",
+   "target": "heading \"Project\" (level 2)",
+   "text": "heading \"Project\" (level 2) is visible",
+   "startMs": 5460.785,
+   "endMs": 5500.057000000001,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ heading \"Project\" (level 2) is visible"
+  },
+  {
+   "kind": "action",
+   "name": "check",
+   "target": ":root › heading \"Machine authentication\" (level 2) › xpath=ancestor::*[@data-slot='root'][1] › checkbox \"Federated\"",
+   "text": "check :root › heading \"Machine authentication\" (level 2) › xpath=ancestor::*[@data-slot='root'][1] › checkbox \"Federated\"",
+   "startMs": 5539.351999999999,
+   "endMs": 6446.754000000001,
+   "passed": true,
+   "isVerification": false,
+   "caption": "✔ check :root › heading \"Machine authentication\" (level 2) › xpath=ancestor::*[@data-slot='root'][1] › checkbox \"Federated\""
+  },
+  {
+   "kind": "verification",
+   "name": "toBeChecked",
+   "target": ":root › heading \"Machine authentication\" (level 2) › xpath=ancestor::*[@data-slot='root'][1] › checkbox \"Federated\"",
+   "text": ":root › heading \"Machine authentication\" (level 2) › xpath=ancestor::*[@data-slot='root'][1] › checkbox \"Federated\" is checked",
+   "startMs": 6755.388999999999,
+   "endMs": 6766.141,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ :root › heading \"Machine authentication\" (level 2) › xpath=ancestor::*[@data-slot='root'][1] › checkbox \"Federated\" is checked"
+  },
+  {
+   "kind": "action",
+   "name": "click",
+   "target": ":root › heading \"Machine authentication\" (level 2) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save machine policy\"",
+   "text": "click :root › heading \"Machine authentication\" (level 2) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save machine policy\"",
+   "startMs": 6782.473000000002,
+   "endMs": 7619.664000000001,
+   "passed": true,
+   "isVerification": false,
+   "caption": "✔ click :root › heading \"Machine authentication\" (level 2) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save machine policy\""
+  },
+  {
+   "kind": "verification",
+   "name": "toBeVisible",
+   "target": "region \"Notifications (F8)\" › text \"Machine policy saved\" (last)",
+   "text": "region \"Notifications (F8)\" › text \"Machine policy saved\" (last) is visible",
+   "startMs": 7924.597000000002,
+   "endMs": 7935.911,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ region \"Notifications (F8)\" › text \"Machine policy saved\" (last) is visible"
+  },
+  {
+   "kind": "action",
+   "name": "check",
+   "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\"",
+   "text": "check :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\"",
+   "startMs": 7946.578000000001,
+   "endMs": 8818.810000000001,
+   "passed": true,
+   "isVerification": false,
+   "caption": "✔ check :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › group \"Only these machines get secrets\" › checkbox \"Federated machines\""
+  },
+  {
+   "kind": "action",
+   "name": "click",
+   "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+   "text": "click :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+   "startMs": 9124.721000000001,
+   "endMs": 9985.036,
+   "passed": true,
+   "isVerification": false,
+   "caption": "✔ click :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\""
+  },
+  {
+   "kind": "verification",
+   "name": "toBeVisible",
+   "target": "region \"Notifications (F8)\" › text \"Secrets policy saved\" (last)",
+   "text": "region \"Notifications (F8)\" › text \"Secrets policy saved\" (last) is visible",
+   "startMs": 10292.267,
+   "endMs": 10302.306,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ region \"Notifications (F8)\" › text \"Secrets policy saved\" (last) is visible"
+  }
+ ]
+}

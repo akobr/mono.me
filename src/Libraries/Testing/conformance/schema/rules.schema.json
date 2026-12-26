@@ -1,0 +1,105 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "The rules of comparing recordings",
+  "description": "A file of kind rules: the constants and the patterns that every implementation reads.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [ "description", "steps", "events", "blocks", "toastRegions", "names", "patterns", "soft" ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "description": { "type": "string", "minLength": 1 },
+    "steps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "weights", "threshold", "sameNumberBonus", "movedThreshold" ],
+      "properties": {
+        "weights": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "title", "expected", "events" ],
+          "properties": {
+            "title": { "type": "number", "minimum": 0, "maximum": 1 },
+            "expected": { "type": "number", "minimum": 0, "maximum": 1 },
+            "events": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "threshold": { "type": "number", "minimum": 0, "maximum": 1, "description": "Steps that are less alike never pair." },
+        "sameNumberBonus": { "type": "number", "minimum": 0, "maximum": 1, "description": "Added to the likeness of two steps of one number." },
+        "movedThreshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The likeness of two steps at different places that are one, moved."
+        }
+      }
+    },
+    "events": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "weights", "threshold" ],
+      "properties": {
+        "weights": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "name", "target", "text" ],
+          "properties": {
+            "name": { "type": "number", "minimum": 0, "maximum": 1 },
+            "target": { "type": "number", "minimum": 0, "maximum": 1 },
+            "text": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "threshold": { "type": "number", "minimum": 0, "maximum": 1, "description": "The likeness of two events in one place that are one, changed." }
+      }
+    },
+    "blocks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "threshold", "context" ],
+      "properties": {
+        "threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The likeness of the removed and of the added lines of two blocks that are nearly the same."
+        },
+        "context": { "description": "The unchanged lines shown around a block.", "type": "integer", "minimum": 0 }
+      }
+    },
+    "toastRegions": {
+      "description": "A region whose accessible name starts with one of these holds toasts.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 1
+    },
+    "names": {
+      "description": "Generated names, in any case; the replacement is written in lower case.",
+      "type": "array",
+      "items": { "$ref": "#/definitions/rule" },
+      "minItems": 1
+    },
+    "patterns": {
+      "description": "Values that change in every run, applied in their order.",
+      "type": "array",
+      "items": { "$ref": "#/definitions/rule" },
+      "minItems": 1
+    },
+    "soft": {
+      "description": "More such values, used only to tell why an event changed.",
+      "type": "array",
+      "items": { "$ref": "#/definitions/rule" },
+      "minItems": 1
+    }
+  },
+  "definitions": {
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "pattern", "replacement" ],
+      "properties": {
+        "about": { "type": "string", "minLength": 1 },
+        "pattern": { "type": "string", "minLength": 1 },
+        "replacement": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

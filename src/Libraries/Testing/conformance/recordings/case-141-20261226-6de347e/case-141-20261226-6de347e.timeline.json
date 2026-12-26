@@ -1,0 +1,902 @@
+{
+ "schema": "42.ui-automation.timeline.v1",
+ "test": {
+  "id": "42.Platform.UI.Admin.AutomationTests/_42.Platform.UI.Admin.AutomationTests.Tests.Access.MachineTests/Machines_ManagementAndSecretsScopes_ShowOnDetail",
+  "class": "_42.Platform.UI.Admin.AutomationTests.Tests.Access.MachineTests",
+  "method": "Machines_ManagementAndSecretsScopes_ShowOnDetail",
+  "displayName": "Machines_ManagementAndSecretsScopes_ShowOnDetail",
+  "cases": [
+   {
+    "id": "141",
+    "title": "A machine with management and secrets scopes, and its detail panel",
+    "url": "https://app.testiny.io/2SP/testcases/tc/141"
+   }
+  ],
+  "sourceHash": "sha256:c44c50d85c74ad40c052d5b92a328ac39e27cf0741860fbc37cc72d28466c052",
+  "source": {
+   "path": "src/Platform/UI.Admin.AutomationTests/src/Tests/Access/MachineTests.cs",
+   "line": 199
+  }
+ },
+ "run": {
+  "runId": "20261226-123836-8ihq",
+  "commit": "6de347e7b344e2be6d0a140aeb1639e18d364df7",
+  "branch": "fix/424-480",
+  "pullRequest": "287",
+  "target": "http://127.0.0.1:4174",
+  "profile": "mock,recording",
+  "browser": "chromium",
+  "os": "Ubuntu 24.04.5 LTS",
+  "viewport": {
+   "width": 1440,
+   "height": 900
+  },
+  "startedAt": "2026-12-26T12:38:45.8543441+00:00",
+  "attempt": 1
+ },
+ "video": {
+  "file": "recording.webm",
+  "durationMs": 18369.2,
+  "size": {
+   "width": 1280,
+   "height": 800
+  }
+ },
+ "outcome": "Passed",
+ "steps": [
+  {
+   "index": 1,
+   "caseStep": 1,
+   "title": "Click \"New machine\", then the preset \"Backup\"",
+   "expected": "'Annotation.Read', 'Configuration.Read' and 'Configuration.Transfer' checked",
+   "startMs": 1475.6939999999995,
+   "endMs": 4042.8909999999996,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "button \"New machine\" (first)",
+     "text": "click button \"New machine\" (first)",
+     "startMs": 1478.1129999999994,
+     "endMs": 2404.7780000000002,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click button \"New machine\" (first)"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "dialog \"New machine access\"",
+     "text": "dialog \"New machine access\" is visible",
+     "startMs": 2729.3860000000004,
+     "endMs": 2737.6280000000006,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveAccessibleDescription",
+     "target": "dialog \"New machine access\"",
+     "text": "dialog \"New machine access\" has the description \"For acme/billing.\"",
+     "startMs": 2746.8459999999995,
+     "endMs": 2753.4439999999995,
+     "passed": true,
+     "expected": "\"For acme/billing.\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" has the description \"For acme/billing.\""
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "dialog \"New machine access\" › group \"Presets\" › button \"Backup\"",
+     "text": "click dialog \"New machine access\" › group \"Presets\" › button \"Backup\"",
+     "startMs": 2758.7729999999992,
+     "endMs": 3611.0820000000003,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click dialog \"New machine access\" › group \"Presets\" › button \"Backup\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": "dialog \"New machine access\" › checkbox \"Annotation.Read\"",
+     "text": "dialog \"New machine access\" › checkbox \"Annotation.Read\" is checked",
+     "startMs": 3917.852999999999,
+     "endMs": 3924.0280000000002,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" › checkbox \"Annotation.Read\" is checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": "dialog \"New machine access\" › checkbox \"Annotation.Write\"",
+     "text": "dialog \"New machine access\" › checkbox \"Annotation.Write\" is not checked",
+     "startMs": 3928.3639999999996,
+     "endMs": 3933.8999999999996,
+     "passed": true,
+     "negated": true,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" › checkbox \"Annotation.Write\" is not checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": "dialog \"New machine access\" › checkbox \"Configuration.Read\"",
+     "text": "dialog \"New machine access\" › checkbox \"Configuration.Read\" is checked",
+     "startMs": 3937.968999999999,
+     "endMs": 3943.4300000000003,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" › checkbox \"Configuration.Read\" is checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": "dialog \"New machine access\" › checkbox \"Configuration.Write\"",
+     "text": "dialog \"New machine access\" › checkbox \"Configuration.Write\" is not checked",
+     "startMs": 3946.7980000000007,
+     "endMs": 3952.4030000000002,
+     "passed": true,
+     "negated": true,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" › checkbox \"Configuration.Write\" is not checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": "dialog \"New machine access\" › checkbox \"Secrets.Read\"",
+     "text": "dialog \"New machine access\" › checkbox \"Secrets.Read\" is not checked",
+     "startMs": 3956.6620000000003,
+     "endMs": 3961.624,
+     "passed": true,
+     "negated": true,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" › checkbox \"Secrets.Read\" is not checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": "dialog \"New machine access\" › checkbox \"Secrets.Write\"",
+     "text": "dialog \"New machine access\" › checkbox \"Secrets.Write\" is not checked",
+     "startMs": 3965.125,
+     "endMs": 3969.983,
+     "passed": true,
+     "negated": true,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" › checkbox \"Secrets.Write\" is not checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": "dialog \"New machine access\" › checkbox \"Configuration.Transfer\"",
+     "text": "dialog \"New machine access\" › checkbox \"Configuration.Transfer\" is checked",
+     "startMs": 3973.491,
+     "endMs": 3977.8950000000004,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" › checkbox \"Configuration.Transfer\" is checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": "dialog \"New machine access\" › checkbox \"Schema.Write\"",
+     "text": "dialog \"New machine access\" › checkbox \"Schema.Write\" is not checked",
+     "startMs": 3980.617,
+     "endMs": 3985.3629999999994,
+     "passed": true,
+     "negated": true,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" › checkbox \"Schema.Write\" is not checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": "dialog \"New machine access\" › checkbox \"Template.Write\"",
+     "text": "dialog \"New machine access\" › checkbox \"Template.Write\" is not checked",
+     "startMs": 3988.625,
+     "endMs": 3993.6499999999996,
+     "passed": true,
+     "negated": true,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" › checkbox \"Template.Write\" is not checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": "dialog \"New machine access\" › checkbox \"Annotation.Manage\"",
+     "text": "dialog \"New machine access\" › checkbox \"Annotation.Manage\" is not checked",
+     "startMs": 3997.76,
+     "endMs": 4002.3719999999994,
+     "passed": true,
+     "negated": true,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" › checkbox \"Annotation.Manage\" is not checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": "dialog \"New machine access\" › checkbox \"KeyValue.Manage\"",
+     "text": "dialog \"New machine access\" › checkbox \"KeyValue.Manage\" is not checked",
+     "startMs": 4005.7309999999998,
+     "endMs": 4010.8559999999998,
+     "passed": true,
+     "negated": true,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" › checkbox \"KeyValue.Manage\" is not checked"
+    }
+   ],
+   "label": "Step 1 · Click \"New machine\", then the preset \"Backup\""
+  },
+  {
+   "index": 2,
+   "caseStep": 2,
+   "title": "Check \"Secrets.Write\"",
+   "expected": "'Secrets.Read' is checked too",
+   "startMs": 4043.6100000000006,
+   "endMs": 5249.601000000001,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "check",
+     "target": "dialog \"New machine access\" › checkbox \"Secrets.Write\"",
+     "text": "check dialog \"New machine access\" › checkbox \"Secrets.Write\"",
+     "startMs": 4044.58,
+     "endMs": 4901.805,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ check dialog \"New machine access\" › checkbox \"Secrets.Write\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": "dialog \"New machine access\" › checkbox \"Secrets.Read\"",
+     "text": "dialog \"New machine access\" › checkbox \"Secrets.Read\" is checked",
+     "startMs": 5207.171,
+     "endMs": 5215.1810000000005,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" › checkbox \"Secrets.Read\" is checked"
+    }
+   ],
+   "label": "Step 2 · Check \"Secrets.Write\""
+  },
+  {
+   "index": 3,
+   "caseStep": 3,
+   "title": "Click \"Create\", tick \"I have stored these credentials\" and click \"Done\"",
+   "expected": "The row shows 'Annotation.Read', 'Configuration.Read', 'Secrets.Read', 'Secrets.Write' and 'Configuration.Transfer'",
+   "startMs": 5249.9259999999995,
+   "endMs": 8913.167,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "dialog \"New machine access\" › combobox \"Credential kind\"",
+     "text": "dialog \"New machine access\" › combobox \"Credential kind\" is visible",
+     "startMs": 5251.285,
+     "endMs": 5257.659,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" › combobox \"Credential kind\" is visible"
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "dialog \"New machine access\" › button \"Create\"",
+     "text": "click dialog \"New machine access\" › button \"Create\"",
+     "startMs": 5272.257,
+     "endMs": 6123.055,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click dialog \"New machine access\" › button \"Create\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "dialog \"Machine access created\"",
+     "text": "dialog \"Machine access created\" is visible",
+     "startMs": 6521.915999999999,
+     "endMs": 6527.536,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Machine access created\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeHidden",
+     "target": "dialog \"New machine access\"",
+     "text": "dialog \"New machine access\" is hidden",
+     "startMs": 6531.049999999999,
+     "endMs": 6537.289000000001,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"New machine access\" is hidden"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "dialog \"Machine access created\" › text \"Id\" › xpath=following-sibling::code[1]",
+     "text": "dialog \"Machine access created\" › text \"Id\" › xpath=following-sibling::code[1] is visible",
+     "startMs": 6540.6849999999995,
+     "endMs": 6545.3330000000005,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Machine access created\" › text \"Id\" › xpath=following-sibling::code[1] is visible"
+    },
+    {
+     "kind": "action",
+     "name": "check",
+     "target": "dialog \"Machine access created\" › checkbox \"I have stored these credentials\"",
+     "text": "check dialog \"Machine access created\" › checkbox \"I have stored these credentials\"",
+     "startMs": 6559.2970000000005,
+     "endMs": 7409.591999999999,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ check dialog \"Machine access created\" › checkbox \"I have stored these credentials\""
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "dialog \"Machine access created\" › button \"Done\"",
+     "text": "click dialog \"Machine access created\" › button \"Done\"",
+     "startMs": 7712.780000000001,
+     "endMs": 8562.384,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click dialog \"Machine access created\" › button \"Done\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeHidden",
+     "target": "dialog \"Machine access created\"",
+     "text": "dialog \"Machine access created\" is hidden",
+     "startMs": 8865.731000000002,
+     "endMs": 8870.316,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Machine access created\" is hidden"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "section with heading \"Machine access\" (level 2) › table › tbody › row with link \"mach-807116\" › cell (#2) › [data-slot='label']",
+     "text": "section with heading \"Machine access\" (level 2) › table › tbody › row with link \"mach-807116\" › cell (#2) › [data-slot='label'] has the texts \"Annotation.Read\", \"Configuration.Read\", \"Secrets.Read\", \"Secrets.Write\", \"Configuration.Transfer\"",
+     "startMs": 8874.225,
+     "endMs": 8881.779,
+     "passed": true,
+     "expected": "\"Annotation.Read\", \"Configuration.Read\", \"Secrets.Read\", \"Secrets.Write\", \"Configuration.Transfer\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section with heading \"Machine access\" (level 2) › table › tbody › row with link \"mach-807116\" › cell (#2) › [data-slot='label'] has the texts \"Annotation.Read\", \"Configuration.Read\", \"Secrets.Read\", \"Secrets.Write\", \"Configuration.Transfer\""
+    }
+   ],
+   "label": "Step 3 · Click \"Create\", tick \"I have stored these credentials\" and click \"Done\""
+  },
+  {
+   "index": 4,
+   "caseStep": 4,
+   "title": "Click the machine's id link",
+   "expected": "URL /<org>/<project>/machines/<id>; the detail panel with the heading <id>",
+   "startMs": 8913.573999999999,
+   "endMs": 10119.029,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "section with heading \"Machine access\" (level 2) › table › link \"mach-807116\"",
+     "text": "click section with heading \"Machine access\" (level 2) › table › link \"mach-807116\"",
+     "startMs": 8915.037999999999,
+     "endMs": 9747.678999999998,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click section with heading \"Machine access\" (level 2) › table › link \"mach-807116\""
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveURL",
+     "target": "the page",
+     "text": "the page has the URL //acme/billing/machines/mach-807116/?(?:[?#].*)?$/",
+     "startMs": 10051.901,
+     "endMs": 10059.657000000001,
+     "passed": true,
+     "expected": "//acme/billing/machines/mach-807116/?(?:[?#].*)?$/",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the page has the URL //acme/billing/machines/mach-807116/?(?:[?#].*)?$/"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the detail › heading \"mach-807116\" (level 2)",
+     "text": "the detail › heading \"mach-807116\" (level 2) is visible",
+     "startMs": 10064.410999999998,
+     "endMs": 10069.217999999999,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail › heading \"mach-807116\" (level 2) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the detail › dl > dt:text-is(\"Credentials\") + dd or the detail › button \"Retry\"",
+     "text": "the detail › dl > dt:text-is(\"Credentials\") + dd or the detail › button \"Retry\" is visible",
+     "startMs": 10075.806999999999,
+     "endMs": 10081.603000000001,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail › dl > dt:text-is(\"Credentials\") + dd or the detail › button \"Retry\" is visible"
+    }
+   ],
+   "label": "Step 4 · Click the machine's id link"
+  },
+  {
+   "index": 5,
+   "caseStep": 5,
+   "title": "Read the detail",
+   "expected": "'Runtime scopes' lists 'Secrets.Write' with 'Writes key/value secrets, when the project gives its secrets to this kind of machine. Needs Configuration.Write as well.'; 'Management scopes' lists 'Configuration.Transfer'; 'Annotation' 'any annotation'; 'Credentials' 'API key'",
+   "startMs": 10119.444000000001,
+   "endMs": 10192.49,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "the detail › dl > dt:text-is(\"Runtime scopes\") + dd › [data-slot='label']",
+     "text": "the detail › dl > dt:text-is(\"Runtime scopes\") + dd › [data-slot='label'] has the texts \"Annotation.Read\", \"Configuration.Read\", \"Secrets.Read\", \"Secrets.Write\"",
+     "startMs": 10120.238,
+     "endMs": 10125.525,
+     "passed": true,
+     "expected": "\"Annotation.Read\", \"Configuration.Read\", \"Secrets.Read\", \"Secrets.Write\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail › dl > dt:text-is(\"Runtime scopes\") + dd › [data-slot='label'] has the texts \"Annotation.Read\", \"Configuration.Read\", \"Secrets.Read\", \"Secrets.Write\""
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "the detail › dl > dt:text-is(\"Runtime scopes\") + dd › li with text \"Secrets.Write\" › p",
+     "text": "the detail › dl > dt:text-is(\"Runtime scopes\") + dd › li with text \"Secrets.Write\" › p has the text \"Writes key/value secrets, when the project gives its secrets to this kind of machine. Needs Configuration.Write as well.\"",
+     "startMs": 10129.321000000002,
+     "endMs": 10135.045,
+     "passed": true,
+     "expected": "\"Writes key/value secrets, when the project gives its secrets to this kind of machine. Needs Configuration.Write as well.\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail › dl > dt:text-is(\"Runtime scopes\") + dd › li with text \"Secrets.Write\" › p has the text \"Writes key/value secrets, when the project gives its secrets to this kind of machine. Needs Configuration.Write as well.\""
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "the detail › dl > dt:text-is(\"Management scopes\") + dd › [data-slot='label']",
+     "text": "the detail › dl > dt:text-is(\"Management scopes\") + dd › [data-slot='label'] has the texts \"Configuration.Transfer\"",
+     "startMs": 10138.905,
+     "endMs": 10143.661999999998,
+     "passed": true,
+     "expected": "\"Configuration.Transfer\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail › dl > dt:text-is(\"Management scopes\") + dd › [data-slot='label'] has the texts \"Configuration.Transfer\""
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "the detail › dl > dt:text-is(\"Annotation\") + dd",
+     "text": "the detail › dl > dt:text-is(\"Annotation\") + dd has the text \"any annotation\"",
+     "startMs": 10147.107000000002,
+     "endMs": 10152.515000000001,
+     "passed": true,
+     "expected": "\"any annotation\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail › dl > dt:text-is(\"Annotation\") + dd has the text \"any annotation\""
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "the detail › dl > dt:text-is(\"Credentials\") + dd",
+     "text": "the detail › dl > dt:text-is(\"Credentials\") + dd has the text \"API key\"",
+     "startMs": 10155.815,
+     "endMs": 10160.291,
+     "passed": true,
+     "expected": "\"API key\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail › dl > dt:text-is(\"Credentials\") + dd has the text \"API key\""
+    }
+   ],
+   "label": "Step 5 · Read the detail"
+  },
+  {
+   "index": 6,
+   "caseStep": 6,
+   "title": "Look at the panel's header",
+   "expected": "From 768 px the list stays visible next to the panel and 'Open in full screen' is offered (from 1024 px also 'Pin the detail'); on a phone the detail fills the screen and the list is hidden",
+   "startMs": 10192.910000000002,
+   "endMs": 10253.998000000001,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "verification",
+     "name": "toHaveAttribute",
+     "target": "the detail",
+     "text": "the detail has data-detail-mode \"overlay\"",
+     "startMs": 10194.557999999999,
+     "endMs": 10198.748000000001,
+     "passed": true,
+     "expected": "\"overlay\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail has data-detail-mode \"overlay\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "section with heading \"Machine access\" (level 2) › table",
+     "text": "section with heading \"Machine access\" (level 2) › table is visible",
+     "startMs": 10202.721,
+     "endMs": 10207.485999999999,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section with heading \"Machine access\" (level 2) › table is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the detail › button \"Open in full screen\"",
+     "text": "the detail › button \"Open in full screen\" is visible",
+     "startMs": 10211.352,
+     "endMs": 10216.127999999999,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail › button \"Open in full screen\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveCount",
+     "target": "the detail › button \"Pin the detail\"",
+     "text": "the detail › button \"Pin the detail\" has 1 match",
+     "startMs": 10219.599,
+     "endMs": 10224.306999999999,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail › button \"Pin the detail\" has 1 match"
+    }
+   ],
+   "label": "Step 6 · Look at the panel's header"
+  },
+  {
+   "index": 7,
+   "caseStep": 7,
+   "title": "Click \"Close\"",
+   "expected": "URL /<org>/<project>/machines; the list is visible",
+   "startMs": 10254.381,
+   "endMs": 11471.331,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "the detail › button \"Close\"",
+     "text": "click the detail › button \"Close\"",
+     "startMs": 10255.603000000001,
+     "endMs": 11100.070000000002,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click the detail › button \"Close\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeHidden",
+     "target": "the detail",
+     "text": "the detail is hidden",
+     "startMs": 11404.050000000001,
+     "endMs": 11409.229000000001,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail is hidden"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveURL",
+     "target": "the page",
+     "text": "the page has the URL //acme/billing/machines/?(?:[?#].*)?$/",
+     "startMs": 11415.708,
+     "endMs": 11420.777,
+     "passed": true,
+     "expected": "//acme/billing/machines/?(?:[?#].*)?$/",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the page has the URL //acme/billing/machines/?(?:[?#].*)?$/"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "section with heading \"Machine access\" (level 2) › table",
+     "text": "section with heading \"Machine access\" (level 2) › table is visible",
+     "startMs": 11423.686,
+     "endMs": 11429.275,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section with heading \"Machine access\" (level 2) › table is visible"
+    }
+   ],
+   "label": "Step 7 · Click \"Close\""
+  },
+  {
+   "index": 8,
+   "caseStep": 8,
+   "title": "Open the detail of an unknown machine",
+   "expected": "The detail shows 'Not found' with 'Retry'",
+   "startMs": 11471.960000000001,
+   "endMs": 18366.913999999997,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "goto",
+     "target": "the page",
+     "text": "open acme/billing/machines/9ca36a21-4f19-4df4-8869-a39ecea6e53c",
+     "startMs": 11473.373000000001,
+     "endMs": 11661.175000000001,
+     "passed": true,
+     "value": "acme/billing/machines/9ca36a21-4f19-4df4-8869-a39ecea6e53c",
+     "isVerification": false,
+     "caption": "✔ open acme/billing/machines/9ca36a21-4f19-4df4-8869-a39ecea6e53c"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the detail › heading \"9ca36a21-4f19-4df4-8869-a39ecea6e53c\" (level 2)",
+     "text": "the detail › heading \"9ca36a21-4f19-4df4-8869-a39ecea6e53c\" (level 2) is visible",
+     "startMs": 11967.838000000002,
+     "endMs": 12314.684,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail › heading \"9ca36a21-4f19-4df4-8869-a39ecea6e53c\" (level 2) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the detail › dl > dt:text-is(\"Credentials\") + dd or the detail › button \"Retry\"",
+     "text": "the detail › dl > dt:text-is(\"Credentials\") + dd or the detail › button \"Retry\" is visible",
+     "startMs": 12331.386,
+     "endMs": 12370.119,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail › dl > dt:text-is(\"Credentials\") + dd or the detail › button \"Retry\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the detail › heading \"Not found\"",
+     "text": "the detail › heading \"Not found\" is visible",
+     "startMs": 12375.708,
+     "endMs": 12381.627999999999,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail › heading \"Not found\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the detail › button \"Retry\"",
+     "text": "the detail › button \"Retry\" is visible",
+     "startMs": 12385.930999999999,
+     "endMs": 12394.779,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the detail › button \"Retry\" is visible"
+    },
+    {
+     "kind": "action",
+     "name": "goto",
+     "target": "the page",
+     "text": "open acme/billing/machines",
+     "startMs": 12484.601,
+     "endMs": 12644.963000000002,
+     "passed": true,
+     "value": "acme/billing/machines",
+     "isVerification": false,
+     "caption": "✔ open acme/billing/machines"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the user menu",
+     "text": "the user menu is visible",
+     "startMs": 12953.474,
+     "endMs": 13135.138,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the user menu is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "section with heading \"Machine access\" (level 2) › table or section with heading \"Machine access\" (level 2) › heading \"No machine access\" or section with heading \"Machine access\" (level 2) › heading \"No access\"",
+     "text": "section with heading \"Machine access\" (level 2) › table or section with heading \"Machine access\" (level 2) › heading \"No machine access\" or section with heading \"Machine access\" (level 2) › heading \"No access\" is visible",
+     "startMs": 13169.458,
+     "endMs": 13201.829,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section with heading \"Machine access\" (level 2) › table or section with heading \"Machine access\" (level 2) › heading \"No machine access\" or section with heading \"Machine access\" (level 2) › heading \"No access\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "section with heading \"Machine access\" (level 2) › table or section with heading \"Machine access\" (level 2) › heading \"No machine access\" or section with heading \"Machine access\" (level 2) › heading \"No access\"",
+     "text": "section with heading \"Machine access\" (level 2) › table or section with heading \"Machine access\" (level 2) › heading \"No machine access\" or section with heading \"Machine access\" (level 2) › heading \"No access\" is visible",
+     "startMs": 13216.961000000001,
+     "endMs": 13225.699999999999,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section with heading \"Machine access\" (level 2) › table or section with heading \"Machine access\" (level 2) › heading \"No machine access\" or section with heading \"Machine access\" (level 2) › heading \"No access\" is visible"
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "section with heading \"Machine access\" (level 2) › table › tbody › row with link \"mach-807116\" › button \"Delete mach-807116\"",
+     "text": "click section with heading \"Machine access\" (level 2) › table › tbody › row with link \"mach-807116\" › button \"Delete mach-807116\"",
+     "startMs": 13244.167,
+     "endMs": 14189.246000000001,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click section with heading \"Machine access\" (level 2) › table › tbody › row with link \"mach-807116\" › button \"Delete mach-807116\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "dialog \"Delete mach-807116?\" › textbox",
+     "text": "dialog \"Delete mach-807116?\" › textbox is visible",
+     "startMs": 14497.499000000002,
+     "endMs": 14506.072999999999,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Delete mach-807116?\" › textbox is visible"
+    },
+    {
+     "kind": "action",
+     "name": "fill",
+     "target": "dialog \"Delete mach-807116?\" › textbox",
+     "text": "fill dialog \"Delete mach-807116?\" › textbox with \"mach-807116\"",
+     "startMs": 14538.211000000001,
+     "endMs": 15363.765000000001,
+     "passed": true,
+     "value": "mach-807116",
+     "isVerification": false,
+     "caption": "✔ fill dialog \"Delete mach-807116?\" › textbox with \"mach-807116\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeEnabled",
+     "target": "dialog \"Delete mach-807116?\" › button \"Delete\"",
+     "text": "dialog \"Delete mach-807116?\" › button \"Delete\" is enabled",
+     "startMs": 15669.628999999999,
+     "endMs": 15675.675000000001,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Delete mach-807116?\" › button \"Delete\" is enabled"
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "dialog \"Delete mach-807116?\" › button \"Delete\"",
+     "text": "click dialog \"Delete mach-807116?\" › button \"Delete\"",
+     "startMs": 15679.452,
+     "endMs": 16533.875999999997,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click dialog \"Delete mach-807116?\" › button \"Delete\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeHidden",
+     "target": "dialog \"Delete mach-807116?\"",
+     "text": "dialog \"Delete mach-807116?\" is hidden",
+     "startMs": 16837.911,
+     "endMs": 16843.171000000002,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Delete mach-807116?\" is hidden"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "region \"Notifications (F8)\" › text \"Machine mach-807116 deleted\" (last)",
+     "text": "region \"Notifications (F8)\" › text \"Machine mach-807116 deleted\" (last) is visible",
+     "startMs": 16846.542999999998,
+     "endMs": 16852.761,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ region \"Notifications (F8)\" › text \"Machine mach-807116 deleted\" (last) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveCount",
+     "target": "section with heading \"Machine access\" (level 2) › table › tbody › row with link \"mach-807116\"",
+     "text": "section with heading \"Machine access\" (level 2) › table › tbody › row with link \"mach-807116\" has no matches",
+     "startMs": 16856.08,
+     "endMs": 16861.475,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ section with heading \"Machine access\" (level 2) › table › tbody › row with link \"mach-807116\" has no matches"
+    }
+   ],
+   "label": "Step 8 · Open the detail of an unknown machine"
+  }
+ ],
+ "events": [
+  {
+   "kind": "action",
+   "name": "goto",
+   "target": "the page",
+   "text": "open acme/billing/machines",
+   "startMs": 11.891999999999825,
+   "endMs": 204.2420000000002,
+   "passed": true,
+   "value": "acme/billing/machines",
+   "isVerification": false,
+   "caption": "✔ open acme/billing/machines"
+  },
+  {
+   "kind": "verification",
+   "name": "toBeVisible",
+   "target": "the user menu",
+   "text": "the user menu is visible",
+   "startMs": 511.45800000000054,
+   "endMs": 818.3739999999998,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ the user menu is visible"
+  },
+  {
+   "kind": "verification",
+   "name": "toBeVisible",
+   "target": "section with heading \"Machine access\" (level 2) › table or section with heading \"Machine access\" (level 2) › heading \"No machine access\" or section with heading \"Machine access\" (level 2) › heading \"No access\"",
+   "text": "section with heading \"Machine access\" (level 2) › table or section with heading \"Machine access\" (level 2) › heading \"No machine access\" or section with heading \"Machine access\" (level 2) › heading \"No access\" is visible",
+   "startMs": 832.5400000000009,
+   "endMs": 895.3410000000003,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ section with heading \"Machine access\" (level 2) › table or section with heading \"Machine access\" (level 2) › heading \"No machine access\" or section with heading \"Machine access\" (level 2) › heading \"No access\" is visible"
+  }
+ ]
+}

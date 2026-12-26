@@ -1,0 +1,666 @@
+{
+ "schema": "42.ui-automation.timeline.v1",
+ "test": {
+  "id": "42.Platform.UI.Admin.AutomationTests/_42.Platform.UI.Admin.AutomationTests.Tests.Settings.SettingsSecretsPolicyTests/SecretsPolicy_TurnOffMtls_AsksFirstAndIsKept",
+  "class": "_42.Platform.UI.Admin.AutomationTests.Tests.Settings.SettingsSecretsPolicyTests",
+  "method": "SecretsPolicy_TurnOffMtls_AsksFirstAndIsKept",
+  "displayName": "SecretsPolicy_TurnOffMtls_AsksFirstAndIsKept",
+  "cases": [
+   {
+    "id": "166",
+    "title": "Turning off the mTLS rule asks first; Cancel keeps it and the confirmed change is kept",
+    "url": "https://app.testiny.io/2SP/testcases/tc/166"
+   }
+  ],
+  "sourceHash": "sha256:690be0c8f4f9f97b526408e79ea28dc23cdca1181240a6638333c7c29a0e8801",
+  "source": {
+   "path": "src/Platform/UI.Admin.AutomationTests/src/Tests/Settings/SettingsSecretsPolicyTests.cs",
+   "line": 21
+  }
+ },
+ "run": {
+  "runId": "20261224-003420-knie",
+  "commit": "3e91e2510e138d5ffebeb0210379c42e6482ae30",
+  "branch": "main",
+  "pullRequest": "",
+  "target": "http://127.0.0.1:4174",
+  "profile": "mock,recording",
+  "browser": "chromium",
+  "os": "Ubuntu 24.04.5 LTS",
+  "viewport": {
+   "width": 1440,
+   "height": 900
+  },
+  "startedAt": "2026-12-24T01:13:26.9644709+00:00",
+  "attempt": 1
+ },
+ "video": {
+  "file": "recording.webm",
+  "durationMs": 30659.7,
+  "size": {
+   "width": 1280,
+   "height": 800
+  }
+ },
+ "outcome": "Passed",
+ "steps": [
+  {
+   "index": 1,
+   "caseStep": 1,
+   "title": "Open Settings#secrets",
+   "expected": "Switch 'Require mTLS for secret delivery' is on; 'Save secrets policy' is disabled.",
+   "startMs": 7738.239999999758,
+   "endMs": 11610.538999999873,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "goto",
+     "target": "the page",
+     "text": "open acme/at-20261224-003420-knie-prj-6641-incidunt-ullam/settings",
+     "startMs": 7739.05700000003,
+     "endMs": 8384.503000000026,
+     "passed": true,
+     "value": "acme/at-20261224-003420-knie-prj-6641-incidunt-ullam/settings",
+     "isVerification": false,
+     "caption": "✔ open acme/at-20261224-003420-knie-prj-6641-incidunt-ullam/settings"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the user menu",
+     "text": "the user menu is visible",
+     "startMs": 8708.100000000093,
+     "endMs": 10805.23099999968,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the user menu is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "heading \"Project\" (level 2)",
+     "text": "heading \"Project\" (level 2) is visible",
+     "startMs": 11056.706999999937,
+     "endMs": 11233.299999999814,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ heading \"Project\" (level 2) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "#secrets",
+     "text": "#secrets is visible",
+     "startMs": 11264.498999999836,
+     "endMs": 11292.372999999672,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ #secrets is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch is checked",
+     "startMs": 11307.839999999851,
+     "endMs": 11370.338999999687,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch is checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeDisabled",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\" is disabled",
+     "startMs": 11390.835999999661,
+     "endMs": 11408.004999999888,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\" is disabled"
+    }
+   ],
+   "label": "Step 1 · Open Settings#secrets"
+  },
+  {
+   "index": 2,
+   "caseStep": 2,
+   "title": "Turn the mTLS switch off and click \"Save secrets policy\"",
+   "expected": "Dialog 'Deliver secrets to machines without mTLS?' with 'Machines with an API key or a bearer token alone will receive secret values when they hold the Secrets.Read scope.'",
+   "startMs": 11612.475999999791,
+   "endMs": 14510.088999999687,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "uncheck",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch",
+     "text": "uncheck :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch",
+     "startMs": 11618.774999999907,
+     "endMs": 12572.816000000108,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ uncheck :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch"
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "text": "click :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "startMs": 12933.729999999981,
+     "endMs": 13924.476999999955,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "dialog \"Deliver secrets to machines without mTLS?\"",
+     "text": "dialog \"Deliver secrets to machines without mTLS?\" is visible",
+     "startMs": 14240.280999999959,
+     "endMs": 14286.757999999914,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Deliver secrets to machines without mTLS?\" is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveText",
+     "target": "dialog \"Deliver secrets to machines without mTLS?\" › [data-slot=\"description\"]",
+     "text": "dialog \"Deliver secrets to machines without mTLS?\" › [data-slot=\"description\"] has the text \"Machines with an API key or a bearer token alone will receive secret values when they hold the Secrets.Read scope.\"",
+     "startMs": 14327.702000000048,
+     "endMs": 14377.876999999862,
+     "passed": true,
+     "expected": "\"Machines with an API key or a bearer token alone will receive secret values when they hold the Secrets.Read scope.\"",
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Deliver secrets to machines without mTLS?\" › [data-slot=\"description\"] has the text \"Machines with an API key or a bearer token alone will receive secret values when they hold the Secrets.Read scope.\""
+    }
+   ],
+   "label": "Step 2 · Turn the mTLS switch off and click \"Save secrets policy\""
+  },
+  {
+   "index": 3,
+   "caseStep": 3,
+   "title": "Click \"Cancel\"",
+   "expected": "The dialog closes; the switch is on again; 'Save secrets policy' is disabled; no toast.",
+   "startMs": 14510.364999999758,
+   "endMs": 16332.080000000075,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "dialog \"Deliver secrets to machines without mTLS?\" › button \"Cancel\"",
+     "text": "click dialog \"Deliver secrets to machines without mTLS?\" › button \"Cancel\"",
+     "startMs": 14510.890999999829,
+     "endMs": 15472.316999999806,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click dialog \"Deliver secrets to machines without mTLS?\" › button \"Cancel\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeHidden",
+     "target": "dialog \"Deliver secrets to machines without mTLS?\"",
+     "text": "dialog \"Deliver secrets to machines without mTLS?\" is hidden",
+     "startMs": 15791.494999999646,
+     "endMs": 15826.526999999769,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Deliver secrets to machines without mTLS?\" is hidden"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch is checked",
+     "startMs": 15858.089999999851,
+     "endMs": 15961.26799999969,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch is checked"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeDisabled",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\" is disabled",
+     "startMs": 16028.029000000097,
+     "endMs": 16083.558999999892,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\" is disabled"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveCount",
+     "target": "region \"Notifications (F8)\" › li",
+     "text": "region \"Notifications (F8)\" › li has no matches",
+     "startMs": 16111.695999999996,
+     "endMs": 16141.676999999676,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ region \"Notifications (F8)\" › li has no matches"
+    }
+   ],
+   "label": "Step 3 · Click \"Cancel\""
+  },
+  {
+   "index": 4,
+   "caseStep": 4,
+   "title": "Turn the switch off, click \"Save secrets policy\" and \"Turn off the mTLS rule\"",
+   "expected": "Toast 'Secrets policy saved'; 'Save secrets policy' is disabled.",
+   "startMs": 16332.572999999858,
+   "endMs": 20603.747999999672,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "uncheck",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch",
+     "text": "uncheck :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch",
+     "startMs": 16338.47399999993,
+     "endMs": 17249.494999999646,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ uncheck :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch"
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "text": "click :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "startMs": 17569.574000000022,
+     "endMs": 18545.608999999706,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeEnabled",
+     "target": "dialog \"Deliver secrets to machines without mTLS?\" › button \"Turn off the mTLS rule\"",
+     "text": "dialog \"Deliver secrets to machines without mTLS?\" › button \"Turn off the mTLS rule\" is enabled",
+     "startMs": 18862.11199999973,
+     "endMs": 18900.237999999896,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Deliver secrets to machines without mTLS?\" › button \"Turn off the mTLS rule\" is enabled"
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": "dialog \"Deliver secrets to machines without mTLS?\" › button \"Turn off the mTLS rule\"",
+     "text": "click dialog \"Deliver secrets to machines without mTLS?\" › button \"Turn off the mTLS rule\"",
+     "startMs": 18922.695999999996,
+     "endMs": 19925.158999999985,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click dialog \"Deliver secrets to machines without mTLS?\" › button \"Turn off the mTLS rule\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeHidden",
+     "target": "dialog \"Deliver secrets to machines without mTLS?\"",
+     "text": "dialog \"Deliver secrets to machines without mTLS?\" is hidden",
+     "startMs": 20248.76599999983,
+     "endMs": 20280.100000000093,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Deliver secrets to machines without mTLS?\" is hidden"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "region \"Notifications (F8)\" › text \"Secrets policy saved\" (last)",
+     "text": "region \"Notifications (F8)\" › text \"Secrets policy saved\" (last) is visible",
+     "startMs": 20298.44299999997,
+     "endMs": 20323.52600000007,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ region \"Notifications (F8)\" › text \"Secrets policy saved\" (last) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeDisabled",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\" is disabled",
+     "startMs": 20342.180999999866,
+     "endMs": 20377.061999999918,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\" is disabled"
+    }
+   ],
+   "label": "Step 4 · Turn the switch off, click \"Save secrets policy\" and \"Turn off the mTLS rule\""
+  },
+  {
+   "index": 5,
+   "caseStep": 5,
+   "title": "Reload Settings#secrets",
+   "expected": "The switch is off.",
+   "startMs": 20607.543000000063,
+   "endMs": 23325.435999999754,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the user menu",
+     "text": "the user menu is visible",
+     "startMs": 21387.470999999903,
+     "endMs": 22784.418000000063,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the user menu is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "heading \"Project\" (level 2)",
+     "text": "heading \"Project\" (level 2) is visible",
+     "startMs": 22845.586999999825,
+     "endMs": 22917.205000000075,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ heading \"Project\" (level 2) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "#secrets",
+     "text": "#secrets is visible",
+     "startMs": 22933.023999999743,
+     "endMs": 23084.057999999728,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ #secrets is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch is not checked",
+     "startMs": 23100.66899999976,
+     "endMs": 23124.31399999978,
+     "passed": true,
+     "negated": true,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch is not checked"
+    }
+   ],
+   "label": "Step 5 · Reload Settings#secrets"
+  },
+  {
+   "index": 6,
+   "caseStep": 6,
+   "title": "Turn the switch on and click \"Save secrets policy\"",
+   "expected": "No dialog; toast 'Secrets policy saved'.",
+   "startMs": 23328.28299999982,
+   "endMs": 26019.816999999806,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "action",
+     "name": "check",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch",
+     "text": "check :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch",
+     "startMs": 23331.618999999948,
+     "endMs": 24236.44799999986,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ check :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch"
+    },
+    {
+     "kind": "action",
+     "name": "click",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "text": "click :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\"",
+     "startMs": 24548.637000000104,
+     "endMs": 25414.569999999832,
+     "passed": true,
+     "isVerification": false,
+     "caption": "✔ click :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › button \"Save secrets policy\""
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "region \"Notifications (F8)\" › text \"Secrets policy saved\" (last)",
+     "text": "region \"Notifications (F8)\" › text \"Secrets policy saved\" (last) is visible",
+     "startMs": 25741.807999999728,
+     "endMs": 25772.793000000063,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ region \"Notifications (F8)\" › text \"Secrets policy saved\" (last) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toHaveCount",
+     "target": "dialog \"Deliver secrets to machines without mTLS?\"",
+     "text": "dialog \"Deliver secrets to machines without mTLS?\" has no matches",
+     "startMs": 25793.898000000045,
+     "endMs": 25834.52000000002,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ dialog \"Deliver secrets to machines without mTLS?\" has no matches"
+    }
+   ],
+   "label": "Step 6 · Turn the switch on and click \"Save secrets policy\""
+  },
+  {
+   "index": 7,
+   "caseStep": 7,
+   "title": "Reload Settings#secrets",
+   "expected": "The switch is on.",
+   "startMs": 26023.46299999999,
+   "endMs": 30658.79600000009,
+   "outcome": "Passed",
+   "events": [
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "the user menu",
+     "text": "the user menu is visible",
+     "startMs": 26700.8759999997,
+     "endMs": 27899.632999999914,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ the user menu is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "heading \"Project\" (level 2)",
+     "text": "heading \"Project\" (level 2) is visible",
+     "startMs": 28137.699000000022,
+     "endMs": 28200.33999999985,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ heading \"Project\" (level 2) is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeVisible",
+     "target": "#secrets",
+     "text": "#secrets is visible",
+     "startMs": 28553.842999999877,
+     "endMs": 28642.993999999948,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ #secrets is visible"
+    },
+    {
+     "kind": "verification",
+     "name": "toBeChecked",
+     "target": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch",
+     "text": ":root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch is checked",
+     "startMs": 28686.03299999982,
+     "endMs": 28771.656999999657,
+     "passed": true,
+     "negated": false,
+     "isVerification": true,
+     "caption": "✔ :root › heading \"Allowed levels\" (level 3) › xpath=ancestor::*[@data-slot='root'][1] › text \"Require mTLS for secret delivery\" › xpath=ancestor::*[@data-slot='root'][1] › switch is checked"
+    }
+   ],
+   "label": "Step 7 · Reload Settings#secrets"
+  }
+ ],
+ "events": [
+  {
+   "kind": "action",
+   "name": "goto",
+   "target": "the page",
+   "text": "open acme",
+   "startMs": 98.2269999999553,
+   "endMs": 525.8559999996796,
+   "passed": true,
+   "value": "acme",
+   "isVerification": false,
+   "caption": "✔ open acme"
+  },
+  {
+   "kind": "verification",
+   "name": "toBeVisible",
+   "target": "the user menu",
+   "text": "the user menu is visible",
+   "startMs": 837.9589999997988,
+   "endMs": 1588.6639999998733,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ the user menu is visible"
+  },
+  {
+   "kind": "verification",
+   "name": "toBeVisible",
+   "target": "heading \"acme\" (level 1)",
+   "text": "heading \"acme\" (level 1) is visible",
+   "startMs": 1707.1110000000335,
+   "endMs": 1731.5919999997132,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ heading \"acme\" (level 1) is visible"
+  },
+  {
+   "kind": "action",
+   "name": "click",
+   "target": "button \"New project\"",
+   "text": "click button \"New project\"",
+   "startMs": 1743.3100000000559,
+   "endMs": 2845.9259999999776,
+   "passed": true,
+   "isVerification": false,
+   "caption": "✔ click button \"New project\""
+  },
+  {
+   "kind": "verification",
+   "name": "toBeVisible",
+   "target": "dialog \"New project\"",
+   "text": "dialog \"New project\" is visible",
+   "startMs": 3171.7999999998137,
+   "endMs": 3210.430999999866,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ dialog \"New project\" is visible"
+  },
+  {
+   "kind": "action",
+   "name": "fill",
+   "target": "dialog \"New project\" › textbox /^Project/",
+   "text": "fill dialog \"New project\" › textbox /^Project/ with \"at-20261224-003420-knie-prj-6641-incidunt-ullam\"",
+   "startMs": 3220.6379999998026,
+   "endMs": 4114.600000000093,
+   "passed": true,
+   "value": "at-20261224-003420-knie-prj-6641-incidunt-ullam",
+   "isVerification": false,
+   "caption": "✔ fill dialog \"New project\" › textbox /^Project/ with \"at-20261224-003420-knie-prj-6641-incidunt-ullam\""
+  },
+  {
+   "kind": "action",
+   "name": "click",
+   "target": "dialog \"New project\" › button \"Create project\"",
+   "text": "click dialog \"New project\" › button \"Create project\"",
+   "startMs": 4425.270999999717,
+   "endMs": 5309.686999999918,
+   "passed": true,
+   "isVerification": false,
+   "caption": "✔ click dialog \"New project\" › button \"Create project\""
+  },
+  {
+   "kind": "verification",
+   "name": "toBeHidden",
+   "target": "dialog \"New project\"",
+   "text": "dialog \"New project\" is hidden",
+   "startMs": 5617.645999999717,
+   "endMs": 6572.788999999873,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ dialog \"New project\" is hidden"
+  },
+  {
+   "kind": "verification",
+   "name": "toBeVisible",
+   "target": "region \"Notifications (F8)\" › text \"Project at-20261224-003420-knie-prj-6641-incidunt-ullam created\" (last)",
+   "text": "region \"Notifications (F8)\" › text \"Project at-20261224-003420-knie-prj-6641-incidunt-ullam created\" (last) is visible",
+   "startMs": 6617.947999999858,
+   "endMs": 6939.941000000108,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ region \"Notifications (F8)\" › text \"Project at-20261224-003420-knie-prj-6641-incidunt-ullam created\" (last) is visible"
+  },
+  {
+   "kind": "verification",
+   "name": "toHaveURL",
+   "target": "the page",
+   "text": "the page has the URL //acme/at-20261224-003420-knie-prj-6641-incidunt-ullam/default/annotations/?(?:[?#].*)?$/",
+   "startMs": 6982.014999999665,
+   "endMs": 7173.0800000000745,
+   "passed": true,
+   "expected": "//acme/at-20261224-003420-knie-prj-6641-incidunt-ullam/default/annotations/?(?:[?#].*)?$/",
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ the page has the URL //acme/at-20261224-003420-knie-prj-6641-incidunt-ullam/default/annotations/?(?:[?#].*)?$/"
+  },
+  {
+   "kind": "verification",
+   "name": "toBeAttached",
+   "target": "the loaded catalog or its error",
+   "text": "the loaded catalog or its error is in the page",
+   "startMs": 7199.869999999646,
+   "endMs": 7269.5759999998845,
+   "passed": true,
+   "negated": false,
+   "isVerification": true,
+   "caption": "✔ the loaded catalog or its error is in the page"
+  }
+ ]
+}
