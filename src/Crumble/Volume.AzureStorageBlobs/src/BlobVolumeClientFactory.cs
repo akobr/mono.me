@@ -21,8 +21,11 @@ internal sealed class BlobVolumeClientFactory(BlobServiceClient account, IOption
         // for some addresses of an emulator the SDK takes the account for the container, and would open blobs elsewhere
         if (container.Name != volumeKey)
         {
+            // without the parts that can have a secret: a password or a SAS token
+            var address = account.Uri.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
+
             throw new InvalidOperationException(
-                $"The Azure SDK cannot work with the address '{account.Uri.GetLeftPart(UriPartial.Path)}': it takes '{container.Name}' for the name of the container '{volumeKey}'. "
+                $"The Azure SDK cannot work with the address '{address}': it takes '{container.Name}' for the name of the container '{volumeKey}'. "
                 + "Behind a host name the storage emulator needs its default port 10000, and with an IP address it can have any.");
         }
 
