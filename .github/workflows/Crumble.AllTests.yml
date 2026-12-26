@@ -1,9 +1,9 @@
 name: Crumble.AllTests
 
-# The tests of Crumble (src/Crumble): the unit tests of the source generator, the Orleans runtime and the triggers, and
-# the runtime's integration tests on an Orleans cluster that runs inside the test process. The job `tests` needs no
-# Docker, network service or secret. The jobs `journal`, `queues` and `volumes` run the integration tests of the table
-# journal, of the message trigger and of the volume trigger on Azurite in a container.
+# The tests of Crumble (src/Crumble): the unit tests of the source generator, the Orleans runtime, the triggers and the
+# blob volumes, and the runtime's integration tests on an Orleans cluster that runs inside the test process. The job
+# `tests` needs no Docker, network service or secret. The jobs `journal`, `queues` and `volumes` run the integration tests
+# of the table journal, of the message trigger, and of the volume trigger and the blob volumes on Azurite in a container.
 #
 # On main, only after a push that touches Crumble or what it builds on. The workflow starts on every pull request, but the
 # jobs `tests`, `journal`, `queues` and `volumes` are skipped when the pull request touches none of that.
@@ -125,6 +125,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: dotnet test --project src/Crumble/Actions.Volume.AzureStorageBlobs.Orleans/test --report-trx --results-directory TestResults/volume
 
+      - name: Blob volume unit tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Volume.AzureStorageBlobs/test --report-trx --results-directory TestResults/blobs
+
       - name: Test results
         if: failure()
         uses: actions/upload-artifact@v4
@@ -196,7 +200,7 @@ jobs:
 
   # Apart from `tests` for the same reason.
   volumes:
-    name: Volume trigger tests on Azurite
+    name: Volume tests on Azurite
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.crumble != 'false' }}
     runs-on: ubuntu-latest
@@ -214,6 +218,10 @@ jobs:
 
       - name: Volume trigger integration tests
         run: dotnet test --project src/Crumble/Actions.Volume.AzureStorageBlobs.Orleans/testint --report-trx --results-directory TestResults/volumes
+
+      - name: Blob volume integration tests
+        if: ${{ !cancelled() }}
+        run: dotnet test --project src/Crumble/Volume.AzureStorageBlobs/testint --report-trx --results-directory TestResults/blobs
 
       - name: Test results
         if: failure()
