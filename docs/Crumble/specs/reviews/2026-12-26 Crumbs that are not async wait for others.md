@@ -57,3 +57,17 @@ Three independent checks compared the state before and after with their own prob
 | Many crumbs that block at once | They work up to a limit, and beyond it the silo runs out of threads. Before, none of them worked |
 
 No finding needed a change of the code.
+
+### Review of PR #290 by Grok
+
+Every finding was checked first, with test runs where it could be measured. One led to a change.
+
+| Finding | Verdict |
+|---|---|
+| `crumbs.md` forbids `.Wait()` and `.Result` in a crumb that returns a `Task`, but not `.GetAwaiter().GetResult()`, which its example uses | **Right, fixed.** Whoever copies the example into a crumb that returns a task gets one that waits forever. The page names all three ways now, and `ValueTask` |
+| The test with 13 blocking calls can fail on a build agent with 2 to 4 cores | Not confirmed. In eight runs at the same time, limited to one, two and four processors, the test took 0.06 to 0.33 seconds. Its limit is 15 seconds |
+| Two tests share the static `BlockingCrumbs.AloneMeter` | True, but harmless. Both are in one class, and xUnit runs the tests of a class one after another |
+| Each crumb that returns no task pays for `Task.Run` | Known and accepted, see the table above |
+| A middleware that reads Orleans' `RequestContext` after `await next(context)` no longer sees what the crumb changed | Wrong. A probe gave the same result before and after the change: such a middleware never saw it, because `CrumbExecutor` runs the crumb in an `async` method, which gives its caller the old context back. The flags and properties of the execution context are visible in both versions |
+| `architecture.md` names a `Dispose` that blocks, but not `DisposeAsync` | True, but not needed. A `DisposeAsync` can `await` |
+| An `async void` crumb is not rejected | True, and older than this change. It belongs to an issue of its own |

@@ -49,9 +49,9 @@ var data = await flow.ExecuteCrumbAsync<List<InputData>>(myCrumbs.Input);
 
 ### Waiting for another crumb
 
-A crumb that calls another one should return a `Task` and `await` the call, as above. Never use `.Wait()` or `.Result` in such a crumb, it would wait forever.
+A crumb that calls another one should return a `Task` or a `ValueTask` and `await` the call, as above. Never block in such a crumb with `.Wait()`, `.Result` or `.GetAwaiter().GetResult()`, it would wait forever.
 
-A crumb that returns no `Task` can wait by blocking. It holds a thread until the other crumb ends, so do not use it where many crumbs wait at the same time: the silo runs out of threads.
+Only a crumb that returns neither of them can wait by blocking. It holds a thread until the other crumb ends, so do not use it where many crumbs wait at the same time: the silo runs out of threads.
 
 ```csharp
 [Crumb]
