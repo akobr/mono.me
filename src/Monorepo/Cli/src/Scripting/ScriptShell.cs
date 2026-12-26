@@ -95,7 +95,8 @@ namespace _42.Monorepo.Cli.Scripting
         // - The script is a block of its own, so that 'return' ends only the script, and 'param' is allowed. Its lines are
         //   separate, so that a comment at its end cannot swallow the bracket.
         // - The block is in a loop, because a 'break' outside of a loop would end everything, with the exit code 0.
-        // - No 'exit' at the end: it throws away a table that PowerShell has not written yet.
+        // - No 'exit' at the end: it throws away a table that PowerShell has not written yet. Only where a policy of the machine
+        //   limits the language, a method cannot be called.
         private static string WrapPowerShellScript(string script)
         {
             return $$"""
@@ -106,6 +107,7 @@ namespace _42.Monorepo.Cli.Scripting
                 {{script}}
                 }
                 } while ($false)
+                if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { exit $LASTEXITCODE }
                 $Host.SetShouldExit($LASTEXITCODE)
                 """;
         }
