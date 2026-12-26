@@ -29,7 +29,7 @@ public class KeyValueReencryptCommand : KeyValueBulkCommandBase
 
         A user needs the ContributorWithSecrets role on the project. A machine needs no
         role but the scopes Configuration.Read, Configuration.Write, Secrets.Read and
-        Secrets.Write, and a certificate (mTLS) when the policy requires it.
+        Secrets.Write, in a project that gives secrets to machines of its kind.
         """;
 
     private readonly IFileSystem _fileSystem;

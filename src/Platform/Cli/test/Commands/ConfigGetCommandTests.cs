@@ -421,16 +421,18 @@ public class ConfigGetCommandTests
         _out.ToString().ShouldBeEmpty();
     }
 
-    [Fact]
-    public async Task WithheldSecrets_AreAWarning_WhenPrinting()
+    [Theory]
+    [InlineData("mtls-required", "The project gives its secrets only to machines with a certificate, or to these and federated ones: read it as a machine the project accepts, or let an Administrator change that with 'sform story kv policy set --secrets-for'.")]
+    [InlineData("federation-required", "The project gives its secrets only to federated machines: read it as one, or let an Administrator change that with 'sform story kv policy set --secrets-for'.")]
+    public async Task WithheldSecrets_AreAWarning_WhenPrinting(string reason, string remedy)
     {
-        SetupResolved(Envelope("""{ "db": { "host": "db.local" } }"""), withheld: "mtls-required");
+        SetupResolved(Envelope("""{ "db": { "host": "db.local" } }"""), withheld: reason);
 
         var exitCode = await Execute(Key, "-r", "-f", "env", "--content-only");
 
         exitCode.ShouldBe(ExitCodes.SUCCESS);
         _out.ToString().ShouldBe("DB__HOST=db.local\n");
-        _error.ToString().ShouldBe("Warning: the API withheld the secrets of the configuration (mtls-required): the values of secret bindings are their expressions. A machine receives secrets over mTLS with its certificate, or from a project that does not require mTLS for secret delivery.\n");
+        _error.ToString().ShouldBe($"Warning: the API withheld the secrets of the configuration ({reason}): the values of secret bindings are their expressions. {remedy}\n");
     }
 
     // 424-264: each reason names its own remedy; a reason this sform does not know names none.

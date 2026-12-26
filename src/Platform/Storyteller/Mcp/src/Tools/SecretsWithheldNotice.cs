@@ -25,7 +25,9 @@ public static class SecretsWithheldNotice
             Sdk.SecretsWithheldReasons.ActorRestricted => unresolved
                 + ", because the MCP server's actor may not reveal secrets (NoSecretReveal). Read it with sform or the admin UI.",
             Sdk.SecretsWithheldReasons.MtlsRequired => unresolved
-                + ", because the project delivers secrets to machines only over mTLS.",
+                + ", because the project gives its secrets only to machines with a certificate, or to these and federated ones. An Administrator changes that in the admin UI or with sform.",
+            Sdk.SecretsWithheldReasons.FederationRequired => unresolved
+                + ", because the project gives its secrets only to federated machines. An Administrator changes that in the admin UI or with sform.",
             _ => unresolved + ".",
         };
     }

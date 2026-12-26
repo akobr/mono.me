@@ -9,7 +9,7 @@ namespace _42.Platform.Storyteller.Mcp.Tools;
 // Machines: the identities applications and pipelines call the API with. Not exposed: the token exchange (a machine
 // flow), certificate renewal (a machine over mTLS), shared certificates, trusted issuers, invitations and members.
 [McpServerToolType]
-public sealed class MachineTools(Sdk.IAccessApiClient access)
+public sealed class MachineTools(Sdk.IAccessApiClient access, Sdk.IKeyValuesApiClient keyValues)
 {
     [McpServerTool(Name = "list_machines", Title = "List machines", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
@@ -50,7 +50,8 @@ public sealed class MachineTools(Sdk.IAccessApiClient access)
         + "tokens it may exchange at its TokenEndpoint (trusted issuers are set up by an Administrator with sform or the "
         + "admin UI). The other kinds return one-time credentials: an API key or a client secret in AccessKey, a base64 "
         + "PKCS#12 Certificate with its CertificatePassword, a TokenEndpoint and TokenScope for ClientCredentials. The API "
-        + "keeps no copy; CredentialNotice names what the result holds. The credentials enter the conversation. The server "
+        + "keeps no copy; CredentialNotice names what the result holds. SecretDeliveryNotice says when the project does not "
+        + "give its secrets to a machine of this kind. The credentials enter the conversation. The server "
         + "never retries a creation; after a failed or interrupted call, check list_machines before creating again.")]
     public async Task<CallToolResult> CreateMachine(
         [Description(ToolText.Organization)] string organization,
@@ -100,7 +101,11 @@ public sealed class MachineTools(Sdk.IAccessApiClient access)
         };
 
         var machine = await access.CreateMachineAccessAsync(organization, project, body, cancellationToken);
-        return MachineCredentialNotice.Result(machine, MachineCredentialNotice.ForCreate(machine));
+        var warning = body.Scopes.Contains(Sdk.MachineScope.SecretsRead) || body.Scopes.Contains(Sdk.MachineScope.SecretsWrite)
+            ? SecretDeliveryNotice.ForMachine(await SecretDeliveryNotice.TryGetPolicyAsync(keyValues, organization, project, cancellationToken), machine.CredentialKind)
+            : null;
+
+        return MachineCredentialNotice.Result(machine, MachineCredentialNotice.ForCreate(machine), warning);
     }
 
     [McpServerTool(Name = "reset_machine", Title = "Reset the secret of a machine", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
@@ -180,7 +185,9 @@ public sealed class MachineTools(Sdk.IAccessApiClient access)
         "Replaces the machine authentication policy of a project. Disabling a credential kind stops every machine of that "
         + "kind at once (within a minute) until the kind is enabled again; machines keep their kind. Without credentialKind "
         + "the first enabled kind becomes the default; without certificateLifetimeDays the deployment default applies. "
-        + "Needs Administrator on the project.")]
+        + "SecretDeliveryNotice says when no enabled kind is left for the machines the project gives its secrets to: the "
+        + "secrets then stay closed, never open for others. An assistant that may not reveal secrets can't enable a kind "
+        + "whose machines would then get secrets (403 ActorRestricted). Needs Administrator on the project.")]
     public async Task<CallToolResult> SetMachineAuthenticationPolicy(
         [Description(ToolText.Organization)] string organization,
         [Description(ToolText.Project)] string project,
@@ -207,6 +214,9 @@ public sealed class MachineTools(Sdk.IAccessApiClient access)
             CertificateLifetimeDays = certificateLifetimeDays,
         };
 
-        return ToolResults.Json(await access.SetMachineAuthenticationAsync($"{organization}.{project}", body, cancellationToken));
+        var policy = await access.SetMachineAuthenticationAsync($"{organization}.{project}", body, cancellationToken);
+        var warning = SecretDeliveryNotice.ForEnabledKinds(await SecretDeliveryNotice.TryGetPolicyAsync(keyValues, organization, project, cancellationToken), policy.EnabledCredentialKinds);
+
+        return ToolResults.Json(SecretDeliveryNotice.AddTo(policy, warning), warning);
     }
 }

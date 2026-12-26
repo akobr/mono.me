@@ -1,8 +1,12 @@
+using System;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using _42.Platform.Cli.Commands;
 using _42.Platform.Cli.Commands.MachineAccess;
+using _42.Platform.Cli.UnitTests.Commands.KeyValues;
 using _42.Platform.Storyteller.Sdk;
 using Moq;
 using Shouldly;
@@ -14,6 +18,7 @@ public class MachineAuthSetCommandTests
 {
     private readonly RecordingConsole _console = new();
     private readonly Mock<IAccessApiClient> _accessApi = new();
+    private readonly Mock<IKeyValuesApiClient> _keyValues = new();
     private readonly Mock<ICommandContext> _context = new();
     private MachineAuthenticationPolicy? _sent;
 
@@ -142,6 +147,107 @@ public class MachineAuthSetCommandTests
         Line("Default kind:").ShouldEndWith("ApiKey");
         Line("Certificate lifetime:").ShouldEndWith("365 days");
         _accessApi.Verify(api => api.SetMachineAuthenticationAsync(It.IsAny<string>(), It.IsAny<MachineAuthenticationPolicy>()), Times.Never);
+        _keyValues.VerifyNoOtherCalls();
+    }
+
+    // The deployment turned off every kind the project asks for, and the API falls back to none.
+    [Fact]
+    public async Task WithoutOptions_APolicyWithoutAnyKind_SaysNone()
+    {
+        _accessApi.Setup(api => api.GetMachineAuthenticationAsync("org1.proj1")).ReturnsAsync(new MachineAuthenticationPolicy { EnabledCredentialKinds = [] });
+
+        await Execute(null);
+
+        Line("Enabled kinds:").ShouldEndWith(" none");
+        Line("Default kind:").ShouldEndWith(" none");
+    }
+
+    // Turning off the last kind of the machines that get secrets never opens the secrets: they stay closed, and the
+    // command says so and how to open them.
+    [Fact]
+    public async Task ChosenMachinesWithoutAnEnabledKind_AreAWarning()
+    {
+        SetupKeyValuePolicy(SecretDeliveryOptionAvailability.NotOffered, SecretDeliveryKinds.Federated);
+
+        var exitCode = await Execute(["api-key"]);
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        _console.Lines.TakeLast(2).ShouldBe(
+        [
+            "! No machine gets the secrets of this project: it gives them only to federated machines, and no credential kind of such machines is enabled.",
+            "To open them, an Administrator adds Federated to the kinds of 'sform account machine machine-auth -k', or changes which machines get secrets with 'sform story kv policy set --secrets-for'.",
+        ]);
+    }
+
+    [Fact]
+    public async Task OneOfTwoChoicesWithoutAnEnabledKind_IsAWarningAboutItsMachines()
+    {
+        SetupKeyValuePolicy(SecretDeliveryOptionAvailability.NotEnabledInProject, SecretDeliveryKinds.Certificate, SecretDeliveryKinds.Federated);
+
+        await Execute(["api-key", "federated"]);
+
+        _console.Lines.TakeLast(2).ShouldBe(
+        [
+            "! The secrets stay closed for machines with a certificate: no credential kind of such machines is enabled.",
+            "To open them, an Administrator adds Certificate or CertificateAndApiKey to the kinds of 'sform account machine machine-auth -k', or changes which machines get secrets with 'sform story kv policy set --secrets-for'.",
+        ]);
+    }
+
+    // What the deployment does not offer is not recommended.
+    [Fact]
+    public async Task ChosenCertificatesThatTheDeploymentDoesNotOffer_AreNotRecommended()
+    {
+        SetupKeyValuePolicy(SecretDeliveryOptionAvailability.NotOffered, SecretDeliveryKinds.Certificate);
+
+        await Execute(["api-key"]);
+
+        _console.Lines[^1].ShouldBe("To open them, an Administrator changes which machines get secrets with 'sform story kv policy set --secrets-for'.");
+    }
+
+    [Theory]
+    [InlineData(new SecretDeliveryKinds[0])]
+    [InlineData(new[] { SecretDeliveryKinds.Certificate })]
+    [InlineData(new[] { SecretDeliveryKinds.Federated })]
+    [InlineData(new[] { SecretDeliveryKinds.Certificate, SecretDeliveryKinds.Federated })]
+    public async Task ChoicesWithAnEnabledKind_AreNoWarning(SecretDeliveryKinds[] kinds)
+    {
+        SetupKeyValuePolicy(SecretDeliveryOptionAvailability.Available, kinds);
+
+        await Execute(["federated", "certificate-and-api-key"]);
+
+        _console.Lines[^1].ShouldBe("  Default kind:         Federated");
+    }
+
+    // The change is done: a policy that can't be read costs the warning, not the command.
+    [Theory]
+    [InlineData(typeof(ApiException))]
+    [InlineData(typeof(HttpRequestException))]
+    [InlineData(typeof(TaskCanceledException))]
+    public async Task KeyValuePolicyThatCannotBeRead_DoesNotFailTheCommand(Type failure)
+    {
+        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1")).ThrowsAsync(Failure(failure));
+
+        var exitCode = await Execute(["api-key"]);
+
+        exitCode.ShouldBe(ExitCodes.SUCCESS);
+        _console.Lines[^1].ShouldBe("  Default kind:         ApiKey");
+    }
+
+    internal static Exception Failure(Type type)
+    {
+        return type == typeof(ApiException)
+            ? KeyValueTestContext.Error(HttpStatusCode.Unauthorized, "No access.", null)
+            : (Exception)Activator.CreateInstance(type)!;
+    }
+
+    private void SetupKeyValuePolicy(SecretDeliveryOptionAvailability certificate, params SecretDeliveryKinds[] kinds)
+    {
+        _keyValues.Setup(api => api.GetKeyValuePolicyAsync("org1", "proj1")).ReturnsAsync(new KeyValuePolicy
+        {
+            SecretDeliveryKinds = kinds,
+            RequireMtlsForSecretDelivery = kinds.Length > 0,
+            SecretDeliveryOptions = KeyValueTestContext.SecretDeliveryOptions(certificate, SecretDeliveryOptionAvailability.NotEnabledInProject),
+        });
     }
 
     private string Line(string start)
@@ -151,7 +257,7 @@ public class MachineAuthSetCommandTests
 
     private Task<int> Execute(string[]? credentialKinds, string? defaultKind = null, int? lifetimeDays = null)
     {
-        var command = new MachineAuthSetCommand(_console.Object, _context.Object, _accessApi.Object)
+        var command = new MachineAuthSetCommand(_console.Object, _context.Object, _accessApi.Object, _keyValues.Object)
         {
             CredentialKind = credentialKinds,
             DefaultKind = defaultKind,

@@ -8,16 +8,18 @@ using _42.Testing.UI.Automation.Runtime.TUnit;
 namespace _42.Platform.Cli.AutomationTests.Tests.KeyValues;
 
 // Policy and Encryption: sform story kv policy shows and changes the key/value policy of a project (the allowed levels,
-// the default secret level, the mTLS rule, the HSM rotation, the customer key), rotates the platform's keys, and the
-// levels byok and hsm that only a target with the feature offers. Every case but KV-POL-01 changes project-wide state, so
-// it runs in a disposable project, which starts with the default policy: public and standard allowed, standard the
-// default secret level, mTLS required for secret delivery, no customer key, no recipient.
+// the default secret level, the only machines that get secrets, the HSM rotation, the customer key), rotates the
+// platform's keys, and the levels byok and hsm that only a target with the feature offers. Every case but KV-POL-01
+// changes project-wide state, so it runs in a disposable project, which starts with the default policy: public and
+// standard allowed, standard the default secret level, secrets for every machine whose scopes allow it, no customer key,
+// no recipient. The tests limit the secrets to federated machines, because a target may not offer certificates.
 [Area(Area.KeyValues)]
 public sealed class KeyValuePolicyTests : CliTest
 {
-    // KV-POL-01: kv policy shows the allowed levels, the mTLS rule, the keys and the recipients.
+    // KV-POL-01: kv policy shows the allowed levels, which machines get secrets, the keys and the recipients.
     // As a Reader, kv policy prints the policy of the project: the allowed levels (public among them), the default secret
-    // level, the mTLS rule, the version, and the platform's Standard key (its id and version) once the project has one.
+    // level, the machines that get secrets (SecretDeliveryKinds, and RequireMtlsForSecretDelivery, true while they are
+    // limited), the version, and the platform's Standard key (its id and version) once the project has one.
     [Test]
     [TestCase(442)]
     [UserRole(Role.Reader)]
@@ -29,7 +31,8 @@ public sealed class KeyValuePolicyTests : CliTest
 
         await Assert.That(Levels(policy["AllowedProtections"])).Contains("Public");
         await Assert.That(policy["DefaultSecretProtection"]?.GetValue<string>()).IsNotNull();
-        await Assert.That(policy["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsNotNull();
+        await Assert.That(policy["SecretDeliveryKinds"] is JsonArray).IsTrue();
+        await Assert.That(policy["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsEqualTo(Kinds(policy).Count > 0);
         await Assert.That(policy["Version"]?.GetValue<long>() ?? -1).IsGreaterThanOrEqualTo(0L);
         if (policy["Standard"] is JsonObject standard)
         {
@@ -38,35 +41,41 @@ public sealed class KeyValuePolicyTests : CliTest
         }
     }
 
-    // KV-POL-02: policy set --allow --default --require-mtls --hsm-rotation-days changes the policy.
-    // In a disposable project with a recipient (the enabled recipient that hyok needs): kv policy set --allow public
-    // --allow standard --allow hyok --default standard --require-mtls false --hsm-rotation-days 30 says "The policy of
-    // <org>.<project> is at version N." and kv policy shows the three levels, standard, mTLS off and 30 days; then
-    // --require-mtls true turns mTLS on again, --default hyok and --default standard change the default secret level, each
-    // keeping the members it does not give; kv policy set without an option ends with 2 and names the options.
+    // KV-POL-02: policy set --allow --default --secrets-for --require-mtls --hsm-rotation-days changes the policy.
+    // In a disposable project with a recipient (the enabled recipient that hyok needs) and with federated machines enabled
+    // (what --secrets-for federated needs): kv policy set --allow public --allow standard --allow hyok --default standard
+    // --require-mtls false --hsm-rotation-days 30 says "The policy of <org>.<project> is at version N." and kv policy shows
+    // the three levels, standard, secrets for every machine and 30 days; then --secrets-for federated gives the secrets
+    // only to federated machines, and the older --require-mtls true keeps that choice; --default hyok and --default
+    // standard change the default secret level, each keeping the members it does not give; kv policy set without an option
+    // ends with 2 and names the options.
     [Test]
     [TestCase(443)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    [Covers("story kv policy set", "--allow", "--default", "--require-mtls", "--hsm-rotation-days", "--allow=public", "--allow=standard", "--allow=hyok", "--default=standard", "--default=hyok", "--require-mtls=true", "--require-mtls=false")]
+    [Covers("story kv policy set", "--allow", "--default", "--secrets-for", "--require-mtls", "--hsm-rotation-days", "--allow=public", "--allow=standard", "--allow=hyok", "--default=standard", "--default=hyok", "--secrets-for=federated", "--require-mtls=true", "--require-mtls=false")]
     public async Task KvPolicy_Set_Changes()
     {
         await CreateDisposableProjectAsync();
+        await EnableFederatedMachinesAsync();
         var recipient = KeyValuesSupportB.NewRecipientKey();
         await WriteFileAsync("r.pem", recipient.PublicPem);
         (await Sform(InProject("story", "kv", "recipients", "add", "--name", CliData.Slug("rcp"), "--public-key", "r.pem"))).ShouldSucceed();
 
-        await Step(1, "Run sform story kv policy set with the levels, the default, mTLS and the rotation days");
+        await Step(1, "Run sform story kv policy set with the levels, the default, secrets for every machine and the rotation days");
         var version = await SetPolicyAsync("--allow", "public", "--allow", "standard", "--allow", "hyok", "--default", "standard", "--require-mtls", "false", "--hsm-rotation-days", "30");
         var policy = await PolicyAsync(version);
         await Assert.That(Levels(policy["AllowedProtections"])).IsEquivalentTo(new[] { "Public", "Standard", "Hyok" });
         await Assert.That(policy["DefaultSecretProtection"]?.GetValue<string>()).IsEqualTo("Standard");
+        await Assert.That(Kinds(policy)).IsEmpty();
         await Assert.That(policy["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsFalse();
         await Assert.That(policy["Hsm"]?["RotationInterval"]?.GetValue<string>()).IsEqualTo("30.00:00:00");
 
-        await Step(2, "Run sform story kv policy set --require-mtls true");
+        await Step(2, "Run sform story kv policy set --secrets-for federated, then the older --require-mtls true");
+        await SetPolicyAsync("--secrets-for", "federated");
         version = await SetPolicyAsync("--require-mtls", "true");
         policy = await PolicyAsync(version);
+        await Assert.That(Kinds(policy)).IsEquivalentTo(new[] { "Federated" });
         await Assert.That(policy["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsTrue();
         await Assert.That(Levels(policy["AllowedProtections"])).IsEquivalentTo(new[] { "Public", "Standard", "Hyok" });
         await Assert.That(policy["DefaultSecretProtection"]?.GetValue<string>()).IsEqualTo("Standard");
@@ -76,7 +85,7 @@ public sealed class KeyValuePolicyTests : CliTest
         version = await SetPolicyAsync("--default", "hyok");
         policy = await PolicyAsync(version);
         await Assert.That(policy["DefaultSecretProtection"]?.GetValue<string>()).IsEqualTo("Hyok");
-        await Assert.That(policy["RequireMtlsForSecretDelivery"]?.GetValue<bool>()).IsTrue();
+        await Assert.That(Kinds(policy)).IsEquivalentTo(new[] { "Federated" });
 
         await Step(4, "Run sform story kv policy set --default standard");
         version = await SetPolicyAsync("--default", "standard");
@@ -87,27 +96,28 @@ public sealed class KeyValuePolicyTests : CliTest
         await Step(5, "Run sform story kv policy set without an option");
         (await Sform(InProject("story", "kv", "policy", "set")))
             .ShouldExitWith(CliExit.WrongInput)
-            .ShouldContain("Nothing to change; give at least one of --allow, --default, --require-mtls, --byok-key, --byok-tenant or --hsm-rotation-days.");
+            .ShouldContain("Nothing to change; give at least one of --allow, --default, --secrets-for, --require-mtls, --byok-key, --byok-tenant or --hsm-rotation-days.");
         await PolicyAsync(version);
     }
 
     // KV-POL-03: policy set --expected-version changes only at that version; a Contributor and a machine are refused.
-    // In a disposable project whose policy moved on from version <old> (a change of the HSM rotation): kv policy set
-    // --require-mtls false --expected-version <old> ends with 2 (PolicyVersionMismatch) and changes nothing, the same with
-    // the current version turns mTLS off; kv policy set --require-mtls true as a Contributor (in <contributor project>,
-    // or a Contributor granted in the disposable project when Target:RoleProjects maps none) and as a -w machine of the
-    // project end with 44, and mTLS stays off.
+    // In a disposable project whose policy moved on from version <old> (its secrets only for federated machines): kv policy
+    // set --require-mtls false --expected-version <old> ends with 2 (PolicyVersionMismatch) and changes nothing, the same
+    // with the current version gives the secrets to every machine; kv policy set --require-mtls true as a Contributor (in
+    // <contributor project>, or a Contributor granted in the disposable project when Target:RoleProjects maps none) and as
+    // a -w machine of the project end with 44, and the secrets stay open to every machine.
     [Test]
     [TestCase(444)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    [Covers("story kv policy set", "--expected-version", "--require-mtls=false")]
+    [Covers("story kv policy set", "--expected-version", "--secrets-for=federated", "--require-mtls=false")]
     public async Task KvPolicy_ExpectedVersionAndRights()
     {
         await CreateDisposableProjectAsync();
+        await EnableFederatedMachinesAsync();
         var machine = await CreateMachineAsync("-w");
         var old = (await PolicyAsync())["Version"]!.GetValue<long>();
-        var current = await SetPolicyAsync("--hsm-rotation-days", "30");
+        var current = await SetPolicyAsync("--secrets-for", "federated");
         await Assert.That(current).IsEqualTo(old + 1);
 
         await Step(1, "Run sform story kv policy set with an old --expected-version");
@@ -311,6 +321,12 @@ public sealed class KeyValuePolicyTests : CliTest
         return (levels as JsonArray)?.Select(level => level?.GetValue<string>() ?? string.Empty).ToArray() ?? [];
     }
 
+    // The only machines that get the secrets of the project; empty: every machine whose scopes allow it.
+    private static IReadOnlyList<string> Kinds(JsonNode policy)
+    {
+        return Levels(policy["SecretDeliveryKinds"]);
+    }
+
     private static bool SameKey(string? stored, string given)
     {
         return stored is not null && string.Equals(stored.TrimEnd('/'), given.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
@@ -406,6 +422,12 @@ public sealed class KeyValuePolicyTests : CliTest
         var pair = (await Sform(new SformRunOptions { Secrets = [value] }, InProject("story", "kv", "get", key, "--reveal"))).ShouldSucceed().JsonNode();
         await Assert.That(pair["Value"]?.GetValue<string>()).IsEqualTo(value);
         return pair;
+    }
+
+    // A new project enables API keys only, and the secrets can be limited to a kind of machines only while it is enabled.
+    private async Task EnableFederatedMachinesAsync()
+    {
+        (await Sform("account", "machine", "machine-auth", "-p", ProjectKey, "-k", "ApiKey,Federated")).ShouldSucceed();
     }
 
     // kv policy set <options> succeeds with "The policy of <org>.<project> is at version N."; N.
