@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using _42.Crumble.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;
@@ -56,24 +57,27 @@ public sealed class VolumePollingTests : IAsyncDisposable
 
     /// <summary>
     /// Orleans migrates a grain with a waiting call when its silo stops, and its state comes along from memory. The next
-    /// silo would go on from a position that the storage does not have.
+    /// silo must not go on from a position that the storage does not have, and the call must not get lost.
     /// </summary>
     [Fact]
-    public async Task A_position_that_was_not_stored_does_not_move_to_another_silo()
+    public async Task A_position_that_was_not_stored_holds_the_sweep_also_on_the_next_silo()
     {
         var cluster = await StartAsync(silos: 2);
         _volume.Put("in/1", "in/2", "in/3", "in/4", "in/5");
         _volume.Clock.Advance(TimeSpan.FromMinutes(10));
-        var writing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var failing = new TaskCompletionSource();
+        var firstWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var storage = new TaskCompletionSource();
+        var pagesBeforeWrites = new ConcurrentQueue<string?>();
         _states.OnWrite = () =>
         {
-            writing.TrySetResult();
-            return failing.Task;
+            pagesBeforeWrites.Enqueue(_volume.Pages.Last().Token);
+            _ = firstWrite.TrySetResult() || secondWrite.TrySetResult();
+            return storage.Task;
         };
 
         await TickAsync(cluster.Client);
-        await writing.Task.WaitAsync(Rendezvous.Timeout, Cancellation);
+        await firstWrite.Task.WaitAsync(Rendezvous.Timeout, Cancellation);
         cluster.TryGetGrainContext(GetPolling(cluster.Client).GetGrainId(), out var context).ShouldBeTrue();
         var stopped = cluster.GetSiloForAddress(context.Address.SiloAddress!).ShouldNotBeNull();
         var other = cluster.GetActiveSilos().Single(silo => silo != stopped).ServiceProvider.GetRequiredService<IGrainFactory>();
@@ -83,15 +87,16 @@ public sealed class VolumePollingTests : IAsyncDisposable
         // the page ends when the silo already waits for its grains
         var stopping = cluster.StopSiloAsync(stopped);
         await Task.Delay(TimeSpan.FromSeconds(1), Cancellation);
-        failing.SetException(new InvalidOperationException("storage"));
+        storage.SetException(new InvalidOperationException("storage"));
         await stopping.WaitAsync(Rendezvous.Timeout, Cancellation);
-        await Task.WhenAny(waiting).WaitAsync(Rendezvous.Timeout, Cancellation);
+        await Should.NotThrowAsync(waiting.WaitAsync(Rendezvous.Timeout, Cancellation));
+        await secondWrite.Task.WaitAsync(Rendezvous.Timeout, Cancellation);
+        pagesBeforeWrites.ShouldAllBe(static token => token == null);
+
         _states.OnWrite = static () => Task.CompletedTask;
         await TickAsync(other);
         await WaitForAsync(() => _volume.Pages.Any(static page => page.Token == "in/5"));
-
-        // the last tick can be a sweep of its own
-        _volume.Pages.Select(static page => page.Token).Take(4).ShouldBe([null, null, "in/3", "in/5"]);
+        _volume.Pages.Select(static page => page.Token).Distinct().ShouldBe([null, "in/3", "in/5"]);
     }
 
     public async ValueTask DisposeAsync()

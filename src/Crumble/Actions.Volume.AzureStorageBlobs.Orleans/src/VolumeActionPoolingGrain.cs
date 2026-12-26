@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Orleans.Placement;
 using Orleans.Reminders;
 using Orleans.Storage;
 using Orleans.Timers;
@@ -21,12 +20,7 @@ namespace _42.Crumble;
 /// <remarks>
 /// The reminder only starts the timer, and each turn of the timer handles one page. A sweep can take longer than a call
 /// may, and other calls get their turn between two pages.
-/// <para>
-/// The grain does not migrate, which Orleans also does by itself when a silo stops. A migrated grain takes its state from
-/// memory along, and nothing would show that the storage does not have it.
-/// </para>
 /// </remarks>
-[Immovable]
 internal sealed class VolumeActionPoolingGrain(
     IActionRegistry registry,
     IReminderRegistry reminders,
@@ -39,7 +33,7 @@ internal sealed class VolumeActionPoolingGrain(
     [FromKeyedServices(ReminderTimeProviderNames.Reminders)] TimeProvider clock,
     ILogger<VolumeActionPoolingGrain> logger,
     BlobServiceClient? client = null)
-    : IGrainBase, IVolumeActionPoolingGrain, IRemindable
+    : IGrainBase, IVolumeActionPoolingGrain, IRemindable, IGrainMigrationParticipant
 {
     /// <summary>The start of each grain key, before the key of the volume.</summary>
     internal const string KeyPrefix = "VolumePooling:";
@@ -135,6 +129,23 @@ internal sealed class VolumeActionPoolingGrain(
         if (status.Period != settings.CurrentValue.PoolingInterval)
         {
             await RegisterReminderAsync();
+        }
+    }
+
+    /// <remarks>
+    /// Orleans moves a grain with a waiting call to another silo when its own one stops. The state comes along from memory,
+    /// so the next activation has to know whether the storage has it too.
+    /// </remarks>
+    public void OnDehydrate(IDehydrationContext dehydrationContext)
+    {
+        dehydrationContext.TryAddValue(nameof(_isStored), _isStored);
+    }
+
+    public void OnRehydrate(IRehydrationContext rehydrationContext)
+    {
+        if (rehydrationContext.TryGetValue<bool>(nameof(_isStored), out var isStored))
+        {
+            _isStored = isStored;
         }
     }
 
