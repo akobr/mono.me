@@ -8,15 +8,16 @@ namespace _42.Monorepo.Cli.Triggers.Dependencies;
 
 /// <summary>
 /// Reads the references of all project files, and the files that a project links or imports from outside of its own folder. The
-/// XML is read as it is: this needs no SDK and no restore, but does not know what an MSBuild property contains.
+/// XML is read as it is: this needs no SDK and no restore, but does not know what a property or a list of items contains.
 /// </summary>
 public sealed class MsBuildDependencyProvider : IDependencyProvider
 {
     private const string PROJECT_REFERENCE = "ProjectReference";
     private const string PROPERTY = "$(";
+    private const string ITEMS = "@(";
 
-    // The places of the SDK, the packages and the output. What is there is no source of the repository.
-    private static readonly string[] ForeignFolders =
+    // The places of the SDK, the tools, the packages and the output. What is there is no source of the repository.
+    private static readonly string[] ForeignPaths =
     [
         "$(MSBuild",
         "$(NuGet",
@@ -24,19 +25,30 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
         "$(OutputPath)",
         "$(OutDir)",
         "$(TargetDir)",
+        "$(TargetPath)",
+        "$(TargetRefPath)",
+        "$(DocumentationFile)",
+        "$(ProjectDepsFilePath)",
+        "$(ProjectRuntimeConfigFilePath)",
         "$(PublishDir)",
         "$(BaseOutputPath)",
         "$(IntermediateOutputPath)",
         "$(BaseIntermediateOutputPath)",
         "$(VSToolsPath)",
         "$(VCTargetsPath)",
+        "$(FSharpTargetsPath)",
+        "$(SQLDBExtensionsRefPath)",
+        "$(WixTargetsPath)",
     ];
 
-    // What starts with the name of the project is a file in its own folder.
-    private static readonly string[] ProjectNames =
+    // What starts with the name of the project, or is a file at the root of its package, is a file in its own folder.
+    private static readonly string[] OwnPaths =
     [
         "$(AssemblyName)",
+        "$(PackageIcon)",
         "$(PackageId)",
+        "$(PackageLicenseFile)",
+        "$(PackageReadmeFile)",
         "$(ProjectName)",
         "$(RootNamespace)",
         "$(TargetName)",
@@ -161,12 +173,12 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
     {
         include = ReplaceKnownProperties(include);
 
-        while (include.StartsWith("./", StringComparison.Ordinal) || include.StartsWith(@".\", StringComparison.Ordinal))
+        while (include is ['.', '/' or '\\', ..])
         {
-            include = include[2..];
+            include = include[2..].TrimStart('/', '\\');
         }
 
-        if (!include.Contains(PROPERTY, StringComparison.Ordinal) || StartsWithAny(ForeignFolders))
+        if (!include.Contains(PROPERTY, StringComparison.Ordinal) || StartsWithAny(ForeignPaths))
         {
             return false;
         }
@@ -177,7 +189,7 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
         }
 
         // Such as 'runtimes/$(RuntimeIdentifier)/x.dll', which stays in the folder of the project.
-        if (!include.StartsWith(PROPERTY, StringComparison.Ordinal) || StartsWithAny(ProjectNames))
+        if (!include.StartsWith(PROPERTY, StringComparison.Ordinal) || StartsWithAny(OwnPaths))
         {
             return false;
         }
@@ -200,7 +212,7 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
     {
         include = ReplaceKnownProperties(include);
 
-        return include.Contains(PROPERTY, StringComparison.Ordinal)
+        return include.Contains(PROPERTY, StringComparison.Ordinal) || include.Contains(ITEMS, StringComparison.Ordinal)
             ? null
             : RepositoryPath.Combine(RepositoryPath.GetFolder(projectFile), Uri.UnescapeDataString(include));
     }

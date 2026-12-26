@@ -20,6 +20,7 @@ public sealed class ProgramTests : IDisposable
     [Theory]
     [InlineData("""{ "items": [ }""", "Could not parse the JSON file.")]
     [InlineData("""{ "items": [{ "path": "src/A" }, { "path": "src/A/" }] }""", "mrepo.json: the item 'src/A' is defined twice.")]
+    [InlineData("""{ "items": [{ "path": "src/A" }, { "path": null }] }""", "mrepo.json: items[1].path: is missing")]
     [InlineData("""{ "items": {} }""", "Error: mrepo.json: items: expected an array, found an object")]
     public async Task AMistakeInTheConfiguration_IsAnInputError(string configuration, string expected)
     {

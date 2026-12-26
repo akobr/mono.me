@@ -60,6 +60,17 @@ public class ScriptShellTests
 
     [Theory]
     [MemberData(nameof(PowerShells))]
+    public async Task PowerShell_ReturnsTheExitCodeWhereAPolicyLimitsTheLanguage(string shell)
+    {
+        // As AppLocker does it for a whole session: no method can be called.
+        const string limit = "$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'\n";
+
+        (await RunAsync(shell, limit + "echo 42")).ShouldBe((0, "42"));
+        (await RunAsync(shell, limit + NativeFailure)).ExitCode.ShouldBe(3);
+    }
+
+    [Theory]
+    [MemberData(nameof(PowerShells))]
     public async Task PowerShell_KeepsQuotesAndLines(string shell)
     {
         var (exitCode, output) = await RunAsync(shell, "$name = \"a 'b' \"\"c\"\" C:\\d\\\"\necho \"$name\"\necho $(if (Test-Path .) { \"here\" } else { 'nowhere' })");

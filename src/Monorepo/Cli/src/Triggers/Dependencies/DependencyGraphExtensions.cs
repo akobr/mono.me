@@ -21,10 +21,10 @@ internal static class DependencyGraphExtensions
             return;
         }
 
-        // The file or the folder can be the one that was deleted, and only the changed files know its real case.
-        graph.AddInput(user, GlobPattern.CreateForMsBuild(path));
-        graph.AddInput(user, GlobPattern.CreateForMsBuild($"{path}/**"));
-        graph.AddMissingFolders(user, RepositoryPath.GetFolder(path), snapshot);
+        // It can be the file or the folder that was deleted.
+        graph.AddMissingFile(user, path);
+        graph.AddMissingFolder(user, path);
+        graph.AddParentSubmodules(user, RepositoryPath.GetFolder(path), snapshot);
     }
 
     /// <summary>
@@ -41,13 +41,13 @@ internal static class DependencyGraphExtensions
             folder = RepositoryPath.GetFolder(folder);
         }
 
-        graph.AddMissingFolders(user, folder, snapshot);
+        graph.AddParentSubmodules(user, folder, snapshot);
     }
 
     // The files of a submodule are not in the commit, only the submodule itself as one file. So a folder that is no folder of the
     // commit can be a submodule: one that is a file there, or one that was removed. Another folder is never a changed file, so
     // it does no harm here.
-    private static void AddMissingFolders(this DependencyGraph graph, string user, string folder, ICommitSnapshot snapshot)
+    private static void AddParentSubmodules(this DependencyGraph graph, string user, string folder, ICommitSnapshot snapshot)
     {
         for (; folder.Length > 0; folder = RepositoryPath.GetFolder(folder))
         {
@@ -55,7 +55,7 @@ internal static class DependencyGraphExtensions
 
             if (knownPath is null)
             {
-                graph.AddInput(user, GlobPattern.CreateForMsBuild(folder));
+                graph.AddMissingFile(user, folder);
                 continue;
             }
 

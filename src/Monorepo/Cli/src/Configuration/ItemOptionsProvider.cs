@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Linq;
 using _42.Monorepo.Cli.Triggers;
 using Microsoft.Extensions.Configuration;
 
@@ -26,8 +27,14 @@ namespace _42.Monorepo.Cli.Configuration
 
             _options = new Dictionary<string, ItemOptions>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var item in items)
+            foreach (var (index, item) in items.Index())
             {
+                // The binder does not respect the nullability of the types.
+                if (item.Path is null)
+                {
+                    throw new InvalidDataException($"{Constants.MONOREPO_CONFIG_JSON}: {ConfigurationSections.ITEMS}[{index}].path: is missing");
+                }
+
                 // Such as './docs/site/', which is the item 'docs/site'.
                 item.Path = NormalizePath(item.Path);
 

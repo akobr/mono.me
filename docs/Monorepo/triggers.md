@@ -72,7 +72,7 @@ The project files are what depends on each other, not the items. When only the t
 
 In a project file the case of a path makes no difference, as on Windows. A file in a git submodule counts as the submodule, whose new version is the only thing a commit knows of it.
 
-A path with an MSBuild property (`$(SomeFolder)/…`) cannot be followed. The plan has a note about it, unless it is a place of the SDK, the packages or the build output; add the file or the item to `dependencies`. A `PackageReference` is no such dependency either, also when the package comes from the same repository: a published version does not change.
+A path with an MSBuild property (`$(SomeFolder)/…`) cannot be followed, and neither can a `ProjectReference` to a list of items (`@(Plugins)`). The plan has a note about it, unless it is a place of the SDK, the packages or the build output, or a file of the project itself; add the file or the item to `dependencies`. A `PackageReference` is no such dependency either, also when the package comes from the same repository: a published version does not change.
 
 ## Configuration
 

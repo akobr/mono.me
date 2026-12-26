@@ -15,6 +15,8 @@ public sealed class DependencyGraph(RepositoryItems items)
     private readonly Dictionary<string, SortedSet<string>> _projectUsers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SortedSet<string>> _itemUsers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SortedSet<string>> _fileUsers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SortedSet<string>> _missingFileUsers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, SortedSet<string>> _missingFolderUsers = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string User, GlobPattern Files)> _patternUsers = [];
     private readonly List<string> _notes = [];
     private readonly List<string> _errors = [];
@@ -71,6 +73,26 @@ public sealed class DependencyGraph(RepositoryItems items)
         _patternUsers.Add((user, files));
     }
 
+    /// <summary>
+    /// Adds a file that a user reads, and the commit does not have. Its case makes no difference: only the change that deleted the
+    /// file knows the real one.
+    /// </summary>
+    /// <remarks>
+    /// No pattern: a repository can name thousands of such files, for example the ones of restored packages.
+    /// </remarks>
+    public void AddMissingFile(string user, string file)
+    {
+        Add(_missingFileUsers, file, user);
+    }
+
+    /// <summary>
+    /// Adds everything in a folder that a user reads, and the commit does not have. Its case makes no difference.
+    /// </summary>
+    public void AddMissingFolder(string user, string folder)
+    {
+        Add(_missingFolderUsers, folder, user);
+    }
+
     public void AddNote(string note)
     {
         _notes.Add(note);
@@ -123,6 +145,13 @@ public sealed class DependencyGraph(RepositoryItems items)
     {
         var users = new SortedSet<string>(_fileUsers.GetValueOrDefault(file) ?? [], StringComparer.Ordinal);
         users.UnionWith(_patternUsers.Where(user => user.Files.IsMatch(file)).Select(user => user.User));
+        users.UnionWith(_missingFileUsers.GetValueOrDefault(file) ?? []);
+
+        for (var folder = RepositoryPath.GetFolder(file); folder.Length > 0; folder = RepositoryPath.GetFolder(folder))
+        {
+            users.UnionWith(_missingFolderUsers.GetValueOrDefault(folder) ?? []);
+        }
+
         return users;
     }
 

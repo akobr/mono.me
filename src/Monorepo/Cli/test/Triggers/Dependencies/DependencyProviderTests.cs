@@ -171,6 +171,28 @@ public class DependencyProviderTests
         graph.GetUsersOfFile(deletedFile).ShouldBe([APP]);
     }
 
+    [Fact(Timeout = 30_000)]
+    public async Task MsBuild_ThousandsOfMissingFilesTakeNoTime()
+    {
+        // The files of restored packages, which old project files import. As patterns they took half a minute and 2 GB.
+        var imports = string.Concat(Enumerable.Range(0, 10).Select(index => $"""<Import Project="..\..\..\packages\Package.{index}\build\net45\Package.{index}.props" />"""));
+        var projects = Enumerable.Range(0, 200).ToDictionary(index => $"src/A/P{index}/P{index}.csproj", _ => $"<Project>{imports}</Project>");
+
+        await Task.Run(
+            () =>
+            {
+                var graph = CreateGraph(projects);
+
+                for (var index = 0; index < 300; index++)
+                {
+                    graph.GetUsersOfFile($"src/A/P{index}/Code.cs").ShouldBeEmpty();
+                }
+
+                graph.GetUsersOfFile("packages/package.1/build/net45/package.1.props").Count().ShouldBe(200);
+            },
+            TestContext.Current.CancellationToken);
+    }
+
     [Theory]
     [InlineData("$(ProjectDir)")]
     [InlineData("$(ProjectDir)/")]
@@ -208,6 +230,9 @@ public class DependencyProviderTests
     [InlineData("""<Protobuf Include="$(Protos)/a.proto" />""", "$(Protos)/a.proto")]
     [InlineData("""<None Include="$(SolutionDir)/docs/**" />""", "$(SolutionDir)/docs/**")]
     [InlineData("""<None Include="../$(Name)/a.json" />""", "../$(Name)/a.json")]
+    [InlineData("""<Compile Include="$(ProjectDir)\$(Shared)\A.cs" />""", @"$(ProjectDir)\$(Shared)\A.cs")]
+    [InlineData("""<None Include="$(MSBuildThisFileDirectory)//$(Shared)/a.json" />""", "$(MSBuildThisFileDirectory)//$(Shared)/a.json")]
+    [InlineData("""<ProjectReference Include="@(Plugin)" />""", "@(Plugin)")]
     public void MsBuild_SaysWhichFileItCannotFollow(string item, string expected)
     {
         var graph = CreateGraph(new() { [APP] = Projects.Containing(item) });
@@ -218,6 +243,8 @@ public class DependencyProviderTests
     [Theory]
     [InlineData("$(RepoRoot)/build/Lib.targets")]
     [InlineData("$(RepoRoot)Lib.targets")]
+    [InlineData("$(SharedTargets)")]
+    [InlineData("$(MSBuildThisFileDirectory)/$(Shared)/Lib.targets")]
     public void MsBuild_SaysWhichImportItCannotFollow(string import)
     {
         var graph = CreateGraph(new() { [APP] = $"""<Project><Import Project="{import}" /></Project>""" });
@@ -235,6 +262,8 @@ public class DependencyProviderTests
                   <Import Project="$(MSBuildExtensionsPath)\x.props" />
                   <Import Project="$(NuGetPackageRoot)x/1.0.0/build/x.props" />
                   <Import Project="$(VSToolsPath)\WebApplications\Microsoft.WebApplication.targets" />
+                  <Import Project="$(WixTargetsPath)" />
+                  <Import Project="$(FSharpTargetsPath)" />
                   <ItemGroup>
                     <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
                     <Compile Include="$(ProjectDir)Own.cs" />
@@ -242,6 +271,10 @@ public class DependencyProviderTests
                     <None Include="$(OutputPath)$(AssemblyName).dll" />
                     <None Include="$(OutDir)/x/y.dll" />
                     <None Include="$(AssemblyName).nuspec" />
+                    <None Include="$(TargetPath)" />
+                    <None Include="$(DocumentationFile)" />
+                    <None Include="$(PackageReadmeFile)" />
+                    <None Include="@(Plugin)" />
                     <None Include="bin\$(Configuration)\net10.0\x.dll" />
                     <None Include="runtimes/$(RuntimeIdentifier)/native/x.dll" />
                   </ItemGroup>
