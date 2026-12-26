@@ -19,13 +19,11 @@ public sealed class SettingsSecretsPolicyTests : PlatformTest
     // The project gives its secrets only to federated machines. Unticking the box gives them to machines with an API key
     // too, so Save asks; Cancel ticks the box again and saves nothing, the confirmation saves it and a reload shows it
     // unticked, and ticking it again saves without a question, because no machine of the project loses its secrets.
-    // The method keeps the name of the old mTLS rule (424-480): case-steps.json gives the case to it, and a new name goes
-    // with the next read of the snapshot.
     [Test]
     [TestCase(166)]
     [UserRole(Role.Owner)]
     [DisposableProject]
-    public async Task SecretsPolicy_TurnOffMtls_AsksFirstAndIsKept()
+    public async Task SecretsPolicy_MoreMachines_AsksFirstAndIsKept()
     {
         var project = await CreateDisposableProjectAsync();
         var settings = new ProjectSettingsPage(App, project);
