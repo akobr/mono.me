@@ -55,6 +55,33 @@ jobs:
         working-directory: docs/42for.net
         run: node --test "test/*.test.mjs"
 
+  # The page of the recording player in Chromium (test/browser/*.spec.mjs), on the helper's own server over a folder
+  # store and on a plain server as the public page; the recordings are generated in the test. The image holds the browser
+  # of the exact @playwright/test version in docs/42for.net/package-lock.json, so the two move together.
+  browser_test_job:
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    runs-on: ubuntu-latest
+    name: Browser Test Job
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.0-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Recording player in a browser
+        working-directory: docs/42for.net
+        run: |
+          npm ci
+          npm run test:browser
+      - name: Traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recording-player-browser-tests
+          path: docs/42for.net/test-results
+
   close_pull_request_job:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
     runs-on: ubuntu-latest

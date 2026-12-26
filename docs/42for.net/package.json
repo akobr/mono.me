@@ -1,6 +1,7 @@
 {
 	"license": "MIT",
 	"devDependencies": {
+		"@playwright/test": "1.64.0",
 		"mermaid": "^11.17.2",
 		"vitepress": "^2.0.0-alpha.21",
 		"vitepress-plugin-tabs": "^0.9.1"
@@ -10,6 +11,7 @@
 		"build": "vitepress build",
 		"preview": "vitepress preview",
 		"test": "node --test \"test/*.test.mjs\"",
+		"test:browser": "playwright test",
 		"player": "node tools/recording-player-server.mjs"
 	},
 	"dependencies": {
