@@ -48,6 +48,7 @@ import {
   tooManyIssuersMessage,
 } from './federation'
 import { errorResponse, requireRole, roleOf, withDb } from './handlers'
+import { deploymentLifetime, effectivePolicy, effectivePolicyOf, policyError } from './machine-authentication'
 import { requireRecentSignIn } from './step-up'
 
 // Members, invitations, the exhibition (424-267), machines, shared certificates, the machine policy, the trusted
@@ -125,15 +126,6 @@ const ownerCount = (db: MockDb, key: string) =>
 
 const machineScope = (params: { org: string; project: string }) => `${params.org}.${params.project}`
 
-const credentialKinds: MachineCredentialKind[] = [
-  'ApiKey',
-  'Certificate',
-  'CertificateAndApiKey',
-  'ClientCredentials',
-  'Federated',
-]
-const deploymentLifetime = { min: 1, max: 3650, default: 365 }
-
 /** The machine scopes in the order of the API's enum (424-79): the runtime scopes, then the management scopes. */
 const machineScopes = Object.values(MachineScope)
 const managementScopes: MachineScope[] = [
@@ -203,50 +195,6 @@ function requireRoleForScopes(db: MockDb, key: string, scopes?: MachineScope[]) 
   return role && roleRank(roleOf(db, key)) < roleRank(role)
     ? errorResponse(403, `No ${role} access to '${key}'.`, 'AccessDenied')
     : undefined
-}
-
-/** The policy as the API resolves it (424-14): the enabled kinds in enum order, a default among them, a lifetime. */
-function effectivePolicy(stored: MachineAuthenticationPolicy | undefined): MachineAuthenticationPolicy {
-  const listed = stored?.EnabledCredentialKinds?.length
-    ? stored.EnabledCredentialKinds
-    : stored?.CredentialKind
-      ? [stored.CredentialKind]
-      : ['ApiKey' as const]
-  const enabled = credentialKinds.filter((kind) => listed.includes(kind))
-  const defaultKind =
-    stored?.CredentialKind && enabled.includes(stored.CredentialKind) ? stored.CredentialKind : listed[0]
-  return {
-    EnabledCredentialKinds: enabled,
-    CredentialKind: defaultKind,
-    CertificateLifetimeDays: Math.min(
-      Math.max(stored?.CertificateLifetimeDays ?? deploymentLifetime.default, deploymentLifetime.min),
-      deploymentLifetime.max,
-    ),
-  }
-}
-
-/** The 400 messages of PUT …/machine-authentication. */
-function policyError(policy: MachineAuthenticationPolicy): string | undefined {
-  const kinds = policy.EnabledCredentialKinds?.length
-    ? policy.EnabledCredentialKinds
-    : policy.CredentialKind
-      ? [policy.CredentialKind]
-      : []
-  const unknown = kinds.find((kind) => !credentialKinds.includes(kind))
-  const days = policy.CertificateLifetimeDays
-  if (kinds.length === 0) {
-    return 'Enable at least one machine credential kind.'
-  }
-  if (unknown) {
-    return `The machine credential kind ${unknown} doesn't exist.`
-  }
-  if (policy.CredentialKind && !kinds.includes(policy.CredentialKind)) {
-    return `The default credential kind ${policy.CredentialKind} is not one of the enabled kinds.`
-  }
-  if (days != null && (days < deploymentLifetime.min || days > deploymentLifetime.max)) {
-    return `The certificate lifetime must be between ${deploymentLifetime.min} and ${deploymentLifetime.max} days.`
-  }
-  return undefined
 }
 
 function withCredentials(
@@ -649,7 +597,7 @@ export const accessManagementHandlers: HttpHandler[] = [
     withDb((db, { params }) => {
       return (
         requireRole(db, params.key, 'Contributor') ??
-        HttpResponse.json(effectivePolicy(db.accessPoints[params.key]?.MachineAuthentication))
+        HttpResponse.json(effectivePolicyOf(db, params.key))
       )
     }),
   ),
@@ -662,7 +610,7 @@ export const accessManagementHandlers: HttpHandler[] = [
         return denied
       }
       const policy = (await request.json()) as MachineAuthenticationPolicy
-      const invalid = policyError(policy)
+      const invalid = policyError(policy, db.turnedOffCredentialKinds)
       if (invalid) {
         return errorResponse(400, invalid)
       }
@@ -674,7 +622,7 @@ export const accessManagementHandlers: HttpHandler[] = [
         OldValue: machineAuthenticationValue(before),
         NewValue: machineAuthenticationValue(stored),
       })
-      return HttpResponse.json(effectivePolicy(stored))
+      return HttpResponse.json(effectivePolicyOf(db, params.key))
     }),
   ),
 
@@ -728,8 +676,15 @@ export const accessManagementHandlers: HttpHandler[] = [
       if (notAllowed) {
         return notAllowed
       }
-      const policy = effectivePolicy(db.accessPoints[key]?.MachineAuthentication)
-      const kind = body.CredentialKind ?? policy.CredentialKind!
+      const policy = effectivePolicyOf(db, key)
+      const kind = body.CredentialKind ?? policy.CredentialKind
+      if (!kind) {
+        return errorResponse(
+          400,
+          `The project ${key} enables no machine credential kind that this deployment offers.`,
+          machineAccessNotSupported,
+        )
+      }
       if (!policy.EnabledCredentialKinds!.includes(kind)) {
         return errorResponse(
           400,
@@ -1037,9 +992,7 @@ export const accessManagementHandlers: HttpHandler[] = [
       }
       // Shared certificates follow CertificateAndApiKey, as in the API.
       if (
-        !effectivePolicy(db.accessPoints[key]?.MachineAuthentication).EnabledCredentialKinds!.includes(
-          'CertificateAndApiKey',
-        )
+        !effectivePolicyOf(db, key).EnabledCredentialKinds!.includes('CertificateAndApiKey')
       ) {
         return errorResponse(
           400,

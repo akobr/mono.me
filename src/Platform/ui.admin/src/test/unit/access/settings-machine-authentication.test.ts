@@ -1,0 +1,364 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp } from 'vue'
+import { useToast } from '@nuxt/ui/composables'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import type { KeyValuePolicyUpdate, MachineAuthenticationPolicy, MachineCredentialKind } from '@42for.net/2splatform.sdk'
+import { mockHandlers } from '@/mock/all-handlers'
+import { createSeed, loadDb, saveDb, type MockDb } from '@/mock/db'
+import { policyOf } from '@/mock/key-values'
+import SettingsPage from '@/pages/[org]/[project]/settings.vue'
+import { useContextStore } from '@/stores/context'
+import { mountScreen, settle } from '../../helpers'
+
+// Machine authentication in Settings and the secrets of the project (424-480): saving without the last credential kind
+// of the machines that get secrets asks what happens to them, and no answer and no failure ever opens them by accident.
+
+// the navbar needs the dashboard shell; the page is tested without it
+vi.mock('@/components/shell/AppNavbar.vue', () => ({ default: { name: 'AppNavbar', render: () => null } }))
+
+const server = setupServer(...mockHandlers)
+const mounted: { host: { unmount: () => void } }[] = []
+/** The requests to the two settings of a test, in their order: "GET policy", "PUT machine-authentication", … */
+const requests: string[] = []
+const kindUpdates: MachineAuthenticationPolicy[] = []
+const policyUpdates: KeyValuePolicyUpdate[] = []
+server.events.on('request:start', async ({ request }) => {
+  const name = new URL(request.url).pathname.split('/').at(-1)!
+  if (name !== 'policy' && name !== 'machine-authentication') {
+    return
+  }
+  requests.push(`${request.method} ${name}`)
+  if (request.method === 'PUT') {
+    const body: unknown = await request.clone().json()
+    if (name === 'policy') {
+      policyUpdates.push(body as KeyValuePolicyUpdate)
+    } else {
+      kindUpdates.push(body as MachineAuthenticationPolicy)
+    }
+  }
+})
+beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
+// the toasts are shared by every app of the module
+beforeEach(() => createApp({}).runWithContext(() => useToast().clear()))
+afterEach(() => {
+  mounted.splice(0).forEach((view) => view.host.unmount())
+  server.resetHandlers()
+  for (const list of [requests, kindUpdates, policyUpdates]) {
+    list.length = 0
+  }
+  document.body.innerHTML = ''
+})
+afterAll(() => server.close())
+
+const key = 'acme.billing'
+const accessMap = createSeed('default').account!.AccessMap as Record<string, string>
+
+function change(edit: (db: MockDb) => void) {
+  const db = loadDb()
+  edit(db)
+  saveDb(db)
+}
+
+function setDelivery(db: MockDb, ticked: ('Certificate' | 'Federated')[]) {
+  const policy = policyOf(db, key)
+  policy.SecretDeliveryKinds = ticked
+  policy.RequireMtlsForSecretDelivery = ticked.length > 0
+  policy.Version = policy.Version! + 1
+}
+
+/** The project before the page opens: its enabled kinds, the ticked boxes, and the kinds the deployment turns off. */
+function arrange(
+  kinds: MachineCredentialKind[],
+  ticked: ('Certificate' | 'Federated')[],
+  off: MachineCredentialKind[] = [],
+) {
+  change((db) => {
+    db.accessPoints[key]!.MachineAuthentication = { EnabledCredentialKinds: kinds, CredentialKind: kinds[0] }
+    db.turnedOffCredentialKinds = off
+    setDelivery(db, ticked)
+  })
+}
+
+async function mountSettings() {
+  const view = await mountScreen(
+    SettingsPage,
+    {},
+    { path: '/acme/billing/settings', scope: { org: 'acme', project: 'billing', view: 'default' }, accessMap },
+  )
+  mounted.push(view)
+  useContextStore().set({ org: 'acme', project: 'billing' })
+  await settle(10)
+  requests.length = 0
+  return view
+}
+
+const card = () => document.getElementById('machine-authentication')!
+const kindBox = (kind: MachineCredentialKind) =>
+  document.getElementById(
+    [...card().querySelectorAll('label')].find((entry) => entry.textContent?.trim() === kind)!.htmlFor,
+  ) as HTMLButtonElement
+const button = (label: string) =>
+  [...document.querySelectorAll('button')].find((entry) => entry.textContent?.trim() === label)
+const dialog = () => document.querySelector('[role="dialog"]')
+const clean = (element: Element | null | undefined) => (element?.textContent ?? '').replaceAll(/\s+/g, ' ').trim()
+const text = () => clean(document.body)
+const stored = () => {
+  const db = loadDb()
+  return {
+    kinds: db.accessPoints[key]!.MachineAuthentication!.EnabledCredentialKinds,
+    delivery: policyOf(db, key).SecretDeliveryKinds,
+  }
+}
+
+async function click(element: HTMLElement | undefined) {
+  element!.click()
+  await settle(8)
+}
+
+/** Unticks these kinds and saves the machine policy. */
+async function saveWithout(...kinds: MachineCredentialKind[]) {
+  for (const kind of kinds) {
+    await click(kindBox(kind))
+  }
+  await click(button('Save machine policy'))
+}
+
+describe('turning off the last kind of the only machines that get secrets', () => {
+  it('names every kind that would gain, and changes nothing before the answer or on Cancel', async () => {
+    arrange(['ApiKey', 'ClientCredentials', 'Federated'], ['Federated'])
+    await mountSettings()
+    await saveWithout('Federated')
+
+    const question = clean(dialog())
+    expect(question).toContain('No kind for federated machines is left')
+    expect(question).toContain(
+      'This project gives its secrets only to federated machines. You turn off the last credential kind for federated machines.',
+    )
+    expect(question).toContain(
+      'Machines with an API key and machines with client credentials will read secrets with Secrets.Read and write them with Secrets.Write.',
+    )
+    expect(button('Open secrets to every machine') && button('Keep them closed')).toBeTruthy()
+    // the answer that opens nothing has the focus
+    await vi.waitFor(() => expect(document.activeElement).toBe(button('Keep them closed')))
+
+    await click(button('Cancel'))
+    await vi.waitFor(() => expect(dialog()).toBeNull())
+    expect(kindUpdates).toEqual([])
+    expect(policyUpdates).toEqual([])
+    expect(stored()).toEqual({ kinds: ['ApiKey', 'ClientCredentials', 'Federated'], delivery: ['Federated'] })
+    // the picks stay for another try
+    expect(kindBox('Federated').getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('takes a dismissal as Cancel', async () => {
+    arrange(['ApiKey', 'Federated'], ['Federated'])
+    await mountSettings()
+    await saveWithout('Federated')
+    dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await vi.waitFor(() => expect(dialog()).toBeNull())
+    await settle(6)
+
+    expect(kindUpdates).toEqual([])
+    expect(button('Save machine policy')!.disabled).toBe(false)
+  })
+
+  it('opens the secrets after the kinds are saved, on the policy read again in between', async () => {
+    arrange(['ApiKey', 'Federated'], ['Federated'])
+    await mountSettings()
+    await saveWithout('Federated')
+    // someone saves the allowed levels while the question is open
+    change((db) => (policyOf(db, key).Version = 9))
+    await click(button('Open secrets to every machine'))
+    await vi.waitFor(() => expect(text()).toContain('Machine policy saved'))
+
+    expect(requests.slice(0, 4)).toEqual(['GET policy', 'PUT machine-authentication', 'GET policy', 'PUT policy'])
+    expect(kindUpdates[0]).toMatchObject({ EnabledCredentialKinds: ['ApiKey'], CredentialKind: 'ApiKey' })
+    expect(policyUpdates).toEqual([
+      { SecretDeliveryKinds: [], RequireMtlsForSecretDelivery: false, ExpectedVersion: 9 },
+    ])
+    expect(stored()).toEqual({ kinds: ['ApiKey'], delivery: [] })
+    await settle(8)
+    expect(text()).toContain('Now every machine with a Secrets scope gets secrets.')
+  })
+
+  it('keeps the secrets closed when asked to, and the setting then warns', async () => {
+    arrange(['ApiKey', 'Federated'], ['Federated'])
+    await mountSettings()
+    await saveWithout('Federated')
+    await click(button('Keep them closed'))
+    await vi.waitFor(() => expect(text()).toContain('Machine policy saved'))
+    await settle(8)
+
+    expect(policyUpdates).toEqual([])
+    expect(stored()).toEqual({ kinds: ['ApiKey'], delivery: ['Federated'] })
+    // the key/value policy was read again: its options changed with the kinds
+    expect(text()).toContain('No credential kind for them is enabled, so none of them gets secrets.')
+    expect(text()).toContain('Now no machine gets secrets: machines with an API key are left out.')
+  })
+
+  it('unticks only the box without a kind while another one is left', async () => {
+    arrange(['ApiKey', 'Certificate', 'Federated'], ['Certificate', 'Federated'])
+    await mountSettings()
+    await saveWithout('Federated')
+
+    const question = clean(dialog())
+    expect(question).toContain('Nothing opens to other machines, whichever you choose.')
+    expect(question).toContain(
+      'only machines with a certificate get secrets; machines with an API key do not.',
+    )
+    expect(question).not.toContain('Open secrets to every machine')
+    expect(button('Keep it ticked')).toBeTruthy()
+
+    await click(button('Untick the box'))
+    await vi.waitFor(() => expect(policyUpdates).toHaveLength(1))
+    expect(policyUpdates[0]).toMatchObject({ SecretDeliveryKinds: ['Certificate'], RequireMtlsForSecretDelivery: true })
+    expect(stored()).toEqual({ kinds: ['ApiKey', 'Certificate'], delivery: ['Certificate'] })
+  })
+
+  it('keeps the other box ticked when asked to', async () => {
+    arrange(['ApiKey', 'Certificate', 'Federated'], ['Certificate', 'Federated'])
+    await mountSettings()
+    await saveWithout('Federated')
+    await click(button('Keep it ticked'))
+    await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
+    await settle(8)
+
+    expect(policyUpdates).toEqual([])
+    expect(stored().delivery).toEqual(['Certificate', 'Federated'])
+  })
+})
+
+describe('when the second save does not go through', () => {
+  const failedTitle = 'The credential kinds were saved, but not which machines get secrets'
+
+  async function open(before?: () => void) {
+    arrange(['ApiKey', 'Federated'], ['Federated'])
+    await mountSettings()
+    await saveWithout('Federated')
+    before?.()
+    await click(button('Open secrets to every machine'))
+  }
+
+  it('says that the secrets stay closed, and what to do', async () => {
+    await open(() =>
+      server.use(http.put('*/key-values/policy', () => HttpResponse.json({ Message: 'Down.' }, { status: 503 }))),
+    )
+    await vi.waitFor(() => expect(text()).toContain(failedTitle))
+
+    const alert = clean(card().querySelector('[role="alert"]'))
+    expect(alert).toContain('Down.')
+    expect(alert).toContain(
+      'No machine gets secrets now. To change it, untick "Federated machines" in the Secrets section and save.',
+    )
+    expect(button('Go to the Secrets section') ?? card().querySelector('a[href$="#secrets"]')).toBeTruthy()
+    expect(stored()).toEqual({ kinds: ['ApiKey'], delivery: ['Federated'] })
+    // a new save starts without the old notice
+    await click(button('Save machine policy'))
+    expect(text()).not.toContain(failedTitle)
+  })
+
+  it('says the same when the policy can not be read again', async () => {
+    await open(() =>
+      server.use(http.get('*/key-values/policy', () => HttpResponse.json({ Message: 'Down.' }, { status: 503 }))),
+    )
+    await vi.waitFor(() => expect(text()).toContain(failedTitle))
+    expect(policyUpdates).toEqual([])
+  })
+
+  it('leaves a setting alone that someone else changed meanwhile', async () => {
+    await open(() => change((db) => setDelivery(db, ['Certificate'])))
+    await vi.waitFor(() => expect(text()).toContain('Someone else changed which machines get secrets'))
+
+    expect(text()).toContain('the setting stays as it is now: secrets for only machines with a certificate')
+    expect(policyUpdates).toEqual([])
+  })
+
+  it('has nothing left to do when someone else already opened the secrets', async () => {
+    await open(() => change((db) => setDelivery(db, [])))
+    await vi.waitFor(() => expect(text()).toContain('Machine policy saved'))
+
+    expect(policyUpdates).toEqual([])
+    expect(card().querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('asks for nothing more when the kinds themselves were refused', async () => {
+    await open(() =>
+      server.use(
+        http.put('*/machine-authentication', () => HttpResponse.json({ Message: 'Not now.' }, { status: 400 })),
+      ),
+    )
+    await vi.waitFor(() => expect(text()).toContain('The policy was not saved'))
+
+    expect(policyUpdates).toEqual([])
+    expect(stored()).toEqual({ kinds: ['ApiKey', 'Federated'], delivery: ['Federated'] })
+  })
+})
+
+describe('without a question', () => {
+  it('saves the kinds when the setting is not concerned', async () => {
+    arrange(['ApiKey', 'Federated'], [])
+    await mountSettings()
+    await saveWithout('Federated')
+    await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
+
+    expect(dialog()).toBeNull()
+    expect(policyUpdates).toEqual([])
+  })
+
+  it('does not ask about a box that had no kind before', async () => {
+    arrange(['ApiKey', 'Federated'], ['Certificate'])
+    await mountSettings()
+    await saveWithout('Federated')
+    await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
+
+    expect(dialog()).toBeNull()
+    expect(stored().delivery).toEqual(['Certificate'])
+  })
+
+  it('does not guess when the policy can not be read: it saves the kinds and says what to check', async () => {
+    arrange(['ApiKey', 'Federated'], ['Federated'])
+    await mountSettings()
+    server.use(http.get('*/key-values/policy', () => HttpResponse.json({ Message: 'Down.' }, { status: 503 })))
+    await saveWithout('Federated')
+    await vi.waitFor(() => expect(text()).toContain('Check which machines get secrets'))
+
+    expect(dialog()).toBeNull()
+    expect(kindUpdates).toHaveLength(1)
+    expect(policyUpdates).toEqual([])
+    expect(stored().delivery).toEqual(['Federated'])
+  })
+
+  it('understands an API from before the setting by its old member', async () => {
+    arrange(['ApiKey', 'Certificate'], ['Certificate'])
+    server.use(
+      http.get('*/key-values/policy', () =>
+        HttpResponse.json({ AllowedProtections: ['Public', 'Standard'], RequireMtlsForSecretDelivery: true, Version: 3 }),
+      ),
+    )
+    await mountSettings()
+    await saveWithout('Certificate')
+
+    expect(clean(dialog())).toContain('No kind for machines with a certificate is left')
+  })
+})
+
+describe('a project whose kinds the deployment turned off', () => {
+  it('says that no machine gets in, and never saves a kind that nobody picked', async () => {
+    arrange(['Certificate'], ['Certificate'], ['Certificate', 'CertificateAndApiKey'])
+    await mountSettings()
+
+    expect(clean(card())).toContain('No credential kind is enabled')
+    expect(clean(card())).toContain('No machine can be created in this project or sign in to it with any kind')
+    expect(kindBox('ApiKey').getAttribute('aria-checked')).toBe('false')
+    expect(button('Save machine policy')!.disabled).toBe(true)
+    expect(text()).toContain('Now no machine gets secrets: the project enables no credential kind for its machines.')
+
+    // the first picked kind becomes the default; the closed secrets need no question
+    await click(kindBox('Federated'))
+    await click(button('Save machine policy'))
+    await vi.waitFor(() => expect(kindUpdates).toHaveLength(1))
+    expect(kindUpdates[0]).toMatchObject({ EnabledCredentialKinds: ['Federated'], CredentialKind: 'Federated' })
+    expect(dialog()).toBeNull()
+  })
+})

@@ -18,12 +18,14 @@ namespace _42.Platform.UI.Admin.Automation.Pages;
 //   to save the settings this browser kept before the API stored them.
 // - Machine authentication (Administrator and up): the checkboxes of "Enabled credential kinds" (ApiKey, Certificate,
 //   CertificateAndApiKey, ClientCredentials, Federated), "Default for new machines", "Save machine policy" (the toast
-//   "Machine policy saved"). A new project enables ApiKey only.
+//   "Machine policy saved"). A new project enables ApiKey only. Turning off the last kind of the machines that the
+//   Secrets section limits the secrets to asks first (SecretDeliveryDialog).
 // - Certificate authority: "Download CA certificate (PEM)" (storyteller-ca.pem), for every role.
 // - Secrets (Administrator and up change them): a switch "Allow <level>" per level (Public always on), "Default secret
-//   level", "Save secrets policy" (the toast "Secrets policy saved"; a refused change is an alert in the card, no
-//   toast), and "Add recipient" (Name, Id (optional), Public key: an RSA key of 3072 bits or more as PEM or JWK; the
-//   toast "Recipient <id> added"). HYOK needs an enabled recipient, BYOK a verified customer key.
+//   level", "Only these machines get secrets" (AllowedLevelsCard), "Save secrets policy" (the toast "Secrets policy
+//   saved"; a refused change is an alert in the card, no toast), and "Add recipient" (Name, Id (optional), Public key: an
+//   RSA key of 3072 bits or more as PEM or JWK; the toast "Recipient <id> added"). HYOK needs an enabled recipient, BYOK
+//   a verified customer key.
 // The project settings, machine policy, secrets policy and recipients are project-wide: change them only in a
 // disposable project.
 public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
@@ -42,6 +44,9 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
     public ILocator DefaultCredentialKind => MachineAuthenticationCard.GetByRole(AriaRole.Combobox, new() { Name = "Default for new machines", Exact = true });
 
     public ILocator SaveMachinePolicyButton => MachineAuthenticationCard.GetByRole(AriaRole.Button, new() { Name = "Save machine policy", Exact = true });
+
+    // The question of "Save machine policy" when it turns off the last kind of the machines that get secrets.
+    public SecretDeliveryDialog SecretDeliveryDialog => new(app);
 
     public ILocator DownloadCaButton => app.Page.GetByRole(AriaRole.Button, new() { Name = "Download CA certificate (PEM)", Exact = true });
 
@@ -118,7 +123,8 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
         await CredentialKind(kind).SetCheckedAsync(true);
     }
 
-    // Saves the machine policy and waits for the toast "Machine policy saved".
+    // Saves the machine policy and waits for the toast "Machine policy saved". A save that asks about the secrets first
+    // (SecretDeliveryDialog) shows the toast only after the answer, so it does not go through this method.
     public async Task SaveMachinePolicyAsync()
     {
         await SaveMachinePolicyButton.ClickAsync();
@@ -138,9 +144,9 @@ public sealed partial class ProjectSettingsPage(App app, AppRoutes routes)
         await AllowLevel(level).SetCheckedAsync(allowed);
     }
 
-    // Saves Allowed levels, the default level and the mTLS rule, and waits for the toast "Secrets policy saved". Turning
-    // the mTLS rule off asks "Deliver secrets to machines without mTLS?" first; a refused change shows an alert in the
-    // card instead of the toast.
+    // Saves Allowed levels, the default level and the machines that get secrets, and waits for the toast "Secrets policy
+    // saved". A change of the machines may ask first (AllowedLevelsCard); a refused change shows an alert in the card
+    // instead of the toast.
     public async Task SaveSecretsPolicyAsync()
     {
         await SaveSecretsPolicyButton.ClickAsync();

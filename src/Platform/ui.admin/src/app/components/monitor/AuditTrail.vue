@@ -5,6 +5,7 @@ import { useKeyValueAudit } from '@/queries/scope'
 import { useContextStore } from '@/stores/context'
 import { formatDateTime } from '@/utils/dates'
 import { errorMessage } from '@/utils/errors'
+import { policyChangeDetail } from '@/utils/secret-delivery'
 
 // The secret audit trail of the project (spec 29.7), the Audit tab of Monitor (424-35): filters, paging, and the
 // correlation id to match vault logs. The filters sit in a toolbar above the table, which scrolls with a sticky header.
@@ -41,6 +42,10 @@ const key = ref('')
 const operation = ref('all')
 const from = ref('')
 const to = ref('')
+
+/** The detail of a record; a policy change names the machines that get secrets in words (424-480). */
+const detailOf = (event: KeyValueAuditEvent) =>
+  event.Operation === 'PolicyChange' ? policyChangeDetail(event.Detail ?? '') : event.Detail
 
 const params = computed(() => ({
   view: view.value.trim() || undefined,
@@ -146,7 +151,7 @@ const operationItems = [
             <td class="px-3 py-2 whitespace-nowrap">{{ event.Time ? formatDateTime(new Date(event.Time)) : '' }}</td>
             <td class="px-3 py-2">
               <span class="font-medium">{{ event.Operation }}</span>
-              <span v-if="event.Detail" class="block text-xs text-muted">{{ event.Detail }}</span>
+              <span v-if="event.Detail" class="block text-xs text-muted">{{ detailOf(event) }}</span>
             </td>
             <td class="px-3 py-2 font-mono text-xs">{{ event.View ?? '' }}</td>
             <td class="px-3 py-2 font-mono text-xs">{{ event.Key ?? '' }}</td>

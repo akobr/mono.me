@@ -77,6 +77,18 @@ const roles: readonly string[] = ['Owner', 'Administrator', 'ContributorWithSecr
 /** Whether a value is a role name, as the membership records and a created access point store it. */
 export const isRoleValue = (value: string | undefined): value is AccountRoleName => !!value && roles.includes(value)
 
+/** The object of a JSON value; undefined for any other value, and for a cut one that no longer parses. */
+export function parseAuditValue(value: string | undefined): Record<string, unknown> | undefined {
+  if (!value?.trim().startsWith('{')) {
+    return undefined
+  }
+  try {
+    return JSON.parse(value) as Record<string, unknown>
+  } catch {
+    return undefined
+  }
+}
+
 /** A value of JSON, readable: indented; any other value, and a cut one that no longer parses, as it is. */
 export function readableAuditValue(value: string): string {
   const text = value.trim()
