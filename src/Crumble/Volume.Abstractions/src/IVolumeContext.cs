@@ -9,6 +9,13 @@ public interface IVolumeContext
     /// </summary>
     string? VolumeKey { get; }
 
-    /// <summary>Gets the folder that all paths are below, or <see langword="null"/> for the whole volume.</summary>
+    /// <summary>
+    /// Gets the folder that all paths are below, such as <c>tenants/a</c>, or <see langword="null"/> for the whole volume. It
+    /// follows the rules of a path, and no part of it can be empty: <c>tenants/</c> is an <see cref="ArgumentException"/>.
+    /// </summary>
+    /// <remarks>
+    /// When a part is a value from outside, such as a context key, make sure that it has no <c>/</c>: the folder of
+    /// <c>a/x</c> is inside the one of <c>a</c>.
+    /// </remarks>
     string? RootPath { get; }
 }

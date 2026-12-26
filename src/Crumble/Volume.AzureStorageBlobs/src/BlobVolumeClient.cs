@@ -51,9 +51,13 @@ internal sealed class BlobVolumeClient(BlobContainerClient container, VolumePath
 
         using (download)
         {
-            return BlobStorage.IsFolder(download.Details.Metadata)
-                ? default
-                : await JsonSerializer.DeserializeAsync<TModel>(download.Content, serializerOptions, cancellationToken);
+            if (BlobStorage.IsFolder(download.Details.Metadata))
+            {
+                return default;
+            }
+
+            return await JsonSerializer.DeserializeAsync<TModel>(download.Content, serializerOptions, cancellationToken)
+                ?? throw new JsonException($"The entity '{path}' has the JSON value null, which is not a model.");
         }
     }
 
@@ -101,7 +105,7 @@ internal sealed class BlobVolumeClient(BlobContainerClient container, VolumePath
         return blob.Name == name
             ? blob
             : throw new ArgumentException(
-                $"The Azure SDK would open the blob '{blob.Name}' for the path '{path}'. For a name that has a '/' at one of its ends, set {nameof(BlobClientOptions.TrimBlobNameSlashes)} to false in the options of the {nameof(BlobServiceClient)}.",
+                $"The Azure SDK would open the blob '{blob.Name}' for the path '{path}'. Leave out the '/' when you mean this blob. For a name that has a '/' at one of its ends, set {nameof(BlobClientOptions.TrimBlobNameSlashes)} to false in the options of the {nameof(BlobServiceClient)}.",
                 nameof(path));
     }
 }

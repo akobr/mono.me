@@ -13,7 +13,7 @@ public class BlobVolumeClientTests
     [InlineData("invoices", null, "in/a.txt", "/invoices/in/a.txt")]
     [InlineData("invoices", "tenants/a", "1.pdf", "/invoices/tenants/a/1.pdf")]
     [InlineData("invoices", "tenants/a", "/1.pdf", "/invoices/tenants/a//1.pdf")]
-    [InlineData("invoices", "/tenants/a/", "in//1.pdf", "/invoices/tenants/a/in//1.pdf")]
+    [InlineData("invoices", "tenants/a", "in//1.pdf", "/invoices/tenants/a/in//1.pdf")]
     [InlineData("invoices", null, "a b%2e%2e/č#?", "/invoices/a%20b%252e%252e/%C4%8D%23%3F")]
     [InlineData("invoices", null, "http://example.com/a", "/invoices/http%3A//example.com/a")]
     [InlineData("$root", null, "a.txt", "/$root/a.txt")]
@@ -87,6 +87,52 @@ public class BlobVolumeClientTests
         var account = new TestAccount();
 
         await Should.ThrowAsync<ArgumentNullException>(() => account.Open("invoices").WriteModel<string?>("a", null, Cancellation));
+
+        account.Requests.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// An account with a hierarchical namespace takes <c>//</c> for <c>/</c>, so it gives names that do not start with the
+    /// text. Azurite never does this.
+    /// </summary>
+    [Theory]
+    [InlineData("", new[] { "1.pdf", "in/2.pdf" })]
+    [InlineData("in/", new[] { "in/2.pdf" })]
+    [InlineData("/", new string[0])]
+    [InlineData("in//", new string[0])]
+    public async Task A_listing_has_only_paths_that_start_with_the_text(string text, string[] expected)
+    {
+        var account = new TestAccount { Names = ["tenants/a/1.pdf", "tenants/a/in/2.pdf"] };
+
+        (await account.Open("invoices", "tenants/a").GetItems(text, Cancellation).ToArrayAsync(Cancellation)).ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task A_cancelled_call_does_not_reach_the_storage()
+    {
+        var account = new TestAccount();
+        var volume = account.Open("invoices");
+        var cancelled = new CancellationToken(canceled: true);
+        using var content = new MemoryStream([1]);
+
+        await Should.ThrowAsync<OperationCanceledException>(() => volume.GetContent("a", cancelled));
+        await Should.ThrowAsync<OperationCanceledException>(() => volume.GetModel<string>("a", cancelled));
+        await Should.ThrowAsync<OperationCanceledException>(() => volume.WriteContent("a", content, cancelled));
+        await Should.ThrowAsync<OperationCanceledException>(() => volume.WriteModel("a", 1, cancelled));
+        await Should.ThrowAsync<OperationCanceledException>(async () => await volume.GetItems("a", cancelled).ToArrayAsync(Cancellation));
+
+        account.Requests.ShouldBeEmpty();
+    }
+
+    /// <summary>Nobody would see that the content is missing in the storage.</summary>
+    [Fact]
+    public async Task A_stream_that_was_not_set_back_is_refused()
+    {
+        var account = new TestAccount();
+        using var content = new MemoryStream();
+        content.WriteByte(1);
+
+        await Should.ThrowAsync<ArgumentException>(() => account.Open("invoices").WriteContent("a", content, Cancellation));
 
         account.Requests.ShouldBeEmpty();
     }

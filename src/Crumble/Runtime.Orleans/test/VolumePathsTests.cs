@@ -8,10 +8,8 @@ public class VolumePathsTests
     [Theory]
     [InlineData(null, "")]
     [InlineData("", "")]
-    [InlineData("/", "")]
     [InlineData("tenants/a", "tenants/a/")]
-    [InlineData("/tenants/a/", "tenants/a/")]
-    [InlineData("tenants//a", "tenants//a/")]
+    [InlineData(" ", " /")]
     public void All_names_are_below_the_folder(string? rootPath, string folder)
     {
         var paths = new VolumePaths(rootPath);
@@ -19,6 +17,23 @@ public class VolumePathsTests
         paths.GetPrefix(string.Empty).ShouldBe(folder);
         paths.GetName("in/a.txt").ShouldBe(folder + "in/a.txt");
         paths.GetPath(folder + "in/a.txt").ShouldBe("in/a.txt");
+    }
+
+    /// <summary>With an empty key of a tenant, the folder would be the one of all tenants.</summary>
+    [Theory]
+    [InlineData("/")]
+    [InlineData("//")]
+    [InlineData("/tenants")]
+    [InlineData("tenants/")]
+    [InlineData("tenants//")]
+    [InlineData("tenants/a/")]
+    [InlineData("tenants//a")]
+    public void A_folder_with_an_empty_part_is_refused(string rootPath)
+    {
+        var exception = Should.Throw<ArgumentException>(() => new VolumePaths(rootPath));
+
+        exception.ParamName.ShouldBe("rootPath");
+        exception.Message.ShouldStartWith($"The folder '{rootPath}' has an empty part");
     }
 
     /// <summary>A store can have entities with such names, so a listing gives such paths.</summary>
