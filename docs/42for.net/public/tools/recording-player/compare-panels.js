@@ -89,6 +89,14 @@ export function updateRow(item, row) {
   item.querySelector('.marks').replaceChildren(...markNodes(row))
 }
 
+// Names a segment of the time line by its row, as updateRow does an item of the list; start is where the row starts.
+export function updateSegment(segment, row, start) {
+  const label = `${nameOfRow(row)}: ${statusOf(row)}`
+  segment.classList.toggle('picture', isPictureOnly(row))
+  segment.setAttribute('title', label)
+  segment.setAttribute('aria-label', `${label}, at ${formatTime(start)}`)
+}
+
 // The steps on the common clock, a button each over both lanes; a side that does not have the step has no bar.
 export function segmentItems(rows, clock, { onChoose }) {
   return rows.map((row, index) => {
@@ -97,9 +105,9 @@ export function segmentItems(rows, clock, { onChoose }) {
       return null
     }
 
-    const label = `${nameOfRow(row)}: ${statusOf(row)}`
-    const segment = element('button', { type: 'button', class: `compared-segment ${row.status}`, title: label, 'aria-label': `${label}, at ${formatTime(start)}`, 'data-row': index, onclick: () => onChoose(index) },
+    const segment = element('button', { type: 'button', class: `compared-segment ${row.status}`, 'data-row': index, onclick: () => onChoose(index) },
       ['older', 'newer'].map(side => element('span', { class: `lane ${row[side] ? '' : 'absent'}` })))
+    updateSegment(segment, row, start)
     segment.style.left = `${(start / clock.length) * 100}%`
     segment.style.width = `${(clock.lengthOf(index) / clock.length) * 100}%`
     return segment
@@ -182,24 +190,29 @@ const Code = {
   unknown: 'Whether the code of the test changed is not known.',
 }
 
-function givenTable(rows) {
-  const cell = value => element('td', {}, value ?? element('span', { class: 'unknown' }, 'not known'))
+// What the input model of a side tells also when the test had none of it.
+const Declared = new Set(['Variant', 'Declared model', 'Placeholders'])
+
+function givenTable(rows, hasInput) {
+  const cell = (row, side) => element('td', {}, row[side] ?? element('span', { class: 'unknown' }, Declared.has(row.label) && hasInput[side] ? 'none' : 'not known'))
   return element('table', {},
     element('thead', {}, element('tr', {}, element('td', {}), element('th', { scope: 'col' }, 'Older'), element('th', { scope: 'col' }, 'Newer'))),
     element('tbody', {}, rows.flatMap(row => [
-      element('tr', {}, element('th', { scope: 'row' }, row.label), cell(row.older), cell(row.newer)),
+      element('tr', {}, element('th', { scope: 'row' }, row.label), cell(row, 'older'), cell(row, 'newer')),
       row.lines?.length > 0 ? element('tr', {}, element('td', { colspan: 3 }, lineNodes(row.lines))) : null,
     ])))
 }
 
 // What the two tests were given: a table of what differs, or one line. What is only another generated word is folded.
-export function givenNodes({ inputs, code }) {
+export function givenNodes({ inputs, code, notices }) {
   const [rows, muted] = [inputs.filter(row => !row.muted), inputs.filter(row => row.muted)]
+  const hasInput = Object.fromEntries(['older', 'newer'].map(name => [name, !notices.some(notice => notice.code === 'no-input' && notice.side === name)]))
+  const same = hasInput.older && hasInput.newer ? 'Both tests were given the same.' : 'Nothing differs in what is known of what the tests were given.'
   return [
     rows.length > 0
-      ? element('details', { open: true }, element('summary', {}, `What the tests were given differs in ${plural(rows.length, 'thing')}. ${Code[code]}`), givenTable(rows))
-      : element('p', {}, `Both tests were given the same. ${Code[code]}`),
-    muted.length > 0 ? element('details', { class: 'muted' }, element('summary', {}, 'Other generated words and names'), givenTable(muted)) : null,
+      ? element('details', { open: true }, element('summary', {}, `What the tests were given differs in ${plural(rows.length, 'thing')}. ${Code[code]}`), givenTable(rows, hasInput))
+      : element('p', {}, `${same} ${Code[code]}`),
+    muted.length > 0 ? element('details', { class: 'muted' }, element('summary', {}, 'Other generated words and names'), givenTable(muted, hasInput)) : null,
   ].filter(Boolean)
 }
 
@@ -298,16 +311,21 @@ function blockNode(block, nameOf) {
 
 function outputNodes({ page, blocks, again, cut }, { nameOf, onChooseKey }) {
   const earlier = new Map()
-  for (const { from, near } of again) {
+  for (const { from, near, block } of again) {
     const key = `${from}|${near}`
-    earlier.set(key, { from, near, count: (earlier.get(key)?.count ?? 0) + 1 })
+    earlier.set(key, { from, near, blocks: [...(earlier.get(key)?.blocks ?? []), block] })
   }
 
-  const goTo = key => element('button', { type: 'button', class: 'link-button', onclick: () => onChooseKey(key) }, nameOf(key))
+  const blockList = shown => element('ul', { class: 'blocks' }, shown.map(block => blockNode(block, nameOf)))
+  const goTo = (key, text = nameOf(key)) => element('button', { type: 'button', class: 'link-button', onclick: () => onChooseKey(key) }, text)
+  // A change that is only nearly that of an earlier step has other words, which can be read here too.
+  const againNode = ({ from, near, blocks: shown }) => (near
+    ? element('div', { class: 'again nearly' }, element('details', {}, element('summary', {}, `${plural(shown.length, 'change')} nearly as in ${nameOf(from)}`), blockList(shown)), goTo(from, `Go to ${nameOf(from)}`))
+    : element('p', { class: 'again' }, `${plural(shown.length, 'change')} as in `, goTo(from), '.'))
   return [
     page ? element('p', { class: 'other-page' }, 'The step ends on another page', page.again ? [', as ', goTo(page.again)] : null, ': ', element('code', {}, page.older), ' became ', element('code', {}, page.newer), '. What the two pages show is not compared.') : null,
-    blocks.length > 0 ? element('ul', { class: 'blocks' }, blocks.map(block => blockNode(block, nameOf))) : null,
-    ...[...earlier.values()].map(({ from, near, count }) => element('p', { class: 'again' }, `${plural(count, 'change')} ${near ? 'nearly as' : 'as'} in `, goTo(from), '.')),
+    blocks.length > 0 ? blockList(blocks) : null,
+    ...[...earlier.values()].map(againNode),
     cut.length > 0 ? element('p', { class: 'again' }, `The recordings left out lines of ${listOf(cut)}: a difference in them is not seen here.`) : null,
   ].filter(Boolean)
 }
@@ -336,7 +354,7 @@ export function detailNodes(row, { result, eventsOf, nameOf, onSeek, onChooseKey
   const { older, newer } = row
   const sentence = sentenceOf(row, result, nameOf)
   const nodes = [
-    element('h2', {}, nameOfRow(row), ' ', statusNode(row)),
+    element('h2', { tabindex: -1 }, nameOfRow(row), ' ', statusNode(row)),
     sentence ? element('p', { class: 'sentence' }, sentence) : null,
   ]
   const section = (title, ...content) => nodes.push(element('section', {}, element('h3', {}, title), ...content))

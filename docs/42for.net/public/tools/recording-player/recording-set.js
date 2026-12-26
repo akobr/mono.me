@@ -221,6 +221,10 @@ export function readTimeline(text) {
     throw new Error(`The timeline is not a recording's timeline (schema ${TimelineSchemaPrefix}*).`)
   }
 
+  if (!Array.isArray(timeline.steps ?? [])) {
+    throw new Error('The timeline has no list of steps.')
+  }
+
   return timeline
 }
 
@@ -340,7 +344,14 @@ function readModel(content, prefix, what) {
 // text is not one.
 export const readInput = content => readModel(content, InputSchemaPrefix, 'input model')
 
-export const readOutput = content => readModel(content, OutputSchemaPrefix, 'output model')
+export function readOutput(content) {
+  const output = readModel(content, OutputSchemaPrefix, 'output model')
+  if (!Array.isArray(output.steps)) {
+    throw new Error('The output model has no list of steps.')
+  }
+
+  return output
+}
 
 const objectOf = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : {})
 const shown = value => (typeof value === 'string' ? value : JSON.stringify(value, null, 2) ?? '')

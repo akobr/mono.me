@@ -6,7 +6,7 @@ const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
 const compiled = (rules, flags) => rules.map(({ pattern, replacement }) => ({ pattern: new RegExp(pattern, flags), replacement }))
 const Names = compiled(Rules.names, 'gi')
 const Patterns = compiled(Rules.patterns, 'g')
-const Soft = compiled(Rules.soft, 'g')
+const Soft = Rules.soft.map(({ pattern, replacement, only }) => ({ pattern: new RegExp(pattern, 'g'), replacement, only }))
 
 // The facts of a run in input.json that name no part of the target.
 const RunFacts = new Set(['runId', 'seed', 'testSeed', 'profile', 'target', 'user'])
@@ -38,7 +38,7 @@ function targetOf(input) {
 // that were replaced, in their order. The names of the target count only when both recordings know them (named).
 export function normalizerOf({ timeline, input }, { named = true } = {}) {
   const target = named ? targetOf(input) : text => text
-  const { runId, target: address } = { ...input?.run, ...timeline?.run }
+  const [runId, address] = ['runId', 'target'].map(name => timeline?.run?.[name] ?? input?.run?.[name])
   return (text, names = null) => {
     let result = target(String(text))
     if (address) {
@@ -60,10 +60,12 @@ export function normalizerOf({ timeline, input }, { named = true } = {}) {
   }
 }
 
-// A text without the values that are random in every run, more than the normalisation hides.
-export const soften = text => Soft.reduce((result, { pattern, replacement }) => result.replace(pattern, replacement), text)
+// The text of an event of a kind, action or verification, without the values that are random in every run, more than the
+// normalisation hides.
+export const soften = (text, kind) => Soft.filter(({ only }) => !only || only === kind).reduce((result, { pattern, replacement }) => result.replace(pattern, replacement), text)
 
 const wordsOf = text => String(text ?? '').toLowerCase().match(/<[^<>\s]+>|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? []
+const isWord = word => /[\p{L}\p{N}]/u.test(word)
 
 // A comparison of more cells than this is not made; the middle of the two lists is then all changed.
 const MaxCells = 4_000_000
@@ -125,12 +127,13 @@ export function similarity(left, right) {
   return a.length + b.length === 0 ? 1 : (2 * lcs(a, b).length) / (a.length + b.length)
 }
 
-// Whether two texts are at least as alike as the threshold: similarity() >= threshold, without the comparison of long
-// texts whose words cannot reach it.
+// Whether two texts are at least as alike as the threshold, by their words of letters and numbers alone: the signs are
+// the same in every line of a role, so with them any two buttons of one word would be alike. Long texts whose words
+// cannot reach the threshold are not compared.
 export function isAlike(left, right, threshold) {
-  const [a, b] = [wordsOf(left), wordsOf(right)]
+  const [a, b] = [left, right].map(text => wordsOf(text).filter(isWord))
   if (left === right || a.length + b.length === 0) {
-    return true
+    return left === right
   }
 
   const counts = new Map()
@@ -224,11 +227,37 @@ export function replaceAll(text, map) {
   return keys.length === 0 ? text : text.replace(new RegExp(keys.map(escapeRegex).join('|'), 'g'), key => map.get(key))
 }
 
+// Whether a generated name is a whole one, and not only the first part that all names of its run have.
+const isWhole = name => name.split('-').length > 4
+
+// The generated names that both tests gave one placeholder, [older, newer] each.
+export function knownNames(older, newer, normalize) {
+  const targets = targetNamesOf(older.input)
+  const nameOf = (value, normalizeSide) => {
+    const names = []
+    return typeof value === 'string' && normalizeSide(value, names) && names.length === 1 && names[0] === value ? value : null
+  }
+  return Object.entries(older.input?.placeholders ?? {}).filter(([name]) => !targets.has(name)).map(([name, value]) => [nameOf(value, normalize.older), nameOf(newer.input?.placeholders?.[name], normalize.newer)]).filter(([from, to]) => from && to)
+}
+
+// The items in groups of one key, in the order of the first ones.
+export function groupsOf(items, keyOf) {
+  const groups = new Map()
+  for (const item of items) {
+    const key = keyOf(item)
+    groups.set(key, [...(groups.get(key) ?? []), item])
+  }
+
+  return [...groups.values()]
+}
+
 // The generated names of the older recording by those of the newer one, one to one, from pairs of texts that are equal
-// after the normalisation ([older names, newer names] each): every pair votes, and the most votes win.
-export function mapNames(pairs) {
+// after the normalisation ([older names, newer names] each): every pair votes, and the most votes win. known are the
+// names that both tests gave one placeholder, [older, newer] each. A test may make a word part of such a name, as in
+// <name>-changed; the name with another word is another one, whatever the votes.
+export function mapNames(pairs, known = []) {
   const votes = new Map()
-  for (const [older, newer] of pairs) {
+  for (const [older, newer] of [...pairs, ...known.map(([from, to]) => [[from], [to]])]) {
     older.forEach((from, index) => {
       if (newer[index] !== undefined) {
         const key = `${from}\n${newer[index]}`
@@ -247,15 +276,26 @@ export function mapNames(pairs) {
     }
   }
 
+  const given = new Set(known.map(([from]) => from))
+  const roots = known.filter(([from, to]) => isWhole(from) && map.get(from) === to).sort(([left], [right]) => right.length - left.length)
+  for (const name of [...map.keys()].filter(name => !given.has(name))) {
+    const [from, to] = roots.find(([root]) => name.startsWith(root) && /^(-[a-z]+)+$/.test(name.slice(root.length))) ?? []
+    if (from) {
+      map.set(name, to + name.slice(from.length))
+    }
+  }
+
   return map
 }
 
 // Whether the older names are the newer ones by the map.
 export const sameNames = (older, newer, map) => older.every((name, index) => map.get(name) === newer[index])
 
-// Whether pairs whose names break the map hold the same names in another order, as a list that is sorted by them.
+// Whether pairs of one text whose names break the map hold the same names in another order, as a list that is sorted by
+// them. A name that the map does not know is as good as any other such name of the other side.
 export function onlyOrdered(pairs, map) {
-  const older = pairs.flatMap(([names]) => names.map(name => map.get(name) ?? name)).sort()
-  const newer = pairs.flatMap(([, names]) => names).sort()
+  const known = new Set(map.values())
+  const older = pairs.flatMap(([names]) => names.map(name => map.get(name) ?? '')).sort()
+  const newer = pairs.flatMap(([, names]) => names.map(name => (known.has(name) ? name : ''))).sort()
   return older.length === newer.length && older.every((name, index) => name === newer[index])
 }

@@ -625,16 +625,20 @@
     {
       "name": "the preparation pairs only with the preparation",
       "older": {
-        "events": [{ "kind": "action", "name": "goto", "target": "keys", "text": "open keys" }],
+        "events": [
+          { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+          { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+        ],
         "steps": [
           {
             "index": 1,
             "caseStep": 1,
-            "title": "Open the list of keys",
-            "expected": "The list shows the keys.",
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
             "events": [
-              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
-              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
             ]
           }
         ]
@@ -646,7 +650,7 @@
             "index": 1,
             "caseStep": 1,
             "title": "Open the list of keys",
-            "expected": "The list shows the keys.",
+            "expected": null,
             "events": [
               { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
               { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
@@ -665,7 +669,7 @@
           }
         ]
       },
-      "rows": [{ "older": 0, "newer": 0, "how": "paired" }, { "older": 1, "newer": 1, "how": "paired" }, { "older": null, "newer": 2, "how": "added" }]
+      "rows": [{ "older": 0, "newer": 0, "how": "paired" }, { "older": null, "newer": 1, "how": "added" }, { "older": 1, "newer": 2, "how": "paired" }]
     },
     {
       "name": "the steps that a failed recording did not reach",
@@ -838,6 +842,363 @@
         ]
       },
       "rows": [{ "older": 0, "newer": 0, "how": "paired" }, { "older": 1, "newer": 1, "how": "paired" }]
+    },
+    {
+      "name": "of two steps that are as alike, the one of the same number",
+      "older": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 2,
+            "title": "Read the list of keys",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "click", "target": "button \"Read\"", "text": "click button \"Read\"" }]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Read the list of views",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "click", "target": "button \"Read\"", "text": "click button \"Read\"" }]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Read the list of views",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "click", "target": "button \"Read\"", "text": "click button \"Read\"" }]
+          }
+        ]
+      },
+      "rows": [{ "older": 0, "newer": 0, "how": "paired" }, { "older": null, "newer": 1, "how": "added" }, { "older": 1, "newer": 2, "how": "paired" }]
+    },
+    {
+      "name": "steps that are just alike enough",
+      "older": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "click", "target": "button \"One\"", "text": "click button \"One\"" }]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 2,
+            "title": "Open the page",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "click", "target": "button \"Two\"", "text": "click button \"Two\"" }]
+          }
+        ]
+      },
+      "rows": [{ "older": 0, "newer": 0, "how": "paired" }, { "older": 1, "newer": 1, "how": "paired" }]
+    },
+    {
+      "name": "steps that are just not alike enough",
+      "older": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "click", "target": "button \"One\"", "text": "click button \"One\"" }]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 2,
+            "title": "Open the page of views",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "click", "target": "button \"Two\"", "text": "click button \"Two\"" }]
+          }
+        ]
+      },
+      "rows": [{ "older": 0, "newer": 0, "how": "paired" }, { "older": 1, "newer": null, "how": "removed" }, { "older": null, "newer": 1, "how": "added" }]
+    },
+    {
+      "name": "a step at another place that is just alike enough",
+      "older": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Read all keys once more",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "click", "target": "button \"Read\"", "text": "click button \"Read\"" }]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Look at the new keys",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "click", "target": "button \"Read\"", "text": "click button \"Read\"" }]
+          }
+        ]
+      },
+      "rows": [{ "older": 0, "newer": 0, "how": "paired" }, { "older": 2, "newer": 1, "how": "paired" }, { "older": 1, "newer": 2, "how": "moved" }]
+    },
+    {
+      "name": "a step at another place that is just not alike enough",
+      "older": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Read all keys once more",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "click", "target": "button \"Read\"", "text": "click button \"Read\"" }]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Look at the new views",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "click", "target": "button \"Read\"", "text": "click button \"Read\"" }]
+          }
+        ]
+      },
+      "rows": [
+        { "older": 0, "newer": 0, "how": "paired" },
+        { "older": 1, "newer": null, "how": "removed" },
+        { "older": 2, "newer": 1, "how": "paired" },
+        { "older": null, "newer": 2, "how": "added" }
+      ]
+    },
+    {
+      "name": "steps without an expected result and without events have only their titles",
+      "older": {
+        "steps": [
+          { "index": 1, "caseStep": 1, "title": "Open the login page of the portal", "expected": null, "events": [] },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          },
+          { "index": 2, "caseStep": 2, "title": "Delete every project now", "expected": null, "events": [] }
+        ]
+      },
+      "rows": [
+        { "older": 0, "newer": 0, "how": "paired" },
+        { "older": 1, "newer": null, "how": "removed" },
+        { "older": 2, "newer": 1, "how": "paired" },
+        { "older": null, "newer": 2, "how": "added" }
+      ]
+    },
+    {
+      "name": "the step in the place of the one that failed was reached",
+      "older": {
+        "outcome": "Failed",
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Upload a file",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "setInputFiles", "target": "input \"Document\"", "text": "setInputFiles input \"Document\"" }]
+          }
+        ]
+      },
+      "newer": {
+        "outcome": "Passed",
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          }
+        ]
+      },
+      "rows": [
+        { "older": 0, "newer": 0, "how": "paired" },
+        { "older": 1, "newer": 1, "how": "paired" },
+        { "older": 2, "newer": null, "how": "replaced" },
+        { "older": null, "newer": 2, "how": "replaced" },
+        { "older": null, "newer": 3, "how": "not-reached" }
+      ]
+    },
+    {
+      "name": "the steps after a new step that failed",
+      "older": {
+        "outcome": "Passed",
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 2,
+            "title": "Click \"New key\" and fill the form",
+            "expected": "The form accepts the name.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"New key\"", "text": "click button \"New key\"" },
+              { "kind": "action", "name": "fill", "target": "textbox \"Key\" with \"first\"", "text": "fill textbox \"Key\" with \"first\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "dialog \"New key\"", "text": "dialog \"New key\" is visible" }
+            ]
+          },
+          {
+            "index": 3,
+            "caseStep": 3,
+            "title": "Click \"Create\"",
+            "expected": "The dialog closes and the key is in the list.",
+            "events": [
+              { "kind": "action", "name": "click", "target": "button \"Create\"", "text": "click button \"Create\"" },
+              { "kind": "verification", "name": "toBeVisible", "target": "row \"first\"", "text": "row \"first\" is visible" }
+            ]
+          }
+        ]
+      },
+      "newer": {
+        "outcome": "Failed",
+        "steps": [
+          {
+            "index": 1,
+            "caseStep": 1,
+            "title": "Open the list of keys",
+            "expected": "The list shows the keys.",
+            "events": [
+              { "kind": "action", "name": "goto", "target": "keys", "text": "open keys" },
+              { "kind": "verification", "name": "toBeVisible", "target": "table \"Keys\"", "text": "table \"Keys\" is visible" }
+            ]
+          },
+          {
+            "index": 2,
+            "caseStep": 1,
+            "title": "Upload a file",
+            "expected": null,
+            "events": [{ "kind": "action", "name": "setInputFiles", "target": "input \"Document\"", "text": "setInputFiles input \"Document\"" }]
+          }
+        ]
+      },
+      "rows": [
+        { "older": 0, "newer": 0, "how": "paired" },
+        { "older": 1, "newer": 1, "how": "paired" },
+        { "older": 2, "newer": null, "how": "not-reached" },
+        { "older": 3, "newer": null, "how": "not-reached" },
+        { "older": null, "newer": 2, "how": "added" }
+      ]
     }
   ]
 }

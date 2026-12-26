@@ -1,6 +1,6 @@
 // What two tests were given differently: their input models (input.json) and the facts of their runs. No DOM and no
 // network.
-import { lcs, replaceAll, targetNamesOf } from './comparison-text.js'
+import { lcs, normalizerOf, replaceAll, targetNamesOf } from './comparison-text.js'
 
 const textOf = value => (value === undefined || value === null || value === '' ? null : typeof value === 'object' ? JSON.stringify(value) : String(value))
 const sizeOf = viewport => (viewport?.width && viewport?.height ? `${viewport.width} × ${viewport.height}` : null)
@@ -43,9 +43,15 @@ export function lineDiff(older, newer, context = 3) {
   return shown
 }
 
-// The names of the placeholders that one test calls otherwise than the other, by their values: { renamed, gone, fresh }.
+const isPath = value => /^(?:[A-Za-z]:)?[\\/]/.test(value)
+
+// The placeholders that the two tests do not share: { renamed (by their values), gone, fresh }, and in others those of
+// one name whose values are different things. Another folder of a run is none.
 function comparePlaceholders(older, newer, names) {
   const [left, right] = [older.input.placeholders ?? {}, newer.input.placeholders ?? {}]
+  const [normalizeOlder, normalizeNewer] = [older, newer].map(side => normalizerOf(side))
+  const targets = new Set([...targetNamesOf(older.input), ...targetNamesOf(newer.input)])
+  const differs = (from, to) => normalizeOlder(from) !== normalizeNewer(to) && !(isPath(String(from)) && isPath(String(to)))
   const byValue = new Map(Object.entries(right).reverse().map(([name, value]) => [value, name]))
   const used = new Set()
   const renamed = []
@@ -62,7 +68,12 @@ function comparePlaceholders(older, newer, names) {
     }
   }
 
-  return { renamed, gone, fresh: Object.keys(right).filter(name => !used.has(name)) }
+  return {
+    renamed,
+    gone,
+    fresh: Object.keys(right).filter(name => !used.has(name)),
+    others: Object.keys(left).filter(name => Object.hasOwn(right, name) && !targets.has(name) && differs(left[name], right[name])),
+  }
 }
 
 // The rows of the table of the input, each a difference: { label, older, newer, lines, muted }. older and newer are
@@ -81,7 +92,9 @@ export function compareInputs(older, newer, names) {
   add('Variant', older.variant, newer.variant)
   const models = [older, newer].map(({ input }) => input?.model ?? null)
   const hashes = models.map(model => model?.hash ?? null)
-  if (both && hashes[0] !== hashes[1]) {
+  if (!both && models.some(Boolean)) {
+    add('Declared model', models[0]?.name, models[1]?.name)
+  } else if (both && hashes[0] !== hashes[1]) {
     const linesOf = model => (model ? JSON.stringify(model.value, null, 2).split('\n') : [])
     add('Declared model', models[0]?.name, models[1]?.name, { lines: lineDiff(linesOf(models[0]), linesOf(models[1])) })
   }
@@ -103,7 +116,11 @@ export function compareInputs(older, newer, names) {
       add('Generated words', older.input.run?.testSeed, newer.input.run?.testSeed, { muted: true })
     }
 
-    const { renamed, gone, fresh } = comparePlaceholders(older, newer, names)
+    const { renamed, gone, fresh, others } = comparePlaceholders(older, newer, names)
+    for (const name of others) {
+      add(`Placeholder ${name}`, older.input.placeholders[name], newer.input.placeholders[name], { muted: true })
+    }
+
     for (const [from, to] of renamed) {
       add('Placeholder', from, to, { muted: true })
     }

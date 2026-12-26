@@ -97,6 +97,76 @@ test('a check of the wrong one of two generated names counts, and another order 
   assert.equal(ordered.rows[0].status, 'same')
 })
 
+test('another page, key or command is another action, and so is a field that is cleared', () => {
+  const pairs = [
+    [action('goto', 'page', '/projects/billing/keys'), action('goto', 'page', '/projects/billing/members')],
+    [action('press', 'textbox "Name of the key"', 'Enter'), action('press', 'textbox "Name of the key"', 'Escape')],
+    [action('run', 'the terminal', 'sform story get rst.common'), action('run', 'the terminal', 'sform story get rst.common --own')],
+    [action('fill', 'textbox "Name of the key"', 'common'), action('fill', 'textbox "Name of the key"', '')],
+  ]
+  for (const [older, newer] of pairs) {
+    const { rows: [row] } = compare([[older]], [[newer]])
+    assert.deepEqual([changesOf(row), row.events[0].parts, row.status], [['changed'], ['value'], 'changed'], older.text)
+  }
+})
+
+test('typed data in another field is another action', () => {
+  const { rows: [row] } = compare([[action('fill', 'textbox "Name of the key"', 'common')]], [[action('fill', 'textbox "Name of the value"', 'common')]])
+  assert.deepEqual([changesOf(row), row.events[0].parts], [['changed'], ['target']])
+})
+
+test('a number that a check reads counts, and a random id does not', () => {
+  const shows = text => [check('text', `has the text "${text}"`, `"${text}"`)]
+  for (const [older, newer] of [['RSA 3072 bits', 'RSA 4096 bits'], ['12345 of 20000 rows', '12346 of 20000 rows'], ['in 2026', 'in 2027']]) {
+    const { rows: [row] } = compare([shows(older)], [shows(newer)])
+    assert.deepEqual([changesOf(row), row.status], [['changed'], 'changed'], older)
+  }
+
+  for (const [older, newer] of [['Revision 5f7bc88e', 'Revision 0a1b2c3d'], ['Revision 12345678', 'Revision 87654321'], ['Revision 5f7b', 'Revision 0a1b']]) {
+    const { rows: [row] } = compare([shows(older)], [shows(newer)])
+    assert.deepEqual([changesOf(row), row.status], [['changed (generated)'], 'same'], older)
+  }
+})
+
+test('other words before a generated name count in a check, unless typed data explain them', () => {
+  const names = ['at-20261224-003420-knie-57bb-amet', 'at-20261226-101500-abcd-0400-vox']
+  const shows = (words, name) => check('heading', `has the text "${words} (${name})"`, `"${words} (${name})"`)
+  const { rows: [other] } = compare([[shows('Active key', names[0])]], [[shows('Deleted key', names[1])]])
+  assert.deepEqual([changesOf(other), other.status], [['changed'], 'changed'])
+
+  // The words may also stand in the target of a later check, as in the name of a dialog.
+  const run = (words, name) => [action('fill', 'textbox "Name"', words), shows(words, name), check(`dialog "Remove ${words}"`, 'is visible')]
+  const { rows: [typed] } = compare([run('Veritatis quia', names[0])], [run('Laborum sed', names[1])])
+  assert.deepEqual([changesOf(typed), typed.status], [['changed (data)', 'changed (follows)', 'changed (follows)'], 'same'])
+})
+
+test('two generated names that change places between an action and a check count', () => {
+  const names = { a: ['at-20261224-003420-knie-57bb-amet', 'at-20261224-003420-knie-11aa-ut'], b: ['at-20261226-101500-abcd-0400-vox', 'at-20261226-101500-abcd-22bb-qui'] }
+  const run = ([one, two], clicked, shown) => [action('goto', `/keys/${one}`), action('goto', `/values/${two}`), action('click', `row "${clicked}"`), check('heading', `has the text "${shown}"`, shown)]
+  const { rows: [row] } = compare([run(names.a, ...names.a)], [run(names.b, names.b[1], names.b[0])])
+  assert.deepEqual(changesOf(row), ['kept', 'kept', 'changed (name)', 'changed (name)'])
+  assert.equal(row.status, 'changed')
+})
+
+test('the wrong generated name counts also in an event with another random value', () => {
+  const names = { a: ['at-20261224-003420-knie-57bb-amet', 'at-20261224-003420-knie-11aa-ut'], b: ['at-20261226-101500-abcd-0400-vox', 'at-20261226-101500-abcd-22bb-qui'] }
+  const run = ([one, two], shown, id) => [action('goto', `/keys/${one}`), action('goto', `/values/${two}`), check('row', `contains "${shown} at ${id}"`, `${shown} at ${id}`)]
+  const { rows: [right] } = compare([run(names.a, names.a[0], '5f7bc88e')], [run(names.b, names.b[0], '0a1b2c3d')])
+  assert.deepEqual([changesOf(right), right.status], [['kept', 'kept', 'changed (generated)'], 'same'])
+  const { rows: [wrong] } = compare([run(names.a, names.a[0], '5f7bc88e')], [run(names.b, names.b[1], '0a1b2c3d')])
+  assert.deepEqual([changesOf(wrong), wrong.status], [['kept', 'kept', 'changed (name)'], 'changed'])
+  assert.ok(wrong.events[2].parts.includes('name'))
+})
+
+test('a check that passed and now fails is one changed event', () => {
+  const visible = passed => ({ ...check('button "Create"', 'is visible'), passed })
+  const newer = timelineOf([[visible(false)]], { outcome: 'Failed' })
+  newer.steps[0].outcome = 'Failed'
+  const { rows: [row], counts } = compareRecordings(recordingOf(timelineOf([[visible(true)]])), recordingOf(newer))
+  assert.deepEqual([changesOf(row), row.events[0].parts, row.events[0].why], [['changed'], ['outcome'], undefined])
+  assert.deepEqual([row.status, row.outcome, counts.changed, counts.notReached], ['changed', true, 1, 0])
+})
+
 test('what a failed step did not reach is not removed', () => {
   const [a, b, c] = ['one', 'two', 'three'].map(name => action('click', `button "${name}"`))
   const older = timelineOf([[a, b, c], [c]])
@@ -139,6 +209,17 @@ test('the steps of a recording without any follow each other in time', () => {
   assert.deepEqual(rows.map(({ older }) => [older.index, older.startMs, older.endMs]), [[null, 0, 2000], [null, 2000, 5000], [null, 5000, 9000]])
 })
 
+test('the lines around a change are lines that did not change', () => {
+  const page = (first, toast, last) => ({ steps: [{ index: 1, caseStep: 1, title: 'Step 1', observations: { page: { kind: 'aria', aria: ['- heading "Keys"', `- text: ${first}`, '- region "Notifications (F8)":', '  - list:', `    - listitem: ${toast}`, `- text: ${last}`, '- button "New"'] } } }] })
+  const at = output => recordingOf(timelineOf([[]]), { output })
+  const { rows: [row] } = compareRecordings(at(page('Owner Ann', 'Saved', 'Three keys')), at(page('Created by Bob', 'Published', 'Nothing is selected')))
+  const { blocks } = row.output
+  const changed = new Set(blocks.flatMap(({ removed, added }) => [...removed, ...added]))
+  assert.ok(blocks.length > 1)
+  assert.deepEqual(blocks.flatMap(({ before, after }) => [...before, ...after]).filter(line => changed.has(line)), [])
+  assert.ok(blocks.some(({ before }) => before.includes('- heading "Keys"')) && blocks.some(({ after }) => after.includes('- button "New"')))
+})
+
 // ---- The input ----
 
 const inputOf = (more = {}, run = {}) => ({ test: { method: 'Test' }, model: null, placeholders: {}, run: { runId: 'r', seed: 1, testSeed: 1, profile: 'mock', target: 'http://a', user: '<user>', project: 'billing', ...run }, ...more })
@@ -170,6 +251,39 @@ test('the target, its names, the browser and the layout are rows', () => {
     ['Viewport', '1440 × 900', '390 × 900'],
     ['Layout', 'desktop', 'phone'],
     ['Project', 'billing', 'crm'],
+  ])
+})
+
+test('the profile, the device and the outcome are rows', () => {
+  const run = (device, outcome) => ({ outcome, test: { method: 'Test' }, run: { device }, steps: [] })
+  const rows = compareInputs(
+    recordingOf(run('Pixel 9', 'Passed'), { input: inputOf() }),
+    recordingOf(run('iPhone 17', 'Failed'), { input: inputOf({}, { profile: 'dev' }) }),
+    new Map(),
+  )
+  assert.deepEqual(rows.map(({ label, older, newer, muted }) => [label, older, newer, muted]), [
+    ['Profile', 'mock', 'dev', false],
+    ['Device', 'Pixel 9', 'iPhone 17', false],
+    ['Outcome', 'Passed', 'Failed', false],
+  ])
+})
+
+test('a declared model of one side alone is a row without lines', () => {
+  const model = { name: 'large', hash: 'a', value: { a: 1 } }
+  const [row, ...others] = compareInputs(recordingOf(null, { input: inputOf({ model }) }), recordingOf(null), new Map())
+  assert.deepEqual([row.label, row.older, row.newer, row.lines, others], ['Declared model', 'large', null, null, []])
+})
+
+test('the placeholders that differ are muted rows', () => {
+  const rows = compareInputs(
+    recordingOf(null, { input: inputOf({ placeholders: { '<rst>': 'rst.common', '<kv>': 'press-1', '<old>': 'gone', '<home>': 'C:\\work\\a', '<project>': 'billing' } }) }),
+    recordingOf(null, { input: inputOf({ placeholders: { '<key>': 'rst.common', '<kv>': 'press-2', '<new>': 'fresh', '<home>': '/home/b', '<project>': 'billing' } }) }),
+    new Map(),
+  )
+  assert.deepEqual(rows.map(({ label, older, newer, muted }) => [label, older, newer, muted]), [
+    ['Placeholder <kv>', 'press-1', 'press-2', true],
+    ['Placeholder', '<rst>', '<key>', true],
+    ['Placeholders', '<old>', '<new>', true],
   ])
 })
 

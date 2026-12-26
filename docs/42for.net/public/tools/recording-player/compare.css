@@ -205,6 +205,11 @@ main:has(#compare:not([hidden])) {
   transform: translate(-50%, -50%);
 }
 
+/* Why a side has no picture says more than that it waits. */
+.frame:has(.told:not([hidden])) .badge {
+  display: none;
+}
+
 /* What differs in a picture, over the picture */
 .tint {
   height: 100%;
@@ -275,6 +280,12 @@ main:has(#compare:not([hidden])) {
 
 .compared-segment.moved .lane {
   background: var(--moved-soft);
+}
+
+.compared-segment.picture .lane {
+  background: var(--picture-soft);
+  outline: 1px solid var(--picture);
+  outline-offset: -1px;
 }
 
 .compared-segment .lane.absent {
@@ -592,6 +603,27 @@ button.still {
 .reason,
 .where {
   color: var(--muted);
+}
+
+/* The changes that are nearly those of an earlier step, and the way to it */
+.nearly {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.75rem;
+  margin-bottom: 0.35rem;
+}
+
+.nearly details[open] {
+  flex-basis: 100%;
+}
+
+.nearly summary {
+  cursor: pointer;
+}
+
+.nearly .blocks {
+  color: var(--fg);
+  margin-top: 0.25rem;
 }
 
 .version .sign,

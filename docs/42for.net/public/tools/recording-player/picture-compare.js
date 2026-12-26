@@ -25,11 +25,15 @@ const toastArea = ({ width, height }) => (height > width ? { x: 0, y: 0.8, width
 const SettledShare = 0.0005
 const SettledMs = 120
 
+// An action often returns before the page reacts, so the last settled picture can be the one from before. It is that of
+// the end of the step only when the two differ by no more than this share.
+const EndShare = 0.005
+
 // A step's picture may be a little earlier than its last action's end, by the frame that the clock is off.
 const FrameMs = 40
 
-// A page that is still white has nothing to show.
-const Blank = { brightness: 248, share: 0.985 }
+// A page that is still white has fewer cells than this with something on them; a page with only a few words has dozens.
+const Blank = { brightness: 248, cells: 10 }
 
 // While they play: the pictures are aligned at this pace, for at most so many of a step, and with so much of what comes
 // before and after it, because the two do not change to the next step at quite the same time.
@@ -42,7 +46,7 @@ const SlackMs = 500
 const ShortestMs = 500
 const GapMs = 200
 
-const shareWhere = (cells, test) => cells.reduce((count, value, index) => count + (test(value, index) ? 1 : 0), 0) / cells.length
+const countWhere = (cells, test) => cells.reduce((count, value, index) => count + (test(value, index) ? 1 : 0), 0)
 
 // What does not change for a picture object is asked once.
 function remember(ask) {
@@ -60,7 +64,7 @@ function remember(ask) {
 function hasLabel(cells, { width, height }) {
   const row = Math.floor(LabelProbe.y * height) * width
   const probe = cells.subarray(row + Math.floor(LabelProbe.from * width), row + Math.ceil(LabelProbe.to * width))
-  return shareWhere(probe, value => value > LabelProbe.darkest && value < LabelProbe.brightest) >= LabelProbe.share
+  return countWhere(probe, value => value > LabelProbe.darkest && value < LabelProbe.brightest) >= LabelProbe.share * probe.length
 }
 
 const eventsOf = timeline => [...timeline.events ?? [], ...(timeline.steps ?? []).flatMap(step => step.events ?? [])]
@@ -95,17 +99,27 @@ export function clockOf(timeline, labelStarts) {
   }
 }
 
+// When a step ends on the timeline, before the first action of the next one; Infinity for the last step.
+function endOf(row, next) {
+  const first = next?.events[0]
+  return !next ? Infinity : first && !first.isVerification ? first.startMs : row.endMs
+}
+
+// When the steps of a recording end, near which the stills are looked for.
+export const endsOf = rows => rows.map((row, index) => endOf(row, rows[index + 1]))
+
 // One recording as its pictures: where each of its steps is on the video, and the still of its end.
 function createSide({ frames, timeline, rows, toasts }) {
   const { grid, times, cells } = frames
   const [labelArea, corner] = [areaOf(grid, LabelArea), areaOf(grid, toastArea(grid))]
   const isLabelled = remember(picture => hasLabel(picture, grid))
-  const isBlank = remember(picture => shareWhere(picture, (value, index) => value > Blank.brightness || labelArea[index]) > Blank.share)
+  const isBlank = remember(picture => countWhere(picture, (value, index) => value <= Blank.brightness && !labelArea[index]) < Blank.cells)
   const toVideo = clockOf(timeline, times.filter((_, index) => isLabelled(cells[index]) && !(index > 0 && isLabelled(cells[index - 1]))))
-  const isStill = (from, to) => shareOf(cells[from], cells[to], [labelArea, corner]) <= SettledShare
-  const isSettled = index => times[index] >= SettledMs
-    && isStill(frameAt(frames, times[index] - SettledMs), index)
-    && isStill(index, Math.min(index + 1, cells.length - 1))
+  const areAlike = (one, other, share) => shareOf(cells[one], cells[other], [labelArea, corner]) <= share
+  // The next frame counts only before the end of the step: after it the recorder draws the cursor of the next action.
+  const isSettled = (index, until) => times[index] >= SettledMs
+    && areAlike(frameAt(frames, times[index] - SettledMs), index, SettledShare)
+    && (index + 1 >= cells.length || times[index + 1] >= until || areAlike(index, index + 1, SettledShare))
   const at = step => rows.findIndex(row => row.key === stepKeyOf(step))
   const side = {
     frames,
@@ -119,32 +133,47 @@ function createSide({ frames, timeline, rows, toasts }) {
       return [Math.max(0, toVideo(rows[row].startMs)), row + 1 < rows.length ? toVideo(rows[row + 1].startMs) : frames.durationMs]
     },
 
-    // The last settled picture of a step after its last action, as the index of its frame, or null; what was on the
-    // screen before the page went white is not how the step ended, unless it went white for the page that the next step
-    // opens, which is a moment before that step on the timeline. The picture may still have the label of the last
-    // action, whose place is left out of the comparison.
+    // Whether the file of the video was cut, so that it ends before a step does.
+    isCutBefore: step => Boolean(frames.isCut) && side.rangeOf(step)[1] >= frames.durationMs,
+
+    // The picture at the end of a step, { index } of its frame: the last settled one after the last action, or the last
+    // one at all where the page changed after that. It may still have the label of the last action, whose place is left
+    // out of the comparison. Without a settled one it is { why }: 'moving', 'white' for a page that ends white, or
+    // 'over' for a video that ends before the step.
     stillOf(step) {
       const [row, next] = [rows[at(step)], rows[at(step) + 1]]
       const lastAction = row.events.findLast(event => !event.isVerification)
-      const first = next?.events[0]
-      const until = !next ? Infinity : toVideo(first && !first.isVerification ? first.startMs : row.endMs)
+      const until = toVideo(endOf(row, next))
       const from = toVideo(lastAction ? lastAction.endMs : row.startMs) - 2 * FrameMs
+      const isInside = index => index >= 0 && times[index] >= from
+      if (side.isCutBefore(step) || !isInside(times.length - 1)) {
+        return { why: 'over' }
+      }
+
       let index = frameAt(frames, until)
       while (index > 0 && times[index] >= until) {
         index--
       }
 
-      while (first?.name === 'goto' && times[index] >= from && isBlank(cells[index])) {
+      // The page goes white for the one that the next step opens a moment before that step on the timeline. Any other
+      // white is how the step ends, and what was on the screen before it is not.
+      while (next?.events[0]?.name === 'goto' && isInside(index - 1) && isBlank(cells[index])) {
         index--
       }
 
-      for (; index >= 0 && times[index] >= from && !isBlank(cells[index]); index--) {
-        if (isSettled(index)) {
-          return index
+      if (isBlank(cells[index])) {
+        return { why: 'white' }
+      }
+
+      // In the very last frame the recorder may already have scrolled to its next target.
+      const end = isInside(index - 1) ? index - 1 : index
+      for (; isInside(index) && !isBlank(cells[index]); index--) {
+        if (isSettled(index, until)) {
+          return { index: areAlike(index, end, EndShare) ? index : end }
         }
       }
 
-      return null
+      return { why: 'moving' }
     },
   }
   return { ...side, areas: { label: labelArea, corner } }
@@ -160,7 +189,10 @@ const leftOutOf = (sides, indexes, hasToast) => [
 // Why the pictures of two recordings, { video, timeline, log } each, are not compared, or null.
 export function objectionToPictures({ older, newer }) {
   const both = [older, newer]
-  const isTerminal = ({ log, timeline }) => Boolean(log) || (eventsOf(timeline).length > 0 && eventsOf(timeline).filter(event => event.kind === 'action').every(event => event.target === 'the terminal'))
+  const isTerminal = ({ log, timeline }) => {
+    const actions = eventsOf(timeline).filter(event => event.kind === 'action')
+    return Boolean(log) || (actions.length > 0 && actions.every(event => event.target === 'the terminal'))
+  }
   if (both.some(recording => !recording.video)) {
     return 'a video is missing.'
   }
@@ -169,7 +201,11 @@ export function objectionToPictures({ older, newer }) {
     return 'without a timeline it is not known where the steps are on a video.'
   }
 
-  return both.some(isTerminal) ? 'a terminal scrolls, so its pictures always differ. Its logs are below.' : null
+  if (both.some(isTerminal)) {
+    return `a terminal scrolls, so its pictures always differ.${both.some(({ log }) => log) ? ' Its logs are below.' : ''}`
+  }
+
+  return null
 }
 
 // The pictures of the rows of compareRecordings. A side is { frames (of readFrames), timeline, rows (the steps of the
@@ -186,13 +222,20 @@ export function comparePictures(rows, { older, newer }) {
   const differing = (indexes, hasToast, compare) => compare(cellsAt('older', indexes.older), cellsAt('newer', indexes.newer), leftOutOf(sides, indexes, hasToast))
   const hasToast = row => Sides.some(side => sides[side].hasToast(row[side].index))
 
-  // By the index of a row: { older, newer (ms of the stills), share, cells }, with share null when a side has no still.
+  // By the index of a row: { older, newer (ms of the stills), why, hasToast, share, cells }. A side without a still has
+  // null for its ms and the reason in why; share and cells are null then. With hasToast the corner of the notifications
+  // is left out.
   const stills = new Map(paired.map(({ row, index }) => {
-    const indexes = { older: sides.older.stillOf(row.older.index), newer: sides.newer.stillOf(row.newer.index) }
-    const times = Object.fromEntries(Sides.map(side => [side, indexes[side] === null ? null : sides[side].frames.times[indexes[side]]]))
-    return [index, Sides.some(side => indexes[side] === null)
-      ? { ...times, share: null, cells: null }
-      : { ...times, share: differing(indexes, hasToast(row), shareOf), cells: differing(indexes, hasToast(row), differingCells) }]
+    const ends = Object.fromEntries(Sides.map(side => [side, sides[side].stillOf(row[side].index)]))
+    const isWhole = Sides.every(side => !ends[side].why)
+    const compare = way => (isWhole ? differing({ older: ends.older.index, newer: ends.newer.index }, hasToast(row), way) : null)
+    return [index, {
+      ...Object.fromEntries(Sides.map(side => [side, ends[side].why ? null : sides[side].frames.times[ends[side].index]])),
+      why: Object.fromEntries(Sides.map(side => [side, ends[side].why ?? null])),
+      hasToast: hasToast(row),
+      share: compare(shareOf),
+      cells: compare(differingCells),
+    }]
   }))
 
   // The pairs of pictures of a row while both play, at the same state of the page, with the share that differs.
@@ -218,7 +261,8 @@ export function comparePictures(rows, { older, newer }) {
     return { row, index, ranges, stepMs, pairs }
   }
 
-  const played = paired.map(playedPairs)
+  // The last picture of a video that was cut is not that of the steps after it.
+  const played = paired.filter(({ row }) => !Sides.some(side => sides[side].isCutBefore(row[side].index))).map(playedPairs)
   return {
     grid: older.frames.grid,
     stills,

@@ -35,8 +35,25 @@ async function setsOf(video, ...boxes) {
   ]
 }
 
+// Scenes with a box that moves on with each picture of a stretch, over what is there else.
+function moving(all, fromMs, toMs) {
+  const times = Array.from({ length: (toMs - fromMs) / 100 }, (_, index) => fromMs + 100 * index)
+  const at = ms => all.findLast(scene => scene.fromMs <= ms).boxes
+  const moved = times.map((ms, index) => ({ fromMs: ms, boxes: [...at(ms), { x: 0.2 + 0.02 * (index % 20), y: 0.75, w: 0.1, h: 0.1, color: '#334455' }] }))
+  return [...all.filter(scene => scene.fromMs < fromMs), ...moved, { fromMs: toMs, boxes: at(toMs) }, ...all.filter(scene => scene.fromMs > toMs)]
+}
+
 const row = (view, index) => view.locator('#compare-steps > li').nth(index)
 const found = view => view.locator('#compare-pictures')
+
+// Each frame takes a moment longer, so the reading lasts while the test does something.
+const readSlowly = view => view.addInitScript(() => {
+  const { copyTo } = VideoFrame.prototype
+  VideoFrame.prototype.copyTo = async function (...given) {
+    await new Promise(done => setTimeout(done, 20))
+    return copyTo.apply(this, given)
+  }
+})
 
 // How strongly a canvas marks the middle of a box, 0 for a hidden one.
 const markAt = (locator, { x, y, w, h }) => locator.evaluate((canvas, [left, top]) => (canvas.hidden
@@ -110,9 +127,55 @@ test.describe('the picture at the end of a step', () => {
     await expect(view.locator('#compare-steps > li.current .name')).toHaveText('Choose a machine')
   })
 
-  test('is read by seeking where the browser cannot decode', async ({ page: view, testinySite, video }) => {
-    await view.addInitScript(() => delete globalThis.VideoDecoder)
+  test('is not shown large before it is drawn, while the one of the step before is still there', async ({ page: view, testinySite, video }) => {
     const url = await testinySite({ cases, sets: await setsOf(video, Changed) })
+    await view.goto(`${url}${Link}/step-2`)
+    await expect(view.locator('#picture-text')).toBeVisible()
+    await expect(view.locator('.still.drawing')).toHaveCount(0)
+    const isOpen = await view.evaluate(() => {
+      document.querySelector('#compare-steps [data-row="3"] button').click()
+      document.querySelector('#still-newer').click()
+      return document.querySelector('#picture-large').open
+    })
+    expect(isOpen).toBe(false)
+    await expect(view.locator('.still.drawing')).toHaveCount(0)
+    await view.locator('#still-newer').click()
+    await expect(view.getByRole('dialog', { name: 'Step 3 · Close it' })).toBeVisible()
+  })
+
+  test('that never settled is not compared, which the list, the count and the step say', async ({ page: view, testinySite, video }) => {
+    const [left] = await setsOf(video)
+    const right = setOf(newer, { date: '2026-12-24', commit: '3e91e25', video: await video(newer, moving(scenes(0), 2800, 5600)) })
+    const url = await testinySite({ cases, sets: [left, right] })
+    await view.goto(`${url}${Link}/step-2`)
+    await expect(found(view)).toHaveText('The picture differs at the end of 0 of 3 steps; 1 more step has no settled picture.')
+    await expect(row(view, 2).locator('.status')).toHaveText('Same')
+    await expect(row(view, 2).locator('.marks')).toHaveText('no settled picture')
+    await expect(row(view, 2).locator('.marks .muted')).toHaveCount(1)
+    await expect(row(view, 1).locator('.marks')).toBeEmpty()
+    await expect(view.locator('#picture-text')).toHaveText('No settled picture was found at the end of the step in the newer recording: the page was moving until the next step began.')
+    await expect(view.locator('#still-of-older')).toBeVisible()
+    await expect(view.locator('#still-of-newer')).toBeHidden()
+  })
+
+  test('is compared without its notification, and says so', async ({ page: view, testinySite, video }) => {
+    const lines = ['- region "Notifications (F8)":', '  - list:', '    - listitem:', '      - text: Saved', '- heading "Machines" [level=2]']
+    const withToast = color => scenes(0).map(scene => (scene.fromMs === 1300 ? { ...scene, boxes: [...scene.boxes, { x: 0.72, y: 0.82, w: 0.26, h: 0.1, color }] } : scene))
+    const set = async (timeline, date, commit, color) => setOf(timeline, { date, commit, output: outputOf(timeline, { 1: lines }), video: await video(timeline, withToast(color)) })
+    const url = await testinySite({ cases, sets: [await set(older, '2026-12-08', '2b20650', '#224422'), await set(newer, '2026-12-24', '3e91e25', '#bb7777')] })
+    await view.goto(`${url}${Link}/step-1`)
+    await expect(found(view)).toHaveText('The picture differs at the end of 0 of 4 steps.')
+    await expect(row(view, 1).locator('.status')).toHaveText('Same')
+    await expect(view.locator('#picture-text')).toHaveText('Nothing differs outside the notification, which is not compared.')
+    await view.keyboard.press('n')
+    await expect(view.locator('#picture-text')).toHaveText('Nothing in the picture differs.')
+  })
+
+  test('is read by seeking where the browser cannot decode, also of a page that stood still for only a moment', async ({ page: view, testinySite, video }) => {
+    await view.addInitScript(() => delete globalThis.VideoDecoder)
+    const [left] = await setsOf(video)
+    const right = setOf(newer, { date: '2026-12-24', commit: '3e91e25', video: await video(newer, moving(scenes(0, Changed), 3300, 4900)) })
+    const url = await testinySite({ cases, sets: [left, right] })
     await view.goto(`${url}${Link}`)
     await expect(view.locator('#compare-steps .status')).toHaveText(['Same', 'Same', 'Picture differs', 'Same'], { timeout: 20_000 })
     await expect(row(view, 2).locator('.marks')).toHaveText(/^picture (1\.9|2|2\.1) %$/)
@@ -149,6 +212,48 @@ test.describe('while they play', () => {
     await expect(tints[0], 'nothing differs there').toBeHidden()
   })
 
+  test('the marks over the videos are those of the step on the screen, also when the videos stand still', async ({ page: view, testinySite, video }) => {
+    // Both videos are ahead of their timelines: at the end of the first step they already show the second one, whose
+    // page differs from its start on.
+    await readSlowly(view)
+    const ahead = (...boxes) => [{ fromMs: 0, boxes: [Menu] }, { fromMs: 2800, boxes: [Menu, Table, ...boxes] }, { fromMs: 4800, boxes: [Menu] }]
+    const set = async (timeline, date, commit, ...boxes) => setOf(timeline, { date, commit, video: await video(timeline, ahead(...boxes), { offsetMs: -300 }) })
+    const url = await testinySite({ cases, sets: [await set(older, '2026-12-08', '2b20650'), await set(newer, '2026-12-24', '3e91e25', Changed)] })
+    await view.goto(`${url}${Link}/step-2`)
+    await expect(found(view)).toContainText('1 of 4 steps')
+    await expect(view.locator('#compare-marks .mark')).toHaveCount(1)
+    const tints = ['older', 'newer'].map(side => view.locator(`#tint-${side}`))
+    for (const tint of tints) {
+      await expect.poll(() => markAt(tint, Changed), 'without a move after the reading').toBeGreaterThan(0)
+    }
+
+    for (let count = 0; count < 3; count++) {
+      await view.keyboard.press(',')
+    }
+
+    await expect(view.locator('#compare-steps > li.current .name')).toHaveText('Open the machines')
+    for (const [index, side] of ['older', 'newer'].entries()) {
+      await expect.poll(() => timeOf(view.locator(`#video-${side}`))).toBeCloseTo(2880, -1)
+      await expect(tints[index], 'the step on the screen has no change').toBeHidden()
+    }
+
+    await view.getByLabel('Play together').uncheck()
+    for (const tint of tints) {
+      await expect(tint, 'on its own each video is where it is').toBeVisible()
+    }
+  })
+
+  test('the marks stay where a step begins while both videos still show the end of the one before', async ({ page: view, testinySite, video }) => {
+    const behind = (...boxes) => [{ fromMs: 0, boxes: [Menu] }, { fromMs: 1600, boxes: [Menu, Table, ...boxes] }]
+    const set = async (timeline, date, commit, ...boxes) => setOf(timeline, { date, commit, video: await video(timeline, behind(...boxes), { offsetMs: 300 }) })
+    const url = await testinySite({ cases, sets: [await set(older, '2026-12-08', '2b20650'), await set(newer, '2026-12-24', '3e91e25', Changed)] })
+    await view.goto(`${url}${Link}/step-2`)
+    await expect(found(view)).toContainText('3 of 4 steps')
+    for (const side of ['older', 'newer']) {
+      await expect.poll(() => markAt(view.locator(`#tint-${side}`), Changed), side).toBeGreaterThan(0)
+    }
+  })
+
   test('nothing is marked in recordings that only ran at another pace', async ({ page: view, testinySite, video }) => {
     const url = await testinySite({ cases, sets: await setsOf(video) })
     await view.goto(`${url}${Link}`)
@@ -160,14 +265,7 @@ test.describe('while they play', () => {
 
 test.describe('the reading', () => {
   test('ends for a pair that the viewer chose while the one before was still read', async ({ page: view, testinySite, video }) => {
-    // Each frame takes a moment longer, so the first pair is still being read.
-    await view.addInitScript(() => {
-      const { copyTo } = VideoFrame.prototype
-      VideoFrame.prototype.copyTo = async function (...given) {
-        await new Promise(done => setTimeout(done, 20))
-        return copyTo.apply(this, given)
-      }
-    })
+    await readSlowly(view)
     const [left, right] = await setsOf(video, Changed)
     const oldest = setOf({ ...older, run: { ...older.run, startedAt: '2026-12-01T10:00:00Z', commit: 'a'.repeat(40) } }, { date: '2026-12-01', commit: 'aaaaaaa', video: await video(newer, scenes(300, Changed), { offsetMs: 300 }) })
     const url = await testinySite({ cases, sets: [oldest, left, right] })
@@ -177,6 +275,40 @@ test.describe('the reading', () => {
     await expect(found(view)).toHaveText('The picture differs at the end of 0 of 4 steps.')
     await view.locator('#choose-older').selectOption('20261208-2b20650')
     await expect(found(view)).toHaveText('The picture differs at the end of 1 of 4 steps.')
+  })
+
+  test('says once that it reads, not with every picture', async ({ page: view, testinySite, video }) => {
+    await view.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+      globalThis.told = []
+      new MutationObserver(changes => globalThis.told.push(...changes.flatMap(({ addedNodes }) => [...addedNodes].map(node => node.textContent)))).observe(document.querySelector('#compare-pictures'), { childList: true })
+    }))
+    const url = await testinySite({ cases, sets: await setsOf(video) })
+    await view.goto(`${url}${Link}`)
+    await expect(found(view)).toContainText('of 4 steps')
+    expect((await view.evaluate(() => globalThis.told)).filter(text => text)).toEqual(['Reading the pictures…', 'The picture differs at the end of 0 of 4 steps.'])
+  })
+
+  test('ends at once and for good with a video that cannot be read', async ({ page: view, testinySite, video }) => {
+    await readSlowly(view)
+    const [, right] = await setsOf(video)
+    const broken = (await video(older, scenes(-200), { offsetMs: -200 })).subarray(0, 300)
+    const url = await testinySite({ cases, sets: [setOf(older, { date: '2026-12-08', commit: '2b20650', video: broken }), right] })
+    await view.goto(`${url}${Link}`)
+    await expect(found(view)).toHaveText('The pictures are not compared: the older video cannot be read.')
+    // The other video would still be read for a second.
+    await view.waitForTimeout(300)
+    await expect(found(view)).toHaveText('The pictures are not compared: the older video cannot be read.')
+    await expect(view.locator('#compare-reading')).toBeHidden()
+  })
+
+  test('compares nothing after the end of a video that was cut', async ({ page: view, testinySite, video }) => {
+    const [left] = await setsOf(video)
+    const whole = await video(newer, scenes(300), { offsetMs: 300 })
+    const url = await testinySite({ cases, sets: [left, setOf(newer, { date: '2026-12-24', commit: '3e91e25', video: whole.subarray(0, whole.length / 2) })] })
+    await view.goto(`${url}${Link}/step-3`)
+    await expect(found(view)).toContainText('no settled picture')
+    await expect(view.locator('#picture-text')).toHaveText('The video ends before the step does in the newer recording.')
+    await expect(view.locator('#compare-marks .mark')).toHaveCount(0)
   })
 
   test('says why the pictures are not compared', async ({ page: view, testinySite, video }) => {

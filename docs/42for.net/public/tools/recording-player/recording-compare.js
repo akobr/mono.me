@@ -3,7 +3,7 @@
 // models (UI.Automation.Runtime, Models/Diff) follows the same rules for the steps and the output; the vectors in
 // src/Libraries/Testing/conformance keep the two together.
 import { Rules } from './comparison-rules.js'
-import { alignByScore, lcs, mapNames, normalizerOf, onlyOrdered, replaceAll, replacedWords, sameNames, similarity, soften } from './comparison-text.js'
+import { alignByScore, groupsOf, knownNames, lcs, mapNames, normalizerOf, onlyOrdered, replaceAll, replacedWords, sameNames, similarity, soften } from './comparison-text.js'
 import { compareInputs } from './input-compare.js'
 import { compareOutputs } from './output-compare.js'
 import { stepsOf } from './recording-set.js'
@@ -43,11 +43,11 @@ function eventsOf(events, normalize) {
 }
 
 // The number of a step with its occurrence, by which steps pair when their likeness is not known: the second step 2 is
-// not the first.
-function numberSteps(rows) {
+// not the first. A step without a number of the case has its title in place of it.
+function numberSteps(rows, titleOf) {
   const seen = new Map()
   for (const row of rows) {
-    const number = row.key === 'preparation' ? 'preparation' : row.caseStep !== null ? `step:${row.caseStep}` : `title:${row.title}`
+    const number = row.key === 'preparation' ? 'preparation' : row.caseStep !== null ? `step:${row.caseStep}` : `title:${titleOf(row)}`
     const occurrence = (seen.get(number) ?? 0) + 1
     seen.set(number, occurrence)
     row.number = occurrence === 1 ? number : `${number}#${occurrence}`
@@ -56,16 +56,27 @@ function numberSteps(rows) {
   return rows
 }
 
+const isStep = ({ key }) => key !== 'preparation'
+const isOutputStep = ({ index }) => index !== 0
+
+// Whether the steps of a recording are those of its output model, because it has no timeline or none with steps.
+const standsIn = ({ timeline, output }) => !timeline || (!stepsOf(timeline).some(isStep) && Boolean(output?.steps.some(isOutputStep)))
+
 // The rows of a recording for the comparison: the preparation, then its steps. A step's end is where the next one starts.
-// Without a timeline the steps of the output model stand in, which have no times, expected results or events.
-export function rowsOf({ timeline, output }, normalize) {
-  const steps = timeline
-    ? stepsOf(timeline)
-    : (output?.steps ?? []).map(step => ({ key: step.index === 0 ? 'preparation' : `step-${step.index}`, caseStep: step.caseStep ?? null, title: step.title ?? '', expected: null, startMs: null, endMs: null, outcome: '', events: [] }))
-  if (steps.length > 0 && steps[0].key !== 'preparation') {
+// Steps of the output model have no times, expected results or events. By their numbers, a step is called what the output
+// model calls it, where the names of the target are placeholders, because the other side may have nothing else.
+export function rowsOf(recording, normalize, { byNumber = false } = {}) {
+  const { timeline, output } = recording
+  const steps = timeline ? stepsOf(timeline) : []
+  if (standsIn(recording)) {
+    steps.push(...(output?.steps ?? []).filter(isOutputStep).map(step => ({ key: `step-${step.index}`, caseStep: step.caseStep ?? null, title: step.title ?? '', expected: null, startMs: null, endMs: null, outcome: '', events: [] })))
+  }
+
+  if (steps[0]?.key !== 'preparation' && (steps.length > 0 || output?.steps.length > 0)) {
     steps.unshift({ key: 'preparation', caseStep: null, title: 'Preparation', expected: null, startMs: 0, endMs: 0, outcome: '', events: [] })
   }
 
+  const titles = new Map(byNumber ? output?.steps.map(step => [step.index, normalize(step.title ?? '')]) : [])
   return numberSteps(steps.map((step, position) => ({
     key: step.key,
     index: step.key === 'preparation' ? 0 : Number(step.key.slice('step-'.length)),
@@ -77,16 +88,12 @@ export function rowsOf({ timeline, output }, normalize) {
     outcome: step.outcome,
     events: eventsOf(step.events, normalize),
     source: step,
-  })))
+  })), ({ index, title }) => titles.get(index) ?? title)
 }
 
 // The share of the events that two steps have in common, 0 to 1, whatever their order.
 function commonEvents(older, newer) {
   const all = older.events.length + newer.events.length
-  if (all === 0) {
-    return 1
-  }
-
   const left = new Map()
   for (const { key } of older.events) {
     left.set(key, (left.get(key) ?? 0) + 1)
@@ -103,14 +110,25 @@ function commonEvents(older, newer) {
   return (2 * common) / all
 }
 
-// How alike two steps are, 0 to 1. The preparation is only ever the preparation.
+// How alike two steps are, 0 to 1; what neither of them has says nothing about it. The preparation is only ever the
+// preparation.
 export function stepScore(older, newer) {
   if (older.index === 0 || newer.index === 0) {
     return older.index === newer.index ? 1 : 0
   }
 
-  const { title, expected, events } = Rules.steps.weights
-  return title * similarity(older.title, newer.title) + expected * similarity(older.expected, newer.expected) + events * commonEvents(older, newer)
+  const { weights } = Rules.steps
+  const parts = [[weights.title, similarity(older.title, newer.title)]]
+  if (older.expected || newer.expected) {
+    parts.push([weights.expected, similarity(older.expected, newer.expected)])
+  }
+
+  if (older.events.length + newer.events.length > 0) {
+    parts.push([weights.events, commonEvents(older, newer)])
+  }
+
+  const whole = parts.length === 3 ? 1 : parts.reduce((sum, [weight]) => sum + weight, 0)
+  return parts.reduce((sum, [weight, score]) => sum + weight * score, 0) / whole
 }
 
 // Which step of the older recording is which of the newer one: { pairs, moved, replaced }, [older, newer] positions each.
@@ -294,7 +312,7 @@ const partsOf = (older, newer) => [
 
 // The reasons of a changed event that is no change of the test or the product. They are shown, and never counted:
 //   generated  it differs only in a value that is random in every run;
-//   data       an action on the same target took another value, other test data;
+//   data       the test typed or chose another value in the same place, other test data;
 //   follows    an earlier one of these two explains it: the old value became the new one;
 //   order      the generated names of the step's events only stand in another order;
 //   not-reached  the other recording failed before it.
@@ -309,9 +327,11 @@ export function explain(rows) {
   for (const item of rows.flatMap(row => row.events).filter(item => item.change === 'changed')) {
     const { older, newer } = item
     item.parts = partsOf(older, newer)
-    const sameCall = older.name === newer.name && older.target === newer.target && older.passed === newer.passed && older.negated === newer.negated
-    const alike = soften(older.text) === soften(newer.text) && older.passed === newer.passed
-    if (sameCall && older.kind === 'action') {
+    const sameCall = older.kind === newer.kind && older.name === newer.name && older.passed === newer.passed && older.negated === newer.negated
+    const alike = soften(older.text, older.kind) === soften(newer.text, newer.kind) && older.passed === newer.passed
+    // Another page, key or command is another action, and so is a field that is cleared.
+    const isData = older.kind === 'action' && Rules.events.data.includes(older.name) && Boolean(older.value && newer.value) && older.value !== newer.value
+    if (sameCall && isData && older.target === newer.target) {
       item.why = alike ? 'generated' : 'data'
       values.set(older.value.trim(), newer.value.trim())
       for (const [from, to] of replacedWords(older.value, newer.value)) {
@@ -327,14 +347,24 @@ export function explain(rows) {
   }
 }
 
-// Makes a kept event whose generated names are not those of the other recording a changed one, which may be the wrong
-// one of two names of a kind; muted while the step has the same names in another order, as in a sorted list.
+// Whether an event that differs in a generated value too has another name than the map knows for it.
+const hasOtherName = ({ older, newer }, names) => older.names.length === newer.names.length && older.names.some((name, index) => names.has(name) && names.get(name) !== newer.names[index])
+
+// What the events have in common that may only stand in another order: a check without its position in a list; an action
+// on another item of a list is another action.
+const orderKeyOf = ({ older }) => (older.kind === 'action' ? older.key : `${soften(older.text, older.kind).replace(/ ?\(#[0-9]+\)/g, '')}|${older.passed}`)
+
+// Gives an event whose generated names are not those of the other recording the reason 'name', because it may be the
+// wrong one of two names of a kind; or 'order', which is muted, while the same checks of the step have the same names in
+// another order, as in a sorted list.
 function guardNames(rows, names) {
   for (const row of rows) {
-    const broken = row.events.filter(item => item.change === 'kept' && !sameNames(item.older.names, item.newer.names, names))
-    const why = onlyOrdered(broken.map(item => [item.older.names, item.newer.names]), names) ? 'order' : 'name'
-    for (const item of broken) {
-      Object.assign(item, { change: 'changed', why, parts: ['name'] })
+    const broken = row.events.filter(item => (item.change === 'kept' && !sameNames(item.older.names, item.newer.names, names)) || (item.why === 'generated' && hasOtherName(item, names)))
+    for (const items of groupsOf(broken, orderKeyOf)) {
+      const why = onlyOrdered(items.map(item => [item.older.names, item.newer.names]), names) ? 'order' : 'name'
+      for (const item of items) {
+        Object.assign(item, { change: 'changed', why, parts: [...(item.parts ?? []), 'name'] })
+      }
     }
   }
 }
@@ -361,19 +391,21 @@ const sideOf = row => row && {
 //             newer, title, expected and outcome (whether they differ), events, output }
 //   inputs    what the two tests were given that differs (compareInputs)
 //   borrowed  the side whose steps are the other's, because it has none
-//   notices   what could not be compared, { code, side } each: no-timeline, no-steps, no-input, no-output
+//   notices   what could not be compared, { code, side } each: no-timeline, no-timeline-steps (the
+//             output model has them), no-steps, no-input, no-output
 //   code      whether the test's code is the same: 'same', 'changed' or 'unknown'
 //   counts    the rows by their status
 export function compareRecordings(older, newer) {
   const named = Boolean(older.input && newer.input)
   const sides = { older, newer }
   const normalize = { older: normalizerOf(older, { named }), newer: normalizerOf(newer, { named }) }
-  const rows = { older: rowsOf(older, normalize.older), newer: rowsOf(newer, normalize.newer) }
+  const byNumber = standsIn(older) || standsIn(newer)
+  const rows = { older: rowsOf(older, normalize.older, { byNumber }), newer: rowsOf(newer, normalize.newer, { byNumber }) }
   const notices = []
   const hasSteps = side => rows[side].some(row => row.index !== 0)
   for (const side of ['older', 'newer']) {
     const { timeline, input, output } = sides[side]
-    for (const [code, missing] of [['no-timeline', !timeline], ['no-steps', Boolean(timeline) && !hasSteps(side)], ['no-input', !input], ['no-output', !output]]) {
+    for (const [code, missing] of [['no-timeline', !timeline], ['no-timeline-steps', Boolean(timeline) && standsIn(sides[side])], ['no-steps', Boolean(timeline) && !hasSteps(side)], ['no-input', !input], ['no-output', !output]]) {
       if (missing) {
         notices.push({ code, side })
       }
@@ -381,12 +413,11 @@ export function compareRecordings(older, newer) {
   }
 
   let borrowed = null
-  if (older.timeline && newer.timeline && hasSteps('older') !== hasSteps('newer')) {
+  if (!byNumber && hasSteps('older') !== hasSteps('newer')) {
     borrowed = hasSteps('older') ? 'newer' : 'older'
     rows[borrowed] = borrowSteps(rows[borrowed], rows[borrowed === 'older' ? 'newer' : 'older'])
   }
 
-  const byNumber = !older.timeline || !newer.timeline
   const pairing = pairSteps(rows.older, rows.newer, { byNumber })
   const moved = new Set(pairing.moved.map(([, n]) => n))
   const replacedBy = new Map(pairing.replaced.map(([o, n]) => [`o${o}`, rows.newer[n].key]).concat(pairing.replaced.map(([o, n]) => [`n${n}`, `older-${rows.older[o].key}`])))
@@ -414,14 +445,15 @@ export function compareRecordings(older, newer) {
   markNotReached(shown, sides)
   explain(shown)
 
+  const kept = shown.flatMap(row => row.events).filter(item => item.change === 'kept').map(item => [item.older.names, item.newer.names])
   const outputs = older.output && newer.output && !borrowed
     ? compareOutputs(older, newer, shown.filter(row => row.left && row.right).map(row => ({ key: row.key, older: row.left.index, newer: row.right.index })), {
       normalize,
       named,
-      kept: shown.flatMap(row => row.events).filter(item => item.change === 'kept').map(item => [item.older.names, item.newer.names]),
+      kept,
     })
     : null
-  const names = outputs?.names ?? mapNames(shown.flatMap(row => row.events).filter(item => item.change === 'kept').map(item => [item.older.names, item.newer.names]))
+  const names = outputs?.names ?? mapNames(kept, knownNames(older, newer, normalize))
   guardNames(shown, names)
   for (const row of shown) {
     row.output = outputs?.rows.get(row.key) ?? null
@@ -459,9 +491,12 @@ function markNotReached(rows, sides) {
       continue
     }
 
+    // The other one's steps stand after the failed one's own in the same place, so the last step that both have is where
+    // they part. The step that was put in the place of one that was reached is no step that was not.
     const last = rows.findLastIndex(row => row[own])
-    for (const row of rows.slice(last + 1)) {
-      Object.assign(row, { status: 'not-reached', replaces: null })
+    const common = rows.findLastIndex(row => row.left && row.right)
+    for (const row of rows.slice(common + 1).filter(row => !row[own] && row.status !== 'replaced')) {
+      row.status = 'not-reached'
     }
 
     const events = rows[last]?.events ?? []

@@ -58,6 +58,11 @@ test('a recording of another case is never the page\'s own choice', async () => 
   assert.match(comparisonNotices(comparison)[0], /two different cases/)
 })
 
+test('a case whose id is spelled in other letters is the same one', async () => {
+  const [lower, upper] = [recorded({ caseId: 'sch-typ-06', date: '2026-12-10', commit: 'aaaaaa5' }), recorded({ caseId: 'SCH-TYP-06', date: '2026-12-20', commit: 'aaaaaa6' })]
+  assert.equal((await loadComparison(entriesOf([lower, upper]))).older.entry.key, lower.base)
+})
+
 test('the files of two runs, whose names tell nothing, belong together by their tests', async () => {
   const run = (folder, timeline) => ({ folder, files: { 'timeline.json': Buffer.from(JSON.stringify(timeline)), 'recording.webm': Buffer.from('video') } })
   const older = run('run-1', timelineOf({ steps, startedAt: '2026-12-01T10:00:00Z', commit: 'a'.repeat(40) }))

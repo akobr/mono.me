@@ -4,8 +4,11 @@
 import { cellsOfPixels, cellsOfPlane, gridOf, isSamePicture } from './picture-diff.js'
 import { readWebm } from './webm.js'
 
-// How far apart the pictures are that a seeking video gives: each seek decodes from the key frame before.
+// How far apart the pictures are that a seeking video gives: each seek decodes from the key frame before. Near the end of
+// a step, whose still needs neighbours, they are as close as the frames of a recording. The clock of the video is up to
+// 0.4 s off that of the steps, and a still needs a moment before it.
 const SeekStepMs = 200
+const Near = { beforeMs: 800, afterMs: 400, stepMs: 40 }
 
 // A frame that differs less than this from the one before is the same one, kept once.
 const Noise = 2
@@ -15,17 +18,21 @@ const LongestQueue = 8
 
 const PlanarFormats = new Set(['I420', 'I420A', 'NV12'])
 
+// Waits for an event of a video or a decoder; an error of a video ends the wait at once.
 const once = (target, name, timeoutMs, signal) => new Promise((resolve, reject) => {
   const finish = (act, value) => {
     clearTimeout(timer)
     target.removeEventListener(name, done)
+    target.removeEventListener('error', fail)
     signal?.removeEventListener('abort', stop)
     act(value)
   }
   const done = () => finish(resolve)
+  const fail = () => finish(reject, new Error('The video cannot be read.'))
   const stop = () => finish(reject, signal.reason)
   const timer = setTimeout(() => finish(reject, new Error(`The video did not answer (${name}).`)), timeoutMs)
   target.addEventListener(name, done)
+  target.addEventListener('error', fail)
   signal?.addEventListener('abort', stop)
 })
 
@@ -118,7 +125,7 @@ async function decodeFrames(track, { signal, onProgress }) {
     }
   }
 
-  return collected.result(track.durationMs)
+  return { ...collected.result(track.durationMs), isCut: track.isCut }
 }
 
 // A hidden video of the file that goes to a time when it is asked, one time after the other.
@@ -153,7 +160,23 @@ async function openVideo(file, signal) {
   }
 }
 
-async function seekFrames(file, { signal, onProgress }) {
+// The times to which a video of this length seeks, in order, with more of them near the ends of the steps.
+export function seekTimesOf(durationMs, ends = []) {
+  const times = new Set()
+  const add = (from, to, stepMs) => {
+    for (let ms = Math.max(0, Math.floor(from / stepMs) * stepMs); ms < Math.min(to, durationMs); ms += stepMs) {
+      times.add(ms)
+    }
+  }
+  add(0, durationMs, SeekStepMs)
+  for (const end of ends.map(ms => Math.min(ms, durationMs))) {
+    add(end - Near.beforeMs, end + Near.afterMs, Near.stepMs)
+  }
+
+  return [...times].sort((left, right) => left - right)
+}
+
+async function seekFrames(file, { signal, onProgress, ends }) {
   const { video, seek, close } = await openVideo(file, signal)
   try {
     const { videoWidth: width, videoHeight: height } = video
@@ -166,7 +189,7 @@ async function seekFrames(file, { signal, onProgress }) {
     const collected = collect(grid)
     const canvas = Object.assign(document.createElement('canvas'), { width, height })
     const context = canvas.getContext('2d', { willReadFrequently: true, alpha: false })
-    for (let ms = 0; ms < durationMs; ms += SeekStepMs) {
+    for (const ms of seekTimesOf(durationMs, ends)) {
       await seek(ms)
       context.drawImage(video, 0, 0, width, height)
       collected.add(ms, cellsOfPixels(context.getImageData(0, 0, width, height).data, { width, height }, grid))
@@ -187,8 +210,9 @@ async function canDecode({ codec, width, height }) {
   }
 }
 
-// Every frame of the video: { grid, times (ms), cells, durationMs, size }.
-export async function readFrames(file, { signal, onProgress } = {}) {
+// Every frame of the video: { grid, times (ms), cells, durationMs, size, isCut }, isCut for a file whose end is missing.
+// ends are the times near which a video that seeks gives all of them, the ends of the recording's steps.
+export async function readFrames(file, { signal, onProgress, ends = [] } = {}) {
   try {
     const track = readWebm(await file.arrayBuffer())
     signal?.throwIfAborted()
@@ -200,7 +224,7 @@ export async function readFrames(file, { signal, onProgress } = {}) {
     signal?.throwIfAborted()
   }
 
-  return seekFrames(file, { signal, onProgress })
+  return seekFrames(file, { signal, onProgress, ends })
 }
 
 // The index of the frame on the screen at a time, the first one before any.

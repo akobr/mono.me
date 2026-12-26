@@ -27,6 +27,8 @@ const Ids = {
 // The elements whose children are read; every other one is skipped by its size.
 const Parents = new Set([Ids.Segment, Ids.Info, Ids.Tracks, Ids.TrackEntry, Ids.Video, Ids.Cluster, Ids.BlockGroup])
 
+const Blocks = new Set([Ids.SimpleBlock, Ids.Block])
+
 // The names that WebCodecs has for the codecs of a WebM.
 const Codecs = { V_VP8: 'vp8', V_VP9: 'vp09.00.10.08', V_AV1: 'av01.0.08M.08' }
 
@@ -55,8 +57,9 @@ function numberAt(bytes, at, { isId = false } = {}) {
   return { value, length, isUnknown }
 }
 
-// The first video track: { codec, width, height, durationMs, frames }, codec as WebCodecs names it (null for one that it
-// does not have) and each frame { timeUs, isKey, data } in the order of decoding, its data a view into the buffer.
+// The first video track: { codec, width, height, durationMs, isCut, frames }, codec as WebCodecs names it (null for one
+// that it does not have) and each frame { timeUs, isKey, data } in the order of decoding, its data a view into the buffer.
+// A file that was cut in its frames (isCut) lasts until the last one that it has, whatever its header says.
 export function readWebm(buffer) {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer)
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -67,6 +70,7 @@ export function readWebm(buffer) {
   let scale = 1_000_000
   let duration = 0
   let clusterTime = 0
+  let isCut = false
   const tracks = []
   const blocks = []
   const unsigned = (at, end) => bytes.subarray(at, end).reduce((value, byte) => value * 256 + byte, 0)
@@ -117,7 +121,8 @@ export function readWebm(buffer) {
 
     const end = from + size.value
     if (end > bytes.length) {
-      // The end of the file is missing: what came before it is a recording too.
+      // The end of the file is missing: what came before it is a recording too. An index after the frames is no loss.
+      isCut = Blocks.has(id.value)
       break
     }
 
@@ -135,11 +140,13 @@ export function readWebm(buffer) {
     throw new Error('The WebM has no frames.')
   }
 
+  const lastMs = Math.max(...frames.map(frame => frame.timeUs)) / 1000
   return {
     codec: Codecs[video.codec] ?? null,
     width: video.width,
     height: video.height,
-    durationMs: (duration * scale) / 1_000_000 || Math.max(...frames.map(frame => frame.timeUs)) / 1000,
+    durationMs: isCut ? lastMs : (duration * scale) / 1_000_000 || lastMs,
+    isCut,
     frames,
   }
 }
