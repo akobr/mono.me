@@ -63,6 +63,17 @@ public partial class ModelTests(AzuriteFixture azurite)
     }
 
     [Fact]
+    public async Task A_type_with_a_value_for_the_JSON_null_gets_it()
+    {
+        var container = await azurite.CreateContainerAsync();
+        await container.UploadBlobAsync("a.json", BinaryData.FromString("null"), Cancellation);
+        var volume = azurite.Open(container.Name);
+
+        (await volume.GetModel<JsonElement>("a.json", Cancellation)).ValueKind.ShouldBe(JsonValueKind.Null);
+        (await volume.GetModel<JsonElement>("missing", Cancellation)).ValueKind.ShouldBe(JsonValueKind.Undefined);
+    }
+
+    [Fact]
     public async Task A_model_that_cannot_be_serialised_leaves_the_old_one()
     {
         var volume = azurite.Open((await azurite.CreateContainerAsync()).Name);

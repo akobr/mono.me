@@ -7,7 +7,6 @@ public class VolumePathsTests
 {
     [Theory]
     [InlineData(null, "")]
-    [InlineData("", "")]
     [InlineData("tenants/a", "tenants/a/")]
     [InlineData(" ", " /")]
     public void All_names_are_below_the_folder(string? rootPath, string folder)
@@ -21,6 +20,7 @@ public class VolumePathsTests
 
     /// <summary>With an empty key of a tenant, the folder would be the one of all tenants.</summary>
     [Theory]
+    [InlineData("")]
     [InlineData("/")]
     [InlineData("//")]
     [InlineData("/tenants")]

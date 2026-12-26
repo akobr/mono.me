@@ -27,16 +27,16 @@ public interface IVolumeClient
 
     /// <summary>Writes the content from its current position to its end, and replaces an entity that is there.</summary>
     /// <remarks>
-    /// A stream that can seek and stands at the end of its content is an <see cref="ArgumentException"/>: most likely it was
-    /// written and not set back to its start.
+    /// A stream that can seek, is not empty and stands at its end is an <see cref="ArgumentException"/>: most likely it was
+    /// written and not set back to its start. An empty stream writes an empty entity.
     /// </remarks>
     Task WriteContent(string path, Stream content, CancellationToken cancellationToken = default);
 
     /// <summary>Reads an entity that is JSON.</summary>
     /// <returns>
     /// The model, or its default when the entity does not exist. For a value type ask for a nullable one, such as
-    /// <c>GetModel&lt;int?&gt;</c>, to tell a missing entity from a zero. An entity that is not the JSON of the model, also
-    /// one with the JSON value <c>null</c>, is an exception.
+    /// <c>GetModel&lt;int?&gt;</c>, to tell a missing entity from a zero. An entity that is not the JSON of the model is an
+    /// exception. So is one with the JSON value <c>null</c>, unless the type has a value for it, as <c>JsonElement</c> does.
     /// </returns>
     Task<TModel?> GetModel<TModel>(string path, CancellationToken cancellationToken = default);
 
