@@ -107,8 +107,8 @@ Good to know:
 
 - **A new file starts its crumbs once.** Files that were in the volume before your application first started to check it are not new. Files that come while no silo is running start their crumbs afterwards.
 - **Changed files count only for a synchronised crumb.** Use `[Crumb(IsSingleAndSynchronized = true)]` for a crumb that should also run when a file has changed.
-- **The volume is checked every 10 minutes.** So a crumb starts up to 10 minutes and 30 seconds after its file has been created: a file younger than 30 seconds (`SettlingTime`) waits for the next check. You can make the interval shorter, down to one minute: `AddVolumeActions(s => s.PoolingInterval = TimeSpan.FromMinutes(1))`.
-- **A crumb that fails is not run again**, and the crumbs that still wait for their turn are lost when their silo crashes or the last silo stops. When every file counts, let the crumb send a message with the path, and do the work in a crumb with a [message event](#message-event).
+- **The volume is checked every 10 minutes.** So a crumb starts up to 10 minutes and 30 seconds after its file has been created: a file younger than 30 seconds (`SettlingTime`) waits for the next check. In a very large volume it can be a little later, because the check itself takes time. You can make the interval shorter, down to one minute: `AddVolumeActions(s => s.PoolingInterval = TimeSpan.FromMinutes(1))`.
+- **A crumb that fails is not run again**, and the crumbs that still wait for their turn are lost when their silo crashes or the last silo stops. To lose as little as possible, let the crumb only send a message with the path, and do the work in a crumb with a [message event](#message-event). When no file may ever be lost, let the application that stores the file send the message.
 - **A crumb can get the same file twice** in rare cases, for example when a silo crashes. Write it so that a second run does no harm.
 - **Register the same crumbs on every silo.** One silo checks a volume for the whole cluster, and it starts only the crumbs that it knows.
 
