@@ -81,6 +81,10 @@ public class CosmosKeyValuePolicyStore : IKeyValuePolicyStore
                 ErrorCodes.PolicyVersionMismatch);
         }
 
+        // Only in an answer (KeyValuePolicy.SecretDeliveryOptions): whoever saves a policy they were answered, the options,
+        // which follow from other settings, are neither stored nor cached.
+        policy = policy with { SecretDeliveryOptions = null };
+
         var repository = _repositoryProvider.GetCore();
         var batch = repository.Container.CreateTransactionalBatch(new PartitionKey(Partition))
             .ReplaceItem(entity.Id, entity with { KeyValues = policy }, new TransactionalBatchItemRequestOptions { IfMatchEtag = etag });
