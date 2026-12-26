@@ -50,7 +50,7 @@ public sealed class OutputDiffUpdate
         {
             var name = $"{entry.Test}{(entry.Variant is null ? string.Empty : $"({entry.Variant})")}{(entry.Layout is null ? string.Empty : $", {entry.Layout}")}";
             var status = entry.Status == OutputDiffStatus.Changed
-                ? $"{entry.Diff?.Changes.Count} change(s) against {entry.Base}"
+                ? $"{entry.Diff?.Count} change(s) against {entry.Base}"
                 : $"not compared: {entry.Note}";
             summary.AppendLine($"  {name}, case {entry.Case ?? "none"}: {status}");
         }

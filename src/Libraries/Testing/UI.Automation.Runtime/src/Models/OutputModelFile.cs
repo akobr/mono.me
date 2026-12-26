@@ -32,9 +32,9 @@ public sealed record OutputModelFile(
         OutputModelFile? file;
         try
         {
-            file = root.Deserialize<OutputModelFile>(ModelTest.FileOptions);
+            file = root.Deserialize<OutputModelFile>(ModelTest.ReadOptions);
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException)
         {
             throw new InvalidDataException($"{FileName} is no output model: {exception.Message}", exception);
         }

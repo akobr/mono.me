@@ -110,11 +110,11 @@ public sealed record CaseStepReview(
 
 **The problem.** A recording shows that a test still passes. It does not show whether the product now answers otherwise: a grid with another row, a message with other words, a page with a new control. A test checks what its case expects, and a change elsewhere on the page or in the output goes through unseen.
 
-**The concept.** The table of `Record-Tests.ps1` in the description has a column **Output**, each test's output against its base, and below the table the section **Changes of the output**, one fold per changed test with each change as a `diff` block ([09, The output diff](09-recordings.md#the-output-diff)). Read each change against what the pull request means to do:
+**The concept.** The table of `Record-Tests.ps1` in the description has a column **Output**, each test's output against its base, and below the table the section **Changes of the output**, one fold per changed test with each change as a `diff` block ([09, The output diff](09-recordings.md#the-output-diff)). The text of the Output column links to the comparison of the two recordings in the player: start its helper (`npm run player` in `docs/42for.net`), open the link, and go from change to change with `J` ([09, The player and its helper](09-recordings.md#the-player-and-its-helper)). There you also see what the output does not say: a changed action or check, a changed expected result, and a picture that differs although the texts are the same. Read each change against what the pull request means to do:
 
 - **Meant.** A change the pull request intends, such as a new column or a new message. Say so in the description, so the reviewer reads it as intended.
 - **Not meant.** A change nobody intended is a bug that the test's checks did not catch, or a check that is missing. Fix the code, or add the check to the test.
-- **Noise.** A value that changes in every run: a timer, a date computed from today, the order of a list without a sort. Remove it at its source: name a generated value with `Placeholders.Set`, add a pattern to the suite's `Output:Normalize`, or sort the list in the product. Noise left in place hides the next real change.
+- **Noise.** A value that changes in every run: a timer, a date computed from today, the order of a list without a sort. The diff leaves out what it knows of that kind: generated names, also in another order, random ids and toasts. Remove any other value at its source: name a generated value with `Placeholders.Set`, add a pattern to the suite's `Output:Normalize`, or sort the list in the product. Noise left in place hides the next real change.
 - **`new`.** No base yet: a new test, a new variant, or a test whose recordings are from before the input and output models.
 - **`not compared`.** The base could not be read, mostly without the case system's key. Run the script again with the key.
 - **`(see note)`.** A doubt about the answer, also about `same`; the notes are below the table. With `the newer set … was passed over`, the base may be older than it should be, so a change may be of another pull request that is already merged ([09, The output diff](09-recordings.md#the-output-diff)).
@@ -133,6 +133,7 @@ Its other patterns are for the dates, the times and the random ids of what a tes
 **What goes wrong.**
 
 - The comparison fails. The table has no output, and the script warns `The outputs were not compared: <reason>`, which its report has too. The recordings are published all the same.
+- One change in many steps. It is told once, at its first step, `also in steps 3 to 7`. A line `Not counted: 2 in toasts, 1 only in another order.` below the changes says what was left out; the player shows it.
 - Many tests change at once, each only where the head has a name such as `<time>`. The suite got a new pattern after the bases were recorded, and a published output keeps the text of the patterns it was written with. It happens once per case: the next recording has a base with the same patterns.
 - Every test is `not compared`. The script found no key of the case system in the user secrets or in `UITESTS_Reporting__Testiny__ApiKey`.
 - A test is `new` with the note `the case has recordings, but none is a base for this run`. Its sets are from before the models, of another variant or layout, or of this branch only.

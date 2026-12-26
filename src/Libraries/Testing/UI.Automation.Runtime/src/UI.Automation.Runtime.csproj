@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Recording\Terminal\terminal.html" />
+    <!-- The rules of comparing two recordings, which the recording player follows too (ComparisonRules reads them). -->
+    <EmbeddedResource Include="..\..\conformance\rules.json" LogicalName="_42.Testing.UI.Automation.Runtime.Models.Diff.rules.json" Link="Models\Diff\rules.json" />
   </ItemGroup>
 
   <ItemGroup>

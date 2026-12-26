@@ -311,6 +311,8 @@ The messages:
 | `OUTPUT_DIFF_HEAD is not set: it is the commit of the run.` | `OutputDiffUpdate` without its variables | Set `OUTPUT_DIFF_ARTIFACTS`, `OUTPUT_DIFF_HEAD` and `OUTPUT_DIFF_OUTPUT`, or let `Record-Tests.ps1` run it |
 | `the case has recordings, but none is a base for this run` | A note: no set of the case has an output model of the same variant and layout on the branch's history | Nothing: the test is `new` until a set with its output model is published |
 | `the base is not known to be on this branch's history` | A note: the base was taken, but git does not know its commit: the heads of the pull requests were not fetched, or a force push replaced the commit | `git fetch --no-tags origin '+refs/pull/*/head:refs/output-diff/pull/*'`, with the whole history (`fetch-depth: 0` in a workflow); after a force push record the case again |
+| `the steps are paired by their numbers: …` | A note: a recording has no `timeline.json`, or one without steps, so a step put into the case makes the later ones look changed | Narrate the test, or record the case again |
+| `the outputs cannot be compared: …` | A note: an output model that the reader takes and the comparison does not, such as an object that has a name twice | Record the case again |
 | `the test links no case of <System>` | A note: a test without a case of the case system has no published sets | Link its case |
 | `The outputs were not compared: …` | `Record-Tests.ps1` could not run the diff | Read the output above it; the recordings are published all the same |
 

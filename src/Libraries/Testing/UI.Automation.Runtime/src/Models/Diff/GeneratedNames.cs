@@ -1,0 +1,127 @@
+using System.Text.RegularExpressions;
+
+namespace _42.Testing.UI.Automation.Runtime.Models.Diff;
+
+// The generated names of the older recording by those of the newer one, one to one. Each pair of equal texts votes for
+// its names, and the most votes win; of two pairs with the same number of votes the first one wins. known are the names
+// that both tests gave one placeholder. A test may make a word part of such a name, as in <name>-changed; the name with
+// another word is another one, whatever the votes.
+internal sealed partial class GeneratedNames
+{
+    // at-<date>-<time>-<4>, the first part that all names of a run have.
+    private const int PartsOfARun = 4;
+
+    private readonly Dictionary<string, string> map = new(StringComparer.Ordinal);
+
+    public GeneratedNames(IEnumerable<(IReadOnlyList<string> Older, IReadOnlyList<string> Newer)> pairs, IReadOnlyList<(string Older, string Newer)> known)
+    {
+        var votes = new List<(string From, string To)>();
+        var counts = new Dictionary<(string From, string To), int>();
+        foreach (var (older, newer) in pairs.Concat(known.Select(pair => ((IReadOnlyList<string>)[pair.Older], (IReadOnlyList<string>)[pair.Newer]))))
+        {
+            foreach (var vote in older.Zip(newer))
+            {
+                if (!counts.TryAdd(vote, 1))
+                {
+                    counts[vote]++;
+                    continue;
+                }
+
+                votes.Add(vote);
+            }
+        }
+
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (from, to) in votes.OrderByDescending(vote => counts[vote]))
+        {
+            if (!map.ContainsKey(from) && !taken.Contains(to))
+            {
+                map.Add(from, to);
+                taken.Add(to);
+            }
+        }
+
+        MapNamesWithAWord(known);
+    }
+
+    // The generated names that both tests gave one placeholder.
+    public static IReadOnlyList<(string Older, string Newer)> KnownOf(InputModelFile older, ComparisonText olderText, InputModelFile newer, ComparisonText newerText)
+    {
+        static bool IsName(string? value, ComparisonText text)
+        {
+            var names = new List<string>();
+            return value is not null && text.Normalize(value, names).Length > 0 && names is [var name] && string.Equals(name, value, StringComparison.Ordinal);
+        }
+
+        var target = ComparisonText.TargetNamesOf(older);
+        return
+        [
+            .. older.Placeholders
+                .Where(pair => !target.Contains(pair.Key))
+                .Select(pair => (Older: pair.Value, Newer: newer.Placeholders.GetValueOrDefault(pair.Key)))
+                .Where(pair => IsName(pair.Older, olderText) && IsName(pair.Newer, newerText))
+                .Select(pair => (pair.Older!, pair.Newer!)),
+        ];
+    }
+
+    // Whether the older names are the newer ones by the map; a name that neither side knows is no difference.
+    public bool AreSame(IReadOnlyList<string> older, IReadOnlyList<string> newer)
+    {
+        return older.Index().All(item => string.Equals(map.GetValueOrDefault(item.Item), newer.ElementAtOrDefault(item.Index), StringComparison.Ordinal));
+    }
+
+    // Whether pairs of one text whose names break the map hold the same names in another order, as a list that is sorted by
+    // them. A name that the map does not know is as good as any other such name of the other side.
+    public bool AreOnlyOrdered(IReadOnlyList<(IReadOnlyList<string> Older, IReadOnlyList<string> Newer)> pairs)
+    {
+        var known = map.Values.ToHashSet(StringComparer.Ordinal);
+        var older = pairs.SelectMany(pair => pair.Older).Select(name => map.GetValueOrDefault(name, string.Empty)).Order(StringComparer.Ordinal);
+        var newer = pairs.SelectMany(pair => pair.Newer).Select(name => known.Contains(name) ? name : string.Empty).Order(StringComparer.Ordinal);
+        return older.SequenceEqual(newer, StringComparer.Ordinal);
+    }
+
+    // Whether the lines of one text are lists that are sorted by the generated names in them and cut after some lines, so
+    // each may end with others: the names rise on both sides, and one that the other side does not have stands behind its
+    // last one there.
+    public bool AreCutLists(IReadOnlyList<ComparedLine> older, IReadOnlyList<ComparedLine> newer)
+    {
+        static string JoinOf(IEnumerable<string> names) => string.Join('\n', names);
+        static bool Rises(List<string> names) => names.Count > 1 && names.Zip(names.Skip(1)).All(pair => string.CompareOrdinal(pair.First, pair.Second) < 0);
+        static bool Fits(IReadOnlyList<ComparedLine> lines, List<string> others, Dictionary<string, string> map)
+        {
+            return lines.All(line => line.Names.All(map.ContainsKey)
+                && JoinOf(line.Names.Select(name => map[name])) is var name
+                && (others.Contains(name, StringComparer.Ordinal) || string.CompareOrdinal(name, others[^1]) > 0));
+        }
+
+        var back = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (from, to) in map)
+        {
+            back[to] = from;
+        }
+
+        List<string> olderNames = [.. older.Select(line => JoinOf(line.Names))];
+        List<string> newerNames = [.. newer.Select(line => JoinOf(line.Names))];
+        return Rises(olderNames) && Rises(newerNames) && Fits(older, newerNames, map) && Fits(newer, olderNames, back);
+    }
+
+    [GeneratedRegex(@"^(-[a-z]+)+\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Words();
+
+    private void MapNamesWithAWord(IReadOnlyList<(string Older, string Newer)> known)
+    {
+        var given = known.Select(pair => pair.Older).ToHashSet(StringComparer.Ordinal);
+        var roots = known
+            .Where(pair => pair.Older.Split('-').Length > PartsOfARun && string.Equals(map.GetValueOrDefault(pair.Older), pair.Newer, StringComparison.Ordinal))
+            .OrderByDescending(pair => pair.Older.Length)
+            .ToList();
+        foreach (var name in map.Keys.Where(name => !given.Contains(name)).ToList())
+        {
+            var root = roots.Find(pair => name.StartsWith(pair.Older, StringComparison.Ordinal) && Words().IsMatch(name[pair.Older.Length..]));
+            if (root.Older is not null)
+            {
+                map[name] = root.Newer + name[root.Older.Length..];
+            }
+        }
+    }
+}
