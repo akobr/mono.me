@@ -1,18 +1,27 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { AccessAuditEntry } from '@42for.net/2splatform.sdk'
-import { isLongAuditValue, isRoleValue, readableAuditValue } from '@/utils/access-audit'
+import { isLongAuditValue, isRoleValue, parseAuditValue, readableAuditValue } from '@/utils/access-audit'
+import { auditedDelivery } from '@/utils/secret-delivery'
 
 /**
  * The change of an access audit record (424-263): the value before and after, a role as its badge and any other value
  * cut to one line, so a long description or compact JSON never widens the table. A long value, JSON or a long detail
- * (which the action column cuts to two lines) opens in full, indented, from the button at the end.
+ * (which the action column cuts to two lines) opens in full, indented, from the button at the end. A change of the
+ * secrets policy also says there in words which machines get secrets (424-480).
  */
 const props = defineProps<{ entry: AccessAuditEntry }>()
 
 const before = computed(() => props.entry.OldValue || undefined)
 const after = computed(() => props.entry.NewValue || undefined)
 const detail = computed(() => props.entry.Detail || undefined)
+const machines = computed(() => {
+  if (props.entry.Action !== 'KeyValuePolicyChanged') {
+    return undefined
+  }
+  const words = { before: auditedDelivery(parseAuditValue(before.value)), after: auditedDelivery(parseAuditValue(after.value)) }
+  return words.before || words.after ? words : undefined
+})
 const expandable = computed(
   () => isLongAuditValue(before.value) || isLongAuditValue(after.value) || (detail.value?.length ?? 0) > 60,
 )
@@ -47,6 +56,14 @@ const expandable = computed(
       <template #content>
         <!-- ph-no-capture: the popover leaves the table; its values can name people, as the table does -->
         <dl class="ph-no-capture max-h-[60vh] w-[min(36rem,90vw)] space-y-3 overflow-auto p-3 text-xs">
+          <div v-if="machines">
+            <dt class="mb-1 font-semibold text-muted">Machines that get secrets</dt>
+            <dd v-if="machines.before === machines.after">Unchanged: {{ machines.after }}</dd>
+            <template v-else>
+              <dd v-if="machines.before">Before: {{ machines.before }}</dd>
+              <dd v-if="machines.after">After: {{ machines.after }}</dd>
+            </template>
+          </div>
           <div v-if="before">
             <dt class="mb-1 font-semibold text-muted">Before</dt>
             <dd>

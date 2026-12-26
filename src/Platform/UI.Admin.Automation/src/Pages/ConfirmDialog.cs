@@ -51,7 +51,7 @@ public sealed partial class ConfirmDialog
     // Nuxt UI's close button in the header (the X).
     public ILocator CloseButton => Button("Close");
 
-    // A button of the dialog by its exact label: the confirm button ("Delete", "Discard", "Turn off the mTLS rule"),
+    // A button of the dialog by its exact label: the confirm button ("Delete", "Discard", "Give them secrets"),
     // "Cancel" or another cancel label ("Keep editing"). Scoped to the dialog, so a page's button of the same name
     // ("Delete" of a save bar, "Save anyway" of an alert) does not count.
     public ILocator Button(string label)

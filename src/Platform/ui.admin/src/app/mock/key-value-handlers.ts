@@ -20,6 +20,13 @@ import type { MockDb } from './db'
 import { diffTexts } from './diff'
 import { errorResponse, requireRole, withDb } from './handlers'
 import {
+  policyAnswer,
+  requestedDelivery,
+  storedDelivery,
+  unavailableDelivery,
+  withheldDelivery,
+} from './machine-authentication'
+import {
   auditOf,
   isSecret,
   keyPattern,
@@ -71,6 +78,23 @@ const recordPolicyChange = (db: MockDb, projectKey: string, before: string, poli
  * step-up (424-264); a caller without them is refused for the role, as before.
  */
 const stepUpWithheld = (db: MockDb, projectKey: string) => hasSecretRights(db, projectKey) && isStaleSignIn()
+
+/**
+ * The 403 of a machine that may not read or write the secrets of the project (424-480). The UI signs people in, whom the
+ * setting never affects; a test calls as a machine of the project with `Authorization: ApiKey <machine id>`.
+ */
+function machineRefusal(db: MockDb, projectKey: string, request: Request, scope: 'SecretsRead' | 'SecretsWrite'): Response | undefined {
+  const id = /^ApiKey (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1]
+  const machine = db.machines?.[projectKey]?.find((entry) => entry.Id === id)
+  if (!machine) {
+    return undefined
+  }
+  if (!machine.Scopes?.includes(scope)) {
+    return errorResponse(403, `The machine ${id} has no scope for the secrets.`, 'AccessDenied')
+  }
+  const withheld = withheldDelivery(storedDelivery(policyOf(db, projectKey)), machine.CredentialKind)
+  return withheld && errorResponse(403, withheld.message, withheld.code)
+}
 
 function listPairs(db: MockDb, scope: ScopeRef, state: string | null, prefix: string | null, levels: string[] | null): StoredKeyValue[] {
   const store = storeOf(db, scope)
@@ -166,7 +190,10 @@ function bulkKeys(store: Record<string, StoredKeyValue>, request: KeyValueBulkRe
 const projectHandlers: HttpHandler[] = [
   http.get(
     `${api}/:org/:project/key-values/policy`,
-    withDb<ProjectParams>((db, { params }) => requireRole(db, projectKeyOf(params), 'Reader') ?? HttpResponse.json(policyOf(db, projectKeyOf(params)))),
+    withDb<ProjectParams>((db, { params }) => {
+      const projectKey = projectKeyOf(params)
+      return requireRole(db, projectKey, 'Reader') ?? HttpResponse.json(policyAnswer(db, projectKey, policyOf(db, projectKey)))
+    }),
   ),
 
   http.put(
@@ -182,6 +209,8 @@ const projectHandlers: HttpHandler[] = [
       const stored = policyOf(db, projectKey)
       const policy = structuredClone(stored)
       const before = keyValuePolicyValue(stored)
+      // what the update changes, as the key/value audit names it
+      const changes: string[] = []
 
       if (update.ExpectedVersion !== undefined && update.ExpectedVersion !== null && update.ExpectedVersion !== policy.Version) {
         return errorResponse(409, `The policy is at version ${policy.Version}, not ${update.ExpectedVersion}.`, 'PolicyVersionMismatch')
@@ -190,6 +219,8 @@ const projectHandlers: HttpHandler[] = [
       if (update.AllowedProtections) {
         const allowed = [...new Set(['Public', ...update.AllowedProtections])] as KeyValueProtection[]
         const removed = (policy.AllowedProtections ?? []).filter((level) => !allowed.includes(level))
+        const added = allowed.filter((level) => !(policy.AllowedProtections ?? []).includes(level))
+        changes.push(...added.map((level) => `+${level}`), ...removed.map((level) => `-${level}`))
         // the stores of the project's views are seeded on first use; count them all
         for (const view of new Set(['default', ...(db.views[projectKey] ?? []).map((entry) => entry.Name ?? 'default')])) {
           storeOf(db, { org: params.org, project: params.project, view })
@@ -232,12 +263,26 @@ const projectHandlers: HttpHandler[] = [
           return errorResponse(400, 'The default secret level must be an allowed secret level.', 'ProtectionNotAllowed')
         }
         policy.DefaultSecretProtection = update.DefaultSecretProtection
+        changes.push(`default=${update.DefaultSecretProtection}`)
       }
-      if (update.RequireMtlsForSecretDelivery !== undefined && update.RequireMtlsForSecretDelivery !== null) {
-        policy.RequireMtlsForSecretDelivery = update.RequireMtlsForSecretDelivery
+      const machines = requestedDelivery(policy, update)
+      if (machines.refusal) {
+        return errorResponse(machines.refusal.status, machines.refusal.message, machines.refusal.code)
+      }
+      // A value equal to the default is stored too while the project has no policy (Version 0), as in the API.
+      const current = storedDelivery(policy)
+      if (machines.kinds && (!policy.Version || machines.kinds.join() !== current.join())) {
+        const unavailable = unavailableDelivery(db, projectKey, machines.kinds.filter((kind) => !current.includes(kind)))
+        if (unavailable) {
+          return errorResponse(unavailable.status, unavailable.message, unavailable.code)
+        }
+        policy.SecretDeliveryKinds = machines.kinds
+        policy.RequireMtlsForSecretDelivery = machines.kinds.length > 0
+        changes.push(`machines=${machines.kinds.join('+') || 'any'}`)
       }
       if (update.HsmRotationInterval && policy.Hsm) {
         policy.Hsm.RotationInterval = update.HsmRotationInterval
+        changes.push(`hsmRotation=${update.HsmRotationInterval}`)
       }
       if (update.Byok) {
         if (!update.Byok.KeyUri) {
@@ -245,20 +290,25 @@ const projectHandlers: HttpHandler[] = [
             return errorResponse(409, "The protection level 'Byok' is still allowed; disable it before removing the key.", 'ProtectionInUse')
           }
           policy.Byok = undefined
+          changes.push('byok=cleared')
         } else {
           const changed = policy.Byok?.KeyUri !== update.Byok.KeyUri.replace(/\/[a-f0-9]{32}$/i, '') || policy.Byok?.TenantId !== update.Byok.TenantId
           if (changed && (policy.AllowedProtections ?? []).includes('Byok')) {
             return errorResponse(409, "The protection level 'Byok' is allowed; disable it before changing the key.", 'ProtectionInUse')
           }
           policy.Byok = { KeyUri: update.Byok.KeyUri.replace(/\/[a-f0-9]{32}$/i, ''), TenantId: update.Byok.TenantId ?? '', Health: 'Unknown' }
+          changes.push(`byok=${update.Byok.KeyUri}`)
         }
+      }
+      if (changes.length === 0) {
+        return HttpResponse.json(policyAnswer(db, projectKey, stored))
       }
       policy.Version = (policy.Version ?? 0) + 1
       policy.Modified = stamp(db)
       ;(db.keyValuePolicies ??= {})[projectKey] = policy
-      recordAudit(db, projectKey, { Operation: 'PolicyChange', Detail: `Allowed: ${(policy.AllowedProtections ?? []).join(', ')}` })
+      recordAudit(db, projectKey, { Operation: 'PolicyChange', Detail: changes.join(', ') })
       recordPolicyChange(db, projectKey, before, policy)
-      return HttpResponse.json(policy)
+      return HttpResponse.json(policyAnswer(db, projectKey, policy))
     }),
   ),
 
@@ -293,7 +343,7 @@ const projectHandlers: HttpHandler[] = [
       }
       policy.Byok = { ...policy.Byok, Health: 'Healthy', VerifiedAt: new Date().toISOString(), LastCheckedAt: new Date().toISOString(), CurrentKeyVersion: 'c0ffee42', LastError: undefined }
       recordAudit(db, projectKey, { Operation: 'ByokVerify', Detail: policy.Byok.KeyUri })
-      return HttpResponse.json(policy)
+      return HttpResponse.json(policyAnswer(db, projectKey, policy))
     }),
   ),
 
@@ -320,7 +370,7 @@ const projectHandlers: HttpHandler[] = [
       policy.Rewrap = { Protection: body.Protection, TargetKeyVersion: next, StartedAt: new Date().toISOString(), Processed: envelopes, Remaining: 0, CompletedAt: new Date().toISOString() }
       policy.Version = (policy.Version ?? 0) + 1
       recordAudit(db, projectKey, { Operation: 'Rotate', Protection: body.Protection, Detail: `Key version ${next}` })
-      return HttpResponse.json(policy)
+      return HttpResponse.json(policyAnswer(db, projectKey, policy))
     }),
   ),
 
@@ -536,6 +586,10 @@ const viewHandlers: HttpHandler[] = [
       }
       const current = latest(stored)
       if (reveal && isSecret(current.Protection)) {
+        const refused = machineRefusal(db, projectKey, request, 'SecretsRead')
+        if (refused) {
+          return refused
+        }
         if (!hasSecretRights(db, projectKey)) {
           return errorResponse(403, `The key '${stored.Key}' is a secret; the caller has no rights to secrets.`, 'AccessDenied')
         }
@@ -571,6 +625,10 @@ const viewHandlers: HttpHandler[] = [
         if (write.ExpectedVersion !== actual) {
           return errorResponse(412, `The key '${params.key}' is at version ${actual}, not ${write.ExpectedVersion}. Reload and retry.`, 'KeyValueVersionMismatch')
         }
+      }
+      const refused = isSecret(protection) || isSecret(active?.Versions.at(-1)?.Protection) ? machineRefusal(db, projectKey, request, 'SecretsWrite') : undefined
+      if (refused) {
+        return refused
       }
       if (active && isSecret(active.Versions.at(-1)?.Protection) !== isSecret(protection) && !hasSecretRights(db, projectKey)) {
         return errorResponse(403, `The key '${params.key}' changes between public and secret; the caller has no rights to secrets.`, 'AccessDenied')

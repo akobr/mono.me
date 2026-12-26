@@ -49,8 +49,9 @@ export const scopeDescriptions: Record<MachineScope, string> = {
   ConfigurationRead: 'Reads configurations (resolved, with bindings evaluated), schemas, templates and key/values.',
   ConfigurationWrite: 'Writes configurations and key/values.',
   SecretsRead:
-    'Receives the values of key/value secrets (over mTLS when the project requires it). Needs Configuration.Read as well.',
-  SecretsWrite: 'Writes key/value secrets. Needs Configuration.Write as well.',
+    'Receives the values of key/value secrets, when the project gives its secrets to this kind of machine. Needs Configuration.Read as well.',
+  SecretsWrite:
+    'Writes key/value secrets, when the project gives its secrets to this kind of machine. Needs Configuration.Write as well.',
   ConfigurationTransfer:
     'Exports and imports the views and the key/values of the project, with the scopes of the kinds they include: importing annotations, schemas or templates also needs their management scope.',
   SchemaWrite: 'Writes and deletes type, annotation and descendant-type schemas.',

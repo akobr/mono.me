@@ -25,7 +25,7 @@ import {
 // issuer was deleted, or whose audience is not the token endpoint (the UI presets it from the address it calls the API
 // at, which a proxy or the API's public base URL can change), is flagged. Below Contributor, as on the list, the panel
 // does not ask for the machine and shows No access with Retry, which reloads the account (424-164), only while the
-// context has the project.
+// context has the project. A machine with a Secrets scope that the project gives no secrets to says why (424-480).
 const route = useRoute()
 const router = useRouter()
 const context = useContextStore()
@@ -81,6 +81,7 @@ function close() {
       <LoadingState v-else-if="machine.isPending.value" />
       <ErrorState v-else-if="machine.isError.value" :error="machine.error.value" @retry="machine.refetch()" />
       <template v-else>
+        <SecretDeliveryHint :scopes="machine.data.value?.Scopes" :kind="machine.data.value?.CredentialKind" link />
         <dl class="grid grid-cols-[10rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
           <dt class="text-muted">Runtime scopes</dt>
           <dd v-if="runtime.length">
