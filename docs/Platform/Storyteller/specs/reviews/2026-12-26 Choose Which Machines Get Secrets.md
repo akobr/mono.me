@@ -95,6 +95,7 @@ Four readers looked for defects in the backend, the .NET clients, the admin UI, 
 
 **Not changed, on purpose**
 
+- One race stays in the check of an assistant that enables a machine kind. A person's create of a machine with a Secrets scope has passed its check, an Administrator turns its kind off, an assistant turns the kind on again, and only then the machine is stored. The assistant's check did not see this machine. The machines and the policy are in two containers of Cosmos DB, so one write can't hold to both. All of it has to happen within one create request, by three different callers, and the machine and its scope are what a person with the rights asked for.
 - A policy that the first secret of a project stored counts as saved, as the issue decides. An Administrator unticks the box there once. `key-values.md` says so.
 - The onboarding text names certificates first, and the machine kinds in the settings don't mark what the deployment turned off. Both are older and belong to issues of their own.
 
