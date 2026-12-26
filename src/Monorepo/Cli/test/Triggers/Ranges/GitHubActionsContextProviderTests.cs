@@ -124,6 +124,26 @@ public sealed class GitHubActionsContextProviderTests : IDisposable
     }
 
     [Fact]
+    public void ANewBranchMergedWithTheDefaultBranchCountsOnlyItsOwnCommits()
+    {
+        _git.Commit("first", ("a.txt", "1"));
+        _git.Checkout("release/1", isNew: true);
+        _git.Commit("fix: 1", ("b.txt", "1"));
+        _git.Checkout("main");
+        _git.Commit("feat: main", ("c.txt", "1"));
+        var intoRelease = _git.Merge("main", "release/1");
+        _git.Repository.Reset(ResetMode.Hard, _git.Merge("release/1", "main"));
+        _git.Checkout("release/1");
+        _git.Repository.Reset(ResetMode.Hard, intoRelease);
+        var head = _git.Commit("fix: 2", ("d.txt", "1"));
+
+        var context = GitHubRun.Push(Zeros, head.Sha, "refs/heads/release/1").CreateProvider().GetContext(_git.Repository, null);
+
+        new ChangeDetector().Detect(_git.Repository, context.Range).Commits.Count.ShouldBe(2);
+        context.Notes.Count.ShouldBe(2);
+    }
+
+    [Fact]
     public void TheFirstPushOfTheDefaultBranchHasAnUnknownRange()
     {
         var head = _git.Commit("first", ("a.txt", "1"));

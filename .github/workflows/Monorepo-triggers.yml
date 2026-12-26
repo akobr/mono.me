@@ -64,8 +64,8 @@ jobs:
           cli-version: ${{ steps.pack.outputs.version }}
           cli-source: ${{ runner.temp }}/mrepo-tool
 
-  # The stages are the same but for their conditions: a stage starts when the plan has something for it, and no stage before it
-  # failed. None of them gets a secret; docs/Monorepo/triggers.md shows how to give them to stage 3.
+  # The stages are the same but for their conditions: a stage starts when the plan has something for it, and every stage before it
+  # succeeded or had nothing to run. None of them gets a secret; docs/Monorepo/triggers.md shows how to give them to stage 3.
   stage1:
     needs: plan
     if: needs.plan.outputs.stage1 != '' && needs.plan.outputs.stage1 != '[]'
@@ -100,7 +100,7 @@ jobs:
     # With !cancelled(), because a skipped stage would otherwise skip every later one.
     if: >-
       !cancelled() && needs.plan.result == 'success'
-      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && (needs.plan.outputs.stage1 == '[]' || needs.stage1.result == 'success')
       && needs.plan.outputs.stage2 != '' && needs.plan.outputs.stage2 != '[]'
     name: ${{ matrix.event }} ${{ matrix.item }}
     runs-on: ${{ matrix.runner }}
@@ -132,7 +132,8 @@ jobs:
     needs: [plan, stage1, stage2]
     if: >-
       !cancelled() && needs.plan.result == 'success'
-      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && (needs.plan.outputs.stage1 == '[]' || needs.stage1.result == 'success')
+      && (needs.plan.outputs.stage2 == '[]' || needs.stage2.result == 'success')
       && needs.plan.outputs.stage3 != '' && needs.plan.outputs.stage3 != '[]'
     name: ${{ matrix.event }} ${{ matrix.item }}
     runs-on: ${{ matrix.runner }}

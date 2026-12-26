@@ -25,7 +25,9 @@ internal static class TriggersConfigurationValidator
 
         foreach (var item in configuration.Items.Values.Where(item => items.Find(item.Path) is null))
         {
-            var similar = snapshot.HasFolder(item.Path) ? null : snapshot.FindIgnoringCase(item.Path);
+            // A submodule is a file of the commit, and no item: its content is not known here.
+            var exists = snapshot.HasFolder(item.Path) || snapshot.HasFile(item.Path);
+            var similar = exists ? null : snapshot.FindIgnoringCase(item.Path);
 
             // An entry whose folder is gone does nothing, so it can stay. It is a mistake when it asks for something here, or when
             // only the case is wrong: then the real item is without its type and its events, and nobody would see it.

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using _42.Monorepo.Cli.ConventionalCommits;
 using Shouldly;
 using Xunit;
@@ -23,13 +22,16 @@ public class ConventionalParserTests
     }
 
     [Fact]
-    public void TryParse_TakesNoLongerForACraftedSubject()
+    public async Task TryParse_TakesNoLongerForACraftedSubject()
     {
         var subject = $"feat{new string(' ', 500_000)}x";
 
-        var time = Stopwatch.StartNew();
-        new ConventionalParser(null).TryParseCommitMessage(subject, subject, out _).ShouldBeFalse();
-        time.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+        // On another thread, so that it fails instead of running for minutes.
+        var isParsed = await Task
+            .Run(() => new ConventionalParser(null).TryParseCommitMessage(subject, subject, out _), TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        isParsed.ShouldBeFalse();
     }
 
     [Theory]

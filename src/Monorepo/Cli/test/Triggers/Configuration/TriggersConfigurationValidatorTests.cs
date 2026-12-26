@@ -17,7 +17,9 @@ public class TriggersConfigurationValidatorTests
     [InlineData(""" "items": [{ "path": "src/A/App", "events": { "verify": { "script": "from-file" } } }] """)]
     [InlineData(""" "repo": { "shell": "C:\\\\Tools\\\\PWSH.exe" }, "items": [{ "path": "src/A/App", "events": { "verify": { "script": "From-File" } } }] """)]
     [InlineData(""" "types": { "dotnet-project": { "scripts": { "verify": "x" } } }, "items": [{ "path": "src/A/App", "scripts": { "verify": "" }, "events": { "verify": {} } }] """)]
+    [InlineData(""" "types": { "dotnet-project": { "scripts": { "verify": "x" } } }, "items": [{ "path": "src/A/App", "scripts": { "verify": null }, "events": { "verify": {} } }] """)]
     [InlineData(""" "items": [{ "path": "src/Gone" }] """)]
+    [InlineData(""" "items": [{ "path": "external/submodule", "name": "Submodule", "scripts": { "test": "x" } }] """)]
     [InlineData(""" "types": { "dotnet-project": { "scripts": { "verify": "x" }, "events": { "verify": {} } } }, "items": [{ "path": "src/A/App", "events": { "verify": false } }] """)]
     public void Validate_AcceptsEveryPlaceOfAScript(string members)
     {
@@ -35,6 +37,9 @@ public class TriggersConfigurationValidatorTests
     [InlineData(""" "repo": { "shell": "bash" }, "items": [{ "path": "src/A/App", "events": { "verify": { "script": "from-file" } } }] """, "mrepo.json: items['src/A/App'].events.verify: there is no script 'from-file' for src/A/App")]
     [InlineData(""" "repo": { "scripts": { "verify": "x" } }, "items": [{ "path": "src/A", "scripts": { "verify": " " } }, { "path": "src/A/App", "events": { "verify": {} } }] """, "mrepo.json: items['src/A/App'].events.verify: there is no script 'verify' for src/A/App")]
     [InlineData(""" "repo": { "scripts": { "from-file": "" } }, "items": [{ "path": "src/A/App", "events": { "verify": { "script": "from-file" } } }] """, "mrepo.json: items['src/A/App'].events.verify: there is no script 'from-file' for src/A/App")]
+    [InlineData(""" "repo": { "scripts": { "verify": "x" } }, "items": [{ "path": "src/A/App", "scripts": { "verify": null }, "events": { "verify": {} } }] """, "mrepo.json: items['src/A/App'].events.verify: there is no script 'verify' for src/A/App")]
+    [InlineData(""" "items": [{ "path": "src/A/App", "events": { "verify": { "script": "folder/from-file" } } }] """, "mrepo.json: items['src/A/App'].events.verify: there is no script 'folder/from-file' for src/A/App")]
+    [InlineData(""" "repo": { "scripts": { "verify": "x" } }, "items": [{ "path": "external/submodule", "events": { "verify": {} } }] """, "mrepo.json: items['external/submodule']: there is no such item in the repository")]
     public void Validate_FindsWhatWouldNeverRun(string members, string expected)
     {
         Validate(members).ShouldBe([expected]);
@@ -67,7 +72,7 @@ public class TriggersConfigurationValidatorTests
     private static IReadOnlyList<string> Validate(string members)
     {
         var configuration = TriggersConfigurationReader.Read($"{{ {EVENTS}, {members} }}");
-        var snapshot = new MemorySnapshot("src/A/App/App.csproj", "src/A/B/B.csproj", "src/A/C/C.csproj", "src/A/D/D.csproj", ".mrepo/scripts/from-file.ps1");
+        var snapshot = new MemorySnapshot("src/A/App/App.csproj", "src/A/B/B.csproj", "src/A/C/C.csproj", "src/A/D/D.csproj", ".mrepo/scripts/from-file.ps1", ".mrepo/scripts/folder/from-file.ps1", "external/submodule");
         var items = RepositoryItems.Create(snapshot, configuration);
         var coverages = new Dictionary<string, EventCoverage> { ["verify"] = EventCoverage.Create("verify", configuration, items) };
         return TriggersConfigurationValidator.Validate(configuration, snapshot, items, coverages);

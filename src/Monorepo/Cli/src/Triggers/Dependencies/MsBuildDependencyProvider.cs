@@ -28,7 +28,22 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
         "$(BaseOutputPath)",
         "$(IntermediateOutputPath)",
         "$(BaseIntermediateOutputPath)",
+        "$(VSToolsPath)",
+        "$(VCTargetsPath)",
     ];
+
+    // What starts with the name of the project is a file in its own folder.
+    private static readonly string[] ProjectNames =
+    [
+        "$(AssemblyName)",
+        "$(PackageId)",
+        "$(ProjectName)",
+        "$(RootNamespace)",
+        "$(TargetName)",
+    ];
+
+    // Their values are always paths; the ones of other items can be names.
+    private static readonly string[] FileItems = ["AdditionalFiles", "Compile", "Content", "EmbeddedResource", "None"];
 
     public void AddDependencies(DependencySource source, DependencyGraph graph)
     {
@@ -97,17 +112,18 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
         var includes = document
             .Descendants()
             .Where(element => element.Parent?.Name.LocalName == "ItemGroup" && element.Name.LocalName != PROJECT_REFERENCE)
-            .SelectMany(GetIncludes);
+            .SelectMany(element => GetIncludes(element).Select(include => (Include: include, IsPath: FileItems.Contains(element.Name.LocalName))));
 
         var imports = document
             .Descendants()
             .Where(element => element.Name.LocalName == "Import")
             .Select(element => element.Attribute("Project")?.Value)
-            .OfType<string>();
+            .OfType<string>()
+            .Select(include => (Include: include, IsPath: true));
 
-        foreach (var include in includes.Concat(imports))
+        foreach (var (include, isPath) in includes.Concat(imports))
         {
-            if (IsUnknownPath(include))
+            if (IsUnknownPath(include, isPath))
             {
                 AddNote(projectFile, include, graph);
                 continue;
@@ -137,15 +153,42 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
     }
 
     /// <summary>
-    /// Determines whether a text is a path with a property whose value is not known here.
+    /// Determines whether a text is a path out of the folder of the project that a property hides.
     /// </summary>
-    private static bool IsUnknownPath(string include)
+    /// <param name="include">The text.</param>
+    /// <param name="isPath">Whether the text is a path in any case; otherwise it is one when it has a slash.</param>
+    private static bool IsUnknownPath(string include, bool isPath)
     {
         include = ReplaceKnownProperties(include);
 
-        return include.Contains(PROPERTY, StringComparison.Ordinal)
-            && include.AsSpan().IndexOfAny('/', '\\') >= 0
-            && !ForeignFolders.Any(folder => include.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
+        while (include.StartsWith("./", StringComparison.Ordinal) || include.StartsWith(@".\", StringComparison.Ordinal))
+        {
+            include = include[2..];
+        }
+
+        if (!include.Contains(PROPERTY, StringComparison.Ordinal) || StartsWithAny(ForeignFolders))
+        {
+            return false;
+        }
+
+        if (include.Contains("..", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        // Such as 'runtimes/$(RuntimeIdentifier)/x.dll', which stays in the folder of the project.
+        if (!include.StartsWith(PROPERTY, StringComparison.Ordinal) || StartsWithAny(ProjectNames))
+        {
+            return false;
+        }
+
+        // Without a slash too: the property of a folder often ends with one, as in '$(SolutionDir)Shared.cs'.
+        return isPath || include.AsSpan().IndexOfAny('/', '\\') >= 0;
+
+        bool StartsWithAny(string[] properties)
+        {
+            return properties.Any(property => include.StartsWith(property, StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     private static string[] GetIncludes(XElement element)
@@ -162,12 +205,12 @@ public sealed class MsBuildDependencyProvider : IDependencyProvider
             : RepositoryPath.Combine(RepositoryPath.GetFolder(projectFile), Uri.UnescapeDataString(include));
     }
 
-    // The folder of the project file. The first two end with a slash.
+    // The folder of the project file. The first two end with a slash, but many projects write another one after them.
     private static string ReplaceKnownProperties(string include)
     {
         return include
-            .Replace("$(MSBuildThisFileDirectory)", string.Empty, StringComparison.OrdinalIgnoreCase)
-            .Replace("$(ProjectDir)", string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Replace("$(MSBuildThisFileDirectory)", "./", StringComparison.OrdinalIgnoreCase)
+            .Replace("$(ProjectDir)", "./", StringComparison.OrdinalIgnoreCase)
             .Replace("$(MSBuildProjectDirectory)", ".", StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -149,7 +149,63 @@ public class DependencyProviderTests
     }
 
     [Theory]
+    [InlineData("""<ProjectReference Include="..\..\..\..\external\lib\src\Lib.csproj" />""")]
+    [InlineData("""<None Include="..\..\..\..\External\Lib\data\a.json" />""")]
+    [InlineData("""<None Include="..\..\..\..\external\lib\**\*.json" />""")]
+    public void MsBuild_ARemovedSubmoduleStillAffectsItsUsers(string item)
+    {
+        var graph = CreateGraph(new() { [APP] = Projects.Containing(item), ["external/other/readme.md"] = string.Empty });
+
+        graph.GetUsersOfFile("external/lib").ShouldBe([APP]);
+    }
+
+    [Theory]
+    [InlineData("""<ProjectReference Include="..\..\lib\src\LIB.csproj" />""", LIBRARY)]
+    [InlineData("""<ProjectReference Include="..\..\lib\*\*.csproj" />""", LIBRARY)]
+    [InlineData("""<None Include="..\..\lib\Data\Catalog.json" />""", "src/A/Lib/data/catalog.json")]
+    [InlineData("""<None Include="..\..\lib\Assets\" />""", "src/A/Lib/assets/logo.png")]
+    public void MsBuild_ADeletedFileInAnotherCaseStillAffectsItsUsers(string item, string deletedFile)
+    {
+        var graph = CreateGraph(new() { [APP] = Projects.Containing(item) });
+
+        graph.GetUsersOfFile(deletedFile).ShouldBe([APP]);
+    }
+
+    [Theory]
+    [InlineData("$(ProjectDir)")]
+    [InlineData("$(ProjectDir)/")]
+    [InlineData(@"$(MSBuildThisFileDirectory)\")]
+    [InlineData("$(MSBuildProjectDirectory)/")]
+    public void MsBuild_KnowsTheFolderOfTheProject(string folder)
+    {
+        // Many projects write a slash after a property that ends with one.
+        var graph = CreateGraph(new()
+        {
+            [APP] = $"""
+                <Project>
+                  <Import Project="{folder}../../Lib/build/Lib.targets" />
+                  <ItemGroup>
+                    <ProjectReference Include="{folder}../../Lib/src/Lib.csproj" />
+                    <Compile Include="{folder}../../Lib/Shared.cs" />
+                    <None Include="{folder}$(AssemblyName).xml" />
+                    <None Include="{folder}$(OutDir)x.dll" />
+                  </ItemGroup>
+                </Project>
+                """,
+            [LIBRARY] = Projects.Referencing(),
+        });
+
+        graph.GetUsersOfProject(LIBRARY).ShouldBe([APP]);
+        graph.GetUsersOfFile("src/A/Lib/build/Lib.targets").ShouldBe([APP]);
+        graph.GetUsersOfFile("src/A/Lib/Shared.cs").ShouldBe([APP]);
+        graph.Notes.ShouldBeEmpty();
+    }
+
+    [Theory]
     [InlineData("""<None Include="$(DataPath)\a.json" />""", @"$(DataPath)\a.json")]
+    [InlineData("""<Compile Include="$(SolutionDir)Shared.cs" />""", "$(SolutionDir)Shared.cs")]
+    [InlineData("""<None Include="data/$(Name)/../../../a.json" />""", "data/$(Name)/../../../a.json")]
+    [InlineData("""<Protobuf Include="$(Protos)/a.proto" />""", "$(Protos)/a.proto")]
     [InlineData("""<None Include="$(SolutionDir)/docs/**" />""", "$(SolutionDir)/docs/**")]
     [InlineData("""<None Include="../$(Name)/a.json" />""", "../$(Name)/a.json")]
     public void MsBuild_SaysWhichFileItCannotFollow(string item, string expected)
@@ -159,12 +215,14 @@ public class DependencyProviderTests
         graph.Notes.ShouldBe([$"{APP} uses '{expected}', which cannot be followed; add it to the 'dependencies' of the item."]);
     }
 
-    [Fact]
-    public void MsBuild_SaysWhichImportItCannotFollow()
+    [Theory]
+    [InlineData("$(RepoRoot)/build/Lib.targets")]
+    [InlineData("$(RepoRoot)Lib.targets")]
+    public void MsBuild_SaysWhichImportItCannotFollow(string import)
     {
-        var graph = CreateGraph(new() { [APP] = """<Project><Import Project="$(RepoRoot)/build/Lib.targets" /></Project>""" });
+        var graph = CreateGraph(new() { [APP] = $"""<Project><Import Project="{import}" /></Project>""" });
 
-        graph.Notes.Single().ShouldContain("$(RepoRoot)/build/Lib.targets");
+        graph.Notes.Single().ShouldContain(import);
     }
 
     [Fact]
@@ -176,12 +234,16 @@ public class DependencyProviderTests
                 <Project>
                   <Import Project="$(MSBuildExtensionsPath)\x.props" />
                   <Import Project="$(NuGetPackageRoot)x/1.0.0/build/x.props" />
+                  <Import Project="$(VSToolsPath)\WebApplications\Microsoft.WebApplication.targets" />
                   <ItemGroup>
                     <InternalsVisibleTo Include="$(AssemblyName).UnitTests" />
                     <Compile Include="$(ProjectDir)Own.cs" />
                     <Compile Include="$(MSBuildProjectDirectory)/Own.cs" />
                     <None Include="$(OutputPath)$(AssemblyName).dll" />
                     <None Include="$(OutDir)/x/y.dll" />
+                    <None Include="$(AssemblyName).nuspec" />
+                    <None Include="bin\$(Configuration)\net10.0\x.dll" />
+                    <None Include="runtimes/$(RuntimeIdentifier)/native/x.dll" />
                   </ItemGroup>
                 </Project>
                 """,
@@ -203,11 +265,19 @@ public class DependencyProviderTests
     }
 
     [Fact]
+    public void Npm_ADeletedPackageStillAffectsItsUsers()
+    {
+        var graph = CreateGraph(new() { ["src/A/ui/package.json"] = """{ "dependencies": { "sdk": "file:../SDK" } }""" });
+
+        graph.GetUsersOfFile("src/A/sdk/package.json").ShouldBe(["src/A/ui/package.json"]);
+    }
+
+    [Fact]
     public void Npm_ReadsLocalPackages()
     {
         var graph = CreateGraph(new()
         {
-            ["src/A/ui/src/package.json"] = """{ "dependencies": { "sdk": "file:../../sdk/src", "vue": "^3.5.0" }, "devDependencies": { "tools": "link:../../tools" } }""",
+            ["src/A/ui/src/package.json"] = """{ "dependencies": { "sdk": "file:../../SDK/src", "vue": "^3.5.0" }, "devDependencies": { "tools": "link:../../tools" } }""",
             ["src/A/sdk/src/package.json"] = "{}",
             ["src/A/tools/package.json"] = """{ "dependencies": [] }""",
             ["src/A/broken/package.json"] = "{",

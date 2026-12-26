@@ -95,9 +95,21 @@ internal sealed partial class TriggersConfigurationReader
 
         if (TryGet(element, "scripts", out var xScripts) && xScripts.ValueKind is JsonValueKind.Object)
         {
-            foreach (var script in xScripts.EnumerateObject().Where(script => script.Value.ValueKind is JsonValueKind.String))
+            foreach (var script in xScripts.EnumerateObject())
             {
-                scripts[script.Name] = script.Value.GetString()!;
+                switch (script.Value.ValueKind)
+                {
+                    case JsonValueKind.String:
+                        scripts[script.Name] = script.Value.GetString()!;
+                        break;
+
+                    // The binder makes a script without a text of them, and that hides the one from above.
+                    case JsonValueKind.Null:
+                    case JsonValueKind.Array when script.Value.GetArrayLength() < 1:
+                    case JsonValueKind.Object when script.Value.GetPropertyCount() < 1:
+                        scripts[script.Name] = string.Empty;
+                        break;
+                }
             }
         }
 
