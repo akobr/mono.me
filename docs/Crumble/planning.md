@@ -1,16 +1,16 @@
 # Crumble: current state and next steps
 
-State as of 2026-12-25. The public road map in [`docs/42for.net/crumble/road-map.md`](../42for.net/crumble/road-map.md) has two steps: polish Orleans for 1.0, then add Azure Functions and TickerQ in 1.1.
+State as of 2026-12-26. The public road map in [`docs/42for.net/crumble/road-map.md`](../42for.net/crumble/road-map.md) has two steps: polish Orleans for 1.0, then add Azure Functions and TickerQ in 1.1.
 
 ## Summary
 
 The core works: a crumb runs on Orleans through its generated executor, including crumb-to-crumb chains, inside the execution pipeline. Crumbs, their grains and your own Orleans types now live in one project, because the source generator problem is solved ([source-generator-issue.md](source-generator-issue.md), with its [review](specs/reviews/2026-11-04%20Source%20generator%20chaining.md)). The generator, the runtime path, the journal's records and the packages have tests.
 
-The time trigger runs crumbs on their schedule, and the message trigger runs them for the messages of a queue, both in tests and in the Playground.
+The time trigger runs crumbs on their schedule, the message trigger for the messages of a queue, and the volume trigger for new blobs, all three in tests and in the Playground.
 
-Much of what else surrounds that core is written but has never run. Nothing starts the volume trigger, the journal needs a table that nothing creates, and the published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
+Some of what else surrounds that core is written but has never run, such as the volume clients. The journal needs a table that nothing creates, and the published documentation describes more than the code does. It calls Crumble 60% done, which looks about right for the amount of code, but optimistic for what works.
 
-**The next thing to do is make the core correct** (milestone 2 below), because triggers and the journal depend on it.
+**The next thing to do is finish making the core correct** (milestone 2 below), because the journal and what comes after it depend on it.
 
 ## How this was checked
 
@@ -38,6 +38,7 @@ Much of what else surrounds that core is written but has never run. Nothing star
 | The time trigger: a crumb starts at the first tick after its due time, in its time zone with daylight saving, once for each due time on a cluster of two silos. A slow crumb delays no other. What was due while the cluster was down is skipped | Run: tests, and in the Playground with three silos |
 | The time trigger goes on when the silo of its scheduler is killed, and makes up for the tick that was lost | Run: the Playground. The lost tick also in tests |
 | Messages in an Azure Storage queue run their crumbs on all silos and are then deleted, only the crumb that failed runs again, and a message that keeps failing ends in the poison queue. A silo that stops waits for its crumbs | Run: tests on Azurite, the Playground |
+| New blobs in Azure Blob Storage start their crumbs once, also when all silos are stopped and started again, and what came in between starts too. A changed blob starts only a synchronised crumb. A sweep goes on at its page after the stop of a silo | Run: tests on Azurite, the Playground with three silos, also when the silo of the grain is killed. Not run on Azure itself |
 | The grains of the time and volume triggers activate on a silo, register their reminder and keep their state when they activate again | Run: tests |
 | A project outside the repository using the NuGet packages | Run |
 | `dotnet watch`: a crumb body applies by hot reload, a new crumb restarts cleanly | Run |
@@ -64,20 +65,17 @@ Much of what else surrounds that core is written but has never run. Nothing star
 
 ### Triggers
 
-The time and message triggers work, see [architecture.md](architecture.md#triggers). For volumes the registry has the declared triggers, and the grains activate, register their reminder and can keep their state. But nothing in an application starts them, and the Playground does not reference their project.
+All three work, see [architecture.md](architecture.md#triggers), which also has their limits.
 
 | Problem | Affects | Evidence |
 |---|---|---|
-| A reminder with a due time of zero ticks first after one whole period, so the first tick comes 10 minutes after the start | Volume | Run |
-| No code starts the volume startup grain, and there is no `AddVolumeActions()` | Volume | Read |
 | A crumb that takes longer than the response timeout of Orleans, 30 seconds by default, counts as failed although it goes on, and runs again | Message | Read |
 | A message that a Base64 client cannot decode takes its whole poll with it, unless the application sets a handler on the client | Message | Run |
-| `[VolumeAction]` with no `PathFilter` causes a `NullReferenceException` | Volume | Read |
-| Nothing records which blobs were handled, so each poll triggers every matching blob again | Volume | Read |
-| `crumble.actions` has the blob path as a tag, so each blob is a time series of its own | Volume | Read |
+| Nothing tries a crumb again that a new blob has started, and a start that waits for its turn is lost with its silo. All starts of a volume wait on one silo | Volume | Read |
+| A blob that is renamed into a volume, or undeleted, keeps its old time of creation and is not found. In an account with blob versioning a changed blob counts as new | Volume | Read, in the documentation of Azure |
 | A trigger attribute written through an alias, such as `using Msg = _42.Crumble.MessageActionAttribute`, registers no trigger, and nothing reports it. The `[Crumb]` attribute itself is checked, with `CRUMB0001` | All | Run |
 | The CRON expression and the time zone of a trigger are checked only when the scheduler ticks. A wrong one is a warning in the log at each tick, not an error in the build | Time | Run |
-| A trigger grain knows only the triggers of the silo it runs on. When the silos register different libraries, the triggers of the others do not run, and nothing reports it. The same goes for a silo that references the package of a trigger and registers nothing. For messages, each silo polls the queues of its own crumbs | Time, Volume | Run, with the time trigger |
+| A trigger grain knows only the triggers of the silo it runs on. When the silos register different libraries, the triggers of the others do not run, and nothing reports it. The same goes for a silo that references the package of a trigger and registers nothing. For messages, each silo polls the queues of its own crumbs. A volume that the silo of its grain does not know is a warning in the log | Time, Volume | Run, with the time trigger |
 
 ### Volume and journal
 
@@ -91,7 +89,7 @@ The time and message triggers work, see [architecture.md](architecture.md#trigge
 ### Project and release
 
 - The five packages of the Orleans path can be packed, but nothing has been published, and no release has been made. `Journal`, `OpenTelemetry`, `Volume.AzureStorageBlobs` and the triggers are not packable yet.
-- The volume trigger is tested for its registry, for the activation, reminder and state of its grains, and for what it counts, with its dependencies mocked. Nothing tests when it fires, or the volume clients.
+- Nothing tests the volume clients.
 - `Actions.Time.Abstractions`, `Actions.Message.Abstractions` and `Actions.Volume.Abstractions` are unused duplicates.
 - The docs use `[TimeEvent]`, `[MessageEvent]` and `[VolumeEvent]`, while the code has `[TimeAction]`, `[MessageAction]` and `[VolumeAction]`. The docs' time example takes `DateTimeOffset`, but the generator passes `DateTime`.
 - The docs say Crumble "natively integrates" with the 2S platform. There is no such code yet.
@@ -125,8 +123,8 @@ Start with time, because it needs the least infrastructure, then message, then v
 2. Fix persistent state injection and the keys of the polling grains, and add reminders to the Playground: done, see the same review.
 3. **Time:** start the scheduler, run each occurrence at the first tick after its due time, start crumbs without waiting for them, and use the time zone API of Cronos: done, see the [review](specs/reviews/2026-12-25%20Time%20trigger%20on%20schedule.md).
 4. **Message:** done, see the [review](specs/reviews/2026-12-25%20Message%20trigger.md). Each silo polls on its own now, without a grain and a reminder.
-5. **Volume:** add `AddVolumeActions()` and a startup task, and decide how handled entities are tracked. This is a design question, not only a fix.
-6. Show all three in the Playground: done for time and messages, with Azurite from Aspire.
+5. **Volume:** done, see the [review](specs/reviews/2026-12-26%20Volume%20trigger.md). Nothing is remembered for each blob: a sweep starts the crumbs of the blobs whose time of creation is in its span.
+6. Show all three in the Playground: done, with Azurite from Aspire.
 
 **Done when:** each trigger runs a crumb in the Playground and has an integration test (Testcontainers Azurite, as elsewhere in the repository).
 
@@ -156,8 +154,8 @@ Start with time, because it needs the least infrastructure, then message, then v
 | Decision | Options | Note |
 |---|---|---|
 | Naming | "Event" (docs) or "Action" (code) | Cheapest to change before 1.0. `Event` is what readers have seen so far, and `Action` is what the code uses |
-| Durable starts | Keep them in memory, or store them before the caller gets the id | Decides whether `StartCrumbAsync` can replace a queue. The id and the journal state `Enqueued` are prepared for it |
+| Durable starts | Keep them in memory, or store them before the caller gets the id | Decides whether `StartCrumbAsync` can replace a queue, and whether each new blob is sure to run its crumb. The id and the journal state `Enqueued` are prepared for it |
 | Multiple crumb parameters | Support, or keep rejecting with `CRUMB0003` | Today they are rejected |
 | Static crumbs | Support, or keep rejecting with `CRUMB0003` | The old P1 `TODO` suggested support |
-| Volume tracking | Marker per entity, moved entities, or a change feed | Decides whether volumes can scale to large numbers of entities, as the docs claim |
+| Changes of a volume without polling | Keep the polling, or read the change feed or the logs of the storage | A sweep lists the whole volume, or the prefix of the filter. The change feed would cost less for very large ones, but comes minutes late and does not exist in Azurite or in accounts with a hierarchical namespace |
 | 2S integration | Before or after 1.0 | The road map does not mention it, so this plan puts it after 1.0 |
