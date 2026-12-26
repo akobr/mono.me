@@ -27,12 +27,15 @@ public class VolumeTriggerTests(AzuriteFixture azurite) : IClassFixture<AzuriteF
         await WaitForRunsAsync(nameof(VolumeCrumbs.All), 2);
         await WaitForRunsAsync(nameof(VolumeCrumbs.Texts), 1);
 
+        // a crumb can run before the position of its page is stored, and a stop between the two would start it again
+        await WaitForMoreSweepsAsync();
         await cluster.StopAsync();
         await UploadAsync(volume, "in/2026/between.txt");
         await cluster.StartAsync(azurite.Blobs);
         await WaitForRunsAsync(nameof(VolumeCrumbs.All), 3);
         await UploadAsync(volume, "in/after.txt");
         await WaitForRunsAsync(nameof(VolumeCrumbs.All), 4);
+        await WaitForRunsAsync(nameof(VolumeCrumbs.Texts), 3);
         await WaitForMoreSweepsAsync();
 
         RunsOf(nameof(VolumeCrumbs.All)).ShouldBe(["in/a.txt", "b.json", "in/2026/between.txt", "in/after.txt"], ignoreOrder: true);
