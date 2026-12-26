@@ -63,11 +63,33 @@ public static class KeyValueErrors
             cause);
     }
 
-    public static AccessDeniedException MtlsRequired()
+    // The machine has the scope, but the project limits its secrets to other machines.
+    public static AccessDeniedException SecretDeliveryRefused(IReadOnlyList<SecretDeliveryKind> kinds)
     {
+        if (!kinds.Contains(SecretDeliveryKind.Certificate))
+        {
+            return new AccessDeniedException(
+                "This project gives its secrets only to federated machines.",
+                ErrorCodes.FederationRequired);
+        }
+
         return new AccessDeniedException(
-            "Secret values are delivered to machines only over mTLS in this project.",
+            kinds.Contains(SecretDeliveryKind.Federated)
+                ? "This project gives its secrets only to machines that present a certificate (mTLS) and to federated machines."
+                : "This project gives its secrets only to machines that present a certificate (mTLS).",
             ErrorCodes.MtlsRequired);
+    }
+
+    public static ConflictException SecretDeliveryKindNotAvailable(SecretDeliveryKind kind, SecretDeliveryAvailability availability)
+    {
+        var machines = kind is SecretDeliveryKind.Federated ? "federated machines" : "machines with a certificate";
+        var reason = availability is SecretDeliveryAvailability.NotOffered
+            ? "this deployment offers no machine credential kind for them"
+            : "the project enables no machine credential kind for them";
+
+        return new ConflictException(
+            $"The secrets can't be limited to {machines}: {reason}.",
+            ErrorCodes.SecretDeliveryKindNotAvailable);
     }
 
     // The user may read the secrets, but the actor the token acts through (NoSecretReveal) may not reveal them.
@@ -75,6 +97,14 @@ public static class KeyValueErrors
     {
         return new AccessDeniedException(
             "The token acts for the person through an actor that may not reveal secrets.",
+            ErrorCodes.ActorRestricted);
+    }
+
+    // Nor may that actor give the secrets to more machines: by the policy, or by a machine credential kind it enables.
+    public static AccessDeniedException ActorMayNotWidenSecretDelivery()
+    {
+        return new AccessDeniedException(
+            "The token acts for the person through an actor that may not give the secrets of the project to more machines. The person can make this change themselves.",
             ErrorCodes.ActorRestricted);
     }
 
