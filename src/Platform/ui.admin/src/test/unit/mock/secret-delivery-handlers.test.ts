@@ -119,6 +119,8 @@ describe('the setting in the mock', () => {
     ).rejects.toMatchObject(refusal)
     await expect(save({ SecretDeliveryKinds: [], RequireMtlsForSecretDelivery: true })).rejects.toMatchObject(refusal)
     await expect(save({ SecretDeliveryKinds: ['Passkey' as never] })).rejects.toMatchObject(refusal)
+    await expect(save({ SecretDeliveryKinds: ['' as never] })).rejects.toMatchObject(refusal)
+    await expect(enable('' as never)).rejects.toMatchObject({ status: 400 })
     expect((await getKeyValuePolicy(org, project)).SecretDeliveryKinds).toEqual(['Federated'])
   })
 

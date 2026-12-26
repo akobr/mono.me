@@ -253,7 +253,7 @@ public class MachineHttpTests
 
         (await http.PutMachineAuthentication(RestrictedActorRequest("PUT", fewer), "org1.proj1")).ShouldBeOfType<OkObjectResult>();
         store.Stored!.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey]);
-        store.Expected.ShouldNotBeNull().EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.ClientCredentials], "the policy that was compared");
+        store.Expected.ShouldNotBeNull().Policy.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.ClientCredentials], "the policy that was compared");
 
         (await http.PutMachineAuthentication(ContributorRequest(more), "org1.proj1")).ShouldBeOfType<OkObjectResult>();
         store.Stored!.EnabledCredentialKinds.ShouldBe([MachineCredentialKind.ApiKey, MachineCredentialKind.Federated]);
@@ -270,7 +270,7 @@ public class MachineHttpTests
 
         (await http.PutMachineAuthentication(RestrictedActorRequest("PUT", body), "org1.proj1")).ShouldBeOfType<OkObjectResult>();
 
-        store.Expected.ShouldBe(new MachineAuthenticationPolicy());
+        store.Expected.ShouldNotBeNull().Policy.ShouldBe(new MachineAuthenticationPolicy());
     }
 
     // A person turns Federated off between the check and the write of an assistant that sends the kinds it read: they must
@@ -290,6 +290,20 @@ public class MachineHttpTests
 
         exception.ErrorCode.ShouldBe(ErrorCodes.Conflict);
         store.Stored.ShouldBe(onlyApiKey);
+    }
+
+    // The check also rests on the machines that get secrets, so the write is bound to these too, not only to the policy.
+    [Fact]
+    public async Task PutMachineAuthentication_ThroughARestrictedActor_IsBoundToTheMachinesThatGetSecrets()
+    {
+        var access = new RecordingAccess(Machine() with { CredentialKind = MachineCredentialKind.ApiKey, Scopes = [MachineScope.SecretsRead] }) { Role = AccountRole.Administrator };
+        var store = new PolicyStore { Stored = new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.Federated] } };
+        var http = CreateHttp(access, store, FixedKeyValuePolicies.For(SecretDeliveryKind.Federated));
+        var body = FunctionTestDoubles.ToJsonBody(new MachineAuthenticationPolicy { EnabledCredentialKinds = [MachineCredentialKind.Federated, MachineCredentialKind.ApiKey] });
+
+        (await http.PutMachineAuthentication(RestrictedActorRequest("PUT", body), "org1.proj1")).ShouldBeOfType<OkObjectResult>("machines with an API key get no secrets");
+
+        store.Expected.ShouldNotBeNull().SecretDeliveryKinds.ShouldBe([SecretDeliveryKind.Federated]);
     }
 
     // "Certificate, CertificateAndApiKey" would be 1 | 2, ClientCredentials: a kind nobody asked for. A kind is one name.
@@ -1129,8 +1143,8 @@ public class MachineHttpTests
         // The caller of the last write; null while nothing was stored.
         public AccessCaller? Caller { get; private set; }
 
-        // The policy the last write was bound to; null for a write that always wins.
-        public MachineAuthenticationPolicy? Expected { get; private set; }
+        // What the last write was bound to; null for a write that always wins.
+        public MachineAuthenticationPrecondition? Expected { get; private set; }
 
         // A change of somebody else right before a write.
         public Action? BeforeSet { get; set; }
@@ -1150,11 +1164,11 @@ public class MachineHttpTests
         }
 
         // The stored policies of the tests are never changed in place, so another one is another reference.
-        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPolicy? expected = null)
+        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPrecondition? expected = null)
         {
             BeforeSet?.Invoke();
 
-            if (expected is not null && expected != (Stored ?? new MachineAuthenticationPolicy()))
+            if (expected is not null && expected.Policy != (Stored ?? new MachineAuthenticationPolicy()))
             {
                 return Task.FromException(new ConflictException("The machine authentication policy was changed concurrently."));
             }

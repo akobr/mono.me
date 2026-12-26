@@ -2591,7 +2591,7 @@ namespace _42.Platform.Storyteller.Sdk
                             {
                                 throw new ApiException("Response was null which was not expected.", status_, objectResponse_.Text, headers_, null);
                             }
-                            throw new ApiException<ErrorResponse>("The project changed concurrently twice in a row, or this policy changed while a request through an actor that may not reveal secrets was checked (Conflict); try again.", status_, objectResponse_.Text, headers_, objectResponse_.Object, null);
+                            throw new ApiException<ErrorResponse>("The project changed concurrently twice in a row, or this policy or the machines that get secrets changed while a request through an actor that may not reveal secrets was checked (Conflict); try again.", status_, objectResponse_.Text, headers_, objectResponse_.Object, null);
                         }
                         else
                         if (status_ == 500)

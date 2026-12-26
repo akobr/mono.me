@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using _42.Platform.Storyteller.Accessing;
 using _42.Platform.Storyteller.Accessing.Model;
 using _42.Platform.Storyteller.KeyValues;
+using _42.Platform.Storyteller.KeyValues.Policy;
 using FluentAssertions;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Caching.Memory;
@@ -24,6 +25,8 @@ public class CosmosMachineAuthenticationPolicyStoreTests(Startup startup)
     private IAccessService Access => Context.Services.GetRequiredService<IAccessService>();
 
     private IMachineAuthenticationPolicyStore Policies => Context.Services.GetRequiredService<IMachineAuthenticationPolicyStore>();
+
+    private IKeyValuePolicyStore KeyValuePolicies => Context.Services.GetRequiredService<IKeyValuePolicyStore>();
 
     private IProjectSettingsService Settings => Context.Services.GetRequiredService<IProjectSettingsService>();
 
@@ -113,11 +116,49 @@ public class CosmosMachineAuthenticationPolicyStoreTests(Startup startup)
             await Policies.SetAsync(Organization, project, onlyApiKey, AccessCaller.System);
         }
 
-        var set = () => PoliciesOn(client).SetAsync(Organization, project, both with { CertificateLifetimeDays = 90 }, AccessCaller.System, both);
+        var set = () => PoliciesOn(client).SetAsync(Organization, project, both with { CertificateLifetimeDays = 90 }, AccessCaller.System, new MachineAuthenticationPrecondition(both, []));
 
         (await set.Should().ThrowAsync<ConflictException>()).Which.ErrorCode.Should().Be(ErrorCodes.Conflict);
         interceptor.Replaces.Should().Be(isChangedBeforeTheRead ? 0 : 1);
         (await Access.GetAccessPointAsync($"{Organization}.{project}"))!.MachineAuthentication!.EnabledCredentialKinds.Should().Equal(MachineCredentialKind.ApiKey);
+    }
+
+    // The check that allowed the write rests on the machines that get secrets too. An Administrator who opens them to every
+    // machine meanwhile does not touch the machine policy, and the write fails all the same.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Set_WhenOtherMachinesGetSecretsMeanwhile_ThrowsConflictAndKeepsThePolicy(bool isChangedBeforeTheRead)
+    {
+        var project = await CreateProjectAsync();
+        var federated = Kinds(MachineCredentialKind.Federated);
+        await Policies.SetAsync(Organization, project, federated, AccessCaller.System);
+        await KeyValuePolicies.SetAsync(Organization, project, new KeyValuePolicy { SecretDeliveryKinds = [SecretDeliveryKind.Federated], Version = 1 }, AccessCaller.System);
+        Task OpenSecretsAsync() => KeyValuePolicies.SetAsync(Organization, project, new KeyValuePolicy { SecretDeliveryKinds = [], Version = 2 }, AccessCaller.System);
+        var interceptor = new ReplaceInterceptor($"apt.{Organization}.{project}", async replace =>
+        {
+            if (replace == 1 && !isChangedBeforeTheRead)
+            {
+                await OpenSecretsAsync();
+            }
+        });
+        using var client = interceptor.CreateClient(CosmosOptions);
+
+        if (isChangedBeforeTheRead)
+        {
+            await OpenSecretsAsync();
+        }
+
+        var set = () => PoliciesOn(client).SetAsync(
+            Organization,
+            project,
+            Kinds(MachineCredentialKind.Federated, MachineCredentialKind.ApiKey),
+            AccessCaller.System,
+            new MachineAuthenticationPrecondition(federated, [SecretDeliveryKind.Federated]));
+
+        (await set.Should().ThrowAsync<ConflictException>()).Which.ErrorCode.Should().Be(ErrorCodes.Conflict);
+        interceptor.Replaces.Should().Be(isChangedBeforeTheRead ? 0 : 1);
+        (await Access.GetAccessPointAsync($"{Organization}.{project}"))!.MachineAuthentication!.EnabledCredentialKinds.Should().Equal(MachineCredentialKind.Federated);
     }
 
     // The policies are compared by their content: the kinds in any order, and an empty policy for a project without one.
@@ -126,7 +167,7 @@ public class CosmosMachineAuthenticationPolicyStoreTests(Startup startup)
     public async Task Set_WithTheExpectedPolicy_StoresItAndRetriesAnotherChange()
     {
         var project = await CreateProjectAsync();
-        await Policies.SetAsync(Organization, project, Kinds(MachineCredentialKind.ApiKey, MachineCredentialKind.Federated), AccessCaller.System, new MachineAuthenticationPolicy());
+        await Policies.SetAsync(Organization, project, Kinds(MachineCredentialKind.ApiKey, MachineCredentialKind.Federated), AccessCaller.System, new MachineAuthenticationPrecondition(new MachineAuthenticationPolicy(), []));
         var interceptor = new ReplaceInterceptor($"apt.{Organization}.{project}", async replace =>
         {
             if (replace == 1)
@@ -137,7 +178,7 @@ public class CosmosMachineAuthenticationPolicyStoreTests(Startup startup)
         using var client = interceptor.CreateClient(CosmosOptions);
         var expected = Kinds(MachineCredentialKind.Federated, MachineCredentialKind.ApiKey) with { CredentialKind = MachineCredentialKind.ApiKey };
 
-        await PoliciesOn(client).SetAsync(Organization, project, Kinds(MachineCredentialKind.ApiKey), AccessCaller.System, expected);
+        await PoliciesOn(client).SetAsync(Organization, project, Kinds(MachineCredentialKind.ApiKey), AccessCaller.System, new MachineAuthenticationPrecondition(expected, []));
 
         interceptor.Replaces.Should().Be(2);
         var point = (await Access.GetAccessPointAsync($"{Organization}.{project}"))!;

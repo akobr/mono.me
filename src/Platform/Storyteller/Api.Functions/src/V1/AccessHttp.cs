@@ -662,7 +662,7 @@ public class AccessHttp
     [OpenApiResponseWithBody(HttpStatusCode.BadRequest, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "No kind is enabled, a kind doesn't exist, the default kind is not enabled, or the certificate lifetime is out of the deployment's bounds.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = Definitions.Descriptions.ResponseUnauthorizedUserOnly)]
     [OpenApiResponseWithBody(HttpStatusCode.Forbidden, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseForbiddenMachineAuthentication)]
-    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The project changed concurrently twice in a row, or this policy changed while a request through an actor that may not reveal secrets was checked (Conflict); try again.")]
+    [OpenApiResponseWithBody(HttpStatusCode.Conflict, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = "The project changed concurrently twice in a row, or this policy or the machines that get secrets changed while a request through an actor that may not reveal secrets was checked (Conflict); try again.")]
     [OpenApiResponseWithBody(HttpStatusCode.InternalServerError, Definitions.ContentTypes.Json, typeof(ErrorResponse), Description = Definitions.Descriptions.ResponseInternalServerError)]
     public async Task<IActionResult> PutMachineAuthentication(
         [HttpTrigger(AuthorizationLevel.Anonymous, Definitions.Methods.Put, Route = Definitions.Routes.Access.V1.MachineAuthentication)]
@@ -766,9 +766,9 @@ public class AccessHttp
     // An actor under NoSecretReveal may not let machines in that get secrets: a credential kind it enables is refused when
     // the project gives secrets to machines of that kind (SecretDelivery) and has one with a Secrets scope. Without such a
     // machine nothing is given out, because the actor can't create one either. Not a role check, so it runs in every
-    // build, DEV_AUTH included, after the role check. It returns the policy it compared, for a write that fails when the
-    // stored one is another meanwhile (an empty policy while none is stored); null without the restriction.
-    private async Task<MachineAuthenticationPolicy?> EnsureActorMayEnableMachinesAsync(
+    // build, DEV_AUTH included, after the role check. It returns what it compared, for a write that fails when the policy or
+    // the machines that get secrets are others meanwhile; null without the restriction.
+    private async Task<MachineAuthenticationPrecondition?> EnsureActorMayEnableMachinesAsync(
         HttpRequestData request,
         string organization,
         string project,
@@ -788,10 +788,11 @@ public class AccessHttp
         var gained = MachineAuthenticationPolicies.Resolve(requested, _machineOptions).EnabledCredentialKinds!
             .Where(kind => !current.IsEnabled(kind) && SecretDelivery.Accepts(delivery, kind))
             .ToHashSet();
+        var compared = new MachineAuthenticationPrecondition(stored, delivery);
 
         if (gained.Count < 1)
         {
-            return stored;
+            return compared;
         }
 
         var machines = await _accessService.GetMachineAccessesAsync(organization, project);
@@ -801,7 +802,7 @@ public class AccessHttp
             throw KeyValueErrors.ActorMayNotWidenSecretDelivery();
         }
 
-        return stored;
+        return compared;
     }
 
     // The members of a new account that its acceptance of the agreements reads.

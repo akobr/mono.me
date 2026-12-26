@@ -470,7 +470,7 @@ public class MachineAuthenticationMiddlewareTests
             return Task.FromResult(Policy);
         }
 
-        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPolicy? expected = null)
+        public Task SetAsync(string organization, string project, MachineAuthenticationPolicy policy, AccessCaller caller, MachineAuthenticationPrecondition? expected = null)
         {
             throw new NotSupportedException();
         }

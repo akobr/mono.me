@@ -63,14 +63,15 @@ export function policyError(
   turnedOff: readonly MachineCredentialKind[] = [],
 ): string | undefined {
   const kinds = requestedKinds(policy)
-  const unknown = kinds.find((kind) => !credentialKinds.includes(kind))
+  // Found by its place, because an empty name is unknown too.
+  const unknown = kinds.findIndex((kind) => !credentialKinds.includes(kind))
   const off = kinds.find((kind) => turnedOff.includes(kind))
   const days = policy.CertificateLifetimeDays
   if (kinds.length === 0) {
     return 'Enable at least one machine credential kind.'
   }
-  if (unknown) {
-    return `The machine credential kind ${unknown} doesn't exist.`
+  if (unknown >= 0) {
+    return `The machine credential kind ${kinds[unknown]} doesn't exist.`
   }
   if (off) {
     return `The machine credential kind ${off} is turned off in this deployment.`
@@ -150,12 +151,12 @@ export function requestedDelivery(
       ? {}
       : { kinds: required ? (limit.length ? limit : ['Certificate']) : [] }
   }
-  const unknown = kinds.find((kind) => !deliveryKinds.includes(kind))
-  if (unknown) {
+  const unknown = kinds.findIndex((kind) => !deliveryKinds.includes(kind))
+  if (unknown >= 0) {
     return {
       refusal: {
         status: 400,
-        message: `Secrets can't be limited to the machines '${unknown}'; the known ones are Certificate and Federated.`,
+        message: `Secrets can't be limited to the machines '${kinds[unknown]}'; the known ones are Certificate and Federated.`,
         code: 'InvalidSecretDelivery',
       },
     }

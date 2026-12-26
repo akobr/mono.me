@@ -1466,7 +1466,7 @@
             }
           },
           "409": {
-            "description": "The project changed concurrently twice in a row, or this policy changed while a request through an actor that may not reveal secrets was checked (Conflict); try again.",
+            "description": "The project changed concurrently twice in a row, or this policy or the machines that get secrets changed while a request through an actor that may not reveal secrets was checked (Conflict); try again.",
             "content": {
               "application/json": {
                 "schema": {

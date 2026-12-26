@@ -456,6 +456,7 @@ async function savePolicy() {
   if (enabledKinds.value.length === 0) {
     return
   }
+  const project = context.projectKey
   const answered = await saveMachineAuthentication(
     {
       EnabledCredentialKinds: credentialKinds.filter((kind) => enabledKinds.value.includes(kind)),
@@ -464,8 +465,9 @@ async function savePolicy() {
     },
     machinePolicy.data.value?.EnabledCredentialKinds ?? [],
   )
-  if (!answered) {
+  if (!answered && context.projectKey === project) {
     // When nothing was stored, the policy that was read again equals the old one, and the watch above does not run.
+    // Another project that is shown meanwhile keeps its picks.
     showStoredPolicy()
   }
 }
@@ -803,7 +805,13 @@ async function downloadCa() {
               compact
               @retry="machinePolicy.refetch()"
             />
-            <form v-else class="space-y-4" @submit.prevent="savePolicy">
+            <!-- The form stays when only a later read failed: its notice may say what became of a save. -->
+            <form
+              v-if="canAdmin && machinePolicy.data.value"
+              class="space-y-4"
+              :class="{ 'mt-4': machinePolicy.isError.value }"
+              @submit.prevent="savePolicy"
+            >
               <UAlert
                 v-if="noSavedKind"
                 color="warning"
