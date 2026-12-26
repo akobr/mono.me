@@ -30,13 +30,7 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
     [Fact]
     public async Task Each_silo_polls_the_queues_of_its_crumbs_from_its_start()
     {
-        using var patience = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        patience.CancelAfter(TimeSpan.FromSeconds(30));
-
-        while (TriggerClusterFixture.Polls.Count < 4)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(20), patience.Token);
-        }
+        await WaitFor(static () => TriggerClusterFixture.Polls.Count >= 4);
 
         // two silos; "messages" is the queue of a trigger that names none
         TriggerClusterFixture.Polls.ShouldBe(["orders", "orders", "messages", "messages"], ignoreOrder: true);
@@ -62,10 +56,8 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
     }
 
     [Fact]
-    public async Task The_polling_of_each_declared_volume_starts_with_a_reminder()
+    public async Task The_polling_of_each_volume_starts_with_the_silos_and_has_a_reminder()
     {
-        await Grains.GetGrain<IVolumeActionPoolingStartupGrain>("default").StartPooling();
-
         foreach (var volume in new[] { "invoices", "receipts" })
         {
             (await RemindersOf(Grains.GetGrain<IVolumeActionPoolingGrain>($"VolumePooling:{volume}")))
@@ -97,14 +89,61 @@ public class TriggerGrainTests(TriggerClusterFixture fixture) : IClassFixture<Tr
         StateStore.WrittenBy(scheduler).ShouldBe([new SchedulerState(Noon), new SchedulerState(Noon.AddMinutes(10))]);
     }
 
+    /// <summary>The timer, the storage and the crumbs are the real ones here, and only the volume is in memory.</summary>
     [Fact]
-    public async Task The_polling_of_a_volume_keeps_its_state()
+    public async Task The_polling_of_a_volume_goes_on_in_another_activation()
     {
+        var volume = TriggerClusterFixture.Volume;
         var polling = Grains.GetGrain<IVolumeActionPoolingGrain>("VolumePooling:invoices");
+        var started = StateStore.WrittenBy(polling).ShouldHaveSingleItem().ShouldBeOfType<VolumeActionPoolingState>();
+        volume.Clock.Advance(TimeSpan.FromMinutes(5));
+        volume.Put("in/a.json", "in/b.json", "in/c.json", "out/d.json");
+        volume.Clock.Advance(TimeSpan.FromMinutes(5));
+        var pages = 0;
+        var secondPage = new TaskCompletionSource();
+        volume.OnList = _ =>
+        {
+            if (++pages == 1)
+            {
+                return Task.CompletedTask;
+            }
 
-        await TickInTwoActivations(polling);
+            secondPage.SetResult();
+            throw new InvalidOperationException("storage");
+        };
 
-        StateStore.ReadBy(polling).ShouldBe([new VolumeActionPoolingState(Noon, TimeSpan.FromMinutes(10))]);
+        await TickAsync(polling);
+        await secondPage.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        volume.OnList = static _ => Task.CompletedTask;
+        await polling.AsReference<IGrainManagementExtension>().DeactivateOnIdle();
+        await TickAsync(polling);
+        await WaitFor(() => StateStore.WrittenBy(polling).Count() == 3 && TriggeredCrumbs.Inputs.Contains("in/c.json"));
+
+        // what the second activation has from the storage
+        var state = StateStore.ReadBy(polling).ShouldHaveSingleItem().ShouldBeOfType<VolumeActionPoolingState>();
+        state.SweptUntil.ShouldBe(started.SweptUntil);
+        var sweep = state.Sweep.ShouldNotBeNull();
+        sweep.Prefixes.ShouldBe(["in/"]);
+        sweep.ContinuationToken.ShouldBe("in/c.json");
+        StateStore.WrittenBy(polling).Last().ShouldBe(new VolumeActionPoolingState(sweep.Until));
+        TriggeredCrumbs.Inputs.OfType<string>().Where(static path => path.EndsWith(".json") && path != "in/1.json")
+            .ShouldBe(["in/a.json", "in/b.json", "in/c.json"], ignoreOrder: true);
+    }
+
+    private static Task TickAsync(IAddressable grain)
+    {
+        return grain.AsReference<IRemindable>().ReceiveReminder("tick", new TickStatus(Noon, TimeSpan.FromMinutes(10), Noon));
+    }
+
+    private static async Task WaitFor(Func<bool> condition)
+    {
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        patience.CancelAfter(TimeSpan.FromSeconds(30));
+
+        while (!condition())
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), patience.Token);
+        }
     }
 
     /// <summary>

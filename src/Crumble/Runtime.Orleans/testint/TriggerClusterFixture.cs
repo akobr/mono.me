@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
+using _42.Crumble.Testing;
 using Azure;
-using Azure.Storage.Blobs;
-using Azure.Storage.Blobs.Models;
 using Azure.Storage.Queues;
 using Azure.Storage.Queues.Models;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,12 +13,15 @@ namespace _42.Crumble.Runtime.Orleans.IntegrationTests;
 
 /// <summary>
 /// A cluster whose silos have what the trigger grains need: a default grain storage, reminders, and clients of Azure
-/// Storage. The clients are mocks whose queues and volumes are empty, so that these tests need no Docker.
+/// Storage. The clients are mocks, whose queues are empty and whose volume is in memory, so that these tests need no Docker.
 /// </summary>
 public sealed class TriggerClusterFixture : CrumbClusterFixture
 {
     /// <summary>The name of the queue of each poll. The silos run in this process.</summary>
     public static readonly ConcurrentQueue<string> Polls = new();
+
+    /// <summary>The volumes of the triggers, which have the same entities.</summary>
+    internal static TestVolume Volume { get; } = CreateVolume();
 
     protected override void Configure(TestClusterBuilder builder)
     {
@@ -45,14 +47,11 @@ public sealed class TriggerClusterFixture : CrumbClusterFixture
         return service.Object;
     }
 
-    private static BlobServiceClient CreateEmptyVolumes()
+    private static TestVolume CreateVolume()
     {
-        var volume = new Mock<BlobContainerClient>();
-        volume
-            .Setup(static it => it.GetBlobsAsync(It.IsAny<GetBlobsOptions>(), It.IsAny<CancellationToken>()))
-            .Returns(static () => AsyncPageable<BlobItem>.FromPages([]));
-
-        return Mock.Of<BlobServiceClient>(client => client.GetBlobContainerClient(It.IsAny<string>()) == volume.Object);
+        var volume = new TestVolume("invoices", "receipts");
+        volume.Clock.SetUtcNow(DateTimeOffset.UtcNow);
+        return volume;
     }
 
     private sealed class TriggerConfigurator : ISiloConfigurator
@@ -63,10 +62,11 @@ public sealed class TriggerClusterFixture : CrumbClusterFixture
             siloBuilder.ConfigureServices(static services => services
                 .AddSingleton<IGrainStorage, StateStore>()
                 .AddSingleton(CreateEmptyQueues())
-                .AddSingleton(CreateEmptyVolumes())
+                .AddSingleton(Volume.Client)
 
                 // an empty queue is asked again after this time, which must not happen during a test
-                .AddMessageActions(static settings => settings.PoolingMinInterval = settings.PoolingMaxInterval = TimeSpan.FromHours(1)));
+                .AddMessageActions(static settings => settings.PoolingMinInterval = settings.PoolingMaxInterval = TimeSpan.FromHours(1))
+                .AddVolumeActions(static settings => settings.PageSize = 2));
         }
     }
 }
